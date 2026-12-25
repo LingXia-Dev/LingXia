@@ -113,7 +113,9 @@ flowchart LR
   every flow before each spec.
 - **Floats of an lxapp**: the plan keeps every open float and says with `visible` whether it shows
   (`SurfaceManager::place_floats`); one the plan drops is closed. A hidden float keeps its page and
-  what is typed there. `on_low_memory` unloads the pages of hidden surfaces; no desktop calls it, and
+  what is typed there. The ground a float lies on is a view of the float's own window on macOS and a
+  window right under it on Windows (`window_host/ground.rs`), which also disables the page windows
+  under a modal float. `on_low_memory` unloads the pages of hidden surfaces; no desktop calls it, and
   one that did would close hidden floats.
 
 - **Logic without a page**: a host addon's `LogicLauncher` (private link symbol, handed only to

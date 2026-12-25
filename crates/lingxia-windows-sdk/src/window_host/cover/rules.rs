@@ -10,6 +10,8 @@ pub(super) struct Float {
     pub(super) waiting: bool,
     /// A press beside it closes it.
     pub(super) dismiss: bool,
+    /// Nothing under its ground is reached.
+    pub(super) modal: bool,
     /// Who had the keyboard when a cover opened; it may be a dialog, which is no float.
     pub(super) before: Option<isize>,
 }
@@ -24,24 +26,25 @@ pub(super) fn is_covered(floats: &[Float]) -> bool {
     top_cover(floats).is_some()
 }
 
-/// Whether `window`, the host itself or a window over it, lies behind a cover.
+/// The topmost float with everything older out of reach: a cover, or a modal float over one.
+fn top_hold(floats: &[Float]) -> Option<usize> {
+    let cover = top_cover(floats)?;
+    let modal = floats
+        .iter()
+        .rposition(|float| float.modal && !float.waiting);
+    Some(modal.map_or(cover, |modal| modal.max(cover)))
+}
+
+/// Whether `window`, the host itself or a window over it, lies behind a cover, or behind a modal
+/// float over one.
 pub(super) fn is_behind(floats: &[Float], host: isize, window: isize) -> bool {
-    top_cover(floats).is_some_and(|top| {
+    top_hold(floats).is_some_and(|top| {
         window == host
             || floats[..top].iter().any(|float| float.window == window)
             || floats[..=top]
                 .iter()
                 .any(|float| float.cover && float.before == Some(window))
     })
-}
-
-/// Whether `other` is the cover the float `window` lies over, or a float between them.
-pub(super) fn lies_below(floats: &[Float], window: isize, other: isize) -> bool {
-    let at = |window| floats.iter().position(|float| float.window == window);
-    matches!(
-        (top_cover(floats), at(other), at(window)),
-        (Some(top), Some(other), Some(window)) if top <= other && other < window
-    )
 }
 
 /// Whether `window` is laid out over the host's whole window: a cover, and a float over one.
@@ -85,19 +88,7 @@ pub(super) fn closed_by_escape(floats: &[Float]) -> Option<isize> {
     front.dismiss.then_some(front.window)
 }
 
-/// The window a modal `window` keeps the user from: the cover it lies over, else the host.
-/// `None` for a cover, whose host can still be moved and minimized, and for a float behind one.
-pub(super) fn modal_target(floats: &[Float], host: isize, window: isize) -> Option<isize> {
-    let at = floats.iter().position(|float| float.window == window)?;
-    match top_cover(floats) {
-        _ if floats[at].cover => None,
-        None => Some(host),
-        Some(top) if at > top => Some(floats[top].window),
-        Some(_) => None,
-    }
-}
-
-/// Who gets the keyboard once a cover is out of `floats`: the window that had it `before`, when
+/// Who gets the keyboard once a float is out of `floats`: the window that had it `before`, when
 /// it is still there to take it, else the topmost float, else the host.
 pub(super) fn after_closing(floats: &[Float], host: isize, before: Option<isize>) -> isize {
     before
@@ -145,6 +136,7 @@ mod tests {
             cover: false,
             waiting: false,
             dismiss: false,
+            modal: false,
             before: None,
         }
     }
@@ -233,35 +225,28 @@ mod tests {
     }
 
     #[test]
-    fn a_press_on_a_cover_is_beside_what_lies_over_it() {
-        let floats = [float(2), cover(3), float(4), float(5)];
-        assert!(lies_below(&floats, 5, 3));
-        assert!(lies_below(&floats, 5, 4));
-        assert!(!lies_below(&floats, 4, 5));
-        assert!(!lies_below(&floats, 4, 9));
-        assert!(!lies_below(&[float(2), float(4)], 4, 2));
-    }
-
-    #[test]
     fn a_cover_not_shown_yet_is_in_nobodys_way() {
         let floats = [float(2), waiting(cover(3))];
         assert!(!is_covered(&floats));
         assert!(!is_behind(&floats, HOST, HOST));
         assert_eq!(front(&floats), None);
-        assert_eq!(modal_target(&floats, HOST, 2), Some(HOST));
         assert_eq!(area_of(&floats, 3, None), "window");
         assert_eq!(after_closing(&floats, HOST, None), 2);
     }
 
     #[test]
-    fn a_dialog_blocks_the_window_it_lies_over_and_a_cover_blocks_none() {
-        assert_eq!(modal_target(&[cover(3)], HOST, 3), None);
-        assert_eq!(modal_target(&[float(2)], HOST, 2), Some(HOST));
-        let floats = [float(2), cover(3), float(4)];
-        assert_eq!(modal_target(&floats, HOST, 2), None);
-        assert_eq!(modal_target(&floats, HOST, 4), Some(3));
-        let closed = [float(2), float(4)];
-        assert_eq!(modal_target(&closed, HOST, 4), Some(HOST));
+    fn a_modal_float_over_a_cover_keeps_the_cover_out_of_reach() {
+        let modal = |window| Float {
+            modal: true,
+            ..float(window)
+        };
+        let floats = [cover(3), modal(4)];
+        assert!(is_behind(&floats, HOST, 3) && !is_behind(&floats, HOST, 4));
+        assert!(!is_behind(&[cover(3), float(4)], HOST, 3));
+        assert!(!is_behind(&[cover(3), waiting(modal(4))], HOST, 3));
+        let older = [modal(2), cover(3)];
+        assert!(is_behind(&older, HOST, 2) && !is_behind(&older, HOST, 3));
+        assert!(!is_behind(&[modal(2)], HOST, HOST), "the shell stays live");
     }
 
     #[test]

@@ -539,6 +539,13 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - The layout lists the floats lowest first, as they were opened. A press raises a float over the
   others, for its return with the lxapp too; one that lies under a modal float, or is modal,
   stays where it is.
+- On a desktop host a float covers its lxapp's card and never the sidebar, whatever its options:
+  only the host's own cover and drawer take the whole window. Its ground comes at once, dimmed
+  when modal; the float comes with its first content, or after 1 s with a spinner, from the edge it lies at
+  (centred: it fades in).
+- A press on the ground closes a float that a tap outside closes, and does nothing else. A press on the
+  sidebar never closes one. Under a modal float the card gets no press, no key and no screen
+  reader; the sidebar and the window's buttons work.
 
 ### 5.6 Keys and Back
 
@@ -680,7 +687,7 @@ their metrics are each platform's own:
 | Demote drop band | 96, tinted while a group hovers | 72, not tinted |
 | Aside default (left / right) / top or bottom | 320 / 320 | 380 / 280 |
 | Aside maximum | until the main reaches its minimum (700 before the window is measured) | 700 |
-| Float default size, minimum | 360 × 420, clamped to the container | 460 × 560, at least 280 × 220, 24 from the edges |
+| Float default size, minimum (`FloatSize`) | 360 × 420, 240 × 160 | 360 × 420, 240 × 160, 24 from the edges |
 
 The sidebar budget (§4.1) reserves 220 whatever the sidebar's actual width.
 
@@ -1115,7 +1122,7 @@ notifications — are on `lx.host`, never on `lx.control`.
   `E_INVALID_ARG`, while too little room degrades instead of failing.
 - `interaction.closeButton` adds the standard circular close control. A float
   with `dismiss: 'none'` needs it or its own close path. A modal float blocks
-  input below and restores focus on close.
+  input to what it covers (§5.5) and restores focus on close.
 - An explicit `placement` changes only the live instance, never the declaration or the
   role later opens default to.
 - URLs are `https:` or a host-authorized `file:`, and their domain must pass the

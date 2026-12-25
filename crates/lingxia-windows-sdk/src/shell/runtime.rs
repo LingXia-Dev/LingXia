@@ -7848,7 +7848,7 @@ fn show_about_dialog(window: isize, about: &AboutInfo) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Controls::{
         TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TDCBF_OK_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
-        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN, TaskDialogIndirect,
+        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN,
     };
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
     use windows::core::PCWSTR;
@@ -7895,7 +7895,7 @@ fn show_about_dialog(window: isize, about: &AboutInfo) {
         ..Default::default()
     };
 
-    let shown = unsafe { TaskDialogIndirect(&config, None, None, None) }.is_ok();
+    let shown = crate::window_host::show_task_dialog(&config);
 
     if owns_icon && icon_handle != 0 {
         unsafe {

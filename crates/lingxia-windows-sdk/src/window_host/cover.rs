@@ -34,9 +34,12 @@ fn floats(host: HWND) -> Vec<Float> {
         .map(|overlay| Float {
             window: overlay.window,
             cover: overlay.layout.cover,
-            // The ground of a drawer is there before its panel.
-            waiting: overlay.waiting || overlay.undrawn && !overlay.layout.is_drawer(),
+            // Where there is a ground, that is there before the panel.
+            waiting: overlay.waiting
+                || overlay.kept_back
+                || overlay.undrawn && !overlay.layout.comes_in(),
             dismiss: dismisses_on_outside(&overlay.webtag_key),
+            modal: is_modal(&overlay.webtag_key),
             before: overlay.before,
         })
         .collect()
@@ -87,11 +90,6 @@ pub(super) fn lies_behind(window: HWND) -> bool {
     )
 }
 
-/// Whether `other` is the cover the float `window` lies over, or a float between them.
-pub(super) fn lies_below(host: HWND, window: HWND, other: HWND) -> bool {
-    rules::lies_below(&floats(host), hwnd_handle(window), hwnd_handle(other))
-}
-
 /// The host `window` covers, when it is a cover.
 pub(super) fn covered_host(window: HWND) -> Option<HWND> {
     let host = host_of(window);
@@ -103,6 +101,13 @@ pub(super) fn covered_host(window: HWND) -> Option<HWND> {
 
 pub(super) fn is_cover(window: HWND) -> bool {
     covered_host(window).is_some()
+}
+
+/// Whether `window` is a float of its host, put away or not.
+pub(super) fn is_float(window: HWND) -> bool {
+    floating_overlays(host_of(window))
+        .iter()
+        .any(|float| float.window == hwnd_handle(window))
 }
 
 /// Whether `window` is laid out over its host's whole window: a cover, or a float over one.
@@ -173,7 +178,7 @@ fn has_keyboard(window: HWND) -> bool {
     false
 }
 
-fn activate(window: HWND) {
+pub(super) fn activate(window: HWND) {
     unsafe {
         let foreground = WindowsAndMessaging::GetForegroundWindow();
         if !foreground.is_invalid() && is_ours(foreground) {
@@ -213,67 +218,62 @@ pub(super) fn on_host_thread(
     answered
 }
 
-/// After a float came to a covered host, or left it.
-pub(super) fn settle(host: HWND) {
-    retarget_modal_floats(host);
-    sync_window_layout(host);
-}
-
-/// The window the modal float `window` disables, see [`rules::modal_target`].
-pub(super) fn modal_target(host: HWND, window: HWND) -> Option<HWND> {
-    rules::modal_target(&floats(host), hwnd_handle(host), hwnd_handle(window)).map(hwnd_from_handle)
-}
-
-fn retarget_modal_floats(host: HWND) {
-    for overlay in floating_overlays(host) {
-        let target = modal_target(host, hwnd_from_handle(overlay.window)).map(hwnd_handle);
-        let Some(previous) = SURFACE_INTERACTIONS
-            .get()
-            .and_then(|interactions| interactions.lock().ok())
-            .and_then(|mut interactions| {
-                let state = interactions.get_mut(&overlay.webtag_key)?;
-                (state.modal && state.modal_owner != target)
-                    .then(|| std::mem::replace(&mut state.modal_owner, target))
-            })
-        else {
-            continue;
-        };
-        if let Some(target) = target {
-            acquire_modal_surface_owner(hwnd_from_handle(target));
-        }
-        if let Some(previous) = previous {
-            release_modal_surface_owner(previous);
-        }
-    }
-}
-
-/// The float of `webtag_key` is about to close. On a covered host the keyboard, and the area of
-/// the floats that are left, are settled while it is still up, so nothing behind is seen or
-/// reached in between.
+/// The float of `webtag_key` is about to close. The keyboard, and the area of the floats that
+/// are left, are settled while it is still up, so nothing behind is seen or reached in between.
 pub(super) fn before_close(webtag_key: &str) {
-    let Some(host) = floating_overlay_host(webtag_key) else {
-        return;
+    leave(webtag_key, |float| {
+        unregister_floating_overlay(&float.webtag_key)
+    });
+}
+
+/// The float of `webtag_key` goes off the screen with its lxapp and stays as it is, for the
+/// return. False when there is no such float.
+pub(super) fn keep_back(webtag_key: &str) -> bool {
+    let is_away = |host| {
+        floating_overlays(host)
+            .iter()
+            .any(|float| float.webtag_key == webtag_key && float.kept_back)
     };
-    if !is_covered(host) {
-        return;
-    }
+    floating_overlay_host(webtag_key).is_some_and(is_away)
+        || leave(webtag_key, |float| {
+            let had_keyboard = has_keyboard(hwnd_from_handle(float.window));
+            update_floating_overlay(&float.webtag_key, |float| {
+                float.kept_back = true;
+                float.had_keyboard = had_keyboard;
+            });
+        })
+}
+
+/// `WM_SHOWWINDOW`. A host that comes back brings the windows it hid with it; the float of an
+/// lxapp that is no longer in front, and its ground, stay away.
+pub(super) fn stays_with_its_lxapp(window: HWND, shown: WPARAM, why: LPARAM) -> bool {
+    shown.0 != 0
+        && why.0 == WindowsAndMessaging::SW_PARENTOPENING.0 as isize
+        && floating_overlays(host_of(window))
+            .iter()
+            .any(|float| float.kept_back && float.window == hwnd_handle(window))
+}
+
+fn leave(webtag_key: &str, off: impl FnOnce(&FloatingOverlay) + Send + 'static) -> bool {
+    let Some(host) = floating_overlay_host(webtag_key) else {
+        return false;
+    };
     let key = webtag_key.to_owned();
-    let _ = on_host_thread(host, Duration::from_secs(5), move |host| {
-        let Some(closing) = floating_overlays(host)
+    on_host_thread(host, Duration::from_secs(5), move |host| {
+        let Some(leaving) = floating_overlays(host)
             .into_iter()
             .find(|overlay| overlay.webtag_key == key)
         else {
             return;
         };
-        let had_keyboard = has_keyboard(hwnd_from_handle(closing.window));
-        unregister_floating_overlay(&key);
+        let had_keyboard = !leaving.kept_back && has_keyboard(hwnd_from_handle(leaving.window));
+        off(&leaving);
         sync_floating_overlays(host);
-        settle(host);
+        sync_window_layout(host);
         if had_keyboard && is_on_screen(host) {
-            let before = closing.before.filter(|before| {
-                let before = hwnd_from_handle(*before);
-                is_window_visible(before) && unsafe { IsWindowEnabled(before) }.as_bool()
-            });
+            let before = leaving
+                .before
+                .filter(|before| is_window_visible(hwnd_from_handle(*before)));
             activate(hwnd_from_handle(rules::after_closing(
                 &floats(host),
                 hwnd_handle(host),
@@ -281,6 +281,7 @@ pub(super) fn before_close(webtag_key: &str) {
             )));
         }
     });
+    true
 }
 
 /// Puts a float where its host wants it.
@@ -338,7 +339,7 @@ fn show_waiting(host: HWND) {
                 | WindowsAndMessaging::SWP_FRAMECHANGED,
         );
         sync_window_layout(window);
-        settle(host);
+        sync_window_layout(host);
     }
 }
 
@@ -347,11 +348,11 @@ fn show_waiting(host: HWND) {
 #[cfg(feature = "runtime")]
 pub(super) fn leave_out_of_sight(host: HWND) {
     for overlay in floating_overlays(host) {
-        if overlay.layout.cover && !overlay.layout.is_drawer() && !overlay.waiting {
+        if !overlay.layout.comes_in() && !overlay.waiting {
             update_floating_overlay(&overlay.webtag_key, |overlay| overlay.undrawn = true);
         }
     }
-    settle(host);
+    sync_window_layout(host);
     repaint_window_now(host);
 }
 
@@ -361,7 +362,7 @@ pub(super) fn come_into_sight(host: HWND) {
     let before = keyboard_window(host);
     let covers: Vec<_> = floating_overlays(host)
         .into_iter()
-        .filter(|overlay| overlay.undrawn && !overlay.layout.is_drawer())
+        .filter(|overlay| overlay.undrawn && !overlay.layout.comes_in())
         .collect();
     for overlay in &covers {
         let window = hwnd_from_handle(overlay.window);
@@ -385,7 +386,7 @@ pub(super) fn come_into_sight(host: HWND) {
         first_window::set_window_cloaked(window, false);
     }
     if !covers.is_empty() {
-        settle(host);
+        sync_window_layout(host);
     }
 }
 
@@ -431,7 +432,7 @@ pub(super) fn sync_chrome(host: HWND) -> bool {
         let show = Box::new(move || show_waiting(hwnd_from_handle(handle)));
         let _ = post_to_window_thread(handle, show);
     }
-    drawer::sync(host);
+    ground::sync(host);
     if !is_covered(host) {
         remove_edges(host);
         return false;
@@ -673,20 +674,25 @@ pub(super) fn has_square_corners(host: HWND) -> bool {
     unsafe { WindowsAndMessaging::IsZoomed(host) }.as_bool()
         || window_is_device_framed(host)
         || is_native_framed_window(host)
+        || windows_chrome_renderer().is_none() && !is_tray_popover(host)
 }
 
 /// Rounds the cover as the host's window is rounded, without the outline and the shadow of a
 /// card.
 pub(super) fn dress(window: HWND, host: HWND) {
+    set_corners(window, !has_square_corners(host));
+}
+
+pub(super) fn set_corners(window: HWND, round: bool) {
     use windows::Win32::Graphics::Dwm::{
         DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
         DWMWCP_ROUND, DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
     };
     use windows::Win32::UI::Controls::MARGINS;
-    let corners = if has_square_corners(host) {
-        DWMWCP_DONOTROUND
-    } else {
+    let corners = if round {
         DWMWCP_ROUND
+    } else {
+        DWMWCP_DONOTROUND
     };
     let border = DWMWA_COLOR_NONE;
     unsafe {

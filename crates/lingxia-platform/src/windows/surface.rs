@@ -9,15 +9,15 @@ use lingxia_surface::{Edge, LayoutPresentationPlan, SurfaceInteraction};
 use lingxia_webview::platform::windows::{WindowsWebViewHandler, find_webview_handler};
 use lingxia_webview::runtime as webview_runtime;
 use lingxia_windows_contract::{
-    ASIDE_PANEL_ID, WindowsAsidePanelEvent, WindowsAsidePanelTab, WindowsNavAnimation,
-    WindowsPanelPosition, active_host_window_is_device_framed,
-    configure_webview_surface_interaction, focus_active_main_webview, focus_webview_content,
-    hide_host_panel, hide_webview_window, navigate_webview_window,
-    present_webview_as_overlay_anchored, present_webview_in_active_group,
-    present_webview_over_window, refresh_aside_panel, release_webview_panel, set_aside_panel_tabs,
-    set_webview_close_handler, set_windows_aside_panel_event_handler,
-    show_webview_as_adaptive_panel, show_webview_as_overlay_panel, show_webview_as_panel,
-    show_webview_window, show_webview_window_with_chrome,
+    ASIDE_PANEL_ID, WindowsAsidePanelEvent, WindowsAsidePanelTab, WindowsFloatPlacement,
+    WindowsNavAnimation, WindowsPanelPosition, active_host_window_is_device_framed,
+    configure_webview_surface_interaction, float_content_drawn, focus_active_main_webview,
+    focus_webview_content, hide_host_panel, hide_webview_window, navigate_webview_window,
+    present_float, present_over_window, present_webview_in_active_group, refresh_aside_panel,
+    release_webview_panel, set_aside_panel_tabs, set_webview_close_handler,
+    set_windows_aside_panel_event_handler, show_webview_as_adaptive_panel,
+    show_webview_as_overlay_panel, show_webview_as_panel, show_webview_window,
+    show_webview_window_with_chrome,
 };
 
 use super::request_windows_app_exit;
@@ -672,19 +672,6 @@ fn teardown_surface(entry: &SurfaceEntry, id: &str, reason: &str) {
     }
 }
 
-/// Geometry for an `overlay`-kind popup. `width`/`height` are logical pixels
-/// (0 = derive from the ratio or a default); `width_ratio`/`height_ratio` are
-/// fractions of the monitor work area (0 = none); `position` mirrors the
-/// `SurfacePosition` discriminants (0 center, 1 bottom, 2 left, 3 right, 4 top).
-#[derive(Debug, Clone, Copy, Default)]
-struct OverlayPlacement {
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
-}
-
 #[derive(Clone)]
 struct SurfaceEntry {
     webtag: WebTag,
@@ -693,7 +680,7 @@ struct SurfaceEntry {
     title: String,
     page_instance_id: Option<String>,
     cleanup: Option<Arc<dyn Fn() + Send + Sync>>,
-    placement: OverlayPlacement,
+    placement: WindowsFloatPlacement,
     /// URL-content surface (`{ url } with placement: 'aside'`); web asides group into the
     /// shared multi-tab aside browser panel instead of docking one panel each.
     is_web: bool,
@@ -702,6 +689,8 @@ struct SurfaceEntry {
     chrome: WindowChrome,
     /// The browser tab a URL surface shows, if the browser engine hosts it.
     browser_tab_id: Option<String>,
+    /// The host is yet to be told that this float's address has something to see.
+    awaits_content: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -776,33 +765,16 @@ fn present_entry(id: &str, entry: &SurfaceEntry, target: PresentationTarget) -> 
         ),
         // Only a plugin's cover and its drawer are floats with full chrome.
         (SurfaceRole::Float, _) if entry.chrome == WindowChrome::Full => {
-            let p = &entry.placement;
-            present_webview_over_window(
-                &entry.webtag,
-                p.width,
-                p.height,
-                p.width_ratio,
-                p.height_ratio,
-                p.position,
-            )
+            present_over_window(&entry.webtag, entry.placement)
         }
         (SurfaceRole::Float, _) => {
-            let p = &entry.placement;
             // A float an aside lxapp opens anchors to that aside, as on
             // macOS; any other float anchors to the main.
             let anchor = RUNTIME_LXAPP_ASIDES
                 .lock()
                 .ok()
                 .and_then(|entries| runtime_lxapp_aside_hosting(&entries, &entry.webtag));
-            present_webview_as_overlay_anchored(
-                &entry.webtag,
-                p.width,
-                p.height,
-                p.width_ratio,
-                p.height_ratio,
-                p.position,
-                anchor.as_ref(),
-            )
+            present_float(&entry.webtag, entry.placement, anchor.as_ref())
         }
         (SurfaceRole::Main, _) => match entry.kind {
             SurfaceKind::Overlay => present_webview_in_active_group(&entry.webtag),
@@ -1313,12 +1285,13 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
         .page_instance_id()
         .filter(|_| !is_web)
         .map(str::to_string);
-    let placement = OverlayPlacement {
+    let placement = WindowsFloatPlacement {
         width: finite_or_zero(request.width),
         height: finite_or_zero(request.height),
         width_ratio: finite_or_zero(request.width_ratio),
         height_ratio: finite_or_zero(request.height_ratio),
         position: request.position as u8,
+        ..Default::default()
     };
     log::info!(
         "windows surface present: id={} role={:?} kind={:?} web={} close_button={} dismiss={:?} modal={} webtag={}",
@@ -1349,6 +1322,7 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
                 interaction: request.interaction,
                 chrome: request.chrome,
                 browser_tab_id,
+                awaits_content: request.role == SurfaceRole::Float && is_web,
             },
         );
     }
@@ -1367,11 +1341,12 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
             }),
         );
     }
-    // Asides are placed by the window-global LayoutPresentationPlan. Presenting
+    // Asides and floats are placed by the window-global LayoutPresentationPlan. Presenting
     // them immediately here races the later `present_layout` commit and can
-    // show the page-instance parent as a standalone window before it is docked.
+    // show the page-instance parent as a standalone window before it is docked, or a
+    // float over another lxapp than its own.
     // Store the entry now; the layout reconciler is the first presenter.
-    if request.role != SurfaceRole::Aside {
+    if request.role == SurfaceRole::Main {
         present_surface_when_ready(webtag, id, PresentationTarget::Stored);
     }
     Ok(())
@@ -1550,8 +1525,23 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
     sync_aside_browser_group();
     sync_runtime_lxapp_asides(plan);
 
-    let planned_floats: HashSet<_> = plan.floats.iter().map(|float| float.id.clone()).collect();
-    for float_id in &planned_floats {
+    if let Ok(mut surfaces) = SURFACES.lock() {
+        for float in &plan.floats {
+            if let Some(entry) = surfaces.get_mut(&float.id) {
+                entry.placement.min_size = [float.min_size.width, float.min_size.height];
+                entry.placement.default_size =
+                    [float.default_size.width, float.default_size.height];
+            }
+        }
+    }
+    // In opening order, which is their z-order.
+    let shown_floats: Vec<_> = plan
+        .floats
+        .iter()
+        .filter(|float| float.visible)
+        .map(|float| float.id.clone())
+        .collect();
+    for float_id in &shown_floats {
         if let Some(entry) = known.get(float_id) {
             present_surface_when_ready(
                 entry.webtag.clone(),
@@ -1564,10 +1554,11 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
     for (id, entry) in known {
         let still_planned = match entry.role {
             SurfaceRole::Aside => planned_asides.contains(&id),
-            SurfaceRole::Float => planned_floats.contains(&id),
+            SurfaceRole::Float => shown_floats.contains(&id),
             SurfaceRole::Main => true,
         };
         if !still_planned {
+            cancel_present(&id);
             hide_entry(&entry);
         }
     }
@@ -1580,10 +1571,7 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
 }
 
 pub(super) fn close_surface(_app_id: &str, id: &str, reason: &str) -> Result<(), Error> {
-    PENDING_PRESENTS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .cancel(id);
+    cancel_present(id);
     if let Some(entry) = SURFACES.lock().ok().and_then(|mut map| map.remove(id)) {
         teardown_surface(&entry, id, reason);
     } else {
@@ -1628,13 +1616,30 @@ static PENDING_PRESENTS: LazyLock<
     Mutex<crate::surface_wait::SurfaceWaitRegistry<(WebTag, PresentationTarget)>>,
 > = LazyLock::new(|| Mutex::new(crate::surface_wait::SurfaceWaitRegistry::new()));
 
+fn cancel_present(id: &str) {
+    PENDING_PRESENTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .cancel(id);
+}
+
+/// Whether the last plan has float `id` wait for its lxapp.
+fn float_is_kept_back(id: &str) -> bool {
+    LAYOUT_PLAN_QUEUE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .last
+        .as_ref()
+        .is_some_and(|plan| plan.floats.iter().any(|it| it.id == id && !it.visible))
+}
+
 /// How long a surface's WebView may take to appear before the surface is
 /// given up on.
 const SURFACE_WEBVIEW_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTarget) {
     if find_webview_handler(&webtag).is_some() {
-        present_surface_when_painted(webtag, id, target);
+        present_with_handler(webtag, id, target);
         return;
     }
     // The surface's page-instance webview is created asynchronously; poll for
@@ -1654,10 +1659,7 @@ fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTa
             let deadline = Instant::now() + SURFACE_WEBVIEW_TIMEOUT;
             while Instant::now() < deadline {
                 if surface_entry(&id).is_none() {
-                    PENDING_PRESENTS
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner())
-                        .cancel(&id);
+                    cancel_present(&id);
                     return;
                 }
                 if find_webview_handler(&webtag).is_some() {
@@ -1666,16 +1668,19 @@ fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTa
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .take(&id);
                     if let Some((webtag, target)) = latest {
-                        present_surface_when_painted(webtag, id, target);
+                        present_with_handler(webtag, id.clone(), target);
+                        // A plan that hides it may have come in between.
+                        if float_is_kept_back(&id)
+                            && let Some(entry) = surface_entry(&id)
+                        {
+                            hide_entry(&entry);
+                        }
                     }
                     return;
                 }
                 thread::sleep(Duration::from_millis(50));
             }
-            PENDING_PRESENTS
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .cancel(&id);
+            cancel_present(&id);
             // A WebView that never came must not leave the record behind:
             // every later plan would wait on it again, and the owner's handle
             // would report a surface nobody can see or close.
@@ -1692,57 +1697,37 @@ fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTa
         });
 }
 
-/// Reveal budget for a float whose document is still loading.
-const FLOAT_FIRST_CONTENT_TIMEOUT: Duration = Duration::from_secs(3);
-const FLOAT_FIRST_CONTENT_POLL: Duration = Duration::from_millis(50);
+const FLOAT_CONTENT_POLL: Duration = Duration::from_millis(50);
 
-/// A float owns a window that was created hidden, and presenting it is what
-/// reveals it — so a WebView2 controller that exists but has not painted yet
-/// puts the bare (black) window on screen for as long as the document takes
-/// to load, which for remote content is hundreds of milliseconds. Every other
-/// role presents into a host window that already shows content.
-///
-/// Only URL floats wait: a page float's instance is reclaimed unless the
-/// present marks it visible, so holding one back could close the surface
-/// instead of revealing it. Local page content also paints in the same frame.
-fn present_surface_when_painted(webtag: WebTag, id: String, target: PresentationTarget) {
-    let waits_for_content =
-        surface_entry(&id).is_some_and(|entry| entry.role == SurfaceRole::Float && entry.is_web);
-    if !waits_for_content {
-        present_surface_with_handler(&webtag, &id, target);
+/// A float's window waits for something to see, see `float_content_drawn`. A page tells the host
+/// itself; an address is asked here.
+fn present_with_handler(webtag: WebTag, id: String, target: PresentationTarget) {
+    present_surface_with_handler(&webtag, &id, target);
+    let awaits_content = SURFACES.lock().ok().is_some_and(|mut surfaces| {
+        surfaces
+            .get_mut(&id)
+            .is_some_and(|entry| std::mem::take(&mut entry.awaits_content))
+    });
+    if !awaits_content {
         return;
     }
-    let waited_webtag = webtag.clone();
-    let waited_id = id.clone();
+    let asked = webtag.clone();
     let task = crate::rt::spawn(async move {
-        let deadline = Instant::now() + FLOAT_FIRST_CONTENT_TIMEOUT;
-        while !float_first_content_ready(&waited_webtag).await {
-            if surface_entry(&waited_id).is_none() {
-                return;
-            }
-            if Instant::now() >= deadline {
-                // Never strand a slow document invisible: show its loading
-                // state instead, matching the browser presentation policy.
-                log::warn!(
-                    "float surface {waited_id} had no first-content signal before presentation; \
-                     revealing it anyway"
-                );
-                break;
-            }
-            tokio::time::sleep(FLOAT_FIRST_CONTENT_POLL).await;
+        while surface_entry(&id).is_some() && !float_first_content_ready(&asked).await {
+            tokio::time::sleep(FLOAT_CONTENT_POLL).await;
         }
-        present_surface_with_handler(&waited_webtag, &waited_id, target);
+        float_content_drawn(&asked);
     });
     if task.is_none() {
-        present_surface_with_handler(&webtag, &id, target);
+        float_content_drawn(&webtag);
     }
 }
 
+/// Asked of the page itself, so that a slow one counts as soon as its upper part is painted.
 async fn float_first_content_ready(webtag: &WebTag) -> bool {
     const FIRST_CONTENT_SCRIPT: &str = r#"
-        (() => document.readyState !== "loading"
-            && !!document.body
-            && document.body.childElementCount > 0)()
+        (() => location.href !== "about:blank" && (document.readyState === "complete"
+            || performance.getEntriesByType("paint").length > 0))()
     "#;
     let Some(webview) = webview_runtime::find_webview(webtag) else {
         return false;
@@ -1847,11 +1832,84 @@ mod tests {
         assert_eq!(entries["agent"].webtag, chat);
     }
 
+    fn plan_with(sequence: u64, float: &str, visible: bool) -> LayoutPresentationPlan {
+        let mut plan: LayoutPresentationPlan = serde_json::from_value(serde_json::json!({
+            "sequence": sequence,
+            "sizeClass": "regular",
+            "bottomOwner": "app",
+            "switcherForm": "sidebar",
+            "splitForm": "split",
+            "mains": [],
+            "mainSwitcher": { "revision": 0, "items": [] },
+            "asides": [],
+            "floats": [],
+        }))
+        .unwrap();
+        plan.floats.push(lingxia_surface::PlanFloat {
+            id: float.to_string(),
+            anchor: lingxia_surface::FloatAnchor::Screen,
+            dismiss: lingxia_surface::FloatDismiss::TapOutside,
+            modal: true,
+            close_button: false,
+            visible,
+            min_size: lingxia_surface::FloatSize::MIN,
+            default_size: lingxia_surface::FloatSize::DEFAULT,
+        });
+        plan
+    }
+
+    #[test]
+    fn a_float_shows_only_once_the_layout_says_so() {
+        let id = "float-of-a-lxapp-behind";
+        let on_its_way = || PENDING_PRESENTS.lock().unwrap().is_pending(id);
+        present_surface(
+            SurfaceRequest {
+                id: id.to_string(),
+                app_id: "mail".to_string(),
+                owner_session_id: 1,
+                content: SurfaceContent::Page {
+                    webtag: "mail:pages/compose/index.tsx#1".to_string(),
+                },
+                kind: SurfaceKind::Overlay,
+                width: f64::NAN,
+                height: f64::NAN,
+                width_ratio: f64::NAN,
+                height_ratio: f64::NAN,
+                position: SurfacePosition::Center,
+                role: SurfaceRole::Float,
+                interaction: SurfaceInteraction::standard(),
+                chrome: WindowChrome::default(),
+                ephemeral_web_data: false,
+                url_callback: false,
+                browser_tab_id: None,
+            },
+            "",
+        )
+        .unwrap();
+        assert!(!on_its_way(), "its lxapp may be behind another");
+        present_layout("", &plan_with(1, id, false), "").unwrap();
+        assert!(!on_its_way());
+        present_layout("", &plan_with(2, id, true), "").unwrap();
+        assert!(on_its_way());
+        assert!(!float_is_kept_back(id));
+        // The user went on to another lxapp before the page was there.
+        present_layout("", &plan_with(3, id, false), "").unwrap();
+        assert!(!on_its_way());
+        assert!(float_is_kept_back(id));
+        SURFACES.lock().unwrap().remove(id);
+    }
+
     use super::{
         HashMap, LxappAsideFocus, LxappAsideFocusState, RetargetedLxappAside, RuntimeLxappAside,
         WebTag, lxapp_aside_focus_for, retarget_runtime_lxapp_aside, runtime_lxapp_aside_hosting,
         should_hide_runtime_lxapp_aside,
     };
+    use super::{
+        LayoutPresentationPlan, PENDING_PRESENTS, SURFACES, SurfaceContent, SurfaceInteraction,
+        SurfaceKind, SurfaceRequest, SurfaceRole, WindowChrome, float_is_kept_back, present_layout,
+        present_surface,
+    };
+    use crate::traits::ui::SurfacePosition;
 
     #[test]
     fn a_float_from_an_aside_session_anchors_to_that_aside_page() {

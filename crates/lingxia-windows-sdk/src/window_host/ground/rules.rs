@@ -1,4 +1,5 @@
-//! How a drawer comes in, decided apart from its windows. Times count from its opening.
+//! How a float comes in over its ground, decided apart from the windows. Times count from its
+//! opening.
 
 use std::time::Duration;
 
@@ -6,7 +7,7 @@ use std::time::Duration;
 const WAIT_LIMIT: Duration = Duration::from_secs(1);
 const MOVE_DURATION: Duration = Duration::from_millis(200);
 
-/// A drawer on its way in.
+/// A float on its way in.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Entrance {
     /// When the panel started to come in.
@@ -29,7 +30,7 @@ pub(super) struct Step {
     pub(super) spins: bool,
 }
 
-/// What a drawer finds at a step.
+/// What a float finds at a step.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Now {
     pub(super) time: Duration,
@@ -88,9 +89,77 @@ impl Entrance {
     }
 }
 
+/// A rectangle as `[left, top, right, bottom]`.
+type Edges = [i32; 4];
+
+/// Where a panel comes in from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Way {
+    /// From beyond the edge of its area that it belongs to, so far to the right and down.
+    Beside(i32, i32),
+    /// In the middle, out of nothing.
+    Fade,
+}
+
+impl Way {
+    /// `position` as a surface's: 1 bottom, 2 left, 3 right, 4 top, else the middle.
+    pub(super) fn new(position: u8, panel: Edges, area: Edges) -> Self {
+        match position {
+            1 => Self::Beside(0, area[3] - panel[1]),
+            2 => Self::Beside(area[0] - panel[2], 0),
+            3 => Self::Beside(area[2] - panel[0], 0),
+            4 => Self::Beside(0, area[1] - panel[3]),
+            _ => Self::Fade,
+        }
+    }
+
+    /// How far beside its place the panel lies while `left` of its way is still to come.
+    pub(super) fn offset(self, left: f32) -> (i32, i32) {
+        let part = |way: i32| (way as f32 * left).round() as i32;
+        match self {
+            Self::Beside(x, y) => (part(x), part(y)),
+            Self::Fade => (0, 0),
+        }
+    }
+}
+
+/// The part of `panel` that lies in `area`, counted from the panel's own corner.
+pub(super) fn seen(panel: Edges, area: Edges) -> Edges {
+    let [left, top] = [panel[0], panel[1]];
+    [
+        area[0].max(left) - left,
+        area[1].max(top) - top,
+        area[2].min(panel[2]) - left,
+        area[3].min(panel[3]) - top,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panel_comes_from_the_edge_it_lies_at() {
+        let area = [100, 50, 1100, 650];
+        let whole = |position, panel| Way::new(position, panel, area).offset(1.0);
+        assert_eq!(whole(2, [100, 50, 400, 650]), (-300, 0));
+        assert_eq!(whole(3, [780, 70, 1080, 630]), (320, 0));
+        assert_eq!(whole(1, [100, 400, 1100, 650]), (0, 250));
+        assert_eq!(whole(4, [100, 50, 1100, 250]), (0, -200));
+        let middle = Way::new(0, [450, 250, 750, 450], area);
+        assert_eq!((middle, middle.offset(1.0)), (Way::Fade, (0, 0)));
+        let half_way = Way::new(2, [100, 50, 400, 650], area).offset(0.5);
+        assert_eq!(half_way, (-150, 0));
+    }
+
+    #[test]
+    fn a_panel_on_its_way_is_not_seen_beside_its_area() {
+        let area = [100, 50, 1100, 650];
+        assert_eq!(seen([-50, 50, 250, 650], area), [150, 0, 300, 600]);
+        assert_eq!(seen([1000, 70, 1300, 630], area), [0, 0, 100, 560]);
+        assert_eq!(seen([100, 600, 1100, 850], area), [0, 0, 1000, 50]);
+        assert_eq!(seen([200, 100, 500, 300], area), [0, 0, 300, 200]);
+    }
 
     fn at(ms: u64) -> Now {
         Now {

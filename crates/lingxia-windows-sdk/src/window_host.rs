@@ -1,12 +1,12 @@
 //! Windows host-window implementation owned by the Windows SDK layer.
 
 mod cover;
-mod drawer;
 mod first_window;
 #[cfg(feature = "runtime")]
 pub(crate) use first_window::reveal as reveal_initial_home_window;
 #[cfg(feature = "shell-chrome")]
 mod full_chrome_caption;
+mod ground;
 #[cfg(feature = "components")]
 mod relaunch_cover;
 #[cfg(feature = "components")]
@@ -50,13 +50,14 @@ use lingxia_webview::{WebTag, WebViewError};
 use lingxia_windows_contract::{
     WindowsChromeAttachedLayout, WindowsChromeAttachedState, WindowsChromeCommand,
     WindowsChromeHit, WindowsChromePanel, WindowsChromePanelLayoutInput, WindowsChromeState,
-    WindowsContentRect, WindowsFrameButton, WindowsHostBackend, WindowsHostPanelContent,
-    WindowsHostPanelKeyEvent, WindowsHostPanelTab, WindowsHostWindow, WindowsNavAnimation,
-    WindowsPanelPosition, WindowsWebViewContentWindow, WindowsWebViewWindowSnapshot,
-    WindowsWindowLayout, cleanup_webview_state, current_window_layout,
-    default_window_size_override, host_panel_input_handler, host_window_created_handlers,
-    set_webview_window_layout, set_windows_host_backend, webview_chrome_event_handler,
-    webview_close_handler, webview_visibility_handler, windows_chrome_renderer,
+    WindowsContentRect, WindowsFloatPlacement, WindowsFrameButton, WindowsHostBackend,
+    WindowsHostPanelContent, WindowsHostPanelKeyEvent, WindowsHostPanelTab, WindowsHostWindow,
+    WindowsNavAnimation, WindowsPanelPosition, WindowsWebViewContentWindow,
+    WindowsWebViewWindowSnapshot, WindowsWindowLayout, cleanup_webview_state,
+    current_window_layout, default_window_size_override, host_panel_input_handler,
+    host_window_created_handlers, set_webview_window_layout, set_windows_host_backend,
+    webview_chrome_event_handler, webview_close_handler, webview_visibility_handler,
+    windows_chrome_renderer,
 };
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -214,8 +215,8 @@ fn remember_content_focus(hwnd: HWND) {
     let focus = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() };
     let inside =
         !focus.is_invalid() && unsafe { WindowsAndMessaging::IsChild(hwnd, focus) }.as_bool();
-    if !inside && cover::lies_behind(hwnd) {
-        // Active for a moment only: what had the focus before the cover came still gets it back.
+    if !inside && (cover::lies_behind(hwnd) || ground::holds_pages_of(hwnd)) {
+        // What had the focus before the float came still gets it back.
         return;
     }
     let mut saved = DEACTIVATED_FOCUS.lock().unwrap_or_else(|e| e.into_inner());
@@ -232,6 +233,9 @@ fn restore_content_focus(hwnd: HWND) -> bool {
         let Some(index) = saved.iter().position(|(host, _)| *host == hwnd.0 as isize) else {
             return false;
         };
+        if ground::holds(hwnd_from_handle(saved[index].1)) {
+            return false;
+        }
         HWND(saved.swap_remove(index).1 as *mut _)
     };
     // SAFETY: the child is checked to still be this window's and shown before it gets focus.
@@ -314,18 +318,6 @@ const SYSTEM_MENU_COMMAND_MASK: usize = 0xfff0;
 const WM_DWMCOLORIZATIONCOLORCHANGED: u32 = 0x0320;
 /// `WM_MOUSELEAVE` (winuser.h) - not surfaced by the pinned `windows` rev.
 const WM_MOUSELEAVE: u32 = 0x02a3;
-fn overlay_min_width() -> i32 {
-    crate::dpi::px(240)
-}
-fn overlay_min_height() -> i32 {
-    crate::dpi::px(220)
-}
-fn overlay_default_width() -> i32 {
-    crate::dpi::px(460)
-}
-fn overlay_default_height() -> i32 {
-    crate::dpi::px(560)
-}
 fn resize_border() -> i32 {
     crate::dpi::px(8)
 }
@@ -650,10 +642,11 @@ struct HostChromeSnapshot {
 
 struct PlatformNativeViewHost;
 
-/// Whether the user can get at `window`: it does not lie behind a cover, and is not waiting to
-/// be seen for the first time.
+/// Whether the user can get at `window`: it does not lie behind a cover or under a modal float,
+/// and is not waiting to be seen for the first time.
 fn within_reach(window: HWND) -> bool {
     !cover::lies_behind(window)
+        && !ground::holds(window)
         && !cover::has_not_drawn(window)
         && !first_window::is_out_of_sight(cover::host_of(window))
 }
@@ -846,60 +839,39 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         present_webview_as_group_main(webtag, group_key)
     }
 
-    fn present_webview_as_overlay(
+    fn present_float(
         &self,
         webtag: &WebTag,
-        width: f64,
-        height: f64,
-        width_ratio: f64,
-        height_ratio: f64,
-        position: u8,
-    ) -> StdResult<()> {
-        present_webview_as_overlay(webtag, width, height, width_ratio, height_ratio, position)
-    }
-
-    fn present_webview_as_overlay_anchored(
-        &self,
-        webtag: &WebTag,
-        width: f64,
-        height: f64,
-        width_ratio: f64,
-        height_ratio: f64,
-        position: u8,
+        placement: WindowsFloatPlacement,
         anchor: Option<&WebTag>,
     ) -> StdResult<()> {
-        present_webview_as_overlay_anchored(
+        present_floating_overlay(
             webtag,
-            width,
-            height,
-            width_ratio,
-            height_ratio,
-            position,
-            anchor.map(|anchor| anchor.key().to_string()),
+            FloatingOverlayLayout {
+                placement,
+                anchor_webtag_key: anchor.map(|anchor| anchor.key().to_string()),
+                cover: false,
+            },
         )
     }
 
-    fn present_webview_over_window(
+    fn present_over_window(
         &self,
         webtag: &WebTag,
-        width: f64,
-        height: f64,
-        width_ratio: f64,
-        height_ratio: f64,
-        position: u8,
+        placement: WindowsFloatPlacement,
     ) -> StdResult<()> {
         present_over_window(
             webtag,
             FloatingOverlayLayout {
-                width,
-                height,
-                width_ratio,
-                height_ratio,
-                position,
+                placement,
                 anchor_webtag_key: None,
                 cover: cover::takes_whole_window(),
             },
         )
+    }
+
+    fn float_content_drawn(&self, webtag: &WebTag) {
+        update_floating_overlay(webtag.key(), |float| float.content_drawn = true);
     }
 
     fn focus_webview_content(&self, webtag: &WebTag) {
@@ -1569,54 +1541,6 @@ fn schedule_nav_snapshot_guard_release(host: HWND, overlay: isize, hold_ms: u64)
         });
 }
 
-pub fn present_webview_as_overlay(
-    webtag: &WebTag,
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
-) -> StdResult<()> {
-    present_webview_as_overlay_anchored(
-        webtag,
-        width,
-        height,
-        width_ratio,
-        height_ratio,
-        position,
-        None,
-    )
-}
-
-/// A float an aside lxapp opens anchors to that aside: `anchor` is the key of
-/// the aside page's WebView, and the float is placed against the region that
-/// page is shown in (the panel below its chrome) while it is docked. With no
-/// anchor, or when the anchor is not laid out, the main content is the
-/// reference, as before.
-#[allow(clippy::too_many_arguments)]
-pub fn present_webview_as_overlay_anchored(
-    webtag: &WebTag,
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
-    anchor_webtag_key: Option<String>,
-) -> StdResult<()> {
-    present_floating_overlay(
-        webtag,
-        FloatingOverlayLayout {
-            width,
-            height,
-            width_ratio,
-            height_ratio,
-            position,
-            anchor_webtag_key,
-            cover: false,
-        },
-    )
-}
-
 /// A plugin's cover or drawer, see [`cover`].
 fn present_over_window(webtag: &WebTag, layout: FloatingOverlayLayout) -> StdResult<()> {
     if layout.cover && cover::wait_for_host(webtag, &layout) {
@@ -1640,28 +1564,32 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         .flatten()
         .or_else(|| active_host_window_except(Some(hwnd)));
     let waiting = layout.cover && owner.is_some_and(|owner| !cover::is_on_screen(owner));
-    if let Some(owner) = owner {
-        unsafe {
-            let _ = WindowsAndMessaging::SetWindowLongPtrW(
-                hwnd,
-                WindowsAndMessaging::GWLP_HWNDPARENT,
-                owner.0 as isize,
-            );
+    let known = owner.and_then(|owner| {
+        floating_overlays(owner)
+            .into_iter()
+            .find(|float| float.webtag_key == webtag.key() && float.window == hwnd_handle(hwnd))
+    });
+    // Every layout names the floats that show; one that is up stays as it is.
+    if let Some(up) = known.as_ref().filter(|float| !float.kept_back && !waiting) {
+        if up.layout != layout {
+            update_floating_overlay(webtag.key(), |float| float.layout = layout);
+            if let Some(owner) = owner {
+                sync_window_layout(owner);
+            }
         }
-        register_floating_overlay(owner, webtag.key(), hwnd, layout.clone(), waiting);
+        return Ok(());
     }
-    // A managed overlay is not user-resizable. The shared webview-parent window
-    // carries WS_SIZEBOX, whose non-client frame insets the WebView2 client a few
-    // px from the window rect — and we size the *window* to the content rect, so
-    // the *client* (what paints) ends up narrower, leaving a strip of the webview
-    // beneath showing at the surface edges. Strip the sizing border so the client
-    // fills the window and the overlay covers the content exactly.
-    unsafe {
-        let style = WindowsAndMessaging::GetWindowLongPtrW(hwnd, WindowsAndMessaging::GWL_STYLE);
-        let stripped = style & !(WS_SIZEBOX.0 as isize);
-        if stripped != style {
-            WindowsAndMessaging::SetWindowLongPtrW(hwnd, WindowsAndMessaging::GWL_STYLE, stripped);
-        }
+    // One that comes back takes the keyboard only from the host, and where it had it.
+    let takes_keyboard = known.as_ref().is_some_and(|float| {
+        (float.had_keyboard || is_modal(&float.webtag_key))
+            && owner.is_some_and(|owner| {
+                cover::keyboard_window(owner) == Some(hwnd_handle(owner))
+                    && !cover::is_covered(owner)
+            })
+    });
+    become_float_window(hwnd, owner);
+    if let Some(owner) = owner {
+        register_floating_overlay(owner, webtag.key(), hwnd, layout.clone(), waiting);
     }
     if !waiting {
         let bounds = owner
@@ -1675,12 +1603,16 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         first_window::set_window_cloaked(hwnd, unseen || cover::has_not_drawn(hwnd));
         let forward = !unseen && comes_forward();
         let mut flags = WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED;
-        if !forward {
+        if !forward || known.is_some() {
             flags |= WindowsAndMessaging::SWP_NOACTIVATE;
         }
         cover::place(hwnd, None, rect, flags)
             .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
-        if forward {
+        if known.is_some() {
+            if !unseen && takes_keyboard {
+                cover::activate(hwnd);
+            }
+        } else if forward {
             unsafe {
                 let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
                 let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
@@ -1695,12 +1627,37 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
     set_window_handle(webtag.key(), hwnd);
     set_host_active_webtag(hwnd, webtag.key());
     sync_window_layout(hwnd);
-    if let Some(owner) = owner.filter(|owner| cover::is_covered(*owner)) {
-        cover::settle(owner);
+    if let Some(owner) = owner.filter(|owner| known.is_some() || cover::is_covered(*owner)) {
+        sync_window_layout(owner);
     }
     mark_active(webtag);
     notify_webtag_visibility(webtag.key(), true);
+    if takes_keyboard && !waiting && !owner.is_some_and(first_window::is_out_of_sight) {
+        // Its page was still hidden when the window was activated, and hidden it takes no focus.
+        focus_webview_content(webtag.key());
+    }
     Ok(())
+}
+
+/// Makes `hwnd` a popup of `owner` without a frame: its page fills it, and Windows does not count
+/// it among the app's windows. In a host without the shell it was made with a title bar. The
+/// minimize and maximize bits stay, a cover hands what they do on to its host.
+fn become_float_window(hwnd: HWND, owner: Option<HWND>) {
+    unsafe {
+        if let Some(owner) = owner {
+            let _ = WindowsAndMessaging::SetWindowLongPtrW(
+                hwnd,
+                WindowsAndMessaging::GWLP_HWNDPARENT,
+                hwnd_handle(owner),
+            );
+        }
+        let style = WindowsAndMessaging::GetWindowLongPtrW(hwnd, WindowsAndMessaging::GWL_STYLE);
+        let frame = (WS_SIZEBOX | WindowsAndMessaging::WS_CAPTION).0 as isize;
+        let bare = style & !frame | WS_POPUP.0 as isize;
+        if bare != style {
+            WindowsAndMessaging::SetWindowLongPtrW(hwnd, WindowsAndMessaging::GWL_STYLE, bare);
+        }
+    }
 }
 
 /// Corners, outline and shadow of a float that is about to lie at `rect`.
@@ -1782,7 +1739,33 @@ fn apply_floating_overlay_device_region(hwnd: HWND, owner: Option<HWND>, rect: R
     radii.iter().any(|radius| *radius > 0)
 }
 
-#[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
+/// The corners of the card, or of the simulated screen, that the float area `area` on the screen
+/// has in common with it.
+#[cfg(feature = "shell-chrome")]
+fn float_area_corner_radii(host: HWND, anchor: Option<&str>, area: RECT) -> [i32; 4] {
+    let Some(key) = anchor
+        .map(str::to_owned)
+        .or_else(|| active_webtag_key_for_window(host))
+    else {
+        return [0; 4];
+    };
+    let mut origin = POINT {
+        x: area.left,
+        y: area.top,
+    };
+    unsafe {
+        let _ = ScreenToClient(host, &mut origin);
+    }
+    let rect = RECT {
+        left: origin.x,
+        top: origin.y,
+        right: origin.x + area.right - area.left,
+        bottom: origin.y + area.bottom - area.top,
+    };
+    surface_clip_style(host, &key, rect).0
+}
+
+#[cfg(feature = "shell-chrome")]
 fn apply_per_corner_window_region(hwnd: HWND, width: i32, height: i32, radii: [i32; 4]) {
     use windows::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, DeleteObject, HGDIOBJ, RGN_OR, SetWindowRgn,
@@ -1812,7 +1795,7 @@ fn apply_per_corner_window_region(hwnd: HWND, width: i32, height: i32, radii: [i
     }
 }
 
-#[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
+#[cfg(feature = "shell-chrome")]
 fn per_corner_region_row_span(
     width: i32,
     height: i32,
@@ -1835,7 +1818,7 @@ fn per_corner_region_row_span(
     (right > left_inset).then_some((left_inset, right))
 }
 
-#[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
+#[cfg(feature = "shell-chrome")]
 fn corner_row_inset(radius: i32, edge_row: i32) -> i32 {
     if radius <= 0 || edge_row < 0 || edge_row >= radius {
         return 0;
@@ -1848,13 +1831,9 @@ fn corner_row_inset(radius: i32, edge_row: i32) -> i32 {
     (radius - horizontal - 0.5).ceil().max(0.0) as i32
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct FloatingOverlayLayout {
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
+    placement: WindowsFloatPlacement,
     /// The aside page this float anchors to, if it was opened from one.
     anchor_webtag_key: Option<String>,
     /// Lies over the host's whole window, and keeps the user from everything behind.
@@ -1864,19 +1843,17 @@ struct FloatingOverlayLayout {
 impl FloatingOverlayLayout {
     /// A panel on the left edge of the host's whole window, and not all over it.
     fn is_drawer(&self) -> bool {
-        self.cover && self.position == 2
+        self.cover && self.placement.position == 2
+    }
+
+    /// Over a ground, see [`ground`]. A cover is there at once, with nothing of its host to come
+    /// in over.
+    fn comes_in(&self) -> bool {
+        !self.cover || self.is_drawer()
     }
 
     fn rect_in(&self, bounds: RECT, scale: f64) -> RECT {
-        overlay_rect(
-            bounds,
-            self.width,
-            self.height,
-            self.width_ratio,
-            self.height_ratio,
-            self.position,
-            scale,
-        )
+        overlay_rect(bounds, &self.placement, scale)
     }
 }
 
@@ -1887,9 +1864,15 @@ struct FloatingOverlay {
     layout: FloatingOverlayLayout,
     /// Opened while its host was off screen; shown when that comes back.
     waiting: bool,
-    /// Shown but still cloaked: a drawer whose page has yet to draw, or a cover the launch did
-    /// not wait for any longer.
+    /// Shown but still cloaked: its page has yet to draw, or it is a cover the launch did not
+    /// wait for any longer.
     undrawn: bool,
+    /// What it shows from an address has something to see.
+    content_drawn: bool,
+    /// Off the screen with its lxapp, or by its opener, until it is presented again.
+    kept_back: bool,
+    /// Had the keyboard when it went off the screen.
+    had_keyboard: bool,
     /// The window that had the keyboard when a cover opened, which gets it back.
     before: Option<isize>,
 }
@@ -1900,17 +1883,15 @@ struct FloatingOverlay {
 /// tracks z-order/minimize, not screen position.
 static FLOATING_OVERLAYS: OnceLock<Mutex<HashMap<isize, Vec<FloatingOverlay>>>> = OnceLock::new();
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SurfaceInteractionState {
+    close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
-    /// The window this surface disables while it is up.
-    modal_owner: Option<isize>,
 }
 
 static SURFACE_INTERACTIONS: OnceLock<Mutex<HashMap<String, SurfaceInteractionState>>> =
     OnceLock::new();
-static MODAL_SURFACE_OWNERS: OnceLock<Mutex<HashMap<isize, (usize, bool)>>> = OnceLock::new();
 #[derive(Debug, Clone, Copy)]
 struct SurfaceCloseButton {
     window: isize,
@@ -1920,6 +1901,7 @@ struct SurfaceCloseButton {
 static SURFACE_CLOSE_BUTTONS: OnceLock<Mutex<HashMap<String, SurfaceCloseButton>>> =
     OnceLock::new();
 
+/// Puts a float on top of `owner`'s others, or one that is known back in its place among them.
 fn register_floating_overlay(
     owner: HWND,
     webtag_key: &str,
@@ -1928,39 +1910,44 @@ fn register_floating_overlay(
     waiting: bool,
 ) {
     let window = hwnd_handle(window);
-    let mut undrawn = layout.is_drawer();
-    let mut before = layout
+    let before = layout
         .cover
         .then(|| cover::keyboard_window(owner))
         .flatten()
         .filter(|before| *before != window);
-    if let Ok(mut floats) = FLOATING_OVERLAYS
+    let Ok(mut floats) = FLOATING_OVERLAYS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
+    else {
+        return;
+    };
+    let owner = hwnd_handle(owner);
+    if let Some(known) = floats
+        .get_mut(&owner)
+        .and_then(|floats| floats.iter_mut().find(|it| it.webtag_key == webtag_key))
+        .filter(|known| known.window == window)
     {
-        for overlays in floats.values_mut() {
-            overlays.retain(|overlay| {
-                let again = overlay.webtag_key == webtag_key;
-                if again && layout.cover {
-                    before = overlay.before.or(before);
-                    undrawn = overlay.undrawn;
-                }
-                !again
-            });
-        }
-        floats.retain(|_, overlays| !overlays.is_empty());
-        floats
-            .entry(hwnd_handle(owner))
-            .or_default()
-            .push(FloatingOverlay {
-                webtag_key: webtag_key.to_string(),
-                window,
-                layout,
-                waiting,
-                undrawn,
-                before,
-            });
+        known.layout = layout;
+        known.waiting = waiting;
+        known.kept_back = false;
+        known.before = known.before.or(before);
+        return;
     }
+    for overlays in floats.values_mut() {
+        overlays.retain(|overlay| overlay.webtag_key != webtag_key);
+    }
+    floats.retain(|_, overlays| !overlays.is_empty());
+    floats.entry(owner).or_default().push(FloatingOverlay {
+        webtag_key: webtag_key.to_string(),
+        window,
+        undrawn: layout.comes_in(),
+        layout,
+        waiting,
+        content_drawn: false,
+        kept_back: false,
+        had_keyboard: false,
+        before,
+    });
 }
 
 /// The floats of `owner` in opening order, which is their z-order.
@@ -2013,26 +2000,25 @@ pub fn configure_webview_surface_interaction(
         })
         .ok_or_else(|| handler_not_ready(webtag))?;
     let key = webtag.key().to_string();
-    let owner = floating_overlay_owner(&key);
+    let interaction = SurfaceInteractionState {
+        close_button,
+        dismiss_on_outside,
+        modal,
+    };
+    if surface_interaction(&key) == Some(interaction) {
+        return Ok(());
+    }
 
     clear_surface_interaction(&key);
-    let modal = modal && !dismiss_on_outside;
-    let modal_owner = owner
-        .filter(|_| modal)
-        .and_then(|owner| cover::modal_target(owner, hwnd))
-        .map(acquire_modal_surface_owner);
     if let Ok(mut interactions) = SURFACE_INTERACTIONS
         .get_or_init(|| Mutex::new(HashMap::new()))
         .lock()
     {
-        interactions.insert(
-            key.clone(),
-            SurfaceInteractionState {
-                dismiss_on_outside,
-                modal,
-                modal_owner,
-            },
-        );
+        interactions.insert(key.clone(), interaction);
+    }
+    // Its ground is what these make of it.
+    if let Some(owner) = floating_overlay_owner(&key) {
+        sync_window_layout(owner);
     }
 
     if !close_button {
@@ -2057,58 +2043,38 @@ pub fn configure_webview_surface_interaction(
 
 fn clear_surface_interaction(webtag_key: &str) {
     remove_surface_close_button(webtag_key);
-    let removed = SURFACE_INTERACTIONS
+    if let Some(mut interactions) = SURFACE_INTERACTIONS
         .get()
         .and_then(|interactions| interactions.lock().ok())
-        .and_then(|mut interactions| interactions.remove(webtag_key));
-    let Some(owner) = removed.and_then(|state| state.modal_owner) else {
-        return;
-    };
-    release_modal_surface_owner(owner);
-}
-
-fn acquire_modal_surface_owner(owner: HWND) -> isize {
-    let owner = hwnd_handle(owner);
-    if let Ok(mut owners) = MODAL_SURFACE_OWNERS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
     {
-        if let Some((count, _)) = owners.get_mut(&owner) {
-            *count += 1;
-        } else {
-            let was_enabled = unsafe { IsWindowEnabled(hwnd_from_handle(owner)).as_bool() };
-            if was_enabled {
-                unsafe {
-                    let _ = EnableWindow(hwnd_from_handle(owner), false);
-                }
-            }
-            owners.insert(owner, (1, was_enabled));
-        }
+        interactions.remove(webtag_key);
     }
-    owner
 }
 
-fn release_modal_surface_owner(owner: isize) {
-    let reenable = MODAL_SURFACE_OWNERS
+fn surface_interaction(webtag_key: &str) -> Option<SurfaceInteractionState> {
+    SURFACE_INTERACTIONS
         .get()
-        .and_then(|owners| owners.lock().ok())
-        .and_then(|mut owners| {
-            let (count, was_enabled) = owners.get_mut(&owner)?;
-            if *count > 1 {
-                *count -= 1;
-                None
-            } else {
-                let was_enabled = *was_enabled;
-                owners.remove(&owner);
-                Some(was_enabled)
-            }
-        })
-        .unwrap_or(false);
-    if reenable {
-        unsafe {
-            let _ = EnableWindow(hwnd_from_handle(owner), true);
-        }
-    }
+        .and_then(|interactions| interactions.lock().ok())
+        .and_then(|interactions| interactions.get(webtag_key).copied())
+}
+
+fn dismisses_on_outside(webtag_key: &str) -> bool {
+    surface_interaction(webtag_key).is_some_and(|state| state.dismiss_on_outside)
+}
+
+/// Whether nothing under the ground of this float is reached.
+fn is_modal(webtag_key: &str) -> bool {
+    surface_interaction(webtag_key).is_some_and(|state| state.modal)
+}
+
+/// Whether the page of an address in the float `webtag_key` has something to see.
+#[cfg(feature = "components")]
+fn address_has_drawn(webtag_key: &str) -> bool {
+    floating_overlay_host(webtag_key).is_none_or(|host| {
+        floating_overlays(host)
+            .iter()
+            .any(|float| float.webtag_key == webtag_key && float.content_drawn)
+    })
 }
 
 /// Exclusive-tray flyout: hide when the user clicks away, like Steam / Discord /
@@ -2164,50 +2130,6 @@ pub(crate) fn tray_popover_window_handle() -> Option<isize> {
     Some(handle)
 }
 
-fn dismiss_surface_on_deactivate(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
-    if (wparam.0 & 0xffff) as u32 != WindowsAndMessaging::WA_INACTIVE {
-        return;
-    }
-    let Some(webtag_key) = window_webtag_key(hwnd) else {
-        return;
-    };
-    // A press beside a drawer is on its ground; the host is active while the user moves it.
-    if !dismisses_on_outside(&webtag_key) || cover::is_cover(hwnd) {
-        return;
-    }
-    let activated = hwnd_from_handle(lparam.0);
-    let Some(owner) = floating_overlay_owner(&webtag_key) else {
-        return;
-    };
-    let activated_root = if activated.is_invalid() {
-        None
-    } else {
-        Some(unsafe { WindowsAndMessaging::GetAncestor(activated, WindowsAndMessaging::GA_ROOT) })
-    };
-    if activated != owner
-        && !activated_root.is_some_and(|root| root == owner || cover::lies_below(owner, hwnd, root))
-    {
-        return;
-    }
-    // The owner also takes activation back on its own (a page focusing its
-    // WebView, a present that foregrounds the window) right after the float
-    // shows; only a press in the owner is a tap outside.
-    if !pointer_buttons_down() {
-        log::debug!("surface {webtag_key} lost activation to its owner without a press; kept");
-        return;
-    }
-    log::debug!("surface {webtag_key} dismissed by a press in its owner");
-    invoke_close_handler(&webtag_key);
-}
-
-fn dismisses_on_outside(webtag_key: &str) -> bool {
-    SURFACE_INTERACTIONS
-        .get()
-        .and_then(|interactions| interactions.lock().ok())
-        .and_then(|interactions| interactions.get(webtag_key).copied())
-        .is_some_and(|state| state.dismiss_on_outside)
-}
-
 fn pointer_buttons_down() -> bool {
     [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
         .into_iter()
@@ -2242,7 +2164,7 @@ fn floating_overlay_rect(
     window: HWND,
     layout: &FloatingOverlayLayout,
 ) -> Option<RECT> {
-    floating_overlay_place(owner, window, layout).map(|rect| drawer::on_its_way(window, rect))
+    floating_overlay_place(owner, window, layout).map(|rect| ground::on_its_way(window, rect))
 }
 
 /// Where a float belongs. `None` while its host has no area, as a minimized one.
@@ -2262,6 +2184,7 @@ fn sync_floating_overlays(owner: HWND) {
         };
         // A restored host is laid out before its floats are back; a cover has to fit it then.
         if overlay.waiting
+            || overlay.kept_back
             || !webtag_is_visible(&overlay.webtag_key) && !cover::spans_window(window)
         {
             continue;
@@ -2306,18 +2229,20 @@ fn raise_floating_overlays(owner: HWND) {
         if let Some(float) = window_handle_for_key(&overlay.webtag_key)
             && is_window_handle_valid(hwnd_handle(float))
         {
-            unsafe {
-                let _ = WindowsAndMessaging::SetWindowPos(
-                    float,
-                    Some(WindowsAndMessaging::HWND_TOP),
-                    0,
-                    0,
-                    0,
-                    0,
-                    WindowsAndMessaging::SWP_NOMOVE
-                        | WindowsAndMessaging::SWP_NOSIZE
-                        | WindowsAndMessaging::SWP_NOACTIVATE,
-                );
+            for window in [ground::under(float), Some(float)].into_iter().flatten() {
+                unsafe {
+                    let _ = WindowsAndMessaging::SetWindowPos(
+                        window,
+                        Some(WindowsAndMessaging::HWND_TOP),
+                        0,
+                        0,
+                        0,
+                        0,
+                        WindowsAndMessaging::SWP_NOMOVE
+                            | WindowsAndMessaging::SWP_NOSIZE
+                            | WindowsAndMessaging::SWP_NOACTIVATE,
+                    );
+                }
             }
         }
     }
@@ -2523,6 +2448,12 @@ unsafe extern "system" fn drill_back_proc(
                 }
             }
             LRESULT(1)
+        }
+        WindowsAndMessaging::WM_SHOWWINDOW
+            if unsafe { WindowsAndMessaging::GetWindow(hwnd, WindowsAndMessaging::GW_OWNER) }
+                .is_ok_and(|surface| cover::stays_with_its_lxapp(surface, wparam, lparam)) =>
+        {
+            LRESULT(0)
         }
         WindowsAndMessaging::WM_MOUSEACTIVATE => {
             LRESULT(WindowsAndMessaging::MA_NOACTIVATE as isize)
@@ -2742,11 +2673,17 @@ fn show_surface_close_button(surface: HWND, webtag_key: String) {
     log::debug!("surface close button shown for {webtag_key}");
 }
 
+/// The button is a window of its own, and shows only while its surface does.
 fn sync_surface_close_button(surface: HWND, button: HWND) {
     let mut rect = RECT::default();
     if unsafe { WindowsAndMessaging::GetWindowRect(surface, &mut rect) }.is_err() {
         return;
     }
+    let shows = if is_window_visible(surface) {
+        WindowsAndMessaging::SWP_SHOWWINDOW
+    } else {
+        WindowsAndMessaging::SWP_HIDEWINDOW
+    };
     unsafe {
         let _ = WindowsAndMessaging::SetWindowPos(
             button,
@@ -2755,7 +2692,7 @@ fn sync_surface_close_button(surface: HWND, button: HWND) {
             rect.top + surface_close_margin(),
             surface_close_size(),
             surface_close_size(),
-            WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
+            WindowsAndMessaging::SWP_NOACTIVATE | shows,
         );
     }
 }
@@ -2988,7 +2925,7 @@ fn overlay_reference_rect_for_host(host: HWND) -> Option<RECT> {
     };
     let width = client.right - client.left;
     let height = client.bottom - client.top;
-    if width <= overlay_min_width() || height <= overlay_min_height() {
+    if width <= 2 * overlay_margin() || height <= 2 * overlay_margin() {
         return None;
     }
     let mut origin = POINT {
@@ -3009,16 +2946,9 @@ fn overlay_reference_rect_for_host(host: HWND) -> Option<RECT> {
 }
 
 /// `width`/`height` are CSS px; `scale` maps them to the physical `bounds`.
-fn overlay_rect(
-    bounds: RECT,
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
-    scale: f64,
-) -> RECT {
-    let (width, height) = (width * scale, height * scale);
+fn overlay_rect(bounds: RECT, placement: &WindowsFloatPlacement, scale: f64) -> RECT {
+    let position = placement.position;
+    let pixels = |length: f64| (length * scale).round() as i32;
     let bounds_width = (bounds.right - bounds.left).max(1);
     let bounds_height = (bounds.bottom - bounds.top).max(1);
     // Honor the caller's extent — an absolute size, else a fraction of the host
@@ -3027,18 +2957,18 @@ fn overlay_rect(
     // is a fraction of the content, so `width_ratio = 1.0` is a full-width sheet;
     // this matches the cross-platform surface contract honored on macOS/iOS.
     let overlay_width = resolve_overlay_extent(
-        width,
-        width_ratio,
+        placement.width * scale,
+        placement.width_ratio,
         bounds_width,
-        overlay_default_width(),
-        overlay_min_width(),
+        pixels(placement.default_size[0]),
+        pixels(placement.min_size[0]),
     );
     let overlay_height = resolve_overlay_extent(
-        height,
-        height_ratio,
+        placement.height * scale,
+        placement.height_ratio,
         bounds_height,
-        overlay_default_height(),
-        overlay_min_height(),
+        pixels(placement.default_size[1]),
+        pixels(placement.min_size[1]),
     );
 
     // A surface that fills the cross axis is a sheet: flush to its anchored edge
@@ -6472,9 +6402,12 @@ fn handle_window_position_changed(hwnd: HWND, lparam: LPARAM) {
     }
     if moved || sized {
         sync_floating_overlays(hwnd);
-        if let Some(webtag_key) = window_webtag_key(hwnd) {
-            sync_surface_close_button_for_webtag(hwnd, &webtag_key);
-        }
+    }
+    let hidden = flags.0 & WindowsAndMessaging::SWP_HIDEWINDOW.0 != 0;
+    if (moved || sized || shown || hidden)
+        && let Some(webtag_key) = window_webtag_key(hwnd)
+    {
+        sync_surface_close_button_for_webtag(hwnd, &webtag_key);
     }
 }
 
@@ -7147,7 +7080,7 @@ fn is_separate_shell_window(hwnd: HWND) -> bool {
 fn hide_other_workspace_windows(host: HWND) {
     let host_device_framed = window_is_device_framed(host);
     for hwnd in registered_host_windows() {
-        if hwnd == host || !is_window_visible(hwnd) || cover::spans_window(hwnd) {
+        if hwnd == host || !is_window_visible(hwnd) || cover::is_float(hwnd) {
             continue;
         }
         // A parked page parent is never a legitimate separate window, however
@@ -7654,7 +7587,7 @@ pub(crate) fn focus_webview_content(webtag_key: &str) {
     let Some(window) = window_handle_for_key(webtag_key) else {
         return;
     };
-    if cover::lies_behind(window) {
+    if cover::lies_behind(window) || ground::lies_over(window, webtag_key) {
         return;
     }
     let key = webtag_key.to_string();
@@ -11583,7 +11516,7 @@ pub fn hide_webview_window(webtag: &WebTag) -> StdResult<()> {
         sync_active_host_layout();
         return Ok(());
     }
-    cover::before_close(webtag.key());
+    let is_float = cover::keep_back(webtag.key());
     handler.set_content_visible(false)?;
     let native_parent = hwnd_from_handle(handler.native_view().window);
     if current_host.is_some_and(|host| host != native_parent) {
@@ -11612,7 +11545,9 @@ pub fn hide_webview_window(webtag: &WebTag) -> StdResult<()> {
     }
     notify_webtag_visibility(webtag.key(), false);
     release_fullscreen_drill(webtag.key());
-    unregister_floating_overlay(webtag.key());
+    if !is_float {
+        clear_surface_interaction(webtag.key());
+    }
     #[cfg(feature = "components")]
     restore_previous_lxapp_after_hide(current_host, webtag);
     #[cfg(not(feature = "components"))]
@@ -11801,7 +11736,7 @@ fn show_lingxia_system_about_task_dialog(
 ) -> bool {
     use windows::Win32::UI::Controls::{
         TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TDCBF_OK_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
-        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN, TaskDialogIndirect,
+        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN,
     };
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
 
@@ -11839,13 +11774,29 @@ fn show_lingxia_system_about_task_dialog(
         ..Default::default()
     };
 
-    let shown = unsafe { TaskDialogIndirect(&config, None, None, None) }.is_ok();
+    let shown = show_task_dialog(&config);
     if owns_icon && icon_handle != 0 {
         unsafe {
             let _ = DestroyIcon(HICON(icon_handle as *mut core::ffi::c_void));
         }
     }
     shown
+}
+
+/// Only version 6 of comctl32 has it, which a host asks for in its manifest. A test program has
+/// none and would not start.
+#[cfg(feature = "runtime")]
+pub(crate) fn show_task_dialog(config: &windows::Win32::UI::Controls::TASKDIALOGCONFIG) -> bool {
+    #[cfg(not(test))]
+    {
+        use windows::Win32::UI::Controls::TaskDialogIndirect;
+        unsafe { TaskDialogIndirect(config, None, None, None) }.is_ok()
+    }
+    #[cfg(test)]
+    {
+        let _ = config;
+        false
+    }
 }
 
 #[cfg(feature = "runtime")]
@@ -12010,6 +11961,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 LRESULT(0)
             }
             WindowsAndMessaging::WM_SHOWWINDOW => {
+                if cover::stays_with_its_lxapp(hwnd, wparam, lparam) {
+                    return LRESULT(0);
+                }
                 // Host messages can invalidate a visible controller when its
                 // parent disappears, but cannot prove a controller was shown.
                 // Presentation/reconciliation publishes `true` only after its
@@ -12039,7 +11993,6 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 }
                 #[cfg(feature = "runtime")]
                 dismiss_tray_popover_on_deactivate(hwnd, wparam);
-                dismiss_surface_on_deactivate(hwnd, wparam, lparam);
                 #[cfg(feature = "components")]
                 dispatch_host_focus(hwnd, active);
                 let minimized = (wparam.0 >> 16) & 0xffff != 0;
@@ -12423,7 +12376,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "shell-chrome")]
                 destroy_transparent_tabbar_overlay(hwnd);
                 cover::remove_edges(hwnd);
-                drawer::forget(hwnd);
+                ground::forget(hwnd);
                 #[cfg(feature = "shell-chrome")]
                 full_chrome_caption::destroy_full_chrome_caption_overlay(hwnd);
                 #[cfg(feature = "shell-chrome")]
@@ -13978,6 +13931,166 @@ mod tests {
 
         super::remove_window_handle(key);
         super::clear_host_active_webtag(key);
+    }
+
+    /// Runs `check` on the thread of the host windows, with a host and the window of a float.
+    fn with_host_and_float(
+        name: &str,
+        check: impl FnOnce(super::HWND, super::HWND, &str) + Send + 'static,
+    ) {
+        use super::*;
+        let tag = |what: &str| WebTag::from(format!("{name}:{what}").as_str());
+        let (host_tag, float_tag) = (tag("host"), tag("float"));
+        let outcome = run_on_webview_ui_thread(move || {
+            let window =
+                |tag: &WebTag| hwnd_from_handle(create_webview_parent_window(tag).unwrap().window);
+            let (host, float) = (window(&host_tag), window(&float_tag));
+            become_float_window(float, Some(host));
+            let layout = FloatingOverlayLayout {
+                placement: WindowsFloatPlacement::default(),
+                anchor_webtag_key: None,
+                cover: false,
+            };
+            register_floating_overlay(host, float_tag.key(), float, layout, false);
+            for window in [host, float] {
+                let _ = unsafe {
+                    WindowsAndMessaging::ShowWindow(window, WindowsAndMessaging::SW_SHOWNOACTIVATE)
+                };
+            }
+            // The thread serves the next test as well.
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check(host, float, float_tag.key())
+            }));
+            unregister_floating_overlay(float_tag.key());
+            for window in [float, host] {
+                let _ = unsafe { WindowsAndMessaging::DestroyWindow(window) };
+            }
+            for tag in [&host_tag, &float_tag] {
+                remove_window_handle(tag.key());
+            }
+            outcome.map_err(|why| match why.downcast::<String>() {
+                Ok(why) => *why,
+                Err(why) => why
+                    .downcast::<&str>()
+                    .map_or_else(|_| String::new(), |why| why.to_string()),
+            })
+        });
+        if let Err(why) = outcome.expect("the thread of the host windows is gone") {
+            panic!("{why}");
+        }
+    }
+
+    /// The windows here have the frame of a host without the shell.
+    #[test]
+    fn a_float_stays_across_pages_and_has_no_title_bar() {
+        with_host_and_float("float-stays-test", |host, float, _| {
+            use super::*;
+            let stray_tag = WebTag::from("float-stays-test:stray");
+            let stray = create_webview_parent_window(&stray_tag).unwrap().window;
+            let stray = hwnd_from_handle(stray);
+            let place = RECT {
+                left: 20,
+                top: 20,
+                right: 320,
+                bottom: 220,
+            };
+            let mut page = RECT::default();
+            unsafe {
+                let _ =
+                    WindowsAndMessaging::ShowWindow(stray, WindowsAndMessaging::SW_SHOWNOACTIVATE);
+                let flags = WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_NOZORDER
+                    | WindowsAndMessaging::SWP_FRAMECHANGED;
+                cover::place(float, None, place, flags).unwrap();
+                WindowsAndMessaging::GetClientRect(float, &mut page).unwrap();
+            }
+            assert_eq!(
+                (page.right, page.bottom),
+                (300, 200),
+                "all of it is its page"
+            );
+
+            // What every page shown in the main window ends with.
+            hide_other_workspace_windows(host);
+            assert!(is_window_visible(float));
+            assert!(
+                !is_window_visible(stray),
+                "a second window of the workspace"
+            );
+            assert!(cover::is_float(float) && !cover::is_float(host));
+
+            let _ = unsafe { WindowsAndMessaging::DestroyWindow(stray) };
+            remove_window_handle(stray_tag.key());
+        });
+    }
+
+    /// A switch while the window is minimized or in the tray puts the float away with its lxapp.
+    #[test]
+    fn a_window_that_comes_back_leaves_the_float_of_another_lxapp_away() {
+        with_host_and_float("float-away-test", |host, float, key| {
+            use super::*;
+            use WindowsAndMessaging::{SW_HIDE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE};
+            let show = |window, how| {
+                let _ = unsafe { WindowsAndMessaging::ShowWindow(window, how) };
+            };
+            for away in [SW_SHOWMINNOACTIVE, SW_HIDE] {
+                show(host, away);
+                assert!(!is_window_visible(float), "it goes with its window");
+                show(host, SW_SHOWNOACTIVATE);
+                assert!(is_window_visible(float), "and comes back with it");
+
+                show(host, away);
+                assert!(cover::keep_back(key));
+                show(float, SW_HIDE);
+                show(host, SW_SHOWNOACTIVATE);
+                assert!(is_window_visible(host));
+                assert!(!is_window_visible(float), "its lxapp is not in front");
+
+                update_floating_overlay(key, |float| float.kept_back = false);
+                show(float, SW_SHOWNOACTIVATE);
+            }
+        });
+    }
+
+    #[test]
+    fn the_close_button_of_a_float_goes_and_comes_with_it() {
+        with_host_and_float("float-button-test", |host, float, key| {
+            use super::*;
+            use WindowsAndMessaging::{SW_HIDE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE};
+            let show = |window, how| {
+                let _ = unsafe { WindowsAndMessaging::ShowWindow(window, how) };
+            };
+            show_surface_close_button(float, key.to_string());
+            let button = SURFACE_CLOSE_BUTTONS.get().unwrap().lock().unwrap()[key].window;
+            let is_shown = || is_window_visible(hwnd_from_handle(button));
+            assert!(is_shown());
+
+            // Another lxapp comes in front, and its own again.
+            assert!(cover::keep_back(key));
+            show(float, SW_HIDE);
+            assert!(!is_shown(), "its float is away");
+            update_floating_overlay(key, |float| float.kept_back = false);
+            show(float, SW_SHOWNOACTIVATE);
+            assert!(is_shown());
+
+            for away in [SW_SHOWMINNOACTIVE, SW_HIDE] {
+                show(host, away);
+                assert!(!is_shown(), "it goes with the window");
+                show(host, SW_SHOWNOACTIVATE);
+                assert!(is_shown(), "and comes back with it");
+
+                // The other lxapp comes in front meanwhile.
+                show(host, away);
+                assert!(cover::keep_back(key));
+                show(float, SW_HIDE);
+                show(host, SW_SHOWNOACTIVATE);
+                assert!(!is_shown(), "its float stays away");
+                update_floating_overlay(key, |float| float.kept_back = false);
+                show(float, SW_SHOWNOACTIVATE);
+                assert!(is_shown());
+            }
+            remove_surface_close_button(key);
+        });
     }
 
     #[test]
