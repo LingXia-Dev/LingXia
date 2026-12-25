@@ -7,8 +7,8 @@ plugins {
     id("com.vanniktech.maven.publish") version "0.34.0" apply false
 }
 
-val targetSdkProp = (project.findProperty("targetSdk") as String?)?.toIntOrNull() ?: 35
-val compileSdkProp = (project.findProperty("compileSdk") as String?)?.toIntOrNull() ?: 35
+val targetSdkProp = (project.findProperty("targetSdk") as String?)?.toIntOrNull() ?: 36
+val compileSdkProp = (project.findProperty("compileSdk") as String?)?.toIntOrNull() ?: 36
 
 android {
     namespace = "com.lingxia.lxapp"

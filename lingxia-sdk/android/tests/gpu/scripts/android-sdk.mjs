@@ -30,7 +30,7 @@ export function tool(sdk, relative, script = false) {
 }
 
 export const buildTools = sdk => join(sdk, 'build-tools/35.0.0');
-export const androidJar = sdk => join(sdk, 'platforms/android-35/android.jar');
+export const androidJar = sdk => join(sdk, 'platforms/android-36/android.jar');
 
 export function latestNdk(sdk) {
   const root = join(sdk, 'ndk');

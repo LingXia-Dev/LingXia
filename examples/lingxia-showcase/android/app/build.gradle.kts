@@ -117,7 +117,7 @@ if (!releaseSigningEnabled) {
 
 android {
     namespace = "com.lingxia.example.lxapp"
-    compileSdk = 35
+    compileSdk = 36
 
     // The default filter drops `_`-prefixed directories and dotfiles; lxapp bundles
     // (e.g. `_view/` View chunks) must ship verbatim. Only VCS/OS clutter is skipped.
@@ -137,7 +137,7 @@ android {
         manifestPlaceholders["lxSplashTheme"] = lingxiaSplashTheme
         manifestPlaceholders["lxLaunchOrientation"] = lingxiaLaunchOrientation
         minSdk = requestedMinSdk
-        targetSdk = 35
+        targetSdk = 36
         versionCode = lingxiaVersionCode
         versionName = lingxiaVersionName
         ndk {
@@ -203,8 +203,7 @@ android {
     }
 }
 
-// libmpv's published AAR requires compileSdk 36. Extract only the JNI libs and
-// keep MPVLib.kt in this module so the host can stay on compileSdk 35.
+// Only libmpv's JNI libs are taken from its published AAR; MPVLib.kt is kept in this module.
 val extractMpvJni by tasks.registering {
     outputs.dir(mpvJniDir)
     doLast {

@@ -32,9 +32,9 @@ export ANDROID_SDK_ROOT=$HOME/android-sdk
 export ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/28.2.13676358
 
 $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install \
-  "build-tools;34.0.0" \
+  "build-tools;35.0.0" \
   "platform-tools" \
-  "platforms;android-33" \
+  "platforms;android-36" \
   "ndk;28.2.13676358"
 ```
 

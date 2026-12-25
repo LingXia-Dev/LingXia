@@ -4,7 +4,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val compileSdkProp = (project.findProperty("compileSdk") as String?)?.toIntOrNull() ?: 35
+val compileSdkProp = (project.findProperty("compileSdk") as String?)?.toIntOrNull() ?: 36
 // The identity the CLI checks in the operator's `ready` line and hello.
 val operatorBuild = (project.findProperty("lingxia.operator.build") as String?) ?: "unset"
 
@@ -15,7 +15,7 @@ android {
     defaultConfig {
         applicationId = "com.lingxia.dialogoperator"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "1"
         buildConfigField("String", "OPERATOR_BUILD", "\"$operatorBuild\"")

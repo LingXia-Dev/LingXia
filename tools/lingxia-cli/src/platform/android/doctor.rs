@@ -206,7 +206,7 @@ fn android_sdk_install_hint() -> String {
         "Download Android command-line tools: {}\n\
 Set env var and install SDK tools:\n\
 export ANDROID_SDK_ROOT=$HOME/android-sdk\n\
-$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install \"build-tools;34.0.0\" \"platform-tools\" \"platforms;android-33\" \"ndk;28.2.13676358\"\n\
+$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install \"build-tools;35.0.0\" \"platform-tools\" \"platforms;android-36\" \"ndk;28.2.13676358\"\n\
 If permission is denied, retry with:\n\
 sudo $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --install ...",
         ANDROID_CMDLINE_TOOLS_URL
