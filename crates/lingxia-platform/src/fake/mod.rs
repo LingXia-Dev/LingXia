@@ -455,7 +455,8 @@ impl FakePlatform {
     }
 
     /// Run `hook` once, inside the next call to `method` and before it is recorded: what
-    /// else happens while that call is on its way. Only `navigate` and `present_surface` take one.
+    /// else happens while that call is on its way. Only `navigate`,
+    /// `present_layout` and `present_surface` take one.
     pub fn before(&self, method: &'static str, hook: impl FnOnce() + Send + 'static) {
         self.state().before.insert(method, Box::new(hook));
     }
@@ -609,6 +610,7 @@ impl NativeSurfaces for FakePlatform {
         window_id: &str,
         _plan: &lingxia_surface::LayoutPresentationPlan,
     ) -> Result<(), Error> {
+        self.meanwhile("present_layout");
         self.record(Call::PresentLayout {
             window: window_id.to_string(),
         })

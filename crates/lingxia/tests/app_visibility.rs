@@ -1,0 +1,348 @@
+//! On a desktop an lxapp's `onShow` and `onHide` follow whether its main is the one in front,
+//! not who changed it.
+
+use lxapp::LxAppDelegate;
+use serde_json::json;
+use std::sync::Arc;
+use std::time::Duration;
+
+const HOME: &str = "com.example.visible-home";
+const OTHER: &str = "com.example.visible-other";
+const DECLARED: &str = "com.example.visible-declared";
+const PAGE: &str = "pages/home/index";
+/// On Windows only a host with a window can make the WebView, and a page without one is dropped.
+const KEEPS_PAGE: bool = !cfg!(windows);
+
+fn __lingxia_install_routes() {}
+
+fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
+    let dir = root.join(appid);
+    std::fs::create_dir_all(&dir).unwrap();
+    let logic = r#"
+        globalThis.heard = [];
+        const hear = what => { globalThis.heard.push(what); };
+        __registerApp({
+            onLaunch() {},
+            onShow(e) { hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
+            onHide(e) { hear(`hide ${e.reason}`); },
+        });
+        __registerPage("pages/home/index", { data: {} });"#;
+    std::fs::write(dir.join("logic.js"), logic).unwrap();
+    let manifest = json!({
+        "appId": appid,
+        "version": "1.0.0",
+        "logic": true,
+        "pages": [{ "name": "home", "path": PAGE }],
+    });
+    std::fs::write(dir.join("lxapp.json"), manifest.to_string()).unwrap();
+    dir
+}
+
+fn app(appid: &str) -> Arc<lingxia::LxApp> {
+    lxapp::try_get(appid).unwrap_or_else(|| panic!("{appid} is not live"))
+}
+
+/// `lx.nav.go({ app })`, or a link: the runtime opens, the host brings the main to the front and
+/// reports it.
+fn opens(appid: &str, query: &str) {
+    let app = lxapp::open_lxapp(appid, lxapp::LxAppStartupOptions::new(query));
+    app.unwrap().set_active_main();
+    presented(appid);
+}
+
+/// The macOS host brings up the mains it declares, home among them, without an open.
+fn brings_up(appid: &str) {
+    store().start_logic(appid).unwrap();
+    app(appid).set_active_main();
+    presented(appid);
+}
+
+/// The host answers an open, and reports the page when it mounts it: not again for one it kept.
+fn presented(appid: &str) {
+    let kept = app(appid).is_opened();
+    let session = app(appid).session_id();
+    app(appid).on_lxapp_opened(String::new(), session);
+    if !kept {
+        let _ = lxapp::notify_page_host_visibility(appid, PAGE, true);
+    }
+}
+
+fn store() -> &'static lingxia::testing::TestStore {
+    static STORE: std::sync::OnceLock<lingxia::testing::TestStore> = std::sync::OnceLock::new();
+    STORE
+        .get_or_init(|| lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME))
+}
+
+/// The user closes `appid`'s row.
+fn closes(appid: &str) {
+    let closed = app(HOME).close_main_surface(appid, "user");
+    assert_eq!(closed.removed(), [appid]);
+    reports_closed(appid);
+}
+
+/// The host's report that `appid` left the screen; its row stays when it restarts.
+fn reports_closed(appid: &str) {
+    let session = app(appid).session_id();
+    app(appid).on_lxapp_closed(session);
+}
+
+/// `appid` hears of a press on its row and of the press that takes it away again.
+#[track_caller]
+fn follows_its_row(appid: &str) -> impl Future<Output = ()> + '_ {
+    let line = std::panic::Location::caller().line();
+    async move {
+        presses_row(HOME);
+        heard(HOME).await;
+        heard(appid).await;
+        presses_row(appid);
+        hears_from(line, appid, &BACK).await;
+        hears_from(line, HOME, &LEFT).await;
+        presses_row(HOME);
+        hears_from(line, appid, &LEFT).await;
+        hears_from(line, HOME, &BACK).await;
+    }
+}
+
+/// A press on the row of `surface` in the sidebar.
+fn presses_row(surface: &str) {
+    assert!(app(HOME).set_active_main_surface(surface), "{surface}");
+}
+
+async fn heard_so_far(appid: &str) -> Vec<String> {
+    let heard = app(appid).eval_logic("globalThis.heard".into()).await;
+    serde_json::from_value(heard.unwrap()).unwrap()
+}
+
+/// `appid`'s Logic hears `what` since the last call, and nothing more.
+#[track_caller]
+fn hears<'a>(appid: &'a str, what: &'a [&'a str]) -> impl Future<Output = ()> + 'a {
+    hears_from(std::panic::Location::caller().line(), appid, what)
+}
+
+async fn hears_from(line: u32, appid: &str, what: &[&str]) {
+    for _ in 0..100 {
+        if heard_so_far(appid).await.len() >= what.len() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(heard(appid).await, what, "{appid}, asked in line {line}");
+}
+
+/// What `appid`'s Logic heard since the last call, once nothing new comes. Its page is shown
+/// exactly while the lxapp is.
+async fn heard(appid: &str) -> Vec<String> {
+    let mut last = heard_so_far(appid).await;
+    let mut quiet = 0;
+    while quiet < 5 {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let now = heard_so_far(appid).await;
+        quiet = if now == last { quiet + 1 } else { 0 };
+        last = now;
+    }
+    let cleared = app(appid).eval_logic("globalThis.heard = []".into()).await;
+    cleared.unwrap();
+    if KEEPS_PAGE {
+        let shown = app(appid).is_shown();
+        assert_eq!(store().page_shown(appid), Some(shown), "{appid}");
+    }
+    last
+}
+
+const NOTHING: [&str; 0] = [];
+const LEFT: [&str; 1] = ["hide switchAway"];
+const BACK: [&str; 1] = ["show switchBack"];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_lxapp_hears_whether_its_main_is_in_front() {
+    let packages = tempfile::tempdir().unwrap();
+    for appid in [HOME, OTHER, DECLARED] {
+        store().stage(package(packages.path(), appid)).unwrap();
+    }
+
+    brings_up(HOME);
+    hears(HOME, &["show open"]).await;
+    opens(OTHER, "");
+    hears(HOME, &LEFT).await;
+    hears(OTHER, &["show open"]).await;
+
+    // By the sidebar, there and back; the row in front says nothing.
+    presses_row(HOME);
+    hears(HOME, &BACK).await;
+    hears(OTHER, &LEFT).await;
+    assert!(app(HOME).is_shown() && !app(OTHER).is_shown());
+    presses_row(HOME);
+    hears(HOME, &NOTHING).await;
+    hears(OTHER, &NOTHING).await;
+
+    // Opened again, the lxapp hears of it once, with what it was opened with.
+    opens(OTHER, "?id=7");
+    hears(HOME, &LEFT).await;
+    hears(OTHER, &["show switchBack 7"]).await;
+    presses_row(HOME);
+    presses_row(OTHER);
+    presses_row(HOME);
+    assert_eq!(heard(OTHER).await.last().unwrap(), "hide switchAway");
+    assert!(app(HOME).is_shown() && !app(OTHER).is_shown());
+    heard(HOME).await;
+
+    // With a browser tab in front no lxapp can be seen, whatever the host says of the last one.
+    app(HOME)
+        .add_browser_main("t1", "https://example.com/")
+        .unwrap();
+    presses_row(&lxapp::browser_main_surface_id("t1"));
+    hears(HOME, &LEFT).await;
+    lxapp::notify_lxapp_host_visibility(HOME, false).unwrap();
+    lxapp::notify_lxapp_host_visibility(HOME, true).unwrap();
+    hears(HOME, &NOTHING).await;
+    presses_row(HOME);
+    hears(HOME, &BACK).await;
+    presses_row(&lxapp::browser_main_surface_id("t1"));
+    hears(HOME, &LEFT).await;
+    app(HOME).remove_browser_main("t1");
+    let front = app(HOME).surface_switcher_snapshot().active_surface_id;
+    assert_eq!(heard(&front.unwrap()).await, BACK);
+    presses_row(HOME);
+    heard(HOME).await;
+    heard(OTHER).await;
+
+    // Minimized and back: the lxapp in front hears it, whichever the host names.
+    app(OTHER).host_window_seen(false);
+    hears(HOME, &["hide background"]).await;
+    app(OTHER).host_window_seen(true);
+    hears(HOME, &["show foreground"]).await;
+    hears(OTHER, &NOTHING).await;
+
+    // A switch behind the minimized window is heard when the window comes back.
+    app(HOME).host_window_seen(false);
+    heard(HOME).await;
+    presses_row(OTHER);
+    lxapp::notify_lxapp_host_visibility(OTHER, true).unwrap();
+    hears(OTHER, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    hears(OTHER, &BACK).await;
+    hears(HOME, &NOTHING).await;
+
+    // So is one away from a browser tab, which no lxapp was told to leave.
+    app(HOME)
+        .add_browser_main("t2", "https://example.com/")
+        .unwrap();
+    presses_row(&lxapp::browser_main_surface_id("t2"));
+    hears(OTHER, &LEFT).await;
+    app(HOME).host_window_seen(false);
+    presses_row(HOME);
+    hears(HOME, &NOTHING).await;
+    app(OTHER).host_window_seen(true);
+    hears(HOME, &BACK).await;
+    hears(OTHER, &NOTHING).await;
+    app(HOME).remove_browser_main("t2");
+
+    // A switch under a cover is heard when the cover is gone, and nobody sees that in a
+    // minimized window.
+    if KEEPS_PAGE {
+        let cover = store().cover(HOME, PAGE).unwrap();
+        hears(HOME, &NOTHING).await;
+        presses_row(OTHER);
+        hears(HOME, &LEFT).await;
+        hears(OTHER, &NOTHING).await;
+        app(HOME).host_window_seen(false);
+        app(HOME).close_surface(&cover, "programmatic").unwrap();
+        hears(OTHER, &NOTHING).await;
+        app(HOME).host_window_seen(true);
+        hears(OTHER, &BACK).await;
+        presses_row(HOME);
+        hears(HOME, &BACK).await;
+        hears(OTHER, &LEFT).await;
+    }
+
+    // Ten quick switches end where the last one went, one hide for every show.
+    for _ in 0..10 {
+        presses_row(OTHER);
+        presses_row(HOME);
+    }
+    let (home, other) = (heard(HOME).await, heard(OTHER).await);
+    let count = |of: &[String], what: &str| of.iter().filter(|it| it.starts_with(what)).count();
+    for (heard, last) in [(&home, "show switchBack"), (&other, "hide switchAway")] {
+        assert_eq!(count(heard, "show"), count(heard, "hide"), "{heard:?}");
+        assert!(heard.last().is_none_or(|it| it == last), "{heard:?}");
+    }
+    assert!(app(HOME).is_shown() && !app(OTHER).is_shown());
+
+    // A row pressed while another layout is on its way to the screen: that layout, there last,
+    // does not say who is in front.
+    platform.before("present_layout", || presses_row(OTHER));
+    let tab = app(HOME).add_browser_main("t3", "https://example.com/");
+    tab.unwrap();
+    hears(HOME, &LEFT).await;
+    hears(OTHER, &BACK).await;
+    assert!(app(OTHER).is_shown() && !app(HOME).is_shown());
+    app(HOME).remove_browser_main("t3");
+    presses_row(HOME);
+    hears(HOME, &BACK).await;
+    hears(OTHER, &LEFT).await;
+
+    // A page of its own as a second main leaves its lxapp in front.
+    if KEEPS_PAGE {
+        let target = lxapp::PageSurfaceTarget::Page(lxapp::PageTarget::Path(PAGE.into()));
+        let request =
+            lxapp::PageSurfaceRequest::new("second", target).role(lxapp::SurfaceRole::Main);
+        let second = app(HOME).open_surface(request).unwrap().id;
+        presses_row(OTHER);
+        hears(HOME, &LEFT).await;
+        presses_row(&second);
+        hears(HOME, &BACK).await;
+        presses_row(HOME);
+        lxapp::notify_lxapp_host_visibility(HOME, true).unwrap();
+        hears(HOME, &NOTHING).await;
+        app(HOME).close_surface(&second, "programmatic").unwrap();
+        heard(HOME).await;
+        heard(OTHER).await;
+    }
+
+    // A closed main leaves the one it uncovers in front.
+    opens(OTHER, "");
+    heard(HOME).await;
+    closes(OTHER);
+    hears(HOME, &BACK).await;
+
+    // An open whose own show never comes does not keep the lxapp silent: overtaken by a close,
+    // never presented by the host, or presented as an aside.
+    opens(OTHER, "");
+    lxapp::open_lxapp(OTHER, lxapp::LxAppStartupOptions::new("")).unwrap();
+    closes(OTHER);
+    opens(OTHER, "");
+    follows_its_row(OTHER).await;
+    lxapp::open_lxapp(OTHER, lxapp::LxAppStartupOptions::new("?id=8")).unwrap();
+    follows_its_row(OTHER).await;
+    closes(OTHER);
+    let (aside, main) = (lxapp::LxAppOpenRegion::Aside, lxapp::LxAppOpenRegion::Main);
+    let options = lxapp::LxAppStartupOptions::new("");
+    lxapp::open_lxapp_in_region(Some(&app(HOME)), OTHER, aside, None, options).unwrap();
+    presented(OTHER);
+    assert!(app(HOME).is_shown() && app(OTHER).is_shown());
+    app(OTHER).move_to_region(main, None).unwrap();
+    follows_its_row(OTHER).await;
+
+    // Restarted, in a new session.
+    presses_row(OTHER);
+    let before = app(OTHER).session_id();
+    let platform = store().platform();
+    let opens = || platform.calls_to("show_lxapp").len();
+    let asked = opens();
+    app(OTHER).restart().unwrap();
+    reports_closed(OTHER);
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        if opens() > asked {
+            break;
+        }
+    }
+    assert_ne!(app(OTHER).session_id(), before);
+    app(OTHER).set_active_main();
+    presented(OTHER);
+    follows_its_row(OTHER).await;
+
+    // A second main the host brings up itself.
+    brings_up(DECLARED);
+    follows_its_row(DECLARED).await;
+}

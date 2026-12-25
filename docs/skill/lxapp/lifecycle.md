@@ -68,7 +68,8 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | --- | --- | --- | --- |
 | First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
 | Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `lxapp` | `switchBack` |
-| Another lxapp opened as the main | `onHide` | `lxapp` | `switchAway` |
+| Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `lxapp` | `switchAway` / `switchBack` |
+| Mobile: another lxapp opened over it | `onHide` | `lxapp` | `switchAway` |
 | Closed | `onHide` | `lxapp` | `close` |
 | Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `host` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — | — |

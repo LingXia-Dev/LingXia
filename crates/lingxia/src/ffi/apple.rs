@@ -3040,6 +3040,9 @@ pub fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool {
 /// Called from Swift when UIApplication receives willEnterForeground notification
 pub fn on_app_show(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
+        if cfg!(target_os = "macos") {
+            return lxapp.host_window_seen(true);
+        }
         let args = lxapp::AppServiceEventArgs {
             source: lxapp::AppServiceEventSource::Host,
             reason: lxapp::AppServiceEventReason::Foreground,
@@ -3053,6 +3056,9 @@ pub fn on_app_show(lxappid: &str) {
 /// Called from Swift when UIApplication receives didEnterBackground notification
 pub fn on_app_hide(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
+        if cfg!(target_os = "macos") {
+            return lxapp.host_window_seen(false);
+        }
         let args = lxapp::AppServiceEventArgs {
             source: lxapp::AppServiceEventSource::Host,
             reason: lxapp::AppServiceEventReason::Background,

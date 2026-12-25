@@ -87,7 +87,8 @@ pub struct TestStore {
 }
 
 impl TestStore {
-    pub fn new() -> lingxia_error::Result<Self> {
+    /// `on` makes of the plain fake platform the machine the store's apps run on.
+    pub fn new(on: impl FnOnce(Platform) -> Platform) -> lingxia_error::Result<Self> {
         // The install records are process-wide; one store per process holds them.
         static RECORDS: OnceLock<PathBuf> = OnceLock::new();
         let records = RECORDS.get_or_init(|| {
@@ -103,7 +104,7 @@ impl TestStore {
         let runtime = Platform::new(dir("data"), dir("cache"), "en-US".to_string())
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
         let manager = Arc::new(crate::lxapp::LxApps::for_test(
-            runtime,
+            on(runtime),
             LxAppWorkers::init(4)?,
             4,
         ));
@@ -199,6 +200,27 @@ impl TestStore {
         app.ensure_app_service_running()?;
         app.ensure_app_launch_dispatched()?;
         Ok(app)
+    }
+
+    /// Whether `appid`'s current page counts as shown; `None` without a page.
+    pub fn page_shown(&self, appid: &str) -> Option<bool> {
+        let page = crate::try_get(appid)?.current_page().ok()?;
+        Some(page.is_visible())
+    }
+
+    /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
+    pub fn cover(&self, appid: &str, page: &str) -> lingxia_error::Result<String> {
+        let app = crate::try_get(appid)
+            .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
+        let target = crate::PageSurfaceTarget::Page(crate::PageTarget::Path(page.into()));
+        let mut request = crate::PageSurfaceRequest::new(uuid::Uuid::new_v4().to_string(), target);
+        request.interaction = Some(crate::SurfaceInteraction {
+            close_button: false,
+            dismiss: crate::FloatDismiss::Manual,
+            modal: true,
+        });
+        app.open_lxapp_owned_page_surface(request, crate::WindowChrome::Full)
+            .map(|surface| surface.id)
     }
 
     /// Moves `appid` to opening, as an open does once it holds the presentation lock.

@@ -1498,24 +1498,49 @@ impl LxApp {
         reveal: bool,
     ) -> Result<(), lingxia_error::Error> {
         let mut payload_json = payload_json;
+        let mut returns = false;
         match event {
-            AppServiceEvent::OnHide => self.mark_hidden(),
+            AppServiceEvent::OnHide => {
+                let closes =
+                    event_field(payload_json.as_deref(), "reason").as_deref() == Some("close");
+                // Whoever switches a desktop's main says so, and the host reports the page it
+                // took down as well.
+                if !closes && !self.is_shown() && self.has_desktop_window() {
+                    return Ok(());
+                }
+                self.mark_hidden();
+            }
             AppServiceEvent::OnShow => {
+                // A host can report a page as shown behind a browser tab or in a minimized window.
+                let by_host =
+                    event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+                if by_host && (self.is_behind_another_main() || self.is_in_window_out_of_sight()) {
+                    return Ok(());
+                }
+                let opened = self.open_shown.load(Ordering::SeqCst);
                 match self.foreground_show(payload_json.as_deref(), reveal) {
                     ForegroundShow::Drop => return Ok(()),
                     ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
-                    ForegroundShow::New => {}
+                    ForegroundShow::New => returns = opened && !by_host && self.is_desktop_main(),
                 }
                 self.recover_terminated_renderers();
             }
             _ => {}
         }
-        if !self.logic_enabled() || self.status() == LxAppSessionStatus::Restarting {
-            return Ok(());
+        let quiet = !self.logic_enabled() || self.status() == LxAppSessionStatus::Restarting;
+        let told = if quiet {
+            Ok(())
+        } else {
+            self.executor
+                .call_app_service_event(self.clone_arc(), event, payload_json)
+        };
+        // Its page stayed mounted behind the other main, so the host has no show of it to report.
+        if returns {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
         }
-        self.executor
-            .call_app_service_event(self.clone_arc(), event, payload_json)
+        told
     }
+
     /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
     /// a back by that many does (their results settle canceled); `url`'s params become its
     /// params and reach the `onShow` that reveals it. `false` when no instance is on the stack:
@@ -1861,9 +1886,37 @@ impl LxApp {
         }
         if field("source").as_deref() != Some("host") {
             self.open_shown.store(true, Ordering::SeqCst);
+            if !reveal {
+                self.open_settled();
+            }
         }
         self.shown.store(true, Ordering::SeqCst);
         verdict
+    }
+
+    /// Another main took this lxapp's place in front of a desktop window.
+    pub(crate) fn leave_front(&self) {
+        let args = crate::lifecycle::AppServiceEventArgs {
+            source: crate::lifecycle::AppServiceEventSource::Lxapp,
+            reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
+        }
+        .to_json_string();
+        let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
+        crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+    }
+
+    /// This lxapp's main came to the front of a desktop window that can be seen.
+    pub(crate) fn enter_front(&self) {
+        // The one entrance an open causes is told by that open.
+        if !self.open_settled() && self.is_opened() {
+            self.show_revealed();
+        }
+    }
+
+    /// The open under way told its show, ended without one, or caused its entrance: from here on
+    /// a switch is told as any other. Returns whether one was under way.
+    pub(crate) fn open_settled(&self) -> bool {
+        self.show_due.swap(false, Ordering::SeqCst)
     }
 
     fn foreground_age(&self) -> Duration {
@@ -1872,6 +1925,11 @@ impl LxApp {
             .unwrap_or_else(|e| e.into_inner())
             .map_or(Duration::MAX, |since| since.elapsed())
     }
+}
+
+fn event_field(payload: Option<&str>, name: &str) -> Option<String> {
+    let args = serde_json::from_str::<serde_json::Value>(payload?).ok()?;
+    args.get(name)?.as_str().map(str::to_owned)
 }
 
 /// Marks a reopen's show as part of a show already sent.

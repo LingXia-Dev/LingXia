@@ -98,6 +98,7 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
     }
 
     app.set_status(LxAppSessionStatus::Closed);
+    app.open_settled();
     release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
@@ -169,6 +170,7 @@ impl LxAppDelegate for LxApp {
     fn on_lxapp_opened(self: Arc<Self>, path: String, session_id: u64) -> String {
         let current_session = self.session_id();
         if session_id != current_session || self.session.is_cancelled() {
+            self.open_settled();
             return String::new();
         }
 

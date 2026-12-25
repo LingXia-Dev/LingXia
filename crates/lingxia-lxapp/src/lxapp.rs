@@ -1618,6 +1618,8 @@ pub struct LxApp {
     shown: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
+    /// An open is under way and sends the `onShow` with its page and params itself.
+    show_due: AtomicBool,
     /// Host-window input focus, held back while a native modal picker is open.
     host_focus: page_instance_host::HostFocus,
     /// When the current foreground's first show went out.
@@ -2938,6 +2940,7 @@ impl LxApp {
         crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
+        self.open_settled();
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
         if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
@@ -2997,6 +3000,7 @@ impl LxApp {
             pending_restart_request: AtomicBool::new(false),
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
+            show_due: AtomicBool::new(false),
             host_focus: page_instance_host::HostFocus::new(),
             foreground_since: Mutex::new(None),
             foreground_revealed: AtomicBool::new(false),
@@ -5339,7 +5343,10 @@ impl LxApp {
         // Already showing this lxapp, and the link did not name a page: keep
         // the current page and let Logic route from query (`App.onShow`).
         if !claimed && options.path.is_empty() && options.page.is_none() {
-            return self.reenter_from_link(options);
+            self.show_due.store(true, Ordering::SeqCst);
+            return self.reenter_from_link(options).inspect_err(|_| {
+                self.open_settled();
+            });
         }
         let began_opening =
             self.cas_status(LxAppSessionStatus::Closed, LxAppSessionStatus::Opening);
@@ -5351,8 +5358,10 @@ impl LxApp {
             self.session.revive();
         }
         let asked_by_opener = options.opener.is_some();
+        self.show_due.store(true, Ordering::SeqCst);
         let result = self.open_claimed(options, began_opening);
         if result.is_err() {
+            self.open_settled();
             if began_opening
                 && self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed)
             {
@@ -5538,7 +5547,8 @@ impl LxApp {
     /// routes from a switchBack's query does not move. A host that re-enters the revealed lxapp
     /// itself sends one more: whichever comes second joins the first.
     pub(crate) fn show_revealed(&self) {
-        if self.current_open_region().is_none() {
+        let open = self.current_open_region().is_some() || self.is_desktop_main();
+        if !open || self.is_behind_another_main() {
             return;
         }
         let mut map = serde_json::Map::new();
