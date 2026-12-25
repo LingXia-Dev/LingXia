@@ -8,6 +8,7 @@ mod generated;
 mod ground;
 mod looks;
 mod lxapp;
+mod origin;
 mod place;
 
 use std::collections::{BTreeMap, HashMap};
@@ -676,16 +677,18 @@ fn is_kebab(name: &str) -> bool {
 /// Every reason the pack's app colors would not stand as declared: their names and surfaces,
 /// and each pair in light, dark and both high-contrast looks.
 fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
-    let mut problem = |appearance, message: String| {
+    let mut problem = |appearance, places: Vec<String>, message: String| {
         problems.push(Problem {
             kind: ProblemKind::Flaw,
             appearance,
             message,
+            places,
         })
     };
     if pack.colors.len() > APP_COLOR_LIMIT {
         problem(
             "pack",
+            Vec::new(),
             format!(
                 "{} app colors; a theme names at most {APP_COLOR_LIMIT}",
                 pack.colors.len()
@@ -693,16 +696,23 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
         );
     }
     for (name, color) in &pack.colors {
+        let place = |key: &str| vec![format!("colors.{name}{key}")];
         if !is_kebab(name) {
-            problem("pack", format!("color {name} must be a kebab-case name"));
+            problem(
+                "pack",
+                place(""),
+                format!("color {name} must be a kebab-case name"),
+            );
         } else if Role::from_name(name).is_some() {
             problem(
                 "pack",
+                place(""),
                 format!("color {name} is a role; name it for what it marks"),
             );
         } else if name.starts_with("on-") {
             problem(
                 "pack",
+                place(""),
                 format!("color {name}: on- names a fill's label and is made for each fill"),
             );
         }
@@ -713,10 +723,18 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                 Some(role) if role.is_ground() => continue,
                 Some(_) => "which is no opaque ground; use canvas, a surface or a soft fill",
             };
-            problem("pack", format!("color {name} is on {ground}, {why}"));
+            problem(
+                "pack",
+                place(".on"),
+                format!("color {name} is on {ground}, {why}"),
+            );
         }
         if color.on_color.is_some() && color.usage != ColorUse::Fill {
-            problem("pack", format!("color {name}: on-color labels a fill only"));
+            problem(
+                "pack",
+                place(".on-color"),
+                format!("color {name}: on-color labels a fill only"),
+            );
         }
     }
     if pack.colors.is_empty() {
@@ -755,8 +773,10 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                     } else {
                         String::new()
                     };
+                    let inks = Some((label, theme.color(Role::Text)));
                     problem(
                         look,
+                        origin::of_app_color(pack, look, name, color, inks),
                         format!(
                             "on-{name} {} on {name} {} is {}, needs {needed:.1}:1{nearest}",
                             label.hex(),
@@ -771,6 +791,8 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                 let Some(ground) = Role::from_name(ground_name) else {
                     continue;
                 };
+                let mut places = origin::of_app_color(pack, look, name, color, None);
+                places.push(origin::of_role(pack, look, ground));
                 let ground = theme.color(ground);
                 let ink = if value.0[3] < 255 {
                     over(value, ground)
@@ -794,6 +816,7 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                 };
                 problem(
                     look,
+                    places,
                     format!(
                         "{name} on {ground_name} is {}, needs {needed:.1}:1{nearest}{graphic}",
                         ratio_text(actual)
@@ -981,6 +1004,9 @@ pub struct Problem {
     /// `light`, `dark`, `high-contrast-light`, `high-contrast-dark` or `pack`.
     pub appearance: &'static str,
     pub message: String,
+    /// Where a theme file sets each value this is about: `light.text`, `accent.seed`,
+    /// `colors.brand.dark`, `type.scale.md`. Empty when no single value is at fault.
+    pub places: Vec<String>,
 }
 
 impl std::fmt::Display for Problem {
@@ -1019,17 +1045,19 @@ pub fn installed(pack: Pack) -> Result<Pack, String> {
 pub fn check(pack: &Pack) -> Vec<Problem> {
     use ProblemKind::{Flaw, Unusable};
     let mut problems = Vec::new();
-    let mut problem = |kind, appearance, message: String| {
+    let mut problem = |kind, appearance, places: Vec<String>, message: String| {
         problems.push(Problem {
             kind,
             appearance,
             message,
+            places,
         })
     };
     if pack.version != 1 {
         problem(
             Unusable,
             "pack",
+            vec!["version".to_owned()],
             format!("version {} is unsupported; use 1", pack.version),
         );
     }
@@ -1052,7 +1080,9 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
     ];
     for (name, colors, appearance, high_contrast) in variants {
         let Some(colors) = colors else { continue };
+        let place = |role: Role| origin::of_role(pack, name, role);
         for key in colors.keys() {
+            let at = vec![format!("{name}.{key}")];
             match Role::from_name(key) {
                 None => {
                     let written = Role::ALL
@@ -1062,11 +1092,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                         .map(Role::name);
                     let meant = color::closest(key, written)
                         .map_or(String::new(), |role| format!("; did you mean {role}?"));
-                    problem(Flaw, name, format!("unknown role {key}{meant}"));
+                    problem(Flaw, name, at, format!("unknown role {key}{meant}"));
                 }
                 Some(role) if derive::is_shade(role) => problem(
                     Flaw,
                     name,
+                    at,
                     format!("{key} is derived from its solid fill; a pack does not write it"),
                 ),
                 Some(role) if !role.authorable() && !role.host_only() => {
@@ -1076,6 +1107,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                     problem(
                         Flaw,
                         name,
+                        at,
                         format!("{key} is derived from {from}; a pack does not write it"),
                     );
                 }
@@ -1090,7 +1122,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         let theme = match resolve(pack, &prefs) {
             Ok(theme) => theme,
             Err(error) => {
-                problem(Unusable, name, error);
+                problem(Unusable, name, Vec::new(), error);
                 continue;
             }
         };
@@ -1124,6 +1156,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             problem(
                 Flaw,
                 name,
+                vec![place(solid), place(label)],
                 format!(
                     "{} {}: its pressed state does not read under {} {} either way (deeper, {}; {lighter}; needs {need:.1}:1){nearest}",
                     solid.name(),
@@ -1196,6 +1229,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                 problem(
                     Flaw,
                     name,
+                    vec![place(foreground), place(background)],
                     format!(
                         "{} on {} is {}, needs {needed:.1}:1{nearest}",
                         foreground.name(),
@@ -1205,8 +1239,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                 );
             }
         }
-        for miss in composite_misses(&theme, COMPOSITE_CONTRAST, high_contrast) {
-            problem(Flaw, name, miss);
+        for pair in COMPOSITE_CONTRAST {
+            for miss in composite_misses(&theme, std::slice::from_ref(pair), high_contrast) {
+                let &(foreground, ground, _, under, _) = pair;
+                let places = [foreground, ground, under].map(place).to_vec();
+                problem(Flaw, name, places, miss);
+            }
         }
     }
     for (group, values) in [
@@ -1220,24 +1258,41 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             .map(|(_, step)| *step)
             .collect();
         for (key, value) in values {
+            let at = vec![format!("{group}.{key}")];
             if !steps.contains(&key.as_str()) {
                 problem(
                     Flaw,
                     "pack",
+                    at,
                     format!("{group}.{key} is not a step; use {}", steps.join(", ")),
                 );
             } else if !(value.is_finite() && *value >= 0.0 && *value <= 16384.0) {
-                problem(Unusable, "pack", format!("{group}.{key} must be 0-16384"));
+                problem(
+                    Unusable,
+                    "pack",
+                    at,
+                    format!("{group}.{key} must be 0-16384"),
+                );
             }
         }
         for step in &steps {
             if !values.contains_key(*step) {
-                problem(Unusable, "pack", format!("{group} has no {step}"));
+                problem(
+                    Unusable,
+                    "pack",
+                    Vec::new(),
+                    format!("{group} has no {step}"),
+                );
             }
         }
     }
     if !(pack.space.unit.is_finite() && pack.space.unit > 0.0 && pack.space.unit <= 64.0) {
-        problem(Unusable, "pack", "space.unit must be in (0, 64]".into());
+        problem(
+            Unusable,
+            "pack",
+            vec!["space.unit".to_owned()],
+            "space.unit must be in (0, 64]".into(),
+        );
     }
     let families = &pack.typography.family;
     for (slot, name) in [
@@ -1253,6 +1308,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             problem(
                 Unusable,
                 "pack",
+                vec![format!("type.family.{slot}")],
                 format!(
                     "type.family.{slot} is a declared family name (at most 64 characters, no comma) or \"system\""
                 ),
@@ -1266,7 +1322,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         ("slow", motion.slow),
     ] {
         if duration > 10_000 {
-            problem(Unusable, "pack", format!("motion.{key} must be 0-10000 ms"));
+            problem(
+                Unusable,
+                "pack",
+                vec![format!("motion.{key}")],
+                format!("motion.{key} must be 0-10000 ms"),
+            );
         }
     }
     for (key, easing) in [
@@ -1278,6 +1339,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             problem(
                 Unusable,
                 "pack",
+                vec![format!("motion.{key}")],
                 format!(
                     "motion.{key} must be linear, ease, ease-in, ease-out, ease-in-out or cubic-bezier(x1, y1, x2, y2) with x in 0-1"
                 ),
@@ -1362,6 +1424,7 @@ pub fn advise_host(pack: &Pack) -> Vec<Problem> {
         };
         advice.push(Problem {
             kind: ProblemKind::Flaw,
+            places: Vec::new(),
             appearance: name,
             message: format!(
                 "shell is {step:.3} from canvas in lightness; under {SAME_GROUND} a page does not stand out from what is around it{}",
@@ -1396,6 +1459,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
         if step < SAME_GROUND {
             advice.push(Problem {
                 kind: ProblemKind::Flaw,
+                places: Vec::new(),
                 appearance: name,
                 message: format!(
                     "surface is {step:.3} from canvas in lightness; under {SAME_GROUND} a card shows only by its edge"
@@ -1411,6 +1475,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                 if above(over, under) <= -SAME_GROUND {
                     advice.push(Problem {
                         kind: ProblemKind::Flaw,
+                        places: Vec::new(),
                         appearance: name,
                         message: format!(
                             "{} is darker than {}; {what} will read as holes",
@@ -1428,6 +1493,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
             {
                 advice.push(Problem {
                     kind: ProblemKind::Flaw,
+                    places: Vec::new(),
                     appearance: name,
                     message: format!(
                         "surface-overlay lost its step above surface-raised to keep {0} readable; {way} {0}",
@@ -1446,6 +1512,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                 if apart < ALIKE {
                     advice.push(Problem {
                         kind: ProblemKind::Flaw,
+                        places: Vec::new(),
                         appearance: name,
                         message: format!(
                             "{} is {apart:.1} from {}; under {ALIKE:.0} they read as one color",
@@ -1468,6 +1535,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                     if apart < ALIKE {
                         advice.push(Problem {
                             kind: ProblemKind::Flaw,
+                            places: Vec::new(),
                             appearance: name,
                             message: format!(
                                 "{} {} is {apart:.1} from {} {} for a {reader}-blind reader; under {ALIKE:.0} they read as one series",
@@ -1486,6 +1554,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
             if ratio + 1e-9 < needed {
                 advice.push(Problem {
                     kind: ProblemKind::Flaw,
+                    places: Vec::new(),
                     appearance: name,
                     message: format!(
                         "{} is {} on {}; {use_} needs {needed:.1}:1",
@@ -1516,6 +1585,7 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                 if ratio + 1e-9 < 3.0 {
                     advice.push(Problem {
                         kind: ProblemKind::Flaw,
+                        places: Vec::new(),
                         appearance: name,
                         message: format!(
                             "{color_name} is {} on {ground_name}; a filled control's edge needs 3.0:1",

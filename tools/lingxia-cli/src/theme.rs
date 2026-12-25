@@ -59,7 +59,7 @@ pub fn run(command: ThemeCommand) -> Result<()> {
                     .with_context(|| format!("no {THEME_PATH} here; name the theme file"))?,
             };
             let pack = match extends.as_deref() {
-                Some(id) => load_from(&file, base(Some(id))?)?,
+                Some(id) => load_from(&file, base_file(id)?.as_deref())?,
                 None if is_lxapps(&file) => load_lxapp(Some(&file))?,
                 None => load(Some(&file))?,
             };
@@ -82,10 +82,11 @@ pub fn run(command: ThemeCommand) -> Result<()> {
 pub fn load(path: Option<&Path>) -> Result<Pack> {
     match path {
         Some(path) => {
-            let pack = parse(written(path, &mut Vec::new())?, path)?;
-            checked(lingxia_theme::complete(pack))
+            let chain = chain(path)?;
+            let pack = lingxia_theme::complete(parse_chain(&chain)?);
+            checked(pack, Vec::new(), lingxia_theme::advise_host, &chain)
         }
-        None => checked(lingxia_theme::default_pack()),
+        None => Ok(lingxia_theme::default_pack()),
     }
 }
 
@@ -95,12 +96,14 @@ pub fn load_lxapp(path: Option<&Path>) -> Result<Pack> {
     let Some(path) = path else {
         return load(None);
     };
-    let own = parse(read_value(path)?.0, path)?;
-    let pack = parse(written(path, &mut Vec::new())?, path)?;
-    checked_after(
+    let chain = chain(path)?;
+    let own = parse_chain(&chain[..1])?;
+    let pack = parse_chain(&chain)?;
+    checked(
         lingxia_theme::complete(lingxia_theme::without_host_roles(pack)),
         lingxia_theme::check_lxapp(&own),
         lingxia_theme::advise,
+        &chain,
     )
 }
 
@@ -111,14 +114,16 @@ fn is_lxapps(path: &Path) -> bool {
         .any(|manifest| path.with_file_name(manifest).is_file())
 }
 
-fn parse(value: Value, path: &Path) -> Result<Pack> {
-    serde_json::from_value(value).with_context(|| format!("{} is not a theme", path.display()))
-}
-
-/// The theme at `path` completed from `base`, which replaces any `extends` it names.
-pub fn load_from(path: &Path, base: Pack) -> Result<Pack> {
-    let (value, _) = read_value(path)?;
-    let explicit = parse(value.clone(), path)?;
+/// The theme at `path` completed from the one at `base`, or the built-in one, which replaces any
+/// `extends` it names.
+pub fn load_from(path: &Path, base: Option<&Path>) -> Result<Pack> {
+    let mut files = vec![(path.to_path_buf(), read_value(path)?.0)];
+    let explicit = parse_chain(&files)?;
+    let value = files[0].1.clone();
+    if let Some(base) = base {
+        files.extend(chain(base)?);
+    }
+    let base = load(base)?;
     let (base, refused, advise): (_, _, Advise) = if is_lxapps(path) {
         (
             lingxia_theme::without_host_roles(base),
@@ -163,7 +168,7 @@ pub fn load_from(path: &Path, base: Pack) -> Result<Pack> {
             completed.motion.exit = explicit.motion.exit;
         }
     }
-    checked_after(completed, refused, advise)
+    checked(completed, refused, advise, &files)
 }
 
 /// A theme file as written, without `$schema`, and the id it `extends`.
@@ -237,34 +242,118 @@ pub(crate) fn files(path: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// What a theme and everything it extends wrote, the theme's own values winning.
-fn written(path: &Path, chain: &mut Vec<PathBuf>) -> Result<Value> {
-    let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if chain.contains(&key) {
-        bail!(
-            "{} extends itself through {}",
-            path.display(),
-            chain[0].display()
-        );
+/// A theme's files as written, its own first, then each it extends.
+type Chain = Vec<(PathBuf, Value)>;
+
+fn chain(path: &Path) -> Result<Chain> {
+    let mut chain = Chain::new();
+    let mut read = Vec::new();
+    let mut next = path.to_path_buf();
+    loop {
+        let key = fs::canonicalize(&next).unwrap_or_else(|_| next.clone());
+        if read.contains(&key) {
+            bail!(
+                "{} extends itself through {}",
+                next.display(),
+                read[0].display()
+            );
+        }
+        read.push(key);
+        let (value, extends) = read_value(&next)?;
+        chain.push((next.clone(), value));
+        let Some(id) = extends.filter(|id| id != "default") else {
+            return Ok(chain);
+        };
+        next = extended(&next, &id)
+            .into_iter()
+            .find(|file| file.is_file())
+            .with_context(|| {
+                format!(
+                    "{} extends {id}, but there is no {id}.json beside it",
+                    next.display()
+                )
+            })?;
     }
-    chain.push(key);
-    let (value, extends) = read_value(path)?;
-    let Some(id) = extends.filter(|id| id != "default") else {
-        return Ok(value);
+}
+
+/// What the files of a chain wrote together, the first one's values winning.
+fn merged(chain: &[(PathBuf, Value)]) -> Value {
+    let mut files = chain.iter().rev().map(|(_, value)| value);
+    let mut all = files.next().cloned().unwrap_or_default();
+    for value in files {
+        drop_shell_under_own_canvas(&mut all, value);
+        overlay(&mut all, value.clone());
+    }
+    all
+}
+
+/// The theme a chain writes. What does not parse is blamed on the file whose value it is.
+fn parse_chain(chain: &[(PathBuf, Value)]) -> Result<Pack> {
+    let value = merged(chain);
+    let error = match serde_json::from_value(value.clone()) {
+        Ok(pack) => return Ok(pack),
+        Err(error) => error.to_string(),
     };
-    let file = extended(path, &id)
-        .into_iter()
-        .find(|file| file.is_file())
-        .with_context(|| {
-            format!(
-                "{} extends {id}, but there is no {id}.json beside it",
-                path.display()
-            )
-        })?;
-    let mut base = written(&file, chain)?;
-    drop_shell_under_own_canvas(&mut base, &value);
-    overlay(&mut base, value);
-    Ok(base)
+    // The first file with which the values that win already fail the same way.
+    let at = (1..chain.len()).find(|&files| {
+        let mut part = value.clone();
+        keep(&mut part, &merged(&chain[..files]));
+        serde_json::from_value::<Pack>(part).is_err_and(|part| part.to_string() == error)
+    });
+    let (file, _) = &chain[at.unwrap_or(chain.len()) - 1];
+    bail!("{} is not a theme: {error}", file.display())
+}
+
+/// Drops from `value` every key `by` does not have, in the order `value` has them.
+fn keep(value: &mut Value, by: &Value) {
+    if let (Value::Object(value), Value::Object(by)) = (value, by) {
+        value.retain(|key, _| by.contains_key(key));
+        for (key, value) in value {
+            keep(value, &by[key]);
+        }
+    }
+}
+
+/// Whether a theme file writes the value at `place`, as [`lingxia_theme::Problem::places`] names it.
+fn sets(file: &Value, place: &str) -> bool {
+    fn holds(value: &Value, place: &str) -> bool {
+        value.get(place).is_some()
+            || place.match_indices('.').any(|(at, _)| {
+                value
+                    .get(&place[..at])
+                    .is_some_and(|value| holds(value, &place[at + 1..]))
+            })
+    }
+    holds(file, place)
+        || file
+            .get("appearance")
+            .is_some_and(|looks| holds(looks, place))
+}
+
+/// Which file sets each of `places`, for a theme that extends another:
+/// ` (light.text in theme.json; light.canvas in themes/brand.json)`.
+fn set_in(places: &[String], chain: &[(PathBuf, Value)]) -> String {
+    if chain.len() < 2 || places.is_empty() {
+        return String::new();
+    }
+    let dir = chain[0].0.parent().unwrap_or(Path::new(""));
+    let mut files: Vec<(String, Vec<&str>)> = Vec::new();
+    for place in places {
+        let file = match chain.iter().find(|(_, value)| sets(value, place)) {
+            Some((file, _)) => file.strip_prefix(dir).unwrap_or(file).display().to_string(),
+            None => "the default theme".to_owned(),
+        };
+        match files.iter_mut().find(|(name, _)| *name == file) {
+            Some((_, set)) if set.contains(&place.as_str()) => {}
+            Some((_, set)) => set.push(place),
+            None => files.push((file, vec![place])),
+        }
+    }
+    let list: Vec<String> = files
+        .iter()
+        .map(|(file, set)| format!("{} in {file}", set.join(" and ")))
+        .collect();
+    format!(" ({})", list.join("; "))
 }
 
 /// A shell belongs to the canvas it was written round: a look whose canvas `top` writes does not
@@ -442,21 +531,25 @@ pub fn looks(pack: &Pack) -> Value {
 
 type Advise = fn(&Pack) -> Vec<lingxia_theme::Problem>;
 
-/// A host's theme, or one any lxapp may start from, when its checks pass.
-fn checked(pack: Pack) -> Result<Pack> {
-    checked_after(pack, Vec::new(), lingxia_theme::advise_host)
-}
-
-/// `pack` when neither its checks nor the `problems` already found refuse it.
-fn checked_after(
+/// `pack`, read from `chain`, when neither its checks nor the `problems` already found refuse it.
+fn checked(
     pack: Pack,
     mut problems: Vec<lingxia_theme::Problem>,
     advise: Advise,
+    chain: &[(PathBuf, Value)],
 ) -> Result<Pack> {
     problems.extend(lingxia_theme::check(&pack));
     if !problems.is_empty() {
-        let list: Vec<String> = problems.iter().map(|p| format!("  {p}")).collect();
-        bail!("theme {} fails its checks:\n{}", pack.name, list.join("\n"));
+        let list: Vec<String> = problems
+            .iter()
+            .map(|problem| format!("  {problem}{}", set_in(&problem.places, chain)))
+            .collect();
+        bail!(
+            "{}: theme {} fails its checks:\n{}",
+            chain[0].0.display(),
+            pack.name,
+            list.join("\n")
+        );
     }
     // One build loads the theme for its tokens and again for its pages; advise once.
     static ADVISED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
@@ -551,12 +644,9 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
     } else {
         lingxia_theme::advise_host
     };
-    let written = serde_json::from_value(written).context("the new theme parses")?;
-    checked_after(
-        lingxia_theme::complete_from(written, &base),
-        Vec::new(),
-        advise,
-    )?;
+    let chain = [(out.to_path_buf(), written)];
+    let pack = lingxia_theme::complete_from(parse_chain(&chain)?, &base);
+    checked(pack, Vec::new(), advise, &chain)?;
     if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent)?;
     }
@@ -793,6 +883,97 @@ mod tests {
     }
 
     #[test]
+    fn a_fault_is_said_with_the_file_of_the_chain_that_sets_it() {
+        let dir = scratch("chain-fault");
+        fs::write(dir.join("lxapp.json"), "{}").unwrap();
+        let theme = dir.join(THEME_PATH);
+        let brand = dir.join("brand.json");
+        // The error for what the lxapp's theme and the one it extends write.
+        let fault = |own: &str, base: &str| {
+            fs::write(
+                &theme,
+                format!(r#"{{ "name": "app", "version": 1, "extends": "brand", {own} }}"#),
+            )
+            .unwrap();
+            fs::write(
+                &brand,
+                format!(r#"{{ "name": "brand", "version": 1, {base} }}"#),
+            )
+            .unwrap();
+            let error = format!("{:#}", load_lxapp(Some(&theme)).unwrap_err());
+            let again = format!("{:#}", tokens::write_changed(&dir).unwrap_err());
+            assert_eq!(
+                error, again,
+                "a dev session tells a fault it named by its text"
+            );
+            let checked = run(ThemeCommand::Check {
+                file: Some(theme.clone()),
+                extends: None,
+            });
+            assert_eq!(format!("{:#}", checked.unwrap_err()), error);
+            error
+        };
+        let light = |role: &str, color: &str| {
+            format!(r#""appearance": {{ "light": {{ "{role}": "{color}" }} }}"#)
+        };
+        let sound = r##""accent": { "seed": "#1659cf" }"##;
+        let line = |error: &str, start: &str| {
+            let found = error.lines().find(|line| line.trim().starts_with(start));
+            found
+                .unwrap_or_else(|| panic!("no {start}: {error}"))
+                .to_owned()
+        };
+
+        // A value that is no color: in the base, though the lxapp's own file parses, and in its own.
+        let error = fault(sound, &light("line", "#fffff"));
+        assert!(
+            error.starts_with(&format!("{} is not a theme: light.line", brand.display())),
+            "{error}"
+        );
+        let error = fault(&light("line", "#fffff"), sound);
+        assert!(
+            error.starts_with(&format!("{} is not a theme: light.line", theme.display())),
+            "{error}"
+        );
+
+        // A color that does not read: each side of the pair with its file.
+        let pair = "light: text-muted on surface is";
+        let error = fault(sound, &light("text-muted", "#cccccc"));
+        assert!(
+            line(&error, pair)
+                .ends_with("(light.text-muted in brand.json; light.surface in the default theme)"),
+            "{error}"
+        );
+        let error = fault(&light("text-muted", "#cccccc"), sound);
+        assert!(
+            line(&error, pair)
+                .ends_with("(light.text-muted in theme.json; light.surface in the default theme)"),
+            "{error}"
+        );
+        let error = fault(
+            &light("text-muted", "#777777"),
+            &light("surface", "#999999"),
+        );
+        assert!(
+            line(&error, pair)
+                .ends_with("(light.text-muted in theme.json; light.surface in brand.json)"),
+            "{error}"
+        );
+
+        // A color nobody wrote is the seed's: no accent carries this label and stands off the page.
+        let error = fault(
+            r##""appearance": { "dark": { "on-accent": "#999999" } }"##,
+            sound,
+        );
+        assert!(
+            line(&error, "dark: accent on surface is")
+                .ends_with("(accent.seed in brand.json; dark.surface in the default theme)"),
+            "{error}"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn an_unknown_base_says_where_it_looked() {
         let error = base(Some("nowhere")).unwrap_err().to_string();
         assert!(error.contains("themes/nowhere.json"), "{error}");
@@ -853,7 +1034,7 @@ mod tests {
         .unwrap();
 
         let warm_pack = load(Some(&warm_path)).unwrap();
-        let explicit_reset = load_from(&child_path, warm_pack.clone()).unwrap();
+        let explicit_reset = load_from(&child_path, Some(&warm_path)).unwrap();
         assert_eq!(explicit_reset.space.unit, 4.0);
         assert_eq!(explicit_reset.typography.family.sans, "system");
         assert_eq!(explicit_reset.motion.fast, 150);

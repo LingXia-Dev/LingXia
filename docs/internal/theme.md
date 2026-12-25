@@ -95,6 +95,9 @@ sheet, drawer or dialog floats: the core tells its View (`floats`), and the nati
   write a hover or pressed fill or an internal role; an app colour's `on` takes only opaque grounds
   (`Role::is_ground`).
 - A pack that does not parse says where: `light.line: #fffff is not a hex color`.
+- Under `extends` the CLI names the file to edit: a value that does not parse is blamed on the file
+  that wrote it, and each missed check ends with the file of every colour in it (`Problem::places`),
+  a derived one with the file of the colour or seed it starts from.
 - `advise(pack)`: non-failing warnings (status colour reading as a hue or the accent, written chart
   colours a red- or green-blind reader takes for one series, accent text
   below 4.5:1 on common surfaces, solid fill below 3:1, `canvas` and `surface` that look the same, a

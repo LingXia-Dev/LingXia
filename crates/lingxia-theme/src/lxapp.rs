@@ -22,6 +22,7 @@ pub fn check_lxapp(pack: &Pack) -> Vec<Problem> {
                 .map(move |name| Problem {
                     kind: ProblemKind::Flaw,
                     appearance: look,
+                    places: vec![format!("{look}.{name}")],
                     message: format!(
                         "{name} belongs to the host's theme; an lxapp paints its page with canvas"
                     ),
