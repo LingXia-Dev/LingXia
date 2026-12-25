@@ -16,6 +16,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.Timeline;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import java.io.File;
 
@@ -47,6 +48,9 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private volatile int pictureWidth;
     private volatile int pictureHeight;
     private volatile boolean rendered;
+    /** Decoder restarts since the last picture: see {@link #lostToSurface}. */
+    private int restarts;
+    private static final int MAX_RESTARTS = 3;
     private final float[] matrix = new float[16];
     private ExoPlayer player;
     private final Object feedLock = new Object();
@@ -269,6 +273,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
                 @Override
                 public void onRenderedFirstFrame() {
                     rendered = true;
+                    restarts = 0;
                 }
 
                 @Override
@@ -303,6 +308,13 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
 
                 @Override
                 public void onPlayerError(PlaybackException failure) {
+                    if (layer != 0 && restarts < MAX_RESTARTS && lostToSurface(failure)) {
+                        restarts++;
+                        Log.w(TAG, "GpuVideo: decoder restarts after a surface change, " + restarts + " of " + MAX_RESTARTS);
+                        // Goes on from where it was, on the surface it has by now.
+                        player.prepare();
+                        return;
+                    }
                     error = code(failure) + ": " + failure.getMessage();
                     sample();
                 }
@@ -458,6 +470,17 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         if (state != Player.STATE_BUFFERING) {
             seeksLanded = seeksSent;
         }
+    }
+
+    /**
+     * Whether a decoder refused another surface. A box swiped past gains and loses its layer's
+     * surface while the decoder starts; some (HiSilicon's) throw at that switch.
+     */
+    private static boolean lostToSurface(PlaybackException failure) {
+        return failure instanceof ExoPlaybackException
+            && ((ExoPlaybackException) failure).type == ExoPlaybackException.TYPE_UNEXPECTED
+            && (failure.getCause() instanceof IllegalArgumentException
+                || failure.getCause() instanceof IllegalStateException);
     }
 
     private static String code(PlaybackException failure) {
