@@ -24,7 +24,7 @@ internal interface FocusReturn {
  * @param takesFocus false for a cover a page loads under, which may focus its field meanwhile.
  */
 @SuppressLint("ViewConstructor")
-internal class CoverLayout(
+internal open class CoverLayout(
     context: Context,
     private val takesFocus: Boolean = true,
 ) : FrameLayout(context) {
