@@ -430,7 +430,11 @@ export function toggle(id, next, from) {
 function settle(id, entry, next) {
   entry.open = next;
   if (entry.binding) entry.binding.set(next);
-  else if (!entry.controlled) { if (next) uncontrolled.add(id); else uncontrolled.delete(id); page.invalidated = true; }
+  else {
+    if (!entry.controlled) { if (next) uncontrolled.add(id); else uncontrolled.delete(id); }
+    // A page that keeps its `open` as it was has the entry render back to it.
+    page.invalidated = true;
+  }
   entry.onOpenChange?.(next);
 }
 

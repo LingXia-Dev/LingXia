@@ -63,7 +63,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 return;
             }
         }
-        self.activate(page, false, Box::new(|session| session.settle_visibility()));
+        self.hear(page, Box::new(|session| session.settle_visibility()));
     }
 
     fn settle_snaps(self: &Arc<Self>, serial: u64) {

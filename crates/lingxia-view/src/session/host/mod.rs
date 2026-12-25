@@ -486,6 +486,8 @@ struct Main<F> {
     /// session acknowledged.
     presented_flight: u64,
     acked_flight: u64,
+    /// The timeline's next wakeup was left to a frame then on its way.
+    wake_missed: bool,
     /// Input-method requests on the worker; their View changes land when they return.
     inputs_in_flight: u32,
     /// The newest input request serial the platform has a reply for.
@@ -828,6 +830,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     recovery_owed: false,
                     presented_flight: 0,
                     acked_flight: 0,
+                    wake_missed: false,
                     inputs_in_flight: 0,
                     replied_input: 0,
                     input_seq: 0,

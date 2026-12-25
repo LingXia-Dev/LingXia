@@ -11,7 +11,7 @@ import { resetOverlays } from './overlay.js';
 import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
 import { hapticTurn, resetHaptic } from './haptic.js';
-import { pickerNode, pickerAnchor, resetPicker } from './picker.js';
+import { pickerNode, pickerAnchor, hasPicker, resetPicker } from './picker.js';
 import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView } from './hooks.js';
 import { keysOf } from './keys.js';
 import { finishTopLayer, resetTopLayer, copyLayer, forgetGone } from './toplayer.js';
@@ -321,6 +321,8 @@ export function dispatch(handle, value, timeStamp, detail) {
   const entry = page.callbacks.get(handle);
   if (!entry || !accepts(entry.kind, value)) return false;
   const previous = entry.isolated ? new Map(page.updates) : undefined;
+  // The picker's state is not in cells.
+  if (hasPicker()) page.invalidated = true;
   try {
     const epoch = actionEpochNow();
     hapticTurn(true);

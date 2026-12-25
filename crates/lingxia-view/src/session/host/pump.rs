@@ -37,7 +37,7 @@ impl<A: PlatformAdapter> Drop for Landed<A> {
             std::mem::take(&mut main.landing).1
         };
         if owed {
-            self.0.schedule();
+            self.0.start_for_input();
         }
     }
 }
@@ -212,8 +212,20 @@ impl<A: PlatformAdapter> Inner<A> {
     /// Prepare a frame when the page can present: at once when the worker is free, else
     /// as soon as the frame it prepares is handed over.
     pub(super) fn schedule(self: &Arc<Self>) {
+        self.start(true);
+    }
+
+    /// Start the frame that runs the queued input first, when one can start now. It draws only
+    /// if that input changed something or a frame is wanted anyway.
+    pub(super) fn start_for_input(self: &Arc<Self>) {
+        self.start(false);
+    }
+
+    fn start(self: &Arc<Self>, wanted: bool) {
         let asked = self.adapter.now();
-        self.main().demand_at.get_or_insert(asked);
+        if wanted {
+            self.main().demand_at.get_or_insert(asked);
+        }
         let environment = self.adapter.environment().map(|mut environment| {
             self.main().host_environment.apply(&mut environment.value);
             environment
@@ -233,10 +245,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 self.adapter.host_chrome(&chrome);
             }
         }
-        let (request, background, flight) = {
+        let (request, background, flight, wanted) = {
             let mut main = self.main();
-            main.animation_timer += 1;
-            main.pending = true;
+            main.animation_timer += u64::from(wanted);
+            main.pending |= wanted;
             if main.disposed {
                 return;
             }
@@ -294,6 +306,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
             } else {
                 main.environment = Some(environment.clone());
+                main.pending = true;
                 // A frame already being built is judged at its vsync by what its View read. An
                 // appearance or viewport change its View never read repaints or relays out
                 // the committed records instead.
@@ -374,6 +387,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     .problems_copied_at
                     .is_some_and(|at| asked.saturating_sub(at) < super::problems::COPIED_FOR),
             };
+            let wanted =
+                main.pending || request.rebuild || main.animating || main.retarget || !main.visible;
             main.dirty = false;
             main.pending = false;
             main.next_flight += 1;
@@ -384,7 +399,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 background,
             };
             main.in_flight = Some(flight);
-            (request, background, flight)
+            (request, background, flight, wanted)
         };
         let now = self.motion_now();
         let frozen = self.motion_frozen();
@@ -414,6 +429,9 @@ impl<A: PlatformAdapter> Inner<A> {
                 let input = inner.run_input(session);
                 request.rebuild |= input.changed.is_some();
                 let rebuild = request.rebuild;
+                if !(wanted || rebuild || input.canvas) {
+                    return Ok((input, false, None, (true, true)));
+                }
                 #[cfg(test)]
                 {
                     let mut main = inner.main();
@@ -483,7 +501,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         micros(started.elapsed()),
                     )
                 });
-                Ok((input, rebuild, prepared, (reads, reads_capsule)))
+                Ok((input, rebuild, Some(prepared), (reads, reads_capsule)))
             },
             move |inner, result| {
                 let _landed = Landed(inner.clone());
@@ -498,11 +516,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 // After this frame: the page renders again only if a callback changed state.
                 if std::mem::take(&mut inner.main().boxes_due) {
-                    inner.activate(
-                        page,
-                        false,
-                        Box::new(|session| session.report_frame_events()),
-                    );
+                    inner.hear(page, Box::new(|session| session.report_frame_events()));
                 }
                 if std::mem::take(&mut inner.main().visible_unsettled) {
                     inner.settle_visible_later(page);
@@ -521,8 +535,12 @@ impl<A: PlatformAdapter> Inner<A> {
                     (current, missed)
                 };
                 let (input, rebuild, prepared, (reads_host_context, reads_capsule)) = match result {
+                    Some(Ok((input, _, None, _))) => {
+                        inner.input_ran(input, false);
+                        return inner.not_drawn();
+                    }
                     Some(Ok((input, rebuild, prepared, reads))) => {
-                        (Some(input), rebuild, Some(prepared), reads)
+                        (Some(input), rebuild, prepared, reads)
                     }
                     Some(Err(error)) => (None, false, Some(Err(error)), (true, true)),
                     None => (None, false, None, (true, true)),
@@ -564,7 +582,12 @@ impl<A: PlatformAdapter> Inner<A> {
                         {
                             inner.adapter.warn(overrun);
                         }
-                        inner.main().retarget = false;
+                        {
+                            let mut main = inner.main();
+                            main.retarget = false;
+                            // Its own acknowledgement sets the next wakeup.
+                            main.animation_timer += 1;
+                        }
                         let stale_surface = !inner.lifecycle.is_current_surface(surface);
                         if !current || missed || stale_surface {
                             // Built on a frame that will not present, for a surface ticket
@@ -673,6 +696,20 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
             },
         );
+    }
+
+    /// A frame started for input that changed nothing: whatever counted on it is asked for.
+    fn not_drawn(self: &Arc<Self>) {
+        let wanted = {
+            let mut main = self.main();
+            let missed = std::mem::take(&mut main.wake_missed);
+            missed || std::mem::take(&mut main.retarget)
+        };
+        if wanted {
+            self.schedule();
+        } else {
+            self.schedule_more();
+        }
     }
 
     /// With a frame queued for the display and nothing else for the worker, collect the
@@ -1392,6 +1429,7 @@ impl<A: PlatformAdapter> Inner<A> {
             let drawn_before = main.snapshot.is_some();
             main.snapshot = Some(snapshot.clone());
             main.presented_flight = flight;
+            main.wake_missed = false;
             main.declined_retries = 0;
             main.refused_presents = 0;
             // Repainting an old frame (caret, scroll) is not recovery, nor is a frame started
@@ -1635,9 +1673,11 @@ impl<A: PlatformAdapter> Inner<A> {
                     if main.disposed
                         || !inner.lifecycle.is_current_surface(surface)
                         || main.snapshot.as_ref().map(|s| s.generation) != Some(generation)
-                        || main.busy()
-                        || main.pending
                     {
+                        return;
+                    }
+                    if main.busy() || main.pending {
+                        main.wake_missed = true;
                         return;
                     }
                     main.animation_timer += 1;

@@ -1,6 +1,7 @@
 //! View timers on the host side. The View keeps the timers; the host keeps one stopwatch of the
 //! page's shown time and at most one armed wake, for the earliest timer the View reported. A due
 //! wake runs a timer turn as an activation, so it keeps its order against input.
+use super::dispatch::Shows;
 use super::{Guard, Inner, ViewHost};
 use crate::platform::PlatformAdapter;
 use crate::protocol::limits::{TIMER_MS, TIMER_RUNS};
@@ -339,6 +340,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let host = Arc::downgrade(self);
         self.activate_then(
             self.lifecycle.page(),
+            true,
             Box::new(move |session| {
                 // A wake queued before the page hid fires nothing.
                 if host
@@ -397,8 +399,9 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 self.activate_then(
                     self.lifecycle.page(),
+                    true,
                     Box::new(|session| session.run_timers()),
-                    |inner, result, rendered| inner.time_stepped(result, rendered),
+                    |inner, result, shows| inner.time_stepped(result, shows),
                 );
             }
             Next::Done(call, pin) => {
@@ -417,12 +420,12 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// A step of `advanceTime` ran: one that changed the View waits for the frame showing it.
-    fn time_stepped(self: &Arc<Self>, result: Option<Result<bool, String>>, rendered: bool) {
+    fn time_stepped(self: &Arc<Self>, result: Option<Result<bool, String>>, shows: Shows) {
         let failed = match result {
-            Some(Ok(changed)) => {
-                if changed {
+            Some(Ok(_)) => {
+                if shows != Shows::Nowhere {
                     // A frame that ran the step itself is in flight; otherwise the next one.
-                    let after = self.main().next_flight + u64::from(!rendered);
+                    let after = self.main().next_flight + u64::from(shows == Shows::Next);
                     if let Some(steps) = &mut self.timers().steps {
                         steps.waiting = Some(after);
                     }

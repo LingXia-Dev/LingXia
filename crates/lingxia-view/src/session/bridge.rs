@@ -54,7 +54,7 @@ impl ViewSession {
                 .map_err(fail)
         })?;
         Ok(crate::session::state::StateUpdate {
-            changed: changed && self.ready_to_render(),
+            changed: changed && self.wants_render() && self.ready_to_render(),
             ..Default::default()
         })
     }
