@@ -1,4 +1,4 @@
-import { useEnv, useLocal, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useEnv, useLocal, type Color, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat } from '../internal/Cartesian';
 import type { ChartScale } from '../data';
@@ -128,15 +128,17 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
   const stepOf = (amount: number) => (largest > 0 && amount > 0 ? Math.min(sizeSteps - 1, Math.floor(Math.sqrt(amount / largest) * sizeSteps - 1e-9)) : 0);
   const at = (dot: Dot): [number, number] => [round(across.share(dot.x) * box), round((1 - up.share(dot.y)) * box)];
 
-  const points = remember(data, 'points', JSON.stringify([x, y, groupField, sizeField, xDomain, yDomain, hiddenSeries, size]), () => groups.flatMap((group, index): VectorPath[] => {
-    const role = roleOf(colorOf(index));
-    const mine = shown.filter(dot => dot.group === group);
-    if (!sizeField) return mine.length ? [{ key: `g${index}`, d: mine.map(dot => `M${at(dot).join(' ')}h0.01`).join(''), stroke: `${role}/80`, strokeWidth: dotWidth[size], strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' } satisfies VectorPath] : [];
-    return bubbleWidths.flatMap((width, step) => {
-      const these = mine.filter(dot => stepOf(dot.size) === step);
-      return these.length ? [{ key: `g${index}-s${step}`, d: these.map(dot => `M${at(dot).join(' ')}h0.01`).join(''), stroke: `${role}/50`, strokeWidth: width, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' } satisfies VectorPath] : [];
-    });
-  }));
+  const points = remember(data, 'points', JSON.stringify([x, y, groupField, sizeField, xDomain, yDomain, hiddenSeries, size]), () => {
+    const discs = (key: string, dots: readonly Dot[], stroke: Color, strokeWidth: number): VectorPath[] => (dots.length
+      ? [{ key, d: dots.map(dot => `M${at(dot).join(' ')}h0.01`).join(''), stroke, strokeWidth, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' }]
+      : []);
+    if (!sizeField) return groups.flatMap((group, index) => discs(`g${index}`, shown.filter(dot => dot.group === group), roleOf(colorOf(index)), dotWidth[size]));
+    // The largest first and each edged in the surface, so a bubble never hides a smaller one.
+    return bubbleWidths.map((width, step) => ({ width, step })).reverse().flatMap(({ width, step }) => groups.flatMap((group, index) => {
+      const these = shown.filter(dot => dot.group === group && stepOf(dot.size) === step);
+      return [...discs(`edge${index}-s${step}`, these, 'surface', width + 2), ...discs(`g${index}-s${step}`, these, roleOf(colorOf(index)), width)];
+    }));
+  });
   const chosen = shown.find(dot => dot.key === selectedKey);
   const ring: VectorPath[] = chosen ? [
     { key: 'ring', d: `M${at(chosen).join(' ')}h0.01`, stroke: 'text', strokeWidth: (sizeField ? bubbleWidths[stepOf(chosen.size)] : dotWidth[size]) + 6, strokeLinecap: 'round', fill: 'none', vectorEffect: 'non-scaling-stroke' },

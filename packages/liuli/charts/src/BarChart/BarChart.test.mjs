@@ -7,8 +7,10 @@ const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.string
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
+/** A drawing of bars: it reaches a corner past the scale. */
+const ofBars = node => node.tag === 'vector' && node.props.insetTop < 0;
 /** A chart's drawings, in order: the bars, then those stepped back. */
-const drawings = chart => find(chart, node => node.tag === 'vector' && node.props.opacity !== undefined)
+const drawings = chart => find(chart, ofBars)
   .map(node => ({ ...wire(node.props.vectorSource), opacity: node.props.opacity, marks: node.parent.props }));
 const find = (node, test) => (test(node) ? [node] : node.children.flatMap(child => find(child, test)));
 /** Each bar outline of a path as [x, free end, width]. */
@@ -40,7 +42,7 @@ test('Orders: all seven bars are one outline in one drawing; each bar runs from 
   assert.equal(up.fit, 'fill');
   const outline = up.paths[0];
   assert.deepEqual([outline.fill, outline.stroke, outline.strokeWidth, outline.strokeLinejoin, outline.vectorEffect], ['chart-1', 'chart-1', 6, 'round', 'non-scaling-stroke']);
-  assert.equal(up.opacity, 0.85, 'the series color a little under full strength');
+  assert.equal(up.opacity, undefined, 'the series color at full strength');
   const drawn = bars(outline.d);
   assert.equal(drawn.length, 7);
   assert.deepEqual(drawn[4], [60.71, 0, 7.14], 'Friday, the highest, reaches the top; a bar is half its slot wide');
@@ -78,7 +80,7 @@ test('Orders: pressing a bar chooses it; the others move to a second, fainter dr
   screen.press(bar('Thu'));
   assert.equal(bar('Thu').props.ariaPressed, 1);
   const [chosen, others] = drawings(screen.getByTestId('orders'));
-  assert.deepEqual([bars(chosen.paths[0].d).length, chosen.opacity], [1, 0.85]);
+  assert.deepEqual([bars(chosen.paths[0].d).length, chosen.opacity], [1, undefined]);
   assert.deepEqual([bars(others.paths[0].d).length, others.opacity], [6, 0.3]);
   assert.equal(bars(chosen.paths[0].d)[0][0], 46.43, 'Thursday keeps its place');
   screen.press(bar('Thu'));
@@ -145,7 +147,7 @@ export function render() {
   screen.press(screen.getByTestId('next'));
   assert.deepEqual(read(), [25, 25]);
   const timing = node => { const { properties, ...rest } = wire(node.props.transition); return rest; };
-  const vector = find(chart(), node => node.tag === 'vector' && node.props.opacity !== undefined)[0];
+  const vector = find(chart(), ofBars)[0];
   assert.deepEqual(timing(zeroBox(chart())), timing(vector), 'one duration, easing and delay');
   assert.ok(timing(vector).durationMs !== undefined && timing(vector).easing !== undefined, 'the pack\'s timing, not the default');
 });
@@ -390,7 +392,7 @@ export function render() {
   const screen = await renderPage(page);
   const timing = node => { const { properties, ...rest } = wire(node.props.transition); return rest; };
   const place = node => Number.parseFloat(wire(node.props.transform).translate[1]);
-  const vector = () => find(screen.getByTestId('orders'), node => node.tag === 'vector' && node.props.opacity !== undefined)[0];
+  const vector = () => find(screen.getByTestId('orders'), ofBars)[0];
   const read = () => [slots(screen.getByTestId('orders')).map(slot => place(slot.children[0])), bars(wire(vector().props.vectorSource).paths[0].d).map(bar => bar[1])];
   const [unlaid] = read();
   assert.deepEqual(unlaid, [100, 100], 'before layout the figures stand at zero with their bars');
@@ -493,7 +495,7 @@ export function render() {
 `;
   const screen = laidOut(await renderPage(page));
   const vector = () => drawings(screen.getByTestId('net'))[0];
-  const node = () => find(screen.getByTestId('net'), each => each.tag === 'vector' && each.props.opacity !== undefined)[0];
+  const node = () => find(screen.getByTestId('net'), ofBars)[0];
   const commands = d => d.replace(/[\d.-]+/g, '').replace(/\s+/g, '');
   const before = vector().paths[0].d;
   screen.press(screen.getByTestId('next'));
@@ -637,10 +639,10 @@ test('Horizontal: a line per category, its name and value over a bar from the st
   assert.equal(lying().length, 5);
   const [first] = lying()[0].paths;
   assert.match(first.d, /^M0 0H297A3 3 0 0 1 300 3V9A3 3 0 0 1 297 12H0Z$/, 'the longest runs the width, square at the start and round at its end');
-  assert.equal(first.fill, 'chart-1/85');
+  assert.equal(first.fill, 'chart-1');
   screen.press(line('Photos'));
   assert.equal(line('Photos').props.ariaPressed, 1);
-  assert.deepEqual(lying().map(vector => vector.paths[0].fill.split('/')[1]), ['30', '30', '85', '30', '30']);
+  assert.deepEqual(lying().map(vector => vector.paths[0].fill.split('/')[1]), ['30', '30', undefined, '30', '30']);
 });
 
 test('HorizontalStacked: one bar per line, its pieces end to end with a seam, only the pile end rounded; the line writes the total', async () => {

@@ -47,7 +47,6 @@ export const barChartRecipe = {
   },
   drawing: {
     base: 'absolute inset-0 object-fill motion-safe:transition-[d]',
-    full: 'opacity-85',
     dimmed: 'opacity-30',
   },
   /** A box as tall as the marks, moved down to the zero line. */

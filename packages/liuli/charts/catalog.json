@@ -418,7 +418,7 @@
           {
             "what": "first series, as a bar",
             "pair": [
-              "chart-1/85",
+              "chart-1",
               "surface"
             ],
             "minimum": "3:1"
@@ -426,7 +426,7 @@
           {
             "what": "second series, as a bar",
             "pair": [
-              "chart-2/85",
+              "chart-2",
               "surface"
             ],
             "minimum": "3:1"
@@ -434,7 +434,7 @@
           {
             "what": "third series, as a bar",
             "pair": [
-              "chart-3/85",
+              "chart-3",
               "surface"
             ],
             "minimum": "3:1"
@@ -442,7 +442,7 @@
           {
             "what": "fourth series, as a bar",
             "pair": [
-              "chart-4/85",
+              "chart-4",
               "surface"
             ],
             "minimum": "3:1"
@@ -450,7 +450,7 @@
           {
             "what": "fifth series, as a bar",
             "pair": [
-              "chart-5/85",
+              "chart-5",
               "surface"
             ],
             "minimum": "3:1"
@@ -458,7 +458,7 @@
           {
             "what": "sixth series, as a bar",
             "pair": [
-              "chart-6/85",
+              "chart-6",
               "surface"
             ],
             "minimum": "3:1"
@@ -466,7 +466,7 @@
           {
             "what": "seventh series, as a bar",
             "pair": [
-              "chart-7/85",
+              "chart-7",
               "surface"
             ],
             "minimum": "3:1"
@@ -474,7 +474,7 @@
           {
             "what": "eighth series, as a bar",
             "pair": [
-              "chart-8/85",
+              "chart-8",
               "surface"
             ],
             "minimum": "3:1"
@@ -482,7 +482,7 @@
           {
             "what": "second series, straight on the page",
             "pair": [
-              "chart-2/85",
+              "chart-2",
               "canvas"
             ],
             "minimum": "3:1"
@@ -490,7 +490,7 @@
           {
             "what": "third series, straight on the page",
             "pair": [
-              "chart-3/85",
+              "chart-3",
               "canvas"
             ],
             "minimum": "3:1"
@@ -6000,6 +6000,14 @@
           }
         ],
         "contrast": [
+          {
+            "what": "a tile's outline",
+            "pair": [
+              "chart-1",
+              "surface"
+            ],
+            "minimum": "3:1"
+          },
           {
             "what": "tile names",
             "pair": [

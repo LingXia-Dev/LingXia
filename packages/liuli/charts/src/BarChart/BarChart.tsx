@@ -205,7 +205,7 @@ function lyingPaths(
   const span = high + depth > 0 ? high + depth : 1;
   const along = (value: number) => ((depth + value) / span) * wide;
   const paths: VectorPath[] = [];
-  const add = (field: string, color: ChartColor, d: string) => paths.push({ key: field, d, fill: `${tone ?? roleOf(color)}/${isDimmed ? 30 : 85}` });
+  const add = (field: string, color: ChartColor, d: string) => paths.push({ key: field, d, fill: isDimmed ? `${tone ?? roleOf(color)}/30` : tone ?? roleOf(color) });
   if (isStacked) {
     const tops = piled(row, series);
     const bases = [0, 0];
@@ -497,7 +497,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       paths={list}
       viewBox={[0, -reachUp, box, box + reachUp + reachDown]}
       style={{ top: -corner, bottom: isSigned ? -corner : 0 }}
-      className={cx(r.drawing.base, r.motion.base, isDimmed ? r.drawing.dimmed : r.drawing.full)}
+      className={cx(r.drawing.base, r.motion.base, isDimmed && r.drawing.dimmed)}
     />
   );
   const span = high + depth > 0 ? high + depth : 1;

@@ -116,6 +116,7 @@ export function Sales() {
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
+| a tile's outline | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 | tile names | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
