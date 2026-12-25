@@ -78,9 +78,15 @@ impl Coverage for RectCov {
         if vertical >= 1.0 && x0 >= inner0 && x1 <= inner1 {
             return Row::Full;
         }
-        for (i, c) in out.iter_mut().enumerate() {
+        // Between the edges' own columns the row is `vertical` throughout.
+        let len = out.len() as i64;
+        let at = |x: i32| (i64::from(x) - i64::from(x0)).clamp(0, len) as usize;
+        let from = at(inner0);
+        let to = at(inner1).max(from);
+        out[from..to].fill(to_u8(vertical));
+        for i in (0..from).chain(to..out.len()) {
             let x = (x0 + i as i32) as f32;
-            *c = to_u8(vertical * overlap(x, self.x0, self.x1));
+            out[i] = to_u8(vertical * overlap(x, self.x0, self.x1));
         }
         Row::Partial
     }
@@ -469,6 +475,11 @@ mod tests {
         assert_eq!(coverage(&rect, 2, 0, 5), [0; 5]);
         let half = RectCov::new(0.0, 0.5, 2.0, 1.0);
         assert_eq!(coverage(&half, 0, 0, 2), [128, 128]);
+        // No whole column inside, and a span wholly to one side.
+        let thin = RectCov::new(1.25, 0.0, 1.75, 1.0);
+        assert_eq!(coverage(&thin, 0, 0, 3), [0, 128, 0]);
+        assert_eq!(coverage(&rect, 0, 6, 8), [0, 0]);
+        assert_eq!(coverage(&rect, 0, -3, -1), [0, 0]);
     }
 
     #[test]
