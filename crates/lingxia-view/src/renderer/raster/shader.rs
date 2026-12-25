@@ -618,10 +618,21 @@ impl ImageShader<'_> {
 
     /// Bilinear at any affine map.
     fn shade_general(&self, mut u: f64, mut v: f64, a: f64, b: f64, out: &mut [Px]) {
+        // 32-bit ARM rounds down by a library call; a coordinate an `i32` holds does without.
+        let last = out.len() as f64;
+        let small = cfg!(target_arch = "arm")
+            && [u, v, u + a * last, v + b * last]
+                .iter()
+                .all(|t| t.abs() < f64::from(1 << 30));
         for o in out.iter_mut() {
             let (su, sv) = (u - 0.5, v - 0.5);
-            let (fx, fy) = (su.floor(), sv.floor());
-            let (tx, ty) = (fx as i32, fy as i32);
+            let (tx, ty, fx, fy) = if small {
+                let (tx, ty) = (floor_small(su), floor_small(sv));
+                (tx, ty, f64::from(tx), f64::from(ty))
+            } else {
+                let (fx, fy) = (su.floor(), sv.floor());
+                (fx as i32, fy as i32, fx, fy)
+            };
             let wx = ((su - fx) * 256.0) as u32;
             let wy = ((sv - fy) * 256.0) as u32;
             let p00 = self.texel(tx, ty);
@@ -699,6 +710,13 @@ mod neon {
         }
         fixed
     }
+}
+
+/// `x` rounded down, for an `x` well inside `i32`.
+#[inline(always)]
+fn floor_small(x: f64) -> i32 {
+    let toward_zero = x as i32;
+    toward_zero - i32::from(f64::from(toward_zero) > x)
 }
 
 /// Each pixel of `out` between rows `t` and `b` filtered across, `wy` of 256 toward `b`.
@@ -874,6 +892,17 @@ mod tests {
         assert!(row[99][0] > 251, "{:?}", row[99]);
         assert!((i32::from(row[50][0]) - 128).abs() < 4, "{:?}", row[50]);
         assert!(row.windows(2).all(|w| w[0][0] <= w[1][0]));
+    }
+
+    #[test]
+    fn a_small_number_rounds_down_as_floor_does() {
+        for whole in [-1_000_000_000, -65536, -2, -1, 0, 1, 2, 4095, 1_000_000_000] {
+            for part in [0.0, 1e-7, 0.25, 0.5, 0.999_999] {
+                for x in [f64::from(whole) + part, f64::from(whole) - part, -part] {
+                    assert_eq!(f64::from(floor_small(x)), x.floor(), "{x}");
+                }
+            }
+        }
     }
 
     #[test]
