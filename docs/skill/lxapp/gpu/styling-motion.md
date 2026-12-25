@@ -71,6 +71,23 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 - `ease-spring`/`ease-spring-bouncy` time a transition by a spring; `duration-*` stays the knob.
 - Utilities that would draw nothing (filters but `blur-*`, text shadows, outlines) fail naming what to use.
 
+## Low-end devices
+
+Without Vulkan, as on TV boxes and old 32-bit phones, the CPU draws every pixel that changes: a frame at
+60 fps has 16 ms. Only what moves, or lies over or under it, is drawn again, so cost counts while scrolling
+and animating. Measured on a 1 GHz Cortex-A53 TV, ms a frame for a box covering most of a 1080p screen:
+
+| Use | ms |
+|---|---|
+| Freely: solid and translucent colours, rounded corners, `shadow-*`, upright photos, any linear gradient | 2–6 |
+| Sparingly: a screen of text; `opacity-*` on a box with children | 11; 17 |
+| Not under or in anything that moves: `mask-*`; `backdrop-blur-*` | 25; 27–34 |
+| Small or never: `blur-*`; a photo at an angle (`rotate-*`) | 60; 190 |
+
+- For glass over a photo, put a translucent colour (`bg-surface/80`) without the blur; for a dimmed box, give its
+  colours an alpha instead of `opacity-*`; for a faded scroll edge, lay a gradient of the page's colour over it.
+- Ship photos at the size they are shown: a 3840×2160 JPEG takes 1.4 s to decode there, whatever its box.
+
 ## Drag and snap
 
 - Scroll snap: `snap-x`/`snap-y` on a `<scroll>` or `<List>`, `snap-start|center|end` on children; every snap is mandatory.
