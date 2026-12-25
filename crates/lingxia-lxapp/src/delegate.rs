@@ -99,6 +99,11 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
 
     app.set_status(LxAppSessionStatus::Closed);
     app.open_settled();
+    // Its Logic stays for a while and does not launch again, so the next open has to tell it all.
+    app.open_shown.store(false, Ordering::SeqCst);
+    app.held_shows().clear();
+    app.launched_before_open
+        .store(app.logic_launched(), Ordering::SeqCst);
     release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
@@ -209,7 +214,7 @@ impl LxAppDelegate for LxApp {
         // reaches it through onShow, as a reopen's does.
         let replay_launch_options = was_already_opened
             || self
-                .windowless_launch
+                .launched_before_open
                 .swap(false, std::sync::atomic::Ordering::SeqCst);
 
         // An aside opens beside the main and a sheet over it: neither hides

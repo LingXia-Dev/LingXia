@@ -68,6 +68,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | --- | --- | --- | --- |
 | First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
 | Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `lxapp` | `switchBack` |
+| Opened again after it was closed, its Logic still alive | `onShow` with `page`/`params`, no `onLaunch` | `lxapp` | `open` |
 | Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `lxapp` | `switchAway` / `switchBack` |
 | Mobile: another lxapp opened over it | `onHide` | `lxapp` | `switchAway` |
 | Closed | `onHide` | `lxapp` | `close` |
@@ -100,7 +101,8 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   most 1.5 s, then the start page opens and a late target is navigated to.
 - **AppLink arrives once.** Route it in `App.onOpen(link)` and return a
   target: cold, before the first page when `onLaunch` returned none (its
-  target is the first page); warm, before `onShow` (`reason: 'switchBack'`).
+  target is the first page); warm, before `onShow` (`reason: 'switchBack'`,
+  or `'open'` after a close).
   `onLaunch` sees it as `{ link }`; `onShow` does not.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens

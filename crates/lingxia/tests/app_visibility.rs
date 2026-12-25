@@ -23,9 +23,9 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
         globalThis.heard = [];
         const hear = what => { globalThis.heard.push(what); };
         __registerApp({
-            onLaunch() {},
+            onLaunch() { globalThis.launches = (globalThis.launches ?? 0) + 1; },
             onOpen(link) { hear(`link ${link.url}`); },
-            onShow(e) { hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
+            onShow(e) { globalThis.shownPage = e.page; hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
             onHide(e) { hear(`hide ${e.reason}`); },
         });
         __registerPage("pages/home/index", {
@@ -95,6 +95,28 @@ fn closes(appid: &str) {
     reports_closed(appid);
 }
 
+/// Closes `appid` and ends its Logic.
+async fn ends(appid: &str) {
+    // Seen by `launches` if that Logic should live on.
+    let marked = app(appid)
+        .eval_logic("globalThis.launches = 5".into())
+        .await;
+    marked.unwrap();
+    lxapp::close_lxapp(appid).unwrap();
+}
+
+/// How often `appid`'s Logic launched.
+async fn launches(appid: &str) -> serde_json::Value {
+    let launches = app(appid).eval_logic("globalThis.launches".into()).await;
+    launches.unwrap()
+}
+
+/// The `id` among the params of the page `appid` shows.
+fn page_id(appid: &str) -> serde_json::Value {
+    let page = app(appid).current_page().unwrap();
+    page.automation_state().query["id"].clone()
+}
+
 /// The host's report that `appid` left the screen; its row stays when it restarts.
 fn reports_closed(appid: &str) {
     let session = app(appid).session_id();
@@ -158,8 +180,9 @@ async fn heard(appid: &str) -> Vec<String> {
     let cleared = app(appid).eval_logic("globalThis.heard = []".into()).await;
     cleared.unwrap();
     if KEEPS_PAGE {
-        let shown = app(appid).is_shown();
-        assert_eq!(store().page_shown(appid), Some(shown), "{appid}");
+        // A close takes the page away.
+        let shown = app(appid).is_opened().then(|| app(appid).is_shown());
+        assert_eq!(store().page_shown(appid), shown, "{appid}");
     }
     last
 }
@@ -342,6 +365,43 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     drop(asked);
     app(HOME).host_window_seen(true);
     hears(LATE, &NOTHING).await;
+    closes(LATE);
+    hears(LATE, &["hide close"]).await;
+    opens(LATE, "?id=8");
+    hears(LATE, &["show open 8"]).await;
+    let page = app(LATE).eval_logic("globalThis.shownPage".into()).await;
+    assert_eq!(page.unwrap(), "home");
+    // By a link, which leaves nothing behind for the open after it.
+    let opens_link = || {
+        lxapp::open_lxapp(LATE, link()).unwrap();
+        app(LATE).set_active_main();
+        presented(LATE);
+    };
+    closes(LATE);
+    hears(LATE, &["hide close"]).await;
+    opens_link();
+    hears(LATE, &["link https://example.com/9", "show open 9"]).await;
+    closes(LATE);
+    hears(LATE, &["hide close"]).await;
+    opens(LATE, "");
+    hears(LATE, &["show open"]).await;
+    assert_eq!(launches(LATE).await, 1);
+    if KEEPS_PAGE {
+        assert_eq!(page_id(LATE), serde_json::Value::Null);
+    }
+
+    // Closed together with its Logic it launches again, and `onShow` has nothing to add.
+    ends(LATE).await;
+    opens(LATE, "?id=8");
+    hears(LATE, &["show open"]).await;
+    assert_eq!(launches(LATE).await, 1);
+    if KEEPS_PAGE {
+        assert_eq!(page_id(LATE), "8");
+    }
+    ends(LATE).await;
+    opens_link();
+    hears(LATE, &["link https://example.com/9", "show open"]).await;
+    assert_eq!(launches(LATE).await, 1);
     closes(LATE);
     presses_row(OTHER);
     heard(OTHER).await;

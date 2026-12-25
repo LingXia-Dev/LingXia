@@ -1661,8 +1661,9 @@ pub struct LxApp {
     pub(crate) windowless_start: AtomicU64,
     /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
     pub(crate) destroy_deferred: AtomicBool,
-    /// Logic launched with no page; the first open delivers its launch options through `onShow`.
-    pub(crate) windowless_launch: AtomicBool,
+    /// Logic ran `onLaunch` before the next open: started without a page, or kept after a close.
+    /// That open tells its page, params and link through `onShow`.
+    pub(crate) launched_before_open: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
@@ -2947,6 +2948,7 @@ impl LxApp {
         self.lxapp_states.clear();
         crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.launched_before_open.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
         self.open_settled();
         self.held_shows().clear();
@@ -3027,7 +3029,7 @@ impl LxApp {
             held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
-            windowless_launch: AtomicBool::new(false),
+            launched_before_open: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             relaunch_epoch: AtomicU64::new(0),
             launch_gate: Default::default(),

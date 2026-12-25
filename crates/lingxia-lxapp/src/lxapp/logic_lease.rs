@@ -232,7 +232,7 @@ impl LxApp {
                 self.windowless_start.store(0, Ordering::SeqCst);
             }
             if !launched {
-                self.windowless_launch.store(true, Ordering::SeqCst);
+                self.launched_before_open.store(true, Ordering::SeqCst);
             }
         }
         self.ensure_app_launch_dispatched()
