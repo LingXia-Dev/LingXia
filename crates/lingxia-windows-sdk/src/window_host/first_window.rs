@@ -87,9 +87,22 @@ fn cloak_reason(hwnd: HWND) -> u32 {
     if read.is_ok() { reason } else { 0 }
 }
 
+/// The one way a present shows the host of `webtag`: the open and the layout both present home,
+/// and whichever is first, its window waits. Returns whether `show` ran.
+pub(super) fn show_host(
+    webtag: &WebTag,
+    host: HWND,
+    show: impl FnOnce() -> StdResult<()>,
+) -> StdResult<bool> {
+    if waits(webtag, host) {
+        return Ok(false);
+    }
+    show().map(|()| true)
+}
+
 /// Whether `host` is not to be shown for the home page `webtag` now: it comes up by itself.
 #[cfg(feature = "runtime")]
-pub(super) fn waits(webtag: &WebTag, host: HWND) -> bool {
+fn waits(webtag: &WebTag, host: HWND) -> bool {
     let held = is_out_of_sight(host);
     if !held && (OVER.load(Ordering::Acquire) || is_window_visible(host)) {
         return false;
@@ -137,7 +150,7 @@ fn stop_waiting_for(webtag: &WebTag) {
 }
 
 #[cfg(not(feature = "runtime"))]
-pub(super) fn waits(_webtag: &WebTag, _host: HWND) -> bool {
+fn waits(_webtag: &WebTag, _host: HWND) -> bool {
     false
 }
 

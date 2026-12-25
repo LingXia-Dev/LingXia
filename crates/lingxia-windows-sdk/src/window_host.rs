@@ -1257,7 +1257,9 @@ fn present_webview_in_active_group_with_policy(
         set_host_active_webtag(hwnd, webtag.key());
         set_primary_host_window(hwnd);
         handler.set_content_visible(true)?;
-        show_native_view(view, "", true)?;
+        if !first_window::show_host(webtag, hwnd, || show_native_view(view, "", true))? {
+            sync_window_layout(hwnd);
+        }
         mark_active(webtag);
         notify_webtag_visibility(webtag.key(), true);
         if presentation == GroupMainPresentation::Replace {
@@ -1284,9 +1286,7 @@ fn present_webview_in_active_group_with_policy(
         invalidate_window_chrome(host);
         // A re-present of the active page is still a present: surface the
         // host if something hid it and converge stray duplicates.
-        if !is_window_visible(host) {
-            show_presented_host(host);
-        }
+        show_presented_host(webtag, host)?;
         hide_other_workspace_windows(host);
         if presentation == GroupMainPresentation::Replace {
             clear_presented_group_main_for_host(host);
@@ -1375,9 +1375,7 @@ fn present_webview_in_active_group_with_policy(
     }
     // Show the host before the content so the controller's SetIsVisible(true)
     // lands on a visible parent chain and composition starts immediately.
-    if !is_window_visible(host) {
-        show_presented_host(host);
-    }
+    show_presented_host(webtag, host)?;
     handler.set_content_visible(true)?;
 
     // Re-run without explicit candidates to converge a controller registered
@@ -1401,11 +1399,21 @@ fn present_webview_in_active_group_with_policy(
     Ok(())
 }
 
-/// Shows a host a present needs on screen. Like the macOS shell, only the launch's first
-/// window or one of an app already in front takes the foreground in a dev session: a test run
-/// must not keep pulling the window over the user's (and flashing its taskbar button when
-/// Windows refuses).
-fn show_presented_host(host: HWND) {
+/// Shows a host the present of `webtag` needs on screen.
+fn show_presented_host(webtag: &WebTag, host: HWND) -> StdResult<()> {
+    if !is_window_visible(host) {
+        first_window::show_host(webtag, host, || {
+            show_host_window(host);
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+/// Like the macOS shell, only the launch's first window or one of an app already in front takes
+/// the foreground in a dev session: a test run must not keep pulling the window over the user's
+/// (and flashing its taskbar button when Windows refuses).
+fn show_host_window(host: HWND) {
     let forward = shown_window_comes_forward();
     let activate = if forward {
         WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
@@ -10547,23 +10555,7 @@ fn show_webview_window_replacing(
         // The deleted direct-show path unconditionally surfaced and (with
         // activate) foregrounded the window; a re-open of the already-active
         // page must still do both, and still converge stray duplicates.
-        let waits = first_window::waits(webtag, target);
-        let activate = activate && !waits && shown_window_comes_forward();
-        if !waits && (!is_window_visible(target) || activate) {
-            unsafe {
-                let mut flags = WindowsAndMessaging::SWP_NOMOVE
-                    | WindowsAndMessaging::SWP_NOSIZE
-                    | WindowsAndMessaging::SWP_SHOWWINDOW;
-                if !activate {
-                    flags |= WindowsAndMessaging::SWP_NOACTIVATE;
-                }
-                let _ = WindowsAndMessaging::SetWindowPos(target, None, 0, 0, 0, 0, flags);
-                if activate {
-                    let _ = WindowsAndMessaging::BringWindowToTop(target);
-                    let _ = WindowsAndMessaging::SetForegroundWindow(target);
-                }
-            }
-        }
+        let _ = show_replaced_host(webtag, target, activate);
         hide_other_workspace_windows(target);
         return Ok(());
     }
@@ -10606,24 +10598,7 @@ fn show_webview_window_replacing(
         return Ok(());
     }
 
-    let waits = first_window::waits(webtag, target);
-    let activate = activate && !waits && shown_window_comes_forward();
-    if !waits && (!is_window_visible(target) || activate) {
-        unsafe {
-            let mut flags = WindowsAndMessaging::SWP_NOMOVE
-                | WindowsAndMessaging::SWP_NOSIZE
-                | WindowsAndMessaging::SWP_SHOWWINDOW;
-            if !activate {
-                flags |= WindowsAndMessaging::SWP_NOACTIVATE;
-            }
-            WindowsAndMessaging::SetWindowPos(target, None, 0, 0, 0, 0, flags)
-                .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
-            if activate {
-                let _ = WindowsAndMessaging::BringWindowToTop(target);
-                let _ = WindowsAndMessaging::SetForegroundWindow(target);
-            }
-        }
-    }
+    show_replaced_host(webtag, target, activate)?;
 
     mark_active(webtag);
     // Only the host stays hidden: the reveal waits on this page's `onReady`, which waits on its
@@ -10631,6 +10606,31 @@ fn show_webview_window_replacing(
     notify_webtag_visibility(webtag.key(), true);
     hide_other_workspace_windows(target);
     Ok(())
+}
+
+fn show_replaced_host(webtag: &WebTag, host: HWND, activate: bool) -> StdResult<()> {
+    first_window::show_host(webtag, host, || {
+        let activate = activate && shown_window_comes_forward();
+        if is_window_visible(host) && !activate {
+            return Ok(());
+        }
+        let mut flags = WindowsAndMessaging::SWP_NOMOVE
+            | WindowsAndMessaging::SWP_NOSIZE
+            | WindowsAndMessaging::SWP_SHOWWINDOW;
+        if !activate {
+            flags |= WindowsAndMessaging::SWP_NOACTIVATE;
+        }
+        unsafe {
+            WindowsAndMessaging::SetWindowPos(host, None, 0, 0, 0, 0, flags)
+                .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
+            if activate {
+                let _ = WindowsAndMessaging::BringWindowToTop(host);
+                let _ = WindowsAndMessaging::SetForegroundWindow(host);
+            }
+        }
+        Ok(())
+    })
+    .map(|_| ())
 }
 
 /// Enforces the physical half of the workspace invariant: a shared host has
