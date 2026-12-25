@@ -226,6 +226,7 @@ impl<A: PlatformAdapter> Inner<A> {
         if wanted {
             self.main().demand_at.get_or_insert(asked);
         }
+        let floats = self.main().host_environment.floats();
         let environment = self.adapter.environment().map(|mut environment| {
             self.main().host_environment.apply(&mut environment.value);
             environment
@@ -233,12 +234,16 @@ impl<A: PlatformAdapter> Inner<A> {
         // Chrome takes the palette this page renders with, before the frame that shows it.
         // The environment it was derived from derives it again: no palette decode per frame.
         if let Some(environment) = &environment
-            && self.main().chrome_from.as_ref() != Some(environment)
+            && !self
+                .main()
+                .chrome_from
+                .as_ref()
+                .is_some_and(|(from, floated)| from == environment && *floated == floats)
         {
-            let chrome = crate::platform::HostChrome::from_environment(&environment.value);
+            let chrome = crate::platform::HostChrome::from_environment(&environment.value, floats);
             let changed = {
                 let mut main = self.main();
-                main.chrome_from = Some(environment.clone());
+                main.chrome_from = Some((environment.clone(), floats));
                 !main.disposed && main.chrome.replace(chrome) != Some(chrome)
             };
             if changed {

@@ -6503,6 +6503,14 @@ fn host_chrome_takes_the_page_palette_before_its_first_frame_and_follows_the_loo
     assert_eq!(pushes().len(), 2);
     assert_eq!(pushes()[1].canvas, dark.role(lingxia_theme::Role::Canvas));
     assert!(pushes()[1].dark);
+    host.update_environment(r#"{"kind":"floats","floats":true}"#)
+        .unwrap();
+    platform.settle(&[&host]);
+    assert_eq!(
+        pushes()[2].canvas,
+        dark.role(lingxia_theme::Role::SurfaceOverlay),
+        "a page shown as a sheet lies on an overlay"
+    );
 }
 
 #[test]

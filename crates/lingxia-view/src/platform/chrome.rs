@@ -7,6 +7,7 @@ use lingxia_theme::Role;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostChrome {
     /// Window and page floor: behind the surface, in a pull-to-refresh strip, during transitions.
+    /// `surface-overlay` under a page that floats, as a sheet, drawer or dialog.
     pub canvas: [u8; 4],
     /// Title bar and tab bar background.
     pub bar: [u8; 4],
@@ -37,18 +38,21 @@ impl HostChrome {
     }
 
     /// The chrome for an environment the host has applied its pushes to: its palette push,
-    /// or the built-in palette for its look, the same palette the page renders with.
-    pub fn from_environment(env: &crate::protocol::env::Environment) -> HostChrome {
+    /// or the built-in palette for its look, the same palette the page renders with. `floats`: the
+    /// page lies over others.
+    pub fn from_environment(env: &crate::protocol::env::Environment, floats: bool) -> HostChrome {
         let dark = env.appearance == crate::protocol::env::Appearance::Dark;
         let high_contrast = env.high_contrast == Some(true);
         let palette = env
             .palette
             .as_ref()
-            .and_then(|pushed| Palette::decode(pushed).ok());
-        palette.map_or_else(
-            || HostChrome::builtin(dark, high_contrast),
-            |palette| HostChrome::from_palette(&palette),
-        )
+            .and_then(|pushed| Palette::decode(pushed).ok())
+            .unwrap_or_else(|| Palette::builtin_for(dark, high_contrast));
+        let mut chrome = HostChrome::from_palette(&palette);
+        if floats {
+            chrome.canvas = palette.role(Role::SurfaceOverlay);
+        }
+        chrome
     }
 
     /// The chrome of the built-in palette for a look: what a host paints before a page's own
@@ -83,7 +87,7 @@ mod tests {
                 "appearance": if dark { "dark" } else { "light" },
                 "highContrast": high_contrast,
             }));
-            let chrome = HostChrome::from_environment(&env);
+            let chrome = HostChrome::from_environment(&env, false);
             assert_eq!(
                 chrome.canvas,
                 palette.role(Role::Canvas),
@@ -92,6 +96,14 @@ mod tests {
             assert_eq!(chrome.bar, palette.role(Role::Surface));
             assert_eq!(chrome.accent, palette.role(Role::Accent));
             assert_eq!(chrome.dark, dark, "glyphs follow the look");
+            assert_eq!(
+                HostChrome::from_environment(&env, true),
+                HostChrome {
+                    canvas: palette.role(Role::SurfaceOverlay),
+                    ..chrome
+                },
+                "a page that floats lies on an overlay"
+            );
         }
     }
 
@@ -108,7 +120,7 @@ mod tests {
             "palette": {"revision": 1, "colors": colors},
         }));
         assert_eq!(
-            HostChrome::from_environment(&env).canvas,
+            HostChrome::from_environment(&env, false).canvas,
             [0x12, 0x34, 0x56, 0xff]
         );
     }

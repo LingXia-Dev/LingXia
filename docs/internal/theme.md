@@ -59,7 +59,9 @@ Add a role only when a component needs a colour no existing role carries with a 
 ### Grounds
 
 `shell` is what the product draws around pages, `canvas` a page's floor and the native floor under
-it, `surface` what lies on the floor, `surface-overlay` everything that floats.
+it, `surface` what lies on the floor, `surface-overlay` everything that floats. A page shown as a
+sheet, drawer or dialog floats: the core tells its View (`floats`), and the native floor is
+`surface-overlay` there.
 
 `shell` has `scope: "host"` in the schema: a role only a host's theme sets.
 

@@ -346,6 +346,7 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
         target: PATH.to_string(),
         kind: SurfaceKind::Overlay,
         role: lingxia_surface::Role::Float,
+        covers_window: false,
         url_callback: false,
         ephemeral_web_data: false,
     };

@@ -740,7 +740,7 @@ enum LxAppSurface {
         let window = makeWindow(kind: kindPopup, frame: context.frame, chrome: chromeSystem)
         let windowContent = NSView(frame: NSRect(origin: .zero, size: context.frame.size))
         windowContent.wantsLayer = true
-        let ground = WebViewManager.declaredOverlayColor(
+        let ground = WebViewManager.declaredPageColor(
             appId: appId, dark: WebViewManager.resolvedDarkAppearance(appId: appId))
         windowContent.layer?.backgroundColor = (ground ?? .windowBackgroundColor).cgColor
         if let radius = phoneDeviceScreenView()?.layer?.cornerRadius {

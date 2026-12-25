@@ -5357,6 +5357,12 @@ impl LxApp {
         self.adopt_host_appearance();
         let requested_region = LxAppOpenRegion::from(options.open_mode);
         let claimed = self.claim_open_region(requested_region)?;
+        if claimed {
+            // A reused session keeps its pages, which another region may show now.
+            for page in self.live_page_instances() {
+                page.push_floats();
+            }
+        }
         // Already showing this lxapp, and the link did not name a page: keep
         // the current page and let Logic route from query (`App.onShow`).
         if !claimed && options.path.is_empty() && options.page.is_none() {
@@ -7384,6 +7390,7 @@ mod manifest_reload_tests {
         std::sync::atomic::AtomicUsize,
         std::sync::Mutex<Vec<(crate::GpuViewGeneration, String)>>,
         std::sync::Mutex<Vec<String>>,
+        std::sync::Mutex<Vec<bool>>,
     );
     impl crate::GpuPageView for FactoryEndpoint {
         fn deliver(
@@ -7410,8 +7417,11 @@ mod manifest_reload_tests {
         }
         fn update_environment(
             &self,
-            _: crate::PageViewEnvironment,
+            update: crate::PageViewEnvironment,
         ) -> Result<(), lingxia_error::Error> {
+            if let crate::PageViewEnvironment::Floats { floats } = update {
+                self.3.lock().unwrap().push(floats);
+            }
             Ok(())
         }
         fn reload(&self) -> Result<(), lingxia_error::Error> {
@@ -8078,6 +8088,88 @@ mod manifest_reload_tests {
         assert_eq!(app.message_in("@jinshu.nope", "en-US", &args), None);
     }
 
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_page_lies_on_an_overlay_floor_only_while_its_surface_floats() {
+        use lingxia_surface::Role;
+        let _views = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.floats.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{"appId":"APPID","version":"1.0.0","logic":false,"renderer":"gpu","pages":[
+            {"name":"home","path":"pages/home/index.js"},
+            {"name":"other","path":"pages/other/index.js"}]}"#,
+        );
+        let app = dev_app(temp.path(), &appid);
+        app.set_status(LxAppSessionStatus::Opened);
+        app.create_page_for_entry("pages/home/index.js");
+        // An aside needs a main to lie beside.
+        app.set_surface_width(1200.0);
+        let other = "pages/other/index.js";
+        let id = |name: &str| format!("{name}-{appid}");
+        let view = |opened: &PageSurface| {
+            let page = opened.page_instance_id.as_deref().unwrap();
+            let page = app.get_page_by_instance_id_str(page).unwrap();
+            let view = Arc::new(FactoryEndpoint::default());
+            page.attach_gpu_view(view.clone()).unwrap();
+            view
+        };
+        let floats = |view: &FactoryEndpoint| view.3.lock().unwrap().last() == Some(&true);
+        let close = |opened: PageSurface| app.close_surface(&opened.id, "programmatic").unwrap();
+
+        for (name, presentation, over_others) in [
+            ("cover", NativePagePresentation::Cover, false),
+            (
+                "drawer",
+                NativePagePresentation::Drawer { width: 320.0 },
+                true,
+            ),
+            (
+                "sheet",
+                NativePagePresentation::Sheet { height_ratio: 0.6 },
+                true,
+            ),
+        ] {
+            let chrome = native_plugin::native_chrome(presentation);
+            let request =
+                native_plugin::native_surface_request(id(name), other.into(), None, presentation);
+            let opened = app.open_lxapp_owned_page_surface(request, chrome).unwrap();
+            assert_eq!(floats(&view(&opened)), over_others, "{name}");
+            close(opened);
+        }
+
+        let request = |name: &str| {
+            PageSurfaceRequest::new(
+                id(name),
+                PageSurfaceTarget::Page(PageTarget::Path(other.into())),
+            )
+            .width(480.0)
+            .height(360.0)
+        };
+        let docked = app
+            .open_surface(
+                request("aside")
+                    .role(Role::Aside)
+                    .position(SurfacePosition::Right),
+            )
+            .unwrap();
+        assert_eq!(docked.role, Role::Aside);
+        assert!(!floats(&view(&docked)), "beside the others, not over them");
+        close(docked);
+
+        let dialog = app.open_surface(request("dialog")).unwrap();
+        let shown = view(&dialog);
+        assert!(floats(&shown));
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(app.set_shell_surface_visible(&dialog.id, true, Some(Role::Aside), None))
+            .unwrap();
+        assert!(!floats(&shown), "docked while it is open");
+        close(dialog);
+    }
+
     #[test]
     fn gpu_renderer_is_read_from_the_manifest() {
         let temp = tempfile::tempdir().unwrap();
@@ -8210,6 +8302,19 @@ mod manifest_reload_tests {
             assert!(events[0].contains("SurfaceContext") && events[0].contains("revision: 7"));
             assert!(events[1].contains("zh-CN") && events[1].contains("revision: 8"));
             assert_eq!(&events[2..], ["park", "reload", "dispose"]);
+
+            app.state.lock().unwrap().open_region = Some(LxAppOpenRegion::Sheet);
+            let in_sheet = Arc::new(Endpoint::default());
+            page.attach_gpu_view(in_sheet.clone()).unwrap();
+            assert!(
+                in_sheet
+                    .0
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|call| call == "Floats { floats: true }"),
+                "a page opened in a sheet lies on an overlay from its first frame"
+            );
         }
         assert_eq!(config.orientation, Some(crate::PageOrientation::Auto));
         assert_eq!(app.app_session_class(), crate::AppSessionClass::StandardApp);

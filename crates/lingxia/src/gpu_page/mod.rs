@@ -373,6 +373,9 @@ impl GpuPageView for Endpoint {
             PageViewEnvironment::Appearance { pin } => {
                 serde_json::json!({"kind": "appearance", "pin": pin.map(|pin| pin.as_str())})
             }
+            PageViewEnvironment::Floats { floats } => {
+                serde_json::json!({"kind": "floats", "floats": floats})
+            }
             PageViewEnvironment::Contrast { more, revision } => {
                 serde_json::json!({"kind": "contrast", "revision": revision, "more": more})
             }

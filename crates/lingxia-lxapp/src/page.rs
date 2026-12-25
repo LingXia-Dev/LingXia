@@ -1980,6 +1980,18 @@ impl PageInstance {
         });
     }
 
+    /// Whether this page lies over others, as a sheet, drawer or dialog.
+    fn floats(&self) -> bool {
+        self.owning_lxapp().page_floats(&self.instance_id_string())
+    }
+
+    /// Tell the View whether this page floats, which picks its native floor.
+    pub(crate) fn push_floats(&self) {
+        self.push_view_environment(PageViewEnvironment::Floats {
+            floats: self.floats(),
+        });
+    }
+
     /// Hand the View the product's contrast preference.
     pub(crate) fn push_contrast(&self) {
         let update = crate::lxapp::host_contrast_update();
@@ -2301,9 +2313,12 @@ impl PageInstance {
         self.inner.discarded.store(false, Ordering::SeqCst);
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
         self.push_text_scale_limit();
-        // A new View starts unpinned.
+        // A new View starts unpinned and floats over nothing.
         if self.appearance_pin().is_some() {
             self.push_appearance_pin();
+        }
+        if self.floats() {
+            self.push_floats();
         }
         self.push_contrast();
         self.push_device_region();

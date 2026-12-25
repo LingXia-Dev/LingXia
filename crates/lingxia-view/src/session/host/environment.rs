@@ -30,6 +30,8 @@ pub(super) struct HostEnvironment {
     contrast: Option<(u64, bool)>,
     /// The page's own light or dark, which the measured appearance does not reach.
     pin: Option<env::Appearance>,
+    /// The page lies over others, as a sheet, drawer or dialog.
+    floats: bool,
 }
 
 /// The text scale held to before the lxapp's limit arrives, and when it names none.
@@ -152,6 +154,10 @@ enum Update {
         revision: u64,
         more: bool,
     },
+    /// How the page is on screen now, so no revision.
+    Floats {
+        floats: bool,
+    },
     /// Static page config, so no revision: the newest push is the page's.
     Appearance {
         pin: Option<env::Appearance>,
@@ -261,8 +267,14 @@ impl HostEnvironment {
                 // No setting yet asks for no more contrast than the system's.
                 newer && held.is_some_and(|c| c.1) != more
             }
+            Update::Floats { floats } => std::mem::replace(&mut self.floats, floats) != floats,
             Update::Appearance { pin } => std::mem::replace(&mut self.pin, pin) != pin,
         })
+    }
+
+    /// Whether the page lies over others.
+    pub(super) fn floats(&self) -> bool {
+        self.floats
     }
 
     /// Replace the test override; true when it changed.
@@ -876,7 +888,7 @@ mod tests {
         );
         assert_eq!(env.appearance, env::Appearance::Dark);
         assert_eq!(env.palette.as_ref(), Some(&palettes[1]));
-        let chrome = crate::platform::HostChrome::from_environment(&env);
+        let chrome = crate::platform::HostChrome::from_environment(&env, false);
         assert!(chrome.dark, "system glyphs follow the pinned look");
         assert_eq!(
             applied(&host, json!({"appearance": "dark"})),
