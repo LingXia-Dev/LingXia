@@ -64,10 +64,13 @@ pub(crate) fn enable_shell_chrome() {
     shell().shell_chrome.store(true, Ordering::Release);
 }
 
-/// The tray answers once its assets are known, before the icon itself is up.
+/// A declared tray answers before its icon is up: home's Logic starts with the runtime and reads
+/// then what this host has.
 #[cfg(feature = "runtime")]
 pub(crate) fn enable_tray(asset_dir: &Path) {
-    let _ = shell().tray_assets.set(asset_dir.to_path_buf());
+    if crate::tray_icon::await_install(asset_dir) {
+        let _ = shell().tray_assets.set(asset_dir.to_path_buf());
+    }
 }
 
 impl SdkShell {

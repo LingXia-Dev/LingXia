@@ -462,12 +462,12 @@ fn present_default_host(lxapp_id: Option<&str>, asset_dir: &Path) -> Result<()> 
     window_host::set_hide_from_taskbar(should_hide_taskbar(asset_dir));
     // Tray lives on the host runtime, not the browser shell. Exclusive tray
     // hosts declare `surfaces[].tray` without `capabilities.browser`.
-    host_shell::enable_tray(asset_dir);
     if let Err(message) = tray_icon::install_from_ui(asset_dir) {
         log::warn!("failed to install Windows tray icon: {message}");
     } else {
         lingxia_platform::windows::replay_windows_exclusive_update_ready();
     }
+    tray_icon::apply_early_changes(asset_dir);
     Ok(())
 }
 
@@ -496,6 +496,7 @@ pub fn start_default_host(app: WindowsApp) -> Result<WindowsHost> {
     // generated SVG-derived icons before that first paint so native chrome
     // never starts with invisible icon-only controls.
     set_windows_design_icon_dir(asset_dir.join("icons").join("design"));
+    host_shell::enable_tray(&asset_dir);
     let runtime = init_runtime(app)?;
     let configured_lxapp = runtime.lxapp_id();
     present_default_host(configured_lxapp, &asset_dir)?;
