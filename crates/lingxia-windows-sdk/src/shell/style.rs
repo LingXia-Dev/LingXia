@@ -200,6 +200,14 @@ fn rgb(color: lingxia_theme::Rgba) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
+fn rgba(color: u32) -> lingxia_theme::Rgba {
+    let [_, r, g, b] = color.to_be_bytes();
+    lingxia_theme::Rgba([r, g, b, 0xff])
+}
+
+/// What a symbol needs against its ground to be made out.
+const SYMBOL_CONTRAST: f64 = 3.0;
+
 /// `None` without a host theme: the shell keeps Fluent colours and the system accent. Kept while
 /// the theme, look and contrast stay, since one paint asks for it dozens of times.
 fn host_roles(dark: bool) -> Option<HostRoles> {
@@ -255,9 +263,29 @@ pub(super) fn declared_page_background() -> Option<u32> {
     lxapp::theme::host_role(lingxia_theme::Role::Canvas, dark).map(rgb)
 }
 
+/// The system accent where it stands out on the selected row, else lightened or darkened until it
+/// does. That row is the ground closest to it: what shows there shows on every other one.
+fn accent_seen_on(row: u32, accent: u32) -> u32 {
+    static KEPT: Mutex<Option<(u32, u32, u32)>> = Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((on, of, seen)) = *kept
+        && (on, of) == (row, accent)
+    {
+        return seen;
+    }
+    let seen = rgb(lingxia_theme::ensure_contrast(
+        rgba(accent),
+        rgba(row),
+        SYMBOL_CONTRAST,
+    ));
+    *kept = Some((row, accent, seen));
+    seen
+}
+
 fn palette_for(dark: bool, accent: u32, roles: Option<HostRoles>) -> ShellPalette {
     let mut palette = fluent_shell_palette(dark, accent);
     let Some(roles) = roles else {
+        palette.accent = accent_seen_on(palette.on_shell.selected, accent);
         return palette;
     };
     palette.window_background = roles.shell;
@@ -405,8 +433,9 @@ pub(super) const GLYPH_NAV_HOME: &str = "\u{e80f}";
 
 #[cfg(test)]
 mod tests {
-    use super::{HostRoles, Steps, high_contrast_shell_palette, palette_for};
+    use super::{HostRoles, Steps, high_contrast_shell_palette, palette_for, rgba};
     use crate::shell::theme::SystemColors;
+    use lingxia_theme::contrast;
 
     fn steps(base: u32) -> Steps {
         Steps {
@@ -466,6 +495,29 @@ mod tests {
         assert_eq!(palette.on_shell.selected, 0x373737);
         assert_eq!(palette.page_edge, None);
         assert_eq!(palette.accent, 0xABCDEF);
+    }
+
+    #[test]
+    fn the_system_accent_stands_out_on_the_selected_row() {
+        const BLUE: u32 = 0x0078d4;
+        const NAVY: u32 = 0x00188f;
+        const YELLOW: u32 = 0xffb900;
+        const GREY: u32 = 0x69797e;
+        for dark in [false, true] {
+            for accent in [BLUE, NAVY, YELLOW, GREY] {
+                let palette = palette_for(dark, accent, None);
+                let seen = contrast(rgba(palette.accent), rgba(palette.on_shell.selected));
+                assert!(
+                    seen >= 3.0,
+                    "{accent:06x}, dark {dark}: {:06x} has {seen:.2}",
+                    palette.accent
+                );
+            }
+        }
+        // One that does already is the user's own colour, to the bit.
+        assert_eq!(palette_for(false, BLUE, None).accent, BLUE);
+        assert_eq!(palette_for(false, NAVY, None).accent, NAVY);
+        assert_eq!(palette_for(true, YELLOW, None).accent, YELLOW);
     }
 
     #[test]
