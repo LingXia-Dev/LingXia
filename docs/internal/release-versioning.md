@@ -140,7 +140,8 @@ or skills root exists, so a home without agent tooling is never written to;
 
 The project half compares major.minor only. Applying a newer line updates:
 
-- `@lingxia/*` npm ranges, then runs `npm install`;
+- `@lingxia/*` npm ranges, and those of the `@liulidesign/*` packages the project
+  names, to the Liuli line the CLI scaffolds, then runs `npm install`;
 - each `lxapp.json` `minRuntime` to `M.m.0`, adding it when missing and never lowering it;
 - managed LingXia requirements in local Cargo manifests, including support crates
   and `[workspace.dependencies]`, then runs targeted `cargo update -p ...`.

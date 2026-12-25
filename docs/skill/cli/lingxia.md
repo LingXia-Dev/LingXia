@@ -212,7 +212,8 @@ skill of the CLI running there is kept in `.agents/skills/lingxia` (git-ignored)
 
 Updates the CLI, `lxdev` and the Runner to the newest release, then, inside a
 project, moves its LingXia pins (npm, crates, platform SDKs, `minRuntime`,
-`.lingxia-version`) to the CLI's major.minor line after a prompt. Exit 10 means something is still behind:
+`.lingxia-version`) to the CLI's major.minor line, and the Liuli packages it names to theirs,
+after a prompt. Exit 10 means something is still behind:
 re-run. Host code a new line retired is listed, not rewritten, and
 `lingxia build` refuses the host until it is changed.
 
