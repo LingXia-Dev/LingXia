@@ -439,14 +439,29 @@ fn run_watch(
             Err(err) => eprintln!("⚠ lxapp watch: {}: {err:#}", root.app_id),
         }
     }
-    // The host's `themes/` beside `lingxia.yaml`: a save there pushes the product's theme.
-    let host_themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
-    let host_themes = dunce::canonicalize(&host_themes).unwrap_or(host_themes);
-    if state.project_root.join("lingxia.yaml").is_file()
-        && host_themes.is_dir()
-        && let Err(err) = watcher.watch(&host_themes, RecursiveMode::NonRecursive)
+    // The `--host-theme` file, else the host's `themes/` beside `lingxia.yaml`: a save there
+    // pushes the product's theme.
+    let host_themes = match super::host_theme::file() {
+        Some(file) => HostThemes::File(file.to_path_buf()),
+        None => {
+            let themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
+            HostThemes::Dir(dunce::canonicalize(&themes).unwrap_or(themes))
+        }
+    };
+    let themes_dir = match &host_themes {
+        // The folder, as an editor may save by replacing the file. Where an lxapp's watch covers
+        // it already, a second one would end the first.
+        HostThemes::File(file) => file.parent().filter(|dir| {
+            !roots.iter().any(|root| root.path == *dir)
+                && !subtrees.iter().any(|subtree| dir.starts_with(subtree))
+        }),
+        HostThemes::Dir(dir) => (state.project_root.join("lingxia.yaml").is_file() && dir.is_dir())
+            .then_some(dir.as_path()),
+    };
+    if let Some(dir) = themes_dir
+        && let Err(err) = watcher.watch(dir, RecursiveMode::NonRecursive)
     {
-        eprintln!("⚠ lxapp watch: {}: {err}", host_themes.display());
+        eprintln!("⚠ lxapp watch: {}: {err}", dir.display());
     }
     let mut host_theme_dirty = false;
 
@@ -607,7 +622,7 @@ fn run_watch(
                     {
                         continue;
                     }
-                    if is_host_theme(strip_verbatim_prefix(&path), &host_themes) {
+                    if host_themes.holds(strip_verbatim_prefix(&path)) {
                         host_theme_dirty = true;
                         continue;
                     }
@@ -1558,9 +1573,23 @@ fn is_lxapp_theme(root: &Path, path: &Path) -> bool {
     path == root.join(crate::theme::THEME_PATH)
 }
 
-/// A host theme: a `.json` file directly in the project's `themes/`.
-fn is_host_theme(path: &Path, host_themes: &Path) -> bool {
-    path.parent() == Some(host_themes) && path.extension().is_some_and(|ext| ext == "json")
+/// Where a session's host theme is saved.
+enum HostThemes {
+    /// The `--host-theme` file.
+    File(PathBuf),
+    /// The project's `themes/`: any `.json` file directly in it.
+    Dir(PathBuf),
+}
+
+impl HostThemes {
+    fn holds(&self, path: &Path) -> bool {
+        match self {
+            Self::File(file) => path == strip_verbatim_prefix(file),
+            Self::Dir(dir) => {
+                path.parent() == Some(dir) && path.extension().is_some_and(|ext| ext == "json")
+            }
+        }
+    }
 }
 
 fn is_reload_event(kind: EventKind) -> bool {
@@ -1705,13 +1734,13 @@ mod tests {
         let root = Path::new("/p/lxapp");
         assert!(is_lxapp_theme(root, &root.join("theme.json")));
         assert!(!is_lxapp_theme(root, &root.join("pages/theme.json")));
-        let themes = Path::new("/p/themes");
-        assert!(is_host_theme(&themes.join("brand.json"), themes));
-        assert!(!is_host_theme(&themes.join("notes.md"), themes));
-        assert!(!is_host_theme(
-            Path::new("/p/lxapp/themes/brand.json"),
-            themes
-        ));
+        let themes = HostThemes::Dir("/p/themes".into());
+        assert!(themes.holds(Path::new("/p/themes/brand.json")));
+        assert!(!themes.holds(Path::new("/p/themes/notes.md")));
+        assert!(!themes.holds(Path::new("/p/lxapp/themes/brand.json")));
+        let named = HostThemes::File("/host/theme.json".into());
+        assert!(named.holds(Path::new("/host/theme.json")));
+        assert!(!named.holds(Path::new("/host/lxapp.json")));
     }
 
     #[test]

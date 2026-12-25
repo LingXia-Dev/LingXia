@@ -1017,9 +1017,13 @@ impl DevServerState {
         }
     }
 
-    /// A saved host `themes/<id>.json`: the product's theme, checked, pushed to every open page
-    /// of an lxapp without its own theme and to the chrome. A failing theme keeps the last good one.
+    /// A saved host theme (`themes/<id>.json`, or the `--host-theme` file), checked and pushed to
+    /// every open page of an lxapp without its own theme and to the chrome. A failing theme keeps
+    /// the last good one.
     pub(crate) fn reload_host_theme(&self) {
+        if let Some(file) = super::host_theme::file() {
+            return self.push_host_theme_file(file);
+        }
         let id = crate::config::LingXiaConfig::load(&self.project_root)
             .ok()
             .and_then(|config| {
@@ -1042,14 +1046,32 @@ impl DevServerState {
 
     /// A standalone lxapp's template names the host its apps run in: the Runner takes that
     /// host's theme as its own, so pages look as they will there. A host project ships its own.
-    pub(crate) fn push_template_host_theme(&self) {
+    /// `--host-theme` comes before both.
+    pub(crate) fn push_host_theme(&self) {
+        if let Some(file) = super::host_theme::file() {
+            return self.push_host_theme_file(file);
+        }
         if self.project_root.join("lingxia.yaml").is_file() {
             return;
         }
         match crate::commands::template_provider::project_host_theme(&self.project_root) {
-            Ok(Some(pack)) => self.push_theme(None, &pack, "host theme from the template"),
+            Ok(Some((file, pack))) => self.push_theme(
+                None,
+                &pack,
+                &format!("host theme from the template, {},", file.display()),
+            ),
             Ok(None) => {}
             Err(error) => eprintln!("  ✗ host theme from the template: {error:#}"),
+        }
+    }
+
+    fn push_host_theme_file(&self, file: &Path) {
+        match crate::theme::load(Some(file)) {
+            Ok(pack) => self.push_theme(None, &pack, &format!("host theme {}", file.display())),
+            Err(error) => eprintln!(
+                "  ✗ host theme {}: {error:#}\n  the last good theme stays",
+                file.display()
+            ),
         }
     }
 
@@ -3774,7 +3796,7 @@ fn handle_devtool_connection(
     // this thread, which routes the answers.
     let pushing = Arc::clone(state);
     thread::spawn(move || {
-        pushing.push_template_host_theme();
+        pushing.push_host_theme();
         pushing.push_all_mocks();
         pushing.catch_up(runtime_id);
     });
