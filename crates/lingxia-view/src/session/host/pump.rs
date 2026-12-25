@@ -412,7 +412,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 let started = Instant::now();
                 // Input the user made on the presented frame runs before this frame renders.
                 let input = inner.run_input(session);
-                request.rebuild |= input.changed;
+                request.rebuild |= input.changed.is_some();
                 let rebuild = request.rebuild;
                 #[cfg(test)]
                 {
@@ -530,7 +530,15 @@ impl<A: PlatformAdapter> Inner<A> {
                 // A frame that failed rendering the input reports that failure itself.
                 let rendered =
                     current && matches!(&prepared, Some(Ok(((Some(_), _), ..))) | Some(Err(_)));
-                if let Some(input) = input {
+                if let Some(mut input) = input {
+                    // That frame's own update says what is left to draw after it.
+                    if current
+                        && matches!(&prepared, Some(Ok(((Some(_), _), ..))))
+                        && let Ok(Some((_, update))) = &mut input.update
+                    {
+                        update.local_changed = false;
+                        update.canvas = false;
+                    }
                     inner.input_ran(input, rendered);
                 }
                 match prepared {
@@ -995,6 +1003,10 @@ impl<A: PlatformAdapter> Inner<A> {
         let (pending, effects) = {
             let mut main = self.main();
             main.dirty = true;
+            if error.is_some() {
+                // The page recovers from this failure with the next frame that renders.
+                main.failure_left = None;
+            }
             let effects =
                 if error.is_some() && !main.disposed && self.lifecycle.is_current_page(page) {
                     main.interaction.cancel_all()
@@ -1385,8 +1397,13 @@ impl<A: PlatformAdapter> Inner<A> {
             // Repainting an old frame (caret, scroll) is not recovery, nor is a frame started
             // before the failure.
             let failed = main.failure.is_some();
+            let left = rebuild
+                && main
+                    .failure_left
+                    .take_if(|first| flight >= *first)
+                    .is_some();
             let recovered =
-                rebuild && flight > main.failure_flight && main.failure.take().is_some();
+                rebuild && !left && flight > main.failure_flight && main.failure.take().is_some();
             if recovered {
                 main.failure_repeats = 0;
             }

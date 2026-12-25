@@ -477,6 +477,8 @@ struct Main<F> {
     /// The last flight started when the shown failure was recorded: a frame from it or
     /// earlier (a press's own) can present after the failure and is not recovery.
     failure_flight: u64,
+    /// The first flight that can show what a failed handler left: showing it is no recovery.
+    failure_left: Option<u64>,
     /// The shown failure came while the page was hidden: a platform makes the view its panel
     /// sits on only to show the page, so it is handed over again at the first show.
     recovery_owed: bool,
@@ -822,6 +824,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     ahead_refusals: 0,
                     next_flight: 0,
                     failure_flight: 0,
+                    failure_left: None,
                     recovery_owed: false,
                     presented_flight: 0,
                     acked_flight: 0,
@@ -2796,6 +2799,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.animation_timer += 1;
             main.bootstrap_timer += 1;
             main.failure = None;
+            main.failure_left = None;
             main.swap_failure = None;
             main.failure_repeats = 0;
             main.panics = 0;
@@ -2894,6 +2898,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.animation_timer += 1;
             main.bootstrap_timer += 1;
             main.failure = None;
+            main.failure_left = None;
             main.failure_repeats = 0;
             main.panics = 0;
             main.stalled_at = None;
@@ -3127,6 +3132,7 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut main = self.main();
             main.stalled_at = None;
             main.failure_repeats = 0;
+            main.failure_left = None;
             main.panics = 0;
             main.retried = true;
         }
@@ -3205,6 +3211,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 1
             };
             if main.failure_repeats >= STALL_AFTER {
+                // The next render is a new attempt.
+                main.failure_left = None;
                 main.stalled_at = environment.as_ref().map(stall_key);
             }
             let recovery = self.lifecycle.fail(&error);

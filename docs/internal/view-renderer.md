@@ -140,6 +140,11 @@ is clear, so an idle bridge step or input event makes no call for its takes. A m
 set costs one take that finds nothing; a missing mark loses work, so a new queue the host
 takes needs its own mark. Word 1 holds the last render's environment reads.
 
+## What an event costs
+
+One change is one frame, with Logic too: the frame that ran the input shows what it changed, and
+its own update says what is left to draw after it. Input that no frame ran asks for one frame.
+
 ## Lifecycle and transactions
 
 The session issues typed lifecycle tickets (page, surface, connection, commit).

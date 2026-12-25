@@ -26,6 +26,20 @@ fn page(
     host
 }
 
+/// The builds and presents `act` costs until the page rests.
+fn cost(platform: &Platform, host: &ViewHost<Fake>, act: impl FnOnce()) -> (usize, usize) {
+    let count = || {
+        let log = host.adapter().log.lock().unwrap();
+        (log.prepared.len(), log.presented.len())
+    };
+    let before = count();
+    act();
+    platform.settle(&[host]);
+    run_frames(platform, host, 6);
+    let after = count();
+    (after.0 - before.0, after.1 - before.1)
+}
+
 fn click(host: &ViewHost<Fake>, id: &str) {
     host.automation_request(&serde_json::json!({"op": "act", "css": format!("[data-testid=\"{id}\"]"), "action": {"kind": "click"}}))
         .unwrap();
@@ -33,6 +47,26 @@ fn click(host: &ViewHost<Fake>, id: &str) {
 
 fn said(host: &ViewHost<Fake>) -> Vec<String> {
     std::mem::take(&mut host.adapter().log.lock().unwrap().console)
+}
+
+/// One button per way a handler changes the page.
+const CLICKS: &str = "function render(){\
+const n=useLocal(0),editor=useEditor(),pad=useCanvas(),dim=useLocal(false),up=()=>n.set(n.value+1);\
+const ways={set:up,twice(){up();dim.set(!dim.value)},focus(){editor.focus()},draw(){pad.draw(g=>{g.fillRect(0,0,5,5)})}};\
+return h('page',{},h('input',{ref:editor,defaultValue:'a','aria-label':'field',style:{height:20}}),...Object.entries(ways).map(([id,onClick])=>h('button',{key:id,'data-testid':id,onClick,style:{height:5}})),\
+h('text',{},`n ${n.value}`),h('canvas',{ref:pad,'aria-label':'drawing',style:{width:20,height:20}}))}";
+
+#[test]
+fn one_change_is_one_frame() {
+    for logic in [false, true] {
+        let worker = ViewWorker::spawn("test-event-frames").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = page(&platform, &worker, logic, CLICKS);
+        for way in ["set", "twice", "focus", "draw"] {
+            let frames = cost(&platform, &host, || click(&host, way));
+            assert_eq!(frames, (1, 1), "{way}, Logic {logic}");
+        }
+    }
 }
 
 /// How far the page's scroll is, also where a failure refuses automation.
@@ -201,4 +235,78 @@ fn what_follows_a_fetch_is_sent_without_logic() {
     platform.settle(&[&host]);
     run_frames(&platform, &host, 3);
     assert_eq!(asked(&host, "navigation.leave"), 1);
+}
+
+/// What a handler changes after its first `await` shows in the frame that ran it, once.
+#[test]
+fn a_timer_that_awaits_before_it_sets_costs_one_frame() {
+    let worker = ViewWorker::spawn("test-async-timer").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        false,
+        "function render(){const n=useLocal(0);useEvery(100,async()=>{await null;n.set(n.value+1)},{enabled:n.value<3});return h('text',{},'n '+n.value)}",
+    );
+    let before = presents(&host);
+    run_frames(&platform, &host, 40);
+    assert_eq!(last(&host), ["n 3"]);
+    assert_eq!(presents(&host) - before, 3);
+}
+
+/// Runs what is posted and what the worker holds, and no vsync.
+fn drain(platform: &Platform) {
+    for _ in 0..4 {
+        for worker in &platform.workers {
+            let (done, wait) = channel();
+            worker.run_background(move |_| {
+                let _ = done.send(());
+            });
+            wait.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
+        while let Ok(task) = platform.tasks.try_recv() {
+            task();
+        }
+    }
+}
+
+/// What a handler left before it failed shows, and the failure stays until the page is drawn anew.
+#[test]
+fn a_handler_that_fails_draws_what_it_left() {
+    for logic in [false, true] {
+        for ahead in [true, false] {
+            for (way, handler) in [
+                ("rejects", "async()=>{n.set(n.value+1);throw Error('no')}"),
+                ("throws", "()=>{reveal('last');throw Error('no')}"),
+            ] {
+                let worker = ViewWorker::spawn("test-failed-change").unwrap();
+                let platform = Platform::new(&[&worker]);
+                let host = page(
+                    &platform,
+                    &worker,
+                    logic,
+                    &format!(
+                        "function render(){{const n=useLocal(0);return h('scroll',{{style:{{height:150}}}},\
+h('button',{{'data-testid':'fails',onClick:{handler},style:{{height:10}}}}),h('text',{{}},'n '+n.value),\
+h('view',{{style:{{height:600}}}}),h('text',{{id:'last'}},'last'))}}"
+                    ),
+                );
+                if !ahead {
+                    // A frame that waits for the display: none runs the click.
+                    host.disable_frames_ahead();
+                    host.surface_changed();
+                    drain(&platform);
+                }
+                click(&host, "fails");
+                run_frames(&platform, &host, 30);
+                let at = format!("{way}, Logic {logic}, ahead {ahead}");
+                if way == "rejects" {
+                    assert_eq!(last(&host)[0], "n 1", "{at}");
+                } else {
+                    assert!(scrolled(&host) > 0.0, "{at}");
+                }
+                assert!(host.failure().is_some(), "{at}");
+            }
+        }
+    }
 }

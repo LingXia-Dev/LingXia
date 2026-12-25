@@ -81,13 +81,13 @@ pub(super) struct Queued<A: PlatformAdapter> {
 /// Queued input a worker job ran, for the main thread.
 pub(super) struct InputRun<A: PlatformAdapter> {
     ran: Vec<(Done<A>, Ran)>,
-    /// Some input changed the View.
-    pub(super) changed: bool,
+    /// The page whose View some input changed.
+    pub(super) changed: Option<PageTicket>,
     /// Some input drew on a canvas: a frame repaints it without rendering the View.
     canvas: bool,
     /// A handler that changed nothing asked for `haptics()`: no frame carries it, so it plays now.
     haptic: Option<crate::interaction::view::HapticKind>,
-    update: Result<super::bridge::Drained, String>,
+    pub(super) update: Result<super::bridge::Drained, String>,
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -663,7 +663,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Box::new(move |inner, result, rendered| {
                 inner.main().activating -= 1;
                 let result = result.map(|result| result.map(|(_, changed)| changed));
-                inner.activated(page, false, result.clone(), rendered);
+                inner.activated(page, false, result.clone());
                 then(inner, result, rendered);
             }),
         );
@@ -686,7 +686,7 @@ impl<A: PlatformAdapter> Inner<A> {
             page,
             false,
             activation,
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, _| {
                 inner.main().activating -= 1;
                 let mut dropped = None;
                 let result = result.map(|result| {
@@ -713,7 +713,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         *slot = Some(outcome);
                     }
                 }
-                inner.activated(page, announce, result, rendered)
+                inner.activated(page, announce, result)
             }),
         );
     }
@@ -764,7 +764,7 @@ impl<A: PlatformAdapter> Inner<A> {
             Box::new(move |session| {
                 session.input_report(kind, commit, handle, &identity, &payload)
             }),
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, _| {
                 let next = {
                     let mut main = inner.main();
                     main.activating -= 1;
@@ -776,7 +776,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                 };
                 let result = result.map(|result| result.map(|(_, changed)| changed));
-                inner.activated(page, false, result, rendered);
+                inner.activated(page, false, result);
                 if let Some(report) = next {
                     inner.pointer_report(page, report, true);
                 }
@@ -840,7 +840,8 @@ impl<A: PlatformAdapter> Inner<A> {
             .unwrap_or_else(|p| p.into_inner())
             .drain(..)
             .collect();
-        let mut changed = false;
+        let mut changed = None;
+        let mut last = None;
         let mut ran = Vec::with_capacity(queued.len());
         let mut panicked = None;
         for Queued { page, run, done } in queued {
@@ -849,7 +850,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 ran.push((done, None));
                 continue;
             }
-            let result = self.lifecycle.is_current_page(page).then(|| {
+            let current = self.lifecycle.is_current_page(page);
+            let result = current.then(|| {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     #[cfg(test)]
                     {
@@ -870,17 +872,27 @@ impl<A: PlatformAdapter> Inner<A> {
                 let clicks = session.take_clicks();
                 result.map(|c| (clicks, c))
             });
-            changed |= matches!(result, Some(Ok((_, true))));
+            if current {
+                last = Some(page);
+            }
+            if matches!(result, Some(Ok((_, true)))) {
+                changed = Some(page);
+            }
             ran.push((done, result));
         }
-        let haptic = if !changed && panicked.is_none() && !ran.is_empty() {
+        // A timer, code after a handler's first `await` or a handler that failed does not answer what
+        // it left. Asked only after input: what an earlier frame left waiting has asked for its own.
+        if changed.is_none() && panicked.is_none() && last.is_some() && session.wants_render() {
+            changed = last;
+        }
+        let haptic = if changed.is_none() && panicked.is_none() && !ran.is_empty() {
             session.take_haptic().ok().flatten()
         } else {
             None
         };
         let update = if let Some(error) = panicked {
             Err(error)
-        } else if changed {
+        } else if changed.is_some() {
             self.drained(session)
         } else {
             Ok(None)
@@ -900,22 +912,21 @@ impl<A: PlatformAdapter> Inner<A> {
         let InputRun {
             ran,
             update,
+            changed,
             canvas,
             haptic,
-            ..
         } = run;
         if let Some(pulse) = haptic {
             self.adapter
                 .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
         }
-        if canvas && !rendered && !self.main().disposed {
-            self.schedule();
-        }
         match update {
             Ok(Some((connection, mut update))) => {
-                // The frame that ran the input renders what it changed.
-                if rendered {
-                    update.changed = false;
+                update.changed = false;
+                // One frame shows it all, asked for below.
+                if !rendered {
+                    update.local_changed = false;
+                    update.canvas = false;
                 }
                 self.publish(connection, update);
             }
@@ -923,8 +934,22 @@ impl<A: PlatformAdapter> Inner<A> {
             Err(error) if self.lifecycle.is_current_page(self.lifecycle.page()) => self.fail(error),
             Err(_) => {}
         }
+        let failed = ran.iter().any(|(_, result)| matches!(result, Some(Err(_))));
+        let owed = {
+            let mut main = self.main();
+            let changed = changed.is_some_and(|page| self.lifecycle.is_current_page(page));
+            if changed && failed {
+                // This frame, or the next to start, whoever asks for it.
+                main.failure_left = Some(main.next_flight + u64::from(!rendered));
+            }
+            main.dirty |= changed && !rendered && !main.disposed;
+            !rendered && !main.disposed && (changed || canvas)
+        };
         for (done, result) in ran {
             done(self, result, rendered);
+        }
+        if owed {
+            self.schedule();
         }
     }
 
@@ -993,7 +1018,6 @@ impl<A: PlatformAdapter> Inner<A> {
         page: PageTicket,
         announce: bool,
         result: Option<Result<bool, String>>,
-        rendered: bool,
     ) {
         let inner = self;
         match result {
@@ -1003,10 +1027,6 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 if announce {
                     inner.adapter.clicked();
-                }
-                if !rendered {
-                    inner.main().dirty = true;
-                    inner.schedule();
                 }
             }
             Some(Err(error)) if inner.lifecycle.is_current_page(page) => inner.fail(error),
@@ -1080,7 +1100,7 @@ impl<A: PlatformAdapter> Inner<A> {
             page,
             false,
             Box::new(move |session| session.number_control(commit, handle, &identity, value)),
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, _| {
                 let pending = {
                     let mut main = inner.main();
                     main.number_busy = false;
@@ -1097,10 +1117,6 @@ impl<A: PlatformAdapter> Inner<A> {
                         if inner.lifecycle.is_current_page(page) {
                             inner.fail(error);
                         }
-                    }
-                    Some(Ok((_, true))) if !rendered => {
-                        inner.main().dirty = true;
-                        inner.schedule();
                     }
                     // The next proposal goes once the frame showing this one presents.
                     Some(Ok((_, true))) => {}
