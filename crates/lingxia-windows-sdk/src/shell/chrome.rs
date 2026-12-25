@@ -63,6 +63,7 @@ pub(crate) use tabbar_overflow::*;
 #[cfg(feature = "browser-runtime")]
 pub use top_bar::begin_address_edit;
 use top_bar::*;
+pub(crate) use top_bar::{draw_frame_button_glyphs, window_frame_button_rects};
 
 pub(in crate::shell) fn panel_footer_action_height(
     width: i32,

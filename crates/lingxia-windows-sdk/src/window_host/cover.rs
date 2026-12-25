@@ -795,16 +795,25 @@ pub(super) fn close_front_float(host: HWND) -> bool {
         .is_some_and(|float| invoke_close_handler(&float.webtag_key))
 }
 
+/// Whether the caption `host` draws itself shows behind its cover: a drawer only dims it.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn leaves_caption_in_sight(host: HWND) -> bool {
+    draws_own_frame(host) && drawer_in_front(host).is_some()
+}
+
+#[cfg(feature = "shell-chrome")]
+fn drawer_in_front(host: HWND) -> Option<FloatingOverlay> {
+    floating_overlays(host)
+        .into_iter()
+        .rfind(|float| float.layout.cover && !float.waiting)
+        .filter(|float| float.layout.is_drawer())
+}
+
 /// Whether the caption strip of `host` moves the window at `x`, in screen pixels. Beside the
 /// panel of a drawer it is the drawer's ground that is there to press.
 #[cfg(feature = "shell-chrome")]
 pub(super) fn strip_moves_host(host: HWND, x: i32) -> bool {
-    let floats = floating_overlays(host);
-    let Some(drawer) = floats
-        .iter()
-        .rfind(|float| float.layout.cover && !float.waiting)
-        .filter(|float| float.layout.is_drawer())
-    else {
+    let Some(drawer) = drawer_in_front(host) else {
         return true;
     };
     let mut panel = RECT::default();

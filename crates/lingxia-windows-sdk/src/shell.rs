@@ -115,6 +115,7 @@ pub(crate) use runtime::{
     promote_aside_tab, set_sidebar_drag_width, sidebar_main_drag_label, sidebar_main_drag_source,
 };
 
+pub(crate) use chrome::{draw_frame_button_glyphs, window_frame_button_rects};
 pub(crate) use chrome::{workspace_corner_radii, workspace_silhouette_rect};
 pub(crate) use runtime::{
     apply_windows_host_color_mode, apply_windows_layout_plan, close_managed_surface_for_api,

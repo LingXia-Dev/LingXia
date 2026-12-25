@@ -748,17 +748,8 @@ pub(super) fn draw_window_frame_buttons(hdc: HDC, state: &WindowsChromeState) {
             fill_rect(hdc, rect, background);
         }
 
-        let glyph = match button {
-            WindowsFrameButton::Minimize => GLYPH_MINIMIZE,
-            WindowsFrameButton::Maximize => {
-                if unsafe { WindowsAndMessaging::IsZoomed(state.hwnd).as_bool() } {
-                    GLYPH_RESTORE
-                } else {
-                    GLYPH_MAXIMIZE
-                }
-            }
-            WindowsFrameButton::Close => GLYPH_CLOSE,
-        };
+        let zoomed = unsafe { WindowsAndMessaging::IsZoomed(state.hwnd).as_bool() };
+        let glyph = frame_button_glyph(button, zoomed);
         let glyph_color = if button == WindowsFrameButton::Close && (show_hover || show_pressed) {
             0xffffff
         } else {
@@ -874,7 +865,7 @@ pub(super) fn window_frame_buttons_width() -> i32 {
     window_button_width() * 3
 }
 
-pub(super) fn window_frame_button_rects(client: RECT) -> [(WindowsFrameButton, RECT); 3] {
+pub(crate) fn window_frame_button_rects(client: RECT) -> [(WindowsFrameButton, RECT); 3] {
     let top = client.top;
     let bottom = (client.top + shell_top_bar_height()).min(client.bottom);
     let close = RECT {
@@ -900,6 +891,22 @@ pub(super) fn window_frame_button_rects(client: RECT) -> [(WindowsFrameButton, R
         (WindowsFrameButton::Maximize, normalize_rect(maximize)),
         (WindowsFrameButton::Close, normalize_rect(close)),
     ]
+}
+
+fn frame_button_glyph(button: WindowsFrameButton, zoomed: bool) -> &'static str {
+    match button {
+        WindowsFrameButton::Minimize => GLYPH_MINIMIZE,
+        WindowsFrameButton::Maximize if zoomed => GLYPH_RESTORE,
+        WindowsFrameButton::Maximize => GLYPH_MAXIMIZE,
+        WindowsFrameButton::Close => GLYPH_CLOSE,
+    }
+}
+
+/// The glyphs of the caption buttons alone, in white, for a window that lays them over others.
+pub(crate) fn draw_frame_button_glyphs(hdc: HDC, client: RECT, zoomed: bool) {
+    for (button, rect) in window_frame_button_rects(client) {
+        draw_frame_button_glyph_grayscale(hdc, frame_button_glyph(button, zoomed), rect, 0xffffff);
+    }
 }
 
 /// Leading x of the main-owned navigation bar's back/home buttons.

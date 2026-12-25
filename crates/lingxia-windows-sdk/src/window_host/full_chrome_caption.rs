@@ -8,6 +8,7 @@
 //! so the window still moves.
 
 use super::*;
+use crate::shell::window_frame_button_rects;
 use lingxia_logic::{I18nKey, i18n};
 use lingxia_windows_contract::WindowsFrameButton;
 use std::sync::atomic::{AtomicIsize, Ordering};
@@ -15,7 +16,8 @@ use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POI
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint,
     CreateCompatibleDC, CreateDIBSection, CreateRectRgn, DIB_RGB_COLORS, DeleteDC, DeleteObject,
-    EndPaint, GetDC, HGDIOBJ, PAINTSTRUCT, ReleaseDC, SelectObject, SetWindowRgn, ValidateRect,
+    EndPaint, GdiFlush, GetDC, HGDIOBJ, PAINTSTRUCT, ReleaseDC, SelectObject, SetWindowRgn,
+    ValidateRect,
 };
 use windows::Win32::System::LibraryLoader;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -100,7 +102,8 @@ pub(super) fn sync_full_chrome_caption_overlay(hwnd: HWND) {
             return;
         }
     }
-    let rect = caption_strip_rect(hwnd, client);
+    let _scale = crate::dpi::enter_window_message(hwnd);
+    let rect = caption_overlay_rect(hwnd, client);
     if rect.right <= rect.left || rect.bottom <= rect.top {
         destroy_full_chrome_caption_overlay(hwnd);
         return;
@@ -186,16 +189,22 @@ pub(super) fn destroy_full_chrome_caption_overlay(hwnd: HWND) {
     }
 }
 
-fn caption_strip_height(hwnd: HWND) -> i32 {
-    full_chrome_drag_strip_pixels(hwnd)
+/// The drag strip a page is told of. Beside a drawer the host's own caption is in sight, and
+/// its buttons reach lower.
+fn caption_overlay_rect(host: HWND, client: RECT) -> RECT {
+    let strip = full_chrome_drag_strip_pixels(host);
+    let height = overlay_height(strip, cover::leaves_caption_in_sight(host));
+    RECT {
+        bottom: (client.top + height).min(client.bottom),
+        ..client
+    }
 }
 
-fn caption_strip_rect(hwnd: HWND, client: RECT) -> RECT {
-    RECT {
-        left: client.left,
-        top: client.top,
-        right: client.right,
-        bottom: (client.top + caption_strip_height(hwnd)).min(client.bottom),
+fn overlay_height(strip: i32, over_caption: bool) -> i32 {
+    if over_caption {
+        strip.max(crate::shell::shell_top_bar_height())
+    } else {
+        strip
     }
 }
 
@@ -278,7 +287,7 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
         WindowsFrameButton::Maximize,
         WindowsFrameButton::Close,
     ];
-    let rects = caption_button_rects(strip);
+    let rects = window_frame_button_rects(strip);
     let mut handles = [0isize; 3];
     for (index, button) in buttons.into_iter().enumerate() {
         let existing_handle = existing
@@ -471,7 +480,7 @@ fn update_overlay_interaction(host: HWND, update: impl FnOnce(&mut OverlayIntera
 }
 
 fn button_at(client: RECT, point: (i32, i32)) -> Option<WindowsFrameButton> {
-    caption_button_rects(client)
+    window_frame_button_rects(client)
         .into_iter()
         .find(|(_, rect)| {
             point.0 >= rect.left
@@ -676,112 +685,62 @@ fn begin_host_caption_drag(host: HWND, overlay: HWND, lparam: LPARAM) {
     }
 }
 
-fn caption_button_rects(client: RECT) -> [(WindowsFrameButton, RECT); 3] {
-    let scale = (client.bottom - client.top) as f32 / 28.0;
-    let width = (46.0 * scale).round() as i32;
-    [
-        WindowsFrameButton::Minimize,
-        WindowsFrameButton::Maximize,
-        WindowsFrameButton::Close,
-    ]
-    .map(|button| {
-        let offset = match button {
-            WindowsFrameButton::Minimize => 3,
-            WindowsFrameButton::Maximize => 2,
-            WindowsFrameButton::Close => 1,
-        };
-        (
-            button,
-            RECT {
-                left: (client.right - offset * width).max(client.left),
-                right: (client.right - (offset - 1) * width).max(client.left),
-                top: client.top,
-                bottom: client.bottom,
-            },
-        )
-    })
-}
-
-fn paint_caption(
+/// The overlay's pixels, premultiplied BGRA from the top. `glyphs` is how much of each pixel
+/// the glyphs take, drawn in white on black.
+fn compose_caption(
     client: RECT,
+    strip: i32,
     interaction: OverlayInteraction,
-    host: HWND,
-) -> Option<tiny_skia::Pixmap> {
-    use tiny_skia::{Color, Paint, PathBuilder, Pixmap, Stroke, Transform};
-
-    let mut pixmap = Pixmap::new(
-        (client.right - client.left) as u32,
-        (client.bottom - client.top) as u32,
-    )?;
-    // Nonzero alpha keeps the otherwise transparent drag strip hit-testable.
-    pixmap.fill(Color::from_rgba8(0, 0, 0, 1));
+    glyphs: &[u32],
+) -> Vec<u32> {
+    let width = (client.right - client.left).max(0) as usize;
     let (_, icon, dark) = crate::shell::windows_shell_frame_colors();
-    let scale = (client.bottom - client.top) as f32 / 28.0;
-    for (button, rect) in caption_button_rects(client) {
+    // Nonzero alpha keeps the otherwise transparent drag strip and buttons hit-testable; what
+    // lies lower beside the buttons is the page's.
+    const TOUCHABLE: u32 = 0x0100_0000;
+    let mut pixels: Vec<u32> = (0..glyphs.len())
+        .map(|index| {
+            if index < strip.max(0) as usize * width {
+                TOUCHABLE
+            } else {
+                0
+            }
+        })
+        .collect();
+    for (button, rect) in window_frame_button_rects(client) {
         let hovered = interaction.hover == Some(button)
             && (interaction.pressed.is_none() || interaction.pressed == Some(button));
         let pressed = hovered && interaction.pressed == Some(button);
         let close_hover = hovered && button == WindowsFrameButton::Close;
-        let mut paint = Paint::default();
-        if hovered {
-            if close_hover {
-                paint.set_color_rgba8(196 + if pressed { 0 } else { 36 }, 43, 43, 255);
-            } else {
-                let channel = if dark { 255 } else { 0 };
-                paint.set_color_rgba8(channel, channel, channel, if pressed { 32 } else { 18 });
-            }
-            if let Some(bounds) = tiny_skia::Rect::from_ltrb(
-                rect.left as f32,
-                rect.top as f32,
-                rect.right as f32,
-                rect.bottom as f32,
-            ) {
-                pixmap.fill_rect(bounds, &paint, Transform::identity(), None);
-            }
-        }
-        let rgb = if close_hover { 0xffffff } else { icon };
-        paint.set_color_rgba8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255);
-        let cx = (rect.left + rect.right) as f32 / 2.0;
-        let cy = (rect.top + rect.bottom) as f32 / 2.0;
-        let mut path = PathBuilder::new();
-        match button {
-            WindowsFrameButton::Minimize => {
-                path.move_to(-5.0, 0.0);
-                path.line_to(5.0, 0.0);
-            }
-            WindowsFrameButton::Close => {
-                path.move_to(-4.5, -4.5);
-                path.line_to(4.5, 4.5);
-                path.move_to(4.5, -4.5);
-                path.line_to(-4.5, 4.5);
-            }
-            WindowsFrameButton::Maximize
-                if unsafe { WindowsAndMessaging::IsZoomed(host).as_bool() } =>
-            {
-                path.push_rect(tiny_skia::Rect::from_ltrb(-5.0, -2.5, 2.5, 5.0)?);
-                path.move_to(-2.5, -2.5);
-                path.line_to(-2.5, -5.0);
-                path.line_to(5.0, -5.0);
-                path.line_to(5.0, 2.5);
-                path.line_to(2.5, 2.5);
-            }
-            WindowsFrameButton::Maximize => {
-                path.push_rect(tiny_skia::Rect::from_ltrb(-4.5, -4.5, 4.5, 4.5)?);
-            }
-        }
-        let stroke = Stroke {
-            width: 1.0,
-            ..Default::default()
+        let (ground, ground_alpha) = match (hovered, close_hover) {
+            (false, _) => (0, 1),
+            (true, true) if pressed => (0xc42b2b, 255),
+            (true, true) => (0xe82b2b, 255),
+            (true, false) => (
+                if dark { 0xffffff } else { 0 },
+                if pressed { 32 } else { 18 },
+            ),
         };
-        pixmap.stroke_path(
-            &path.finish()?,
-            &paint,
-            &stroke,
-            Transform::from_row(scale, 0.0, 0.0, scale, cx, cy),
-            None,
-        );
+        let glyph = if close_hover { 0xffffff } else { icon };
+        for y in rect.top.max(0)..rect.bottom {
+            for x in rect.left.max(0)..rect.right {
+                let index = y as usize * width + x as usize;
+                let Some(taken) = glyphs.get(index).map(|pixel| (pixel >> 8) & 0xff) else {
+                    continue;
+                };
+                let over = |glyph: u32, ground: u32| {
+                    (glyph * taken * 255 + ground * ground_alpha * (255 - taken) + 32512) / 65025
+                };
+                pixels[index] =
+                    [16, 8, 0]
+                        .into_iter()
+                        .fold(over(255, 255) << 24, |pixel, shift| {
+                            pixel | over((glyph >> shift) & 0xff, (ground >> shift) & 0xff) << shift
+                        });
+            }
+        }
     }
-    Some(pixmap)
+    pixels
 }
 
 fn upload_overlay(hwnd: HWND) {
@@ -792,6 +751,8 @@ fn upload_overlay(hwnd: HWND) {
     let width = (client.right - client.left).max(1);
     let height = (client.bottom - client.top).max(1);
     let interaction = overlay_interaction(host);
+    let _scale = crate::dpi::enter_window_message(host);
+    let strip = full_chrome_drag_strip_pixels(host);
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
@@ -828,17 +789,15 @@ fn upload_overlay(hwnd: HWND) {
             return;
         }
         let old_bitmap = SelectObject(dc, HGDIOBJ(bitmap.0));
+        crate::shell::draw_frame_button_glyphs(
+            dc,
+            client,
+            WindowsAndMessaging::IsZoomed(host).as_bool(),
+        );
+        let _ = GdiFlush();
         let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (width * height) as usize);
-        if let Some(pixmap) = paint_caption(client, interaction, host) {
-            // tiny-skia and UpdateLayeredWindow both use premultiplied alpha;
-            // only the channel order differs (RGBA versus BGRA).
-            for (out, color) in pixels.iter_mut().zip(pixmap.pixels()) {
-                *out =
-                    u32::from_be_bytes([color.alpha(), color.red(), color.green(), color.blue()]);
-            }
-        } else {
-            pixels.fill(0x0100_0000);
-        }
+        let drawn = compose_caption(client, strip, interaction, pixels);
+        pixels.copy_from_slice(&drawn);
         let size = windows::Win32::Foundation::SIZE {
             cx: width,
             cy: height,
@@ -876,6 +835,7 @@ mod tests {
 
     #[test]
     fn caption_buttons_do_not_extend_below_the_page_inset() {
+        let _scale = crate::dpi::enter_test_scale(1.0);
         let client = RECT {
             left: 0,
             top: 0,
@@ -888,6 +848,67 @@ mod tests {
         );
         assert_eq!(button_at(client, (460, 28)), None);
         assert_eq!(button_at(client, (80, 12)), None);
+    }
+
+    /// Beside a drawer both are in sight, one over the other.
+    #[test]
+    fn beside_a_drawer_the_buttons_lie_on_those_of_the_window() {
+        for scale in [1.0, 1.25, 1.5, 1.75] {
+            let _scale = crate::dpi::enter_test_scale(scale);
+            let window = RECT {
+                left: 0,
+                top: 0,
+                right: (901.0 * scale) as i32,
+                bottom: (620.0 * scale) as i32,
+            };
+            let strip = (28.0 * scale).round() as i32;
+            let overlay = |over_caption| RECT {
+                bottom: overlay_height(strip, over_caption),
+                ..window
+            };
+            assert_eq!(
+                window_frame_button_rects(overlay(true)),
+                window_frame_button_rects(window),
+                "at {scale}"
+            );
+            for (_, rect) in window_frame_button_rects(overlay(false)) {
+                assert_eq!(rect.bottom, strip, "over a page at {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn below_the_strip_only_the_buttons_take_a_press() {
+        let _scale = crate::dpi::enter_test_scale(1.5);
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 600,
+            bottom: overlay_height(42, true),
+        };
+        let mut glyphs = vec![0; 600 * client.bottom as usize];
+        let at = |x: usize, y: usize| y * 600 + x;
+        let [_, (_, maximize), (_, close)] = window_frame_button_rects(client);
+        let middle = |rect: RECT| {
+            at(
+                ((rect.left + rect.right) / 2) as usize,
+                ((rect.top + rect.bottom) / 2) as usize,
+            )
+        };
+        glyphs[middle(maximize)] = 0x00ff_ffff;
+        glyphs[middle(close)] = 0x00ff_ffff;
+        let hover = OverlayInteraction {
+            hover: Some(WindowsFrameButton::Close),
+            pressed: None,
+        };
+        let pixels = compose_caption(client, 42, hover, &glyphs);
+        let alpha = |index: usize| pixels[index] >> 24;
+        assert_eq!([alpha(at(100, 41)), alpha(at(100, 42))], [1, 0]);
+        assert_eq!(alpha(at(maximize.left as usize, 47)), 1);
+        let (_, icon, _) = crate::shell::windows_shell_frame_colors();
+        assert_eq!(pixels[middle(maximize)], 0xff00_0000 | icon);
+        assert_eq!(pixels[middle(close)], 0xffff_ffff);
+        assert_eq!(pixels[at(599, 0)], 0xffe8_2b2b);
     }
 
     #[test]
