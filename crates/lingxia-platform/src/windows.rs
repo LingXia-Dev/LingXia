@@ -58,7 +58,7 @@ pub use surface::{WindowsUrlSurfaceWebTag, install_windows_aside_panel_bridge};
 pub use surface::{
     adopt_windows_lxapp_main_as_aside, close_windows_url_surface_for_browser_tab,
     release_windows_aside_browser_surface, release_windows_lxapp_aside,
-    restore_windows_lxapp_aside, windows_aside_browser_tab_id,
+    restore_windows_lxapp_aside, windows_aside_browser_tab_id, windows_float_surface_id,
 };
 pub use ui_update::{
     refresh_windows_system_appearance, set_windows_host_appearance_override, sync_windows_ui,

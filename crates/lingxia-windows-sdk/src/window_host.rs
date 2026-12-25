@@ -855,6 +855,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         )
     }
 
+    fn order_floats(&self, floats: &[WebTag]) {
+        order_floats(floats);
+    }
+
     fn present_over_window(
         &self,
         webtag: &WebTag,
@@ -1958,7 +1962,56 @@ fn register_floating_overlay(
     });
 }
 
-/// The floats of `owner` in opening order, which is their z-order.
+/// Has the floats lie as the layout says; one it does not know yet has just opened, on top.
+fn order_floats(lowest_first: &[WebTag]) {
+    let place = |float: &FloatingOverlay| {
+        lowest_first
+            .iter()
+            .position(|webtag| webtag.key() == float.webtag_key)
+            .unwrap_or(usize::MAX)
+    };
+    let mut moved = Vec::new();
+    if let Some(mut floats) = FLOATING_OVERLAYS.get().and_then(|f| f.lock().ok()) {
+        for (owner, floats) in floats.iter_mut() {
+            if !floats.is_sorted_by_key(place) {
+                floats.sort_by_key(place);
+                moved.push(*owner);
+            }
+        }
+    }
+    for owner in moved {
+        let _ = post_to_window_thread(
+            owner,
+            Box::new(move || raise_floating_overlays(hwnd_from_handle(owner))),
+        );
+    }
+}
+
+/// The user pressed in `window`. Windows has put it over the other floats; the layout, which
+/// keeps their order, has to know.
+#[cfg(feature = "components")]
+fn tell_press_on_float(window: HWND) {
+    let floats = floating_overlays(cover::host_of(window));
+    let pressed = hwnd_handle(window);
+    if floats.last().is_none_or(|top| top.window == pressed) {
+        return;
+    }
+    if let Some(surface) = floats
+        .iter()
+        .find(|float| float.window == pressed)
+        .and_then(|float| lingxia_platform::windows::windows_float_surface_id(&float.webtag_key))
+    {
+        // The layout may be waiting for this window's thread.
+        std::thread::spawn(move || {
+            // The one window's layout is the same from every lxapp.
+            if let Some(lxapp) = lxapp::try_get(&lxapp::get_current_lxapp().0) {
+                lxapp.focus_shell_surface(&surface);
+            }
+        });
+    }
+}
+
+/// The floats of `owner` in their z-order, the lowest first.
 fn floating_overlays(owner: HWND) -> Vec<FloatingOverlay> {
     FLOATING_OVERLAYS
         .get()
@@ -2228,7 +2281,6 @@ fn sync_floating_overlays(owner: HWND) {
 /// its chrome popups: the tab and navigation bar overlays reposition with HWND_TOP on every
 /// layout pass, which would otherwise stack them over an open float, the capsule and the
 /// rounded screen corners.
-#[cfg(feature = "shell-chrome")]
 fn raise_floating_overlays(owner: HWND) {
     for overlay in floating_overlays(owner) {
         if !webtag_is_visible(&overlay.webtag_key) {
@@ -12003,6 +12055,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 #[cfg(feature = "shell-chrome")]
                 if !active {
                     sidebar_peek::close(hwnd);
+                }
+                #[cfg(feature = "components")]
+                if state == WindowsAndMessaging::WA_CLICKACTIVE {
+                    tell_press_on_float(hwnd);
                 }
                 #[cfg(feature = "runtime")]
                 dismiss_tray_popover_on_deactivate(hwnd, wparam);

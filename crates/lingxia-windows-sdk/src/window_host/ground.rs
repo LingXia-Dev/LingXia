@@ -67,7 +67,6 @@ pub(super) fn on_its_way(window: HWND, rect: RECT) -> RECT {
 }
 
 /// The window right under the float `window`, when that has one to be seen or pressed.
-#[cfg(feature = "shell-chrome")]
 pub(super) fn under(window: HWND) -> Option<HWND> {
     let window = hwnd_handle(window);
     locked(&GROUNDS)

@@ -13,8 +13,8 @@ use lingxia_windows_contract::{
     WindowsNavAnimation, WindowsPanelPosition, active_host_window_is_device_framed,
     configure_webview_surface_interaction, float_content_drawn, focus_active_main_webview,
     focus_webview_content, hide_host_panel, hide_webview_window, navigate_webview_window,
-    present_float, present_over_window, present_webview_in_active_group, refresh_aside_panel,
-    release_webview_panel, set_aside_panel_tabs, set_webview_close_handler,
+    order_floats, present_float, present_over_window, present_webview_in_active_group,
+    refresh_aside_panel, release_webview_panel, set_aside_panel_tabs, set_webview_close_handler,
     set_windows_aside_panel_event_handler, show_webview_as_adaptive_panel,
     show_webview_as_overlay_panel, show_webview_as_panel, show_webview_window,
     show_webview_window_with_chrome,
@@ -1534,7 +1534,6 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
             }
         }
     }
-    // In opening order, which is their z-order.
     let shown_floats: Vec<_> = plan
         .floats
         .iter()
@@ -1563,11 +1562,39 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
         }
     }
 
+    order_floats_as_planned();
+
     if let Some(shell) = super::shell::shell() {
         shell.present_layout(plan);
     }
 
     Ok(())
+}
+
+fn order_floats_as_planned() {
+    let floats: Vec<String> = LAYOUT_PLAN_QUEUE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .last
+        .as_ref()
+        .map(|plan| plan.floats.iter().map(|float| float.id.clone()).collect())
+        .unwrap_or_default();
+    if let Ok(surfaces) = SURFACES.lock().map(|surfaces| surfaces.clone()) {
+        let floats: Vec<_> = floats
+            .iter()
+            .filter_map(|id| Some(surfaces.get(id)?.webtag.clone()))
+            .collect();
+        order_floats(&floats);
+    }
+}
+
+/// The surface of the float whose WebView is `webtag_key`.
+pub fn windows_float_surface_id(webtag_key: &str) -> Option<String> {
+    let surfaces = SURFACES.lock().ok()?;
+    surfaces
+        .iter()
+        .find(|(_, entry)| entry.role == SurfaceRole::Float && entry.webtag.key() == webtag_key)
+        .map(|(id, _)| id.clone())
 }
 
 pub(super) fn close_surface(_app_id: &str, id: &str, reason: &str) -> Result<(), Error> {
@@ -1669,6 +1696,7 @@ fn present_surface_when_ready(webtag: WebTag, id: String, target: PresentationTa
                         .take(&id);
                     if let Some((webtag, target)) = latest {
                         present_with_handler(webtag, id.clone(), target);
+                        order_floats_as_planned();
                         // A plan that hides it may have come in between.
                         if float_is_kept_back(&id)
                             && let Some(entry) = surface_entry(&id)
@@ -1887,6 +1915,11 @@ mod tests {
         )
         .unwrap();
         assert!(!on_its_way(), "its lxapp may be behind another");
+        assert_eq!(
+            windows_float_surface_id("mail:pages/compose/index.tsx#1").as_deref(),
+            Some(id)
+        );
+
         present_layout("", &plan_with(1, id, false), "").unwrap();
         assert!(!on_its_way());
         present_layout("", &plan_with(2, id, true), "").unwrap();
@@ -1907,7 +1940,7 @@ mod tests {
     use super::{
         LayoutPresentationPlan, PENDING_PRESENTS, SURFACES, SurfaceContent, SurfaceInteraction,
         SurfaceKind, SurfaceRequest, SurfaceRole, WindowChrome, float_is_kept_back, present_layout,
-        present_surface,
+        present_surface, windows_float_surface_id,
     };
     use crate::traits::ui::SurfacePosition;
 

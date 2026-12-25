@@ -410,6 +410,9 @@ pub trait WindowsHostBackend: Send + Sync {
     /// The address a float shows has something to see. A page tells this by itself.
     fn float_content_drawn(&self, _webtag: &WebTag) {}
 
+    /// The floats as they lie over each other, the lowest first.
+    fn order_floats(&self, _floats: &[WebTag]) {}
+
     /// Move keyboard focus into a shown WebView's content.
     fn focus_webview_content(&self, _webtag: &WebTag) {}
 
@@ -1219,6 +1222,13 @@ pub fn present_over_window(webtag: &WebTag, placement: WindowsFloatPlacement) ->
 pub fn float_content_drawn(webtag: &WebTag) {
     if let Ok(backend) = backend() {
         backend.float_content_drawn(webtag);
+    }
+}
+
+/// See [`WindowsHostBackend::order_floats`].
+pub fn order_floats(floats: &[WebTag]) {
+    if let Ok(backend) = backend() {
+        backend.order_floats(floats);
     }
 }
 
