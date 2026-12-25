@@ -60,6 +60,13 @@ impl Scratch {
         (pixmap, damage)
     }
 
+    /// [`Self::unchanged`] once the last frame's pixels were let go. While they are kept this is
+    /// false without comparing, as drawing over them compares the lists itself and finds nothing
+    /// to draw.
+    pub fn unchanged_since_release(&self, list: &crate::scene::display::DisplayList) -> bool {
+        self.pixmap.is_none() && self.unchanged(list)
+    }
+
     /// `list` draws exactly the last frame drawn, so a window still showing it needs nothing.
     pub fn unchanged(&self, list: &crate::scene::display::DisplayList) -> bool {
         self.previous

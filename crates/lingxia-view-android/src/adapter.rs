@@ -587,7 +587,9 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let (epoch, mut scratch) = host.adapter().scratch.take();
     let boxes = lingxia_view::renderer::video::layer_boxes(&display);
     // A page shown again with nothing new: its window still shows this frame.
-    if host.adapter().window_current.load(Ordering::Acquire) && scratch.unchanged(&display) {
+    if host.adapter().window_current.load(Ordering::Acquire)
+        && scratch.unchanged_since_release(&display)
+    {
         host.adapter().scratch.put(epoch, scratch);
         return finish(&host, generation, true, boxes);
     }

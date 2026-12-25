@@ -412,15 +412,20 @@ impl Coverage for PlacedMask<'_> {
         if row < 0 || row as usize >= m.h {
             return Row::Empty;
         }
-        let start = row as usize * m.w;
-        for (i, c) in out.iter_mut().enumerate() {
-            let col = x0 + i as i32 - mx;
-            *c = if col >= 0 && (col as usize) < m.w {
-                m.data[start + col as usize]
-            } else {
-                0
-            };
+        let line = &m.data[row as usize * m.w..][..m.w];
+        // The columns of `out` the mask has, and where they start in its row.
+        let len = out.len() as i32;
+        let (from, to) = (
+            (mx - x0).clamp(0, len),
+            (mx + m.w as i32 - x0).clamp(0, len),
+        );
+        let (from, to) = (from as usize, to.max(from) as usize);
+        out[..from].fill(0);
+        if from < to {
+            let start = (x0 + from as i32 - mx) as usize;
+            out[from..to].copy_from_slice(&line[start..start + to - from]);
         }
+        out[to..].fill(0);
         Row::Partial
     }
 }

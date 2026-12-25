@@ -122,6 +122,12 @@ pub(crate) fn scale_each(pixels: &mut [Px], amounts: &[u8]) {
         unsafe { neon::scale_each(fours, by.as_chunks::<4>().0) };
         (rest, left)
     };
+    #[cfg(target_arch = "arm")]
+    let (pixels, amounts) = {
+        let ((steps, rest), (by, left)) = (pixels.as_chunks_mut(), amounts.as_chunks());
+        wide::scale_each(steps, by);
+        (rest, left)
+    };
     for (p, &a) in pixels.iter_mut().zip(amounts) {
         *p = scale(*p, a);
     }
@@ -154,6 +160,14 @@ pub(crate) fn blend_solid(dst: &mut [Px], color: Px, coverage: Option<&[u8]>) {
                 unsafe { neon::over_covered(fours, color, covered.as_chunks::<4>().0) };
                 (rest, left)
             };
+            #[cfg(target_arch = "arm")]
+            let (dst, coverage) = {
+                let len = dst.len().min(coverage.len());
+                let (steps, rest) = dst[..len].as_chunks_mut();
+                let (covered, left) = coverage[..len].as_chunks();
+                wide::over_covered(steps, color, covered);
+                (rest, left)
+            };
             let opaque = color[3] == 255;
             for (d, &c) in dst.iter_mut().zip(coverage) {
                 match c {
@@ -176,8 +190,117 @@ fn over_uniform(dst: &mut [Px], color: Px) {
         unsafe { neon::over_uniform(eights, color) };
         rest
     };
+    #[cfg(target_arch = "arm")]
+    let dst = {
+        let (steps, rest) = dst.as_chunks_mut();
+        wide::over_uniform(steps, color);
+        rest
+    };
     for d in dst.iter_mut() {
         *d = over(color, *d);
+    }
+}
+
+/// The [`neon`] loops for 32-bit ARM, whose NEON intrinsics are not stable Rust: written for
+/// LLVM to vectorize at opt-level 3, which the CLI builds this crate at for that target. Sixteen
+/// pixels a step, tested as a whole, then no branch on a pixel.
+#[cfg(any(target_arch = "arm", test))]
+mod wide {
+    use super::Px;
+
+    type Step = [Px; 16];
+
+    /// [`super::div255`] of `a * b`: `255 * 255 + 128`, and its high byte more, fit 16 bits.
+    #[inline(always)]
+    fn mul(a: u8, b: u8) -> u8 {
+        let x = u16::from(a) * u16::from(b) + 128;
+        ((x + (x >> 8)) >> 8) as u8
+    }
+
+    #[inline(always)]
+    fn scale(p: Px, by: u8) -> Px {
+        [mul(p[0], by), mul(p[1], by), mul(p[2], by), mul(p[3], by)]
+    }
+
+    /// Each channel on its own: with the scaled `d` in an array first, LLVM keeps the loops scalar.
+    #[inline(always)]
+    fn over(s: Px, d: Px) -> Px {
+        let rest = 255 - s[3];
+        [
+            s[0].saturating_add(mul(d[0], rest)),
+            s[1].saturating_add(mul(d[1], rest)),
+            s[2].saturating_add(mul(d[2], rest)),
+            s[3].saturating_add(mul(d[3], rest)),
+        ]
+    }
+
+    /// Whether every amount is 0, and whether every one is 255.
+    #[inline(always)]
+    fn ends(amounts: [u8; 16]) -> (bool, bool) {
+        let bits = u128::from_ne_bytes(amounts);
+        (bits == 0, bits == u128::MAX)
+    }
+
+    pub(super) fn scale_each(pixels: &mut [Step], amounts: &[[u8; 16]]) {
+        for (step, by) in pixels.iter_mut().zip(amounts) {
+            for (p, &by) in step.iter_mut().zip(by) {
+                *p = scale(*p, by);
+            }
+        }
+    }
+
+    pub(super) fn over_uniform(dst: &mut [Step], color: Px) {
+        // A byte at a time: the channels need no parting when the amount is the same for all.
+        let (src, rest) = ([color; 16], 255 - color[3]);
+        for step in dst {
+            for (d, &s) in step.as_flattened_mut().iter_mut().zip(src.as_flattened()) {
+                *d = s.saturating_add(mul(*d, rest));
+            }
+        }
+    }
+
+    pub(super) fn over_covered(dst: &mut [Step], color: Px, coverage: &[[u8; 16]]) {
+        for (step, by) in dst.iter_mut().zip(coverage) {
+            match ends(*by) {
+                (true, _) => {}
+                (_, true) if color[3] == 255 => *step = [color; 16],
+                _ => {
+                    for (d, &by) in step.iter_mut().zip(by) {
+                        *d = over(scale(color, by), *d);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn over_pixels(dst: &mut [Step], src: &[Step], alpha: u8) {
+        for (step, src) in dst.iter_mut().zip(src) {
+            match ends(src.map(|p| p[3])) {
+                (true, _) => {}
+                (_, true) if alpha == 255 => *step = *src,
+                _ if alpha == 255 => {
+                    for (d, &s) in step.iter_mut().zip(src) {
+                        *d = over(s, *d);
+                    }
+                }
+                _ => {
+                    for (d, &s) in step.iter_mut().zip(src) {
+                        *d = over(scale(s, alpha), *d);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn over_pixels_covered(dst: &mut [Step], src: &[Step], coverage: &[[u8; 16]]) {
+        for ((step, src), by) in dst.iter_mut().zip(src).zip(coverage) {
+            if ends(*by).0 {
+                continue;
+            }
+            for ((d, &s), &by) in step.iter_mut().zip(src).zip(by) {
+                *d = over(scale(s, by), *d);
+            }
+        }
     }
 }
 
@@ -337,6 +460,15 @@ pub(crate) fn blend_colors(dst: &mut [Px], src: &[Px], coverage: Option<&[u8]>) 
     match coverage {
         None => over_pixels(dst, src, 255),
         Some(coverage) => {
+            #[cfg(target_arch = "arm")]
+            let (dst, src, coverage) = {
+                let len = dst.len().min(src.len()).min(coverage.len());
+                let (steps, dst_rest) = dst[..len].as_chunks_mut();
+                let (src_steps, src_rest) = src[..len].as_chunks();
+                let (covered, left) = coverage[..len].as_chunks();
+                wide::over_pixels_covered(steps, src_steps, covered);
+                (dst_rest, src_rest, left)
+            };
             for ((d, &s), &c) in dst.iter_mut().zip(src).zip(coverage) {
                 match (c, s[3]) {
                     (0, _) | (_, 0) => {}
@@ -386,6 +518,14 @@ fn over_pixels(dst: &mut [Px], src: &[Px], alpha: u8) {
         let (src_quads, src_rest) = src.as_chunks::<4>();
         // SAFETY: NEON is part of the aarch64 baseline; both slices hold the same pixels.
         unsafe { neon::over_pixels(quads, src_quads, alpha) };
+        (dst_rest, src_rest)
+    };
+    #[cfg(target_arch = "arm")]
+    let (dst, src) = {
+        let len = dst.len().min(src.len());
+        let (steps, dst_rest) = dst[..len].as_chunks_mut();
+        let (src_steps, src_rest) = src[..len].as_chunks();
+        wide::over_pixels(steps, src_steps, alpha);
         (dst_rest, src_rest)
     };
     for (d, &s) in dst.iter_mut().zip(src) {
@@ -539,6 +679,76 @@ mod blend_tests {
                 })
                 .collect();
             assert_eq!(fast, alone, "alpha {alpha}");
+        }
+    }
+
+    /// The 32-bit ARM loops, which only that target's rows go through, checked on every one.
+    #[test]
+    fn sixteen_pixel_steps_match_each_pixel_blended_alone() {
+        let ends = |i: usize| [0, 255, (i * 97 % 256) as u8][i / 16 % 3];
+        let src: [[Px; 16]; 9] = std::array::from_fn(|s| {
+            std::array::from_fn(|p| {
+                let a = ends(16 * s + p);
+                [a / 3, a / 2, a, a]
+            })
+        });
+        let by: [[u8; 16]; 9] =
+            std::array::from_fn(|s| std::array::from_fn(|p| ends(16 * (s / 3) + p + s)));
+        let under: [[Px; 16]; 9] =
+            std::array::from_fn(|s| std::array::from_fn(|p| [(s * 16 + p) as u8 ^ 90; 4]));
+        let check = |name: &str, got: [[Px; 16]; 9], want: &dyn Fn(Px, Px, u8) -> Px| {
+            for (i, got) in got.as_flattened().iter().enumerate() {
+                let (s, p) = (i / 16, i % 16);
+                assert_eq!(*got, want(src[s][p], under[s][p], by[s][p]), "{name} {i}");
+            }
+        };
+        let run = |draw: &dyn Fn(&mut [[Px; 16]])| {
+            let mut row = under;
+            draw(&mut row);
+            row
+        };
+        check("scale", run(&|d| wide::scale_each(d, &by)), &|_, d, c| {
+            scale(d, c)
+        });
+        check(
+            "pixels through coverage",
+            run(&|d| wide::over_pixels_covered(d, &src, &by)),
+            &|s, d, c| over(scale(s, c), d),
+        );
+        for alpha in [0, 1, 128, 254, 255] {
+            let color = [alpha / 3, alpha / 2, alpha, alpha];
+            check("row", run(&|d| wide::over_uniform(d, color)), &|_, d, _| {
+                over(color, d)
+            });
+            check(
+                "colour through coverage",
+                run(&|d| wide::over_covered(d, color, &by)),
+                &|_, d, c| over(scale(color, c), d),
+            );
+            check(
+                "layer",
+                run(&|d| wide::over_pixels(d, &src, alpha)),
+                &|s, d, _| over(scale(s, alpha), d),
+            );
+        }
+    }
+
+    #[test]
+    fn pixels_through_coverage_match_each_pixel_blended_alone() {
+        let src: Vec<Px> = (0..207u32)
+            .map(|i| {
+                let a = [0, 255, (i * 97 % 256) as u8][i as usize / 4 % 3];
+                [a / 3, a / 2, a, a]
+            })
+            .collect();
+        let under: Vec<Px> = (0..207u32).map(|i| [(i * 31 % 256) as u8; 4]).collect();
+        let coverage: Vec<u8> = (0..207u32)
+            .map(|i| [0, 255, (i * 53 % 256) as u8][i as usize / 5 % 3])
+            .collect();
+        let mut got = under.clone();
+        blend_colors(&mut got, &src, Some(&coverage));
+        for (i, got) in got.iter().enumerate() {
+            assert_eq!(*got, over(scale(src[i], coverage[i]), under[i]), "{i}");
         }
     }
 
