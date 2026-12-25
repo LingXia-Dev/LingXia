@@ -3188,11 +3188,24 @@ pub fn show_interactive_host_panel(
             },
         );
     }
-    mark_panel_visible(panel_id, true);
-    focus_host_panel(panel_id);
-    focus_active_host_window();
+    // Every layout shows the panel again; only as it comes up does it take the keyboard.
+    if panel_comes_up(panel_id) {
+        give_keyboard_to_host_panel(panel_id);
+    }
     sync_active_host_layout();
     Ok(())
+}
+
+/// Marks the panel visible; false when it was already.
+fn panel_comes_up(panel_id: &str) -> bool {
+    let comes_up = !is_panel_visible(panel_id);
+    mark_panel_visible(panel_id, true);
+    comes_up
+}
+
+pub(crate) fn give_keyboard_to_host_panel(panel_id: &str) {
+    focus_host_panel(panel_id);
+    focus_active_host_window();
 }
 
 pub fn hide_host_panel(panel_id: &str) -> StdResult<()> {
@@ -13897,6 +13910,16 @@ mod tests {
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(owner);
         }
+    }
+
+    #[test]
+    fn a_panel_takes_the_keyboard_only_as_it_comes_up() {
+        let panel = "keyboard-test";
+        assert!(super::panel_comes_up(panel));
+        assert!(!super::panel_comes_up(panel), "a layout shows it again");
+        super::mark_panel_visible(panel, false);
+        assert!(super::panel_comes_up(panel), "hidden in between");
+        super::mark_panel_visible(panel, false);
     }
 
     #[test]

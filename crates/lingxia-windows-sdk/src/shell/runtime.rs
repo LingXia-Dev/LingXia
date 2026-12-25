@@ -8606,7 +8606,10 @@ fn commit_terminal_surface_handoff(
         let opened = match super::terminal_panel::show_existing_windows_terminal_panel(
             surface_id, title, position,
         ) {
-            Ok(true) => true,
+            Ok(true) => {
+                crate::window_host::give_keyboard_to_host_panel(surface_id);
+                true
+            }
             Ok(false) => {
                 super::terminal_panel::open_windows_terminal_panel(surface_id, title, position)
                     .is_ok()
@@ -8977,6 +8980,7 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
         title,
         position,
     ) {
+        crate::window_host::give_keyboard_to_host_panel(&request.panel_id);
         register_managed_native_aside(appid, &request.panel_id, request.position);
         sync_shell_layout(appid);
         sync_shell_owner_host_layout(appid);
