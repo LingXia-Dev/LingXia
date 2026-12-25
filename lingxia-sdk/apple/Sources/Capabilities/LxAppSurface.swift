@@ -171,6 +171,9 @@ enum LxAppSurface {
         let widthRatio: Double
         let heightRatio: Double
         let position: Int32
+        /// Over the shell's whole window, its sidebar and title bar included, and so is what
+        /// opens above it.
+        let coversWindow: Bool
         weak var card: NSView?
     }
 
@@ -178,6 +181,8 @@ enum LxAppSurface {
         let frame: NSRect
         let anchorView: NSView?
         let parentWindow: NSWindow?
+        /// The frame is all of `parentWindow`, title bar included.
+        var isWholeWindow = false
     }
 
     private final class WindowDelegate: NSObject, NSWindowDelegate {
@@ -192,14 +197,6 @@ enum LxAppSurface {
         func windowShouldClose(_ sender: NSWindow) -> Bool {
             _ = LxAppSurface.close(id: id, appId: appId, reason: "user")
             return false
-        }
-    }
-
-    private final class PopupWindow: NSPanel {
-        override var canBecomeKey: Bool { true }
-        override var canBecomeMain: Bool { true }
-        override func sendEvent(_ event: NSEvent) {
-            deliverKeepingPlace(event) { super.sendEvent($0) }
         }
     }
 
@@ -241,28 +238,6 @@ enum LxAppSurface {
         override func hitTest(_ point: NSPoint) -> NSView? {
             let hit = super.hitTest(point)
             return passesBackgroundClicks && hit === self ? nil : hit
-        }
-    }
-
-    /// `chrome: 'full'`'s drag affordance: an invisible strip across the top of
-    /// the window that moves the window. The runtime owns it, so a page that
-    /// does nothing still cannot leave the user unable to move the window —
-    /// exactly what the earlier edge-to-edge attempt got wrong. Its height is
-    /// published to the page as a chrome inset, so content can lay out beneath
-    /// it the same way it already does for the capsule.
-    private final class WindowDragStrip: NSView {
-        override var mouseDownCanMoveWindow: Bool { true }
-        override var isOpaque: Bool { false }
-
-        override func mouseDown(with event: NSEvent) {
-            window?.performDrag(with: event)
-        }
-
-        // Only the strip itself drags; the traffic lights sit above it in the
-        // window's own titlebar view and keep their own hit testing.
-        override func hitTest(_ point: NSPoint) -> NSView? {
-            let hit = super.hitTest(point)
-            return hit === self ? self : hit
         }
     }
 
@@ -482,7 +457,8 @@ enum LxAppSurface {
                 height: height,
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
-                position: position
+                position: position,
+                coversWindow: chrome == chromeFull
             )
             : nil
         let context: SurfaceContext
@@ -490,7 +466,7 @@ enum LxAppSurface {
         if let floatLayout {
             (context, surfaceFrame) = floatFrames(floatLayout, appId: appId)
         } else {
-            context = surfaceContext(kind: kind, appId: appId)
+            context = surfaceContext(kind: kind, appId: appId, overWindow: false)
             surfaceFrame = windowFrame(
                 kind: kind,
                 width: width,
@@ -538,6 +514,10 @@ enum LxAppSurface {
         let delegate = WindowDelegate(id: id, appId: appId)
         window?.contentView = windowContent
         window?.delegate = delegate
+        if let window, let floatLayout {
+            (window as? PopupWindow)?.isCover = floatLayout.coversWindow
+            place(window, over: context, floatLayout)
+        }
 
         let pageInstanceId: String
         let hostView: LxAppHostView?
@@ -628,7 +608,7 @@ enum LxAppSurface {
         }
 
         if kind == kindWindow && chrome == chromeFull {
-            installFullChromeDragStrip(on: contentHost)
+            WindowDragStrip(frame: .zero).install(on: contentHost)
         }
 
         if closeButton {
@@ -1411,6 +1391,8 @@ enum LxAppSurface {
             window.orderOut(nil)
             touchNext(after: entry)
         }
+        // What opened above a cover goes back to its lxapp's region.
+        if entry.floatLayout?.coversWindow == true { relayoutFloats() }
         _ = onSurfaceClosed(appId, id, closeReason(reason))
         return true
     }
@@ -1549,10 +1531,9 @@ enum LxAppSurface {
         }
         if window.isVisible { return true }
         // The host it was laid out over may have closed since (a device switch moves the
-        // lxapp to another window); adding it to that window would reopen it.
-        if entry.parentWindow?.isVisible != true {
-            relayout(entry)
-        }
+        // lxapp to another window), and adding it to that window would reopen it; or a cover
+        // came or went.
+        relayout(entry)
         orderSurface(window, parent: entry.parentWindow)
         return true
     }
@@ -1598,7 +1579,7 @@ enum LxAppSurface {
     private static func relayout(_ entry: Entry) {
         guard let layout = entry.floatLayout, let window = entry.window else { return }
         let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId)
-        window.setFrame(context.frame, display: window.isVisible)
+        place(window, over: context, layout)
         layout.card?.frame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
         roundCorners(of: window.contentView, card: layout.card, in: context, cardFrame: surfaceFrame)
         follow(entry, anchor: context.anchorView)
@@ -1615,7 +1596,8 @@ enum LxAppSurface {
     /// gains reach, not size: it is measured against the page's own frame, then its lower
     /// edge drops onto the device screen so the card and its backdrop cover the tab bar.
     private static func floatFrames(_ layout: FloatLayout, appId: String) -> (SurfaceContext, NSRect) {
-        let contentContext = surfaceContext(kind: kindPopup, appId: appId)
+        let overWindow = layout.coversWindow || entries.values.contains { $0.floatLayout?.coversWindow == true }
+        let contentContext = surfaceContext(kind: kindPopup, appId: appId, overWindow: overWindow)
         let bottomBleed = bottomFloatContext(kind: kindPopup, role: layout.role, position: layout.position)
         var surfaceFrame = windowFrame(
             kind: kindPopup,
@@ -1703,20 +1685,14 @@ enum LxAppSurface {
         return window
     }
 
-    /// Installs `chrome: 'full'`'s drag strip *after* the page content, because
-    /// AppKit hit-tests the last-added sibling first and the page host pins to
-    /// every edge — adding it earlier is what left the previous attempt with an
-    /// unmovable window.
-    private static func installFullChromeDragStrip(on content: NSView) {
-        let dragStrip = WindowDragStrip(frame: .zero)
-        dragStrip.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(dragStrip, positioned: .above, relativeTo: nil)
-        NSLayoutConstraint.activate([
-            dragStrip.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            dragStrip.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            dragStrip.topAnchor.constraint(equalTo: content.topAnchor),
-            dragStrip.heightAnchor.constraint(equalToConstant: fullChromeDragStripHeight),
-        ])
+    /// Lays a float's window over its region, which may have become all of the host window or
+    /// stopped being it.
+    private static func place(_ window: NSWindow, over context: SurfaceContext, _ layout: FloatLayout) {
+        (window as? PopupWindow)?.span(
+            context.isWholeWindow ? context.parentWindow : nil,
+            stripUnder: layout.coversWindow ? nil : layout.card)
+        // After the style, which changes how AppKit reads the frame.
+        window.setFrame(context.frame, display: window.isVisible)
     }
 
     private static func configureContentChrome(_ content: NSView, kind: Int32) {
@@ -1812,16 +1788,26 @@ enum LxAppSurface {
 
     /// The frame a popup of `appId` is laid out against: the region that
     /// lxapp occupies (its aside panel when it is an aside, else the main
-    /// content panel), so an aside's float stays over that aside.
-    private static func surfaceContext(kind: Int32, appId: String) -> SurfaceContext {
+    /// content panel), so an aside's float stays over that aside. `overWindow` is the shell's
+    /// whole window instead.
+    private static func surfaceContext(kind: Int32, appId: String, overWindow: Bool) -> SurfaceContext {
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         guard kind != kindWindow else {
             return SurfaceContext(frame: screenFrame, anchorView: nil, parentWindow: nil)
         }
 
-        if let shell = LxAppActiveHost.activeShell,
-           let context = contextFrame(for: shell.presentationRegionView(for: appId)) {
-            return context
+        if let shell = LxAppActiveHost.activeShell {
+            if overWindow, let window = shell.window, let content = window.contentView {
+                // A strip the host keeps above its content stays in view, window buttons and all.
+                let strip = shell.topAccessoryHeight
+                var frame = window.frame
+                frame.size.height -= strip
+                return SurfaceContext(
+                    frame: frame, anchorView: content, parentWindow: window, isWholeWindow: strip == 0)
+            }
+            if let context = contextFrame(for: shell.presentationRegionView(for: appId)) {
+                return context
+            }
         }
 
         // Controller-hosted host (e.g. the Runner's phone simulator): bound floats

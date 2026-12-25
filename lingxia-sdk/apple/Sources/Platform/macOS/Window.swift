@@ -46,6 +46,7 @@ class LxAppWindow: PlacedWindow {
 
     override init(contentRect: NSRect, styleMask style: NSWindow.StyleMask, backing backingStoreType: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        Self.watchReturns
     }
 
     func setTrafficLightsHidden(_ hidden: Bool) {
@@ -135,6 +136,8 @@ class LxAppWindow: PlacedWindow {
                 button.setFrameOrigin(NSPoint(x: x, y: y))
             }
         }
+        // A float over the whole window shows the same ones, and followed a resize before this.
+        for case let float as PopupWindow in childWindows ?? [] { float.placeButtons() }
     }
 
     deinit {
@@ -153,12 +156,115 @@ class LxAppWindow: PlacedWindow {
             width: frameRect.width, height: frameRect.height)
     }
 
-    override var canBecomeKey: Bool {
-        return true
+    // MARK: - Under a cover
+
+    /// The cover over this window, a page the user has to get past: nothing of this window, nor
+    /// of the floats it had, is reached under it. What opens after it lies over it.
+    private weak var cover: PopupWindow?
+    /// The window that had the keyboard as the cover came, which gets it back.
+    private weak var keyBeforeCover: NSWindow?
+
+    override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        super.addChildWindow(childWin, ordered: place)
+        findCover()
     }
 
-    override var canBecomeMain: Bool {
-        return true
+    override func removeChildWindow(_ childWin: NSWindow) {
+        super.removeChildWindow(childWin)
+        findCover()
+    }
+
+    private func findCover() {
+        let before = cover
+        cover = childWindows?.lazy.compactMap { $0 as? PopupWindow }
+            .last { $0.isCover }
+        if before == nil, cover != nil {
+            keyBeforeCover = NSApplication.shared.keyWindow
+        } else if before != nil, cover == nil, let last = keyBeforeCover, last.isVisible {
+            // AppKit would take this window, also with a dialog over it.
+            let key = NSApplication.shared.keyWindow
+            if key == nil || key === before { last.makeKey() }
+        }
+    }
+
+    /// Whether `window`, this one or a float of it, lies under the cover.
+    fileprivate func hides(_ window: NSWindow) -> Bool {
+        guard let cover, window !== cover else { return false }
+        let floats = childWindows ?? []
+        guard let own = floats.firstIndex(of: window), let above = floats.firstIndex(of: cover) else {
+            return window === self
+        }
+        return own < above
+    }
+
+    override var canBecomeKey: Bool { !isOutOfReach }
+    override var canBecomeMain: Bool { !isOutOfReach }
+
+    /// Whatever brings this window forward leaves the keyboard with the cover, or with what
+    /// lies over it.
+    override func makeKey() {
+        guard cover != nil else { return super.makeKey() }
+        let front = front
+        if !front.isKeyWindow { front.makeKey() }
+    }
+
+    /// The topmost float that takes the keyboard, else the cover, else this window.
+    private var front: NSWindow {
+        var top: NSWindow = cover ?? self
+        var floats = childWindows
+        while let over = floats?.last(where: {
+            ($0 is PopupWindow || $0 is GpuOverlayWindow || $0 is UpdateCardPanel)
+                && $0.isVisible && $0.canBecomeKey
+        }) {
+            top = over
+            floats = over.childWindows
+        }
+        return top
+    }
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        guard cover != nil else { return super.makeKeyAndOrderFront(sender) }
+        orderFront(sender)
+        makeKey()
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        isOutOfReach ? [] : super.accessibilityChildren()
+    }
+
+    // MARK: - Coming back
+
+    /// Once for the app: a window back from the Dock, the app back in front, another Space.
+    private static let watchReturns: Void = {
+        for (center, name) in [
+            (NotificationCenter.default, NSWindow.didDeminiaturizeNotification),
+            (NotificationCenter.default, NSApplication.didBecomeActiveNotification),
+            (NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
+        ] { center.addObserver(LxAppWindow.self, selector: #selector(cameBack), name: name, object: nil) }
+    }()
+
+    /// AppKit has its choice first. It offers the keyboard to the window that came back and,
+    /// refused under a cover, to no other one.
+    @objc private static func cameBack(_ note: Notification) {
+        let back = note.object as? LxAppWindow
+        DispatchQueue.main.async {
+            let app = NSApplication.shared
+            guard app.modalWindow == nil else { return }
+            keyboardTaker(
+                active: app.isActive, key: app.keyWindow, back: back, ordered: app.orderedWindows
+            )?.makeKey()
+        }
+    }
+
+    /// The window that gets the keyboard AppKit gave to none, or left with another window than the
+    /// one `back` from the Dock. `ordered` is front to back.
+    static func keyboardTaker(
+        active: Bool, key: NSWindow?, back: LxAppWindow?, ordered: [NSWindow]
+    ) -> NSWindow? {
+        guard active, key == nil || back?.isOutOfReach == true else { return nil }
+        let hosts = [back].compactMap { $0 } + ordered.compactMap { $0 as? LxAppWindow }
+        let front = hosts.first { $0.isVisible && $0.isOnActiveSpace }?.front
+        return front !== key && front?.canBecomeKey == true ? front : nil
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -226,6 +332,15 @@ class LxAppWindow: PlacedWindow {
             current = next.nextResponder
         }
         return nil
+    }
+}
+
+extension NSWindow {
+    /// Under a cover: neither keyboard nor VoiceOver gets here.
+    var isOutOfReach: Bool {
+        if let host = self as? LxAppWindow { return host.hides(host) }
+        guard let parent else { return false }
+        return (parent as? LxAppWindow)?.hides(self) ?? parent.isOutOfReach
     }
 }
 

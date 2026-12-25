@@ -2385,6 +2385,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         window?.contentView?.layoutSubtreeIfNeeded()
     }
 
+    /// What `setTopAccessory` takes from the top of the window; 0 without one.
+    var topAccessoryHeight: CGFloat { topAccessoryHeightConstraint?.constant ?? 0 }
+
     func setDeviceCompactProjectionEnabled(_ enabled: Bool) {
         guard deviceCompactProjectionEnabled != enabled else { return }
         deviceCompactProjectionEnabled = enabled

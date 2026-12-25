@@ -778,9 +778,13 @@ fn page_test_hooks_exist_only_in_dev_builds() {
     assert!(!include_str!("scripts/Page.js").contains(r#"(pageSvc, "actions""#));
 }
 
+/// Tests that open floats share the process's one window layout.
+static WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn page_startup_a_float_enters_the_layout_once_the_platform_has_its_page() {
     use crate::{PageSurfaceRequest, PageSurfaceTarget, PageTarget};
+    let _alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
     let f = Fixture::on_screen();
     let float = |id: &str| {
         PageSurfaceRequest::new(id, PageSurfaceTarget::Page(PageTarget::Path(OTHER.into())))
@@ -815,4 +819,42 @@ fn page_startup_a_float_enters_the_layout_once_the_platform_has_its_page() {
     assert_eq!(f.app.presented_floats(), std::slice::from_ref(&id));
     f.app.close_surface(&id, "programmatic").unwrap();
     assert!(f.app.presented_floats().is_empty(), "the layout moves on");
+}
+
+#[test]
+fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
+    use crate::lxapp::host_class::HostClass;
+    use crate::{PageSurfaceRequest, PageSurfaceTarget, PageTarget, WindowChrome};
+    let _alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+    let f = Fixture::on_screen();
+    let request = |name: &str| {
+        PageSurfaceRequest::new(
+            format!("{name}-{}", f.app.appid),
+            PageSurfaceTarget::Page(PageTarget::Path(OTHER.into())),
+        )
+        .role(lingxia_surface::Role::Float)
+    };
+    let strip = |id: &str, host| {
+        let state = f.app.state.lock().unwrap();
+        let surfaces = state.surfaces.lock().unwrap();
+        surfaces[id].keeps_drag_strip(host)
+    };
+
+    let asked = f
+        .app
+        .open_surface_with_chrome(request("page"), WindowChrome::Full)
+        .unwrap();
+    assert_eq!(asked.chrome, WindowChrome::System);
+    assert!(!strip(&asked.id, HostClass::Desktop));
+
+    let cover = f
+        .app
+        .open_lxapp_owned_page_surface(request("cover"), WindowChrome::Full)
+        .unwrap();
+    assert_eq!(cover.chrome, WindowChrome::Full);
+    assert!(strip(&cover.id, HostClass::Desktop), "over the title bar");
+    assert!(!strip(&cover.id, HostClass::Mobile), "a phone has none");
+    for id in [&cover.id, &asked.id] {
+        f.app.close_surface(id, "programmatic").unwrap();
+    }
 }

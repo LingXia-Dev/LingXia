@@ -1977,6 +1977,14 @@ pub(crate) struct SurfaceRecord {
     pub ephemeral_web_data: bool,
 }
 
+impl SurfaceRecord {
+    /// A float over the host's whole window covers its title bar; a phone's screen has none.
+    pub(crate) fn keeps_drag_strip(&self, host: host_class::HostClass) -> bool {
+        self.chrome == WindowChrome::Full
+            && (self.kind == SurfaceKind::Window || host == host_class::HostClass::Desktop)
+    }
+}
+
 impl LxApp {
     pub fn open_surface(
         &self,
@@ -1994,6 +2002,11 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
+        // On a float `Full` is the runtime's own: it covers the host's window.
+        let chrome = match request.kind {
+            SurfaceKind::Window => chrome,
+            SurfaceKind::Overlay => WindowChrome::default(),
+        };
         self.open_surface_with_web_data(request, chrome, false, false, None, false)
     }
 
@@ -2039,8 +2052,9 @@ impl LxApp {
     pub(crate) fn open_lxapp_owned_page_surface(
         &self,
         request: PageSurfaceRequest,
+        chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
-        self.open_surface_with_web_data(request, WindowChrome::default(), false, false, None, true)
+        self.open_surface_with_web_data(request, chrome, false, false, None, true)
     }
 
     fn open_surface_with_web_data(
@@ -2200,6 +2214,8 @@ impl LxApp {
             );
         }
 
+        self.republish_full_chrome(chrome, &page_instance_id);
+
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
@@ -2264,6 +2280,25 @@ impl LxApp {
             presentation: surface_presentation(present_kind, present_role, overlay).to_string(),
             chrome,
         })
+    }
+
+    /// The isolated page can finish mounting before its surface record is inserted. Its
+    /// mount-time chrome publication then sees no full-chrome owner and publishes a zero
+    /// inset. Publish once more after the record becomes authoritative; whichever task runs
+    /// last now sees the record.
+    fn republish_full_chrome(&self, chrome: WindowChrome, page_instance_id: &str) {
+        if chrome == WindowChrome::Full
+            && let Some(page) = self.get_page_by_instance_id_str(page_instance_id)
+        {
+            let revision = self.next_page_chrome_revision();
+            let app = self.clone_arc();
+            std::mem::drop(crate::executor::spawn(async move {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
+                    warn!("Failed to publish window Page Chrome snapshot: {}", err)
+                        .with_appid(app.appid.clone());
+                }
+            }));
+        }
     }
 
     /// Present a bare standalone window surface. Unlike
@@ -2355,22 +2390,7 @@ impl LxApp {
             );
         }
 
-        // The isolated page can finish mounting before its surface record is
-        // inserted. Its mount-time chrome publication then sees no full-chrome
-        // owner and publishes a zero inset. Publish once more after the record
-        // becomes authoritative; whichever task runs last now sees the record.
-        if chrome == WindowChrome::Full
-            && let Some(page) = self.get_page_by_instance_id_str(&page_instance_id)
-        {
-            let revision = self.next_page_chrome_revision();
-            let app = self.clone_arc();
-            std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
-                    warn!("Failed to publish window Page Chrome snapshot: {}", err)
-                        .with_appid(app.appid.clone());
-                }
-            }));
-        }
+        self.republish_full_chrome(chrome, &page_instance_id);
 
         // Present directly with the authoritative window mapping; do NOT consult
         // the graph (no open_node / present_params_for_role / commit).
@@ -3594,10 +3614,12 @@ impl LxApp {
             .flatten()
     }
 
-    /// Height of the drag strip a `chrome: 'full'` window keeps above `page`.
+    /// Height of the drag strip a `chrome: 'full'` window, or a float over a desktop host's
+    /// whole window, keeps above `page`.
     /// The runtime owns that strip, so the page can lay out beneath it without
     /// being able to remove it.
     pub fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
+        let host = host_class::host_class();
         let instance_id = page.instance_id_string();
         let Ok(state) = self.state.lock() else {
             return 0.0;
@@ -3609,7 +3631,7 @@ impl LxApp {
         surfaces
             .values()
             .any(|record| {
-                record.chrome == WindowChrome::Full
+                record.keeps_drag_strip(host)
                     && record.content_page_instance_id.as_deref() == Some(instance_id.as_str())
             })
             .then(full_chrome_drag_strip_height)

@@ -108,7 +108,9 @@ pub enum SurfacePosition {
     Top = 4,
 }
 
-/// Window decoration for `SurfaceKind::Window`.
+/// Window decoration for `SurfaceKind::Window`; on an `Overlay` float, `Full` covers the
+/// host's whole window, its sidebar and title bar included, and what opens above that float does
+/// too.
 ///
 /// `Full` extends the page to the window edge while keeping the system
 /// minimize, maximize, resize, and drag affordances. The runtime owns a native
@@ -151,7 +153,7 @@ pub struct SurfaceRequest {
     pub role: SurfaceRole,
     /// Resolved interaction contract. Platforms render this verbatim.
     pub interaction: lingxia_surface::SurfaceInteraction,
-    /// Window decoration. Ignored unless `kind` is `Window`.
+    /// Window decoration, or how much of the host window a float covers.
     pub chrome: WindowChrome,
     /// `Url` content only: isolate the WebView's cookies/site storage from
     /// shared persistent data and discard them when the surface closes (auth

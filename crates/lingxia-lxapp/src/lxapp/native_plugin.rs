@@ -9,6 +9,7 @@ use super::{
     LxApp, NEXT_PLUGIN_FLOW_ID, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
     PluginFlowResolution, SurfaceKind, SurfacePosition,
 };
+use lingxia_platform::traits::ui::WindowChrome;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -27,8 +28,8 @@ pub enum NativePagePresentation {
     Cover,
     /// A bottom sheet the user can dismiss, which cancels the flow.
     Sheet { height_ratio: f64 },
-    /// A full-height panel on the window's left edge, `width` points wide; dismissing it
-    /// cancels the flow. For desktop windows.
+    /// A full-height panel on the left edge of the area lxapps show in, `width` points wide;
+    /// dismissing it cancels the flow. For desktop windows.
     Drawer { width: f64 },
 }
 
@@ -212,6 +213,12 @@ impl LxApp {
         let surface_id = format!("native-plugin:{plugin_id}:{flow_id}");
         let surface_request =
             native_surface_request(surface_id.clone(), base_path, query, request.presentation);
+        // Over a desktop host's sidebar and title bar too, which stay usable under the others.
+        let chrome = if cover {
+            WindowChrome::Full
+        } else {
+            WindowChrome::System
+        };
 
         let (mounted_tx, mounted_rx) = oneshot::channel();
         let job_app = self.clone();
@@ -219,7 +226,7 @@ impl LxApp {
             self.run_in_logic(Box::new(move |ctx: rong::JSContext| {
                 std::mem::drop(rong::spawn_local(async move {
                     let mounted = job_app
-                        .mount_native_plugin_surface(&ctx, flow_id, surface_request)
+                        .mount_native_plugin_surface(&ctx, flow_id, surface_request, chrome)
                         .await;
                     let _ = mounted_tx.send(mounted);
                 }));
@@ -301,8 +308,9 @@ impl LxApp {
         ctx: &rong::JSContext,
         flow_id: u64,
         request: PageSurfaceRequest,
+        chrome: WindowChrome,
     ) -> Result<String, lingxia_error::Error> {
-        let opened = self.open_lxapp_owned_page_surface(request)?;
+        let opened = self.open_lxapp_owned_page_surface(request, chrome)?;
         let surface_id = opened.id.clone();
         let failed = |message: String| {
             let _ = self.close_surface(&surface_id, "failed");

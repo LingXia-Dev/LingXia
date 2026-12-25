@@ -129,8 +129,12 @@ final class GpuPresentationTracker: NSObject {
 final class GpuOverlayWindow: NSWindow {
     /// Key only while a dialog holds focus, so a toast never takes the keyboard.
     var focusable = false
-    override var canBecomeKey: Bool { focusable }
+    override var canBecomeKey: Bool { focusable && !isOutOfReach }
     override var canBecomeMain: Bool { false }
+
+    override func accessibilityChildren() -> [Any]? {
+        isOutOfReach ? [] : super.accessibilityChildren()
+    }
 }
 
 @MainActor
