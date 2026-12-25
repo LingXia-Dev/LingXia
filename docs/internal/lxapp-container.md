@@ -110,6 +110,10 @@ flowchart LR
   (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page
   is in front of every lxapp, so dev page commands without a page target it; a test run ends
   every flow before each spec.
+- **Floats of an lxapp**: the plan keeps every open float and says with `visible` whether it shows
+  (`SurfaceManager::place_floats`); one the plan drops is closed. A hidden float keeps its page and
+  what is typed there. `on_low_memory` unloads the pages of hidden surfaces; no desktop calls it, and
+  one that did would close hidden floats.
 
 - **Logic without a page**: a host addon's `LogicLauncher` (private link symbol, handed only to
   registered addons) ensures the session, starts its worker and `App.onLaunch` under the

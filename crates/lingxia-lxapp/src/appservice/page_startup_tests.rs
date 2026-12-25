@@ -821,6 +821,129 @@ fn page_startup_a_float_enters_the_layout_once_the_platform_has_its_page() {
     assert!(f.app.presented_floats().is_empty(), "the layout moves on");
 }
 
+/// Two lxapps on one desktop, and the floats `home` opens there.
+struct Desktop {
+    home: Fixture,
+    other: Fixture,
+    host: crate::lxapp::host_class::Simulated,
+    _alone: std::sync::MutexGuard<'static, ()>,
+}
+
+impl Desktop {
+    fn new() -> Self {
+        let alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+        let host = crate::lxapp::host_class::simulate(crate::lxapp::host_class::HostClass::Desktop);
+        Self {
+            home: Fixture::on_screen(),
+            other: Fixture::on_screen(),
+            host,
+            _alone: alone,
+        }
+    }
+
+    fn request(&self, name: &str) -> crate::PageSurfaceRequest {
+        let page = crate::PageSurfaceTarget::Page(crate::PageTarget::Path(OTHER.into()));
+        crate::PageSurfaceRequest::new(format!("{name}-{}", self.home.app.appid), page)
+            .role(lingxia_surface::Role::Float)
+    }
+
+    fn float(&self, name: &str) -> String {
+        self.home.app.open_surface(self.request(name)).unwrap().id
+    }
+
+    fn cover(&self) -> String {
+        let (request, chrome) = (self.request("cover"), crate::WindowChrome::Full);
+        let opened = self.home.app.open_lxapp_owned_page_surface(request, chrome);
+        opened.unwrap().id
+    }
+
+    fn shows(&self, ids: &[&String]) -> Vec<bool> {
+        let plan = self.home.app.surface_derived_layout().unwrap();
+        let visible = |id: &&String| plan.floats.iter().find(|it| it.id == **id).unwrap().visible;
+        ids.iter().map(visible).collect()
+    }
+
+    fn close(&self, ids: &[&String]) {
+        for id in ids {
+            self.home.app.close_surface(id, "programmatic").unwrap();
+        }
+    }
+}
+
+#[test]
+fn page_startup_another_lxapp_in_front_hides_a_page_s_float_and_not_the_hosts() {
+    use crate::lxapp::host_class::HostClass;
+    let desktop = Desktop::new();
+    desktop.home.app.set_active_main();
+    let (float, cover) = (desktop.float("page"), desktop.cover());
+    let ids = [&float, &cover];
+    assert_eq!(desktop.shows(&ids), [true, true]);
+    desktop.other.app.set_active_main();
+    assert_eq!(desktop.shows(&ids), [false, true]);
+
+    // The Runner shows a phone now, whose graph need not follow the lxapp in front.
+    desktop.host.becomes(HostClass::Mobile);
+    desktop.home.app.commit_shell_surface_layout();
+    assert_eq!(desktop.shows(&ids), [true, true]);
+    desktop.host.becomes(HostClass::Desktop);
+    desktop.home.app.commit_shell_surface_layout();
+    assert_eq!(desktop.shows(&ids), [false, true]);
+
+    desktop.home.app.set_active_main();
+    assert_eq!(desktop.shows(&ids), [true, true]);
+    desktop.close(&ids);
+}
+
+#[test]
+fn page_startup_what_a_cover_of_home_opens_shows_over_another_lxapp() {
+    let desktop = Desktop::new();
+    desktop.home.app.set_active_main();
+    let draft = desktop.float("draft");
+    desktop.other.app.set_active_main();
+    let cover = desktop.cover();
+    let confirm = desktop.float("confirm");
+    let login = desktop
+        .home
+        .app
+        .open_url_callback_surface(
+            "https://app.example.com/callback",
+            crate::PageSurfaceRequest::new(
+                format!("login-{}", desktop.home.app.appid),
+                crate::PageSurfaceTarget::Url("https://login.example.com/".into()),
+            )
+            .role(lingxia_surface::Role::Float),
+        )
+        .unwrap();
+    let ids = [&draft, &cover, &confirm, &login.surface().id];
+    assert_eq!(desktop.shows(&ids), [false, true, true, true]);
+    desktop.close(&[&cover]);
+    let ids = [&draft, &confirm, &login.surface().id];
+    assert_eq!(desktop.shows(&ids), [false, false, false]);
+    desktop.home.app.set_active_main();
+    assert_eq!(desktop.shows(&ids), [true, true, true]);
+    desktop.close(&[&draft, &confirm]);
+}
+
+#[test]
+fn page_startup_a_float_shows_while_its_lxapp_has_a_window_of_its_own() {
+    let desktop = Desktop::new();
+    desktop.other.app.set_active_main();
+    let mut request = desktop.request("window").role(lingxia_surface::Role::Main);
+    request.kind = crate::SurfaceKind::Window;
+    let app = &desktop.home.app;
+    let window = app.open_surface(request).unwrap().id;
+    let float = desktop.float("confirm");
+    let shows = || desktop.shows(&[&float]) == [true];
+    assert!(shows());
+    app.hide_surface(&window).unwrap();
+    assert!(!shows());
+    app.show_surface(&window).unwrap();
+    assert!(shows());
+    desktop.close(&[&window]);
+    assert!(!shows());
+    desktop.close(&[&float]);
+}
+
 #[test]
 fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
     use crate::lxapp::host_class::HostClass;

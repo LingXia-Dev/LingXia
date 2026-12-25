@@ -528,6 +528,10 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   current URL read-only when there is room. "Open in main browser" promotes the
   current URL tab only.
 - A float an aside lxapp opens anchors to that aside's region, not the main.
+- On a desktop host a float an lxapp opens hides when that lxapp leaves the screen and returns
+  with it, as it was. The lxapp is on screen in the main, in an open aside, in a window of its
+  own, or while a page of it that the host opened lies under the float. The host's own floats
+  stay whatever is in front. A touch host shows every open float.
 
 ### 5.6 Keys and Back
 

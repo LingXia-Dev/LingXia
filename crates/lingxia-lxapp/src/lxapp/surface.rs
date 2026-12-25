@@ -394,6 +394,10 @@ impl WindowSurfaceController {
                     return true;
                 }
             }
+            // Asked each time: the Runner turns from a desktop into a phone and back.
+            manager.set_floats_follow_lxapps(
+                host_class::host_class() == host_class::HostClass::Desktop,
+            );
             let preview = manager.presentation_plan();
             let unchanged = self
                 .last_presented_plan
@@ -560,6 +564,19 @@ impl WindowSurfaceController {
             role: present_role,
             evicted,
             overlay: outcome.overlay,
+        }
+    }
+
+    /// The lxapp's window `id`, which no graph holds, is on screen or no longer is.
+    fn set_own_window(&self, id: &str, app_id: Option<&str>) {
+        let plan_changed = {
+            let mut manager = self.manager.lock().unwrap();
+            let before = manager.presentation_plan();
+            manager.set_own_window(id, app_id);
+            before != manager.presentation_plan()
+        };
+        if plan_changed {
+            self.commit();
         }
     }
 
@@ -2157,6 +2174,18 @@ impl LxApp {
         let mut evicted: Vec<String> = Vec::new();
         let opening = controller.opening();
         if self.state.lock().is_ok() {
+            // Only the host opens a page on the lxapp's behalf. What an lxapp opens is
+            // caller-scoped: the calling page's when there is one (closes with it).
+            let owner = match &owner_pid {
+                _ if lxapp_owned => lingxia_surface::SurfaceOwner::Host,
+                Some(page) => lingxia_surface::SurfaceOwner::Page {
+                    app_id: self.appid.clone(),
+                    page_instance_id: page.clone(),
+                },
+                None => lingxia_surface::SurfaceOwner::Lxapp {
+                    app_id: self.appid.clone(),
+                },
+            };
             // Mirror into the Adaptive Surface Layout core (authoritative model).
             let node = self.build_surface_node(
                 &id,
@@ -2164,7 +2193,7 @@ impl LxApp {
                 request.position,
                 &path,
                 &page_path,
-                owner_pid.as_deref(),
+                owner,
                 request.role,
                 !url_callback && browser_tab_id.is_none(),
                 interaction,
@@ -2391,9 +2420,11 @@ impl LxApp {
         }
 
         self.republish_full_chrome(chrome, &page_instance_id);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        controller.set_own_window(&id, Some(&self.appid));
 
         // Present directly with the authoritative window mapping; do NOT consult
-        // the graph (no open_node / present_params_for_role / commit).
+        // the graph (no open_node / present_params_for_role).
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
@@ -2419,6 +2450,7 @@ impl LxApp {
             });
         if let Err(err) = present_result {
             // Remove only our bookkeeping; there is no graph node to close.
+            controller.set_own_window(&id, None);
             if let Ok(state) = self.state.lock() {
                 state.surfaces.lock().unwrap().remove(&id);
             }
@@ -2581,7 +2613,9 @@ impl LxApp {
         if controller.contains(id) {
             controller.show_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.platform.show_surface(&platform_owner_appid, id)
+            self.platform.show_surface(&platform_owner_appid, id)?;
+            controller.set_own_window(id, Some(&platform_owner_appid));
+            Ok(())
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -2601,7 +2635,9 @@ impl LxApp {
         if controller.contains(id) {
             controller.hide_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.platform.hide_surface(&platform_owner_appid, id)
+            self.platform.hide_surface(&platform_owner_appid, id)?;
+            controller.set_own_window(id, None);
+            Ok(())
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -3906,14 +3942,14 @@ impl LxApp {
         position: SurfacePosition,
         path_or_url: &str,
         page_path: &Option<String>,
-        owner_page_instance_id: Option<&str>,
+        owner: lingxia_surface::SurfaceOwner,
         role: lingxia_surface::Role,
         reuse_by_url: bool,
         interaction: lingxia_surface::SurfaceInteraction,
     ) -> lingxia_surface::Surface {
         use lingxia_surface::{
             Edge as LxEdge, FloatSpec, Placement, Role as LxRole, Surface as LxSurface,
-            SurfaceContent as LxContent, SurfaceOwner as LxOwner, SurfaceState as LxState,
+            SurfaceContent as LxContent, SurfaceState as LxState,
         };
         // Edge only matters for a docked aside; a float popup is unanchored.
         let edge = if role == LxRole::Aside {
@@ -3935,17 +3971,6 @@ impl LxApp {
             SurfaceContentKind::Url => LxContent::Browser {
                 initial_url: path_or_url.to_string(),
                 reuse_by_url,
-            },
-        };
-        // A surface opened dynamically by an lxapp is caller-scoped: owned by the
-        // calling page when there is one (closes with the page), else by the
-        // lxapp. Host-declared surfaces are created elsewhere, not here.
-        let owner = match owner_page_instance_id {
-            Some(pid) => LxOwner::Page {
-                page_instance_id: pid.to_string(),
-            },
-            None => LxOwner::Lxapp {
-                app_id: self.appid.clone(),
             },
         };
         LxSurface {

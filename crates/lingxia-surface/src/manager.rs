@@ -32,6 +32,11 @@ pub struct SurfaceManager {
     /// restores on a second toggle, a main switch, or the slot collapsing or
     /// losing its last child.
     maximized_slot: Option<crate::SlotKind>,
+    /// See [`Self::set_floats_follow_lxapps`].
+    floats_follow_lxapps: bool,
+    /// The windows of their own that lxapps have open, which are not in the graph: surface id
+    /// and app id.
+    own_windows: Vec<(SurfaceId, String)>,
     /// Sequence of the last plan handed out by [`Self::commit_plan`].
     plan_sequence: u64,
 }
@@ -54,7 +59,62 @@ impl SurfaceManager {
             size_class: SizeClass::from_width(width),
             overlay_fallback_surface_id: None,
             maximized_slot: None,
+            floats_follow_lxapps: false,
+            own_windows: Vec::new(),
             plan_sequence: 0,
+        }
+    }
+
+    /// On a desktop a float hides and returns with its lxapp. A handheld shows every float of
+    /// the plan.
+    pub fn set_floats_follow_lxapps(&mut self, follow: bool) {
+        self.floats_follow_lxapps = follow;
+    }
+
+    /// The window `id`, outside the graph, shows a page of `app_id`, or nothing any more.
+    pub fn set_own_window(&mut self, id: &str, app_id: Option<&str>) {
+        self.own_windows.retain(|(window, _)| window != id);
+        self.own_windows
+            .extend(app_id.map(|app| (id.to_string(), app.to_string())));
+    }
+
+    /// The lxapps `plan` puts on screen, in the main, an aside or a window of their own; `None`
+    /// without a main, where the graph does not know.
+    fn lxapps_on_screen(&self, plan: &LayoutPresentationPlan) -> Option<Vec<&str>> {
+        let main = plan.active_main_id.as_ref()?;
+        let open: Vec<_> = plan
+            .aside_slots
+            .iter()
+            .filter(|slot| slot.visible && !slot.collapsed)
+            .collect();
+        let main_is_covered = open
+            .iter()
+            .any(|slot| slot.maximized || self.size_class == SizeClass::Compact);
+        let cards = open
+            .iter()
+            .filter_map(|slot| slot.active_child.as_ref())
+            .chain((!main_is_covered).then_some(main))
+            .filter_map(|id| self.graph.get(id)?.content.app_id());
+        let windows = self.own_windows.iter().map(|(_, app)| app.as_str());
+        Some(cards.chain(windows).collect())
+    }
+
+    fn place_floats(&self, plan: &mut LayoutPresentationPlan) {
+        if !self.floats_follow_lxapps {
+            return;
+        }
+        let Some(mut on_screen) = self.lxapps_on_screen(plan) else {
+            return;
+        };
+        for float in &mut plan.floats {
+            let Some(surface) = self.graph.get(&float.id) else {
+                continue;
+            };
+            match surface.owner.app_id() {
+                Some(app) => float.visible = on_screen.contains(&app),
+                // A page the host opened brings its lxapp on screen for what opens over it.
+                None => on_screen.extend(surface.content.app_id()),
+            }
         }
     }
 
@@ -162,6 +222,7 @@ impl SurfaceManager {
     pub fn close(&mut self, id: &str) -> CloseOutcome {
         let previous_active_main = self.graph.active_main_id.clone();
         let outcome = self.graph.close(id);
+        self.set_own_window(id, None);
         let removed = outcome.removed();
         if self
             .maximized_slot
@@ -716,6 +777,7 @@ impl SurfaceManager {
                 unified.active_tab = Some(id.clone());
             }
         }
+        self.place_floats(&mut plan);
         plan
     }
 }
@@ -1425,5 +1487,153 @@ mod tests {
         // Widening to 1280dp desktop leaves 920 >= 820 -> expands Sidebar again.
         m.set_width(1280.0);
         assert_eq!(m.presentation_plan().switcher_form, SwitcherForm::Sidebar);
+    }
+
+    fn float_of(id: &str, owner: crate::SurfaceOwner) -> Surface {
+        let mut s = Surface::lxapp(id, Role::Float, "whatever the page is");
+        s.owner = owner;
+        s
+    }
+    fn app(id: &str) -> crate::SurfaceOwner {
+        crate::SurfaceOwner::Lxapp { app_id: id.into() }
+    }
+    /// Every float of the plan is listed; these are the ones that show.
+    fn showing(m: &SurfaceManager) -> Vec<String> {
+        let plan = m.presentation_plan();
+        let mounted = |float: &&Surface| float.state == crate::SurfaceState::Mounted;
+        let open = m.graph().floats().into_iter().filter(mounted).count();
+        assert_eq!(plan.floats.len(), open);
+        let shown = plan.floats.into_iter().filter(|float| float.visible);
+        shown.map(|float| float.id).collect()
+    }
+    fn desktop(width: f64) -> SurfaceManager {
+        let mut m = SurfaceManager::new(width);
+        m.set_floats_follow_lxapps(true);
+        m.open(main_s("mail"));
+        m.open(main_s("notes"));
+        m.set_active_main("mail");
+        m
+    }
+
+    #[test]
+    fn a_float_goes_and_comes_back_with_the_card_of_its_lxapp() {
+        let mut m = desktop(1200.0);
+        m.open(float_of("compose", app("mail")));
+        m.open(float_of(
+            "picker",
+            crate::SurfaceOwner::Page {
+                app_id: "mail".into(),
+                page_instance_id: "p1".into(),
+            },
+        ));
+        m.open(float_of("share", app("notes")));
+        assert_eq!(showing(&m), ["compose", "picker"]);
+        m.set_active_main("notes");
+        assert_eq!(showing(&m), ["share"], "opened in the background");
+        m.set_active_main("mail");
+        assert_eq!(showing(&m), ["compose", "picker"]);
+    }
+
+    #[test]
+    fn a_web_main_shows_no_lxapps_card() {
+        let mut m = desktop(1200.0);
+        m.open(float_of("compose", app("mail")));
+        let mut web = main_s("web");
+        web.content = SurfaceContent::Browser {
+            initial_url: "https://example.com".into(),
+            reuse_by_url: false,
+        };
+        m.open(web);
+        m.set_active_main("web");
+        assert!(showing(&m).is_empty());
+    }
+
+    #[test]
+    fn the_hosts_own_floats_stay_whatever_lxapp_shows() {
+        let mut m = desktop(1200.0);
+        m.open(float_of("cover", crate::SurfaceOwner::Host));
+        m.set_active_main("notes");
+        assert_eq!(showing(&m), ["cover"]);
+    }
+
+    #[test]
+    fn what_a_hosts_page_opens_shows_over_it_whatever_lxapp_is_in_front() {
+        let mut m = desktop(1200.0);
+        m.open(float_of("draft", app("mail")));
+        m.set_active_main("notes");
+        let mut cover = float_of("cover", crate::SurfaceOwner::Host);
+        cover.content = SurfaceContent::Page {
+            app_id: "mail".into(),
+            path: "sign-in".into(),
+        };
+        m.open(cover);
+        m.open(float_of("confirm", app("mail")));
+        assert_eq!(
+            showing(&m),
+            ["cover", "confirm"],
+            "the older one stays under"
+        );
+        m.hide("cover");
+        assert!(showing(&m).is_empty());
+        m.show("cover");
+        assert_eq!(showing(&m), ["cover", "confirm"]);
+        m.close("cover");
+        assert!(showing(&m).is_empty(), "they follow the card again");
+        m.set_active_main("mail");
+        assert_eq!(showing(&m), ["draft", "confirm"]);
+    }
+
+    #[test]
+    fn an_lxapp_with_a_window_of_its_own_keeps_its_floats() {
+        let mut m = desktop(1200.0);
+        m.open(float_of("confirm", app("mail")));
+        m.set_active_main("notes");
+        m.set_own_window("editor", Some("mail"));
+        m.set_own_window("editor", Some("mail"));
+        assert_eq!(showing(&m), ["confirm"]);
+        m.close("editor");
+        assert!(showing(&m).is_empty());
+    }
+
+    #[test]
+    fn a_float_of_an_lxapp_in_an_aside_shows_with_the_aside() {
+        let mut m = desktop(1600.0);
+        m.open(aside_s("chat", Edge::Right));
+        m.open(float_of("emoji", app("chat")));
+        m.open(float_of("compose", app("mail")));
+        assert_eq!(showing(&m), ["emoji", "compose"]);
+        m.set_active_main("notes");
+        assert_eq!(showing(&m), ["emoji"]);
+        m.set_active_main("mail");
+        m.set_slot_collapsed(crate::SlotKind::Panel, true);
+        assert_eq!(showing(&m), ["compose"]);
+        m.set_slot_collapsed(crate::SlotKind::Panel, false);
+        m.set_slot_maximized(crate::SlotKind::Panel, true);
+        assert_eq!(showing(&m), ["emoji"], "it covers the main");
+    }
+
+    #[test]
+    fn an_aside_over_a_narrow_window_takes_the_mains_float_with_it() {
+        let mut m = desktop(500.0);
+        m.open(float_of("compose", app("mail")));
+        m.open(aside_s("chat", Edge::Right));
+        assert!(showing(&m).is_empty());
+        m.hide("chat");
+        assert_eq!(showing(&m), ["compose"]);
+    }
+
+    #[test]
+    fn where_the_graph_knows_no_card_every_float_shows() {
+        let mut phone = SurfaceManager::new(390.0);
+        phone.open(main_s("mail"));
+        phone.open(main_s("notes"));
+        phone.open(float_of("compose", app("mail")));
+        phone.open(float_of("share", app("notes")));
+        assert_eq!(showing(&phone), ["compose", "share"]);
+
+        let mut embedded = SurfaceManager::new(1200.0);
+        embedded.set_floats_follow_lxapps(true);
+        embedded.open(float_of("compose", app("mail")));
+        assert_eq!(showing(&embedded), ["compose"]);
     }
 }
