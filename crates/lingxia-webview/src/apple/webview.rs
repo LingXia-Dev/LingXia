@@ -929,8 +929,12 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
             unsafe { val.as_ref() }.map(|v| v.to_string())
         }
     };
+    let domain: Option<Retained<NSString>> = unsafe { msg_send![error, domain] };
+    // WebKit names a load the response policy ended, such as a download, "interrupted".
+    let by_policy =
+        error_code == 102 && domain.is_some_and(|domain| domain.to_string() == "WebKitErrorDomain");
     // NSURLErrorCancelled — supersession, explicit stop, or policy rejection.
-    if error_code == -999 {
+    if error_code == -999 || by_policy {
         return AppleNavigationFailure::Cancelled { description };
     }
     let kind = match error_code {
@@ -5114,6 +5118,29 @@ mod tests {
         assert!(!crate::webview::web_message_bytes_within_limit(
             oversized.len()
         ));
+    }
+
+    #[test]
+    fn a_load_that_became_a_download_did_not_fail() {
+        let ended = |domain: &str, code: isize| {
+            let error: Retained<NSError> = unsafe {
+                msg_send![
+                    objc2::class!(NSError),
+                    errorWithDomain: &*NSString::from_str(domain),
+                    code: code,
+                    userInfo: std::ptr::null_mut::<AnyObject>()
+                ]
+            };
+            let error = &*error as *const NSError as *mut NSError;
+            matches!(
+                unsafe { ns_error_to_navigation_failure(error) },
+                AppleNavigationFailure::Cancelled { .. }
+            )
+        };
+        assert!(ended("WebKitErrorDomain", 102));
+        assert!(ended("NSURLErrorDomain", -999));
+        assert!(!ended("NSPOSIXErrorDomain", 102));
+        assert!(!ended("NSURLErrorDomain", -1004));
     }
 
     #[test]
