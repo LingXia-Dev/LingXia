@@ -1464,6 +1464,7 @@ pub(super) fn install() {
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
     lxapp::add_display_language_effective_listener(Box::new(|_| {
+        crate::window_host::rename_caption_buttons();
         if let Some(appid) = shell_owner_appid() {
             sync_shell_layout(&appid);
         }

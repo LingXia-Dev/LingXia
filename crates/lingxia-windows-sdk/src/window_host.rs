@@ -6,6 +6,8 @@ mod first_window;
 pub(crate) use first_window::reveal as reveal_initial_home_window;
 #[cfg(feature = "shell-chrome")]
 mod full_chrome_caption;
+#[cfg(feature = "shell-chrome")]
+pub(crate) use full_chrome_caption::rename_caption_buttons;
 mod ground;
 #[cfg(feature = "components")]
 mod relaunch_cover;

@@ -298,9 +298,8 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
             continue;
         }
         let (_, rect) = rects[index];
-        let name = wide(&ax_caption_name(button, maximized));
+        name_ax_button(hwnd, button, maximized);
         unsafe {
-            let _ = WindowsAndMessaging::SetWindowTextW(hwnd, PCWSTR(name.as_ptr()));
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
                 Some(WindowsAndMessaging::HWND_BOTTOM),
@@ -313,6 +312,43 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
         }
     }
     handles
+}
+
+fn name_ax_button(hwnd: HWND, button: WindowsFrameButton, maximized: bool) {
+    let name = wide(&ax_caption_name(button, maximized));
+    unsafe {
+        let _ = WindowsAndMessaging::SetWindowTextW(hwnd, PCWSTR(name.as_ptr()));
+    }
+}
+
+/// The app's language changed, which no layout has to follow.
+pub(crate) fn rename_caption_buttons() {
+    let hosts: Vec<isize> = OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .map(|overlays| overlays.keys().copied().collect())
+        .unwrap_or_default();
+    for host in hosts {
+        let _ = post_to_window_thread(host, Box::new(move || name_ax_buttons(host)));
+    }
+}
+
+fn name_ax_buttons(host: isize) {
+    let Some(overlay) = OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|overlays| overlays.get(&host).copied())
+    else {
+        return;
+    };
+    let maximized = unsafe { WindowsAndMessaging::IsZoomed(hwnd_from_handle(host)).as_bool() };
+    for (handle, button) in [
+        (overlay.ax_minimize, WindowsFrameButton::Minimize),
+        (overlay.ax_maximize, WindowsFrameButton::Maximize),
+        (overlay.ax_close, WindowsFrameButton::Close),
+    ] {
+        name_ax_button(hwnd_from_handle(handle), button, maximized);
+    }
 }
 
 fn create_ax_button(host: HWND, button: WindowsFrameButton) -> HWND {
@@ -847,6 +883,68 @@ mod tests {
         );
         assert_eq!(button_at(client, (460, 28)), None);
         assert_eq!(button_at(client, (80, 12)), None);
+    }
+
+    #[test]
+    fn the_buttons_take_the_names_of_the_language_the_app_switches_to() {
+        thread_local! {
+            static FRENCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+        lingxia_platform::i18n::set_localizer(|key| {
+            (key == "common.close" && FRENCH.get()).then(|| "Fermer".to_string())
+        });
+        let strip = RECT {
+            left: 0,
+            top: 0,
+            right: 420,
+            bottom: 42,
+        };
+        let host = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_NOACTIVATE | WindowsAndMessaging::WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP,
+                0,
+                0,
+                420,
+                42,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let [minimize, maximize, close] = sync_ax_buttons(host, strip);
+        OVERLAYS
+            .get_or_init(|| Mutex::new(HashMap::new()))
+            .lock()
+            .unwrap()
+            .insert(
+                hwnd_handle(host),
+                CaptionOverlay {
+                    window: 0,
+                    ax_minimize: minimize,
+                    ax_maximize: maximize,
+                    ax_close: close,
+                },
+            );
+        let name = || {
+            let mut text = [0u16; 32];
+            let read =
+                unsafe { WindowsAndMessaging::GetWindowTextW(hwnd_from_handle(close), &mut text) };
+            String::from_utf16_lossy(&text[..read as usize])
+        };
+        assert_eq!(name(), "Close");
+        FRENCH.set(true);
+        name_ax_buttons(hwnd_handle(host));
+        assert_eq!(name(), "Fermer");
+        FRENCH.set(false);
+        destroy_full_chrome_caption_overlay(host);
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(host);
+        }
     }
 
     /// They lie in the strip that shows beside a drawer, and get their names again at every layout.
