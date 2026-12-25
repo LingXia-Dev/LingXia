@@ -167,6 +167,20 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
+    /// WebKit hands an Escape its page did not use to the views around it, the app's own page among them.
+    func testEscapeAWebPageInsideAPageHasNoUseForClosesTheFloat() throws {
+        final class WebPage: NSView { override var acceptsFirstResponder: Bool { true } }
+        let float = makePopup(cover: true), page = GpuPageView(token: -1), web = WebPage()
+        var closed = 0
+        float.dismiss = { closed += 1 }
+        float.contentView?.addSubview(page)
+        page.addSubview(web)
+        XCTAssertTrue(float.makeFirstResponder(web))
+
+        web.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertEqual(closed, 1)
+    }
+
     func testAnOpeningWindowDoesNotWaitForADrawer() {
         let host = makeHost()
         let drawer = makePopup(cover: true)

@@ -256,6 +256,8 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
     override func doCommand(by selector: Selector) {
+        // A web page inside this one hands up what it has no use for, an Escape among it.
+        if window?.firstResponder !== self { return super.doCommand(by: selector) }
         guard let editor = ime.editor else { return }
         let length = editor.length
         let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
