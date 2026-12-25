@@ -109,9 +109,9 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
   - A dev or code reload, or a device switch in the Runner, keeps the window
     but starts fresh Logic: `onLaunch`, then `onShow` (`open`) if the lxapp is
-    on screen. A hidden lxapp gets its `onShow` on the next real show. Open
-    pages replay `onLoad` → `onShow` → `onReady`. A closed lxapp cannot be
-    reloaded this way; open it again.
+    on screen. A hidden lxapp gets its `onShow` on the next real show, with the
+    `reason` of that show. Open pages replay `onLoad` → `onShow` → `onReady`. A
+    closed lxapp cannot be reloaded this way; open it again.
 
 ## Cold open
 

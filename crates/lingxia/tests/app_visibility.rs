@@ -568,12 +568,46 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
         opens(HOME, "");
         hears(HOME, &back).await;
         hears(OTHER, &left).await;
+        let unseen = ["page hide", "hide background"];
         app(HOME).host_window_seen(false);
-        hears(HOME, &["page hide", "hide background"]).await;
+        hears(HOME, &unseen).await;
         // The host reports the page before the lxapp.
         let _ = lxapp::notify_page_host_visibility(HOME, PAGE, true);
         hears(HOME, &NOTHING).await;
         app(HOME).host_window_seen(true);
-        hears(HOME, &["show foreground", "page show"]).await;
+        let seen = ["show foreground", "page show"];
+        hears(HOME, &seen).await;
+
+        // Logic that restarts in place out of sight, as after a save, hears of the return.
+        presses_row(OTHER);
+        hears(HOME, &left).await;
+        app(HOME).cold_restart_and_wait().await.unwrap();
+        store().load_page(HOME).await.unwrap();
+        hears(HOME, &NOTHING).await;
+        presses_row(HOME);
+        hears(HOME, &back).await;
+        app(HOME).host_window_seen(false);
+        hears(HOME, &unseen).await;
+        app(HOME).cold_restart_and_wait().await.unwrap();
+        store().load_page(HOME).await.unwrap();
+        hears(HOME, &NOTHING).await;
+        app(HOME).host_window_seen(true);
+        hears(HOME, &seen).await;
+
+        // One nobody has seen yet still hears of its open.
+        opens(LATE, "");
+        ends(LATE).await;
+        presses_row(HOME);
+        heard(HOME).await;
+        app(HOME).host_window_seen(false);
+        heard(HOME).await;
+        opens(LATE, "?id=6");
+        app(LATE).cold_restart_and_wait().await.unwrap();
+        store().load_page(LATE).await.unwrap();
+        hears(LATE, &NOTHING).await;
+        app(HOME).host_window_seen(true);
+        hears(LATE, &["show open", "page show"]).await;
+        let page = app(LATE).current_page().unwrap();
+        assert_eq!(page.automation_state().query["id"], "6");
     }
 }

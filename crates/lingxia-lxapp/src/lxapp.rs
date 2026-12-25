@@ -4958,10 +4958,14 @@ impl LxApp {
 
     /// Run `App` hooks for a fresh Logic context on a retained surface. No
     /// native open callback follows, so replay the show a cold open sends. An
-    /// open still in flight sends its own; replaying then would double it.
+    /// open still in flight sends its own; replaying then would double it. An
+    /// app that is open out of sight keeps its open show as told: what brings it
+    /// back is a return, which its page hears too.
     fn relaunch_logic(&self) -> Result<(), lingxia_error::Error> {
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
-        self.open_shown.store(false, Ordering::SeqCst);
+        if !self.is_opened() || self.is_shown() {
+            self.open_shown.store(false, Ordering::SeqCst);
+        }
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
         self.ensure_app_launch_dispatched()?;
