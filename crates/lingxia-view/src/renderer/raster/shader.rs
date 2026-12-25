@@ -197,21 +197,59 @@ impl GradientShader {
         if !t.is_finite() {
             return [0; 4];
         }
-        self.lut[((t * (LUT - 1) as f64) + 0.5) as usize % LUT]
+        self.lut[((t * (LUT - 1) as f64) + 0.5 + TIE) as usize % LUT]
     }
 }
+
+/// A place half-way between two table entries, as a hard stop often has at a pixel's middle, is the
+/// upper one's, whatever the last bits of the arithmetic say.
+const TIE: f64 = 1.0 / 1024.0;
 
 impl Shader for GradientShader {
     fn shade(&self, y: i32, x0: i32, out: &mut [Px]) {
         if let Kind::Linear { start, step } = self.kind {
-            // Linear in x along the row: one step per pixel.
-            let p = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
+            // Linear in x along the row: one step per pixel, counted from the frame's edge, so a
+            // pixel has one colour wherever a partial redraw begins.
+            let p = self.inverse * Point::new(0.5, f64::from(y) + 0.5);
             let [a, b, ..] = self.inverse.as_coeffs();
-            let mut t = (p.x - start.x) * step[0] + (p.y - start.y) * step[1];
+            let t = (p.x - start.x) * step[0] + (p.y - start.y) * step[1];
             let dt = a * step[0] + b * step[1];
-            for o in out.iter_mut() {
-                *o = self.lookup(t);
-                t += dt;
+            // Table entries in 24.40 fixed point: per pixel an add and a clamp, where the float
+            // way compares several times, which a little 32-bit core waits for each time.
+            const ONE: f64 = (1u64 << 40) as f64;
+            let near = |t: f64| t.abs() < 4096.0;
+            let from = f64::from(x0);
+            if self.extend == Extend::Pad && near(t) && near(dt) {
+                let last = (LUT - 1) as f64;
+                let step = (dt * last * ONE).round() as i64;
+                let first = ((t * last + 0.5 + TIE) * ONE) as i64;
+                let color =
+                    |at: i64| self.lut[((at >> 40) as i32).clamp(0, LUT as i32 - 1) as usize];
+                let ends = [from, from + out.len() as f64].map(|x| t + dt * x);
+                if ends.into_iter().all(near) {
+                    let mut at = first + step * i64::from(x0);
+                    for o in out.iter_mut() {
+                        *o = color(at);
+                        at += step;
+                    }
+                    return;
+                }
+                // Steep, it leaves what the numbers hold: there, far past its ends, all is one
+                // colour. The pixels between are the same as in a shorter row.
+                for (x, o) in (x0..).zip(out) {
+                    let t = t + dt * f64::from(x);
+                    *o = color(if near(t) {
+                        first + step * i64::from(x)
+                    } else if t < 0.0 {
+                        0
+                    } else {
+                        i64::MAX
+                    });
+                }
+                return;
+            }
+            for (i, o) in out.iter_mut().enumerate() {
+                *o = self.lookup(t + dt * (from + i as f64));
             }
             return;
         }
@@ -836,6 +874,88 @@ mod tests {
         assert!(row[99][0] > 251, "{:?}", row[99]);
         assert!((i32::from(row[50][0]) - 128).abs() < 4, "{:?}", row[50]);
         assert!(row.windows(2).all(|w| w[0][0] <= w[1][0]));
+    }
+
+    #[test]
+    fn a_linear_gradient_row_matches_each_pixel_looked_up_alone() {
+        use peniko::color::palette::css::{BLUE, RED};
+        for (x1, y1) in [
+            (1777.0, 0.0),
+            (613.0, 391.0),
+            (-90.0, 7.0),
+            (0.3, 0.1),
+            (1e-4, 0.0),
+        ] {
+            let gradient = peniko::Gradient::new_linear((10.0, 5.0), (10.0 + x1, 5.0 + y1))
+                .with_stops([RED, BLUE]);
+            let shader = GradientShader::new(&gradient, Affine::scale(1.5)).unwrap();
+            for (y, x0) in [(0, 0), (77, -40), (500, 300)] {
+                let mut row = vec![[0; 4]; 1920];
+                shader.shade(y, x0, &mut row);
+                for (x, got) in (x0..).zip(&row) {
+                    let want = shader.color_at(x, y);
+                    // Where two entries meet, rounding may take either.
+                    let near = got.iter().zip(&want).all(|(a, b)| a.abs_diff(*b) <= 1);
+                    assert!(near, "to ({x1}, {y1}) at ({x}, {y}): {got:?}, {want:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_hard_stop_keeps_its_pixel_however_far_a_row_goes_and_wherever_it_lies() {
+        use peniko::color::palette::css::{BLUE, RED};
+        let stops = [(0.0, RED), (0.5, RED), (0.5, BLUE), (1.0, BLUE)];
+        let row = |from: f64, to: f64, at: Affine, x0: i32, len: usize| {
+            let gradient = peniko::Gradient::new_linear((from, 0.0), (to, 0.0)).with_stops(stops);
+            let shader = GradientShader::new(&gradient, at).unwrap();
+            let mut out = vec![[0; 4]; len];
+            shader.shade(0, x0, &mut out);
+            out
+        };
+        let whole = row(3.4296875, 3.5703125, Affine::IDENTITY, 0, 600);
+        let part = row(3.4296875, 3.5703125, Affine::IDENTITY, 0, 8);
+        assert_eq!(part, whole[..8]);
+        // Just short of the place where a tie is settled.
+        let (from, to) = (3.126467704772949, 3.873538017272949);
+        let whole = row(from, to, Affine::IDENTITY, 0, 3080);
+        for (x0, len) in [(0, 8), (2, 3), (3, 3000)] {
+            let part = row(from, to, Affine::IDENTITY, x0, len);
+            assert_eq!(part, whole[x0 as usize..][..len], "{len} from {x0}");
+        }
+        for width in [5, 9, 15, 51] {
+            let still = row(0.0, f64::from(width), Affine::IDENTITY, 0, width as usize);
+            for x in 1..2000 {
+                let place = Affine::translate((f64::from(x), 0.0));
+                let moved = row(0.0, f64::from(width), place, x, width as usize);
+                assert_eq!(moved, still, "{width} wide at {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_partial_redraw_keeps_every_pixel_of_a_gradient_with_hard_stops() {
+        use peniko::color::palette::css::{BLUE, RED};
+        let stops = [(0.0, RED), (0.5, RED), (0.5, BLUE), (1.0, BLUE)];
+        for extend in [Extend::Pad, Extend::Repeat, Extend::Reflect] {
+            for width in 1..64 {
+                let gradient = peniko::Gradient::new_linear((0.0, 0.0), (f64::from(width), 0.0))
+                    .with_extend(extend)
+                    .with_stops(stops);
+                let shader = GradientShader::new(&gradient, Affine::IDENTITY).unwrap();
+                let mut whole = vec![[0; 4]; width as usize];
+                shader.shade(0, 0, &mut whole);
+                for from in 1..width {
+                    let mut part = vec![[0; 4]; (width - from) as usize];
+                    shader.shade(0, from, &mut part);
+                    assert_eq!(
+                        part,
+                        whole[from as usize..],
+                        "{extend:?} {width} from {from}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
