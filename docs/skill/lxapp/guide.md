@@ -358,8 +358,9 @@ handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` 
 `{ reason }`); the floated page reaches its opener
 through `page.opener` and its surface through `surface`. It sets the floor of a float itself:
 `<page className="bg-surface-overlay">`, else it keeps a page's `bg-canvas`.
-A press beside a float closes it and does not reach the page. To let people work beside it, pass
-`interaction: { dismiss: 'none', closeButton: true }`.
+A press beside a float closes it and does not reach the page; so does an Escape its page has no use
+for. On Windows an Escape pressed inside an `<iframe>` stays there; on macOS it closes the float too.
+To let people work beside a float, pass `interaction: { dismiss: 'none', closeButton: true }`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
 so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,
 `size`, `position`, …) need a `placement`; without one, `open` refuses them rather than pushing.
