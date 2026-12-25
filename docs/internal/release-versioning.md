@@ -61,6 +61,15 @@ with; an installed Liuli whose peer range excludes the installed `@lingxia/view`
 is an error in `check`, `build`, `dev` and `doctor --project`, unless either is a
 linked checkout. The `minRuntime` rule below covers `@lingxia/*` only.
 
+Liuli is released by hand, and no workspace release waits for it. The release PR of a new
+minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
+the Liuli line of its own tree, and a CLI test fails on that PR until the ranges admit the new
+minor. Move them there, not before: on the old line the same test refuses the new range. Then
+publish in this order: component `npm` (the `@lingxia/view` that Liuli peers on), the Liuli
+workflow, then `all`, which skips what npm already has. `all` alone publishes the CLI before
+npm and Liuli; until both are there, `lingxia new` and `lingxia upgrade` write ranges npm has
+no version for.
+
 ## `minRuntime` is a build target
 
 `minRuntime` gates on major.minor everywhere; patches never gate. The host
