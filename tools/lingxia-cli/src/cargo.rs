@@ -126,8 +126,9 @@ const FAST_VIEW_CRATES: &[&str] = &[
 ];
 
 /// The CPU renderer, its SIMD kernels, the path geometry it fills and strokes, the font outlines
-/// it draws text from, and the colour maths of its gradients. A pure-CPU build draws every pixel
-/// through them, so its release build compiles them at opt-level 3 whatever `fastView` says.
+/// it draws text from, the colour maths of its gradients, and the photo decoders. A pure-CPU
+/// build draws every pixel through them, so its release build compiles them at opt-level 3
+/// whatever `fastView` says.
 const CPU_RASTER_CRATES: &[&str] = &[
     "lingxia-view",
     "vello_cpu",
@@ -138,6 +139,11 @@ const CPU_RASTER_CRATES: &[&str] = &[
     "skrifa",
     "read-fonts",
     "color",
+    "image",
+    "png",
+    "fdeflate",
+    "zune-jpeg",
+    "zune-core",
 ];
 
 /// The build's speed choices the profile overrides follow.

@@ -251,11 +251,8 @@ impl Bitmap {
         let scale = budget.min(fit).min(1.0);
         let source = [decoded.width(), decoded.height()];
         if scale < 1.0 {
-            decoded = decoded.resize_exact(
-                ((decoded.width() as f64 * scale).floor() as u32).max(1),
-                ((decoded.height() as f64 * scale).floor() as u32).max(1),
-                ::image::imageops::FilterType::Triangle,
-            );
+            let [width, height] = source.map(|side| ((f64::from(side) * scale) as u32).max(1));
+            decoded = super::shrink::shrink(decoded, width, height);
         }
         let has_alpha = decoded.color().has_alpha();
         let rgba = decoded.into_rgba8();
