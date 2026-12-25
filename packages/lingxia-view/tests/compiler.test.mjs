@@ -344,6 +344,26 @@ test('one build reports every page with problems, not only the first', async () 
   });
 });
 
+test('a problem in a component several pages share is listed under the first of them, and each of them fails', async () => {
+  const page = cls => `import { Bar } from './bar';\nexport function render() { return <view${cls ? ` className="${cls}"` : ''}><Bar/></view>; }`;
+  await project({
+    'bar.tsx': 'export function Bar() { return <view><button onPress={() => {}}><text>A</text></button><text className="no-such">B</text></view>; }',
+    'a.tsx': page(), 'b.tsx': page('also-not-one'), 'c.tsx': page(),
+  }, async root => {
+    const error = await build(root, ['a.tsx', 'b.tsx', 'c.tsx'], join(root, 'dist')).catch(error => error);
+    assert.deepEqual(error.message.split('\n').map(line => line.replace(/(VIEW_\w+: \S+).*/, '$1')), [
+      'a.tsx: 2 authoring problems',
+      'bar.tsx:1:46: VIEW_PROP: onPress',
+      'bar.tsx:1:104: VIEW_CLASS_UNKNOWN: no-such',
+      'b.tsx: 1 authoring problem',
+      'b.tsx:2:51: VIEW_CLASS_UNKNOWN: also-not-one',
+      'c.tsx: see the problems above',
+    ]);
+    // Alone, the page says what is wrong itself.
+    await assert.rejects(build(root, ['c.tsx'], join(root, 'dist')), /^Error: c.tsx: 2 authoring problems\nbar.tsx:1:46: VIEW_PROP: onPress/);
+  });
+});
+
 test('class diagnostics separate unknown, unsupported and wrong-element utilities and report all at once', async () => {
   await project({ 'page.tsx': `export function render(view) {
   return <view className="grid-cols-2 not-a-utility transition-[padding]">

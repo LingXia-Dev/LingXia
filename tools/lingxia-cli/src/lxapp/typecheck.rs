@@ -2,6 +2,7 @@
 //! or TypeScript 7's native `tsgo` binary when installed, after the Logic/View import boundary.
 
 use anyhow::{Context, Result, bail};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -214,9 +215,69 @@ fn package_version(package: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The problems under one heading, in the shape of the build's other diagnostics.
+/// What the View says of the pages that do not build: by page, each place (`file:line:col`) with
+/// the line that names it.
+pub(crate) type ViewProblems = BTreeMap<String, BTreeMap<String, String>>;
+
+/// Reads a failed View compile: a heading for each page, then `file:line:col[, line:col…]: VIEW_…`.
+pub(crate) fn view_problems(failure: &str) -> ViewProblems {
+    let mut pages = ViewProblems::new();
+    let mut page = "";
+    for line in failure.lines() {
+        if let Some((name, count)) = line.rsplit_once(": ")
+            && count.contains(" authoring problem")
+        {
+            page = name;
+            continue;
+        }
+        let Some((places, said)) = line.split_once(": VIEW_") else {
+            continue;
+        };
+        let mut places = places.split(", ");
+        let Some((file, first)) = places.next().and_then(|first| {
+            let line = first.rmatch_indices(':').nth(1)?.0;
+            Some((&first[..line], &first[line + 1..]))
+        }) else {
+            continue;
+        };
+        let named = pages.entry(page.to_owned()).or_default();
+        for position in std::iter::once(first).chain(places) {
+            let place = format!("{file}:{position}");
+            let line = format!("{place}: VIEW_{said}");
+            named.insert(place, line);
+        }
+    }
+    pages
+}
+
+/// The View's line for the place of a type error. Both name one mistake there, and the View's
+/// says what to write instead.
+fn view_line<'a>(problem: &str, view: &'a ViewProblems) -> Option<&'a String> {
+    let (place, _) = problem.split_once(": TS")?;
+    view.values().find_map(|places| places.get(place))
+}
+
+/// The type errors at places the View has no problem with.
+pub(crate) fn beside_view(problems: &[String], view: &ViewProblems) -> Vec<String> {
+    let mut problems = problems.to_vec();
+    problems.retain(|problem| view_line(problem, view).is_none());
+    problems
+}
+
+/// The type errors, each in the View's words where it has some.
+pub(crate) fn in_view_words(problems: &[String], view: &ViewProblems) -> Vec<String> {
+    problems
+        .iter()
+        .map(|problem| view_line(problem, view).unwrap_or(problem).clone())
+        .collect()
+}
+
+/// The problems under one heading, in the shape of the build's other diagnostics; empty without any.
 pub(crate) fn report(problems: &[String]) -> String {
     let count = problems.len();
+    if count == 0 {
+        return String::new();
+    }
     format!(
         "{count} type error{}\n{}",
         if count == 1 { "" } else { "s" },
@@ -585,6 +646,40 @@ Found 3 errors.\n";
             ]
         );
         assert!(parse("").is_empty());
+    }
+
+    #[test]
+    fn a_type_error_where_the_view_has_a_problem_is_said_once_in_the_views_words() {
+        let view = view_problems(
+            "GPU page compilation failed:\n\
+pages/a/index.tsx: 3 authoring problems\n\
+components/bar.tsx:5:26, 9:4: VIEW_PROP: varient is not a property of <Button>; did you mean variant?\n\
+pages/a/index.tsx:4:7: VIEW_TAG: unsupported tag <div>; use <view>\n\
+VIEW_MODULE: Could not read the page\n\
+pages/b/index.tsx: see the problems above",
+        );
+        let bar = "components/bar.tsx:9:4: VIEW_PROP: varient is not a property of <Button>; did you mean variant?";
+        assert_eq!(view["pages/a/index.tsx"]["components/bar.tsx:9:4"], bar);
+        let types = [
+            "components/bar.tsx:9:4: TS2322: Type '{ varient: string; }' is not assignable.\n  Property 'varient' does not exist.",
+            "components/bar.tsx:9:40: TS2322: Type 'number' is not assignable to type 'string'.",
+            "pages/a/index.tsx:4:7: TS2339: Property 'div' does not exist on type 'JSX.IntrinsicElements'.",
+            "logic/time.ts is not in the project",
+        ]
+        .map(str::to_owned);
+        assert_eq!(
+            beside_view(&types, &view),
+            [types[1].clone(), types[3].clone()]
+        );
+        assert_eq!(
+            in_view_words(&types, &view),
+            [
+                bar,
+                &types[1],
+                "pages/a/index.tsx:4:7: VIEW_TAG: unsupported tag <div>; use <view>",
+                &types[3],
+            ]
+        );
     }
 
     #[test]

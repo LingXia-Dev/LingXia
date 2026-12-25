@@ -271,9 +271,18 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
         failures.push(format!("{error:#}"));
     }
     match &types {
-        Some(Ok(problems)) if !problems.is_empty() => failures.push(typecheck::report(problems)),
+        Some(Ok(problems)) => {
+            let said = match &view {
+                Ok(_) => Default::default(),
+                Err(error) => typecheck::view_problems(&format!("{error:#}")),
+            };
+            let problems = typecheck::beside_view(problems, &said);
+            if !problems.is_empty() {
+                failures.push(typecheck::report(&problems));
+            }
+        }
         Some(Err(error)) => failures.push(format!("{error:#}")),
-        _ => {}
+        None => {}
     }
     if !failures.is_empty() {
         return Err(anyhow!(failures.join("\n\n")));

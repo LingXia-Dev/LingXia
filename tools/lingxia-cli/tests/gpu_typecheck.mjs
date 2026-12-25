@@ -120,6 +120,7 @@ try {
     const result = run(cli, args, app);
     assert.notEqual(result.status, 0, result.output);
     for (const pattern of all) assert.match(result.output, pattern, `lingxia ${args[0]}\n${result.output}`);
+    assert.doesNotMatch(result.output, /Cannot find name 'lx'/, `the View has said it\n${result.output}`);
   }
   const skipped = run(cli, ['build', '--no-typecheck'], app);
   assert.notEqual(skipped.status, 0, skipped.output);
@@ -128,6 +129,28 @@ try {
 } finally {
   fs.writeFileSync(view, source);
   fs.writeFileSync(logic, logicSource);
+}
+
+// A prop the installed component does not declare is refused where TypeScript lets it through, with
+// or without its check.
+const refusals = [['check'], ['build'], ['build', '--no-typecheck'], ['build', '--release']];
+function refused(pattern, what) {
+  for (const args of refusals) {
+    const result = run(cli, args, app);
+    assert.notEqual(result.status, 0, `lingxia ${args.join(' ')} takes ${what}\n${result.output}`);
+    assert.match(result.output, pattern, `lingxia ${args.join(' ')}\n${result.output}`);
+  }
+}
+fs.writeFileSync(view, `import { Button as Save } from '@liulidesign/core/Button';\n${source}\nexport const Toolbar = () => <Save label="Save" aria-label="Save" onClick={() => {}} />;\n`);
+try {
+  refused(/pages\/home\/index\.tsx:\d+:\d+: VIEW_PROP: aria-label is not a property of <Save>; did you mean label\?/, 'a prop Button does not declare');
+  // A mistake TypeScript finds too is told once, in the View's words.
+  fs.writeFileSync(view, `import { Button as Save } from '@liulidesign/core/Button';\n${source}\nexport const Toolbar = () => <Save label="Save" varient="primary" onClick={() => {}} />;\n`);
+  const { output } = run(cli, ['check'], app);
+  assert.match(output, /VIEW_PROP: varient is not a property of <Save>; did you mean variant\?/, output);
+  assert.equal(output.match(/varient/g).length, 1, output);
+} finally {
+  fs.writeFileSync(view, source);
 }
 
 // The type-check writes nothing outside `.lingxia/`, whatever the tsconfig: a dev session's watcher
