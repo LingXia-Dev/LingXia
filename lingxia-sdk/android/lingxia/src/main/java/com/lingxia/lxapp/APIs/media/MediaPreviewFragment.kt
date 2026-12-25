@@ -40,7 +40,6 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
-import com.lingxia.lxapp.CoverLayout
 import com.lingxia.lxapp.LxApp
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.R
@@ -183,7 +182,7 @@ internal class MediaPreviewFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = CoverLayout(context).apply {
+        val root = PreviewSwipeLayout(context).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
             visibility = View.VISIBLE
@@ -220,6 +219,10 @@ internal class MediaPreviewFragment : Fragment() {
         adapter.attachToViewPager(pager)
         viewPager = pager
         root.addView(pager)
+        root.pager = pager
+        root.takesDrags = {
+            pager.isUserInputEnabled && sharedPlayerHost?.visibility == View.VISIBLE
+        }
 
         val playerHost = FrameLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)

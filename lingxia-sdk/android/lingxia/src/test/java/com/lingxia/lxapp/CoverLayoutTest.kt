@@ -290,15 +290,18 @@ class CoverLayoutTest {
     @Test
     fun everyScreenLaidOverThePageIsACover() {
         val root = Regex("""val root = (\S+)\(""")
-        val screens = listOf("lingxia", "lingxia-camera", "lingxia-scanner")
+        val sources = listOf("lingxia", "lingxia-camera", "lingxia-scanner")
             .map { File("..", "$it/src/main/java") }
             .onEach { assertTrue("no sources in ${it.absolutePath}", it.isDirectory) }
             .flatMap { it.walkTopDown() }
-            .filter { it.extension == "kt" && ".add(android.R.id.content" in it.readText() }
+            .filter { it.extension == "kt" }
+        val kind = Regex("""class (\w+)\([^{]*\) : CoverLayout\(""")
+        val covers = sources.mapNotNull { kind.find(it.readText())?.groupValues?.get(1) } +
+            listOf("CoverLayout", "Lingxia.coverLayout")
+        val screens = sources.filter { ".add(android.R.id.content" in it.readText() }
         assertTrue("found only $screens", screens.size >= 4)
         val open = screens.filter { file ->
-            root.find(file.readText().substringAfter("override fun onCreateView("))?.groupValues?.get(1) !in
-                setOf("CoverLayout", "Lingxia.coverLayout")
+            root.find(file.readText().substringAfter("override fun onCreateView("))?.groupValues?.get(1) !in covers
         }.map { it.name }
         assertEquals("a press would reach the page behind", emptyList<String>(), open)
     }
