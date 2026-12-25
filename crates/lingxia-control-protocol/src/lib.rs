@@ -467,7 +467,7 @@ pub mod methods {
         /// Load the given WebView pages' HTML again after a View-only rebuild.
         pub const RELOAD_VIEW: &str = "lxapp.page.reload_view";
         /// Dev sessions: a saved theme replaces an lxapp's (or, without `appid`, the host's) in
-        /// its open pages and chrome, without a rebuild.
+        /// its open pages and chrome, without a rebuild; `pack: null` once its file is gone.
         pub const THEME: &str = "lxapp.page.theme";
         /// Dev sessions: the project type-check's report, shown over the lxapp's open pages
         /// (`report: null` clears it).

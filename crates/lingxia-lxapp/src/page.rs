@@ -437,6 +437,8 @@ pub(crate) struct PageInstanceInner {
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
+    /// Dev sessions: the theme the attached GPU View draws with.
+    dev_theme: Mutex<Option<serde_json::Value>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
     /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
@@ -823,6 +825,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
+            dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -887,6 +890,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
+            dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -2007,8 +2011,17 @@ impl PageInstance {
         }
     }
 
-    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles.
+    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles. A View
+    /// that has the pack already is left alone: every push draws the page again.
     pub(crate) fn push_theme(&self, pack: &str, revision: u64) {
+        if self.renderer() == PageRenderer::Gpu
+            && let Ok(new) = serde_json::from_str::<serde_json::Value>(pack)
+        {
+            let old = self.inner.dev_theme.lock().unwrap().replace(new.clone());
+            if old == Some(new) {
+                return;
+            }
+        }
         self.push_view_environment(PageViewEnvironment::Theme {
             pack: pack.to_owned(),
             revision,
@@ -2312,6 +2325,10 @@ impl PageInstance {
         drop(current);
         self.inner.discarded.store(false, Ordering::SeqCst);
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
+        if self.owning_lxapp().dev_bundle_root().is_some() {
+            *self.inner.dev_theme.lock().unwrap() =
+                serde_json::from_str(&self.theme_pack_or_default()).ok();
+        }
         self.push_text_scale_limit();
         // A new View starts unpinned and floats over nothing.
         if self.appearance_pin().is_some() {
@@ -2715,6 +2732,12 @@ impl PageInstance {
             Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
             None => self.owning_lxapp().theme_pack(),
         }
+    }
+
+    pub(crate) fn theme_pack_or_default(&self) -> String {
+        self.gpu_theme_pack().unwrap_or_else(|| {
+            serde_json::to_string(&lingxia_theme::default_pack()).unwrap_or_default()
+        })
     }
 
     /// Returns a reader for this page's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).

@@ -940,14 +940,16 @@ pub fn take_pending_campaign() -> Option<(String, u32)> {
         .take_and_close()
 }
 
-/// A host theme a dev session saved, replacing the one the config shipped.
-static DEV_HOST_PACK: std::sync::RwLock<Option<Arc<str>>> = std::sync::RwLock::new(None);
+/// The host theme a dev session saved, or `Some(None)` once its file is gone, replacing the one
+/// the config shipped.
+static DEV_HOST_PACK: std::sync::RwLock<Option<Option<Arc<str>>>> = std::sync::RwLock::new(None);
 
-/// Dev sessions: replace the host theme pack (JSON, completed and checked by the CLI).
-pub fn set_dev_host_theme_pack(pack: String) {
+/// Dev sessions: replace the host theme pack (JSON, completed and checked by the CLI), or with
+/// `None` run without one.
+pub fn set_dev_host_theme_pack(pack: Option<String>) {
     *DEV_HOST_PACK
         .write()
-        .unwrap_or_else(|error| error.into_inner()) = Some(Arc::from(pack));
+        .unwrap_or_else(|error| error.into_inner()) = Some(pack.map(Arc::from));
 }
 
 /// The host theme pack as JSON, if the product ships one.
@@ -957,7 +959,7 @@ pub fn host_theme_pack() -> Option<Arc<str>> {
         .unwrap_or_else(|error| error.into_inner())
         .clone()
     {
-        return Some(pack);
+        return pack;
     }
     static PACK: OnceLock<Option<Arc<str>>> = OnceLock::new();
     // The config is set once, so the pack is serialised once it exists.

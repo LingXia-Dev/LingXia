@@ -5030,7 +5030,12 @@ impl LxApp {
         self.cold_restart_app_service()?;
         self.reload_manifest()?;
         self.refresh_live_page_config();
-        self.sync_host_ui();
+        // Only a dev bundle changes under open pages, which keep their View and its theme.
+        if self.dev_bundle_root().is_some() {
+            self.show_theme();
+        } else {
+            self.sync_host_ui();
+        }
         self.recreate_retained_page_services(false)
     }
 
@@ -7391,6 +7396,7 @@ mod manifest_reload_tests {
         std::sync::Mutex<Vec<(crate::GpuViewGeneration, String)>>,
         std::sync::Mutex<Vec<String>>,
         std::sync::Mutex<Vec<bool>>,
+        std::sync::Mutex<Vec<(u64, String)>>,
     );
     impl crate::GpuPageView for FactoryEndpoint {
         fn deliver(
@@ -7419,8 +7425,16 @@ mod manifest_reload_tests {
             &self,
             update: crate::PageViewEnvironment,
         ) -> Result<(), lingxia_error::Error> {
-            if let crate::PageViewEnvironment::Floats { floats } = update {
-                self.3.lock().unwrap().push(floats);
+            match update {
+                crate::PageViewEnvironment::Floats { floats } => {
+                    self.3.lock().unwrap().push(floats);
+                }
+                crate::PageViewEnvironment::Theme { pack, revision } => {
+                    let pack: serde_json::Value = serde_json::from_str(&pack).unwrap();
+                    let name = pack["name"].as_str().unwrap().to_owned();
+                    self.4.lock().unwrap().push((revision, name));
+                }
+                _ => {}
             }
             Ok(())
         }
@@ -8168,6 +8182,76 @@ mod manifest_reload_tests {
             .unwrap();
         assert!(!floats(&shown), "docked while it is open");
         close(dialog);
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_restart_in_place_hands_every_open_page_the_theme_its_bundle_has_now() {
+        let _views = crate::headless_views();
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.dev-theme.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{"appId":"APPID","version":"1.0.0","logic":false,"renderer":"gpu","pages":[
+            {"name":"home","path":"pages/home/index.js"},
+            {"name":"other","path":"pages/other/index.js"}]}"#,
+        );
+        let theme = temp.path().join("theme.json");
+        let save = |name: &str| {
+            std::fs::write(&theme, format!(r#"{{"name":"{name}","version":1}}"#)).unwrap()
+        };
+        save("first");
+        let app = dev_app(temp.path(), &appid);
+        app.set_status(LxAppSessionStatus::Opened);
+        app.set_surface_width(1200.0);
+        let view = |page: PageInstance| {
+            let view = Arc::new(FactoryEndpoint::default());
+            page.attach_gpu_view(view.clone()).unwrap();
+            view
+        };
+        let surface = |name: &str, role| {
+            let request = PageSurfaceRequest::new(
+                format!("{name}-{appid}"),
+                PageSurfaceTarget::Page(PageTarget::Path("pages/other/index.js".into())),
+            );
+            let request = request.role(role).position(SurfacePosition::Right);
+            let opened = app.open_surface(request.width(480.0)).unwrap();
+            let page = opened.page_instance_id.as_deref().unwrap();
+            view(app.get_page_by_instance_id_str(page).unwrap())
+        };
+        app.create_page_for_entry("pages/home/index.js");
+        let pages = [
+            view(app.get_page("pages/home/index.js").unwrap()),
+            surface("aside", lingxia_surface::Role::Aside),
+            surface("float", lingxia_surface::Role::Float),
+        ];
+        let shown = || {
+            pages
+                .iter()
+                .map(|view| view.4.lock().unwrap().last().cloned().unwrap())
+                .collect::<Vec<_>>()
+        };
+
+        save("second");
+        app.begin_cold_restart().unwrap();
+        let saved = shown();
+        assert!(saved.iter().all(|(_, name)| name == "second"), "{saved:?}");
+
+        std::fs::remove_file(&theme).unwrap();
+        app.begin_cold_restart().unwrap();
+        let removed = shown();
+        let default = lingxia_theme::default_pack().name;
+        assert!(
+            removed.iter().all(|(_, name)| *name == default),
+            "{removed:?}"
+        );
+        // A View drops a push that is not newer.
+        assert!(removed.iter().zip(&saved).all(|(new, old)| new.0 > old.0));
+
+        // Each push draws a page again, so one with nothing new stays away.
+        app.begin_cold_restart().unwrap();
+        assert_eq!(shown(), removed);
     }
 
     #[test]
