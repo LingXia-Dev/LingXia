@@ -143,6 +143,7 @@ final class MacTitlebarActionStrip: NSView {
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hasShown = false
+    private var hasComeUp = false
     /// How long the first window waits out of sight for a cover, as long as a phone's launch
     /// face at most.
     private static let coverTimeout: TimeInterval = 6
@@ -477,7 +478,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     // MARK: - Show / Hide
 
     public func show() {
-        if !hasShown, holdLaunchWindow() { keepOutOfSightForCover() }
+        willComeUp()
         // The launch comes forward unless it was scripted; a later show never pulls a
         // dev-driven app over the user's front app.
         let forward = hasShown
@@ -502,6 +503,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     public func hide() {
         window?.orderOut(nil)
+    }
+
+    /// Every way the window comes on screen starts here: the first waits for a cover on its way.
+    private func willComeUp() {
+        guard !hasComeUp else { return }
+        hasComeUp = true
+        if holdLaunchWindow() { keepOutOfSightForCover() }
     }
 
     private func keepOutOfSightForCover() {
@@ -1857,6 +1865,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// background app's self-activation; nothing stronger exists.
     func orderShellFront() {
         guard comesForward else { return }
+        willComeUp()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -1871,6 +1880,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// rise over other apps' background windows (a `--background` dev session over the user's).
     func orderFrontIfActive() {
         guard NSApp.isActive else { return }
+        willComeUp()
         window?.makeKeyAndOrderFront(nil)
     }
 
