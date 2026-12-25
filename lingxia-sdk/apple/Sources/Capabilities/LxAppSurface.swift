@@ -548,6 +548,7 @@ enum LxAppSurface {
                 popup.isModal = modal
                 // The system passes a press on clear pixels to the window beneath unless this is set.
                 if modal || dismissOnOutside { popup.ignoresMouseEvents = false }
+                popup.pressed = { _ = focusSurface(appId, id) }
                 popup.dismiss = dismissOnOutside ? { _ = close(id: id, appId: appId, reason: "user") } : nil
             }
             place(window, over: context, floatLayout)
@@ -1623,7 +1624,7 @@ enum LxAppSurface {
         return true
     }
 
-    /// One that came back lies under what was opened after it.
+    /// The layout has the order, the lowest first: one that came back takes its place in it.
     static func stackFloats(_ ids: [String]) {
         let shown = ids.compactMap { entries[$0] }.filter(\.isShown)
         for host in Set(shown.compactMap { $0.parentWindow as? LxAppWindow }) {

@@ -91,6 +91,18 @@ final class ModalFloatTests: XCTestCase {
         XCTAssertEqual(host.childWindows, [first, second])
     }
 
+    func testAPressOnAFloatIsToldBeforeThePageHasIt() throws {
+        let float = makeFloat(modal: false)
+        var told = 0
+        float.pressed = { told += 1 }
+        for (type, count) in [(NSEvent.EventType.leftMouseDown, 1), (.leftMouseUp, 1), (.rightMouseDown, 2)] {
+            float.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 9, y: 9), modifierFlags: [], timestamp: 0,
+                windowNumber: float.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+            XCTAssertEqual(told, count)
+        }
+    }
+
     func testAFloatComesInFromTheEdgeItLiesAt() {
         let region = CGSize(width: 1000, height: 600)
         func way(_ position: Int32, _ card: CGRect) -> FloatEntrance {

@@ -16,6 +16,8 @@ final class PopupWindow: NSPanel {
     /// Closes the float for the user, who pressed beside its card or Escape; nil where only the
     /// page or its opener ends it.
     var dismiss: (() -> Void)?
+    /// The user pressed on it, before its page hears of that.
+    var pressed: (() -> Void)?
     private var isPlacingButtons = false
     private var dragStrip: WindowDragStrip?
 
@@ -34,6 +36,7 @@ final class PopupWindow: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown { pressed?() }
         deliverKeepingPlace(event) { super.sendEvent($0) }
     }
 

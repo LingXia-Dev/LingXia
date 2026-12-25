@@ -37,6 +37,8 @@ pub struct SurfaceManager {
     /// The windows of their own that lxapps have open, which are not in the graph: surface id
     /// and app id.
     own_windows: Vec<(SurfaceId, String)>,
+    /// The floats, the lowest first: as they were opened, and as the user raised them since.
+    float_order: Vec<SurfaceId>,
     /// Sequence of the last plan handed out by [`Self::commit_plan`].
     plan_sequence: u64,
 }
@@ -61,6 +63,7 @@ impl SurfaceManager {
             maximized_slot: None,
             floats_follow_lxapps: false,
             own_windows: Vec::new(),
+            float_order: Vec::new(),
             plan_sequence: 0,
         }
     }
@@ -116,6 +119,34 @@ impl SurfaceManager {
                 None => on_screen.extend(surface.content.app_id()),
             }
         }
+    }
+
+    /// Drops the floats that are gone from the order and puts the new ones on top.
+    fn follow_floats(&mut self) {
+        let floats: Vec<_> = self.graph.floats().iter().map(|it| it.id.clone()).collect();
+        self.float_order.retain(|id| floats.contains(id));
+        for id in floats {
+            if !self.float_order.contains(&id) {
+                self.float_order.push(id);
+            }
+        }
+    }
+
+    /// The user pressed float `id`: it lies over the others from now on, also when they come back
+    /// with their lxapp. A modal one stays where it is, or it would bury what was opened over it.
+    /// Returns whether the order changed.
+    pub fn raise_float(&mut self, id: &str) -> bool {
+        let plan = self.presentation_plan();
+        let shown: Vec<_> = plan.floats.iter().filter(|float| float.visible).collect();
+        let Some(at) = shown.iter().position(|float| float.id == id) else {
+            return false;
+        };
+        if shown[at..].iter().any(|float| float.modal) || at + 1 == shown.len() {
+            return false;
+        }
+        self.float_order.retain(|float| float != id);
+        self.float_order.push(id.to_string());
+        true
     }
 
     pub fn graph(&self) -> &SurfaceGraph {
@@ -181,6 +212,7 @@ impl SurfaceManager {
     /// Open (or replace by id) a surface through the arbiter at the current size.
     /// Always leaves the graph valid; returns the structured decision.
     pub fn open(&mut self, request: Surface) -> OpenOutcome {
+        self.follow_floats();
         let requested_id = request.id.clone();
         let default_presentation = SurfacePresentation::for_content(&request.content);
         let content_changed = self
@@ -201,6 +233,7 @@ impl SurfaceManager {
         }
         self.presentations
             .retain(|id, _| self.graph.get(id).is_some());
+        self.follow_floats();
         self.bump_revision();
         if outcome.resolved_role == crate::model::Role::Aside {
             let admitted = self
@@ -778,6 +811,8 @@ impl SurfaceManager {
             }
         }
         self.place_floats(&mut plan);
+        plan.floats
+            .sort_by_key(|float| self.float_order.iter().position(|id| *id == float.id));
         plan
     }
 }
@@ -1532,6 +1567,52 @@ mod tests {
         assert_eq!(showing(&m), ["share"], "opened in the background");
         m.set_active_main("mail");
         assert_eq!(showing(&m), ["compose", "picker"]);
+    }
+
+    #[test]
+    fn a_pressed_float_stays_on_top_across_a_switch() {
+        let beside = |id: &str| {
+            let mut float = float_of(id, app("mail"));
+            float.float.as_mut().unwrap().modal = false;
+            float
+        };
+        let mut m = desktop(1200.0);
+        for id in ["first", "second", "third"] {
+            m.open(beside(id));
+        }
+        assert!(m.raise_float("first"));
+        assert!(!m.raise_float("first"), "it is on top already");
+        assert_eq!(showing(&m), ["second", "third", "first"]);
+        for _ in 0..10 {
+            m.set_active_main("notes");
+            assert!(!m.raise_float("second"), "nobody can press it");
+            m.set_active_main("mail");
+        }
+        assert_eq!(showing(&m), ["second", "third", "first"]);
+
+        m.open(beside("fourth"));
+        assert_eq!(showing(&m), ["second", "third", "first", "fourth"]);
+        m.close("first");
+        m.open(beside("first"));
+        assert_eq!(showing(&m), ["second", "third", "fourth", "first"]);
+    }
+
+    #[test]
+    fn a_press_buries_nothing_under_a_modal_float() {
+        let mut m = desktop(1200.0);
+        let float = |id: &str, modal: bool| {
+            let mut float = float_of(id, app("mail"));
+            float.float.as_mut().unwrap().modal = modal;
+            float
+        };
+        m.open(float("beside", false));
+        m.open(float("form", true));
+        m.open(float("hint", false));
+        assert!(!m.raise_float("form") && !m.raise_float("beside"));
+        assert_eq!(showing(&m), ["beside", "form", "hint"]);
+        m.close("form");
+        assert!(m.raise_float("beside"));
+        assert_eq!(showing(&m), ["hint", "beside"]);
     }
 
     #[test]

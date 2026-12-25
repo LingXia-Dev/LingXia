@@ -1446,13 +1446,23 @@ impl WindowSurfaceController {
 
     /// Focus a surface (any role) and commit. Drives aside-slot tab switches:
     /// the plan's `activeChild` follows the graph focus, so the skin reconciler
-    /// swaps the slot's visible child. Returns `false` for an unknown id.
+    /// swaps the slot's visible child. A float comes to lie over the others.
+    /// Returns `false` for an unknown id.
     fn focus_surface(&self, surface_id: &str) -> bool {
-        let focused = self.manager.lock().unwrap().set_focus(surface_id);
-        if focused {
+        let (known, changed) = {
+            let mut manager = self.manager.lock().unwrap();
+            match manager.graph().role_of(surface_id) {
+                Some(lingxia_surface::Role::Float) => (true, manager.raise_float(surface_id)),
+                _ => {
+                    let focused = manager.set_focus(surface_id);
+                    (focused, focused)
+                }
+            }
+        };
+        if changed {
             self.commit();
         }
-        focused
+        known
     }
 
     fn slot_collapsed(&self, kind: lingxia_surface::SlotKind) -> bool {
@@ -3894,9 +3904,9 @@ impl LxApp {
             .flatten()
     }
 
-    /// Focus a surface in the window graph (aside-slot tab switch). The commit
-    /// pushes a plan whose slot `activeChild` follows the focus, and the skin
-    /// reconciler swaps the visible child. Returns `false` for an unknown id.
+    /// Focus a surface in the window graph: an aside-slot tab switch, or a press on
+    /// a float. The commit pushes a plan whose slot `activeChild` and order of the
+    /// floats follow it. Returns `false` for an unknown id.
     pub fn focus_shell_surface(&self, surface_id: &str) -> bool {
         let surface_id = surface_id.trim();
         if surface_id.is_empty() {

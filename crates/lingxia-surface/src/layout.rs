@@ -363,8 +363,8 @@ pub struct LayoutPresentationPlan {
     /// in open order for responsive shells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unified_aside_slot: Option<PlanUnifiedAsideSlot>,
-    /// Floats currently open: popups above the layout (never in the tree),
-    /// each carrying its render-relevant `FloatSpec` semantics.
+    /// Floats currently open: popups above the layout (never in the tree), the lowest
+    /// first, each carrying its render-relevant `FloatSpec` semantics.
     pub floats: Vec<PlanFloat>,
     /// The full authoritative layout tree (ids only).
     #[serde(skip_serializing_if = "Option::is_none")]
