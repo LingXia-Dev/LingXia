@@ -1155,6 +1155,14 @@ impl super::ViewSession {
         self.webgpu.borrow().live()
     }
 
+    /// The queue of the page's only WebGPU device.
+    #[cfg(test)]
+    pub(crate) fn webgpu_queue(&self) -> wgpu::Queue {
+        let webgpu = self.webgpu.borrow();
+        let device = webgpu.devices.values().next();
+        device.expect("a live device").exec.queue.clone()
+    }
+
     /// Refuses WebGPU to this page alone, as a test run refuses it to every page.
     #[cfg(test)]
     pub(crate) fn refuse_webgpu(&self, refusal: Option<crate::webgpu::Refusal>) {

@@ -131,10 +131,11 @@ enum Obj {
     Shader(wgpu::ShaderModule),
     RenderPipeline(wgpu::RenderPipeline),
     ComputePipeline(wgpu::ComputePipeline),
-    Encoder(wgpu::CommandEncoder),
+    /// An encoder, and whether a pass of it discards an attachment.
+    Encoder(wgpu::CommandEncoder, bool),
     RenderPass(Box<wgpu::RenderPass<'static>>),
     ComputePass(Box<wgpu::ComputePass<'static>>),
-    CommandBuffer(wgpu::CommandBuffer),
+    CommandBuffer(wgpu::CommandBuffer, bool),
     BundleEncoder(Box<wgpu::RenderBundleEncoder<'static>>),
     Bundle(wgpu::RenderBundle),
     /// A query set, and whether it holds timestamps.
@@ -181,6 +182,8 @@ struct Writes {
     /// Index in `copies` where the current upload slice starts.
     upload_base: usize,
     batch: Vec<BatchStep>,
+    /// Whether a pass in `batch` discards an attachment.
+    discards: bool,
 }
 
 /// Dense object table matching `KindTable`'s monotonic small IDs, with a `HashMap` overflow for
@@ -567,6 +570,7 @@ impl Exec {
         self.writes.bytes.clear();
         self.writes.copies.clear();
         self.writes.upload_base = 0;
+        self.writes.discards = false;
         if !to_submit.is_empty() {
             self.queue.submit(to_submit);
         }
@@ -1081,11 +1085,12 @@ impl Exec {
                 encoder,
                 descriptor,
             } => {
-                let made = Ok(Obj::Encoder(self.device.create_command_encoder(
-                    &wgpu::CommandEncoderDescriptor {
+                let made = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                         label: label(descriptor.get("label")),
-                    },
-                )));
+                    });
+                let made = Ok(Obj::Encoder(made, false));
                 self.insert(*encoder, made)
             }
             C::CreateRenderBundleEncoder {
@@ -1286,7 +1291,7 @@ impl Exec {
             } => {
                 let writes = self.timestamp_writes(descriptor)?;
                 let made = match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(Box::new(
+                    Some(Obj::Encoder(e, _)) => Ok(Obj::ComputePass(Box::new(
                         e.begin_compute_pass(&wgpu::ComputePassDescriptor {
                             label: label(descriptor.get("label")),
                             timestamp_writes: writes.as_ref().map(|(query_set, beginning, end)| {
@@ -1420,8 +1425,13 @@ impl Exec {
                 descriptor,
             } => {
                 let _ = descriptor;
+                // wgpu learns of a discard when it is submitted, and here decides from that what
+                // the passes of this buffer have to initialize.
+                if self.writes.discards {
+                    self.submit_writes();
+                }
                 let made = match self.objects.remove(encoder) {
-                    Some(Obj::Encoder(e)) => Ok(Obj::CommandBuffer(e.finish())),
+                    Some(Obj::Encoder(e, discards)) => Ok(Obj::CommandBuffer(e.finish(), discards)),
                     other => {
                         if let Some(other) = other {
                             self.objects.insert(*encoder, other);
@@ -1435,7 +1445,7 @@ impl Exec {
             }
             C::PushDebugGroup { encoder, label } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.push_debug_group(label),
+                    Some(Obj::Encoder(e, _)) => e.push_debug_group(label),
                     Some(Obj::RenderPass(p)) => p.push_debug_group(label),
                     Some(Obj::ComputePass(p)) => p.push_debug_group(label),
                     Some(Obj::BundleEncoder(b)) => b.push_debug_group(label),
@@ -1445,7 +1455,7 @@ impl Exec {
             }
             C::PopDebugGroup { encoder } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.pop_debug_group(),
+                    Some(Obj::Encoder(e, _)) => e.pop_debug_group(),
                     Some(Obj::RenderPass(p)) => p.pop_debug_group(),
                     Some(Obj::ComputePass(p)) => p.pop_debug_group(),
                     Some(Obj::BundleEncoder(b)) => b.pop_debug_group(),
@@ -1455,7 +1465,7 @@ impl Exec {
             }
             C::InsertDebugMarker { encoder, label } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.insert_debug_marker(label),
+                    Some(Obj::Encoder(e, _)) => e.insert_debug_marker(label),
                     Some(Obj::RenderPass(p)) => p.insert_debug_marker(label),
                     Some(Obj::ComputePass(p)) => p.insert_debug_marker(label),
                     Some(Obj::BundleEncoder(b)) => b.insert_debug_marker(label),
@@ -1709,9 +1719,13 @@ impl Exec {
             C::Submit { buffers } => {
                 let mut taken = Vec::with_capacity(buffers.len());
                 let mut invalid = None;
+                let mut discarding = false;
                 for id in buffers.iter() {
                     match self.objects.remove(id) {
-                        Some(Obj::CommandBuffer(buffer)) => taken.push(buffer),
+                        Some(Obj::CommandBuffer(buffer, discards)) => {
+                            taken.push(buffer);
+                            discarding |= discards;
+                        }
                         other => {
                             if let Some(other) = other {
                                 self.objects.insert(*id, other);
@@ -1736,6 +1750,7 @@ impl Exec {
                 for cb in taken {
                     self.writes.batch.push(BatchStep::Cmd(cb));
                 }
+                self.writes.discards |= discarding;
                 Ok(())
             }
             C::WriteBuffer {
@@ -1973,7 +1988,7 @@ impl Exec {
 
     fn encoder(&mut self, id: u32) -> Res<&mut wgpu::CommandEncoder> {
         match self.objects.get_mut(&id) {
-            Some(Obj::Encoder(e)) => Ok(e),
+            Some(Obj::Encoder(e, _)) => Ok(e),
             _ => Err(GpuError::validation(
                 "an invalid, locked or finished command encoder",
             )),
@@ -2241,12 +2256,23 @@ impl Exec {
                 stencil_ops,
             }
         });
+        let depth_stores = depth_stencil_attachment.as_ref().map(|a| {
+            let depth = a.depth_ops.as_ref().map(|ops| ops.store);
+            [depth, a.stencil_ops.as_ref().map(|ops| ops.store)]
+        });
+        let mut stores = colors
+            .iter()
+            .flatten()
+            .map(|color| color.4)
+            .chain(depth_stores.into_iter().flatten().flatten());
+        let discarding = stores.any(|store| store == wgpu::StoreOp::Discard);
         let label = label(d.get("label"));
-        let Some(Obj::Encoder(e)) = self.objects.get_mut(&encoder) else {
+        let Some(Obj::Encoder(e, discards)) = self.objects.get_mut(&encoder) else {
             return Err(GpuError::validation(
                 "beginRenderPass on an invalid encoder",
             ));
         };
+        *discards |= discarding;
         Ok(Obj::RenderPass(Box::new(
             e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label,

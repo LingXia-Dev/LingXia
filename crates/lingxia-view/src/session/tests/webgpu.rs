@@ -78,6 +78,73 @@ fn queue_operations_of_one_task_run_in_order() {
     assert_eq!(seen, "1, 2");
 }
 
+/// `clears(d,texture,store,value)`: a command buffer whose one pass clears `texture` to `value`
+/// and ends in `store`, or loads what it holds where `value` is left out.
+const CLEARS: &str = "const clears=(d,texture,store,value)=>{\
+     const view=texture.createView(),loadOp=value===undefined?'load':'clear',e=d.createCommandEncoder();\
+     e.beginRenderPass(texture.format==='rgba8unorm'?{colorAttachments:[{view,loadOp,storeOp:store,clearValue:value}]}:\
+       {colorAttachments:[],depthStencilAttachment:texture.format==='stencil8'?\
+         {view,stencilLoadOp:loadOp,stencilStoreOp:store,stencilClearValue:value}:\
+         {view,depthLoadOp:loadOp,depthStoreOp:store,depthClearValue:value}}).end();\
+     return e.finish()};";
+
+/// A clear and store after a discard in the same task is what a later task loads.
+#[test]
+fn what_a_pass_stores_after_a_discard_is_there_in_a_later_task() {
+    let Some(mut page) = page() else { return };
+    let seen = run(
+        &mut page,
+        &format!(
+            "{CLEARS}const d=await (await gpu.requestAdapter()).requestDevice();\
+             for(const [format,old,next] of [['rgba8unorm',[0,0,1,1],[1,0,0,1]],['depth32float',0.25,0.5],['stencil8',3,7]]){{\
+               const texture=d.createTexture({{size:[4,4],format,usage:16|1}}),read=d.createBuffer({{size:256*4,usage:1|8}});\
+               d.queue.submit([clears(d,texture,'store',old)]);await d.queue.onSubmittedWorkDone();\
+               d.queue.submit([clears(d,texture,'discard',old)]);d.queue.submit([clears(d,texture,'store',next)]);\
+               await d.queue.onSubmittedWorkDone();\
+               d.queue.submit([clears(d,texture,'store')]);await d.queue.onSubmittedWorkDone();\
+               const e=d.createCommandEncoder();e.copyTextureToBuffer({{texture}},{{buffer:read,bytesPerRow:256}},[4,4]);\
+               d.queue.submit([e.finish()]);await read.mapAsync(1);const got=read.getMappedRange(0,4);\
+               out.push(format==='depth32float'?new Float32Array(got)[0]:[...new Uint8Array(got)].join('/'));}}"
+        ),
+    );
+    assert_eq!(seen, "255/0/0/255, 0.5, 7/7/7/7");
+}
+
+/// Each submit costs the driver one, so a task makes one, and another only before the command
+/// buffer that follows a discard.
+#[test]
+fn the_submits_of_a_task_go_to_the_gpu_as_one() {
+    let Some(mut page) = page() else { return };
+    run(
+        &mut page,
+        &format!(
+            "{CLEARS}globalThis.clears=clears;globalThis.d=await (await gpu.requestAdapter()).requestDevice();\
+             globalThis.texture=d.createTexture({{size:[4,4],format:'depth32float',usage:16}});"
+        ),
+    );
+    let queue = page.webgpu_queue();
+    // An empty submit is counted too, and tells the count so far. A `writeBuffer` would be
+    // counted as well: its staging buffer is mapped again.
+    let count = || {
+        let index = format!("{:?}", queue.submit([]));
+        let digits: String = index.chars().filter(char::is_ascii_digit).collect();
+        digits.parse::<u64>().unwrap()
+    };
+    let mut submits = |stores: [&str; 3]| {
+        let before = count();
+        run(
+            &mut page,
+            &format!(
+                "for(const store of {stores:?}){{d.queue.submit([clears(d,texture,store,0.5)]);}}"
+            ),
+        );
+        count() - before - 1
+    };
+    assert_eq!(submits(["store", "store", "store"]), 1);
+    assert_eq!(submits(["store", "store", "discard"]), 1);
+    assert_eq!(submits(["store", "discard", "store"]), 2);
+}
+
 /// Writes share one staging upload yet land in the page's order, also around a write too large
 /// to stage; a map sees the writes before it, a destroy after a write is no error, and a write
 /// wgpu refuses errs in its own scope.
