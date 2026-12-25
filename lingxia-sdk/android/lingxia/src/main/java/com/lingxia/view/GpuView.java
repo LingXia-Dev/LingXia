@@ -1382,6 +1382,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 // A GPU page the driver refused draws on the CPU: it is 8888 already, but its
                 // surface shares the layers' z. Android 11 and later apply the raise live.
                 surface.setZOrderMediaOverlay(true);
+                // Older systems take a new z only with a new surface, which another format makes.
+                // Without it a video lies over its page: square corners, spilling out of its box.
+                if (android.os.Build.VERSION.SDK_INT < 30) {
+                    surface.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+                }
                 surface.requestLayout();
             } else {
                 surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
