@@ -118,6 +118,11 @@ pub fn contrast(a: Rgba, b: Rgba) -> f64 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
+/// `ratio` as a message shows it, rounded down: a miss never reads as the ratio it misses.
+pub fn ratio_text(ratio: f64) -> String {
+    format!("{:.2}:1", (ratio * 100.0 + 1e-6).floor() / 100.0)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Oklch {
     pub l: f64,

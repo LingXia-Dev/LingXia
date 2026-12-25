@@ -167,6 +167,7 @@ fn a_selection_that_misses_names_one_that_holds_every_pair_or_says_what_to_move(
         .dark
         .insert("selection".into(), hex("#8fa3d8"));
     let messages = selections(&pack);
+    assert!(!messages[0].contains("accent-soft"), "{}", messages[0]);
     let nearest = messages[0]
         .rsplit_once("selection ")
         .and_then(|(_, tail)| tail.strip_suffix(" is the nearest that passes"))
@@ -184,10 +185,27 @@ fn a_selection_that_misses_names_one_that_holds_every_pair_or_says_what_to_move(
     assert!(!messages.is_empty());
     for message in messages {
         assert!(
-            message.ends_with("move text or surface until text on surface is 13.5:1"),
+            message.contains("; selection follows accent-soft; ")
+                && message.ends_with("move text or surface until text on surface is 13.5:1"),
             "{message}"
         );
     }
+}
+
+#[test]
+fn a_near_miss_never_reads_as_the_ratio_it_misses() {
+    let mut pack = default_pack();
+    // 4.497:1 on white.
+    pack.appearance
+        .light
+        .insert("text-muted".into(), hex("#00885a"));
+    let messages: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.starts_with("light: text-muted on surface is 4.49:1, needs 4.5:1")),
+        "{messages:?}"
+    );
 }
 
 #[test]
@@ -1370,8 +1388,8 @@ fn advice_names_a_status_color_that_reads_as_a_hue() {
         lines(&written),
         [
             hue,
-            "light: accent is 4.10:1 on surface-sunken; as link text it needs 4.5:1",
-            "light: accent is 4.16:1 on accent-soft; as link text it needs 4.5:1",
+            "light: accent is 4.09:1 on surface-sunken; as link text it needs 4.5:1",
+            "light: accent is 4.15:1 on accent-soft; as link text it needs 4.5:1",
         ]
     );
     // A solid fill lost on the surface is named too.

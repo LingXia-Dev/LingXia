@@ -366,7 +366,7 @@ fn app_color_pairs(pack: &Pack) -> Vec<String> {
                         })
                     };
                     let ratio = lingxia_theme::contrast(pick(&ink)?, pick(&ground)?);
-                    Some(format!("{look} {ratio:.2}:1"))
+                    Some(format!("{look} {}", lingxia_theme::ratio_text(ratio)))
                 })
                 .collect();
             lines.push(format!("{ink} on {ground}: {}", ratios.join(", ")));

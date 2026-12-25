@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub use color::{
     Color, ColorError, ColorMix, Cone, Oklch, Rgba, SYSTEM_COLORS, contrast, distance,
-    ensure_contrast, over, parse_color,
+    ensure_contrast, over, parse_color, ratio_text,
 };
 pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
@@ -758,9 +758,10 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                     problem(
                         look,
                         format!(
-                            "on-{name} {} on {name} {} is {actual:.2}:1, needs {needed:.1}:1{nearest}",
+                            "on-{name} {} on {name} {} is {}, needs {needed:.1}:1{nearest}",
                             label.hex(),
-                            value.hex()
+                            value.hex(),
+                            ratio_text(actual)
                         ),
                     );
                 }
@@ -794,7 +795,8 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                 problem(
                     look,
                     format!(
-                        "{name} on {ground_name} is {actual:.2}:1, needs {needed:.1}:1{nearest}{graphic}"
+                        "{name} on {ground_name} is {}, needs {needed:.1}:1{nearest}{graphic}",
+                        ratio_text(actual)
                     ),
                 );
             }
@@ -889,10 +891,11 @@ fn composite_misses(
         let actual = contrast(theme.color(foreground), over(tint, theme.color(under)));
         if actual + 1e-9 < needed {
             misses.push(format!(
-                "{} on {}/{percent} over {} is {actual:.2}:1, needs {needed:.1}:1",
+                "{} on {}/{percent} over {} is {}, needs {needed:.1}:1",
                 foreground.name(),
                 ground.name(),
-                under.name()
+                under.name(),
+                ratio_text(actual)
             ));
         }
     }
@@ -1107,9 +1110,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             refused.extend([hover, pressed]);
             let lighter = match why.ground {
                 Some(ground) if why.lighter >= need => {
-                    format!("lighter, it stands {ground:.2}:1 off the surface behind it")
+                    format!(
+                        "lighter, it stands {} off the surface behind it",
+                        ratio_text(ground)
+                    )
                 }
-                _ => format!("lighter, {:.2}:1", why.lighter),
+                _ => format!("lighter, {}", ratio_text(why.lighter)),
             };
             let nearest = derive::nearest_passing(fill, ink, &grounds, need)
                 .map_or(String::new(), |near| {
@@ -1119,12 +1125,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                 Flaw,
                 name,
                 format!(
-                    "{} {}: its pressed state does not read under {} {} either way (deeper, {:.2}:1; {lighter}; needs {need:.1}:1){nearest}",
+                    "{} {}: its pressed state does not read under {} {} either way (deeper, {}; {lighter}; needs {need:.1}:1){nearest}",
                     solid.name(),
                     fill.hex(),
                     label.name(),
                     ink.hex(),
-                    why.deeper,
+                    ratio_text(why.deeper),
                 ),
             );
         }
@@ -1172,7 +1178,12 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                 };
                 // A translucent color's nearest value would also be a question of alpha.
                 let nearest = if [foreground, background].contains(&Role::Selection) {
-                    selection_advice(&theme)
+                    let from = if wrote(Role::Selection) {
+                        ""
+                    } else {
+                        "; selection follows accent-soft"
+                    };
+                    format!("{from}{}", selection_advice(&theme))
                 } else if ink.0[3] == 255 && contrast(near, against) + 1e-9 >= needed {
                     format!(
                         "; {} {} is the nearest that passes",
@@ -1186,9 +1197,10 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                     Flaw,
                     name,
                     format!(
-                        "{} on {} is {actual:.2}:1, needs {needed:.1}:1{nearest}",
+                        "{} on {} is {}, needs {needed:.1}:1{nearest}",
                         foreground.name(),
-                        background.name()
+                        background.name(),
+                        ratio_text(actual)
                     ),
                 );
             }
@@ -1476,8 +1488,9 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                     kind: ProblemKind::Flaw,
                     appearance: name,
                     message: format!(
-                        "{} is {ratio:.2}:1 on {}; {use_} needs {needed:.1}:1",
+                        "{} is {} on {}; {use_} needs {needed:.1}:1",
                         foreground.name(),
+                        ratio_text(ratio),
                         background.name()
                     ),
                 });
@@ -1505,7 +1518,8 @@ pub fn advise(pack: &Pack) -> Vec<Problem> {
                         kind: ProblemKind::Flaw,
                         appearance: name,
                         message: format!(
-                            "{color_name} is {ratio:.2}:1 on {ground_name}; a filled control's edge needs 3.0:1"
+                            "{color_name} is {} on {ground_name}; a filled control's edge needs 3.0:1",
+                            ratio_text(ratio)
                         ),
                     });
                 }
