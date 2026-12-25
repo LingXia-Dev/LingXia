@@ -12,6 +12,7 @@ pub mod platform;
 pub mod protocol;
 pub mod renderer;
 pub mod scene;
+mod sealed;
 pub mod semantics;
 pub mod session;
 pub mod text;
