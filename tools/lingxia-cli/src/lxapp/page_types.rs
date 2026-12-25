@@ -100,8 +100,9 @@ pub fn generate(project: &Project) -> Result<()> {
             );
         }
     }
-    if gpu {
-        check_root_tsconfig(&project.root, &project.pages)?;
+    // A plugin's playground is generated, and the plugin's own build checks the plugin.
+    if gpu && crate::commands::dev::playground::plugin_root_of(&project.root).is_none() {
+        refuse_unchecked(project)?;
     }
     Ok(())
 }
@@ -121,26 +122,51 @@ pub(crate) const ROOT_TSCONFIG: &str = r#"{
 }
 "#;
 
-/// A page that imports `./$types` pulls its Logic into the View program unless the View
-/// project references the Logic one; typing then fails on Logic globals, far from the cause.
-fn check_root_tsconfig(root: &Path, pages: &[String]) -> Result<()> {
-    let importer = pages.iter().find_map(|page| {
-        let view = root.join(page_base(page)).with_extension("tsx");
-        fs::read_to_string(&view)
-            .ok()
-            .filter(|source| source.contains("'./$types'") || source.contains("\"./$types\""))
-            .map(|_| page.clone())
-    });
-    let Some(importer) = importer else {
-        return Ok(());
+/// What the type-check of a GPU lxapp would never see, each with what to do about it. A
+/// JavaScript library the lxapp imports is not its source and stays as it is.
+fn refuse_unchecked(project: &Project) -> Result<()> {
+    let root = &project.root;
+    let mut problems = Vec::new();
+    let mut rename = |file: &str, extension: &str| {
+        let to = Path::new(file).with_extension(extension);
+        let to = to.file_name().unwrap_or_default().to_string_lossy();
+        problems.push(format!(
+            "{file}: JavaScript is not type-checked; rename it to {to}"
+        ));
     };
-    if references_generated_projects(root) {
+    let app = match project.kind {
+        ProjectKind::LxApp => "lxapp.js",
+        ProjectKind::LxPlugin => "lxplugin.js",
+    };
+    if root.join(app).is_file() {
+        rename(app, "ts");
+    }
+    for page in &project.pages {
+        let base = page_base(page);
+        let exists = |extension: &str| root.join(format!("{base}.{extension}")).is_file();
+        if exists("jsx") && !exists("tsx") {
+            rename(&format!("{base}.jsx"), "tsx");
+        }
+        if exists("js") {
+            rename(&format!("{base}.js"), "ts");
+        }
+    }
+    // The View project references the Logic one, so naming it reaches both.
+    if !references(root, VIEW_PROJECT) {
+        let how = if root.join("tsconfig.json").is_file() {
+            "keep your `compilerOptions` and make the rest of the file"
+        } else {
+            "make the file"
+        };
+        problems.push(format!(
+            "tsconfig.json: this lxapp is type-checked through the projects LingXia generates; \
+             {how}:\n{ROOT_TSCONFIG}"
+        ));
+    }
+    if problems.is_empty() {
         return Ok(());
     }
-    bail!(
-        "{importer} imports `./$types`, but tsconfig.json does not reference the projects LingXia generates.\n\
-         Make tsconfig.json:\n{ROOT_TSCONFIG}"
-    )
+    bail!(problems.join("\n"))
 }
 
 /// The Logic and View projects are generated now; a project file that still extends them
@@ -178,6 +204,10 @@ fn refuse_split_tsconfigs(root: &Path) -> Result<()> {
 
 /// Whether the root `tsconfig.json` lists the generated Logic project.
 pub(crate) fn references_generated_projects(root: &Path) -> bool {
+    references(root, LOGIC_PROJECT)
+}
+
+fn references(root: &Path, generated: &str) -> bool {
     let Some(config) = fs::read_to_string(root.join("tsconfig.json"))
         .ok()
         .and_then(|source| json5::from_str::<Value>(&source).ok())
@@ -190,7 +220,7 @@ pub(crate) fn references_generated_projects(root: &Path) -> bool {
         .into_iter()
         .flatten()
         .filter_map(|reference| reference.get("path").and_then(Value::as_str))
-        .any(|path| same_file(&root.join(path), &root.join(LOGIC_PROJECT)))
+        .any(|path| same_file(&root.join(path), &root.join(generated)))
 }
 
 fn root_configs(root: &Path) -> Vec<PathBuf> {
@@ -700,41 +730,93 @@ mod tests {
         );
     }
 
-    fn typed_view_project(root_config: &str) -> tempfile::TempDir {
+    fn project(files: &[(&str, &str)]) -> (tempfile::TempDir, Project) {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        fs::create_dir_all(root.join("pages/home")).unwrap();
-        fs::write(
-            root.join("pages/home/index.tsx"),
-            "import type { View } from './$types';\n",
-        )
-        .unwrap();
-        fs::write(root.join("tsconfig.json"), root_config).unwrap();
-        temp
+        let manifest = r#"{ "appId": "demo", "appName": "Demo", "version": "1.0.0" }"#;
+        for (path, text) in [("lxapp.json", manifest)].iter().chain(files) {
+            let path = temp.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let project = Project::discover(temp.path()).unwrap();
+        (temp, project)
+    }
+
+    const VIEW: &str = "export function render() { return <page />; }\n";
+    const LOGIC: &str = "export default Page({ data: {} });\n";
+
+    #[test]
+    fn a_gpu_lxapp_whose_files_are_all_type_checked_builds() {
+        let (_temp, project) = project(&[
+            (
+                "tsconfig.json",
+                &format!("// the projects\n{ROOT_TSCONFIG}"),
+            ),
+            ("lxapp.ts", "import './logic/vendor.js';\nApp({});\n"),
+            ("logic/vendor.js", "export const n = 1;\n"),
+            ("pages/home/index.tsx", VIEW),
+            ("pages/home/index.ts", LOGIC),
+        ]);
+        generate(&project).unwrap();
     }
 
     #[test]
-    fn a_typed_view_under_the_root_tsconfig_builds() {
-        let temp = typed_view_project(&format!("// the projects\n{ROOT_TSCONFIG}"));
-        check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
+    fn a_gpu_lxapp_names_every_file_the_type_check_would_skip() {
+        let (_temp, project) = project(&[
+            ("tsconfig.json", ROOT_TSCONFIG),
+            ("lxapp.js", "App({});\n"),
+            ("pages/home/index.jsx", VIEW),
+            ("pages/home/index.js", LOGIC),
+            ("pages/me/index.tsx", VIEW),
+        ]);
+        assert_eq!(
+            generate(&project).unwrap_err().to_string(),
+            "lxapp.js: JavaScript is not type-checked; rename it to lxapp.ts\n\
+             pages/home/index.jsx: JavaScript is not type-checked; rename it to index.tsx\n\
+             pages/home/index.js: JavaScript is not type-checked; rename it to index.ts"
+        );
     }
 
     #[test]
-    fn a_typed_view_whose_root_skips_the_projects_fails_the_build() {
-        let temp = typed_view_project(r#"{ "compilerOptions": { "jsx": "preserve" } }"#);
-        let error = check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap_err();
-        assert!(error.to_string().contains(ROOT_TSCONFIG), "{error}");
+    fn a_gpu_lxapp_without_the_generated_projects_is_told_its_tsconfig() {
+        let logic_only =
+            r#"{ "files": [], "references": [{ "path": "./.lingxia/tsconfig.logic.json" }] }"#;
+        let by_hand = r#"{ "compilerOptions": { "jsx": "preserve" }, "include": ["pages"] }"#;
+        for config in [None, Some(by_hand), Some(logic_only)] {
+            let mut files = vec![("pages/home/index.tsx", VIEW)];
+            files.extend(config.map(|text| ("tsconfig.json", text)));
+            let (_temp, project) = project(&files);
+            let error = generate(&project).unwrap_err().to_string();
+            assert!(error.contains(ROOT_TSCONFIG), "{config:?}: {error}");
+            // What the author wrote there is not to be lost.
+            assert_eq!(
+                error.contains("keep your `compilerOptions`"),
+                config.is_some(),
+                "{error}"
+            );
+        }
     }
 
     #[test]
-    fn a_view_typed_by_hand_needs_no_projects() {
-        let temp = typed_view_project("{}");
-        fs::write(
-            temp.path().join("pages/home/index.tsx"),
-            "export function render() {}\n",
-        )
-        .unwrap();
-        check_root_tsconfig(temp.path(), &["pages/home/index".into()]).unwrap();
+    fn a_gpu_lxapp_may_name_the_view_project_alone() {
+        let view_only =
+            r#"{ "files": [], "references": [{ "path": "./.lingxia/tsconfig.view.json" }] }"#;
+        let (_temp, project) =
+            project(&[("tsconfig.json", view_only), ("pages/home/index.tsx", VIEW)]);
+        generate(&project).unwrap();
+    }
+
+    #[test]
+    fn a_webview_lxapp_may_be_javascript() {
+        let (_temp, project) = project(&[
+            ("lxapp.js", "App({});\n"),
+            (
+                "pages/home/index.jsx",
+                "export default function Home() { return null; }\n",
+            ),
+            ("pages/home/index.js", LOGIC),
+        ]);
+        generate(&project).unwrap();
     }
 
     #[test]

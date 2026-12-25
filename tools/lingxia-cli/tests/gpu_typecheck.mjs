@@ -131,8 +131,8 @@ try {
   fs.writeFileSync(logic, logicSource);
 }
 
-// A prop the installed component does not declare is refused where TypeScript lets it through, with
-// or without its check.
+// What TypeScript lets through is refused all the same, with or without its check: a prop the
+// installed component does not declare, and a file no type-check reads.
 const refusals = [['check'], ['build'], ['build', '--no-typecheck'], ['build', '--release']];
 function refused(pattern, what) {
   for (const args of refusals) {
@@ -151,6 +151,12 @@ try {
   assert.equal(output.match(/varient/g).length, 1, output);
 } finally {
   fs.writeFileSync(view, source);
+}
+fs.renameSync(logic, logic.replace(/\.ts$/, '.js'));
+try {
+  refused(/pages\/home\/index\.js: JavaScript is not type-checked; rename it to index\.ts/, 'JavaScript Logic');
+} finally {
+  fs.renameSync(logic.replace(/\.ts$/, '.js'), logic);
 }
 
 // The type-check writes nothing outside `.lingxia/`, whatever the tsconfig: a dev session's watcher
@@ -321,28 +327,20 @@ pub fn rename(input: Rename) -> lingxia::Result<String> { Ok(input.title) }
   ok(cli, ['gen', 'types'], app);
 }
 
-// A copied page directory is a second page. Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
-// Oxc reads a spread of a local object itself; a call through a member leaves the actions to TypeScript.
-const second = path.join(app, 'pages/second');
-const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...Object.assign({}, shared) }) });\n`;
+// A tsconfig.json that skips the generated projects is told the file to write. The View project
+// references the Logic one, so naming it alone reaches both.
 try {
-  fs.cpSync(path.join(app, 'pages/home'), second, { recursive: true });
-  for (const file of [logic, path.join(second, 'index.ts')]) fs.writeFileSync(file, spread);
-  for (const file of [view, path.join(second, 'index.tsx')]) {
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/import type \{ View \} from '\.\/\$types';\n/, '').replace(/: View\b/g, ': any'));
-  }
   fs.writeFileSync(rootConfig, '{ "files": [] }');
-  const refused = run(cli, ['build', '--release', '--no-typecheck'], app);
-  assert.notEqual(refused.status, 0, refused.output);
-  assert.match(refused.output, /2 pages compose their actions, which the build reads with TypeScript, but no tsconfig project includes their Logic modules:/, refused.output);
-  assert.match(refused.output, /  pages\/home\/index \(pages[\\/]home[\\/]index\.ts\)\n  pages\/second\/index \(pages[\\/]second[\\/]index\.ts\)/, refused.output);
-  assert.doesNotMatch(refused.output, /\.\.\.shared/, refused.output);
-  assert.match(refused.output, /tsconfig\.json does not reference the projects LingXia generates\. Make it:\n\{\n  "files": \[\],/, refused.output);
+  refused(/tsconfig\.json: this lxapp is type-checked through the projects LingXia generates; keep your `compilerOptions` and make the rest of the file:\n\{\n  "files": \[\],/, 'a tsconfig.json without the generated projects');
+  fs.writeFileSync(rootConfig, '{ "files": [], "references": [{ "path": "./.lingxia/tsconfig.view.json" }] }');
+  assert.match(ok(cli, ['check'], app), /no problems/);
+  fs.writeFileSync(logic, `${logicSource}\nconst logicWrong: number = 'logic';\nvoid logicWrong;\n`);
+  const wrong = run(cli, ['check'], app);
+  assert.notEqual(wrong.status, 0, wrong.output);
+  assert.match(wrong.output, /pages\/home\/index\.ts:\d+:\d+: TS2322/, wrong.output);
 } finally {
   fs.writeFileSync(rootConfig, solution);
   fs.writeFileSync(logic, logicSource);
-  fs.writeFileSync(view, source);
-  fs.rmSync(second, { recursive: true, force: true });
 }
 
 // A TypeScript outside the supported range is refused with the fix, never driven half-way.
