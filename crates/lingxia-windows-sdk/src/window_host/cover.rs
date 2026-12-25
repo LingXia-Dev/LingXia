@@ -19,7 +19,7 @@ static EDGES: Mutex<Vec<(isize, [isize; 3])>> = Mutex::new(Vec::new());
 /// The float being placed by its host, whose request is nobody else's.
 static PLACING: AtomicIsize = AtomicIsize::new(0);
 
-/// Hosts hidden with their covers, which `ShowOwnedPopups` has to bring back.
+/// Hosts hidden with their floats, which `ShowOwnedPopups` has to bring back.
 static HIDDEN_WITH_POPUPS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -143,6 +143,15 @@ pub(super) fn is_on_screen(host: HWND) -> bool {
     is_window_visible(host) && !is_minimized(host)
 }
 
+/// Whether a float that opens now over `host` waits for it.
+pub(super) fn waits(cover: bool, host: HWND) -> bool {
+    rules::waits(cover, is_on_screen(host), is_put_away(host))
+}
+
+fn has_float_up(host: HWND) -> bool {
+    floats(host).iter().any(|float| !float.waiting)
+}
+
 pub(super) fn is_ours(window: HWND) -> bool {
     let mut process = 0;
     unsafe { WindowsAndMessaging::GetWindowThreadProcessId(window, Some(&mut process)) };
@@ -239,7 +248,8 @@ pub(super) fn keep_back(webtag_key: &str) -> bool {
             let had_keyboard = has_keyboard(hwnd_from_handle(float.window));
             update_floating_overlay(&float.webtag_key, |float| {
                 float.kept_back = true;
-                float.had_keyboard = had_keyboard;
+                // One that never showed still gets it then.
+                float.had_keyboard = had_keyboard || float.waiting && float.had_keyboard;
             });
         })
 }
@@ -307,13 +317,13 @@ pub(super) fn place(
     placed
 }
 
-/// Shows the covers that opened while `host` was minimized or in the tray.
+/// Shows the floats that opened while `host` was minimized or in the tray.
 fn show_waiting(host: HWND) {
     if !is_on_screen(host) {
         return;
     }
     for overlay in floating_overlays(host) {
-        if !overlay.waiting {
+        if !overlay.waiting || overlay.kept_back {
             continue;
         }
         let window = hwnd_from_handle(overlay.window);
@@ -323,7 +333,9 @@ fn show_waiting(host: HWND) {
         let before = keyboard_window(host);
         update_floating_overlay(&overlay.webtag_key, |overlay| {
             overlay.waiting = false;
-            overlay.before = before;
+            if overlay.layout.cover {
+                overlay.before = before;
+            }
         });
         dress_floating_overlay(window, Some(host), rect, overlay.layout.cover);
         first_window::set_window_cloaked(
@@ -340,6 +352,17 @@ fn show_waiting(host: HWND) {
         );
         sync_window_layout(window);
         sync_window_layout(host);
+        notify_webtag_visibility(&overlay.webtag_key, true);
+        // A cover takes the keyboard by itself, see `keep_in_front`.
+        if !overlay.layout.cover
+            && (overlay.had_keyboard || is_modal(&overlay.webtag_key))
+            && before == Some(hwnd_handle(host))
+            && !is_covered(host)
+            && !first_window::is_out_of_sight(host)
+        {
+            activate(window);
+            focus_webview_content(&overlay.webtag_key);
+        }
     }
 }
 
@@ -427,7 +450,11 @@ pub(super) fn host_arrived(host: HWND) {
 /// The windows around `host`'s pages, for a layout pass; false when it has no cover and draws
 /// its own.
 pub(super) fn sync_chrome(host: HWND) -> bool {
-    if is_on_screen(host) && floating_overlays(host).iter().any(|float| float.waiting) {
+    if is_on_screen(host)
+        && floating_overlays(host)
+            .iter()
+            .any(|float| float.waiting && !float.kept_back)
+    {
         let handle = hwnd_handle(host);
         let show = Box::new(move || show_waiting(hwnd_from_handle(handle)));
         let _ = post_to_window_thread(handle, show);
@@ -867,8 +894,8 @@ pub(super) fn host_takes_state(window: HWND, kind: u32) -> bool {
 }
 
 /// `WM_WINDOWPOSCHANGING`. A window manager that moves or sizes a cover, or a float over one,
-/// means the app's window: the float stays and the host goes there. A host hidden with its
-/// cover up takes its popups along, which Windows does for a minimized one only.
+/// means the app's window: the float stays and the host goes there. A host hidden with a
+/// float up takes its popups along, which Windows does for a minimized one only.
 pub(super) fn position_changing(window: HWND, lparam: LPARAM) {
     let position = lparam.0 as *mut WindowsAndMessaging::WINDOWPOS;
     if position.is_null() {
@@ -876,7 +903,7 @@ pub(super) fn position_changing(window: HWND, lparam: LPARAM) {
     }
     let position = unsafe { &mut *position };
     if position.flags.contains(WindowsAndMessaging::SWP_HIDEWINDOW) {
-        if is_covered(window) {
+        if is_covered(window) || has_float_up(window) && !is_tray_popover(window) {
             locked(&HIDDEN_WITH_POPUPS).push(hwnd_handle(window));
             unsafe {
                 let _ = WindowsAndMessaging::ShowOwnedPopups(window, false);

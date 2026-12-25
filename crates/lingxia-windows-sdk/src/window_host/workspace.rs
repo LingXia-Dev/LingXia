@@ -39,7 +39,7 @@ pub(super) fn stays_away(put_away: bool, app_in_front: bool) -> bool {
 
 /// Whether the window comes in front for something the app opened that is no answer to the user:
 /// in the app the user is in, else only a window that is up, and not while a dev session drives it.
-#[cfg(any(feature = "shell-chrome", test))]
+#[cfg(any(feature = "components", test))]
 pub(super) fn open_comes_forward(put_away: bool, app_in_front: bool, driven: bool) -> bool {
     !stays_away(put_away, app_in_front) && (app_in_front || !driven)
 }

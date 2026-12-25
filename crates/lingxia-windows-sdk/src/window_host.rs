@@ -1585,14 +1585,14 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         .then(|| primary_host_window_except(Some(hwnd)))
         .flatten()
         .or_else(|| active_host_window_except(Some(hwnd)));
-    let waiting = layout.cover && owner.is_some_and(|owner| !cover::is_on_screen(owner));
     let known = owner.and_then(|owner| {
         floating_overlays(owner)
             .into_iter()
             .find(|float| float.webtag_key == webtag.key() && float.window == hwnd_handle(hwnd))
     });
-    // Every layout names the floats that show; one that is up stays as it is.
-    if let Some(up) = known.as_ref().filter(|float| !float.kept_back && !waiting) {
+    // Every layout names the floats that show; one that is up, or waits for the host, stays as
+    // it is.
+    if let Some(up) = known.as_ref().filter(|float| !float.kept_back) {
         if up.layout != layout {
             update_floating_overlay(webtag.key(), |float| float.layout = layout);
             if let Some(owner) = owner {
@@ -1601,6 +1601,12 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         }
         return Ok(());
     }
+    // One that is up needs no call: the float itself comes in front of it.
+    #[cfg(feature = "components")]
+    if let Some(owner) = owner.filter(|owner| known.is_none() && is_put_away(*owner)) {
+        come_forward_for_open(hwnd_handle(owner));
+    }
+    let waiting = owner.is_some_and(|owner| cover::waits(layout.cover, owner));
     // One that comes back takes the keyboard only from the host, and where it had it.
     let takes_keyboard = known.as_ref().is_some_and(|float| {
         (float.had_keyboard || is_modal(&float.webtag_key))
@@ -1650,11 +1656,17 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
     set_window_handle(webtag.key(), hwnd);
     set_host_active_webtag(hwnd, webtag.key());
     sync_window_layout(hwnd);
-    if let Some(owner) = owner.filter(|owner| known.is_some() || cover::is_covered(*owner)) {
+    // A host that came back meanwhile shows what waits for it in this pass.
+    if let Some(owner) =
+        owner.filter(|owner| waiting || known.is_some() || cover::is_covered(*owner))
+    {
         sync_window_layout(owner);
     }
     mark_active(webtag);
-    notify_webtag_visibility(webtag.key(), true);
+    // A cover has to have drawn by the time it shows.
+    if !waiting || !layout.comes_in() {
+        notify_webtag_visibility(webtag.key(), true);
+    }
     if takes_keyboard && !waiting && !owner.is_some_and(first_window::is_out_of_sight) {
         // Its page was still hidden when the window was activated, and hidden it takes no focus.
         focus_webview_content(webtag.key());
@@ -1894,7 +1906,7 @@ struct FloatingOverlay {
     content_drawn: bool,
     /// Off the screen with its lxapp, or by its opener, until it is presented again.
     kept_back: bool,
-    /// Had the keyboard when it went off the screen.
+    /// Had the keyboard when it went off the screen, or gets it once it shows for the first time.
     had_keyboard: bool,
     /// The window that had the keyboard when a cover opened, which gets it back.
     before: Option<isize>,
@@ -1968,7 +1980,7 @@ fn register_floating_overlay(
         waiting,
         content_drawn: false,
         kept_back: false,
-        had_keyboard: false,
+        had_keyboard: waiting,
         before,
     });
 }
@@ -7136,7 +7148,7 @@ pub(crate) fn come_forward_if_free() {
 
 /// The app opened something in `window`: that comes in front as the answer to the user, or by
 /// [`workspace::open_comes_forward`].
-#[cfg(feature = "shell-chrome")]
+#[cfg(feature = "components")]
 pub(crate) fn come_forward_for_open(window: isize) {
     if take_act_outside()
         || workspace::open_comes_forward(

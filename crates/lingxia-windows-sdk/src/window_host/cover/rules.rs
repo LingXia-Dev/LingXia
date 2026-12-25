@@ -16,6 +16,12 @@ pub(super) struct Float {
     pub(super) before: Option<isize>,
 }
 
+/// Whether a float opened now waits for its host: over one the user `put_away` it would stand
+/// alone on the screen. A cover has nothing to cover before the host is up.
+pub(super) fn waits(cover: bool, host_on_screen: bool, host_put_away: bool) -> bool {
+    host_put_away || cover && !host_on_screen
+}
+
 fn top_cover(floats: &[Float]) -> Option<usize> {
     floats
         .iter()
@@ -157,6 +163,16 @@ mod tests {
 
     fn area_of(floats: &[Float], window: isize, panel: Option<&'static str>) -> &'static str {
         area(floats, window, Some("window"), panel, Some("content")).unwrap()
+    }
+
+    #[test]
+    fn a_float_waits_for_a_window_the_user_put_away() {
+        for cover in [false, true] {
+            assert!(waits(cover, false, true));
+            assert!(!waits(cover, true, false));
+        }
+        assert!(waits(true, false, false), "no window came up yet");
+        assert!(!waits(false, false, false));
     }
 
     #[test]
