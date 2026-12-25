@@ -61,8 +61,8 @@ enum LxAppSurface {
     private static let roleFloat: Int32 = 2
     private static let positionBottom: Int32 = 1
     private nonisolated static let positionLeft: Int32 = 2
-    /// A drawer's panel comes in without a frame of its page after this long, and turns a spinner.
-    private static let drawerWait: TimeInterval = 1
+    /// A float comes in without a frame of its page after this long, and turns a spinner.
+    private static let pageWait: TimeInterval = 1
     private static let transientCornerRadius: CGFloat = 12
     private static var entries: [String: Entry] = [:]
     private static var runnerUserAgentOverride: String?
@@ -118,8 +118,16 @@ enum LxAppSurface {
         let ephemeralWebData: Bool
         let urlCallback: Bool
         /// A float's sizing request, kept so it can be laid out again over a new host frame.
-        let floatLayout: FloatLayout?
-        /// A drawer's panel has not come in: beside its window until its page draws.
+        var floatLayout: FloatLayout?
+        /// In the layout, whether its lxapp is on screen or it waits for it.
+        var isPlanned = false
+        var isShown = false
+        var hasComeUp = false
+        /// Its page has been told that nobody sees it.
+        var isAsleep = false
+        /// It took the keyboard along when its lxapp left the screen.
+        var hadKeyboard = false
+        /// A float's card has not come in: beside its window until its page draws.
         var awaitsPage = false
         /// In the panel of a page that has not drawn yet.
         var spinner: NSProgressIndicator?
@@ -181,10 +189,17 @@ enum LxAppSurface {
         /// Over the shell's whole window, its sidebar and title bar included, and so is what
         /// opens above it.
         let coversWindow: Bool
+        let isModal: Bool
+        /// From the layout, which comes before the float shows.
+        var minSize = NSSize.zero
+        var defaultSize: NSSize?
         weak var card: NSView?
 
-        /// A panel that comes in over the window's edge.
-        var isDrawer: Bool { coversWindow && position == LxAppSurface.positionLeft }
+        /// A cover is there at once, with nothing of its host to come in over.
+        @MainActor var comesIn: Bool {
+            LxAppActiveHost.activeShell != nil
+                && !(coversWindow && position != LxAppSurface.positionLeft)
+        }
     }
 
     private struct SurfaceContext {
@@ -468,7 +483,8 @@ enum LxAppSurface {
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
                 position: position,
-                coversWindow: chrome == chromeFull
+                coversWindow: chrome == chromeFull,
+                isModal: modal
             )
             : nil
         let context: SurfaceContext
@@ -484,7 +500,9 @@ enum LxAppSurface {
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
                 position: position,
-                containerFrame: context.frame
+                containerFrame: context.frame,
+                minSize: NSSize(width: 240, height: 160),
+                defaultSize: NSSize(width: 960, height: 720)
             )
         }
         let windowFrame = kind == kindPopup ? context.frame : surfaceFrame
@@ -527,6 +545,9 @@ enum LxAppSurface {
         if let window, let floatLayout {
             if let popup = window as? PopupWindow {
                 popup.isCover = floatLayout.coversWindow
+                popup.isModal = modal
+                // The system passes a press on clear pixels to the window beneath unless this is set.
+                if modal || dismissOnOutside { popup.ignoresMouseEvents = false }
                 popup.dismiss = dismissOnOutside ? { _ = close(id: id, appId: appId, reason: "user") } : nil
             }
             place(window, over: context, floatLayout)
@@ -566,11 +587,12 @@ enum LxAppSurface {
             webView = nil
             navigationDelegate = nil
 
-            let isDrawer = floatLayout?.isDrawer == true
+            let comesIn = floatLayout?.comesIn == true
             Task { @MainActor in
                 do {
                     try await lxHostView.mount(session, notifyVisibleOnMount: true)
-                    if isDrawer { lxHostView.whenPageDraws { pageDrew(id) } }
+                    if comesIn { lxHostView.whenPageDraws { pageDrew(id) } }
+                    if let entry = entries[id], entry.isAsleep { tellPage(entry, asleep: true) }
                 } catch {
                     LXLog.error(
                         "mount failed id=\(id) app=\(appId) path=\(path) error=\(String(describing: error))",
@@ -619,6 +641,9 @@ enum LxAppSurface {
                 loadWebSurfaceURL(url, in: wkWebView)
                 webView = wkWebView
                 navigationDelegate = delegate
+                if floatLayout?.comesIn == true {
+                    DispatchQueue.main.async { whenWebPageDraws(id, wkWebView) }
+                }
             }
         }
 
@@ -654,7 +679,7 @@ enum LxAppSurface {
             floatLayout: floatLayout
         )
         if let floatLayout, let entry = entries[id] {
-            entry.awaitsPage = floatLayout.isDrawer
+            entry.awaitsPage = floatLayout.comesIn
             follow(entry, anchor: context.anchorView)
         }
 
@@ -1247,6 +1272,7 @@ enum LxAppSurface {
                 container.addSubview(close, positioned: .above, relativeTo: nil)
             }
             entry.webView = webView
+            if entry.awaitsPage { whenWebPageDraws(id, webView) }
             return
         }
         guard attempt < 40 else {
@@ -1405,7 +1431,8 @@ enum LxAppSurface {
             window.contentView = nil
             GpuOverlays.closed(window)
             window.orderOut(nil)
-            touchNext(after: entry)
+            // A float that waited for its lxapp was nowhere the user looks.
+            if entry.isShown || !entry.isFloat { touchNext(after: entry) }
         }
         // What opened above a cover goes back to its lxapp's region.
         if entry.floatLayout?.coversWindow == true { relayoutFloats() }
@@ -1418,8 +1445,8 @@ enum LxAppSurface {
             LXLog.error("show: surface not found id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
-        // A side panel child shows with its slot.
-        if entry.inAside { return true }
+        // A side panel child shows with its slot, a float with the layout.
+        if entry.inAside || entry.isFloat { return true }
         if entry.dockedPosition != nil {
             LxAppActiveHost.activeShell?.showPanel(id: id)
             if let webView = entry.hostView?.webView {
@@ -1438,18 +1465,7 @@ enum LxAppSurface {
         // Defense in depth — JS-side already short-circuits on no-op.
         if window.isVisible { return true }
         orderSurface(window, parent: entry.parentWindow)
-        // Wake any native overlay components on this page (video player,
-        // media swiper, ...) — their views were hidden and playback paused
-        // when hide() ran; this routes the active lifecycle so they re-show
-        // and the components that were playing auto-resume.
-        if let webView = entry.hostView?.webView {
-            MacNativeBridge.notifyPageActive(for: webView)
-        }
-        // Fire the page-side onShow lifecycle so JS observes the visibility
-        // transition. Skipped for URL surfaces (no page instance).
-        if !entry.pageInstanceId.isEmpty {
-            _ = notifyPageInstanceVisible(entry.pageInstanceId)
-        }
+        tellPage(entry, asleep: false)
         return true
     }
 
@@ -1473,23 +1489,41 @@ enum LxAppSurface {
             LXLog.error("hide: surface has no window id=\(id) app=\(appId)", category: "Surface", appId: appId)
             return false
         }
-        if !window.isVisible { return true }
+        // Its opener hides it, and the layout lists it no more: hidden is not closed.
+        entry.isPlanned = false
+        if !window.isVisible && !entry.isShown { return true }
+        takeOffScreen(entry, window)
+        return true
+    }
+
+    private static func takeOffScreen(_ entry: Entry, _ window: NSWindow) {
+        entry.isShown = false
         // orderOut keeps the window's contentView/web view/page mount intact;
-        // a subsequent show() simply reorders it back to the front. We still
+        // showing it again simply reorders it back to the front. We still
         // fire the page-side onHide lifecycle so JS can pause timers etc.
         entry.parentWindow?.removeChildWindow(window)
         window.orderOut(nil)
         touchNext(after: entry)
-        // Pause and visually hide any native overlay components on this page.
-        // The NativeComponentManager records playback intent so the matching
-        // show() can auto-resume what was playing.
+        tellPage(entry, asleep: true)
+    }
+
+    /// Pauses, or resumes, the page and any native overlay components on it. The
+    /// NativeComponentManager records playback intent, so what was playing goes on.
+    private static func tellPage(_ entry: Entry, asleep: Bool) {
+        entry.isAsleep = asleep
         if let webView = entry.hostView?.webView {
-            MacNativeBridge.notifyPageInactive(for: webView)
+            if asleep {
+                MacNativeBridge.notifyPageInactive(for: webView)
+            } else {
+                MacNativeBridge.notifyPageActive(for: webView)
+            }
         }
-        if !entry.pageInstanceId.isEmpty {
+        guard !entry.pageInstanceId.isEmpty else { return }
+        if asleep {
             _ = notifyPageInstanceHidden(entry.pageInstanceId, "hidden")
+        } else {
+            _ = notifyPageInstanceVisible(entry.pageInstanceId)
         }
-        return true
     }
 
     /// The lxapp's front-most float left, else the host window, takes its next dialog or toast: no
@@ -1506,7 +1540,7 @@ enum LxAppSurface {
     /// A float is an `NSPanel` with `isFloatingPanel`, which would paint over
     /// the host's normal-level chip. A child surface stays at the host's
     /// level, and the chip is ordered after this window.
-    private static func orderSurface(_ window: NSWindow, parent: NSWindow?) {
+    private static func orderSurface(_ window: NSWindow, parent: NSWindow?, takesKeyboard: Bool = true) {
         defer { GpuOverlays.presents(window, touched: true) }
         if let parent {
             if let panel = window as? NSPanel {
@@ -1517,7 +1551,7 @@ enum LxAppSurface {
                 parent.addChildWindow(window, ordered: .above)
             }
         }
-        window.makeKeyAndOrderFront(nil)
+        if takesKeyboard { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
         DevServiceMarkWindow.noteChildWindow(of: parent ?? window)
     }
 
@@ -1526,15 +1560,28 @@ enum LxAppSurface {
         entries.values.first { $0.window === window }?.appId
     }
 
-    /// Float popups currently shown. A float is created + registered hidden by
-    /// `present`; this is the set the reconciler already brought on-screen, so it
-    /// can leave them untouched (idempotent) and dismiss any no longer desired.
-    static func visibleFloatIds() -> Set<String> {
-        Set(
-            entries.values
-                .filter { $0.isFloat && ($0.window?.isVisible ?? false) }
-                .map { $0.id }
-        )
+    /// The floats the layout has listed, shown or waiting for their lxapp. One that is only
+    /// registered yet is not among them, nor is one its opener hid.
+    static func presentedFloatIds() -> Set<String> {
+        Set(entries.values.filter { $0.isFloat && $0.isPlanned }.map(\.id))
+    }
+
+    static func sizeFloat(id: String, min: NSSize, default size: NSSize) {
+        guard let entry = entries[id], entry.isFloat else { return }
+        entry.isPlanned = true
+        entry.floatLayout?.minSize = min
+        entry.floatLayout?.defaultSize = size
+    }
+
+    /// Takes a float off the screen with its lxapp. Its page stays as it is, for the return.
+    static func keepBackFloat(id: String) {
+        guard let entry = entries[id], entry.isFloat, let window = entry.window else { return }
+        guard entry.isShown else {
+            if !entry.isAsleep { tellPage(entry, asleep: true) }
+            return
+        }
+        entry.hadKeyboard = window.isKeyWindow
+        takeOffScreen(entry, window)
     }
 
     /// Order a registered (hidden) float popup on-screen. Idempotent: a float
@@ -1545,26 +1592,43 @@ enum LxAppSurface {
         guard let entry = entries[id], entry.isFloat, let window = entry.window else {
             return false
         }
-        if window.isVisible { return true }
+        if window.isVisible || entry.isShown && window.parent?.isMiniaturized == true { return true }
+        let returns = entry.hasComeUp
+        entry.isShown = true
+        entry.hasComeUp = true
         // The host it was laid out over may have closed since (a device switch moves the
         // lxapp to another window), and adding it to that window would reopen it; or a cover
         // came or went.
         relayout(entry)
         // Before it shows, or its first moment is without the movement.
-        if let layout = entry.floatLayout, layout.isDrawer {
+        if !returns, let layout = entry.floatLayout, layout.comesIn {
             come(layout.card?.superview?.subviews.first { $0 is BackdropView }, "opacity", from: 0)
             if entry.awaitsPage {
-                DispatchQueue.main.asyncAfter(deadline: .now() + drawerWait) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + pageWait) {
                     guard let entry = entries[id], entry.awaitsPage else { return }
                     entry.spinner = entry.floatLayout?.card.map(spin)
                     comeIn(id)
                 }
             } else {
-                slideIn(layout.card)
+                enter(layout)
             }
         }
-        orderSurface(window, parent: entry.parentWindow)
+        // Back with its lxapp, it takes the keyboard only from the host, and where it had it.
+        let key = NSApp.keyWindow
+        let takesKeyboard = !returns
+            || (entry.floatLayout?.isModal == true || entry.hadKeyboard) && (key == nil || key === entry.parentWindow)
+        orderSurface(window, parent: entry.parentWindow, takesKeyboard: takesKeyboard)
+        entry.hadKeyboard = false
+        if entry.isAsleep { tellPage(entry, asleep: false) }
         return true
+    }
+
+    /// One that came back lies under what was opened after it.
+    static func stackFloats(_ ids: [String]) {
+        let shown = ids.compactMap { entries[$0] }.filter(\.isShown)
+        for host in Set(shown.compactMap { $0.parentWindow as? LxAppWindow }) {
+            host.stack(shown.filter { $0.parentWindow === host }.compactMap(\.window))
+        }
     }
 
     private static func pageDrew(_ id: String) {
@@ -1587,16 +1651,42 @@ enum LxAppSurface {
         return spinner
     }
 
-    /// The drawer's page has a frame, or has had its time.
+    /// The float's page has a frame, or has had its time.
     private static func comeIn(_ id: String) {
         guard let entry = entries[id], entry.awaitsPage else { return }
         entry.awaitsPage = false
         relayout(entry)
-        slideIn(entry.floatLayout?.card)
+        if let layout = entry.floatLayout, entry.isShown { enter(layout) }
     }
 
-    private static func slideIn(_ card: NSView?) {
-        come(card, "transform.translation.x", from: -(card?.frame.maxX ?? 0))
+    /// From the edge its card lies at, or out of nothing in the middle.
+    private static func enter(_ layout: FloatLayout) {
+        guard let card = layout.card, let region = card.superview else { return }
+        // The close button lies beside the card, over whatever the page shows.
+        let button = region.subviews.first { $0.identifier?.rawValue == "LingXiaSurfaceCloseButton" }
+        for view in [card, button].compactMap({ $0 }) {
+            view.wantsLayer = true
+            switch FloatEntrance(position: layout.position, card: card.frame, region: region.bounds.size) {
+            case .fade: come(view, "opacity", from: 0)
+            case .sideways(let way): come(view, "transform.translation.x", from: way)
+            case .upright(let way): come(view, "transform.translation.y", from: way)
+            }
+        }
+    }
+
+    /// Asked of the page itself: how far a load has come says nothing about a slow page whose
+    /// upper part is there, and WebKit can hold a page back that has its layout.
+    private static let webPageShows = """
+        location.href !== "about:blank" && (document.readyState === "complete"
+            || performance.getEntriesByType("paint").length > 0)
+        """
+
+    private static func whenWebPageDraws(_ id: String, _ webView: WKWebView) {
+        webView.evaluateJavaScript(webPageShows) { shows, _ in
+            guard entries[id]?.webView === webView else { return }
+            if shows as? Bool == true { return pageDrew(id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { whenWebPageDraws(id, webView) }
+        }
     }
 
     /// From `value` to where `view` is laid out; at once for who asked for less motion.
@@ -1653,6 +1743,10 @@ enum LxAppSurface {
         guard let layout = entry.floatLayout, let window = entry.window else { return }
         let (context, surfaceFrame) = floatFrames(layout, appId: entry.appId, window: window)
         place(window, over: context, layout)
+        if let popup = window as? PopupWindow {
+            popup.region = LxAppActiveHost.activeShell == nil ? nil : context.anchorView
+            (window.parent as? LxAppWindow)?.reachChanged()
+        }
         var cardFrame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
         // Beside the window, not hidden: a hidden page draws nothing.
         if entry.awaitsPage { cardFrame.origin.x = -cardFrame.width }
@@ -1684,7 +1778,9 @@ enum LxAppSurface {
             widthRatio: layout.widthRatio,
             heightRatio: layout.heightRatio,
             position: layout.position,
-            containerFrame: contentContext.frame
+            containerFrame: contentContext.frame,
+            minSize: layout.minSize,
+            defaultSize: layout.defaultSize ?? contentContext.frame.size
         )
         if let bottomBleed, bottomBleed.frame.minY < surfaceFrame.minY {
             surfaceFrame = NSRect(
@@ -1934,17 +2030,10 @@ enum LxAppSurface {
         widthRatio: Double,
         heightRatio: Double,
         position: Int32,
-        containerFrame: NSRect
+        containerFrame: NSRect,
+        minSize: NSSize,
+        defaultSize: NSSize
     ) -> NSRect {
-        let defaultSize: NSSize = {
-            switch kind {
-            case kindWindow:
-                return NSSize(width: 960, height: 720)
-            default:
-                return NSSize(width: 360, height: 420)
-            }
-        }()
-
         let resolvedWidth = finitePositive(width)
             ?? ratioSize(widthRatio, base: containerFrame.width)
             ?? defaultSize.width
@@ -1952,8 +2041,8 @@ enum LxAppSurface {
             ?? ratioSize(heightRatio, base: containerFrame.height)
             ?? defaultSize.height
         let size = NSSize(
-            width: min(max(resolvedWidth, 240), containerFrame.width),
-            height: min(max(resolvedHeight, 160), containerFrame.height)
+            width: min(max(resolvedWidth, minSize.width), containerFrame.width),
+            height: min(max(resolvedHeight, minSize.height), containerFrame.height)
         )
 
         let origin = kind == kindWindow

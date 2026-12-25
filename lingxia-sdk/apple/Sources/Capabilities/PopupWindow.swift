@@ -8,6 +8,11 @@ final class PopupWindow: NSPanel {
     private(set) weak var spanned: NSWindow?
     /// Over the whole host, and nothing of the host is reached under it.
     var isCover = false
+    /// Nothing under its ground is reached.
+    var isModal = false
+    /// The part of the host that lies under the ground, when that is not all of it.
+    weak var region: NSView?
+    var coversHost: Bool { isCover || isModal && spanned != nil }
     /// Closes the float for the user, who pressed beside its card or Escape; nil where only the
     /// page or its opener ends it.
     var dismiss: (() -> Void)?

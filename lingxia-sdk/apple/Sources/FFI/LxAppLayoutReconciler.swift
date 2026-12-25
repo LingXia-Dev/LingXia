@@ -136,7 +136,17 @@ enum LxAppLayoutReconciler {
     }
 
     private struct PlanFloat: Decodable {
+        struct Size: Decodable {
+            let width: Double
+            let height: Double
+            var size: NSSize { NSSize(width: width, height: height) }
+        }
+
         let id: String
+        /// False while the lxapp it belongs to is not on screen: it waits, page and all.
+        let visible: Bool
+        let minSize: Size
+        let defaultSize: Size
     }
 
     /// Last aside-slot plan applied while a desktop shell was up. Registry
@@ -151,15 +161,19 @@ enum LxAppLayoutReconciler {
     /// Reconcile float popups (modal sheets above the layout). Shell-independent:
     /// each float is its own popup window registered hidden by LxAppSurface.present,
     /// so this works with or without an active desktop shell. Single authority for
-    /// float visibility — dismiss what the core dropped, show what it wants.
-    private static func presentFloats(_ ids: [String]) {
-        let desiredFloatIds = Set(ids)
-        for id in LxAppSurface.visibleFloatIds().subtracting(desiredFloatIds) {
+    /// float visibility — dismiss what the core dropped, keep back what waits, show the rest,
+    /// the lowest first.
+    private static func presentFloats(_ floats: [PlanFloat]) {
+        for id in LxAppSurface.presentedFloatIds().subtracting(floats.map(\.id)) {
             _ = LxAppSurface.dismissFloat(id: id)
         }
-        for id in desiredFloatIds {
-            _ = LxAppSurface.showFloat(id: id)
+        for float in floats {
+            LxAppSurface.sizeFloat(id: float.id, min: float.minSize.size, default: float.defaultSize.size)
         }
+        for float in floats where !float.visible { LxAppSurface.keepBackFloat(id: float.id) }
+        let visible = floats.filter(\.visible).map(\.id)
+        for id in visible { _ = LxAppSurface.showFloat(id: id) }
+        LxAppSurface.stackFloats(visible)
     }
 
     private static func reconcile(windowId: String, label: String, json: String) -> Bool {
@@ -193,7 +207,7 @@ enum LxAppLayoutReconciler {
             for id in LxAppSurface.presentedFullScreenIds().subtracting(desiredFullScreen) {
                 LxAppSurface.dismissFullScreen(id: id)
             }
-            presentFloats(plan.floats.map { $0.id })
+            presentFloats(plan.floats)
             let panel = plan.asideSlots?.first { $0.kind == "panel" }
             LxAppPhoneAsideRegion.shared.apply(panel.map {
                 LxAppPhoneAsideRegion.Slot(
@@ -350,13 +364,13 @@ enum LxAppLayoutReconciler {
         // content path (LxAppSurface.present) created + registered each float
         // hidden, and this is the only code that shows/dismisses them.
         //
-        //   * dismiss any float currently on-screen that the core no longer
+        //   * dismiss any float shown or kept back that the core no longer
         //     lists in plan.floats (the float teardown pops the modal-focus
         //     stack via the close observer);
         //   * show/order-front any desired float not yet visible (idempotent —
         //     a float already visible is left untouched, no flicker). A desired
         //     float whose popup is not yet registered is skipped defensively.
-        presentFloats(plan.floats.map { $0.id })
+        presentFloats(plan.floats)
 
         // Main provider pass. `activeMainId` is a Surface id, never a provider
         // app id. The main area shows the graph's active main, whatever its

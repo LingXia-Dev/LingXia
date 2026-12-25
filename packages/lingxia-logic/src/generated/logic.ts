@@ -3432,7 +3432,7 @@ export type SurfaceBase = {
     readonly placement: SurfacePlacement;
     /** True until the surface closes, or fails to open. */
     readonly alive: boolean;
-    /** Whether it is on screen, whichever side shows or hides it. */
+    /** Whether it is shown, whichever side shows or hides it. Stays `true` while its lxapp is not in front. */
     readonly visible: Live<boolean>;
     /**
      * Settles when the surface is on screen; rejects when it could not open. Opening a live

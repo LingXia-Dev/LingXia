@@ -113,6 +113,7 @@ class LxAppWindow: PlacedWindow {
 
     override func becomeKey() {
         super.becomeKey()
+        holdFocus()
         adjustTrafficLightPositions()
     }
 
@@ -167,24 +168,48 @@ class LxAppWindow: PlacedWindow {
     override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
         shows(childWin)
         super.addChildWindow(childWin, ordered: place)
-        findCover()
+        reachChanged()
     }
 
     override func removeChildWindow(_ childWin: NSWindow) {
         super.removeChildWindow(childWin)
+        reachChanged()
+    }
+
+    /// A float came, went, or lies over another part of this window.
+    func reachChanged() {
         findCover()
+        if isKeyWindow { holdFocus() }
+        returnFocus()
+    }
+
+    /// Brings `floats`, the lowest first, back in that order, each with what lies over it.
+    func stack(_ floats: [NSWindow]) {
+        let shown = childWindows ?? []
+        let wanted = floats.filter(shown.contains)
+        guard shown.filter(wanted.contains) != wanted else { return }
+        // Past this class: no float comes or goes, so the keyboard stays where it is.
+        for float in wanted {
+            super.removeChildWindow(float)
+            super.addChildWindow(float, ordered: .above)
+            float.orderFront(nil)
+        }
+        reachChanged()
     }
 
     private func findCover() {
         let before = cover
         cover = childWindows?.lazy.compactMap { $0 as? PopupWindow }
-            .last { $0.isCover && $0 !== undrawnCover }
+            .last { $0.coversHost && $0 !== undrawnCover }
         if before == nil, cover != nil {
             keyBeforeCover = NSApplication.shared.keyWindow
         } else if before != nil, cover == nil, let last = keyBeforeCover, last.isVisible {
             // AppKit would take this window, also with a dialog over it.
             let key = NSApplication.shared.keyWindow
             if key == nil || key === before { last.makeKey() }
+        } else if let cover, let before, before !== cover, before.parent == nil {
+            let key = NSApplication.shared.keyWindow
+            if key == nil || key === before { cover.makeKey() }
         }
     }
 
@@ -232,6 +257,40 @@ class LxAppWindow: PlacedWindow {
 
     override func accessibilityChildren() -> [Any]? {
         isOutOfReach ? [] : super.accessibilityChildren()
+    }
+
+    // MARK: - Under a modal float
+
+    /// Had the keyboard in a part of this window that a modal float keeps from the user.
+    private weak var heldFocus: NSView?
+
+    /// Whether `view` lies under the ground of a modal float.
+    func holds(_ view: NSView) -> Bool {
+        childWindows?.contains { float in
+            guard let float = float as? PopupWindow, float.isModal, let region = float.region else { return false }
+            return view.isDescendant(of: region)
+        } ?? false
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        if let view = responder as? NSView, holds(view) {
+            heldFocus = view
+            return false
+        }
+        return super.makeFirstResponder(responder)
+    }
+
+    /// Only once the keyboard comes here: until then the page keeps its caret for the return.
+    private func holdFocus() {
+        guard let view = firstResponder as? NSView, holds(view) else { return }
+        heldFocus = (view as? NSText)?.delegate as? NSView ?? view
+        _ = super.makeFirstResponder(nil)
+    }
+
+    private func returnFocus() {
+        guard let view = heldFocus, !holds(view), !view.isHiddenOrHasHiddenAncestor else { return }
+        heldFocus = nil
+        if view.window === self, firstResponder === self { _ = super.makeFirstResponder(view) }
     }
 
     // MARK: - Coming back
@@ -350,6 +409,7 @@ class LxAppWindow: PlacedWindow {
         if event.keyCode == 51,
            event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
            !(firstResponder is NSText),
+           (windowController as? LxAppShell)?.contentPanelView.map(holds) != true,
            asideLxAppController(containing: firstResponder) == nil,
            Self.navigateMainBackFromKeyboard() {
             return
@@ -382,6 +442,11 @@ class LxAppWindow: PlacedWindow {
         }
         return nil
     }
+}
+
+extension NSView {
+    /// VoiceOver gets no further than here.
+    var isHeldByModalFloat: Bool { (window as? LxAppWindow)?.holds(self) == true }
 }
 
 extension NSWindow {

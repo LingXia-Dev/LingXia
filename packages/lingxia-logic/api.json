@@ -8765,8 +8765,8 @@
       "kind": "namespace",
       "entry": "@lingxia/logic",
       "audience": "any",
-      "summary": "Whether it is on screen, whichever side shows or hides it.",
-      "description": "Whether it is on screen, whichever side shows or hides it.",
+      "summary": "Whether it is shown, whichever side shows or hides it.",
+      "description": "Whether it is shown, whichever side shows or hides it. Stays `true` while its lxapp is not in front.",
       "signatures": [],
       "types": [],
       "tags": {},
@@ -12211,8 +12211,8 @@
           "name": "visible",
           "type": "Live<boolean>",
           "required": true,
-          "summary": "Whether it is on screen, whichever side shows or hides it.",
-          "description": "Whether it is on screen, whichever side shows or hides it."
+          "summary": "Whether it is shown, whichever side shows or hides it.",
+          "description": "Whether it is shown, whichever side shows or hides it. Stays `true` while its lxapp is not in front."
         },
         {
           "name": "opened",
@@ -16886,8 +16886,8 @@
           "name": "visible",
           "type": "Live<boolean>",
           "required": true,
-          "summary": "Whether it is on screen, whichever side shows or hides it.",
-          "description": "Whether it is on screen, whichever side shows or hides it."
+          "summary": "Whether it is shown, whichever side shows or hides it.",
+          "description": "Whether it is shown, whichever side shows or hides it. Stays `true` while its lxapp is not in front."
         },
         {
           "name": "kind",
@@ -19594,8 +19594,8 @@
           "name": "visible",
           "type": "Live<boolean>",
           "required": true,
-          "summary": "Whether it is on screen, whichever side shows or hides it.",
-          "description": "Whether it is on screen, whichever side shows or hides it."
+          "summary": "Whether it is shown, whichever side shows or hides it.",
+          "description": "Whether it is shown, whichever side shows or hides it. Stays `true` while its lxapp is not in front."
         },
         {
           "name": "opened",
