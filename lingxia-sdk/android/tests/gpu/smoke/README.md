@@ -16,7 +16,7 @@ node lingxia-sdk/android/tests/gpu/smoke/run.mjs --project lingxia-sdk/android/t
 `run.mjs` builds the project with `packages/lingxia-view/build.mjs`, cross-builds
 the core for `aarch64-linux-android`, assembles the host and launches it.
 `--page` opens one page of a multi-page fixture (default: the first page).
-It needs Rust's Android target, JDK 17, Android SDK 35 and an NDK; set
+It needs Rust's Android target, JDK 17, Android SDK 36 and an NDK; set
 `ANDROID_HOME` or pass `--sdk`.
 
 Off-device checks for the same pages:

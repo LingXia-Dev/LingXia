@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -46,6 +45,14 @@ internal object TabBarOverflowSheet {
         }
     }
 
+    /** Back closes the panel before the page behind it; false when [activity] shows none. */
+    fun handleBack(activity: Activity): Boolean {
+        val dismiss = activeDismiss ?: return false
+        if (activeAnchor?.rootView !== activity.window.decorView) return false
+        dismiss()
+        return true
+    }
+
     /**
      * @param anchor the tab strip; the panel floats just above it.
      * @param indices positions in `state.list` to offer, in order.
@@ -74,8 +81,7 @@ internal object TabBarOverflowSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            // Take focus so the hardware/gesture back key closes the panel
-            // instead of leaving the lxapp behind it.
+            // Keys go to the panel, not to the page behind it.
             isFocusableInTouchMode = true
         }
         var dismissed = false
@@ -138,12 +144,6 @@ internal object TabBarOverflowSheet {
                 container.addView(replacement)
                 panel = replacement
             }
-        }
-
-        container.setOnKeyListener { _, keyCode, event ->
-            val back = keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP
-            if (back) dismiss()
-            back
         }
 
         rootView.addView(container)

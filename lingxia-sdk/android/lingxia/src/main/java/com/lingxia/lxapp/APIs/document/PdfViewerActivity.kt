@@ -19,7 +19,11 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
@@ -70,6 +74,7 @@ internal class PdfViewerActivity : AppCompatActivity() {
         showMenu = intent.getBooleanExtra(EXTRA_SHOW_MENU, true)
 
         buildLayout()
+        bindWindowInsets()
 
         toolbar.title = displayName
         setSupportActionBar(toolbar)
@@ -209,6 +214,21 @@ internal class PdfViewerActivity : AppCompatActivity() {
         rootLayout.addView(contentFrame)
 
         setContentView(rootLayout)
+    }
+
+    /** The window runs under the system bars: always from API 35 on. */
+    private fun bindWindowInsets() {
+        recyclerView.clipToPadding = false
+        ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            rootLayout.updatePadding(left = bars.left, right = bars.right)
+            toolbar.updateLayoutParams { height = dp(44) + bars.top }
+            toolbar.updatePadding(top = bars.top)
+            recyclerView.updatePadding(bottom = bars.bottom)
+            insets
+        }
     }
 
     private fun openRenderer() {

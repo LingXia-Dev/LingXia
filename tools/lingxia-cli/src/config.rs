@@ -1719,9 +1719,9 @@ impl AndroidConfig {
             return min;
         }
 
-        // 3. Fallback to targetSdk
+        // 3. Fallback to targetSdk, up to the newest level NDK r28 has a compiler for
         if let Some(target) = self.target_sdk {
-            return target;
+            return target.min(35);
         }
 
         // 4. Default to 33
@@ -2311,8 +2311,8 @@ impl LingXiaConfig {
             android: Some(AndroidConfig {
                 package_id: None,
                 min_sdk: Some(28),
-                target_sdk: Some(35),
-                compile_sdk: Some(35),
+                target_sdk: Some(36),
+                compile_sdk: Some(36),
                 ndk_version: None, // Auto-detect
                 api_level: None,   // Derive from minSdk/targetSdk
                 google_play_store: None,

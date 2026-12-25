@@ -39,8 +39,8 @@ pub fn create_android_project(config: &ProjectConfig, versions: &LingXiaVersions
 
     // Add SDK version variables
     vars.insert("MIN_SDK".to_string(), "29".to_string());
-    vars.insert("TARGET_SDK".to_string(), "35".to_string());
-    vars.insert("COMPILE_SDK".to_string(), "35".to_string());
+    vars.insert("TARGET_SDK".to_string(), "36".to_string());
+    vars.insert("COMPILE_SDK".to_string(), "36".to_string());
     vars.insert("SDK_VERSION".to_string(), versions.sdk.clone());
 
     // Process all template files into android/ subdirectory

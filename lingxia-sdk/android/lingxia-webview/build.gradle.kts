@@ -10,7 +10,7 @@ plugins {
 // WebView pages and the View `<webview>` element. A host without them leaves this module out.
 android {
     namespace = "com.lingxia.webview"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         minSdk = 21
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

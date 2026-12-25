@@ -45,6 +45,11 @@
          notify() silently no-ops. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
+        <!-- Android 16 ignores orientation locks on large screens unless an app opts out; pages
+             and `page.orientation.lock()` rely on them. Target 37 drops the opt-out. -->
+        <property
+            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"
+            android:value="true" />
         <activity
             android:name="com.lingxia.lxapp.LxAppActivity"
             android:exported="false"

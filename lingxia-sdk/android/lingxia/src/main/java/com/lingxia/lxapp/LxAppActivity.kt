@@ -613,8 +613,11 @@ class LxAppActivity : AppCompatActivity() {
                 LxAppSystemBackCallback(
                     activity = this,
                     closeOverlay = {
-                        // Close browser overlay first if showing (aligned with Harmony behavior)
-                        if (LxAppBrowser.isShowing()) {
+                        if (TabBarOverflowSheet.handleBack(this@LxAppActivity)) {
+                            // The panel lies over everything else in the window.
+                            true
+                        } else if (LxAppBrowser.isShowing()) {
+                            // Before the page's own layers, as on Harmony.
                             Log.d(TAG, "BackPress: dispatching to LxAppBrowser")
                             LxAppBrowser.handleBack()
                             true

@@ -79,6 +79,13 @@ fn test_android_api_level_derivation() {
         gpu: None,
     };
     assert_eq!(config_explicit.get_api_level(), 33);
+
+    let without_min = AndroidConfig {
+        min_sdk: None,
+        target_sdk: Some(36),
+        ..config
+    };
+    assert_eq!(without_min.get_api_level(), 35);
 }
 
 #[test]

@@ -4,11 +4,11 @@ plugins {
 }
 android {
     namespace = "com.lingxia.compatibility"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.lingxia.compatibility"
         minSdk = 21
-        targetSdk = 35
+        targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { buildConfig = true }

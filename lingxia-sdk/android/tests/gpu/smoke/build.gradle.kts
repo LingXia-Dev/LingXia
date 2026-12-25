@@ -4,11 +4,11 @@ plugins {
 }
 android {
     namespace = "com.lingxia.view"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.lingxia.view.smoke"
         minSdk = 23
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1"
         ndk { abiFilters += "arm64-v8a" }
