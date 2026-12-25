@@ -918,6 +918,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "id",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "expanded",
+        "required": false,
+        "kind": "boolean"
       }
     ],
     "fixed": [],
@@ -2850,6 +2855,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
       },
       {
         "name": "hasTooltip",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "expanded",
         "required": false,
         "kind": "boolean"
       }

@@ -2325,6 +2325,12 @@
           "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
+          "name": "expanded",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself."
+        },
+        {
           "name": "to",
           "type": "LinkTarget",
           "required": false,
@@ -2336,7 +2342,8 @@
         [
           [
             "onClick",
-            "clickAction"
+            "clickAction",
+            "expanded"
           ],
           [
             "to"
@@ -2365,6 +2372,10 @@
           {
             "state": "busy",
             "from": "loading, or a pending clickAction"
+          },
+          {
+            "state": "expanded",
+            "from": "expanded"
           }
         ],
         "keyboard": [],
@@ -10684,6 +10695,12 @@
           "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
+          "name": "expanded",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself."
+        },
+        {
           "name": "to",
           "type": "LinkTarget",
           "required": false,
@@ -10695,7 +10712,8 @@
         [
           [
             "onClick",
-            "clickAction"
+            "clickAction",
+            "expanded"
           ],
           [
             "to"
@@ -10719,6 +10737,10 @@
           {
             "state": "busy",
             "from": "loading, or a pending clickAction"
+          },
+          {
+            "state": "expanded",
+            "from": "expanded"
           }
         ],
         "keyboard": [],
