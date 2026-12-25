@@ -87,6 +87,11 @@ pub trait WindowsNativeContent: Send + Sync {
         corner_radii: [i32; 4],
     ) -> StdResult<()>;
     fn set_content_visible(&self, visible: bool) -> StdResult<()>;
+    /// Hides content whose own window went off the screen and comes back as it was: a field
+    /// being edited in it stays so. [`Self::set_content_visible`] shows it again.
+    fn set_content_aside(&self) -> StdResult<()> {
+        self.set_content_visible(false)
+    }
     fn bring_content_to_front(&self) -> StdResult<()>;
     fn move_focus(&self) -> StdResult<()>;
     fn set_parent_window(&self, window: isize) -> StdResult<()>;
@@ -321,6 +326,15 @@ impl WindowsWebViewHandler {
         match &self.content {
             Content::WebView(webview) => webview.inner.set_content_visible(visible),
             Content::Native(_, native) => native.set_content_visible(visible),
+        }
+    }
+
+    /// Hides content that goes off the screen with its own window, see
+    /// [`WindowsNativeContent::set_content_aside`].
+    pub fn set_content_aside(&self) -> StdResult<()> {
+        match &self.content {
+            Content::WebView(webview) => webview.inner.set_content_visible(false),
+            Content::Native(_, native) => native.set_content_aside(),
         }
     }
 

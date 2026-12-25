@@ -529,6 +529,7 @@ pub struct Page {
     /// Last observed visibility of the root host window, so showing a deferred host refreshes
     /// frames that were presented while the root was hidden.
     root_visible: Cell<bool>,
+    left_with_window: Cell<bool>,
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
@@ -600,6 +601,7 @@ impl Page {
             revealing: Cell::new(false),
             clipped: Cell::new(false),
             root_visible: Cell::new(false),
+            left_with_window: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
             presenter: Arc::new(Presenter {
@@ -689,9 +691,20 @@ impl Page {
         }
     }
 
+    /// Hides the page with the window that is its own and comes back as it was. To the page
+    /// that window is stopped, not taken by another page, so a field being edited stays so.
+    pub fn leave_with_window(&self) {
+        self.left_with_window.set(true);
+        self.host.window_visible(false);
+        self.set_visible(false);
+    }
+
     pub fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) == visible {
             return;
+        }
+        if visible && self.left_with_window.take() {
+            self.host.window_visible(true);
         }
         self.host.set_visible(visible);
         if visible {

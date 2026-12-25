@@ -1782,6 +1782,18 @@ fn hiding_a_page_ends_its_text_input() {
         1,
         "a page pushed over it"
     );
+
+    host.set_visible(true);
+    host.window_visible(false);
+    host.set_visible(false);
+    host.window_visible(true);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert_eq!(
+        host.adapter().log.lock().unwrap().ended_input,
+        1,
+        "a float whose window goes and comes back"
+    );
 }
 
 /// A click whose update throws keeps the shown page under a banner: the click settles.

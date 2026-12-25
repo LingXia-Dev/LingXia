@@ -295,6 +295,11 @@ impl WindowsNativeContent for Content {
         Ok(())
     }
 
+    fn set_content_aside(&self) -> WebResult<()> {
+        self.post(|page| page.leave_with_window());
+        Ok(())
+    }
+
     fn bring_content_to_front(&self) -> WebResult<()> {
         self.post(|page| page.bring_to_front());
         Ok(())

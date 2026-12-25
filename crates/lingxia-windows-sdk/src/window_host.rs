@@ -11638,7 +11638,11 @@ pub fn hide_webview_window(webtag: &WebTag) -> StdResult<()> {
         return Ok(());
     }
     let is_float = cover::keep_back(webtag.key());
-    handler.set_content_visible(false)?;
+    if is_float {
+        handler.set_content_aside()?;
+    } else {
+        handler.set_content_visible(false)?;
+    }
     let native_parent = hwnd_from_handle(handler.native_view().window);
     if current_host.is_some_and(|host| host != native_parent) {
         // A shared workspace outlives a dynamic lxapp main. Detach its
