@@ -1308,10 +1308,12 @@ pub fn hold_launch_window() -> bool {
     lxapp::hold_launch_window()
 }
 
-/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
-/// there is no host theme (the shell keeps native colours) or the role is unknown.
+/// A theme role as `#rrggbb` or `#rrggbbaa`: `appid`'s theme, or the host's for an empty `appid`.
+/// Empty when there is no host theme (the shell keeps native colours) or the role is unknown.
 pub fn theme_role(appid: &str, role: &str, dark: bool) -> String {
-    lxapp::theme::theme_role_hex(appid, role, dark).unwrap_or_default()
+    lxapp::theme::theme_role(appid, role, dark)
+        .map(lingxia_theme::Rgba::hex)
+        .unwrap_or_default()
 }
 
 /// `hovered`, `pressed`, `selected` or `line` as the host's theme draws it on `ground`, as
@@ -1332,8 +1334,8 @@ pub fn host_ground_step(ground: &str, step: &str, dark: bool) -> String {
     .hex()
 }
 
-/// The hairline round the page card as `#rrggbb`, `none` where the shell needs none. Empty when
-/// there is no host theme.
+/// The hairline round the page card as `#rrggbb` or `#rrggbbaa`, `none` where the shell needs
+/// none. Empty when there is no host theme.
 pub fn host_page_edge(dark: bool) -> String {
     match lxapp::theme::host_page_edge(dark) {
         Some(edge) if edge.0[3] == 0 => "none".into(),

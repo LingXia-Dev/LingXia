@@ -32,6 +32,16 @@ impl Rgba {
         }
     }
 
+    /// `#rrggbb` or `#aarrggbb`, as Android and ArkUI read a colour.
+    pub fn argb_hex(self) -> String {
+        let [r, g, b, a] = self.0;
+        if a == 255 {
+            self.hex()
+        } else {
+            format!("#{a:02x}{r:02x}{g:02x}{b:02x}")
+        }
+    }
+
     /// WCAG 2 relative luminance, ignoring alpha.
     pub fn luminance(self) -> f64 {
         let [r, g, b, _] = self.0.map(|channel| linear(f64::from(channel) / 255.0));
@@ -1529,6 +1539,8 @@ mod tests {
         }
         assert_eq!(Rgba::parse("#0f131a80").unwrap().0, [15, 19, 26, 128]);
         assert_eq!(Rgba::parse("#0f131a80").unwrap().hex(), "#0f131a80");
+        assert_eq!(Rgba::parse("#0f131a80").unwrap().argb_hex(), "#800f131a");
+        assert_eq!(Rgba::parse("#0f131a").unwrap().argb_hex(), "#0f131a");
         assert!(Rgba::parse("#12345").is_none() && Rgba::parse("123456").is_none());
     }
 

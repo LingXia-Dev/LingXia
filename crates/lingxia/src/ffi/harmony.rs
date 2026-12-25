@@ -235,11 +235,13 @@ pub fn splash_mark_launch_face(dark: bool) {
     crate::splash::mark_launch_face(dark)
 }
 
-/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
-/// there is no host theme or the role is unknown.
+/// A theme role as `#rrggbb` or `#aarrggbb`: `appid`'s theme, or the host's for an empty `appid`.
+/// Empty when there is no host theme or the role is unknown.
 #[napi]
 pub fn theme_role(appid: String, role: String, dark: bool) -> String {
-    lxapp::theme::theme_role_hex(&appid, &role, dark).unwrap_or_default()
+    lxapp::theme::theme_role(&appid, &role, dark)
+        .map(lingxia_theme::Rgba::argb_hex)
+        .unwrap_or_default()
 }
 
 #[napi]

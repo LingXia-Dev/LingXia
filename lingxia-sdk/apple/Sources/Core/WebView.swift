@@ -509,31 +509,17 @@ final class WebViewManager {
     /// page (a load placeholder, an overflow panel, the ground behind a transition) paints it.
     /// `nil` without an lxapp and without a host theme.
     static func declaredPageColor(appId: String?, dark: Bool) -> PlatformColor? {
-        platformColor(hex: themeRole(appId ?? "", "canvas", dark).toString())
+        NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "canvas", dark).toString())
     }
 
     /// The floor of a page that floats itself, as a dialog, sheet or drawer: `surface-overlay`.
     static func declaredOverlayColor(appId: String?, dark: Bool) -> PlatformColor? {
-        platformColor(hex: themeRole(appId ?? "", "surface-overlay", dark).toString())
+        NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "surface-overlay", dark).toString())
     }
 
     /// The pull-to-refresh spinner: the theme's `accent`.
     static func declaredRefreshIndicatorColor(appId: String?, dark: Bool) -> PlatformColor? {
-        platformColor(hex: themeRole(appId ?? "", "accent", dark).toString())
-    }
-
-    private static func platformColor(hex: String) -> PlatformColor? {
-        var value = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.hasPrefix("#") { value.removeFirst() }
-        guard value.count == 6, let rgb = UInt32(value, radix: 16) else { return nil }
-        let red = CGFloat((rgb >> 16) & 0xFF) / 255
-        let green = CGFloat((rgb >> 8) & 0xFF) / 255
-        let blue = CGFloat(rgb & 0xFF) / 255
-        #if os(macOS)
-        return NSColor(srgbRed: red, green: green, blue: blue, alpha: 1)
-        #else
-        return UIColor(red: red, green: green, blue: blue, alpha: 1)
-        #endif
+        NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "accent", dark).toString())
     }
 
     /// Whether the lxapp is presenting dark, falling back to the system.

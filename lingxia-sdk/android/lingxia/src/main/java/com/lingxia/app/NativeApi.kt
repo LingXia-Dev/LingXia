@@ -140,7 +140,7 @@ internal object NativeApi {
     external fun devMark(): Int
 
     /**
-     * A theme role as `#RRGGBB`: [appId]'s theme, or the host's for an empty id; empty
+     * A theme role as `#RRGGBB` or `#AARRGGBB`: [appId]'s theme, or the host's for an empty id; empty
      * without a host theme or for an unknown role.
      */
     @JvmStatic

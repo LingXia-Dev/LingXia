@@ -176,7 +176,7 @@ declare module 'liblingxia.so' {
   export function splashMarkLaunchFace(dark: boolean): void;
 
   /**
-   * A theme role as `#rrggbb`: `appId`'s theme, or the host's for an empty `appId`.
+   * A theme role as `#rrggbb` or `#aarrggbb`: `appId`'s theme, or the host's for an empty `appId`.
    * Empty when there is no host theme or the role is unknown.
    */
   export function themeRole(appId: string, role: string, dark: boolean): string;

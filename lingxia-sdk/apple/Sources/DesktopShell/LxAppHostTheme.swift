@@ -67,7 +67,7 @@ enum LxAppHostTheme {
 
     static func step(_ step: LxAppHostGroundStep, on ground: LxAppHostGround) -> NSColor {
         NSColor(name: nil) { appearance in
-            parseColor(hostGroundStep(ground.rawValue, step.rawValue, isDark(appearance)).toString())
+            NativeComponentColorStyle.parseColor(hostGroundStep(ground.rawValue, step.rawValue, isDark(appearance)).toString())
                 ?? platformDefault(step)
         }
     }
@@ -76,7 +76,7 @@ enum LxAppHostTheme {
     static var pageEdge: NSColor {
         NSColor(name: nil) { appearance in
             let edge = hostPageEdge(isDark(appearance)).toString()
-            return edge == "none" ? .clear : parseColor(edge) ?? .separatorColor
+            return edge == "none" ? .clear : NativeComponentColorStyle.parseColor(edge) ?? .separatorColor
         }
     }
 
@@ -112,7 +112,7 @@ enum LxAppHostTheme {
         for appearance: NSAppearance
     ) -> NSColor {
         let dark = isDark(appearance)
-        return parseColor(themeRole("", roleName(role), dark).toString())
+        return NativeComponentColorStyle.parseColor(themeRole("", roleName(role), dark).toString())
             ?? platformDefault(role, dark: dark)
     }
 
@@ -154,20 +154,6 @@ enum LxAppHostTheme {
         case .line: .separatorColor
         }
     }
-
-    private static func parseColor(_ value: String) -> NSColor? {
-        guard value.count == 7,
-              value.first == "#",
-              let rgb = UInt32(value.dropFirst(), radix: 16) else {
-            return nil
-        }
-        return NSColor(
-            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
-    }
 }
 
 extension NSView {
@@ -189,9 +175,8 @@ final class LxAppHostThemeLayerView: NSView {
     private let role: LxAppHostThemeRole
     private let alpha: CGFloat?
 
-    /// `alpha: nil` keeps the role color's own alpha, so a platform hairline
-    /// (`separatorColor` is a low-alpha tint) stays a hairline instead of being
-    /// forced up to a solid line.
+    /// `alpha: nil` keeps the role color's own alpha, so a translucent hairline (a theme's
+    /// `line`, or the platform's `separatorColor`) is not forced up to a solid line.
     init(role: LxAppHostThemeRole, alpha: CGFloat? = 1) {
         self.role = role
         self.alpha = alpha

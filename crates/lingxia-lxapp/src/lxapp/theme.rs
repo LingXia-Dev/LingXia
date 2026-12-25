@@ -61,17 +61,16 @@ pub fn app_role(appid: &str, role: Role, dark: bool) -> Rgba {
     looks.role(role, dark, high_contrast())
 }
 
-/// A role as `#rrggbb` for native chrome: `appid`'s theme, or with an empty `appid`, and for a role
+/// A role for native chrome: `appid`'s theme, or with an empty `appid`, and for a role
 /// only a host's theme sets, the host's (`None` without a host theme). `None` for an unknown role
 /// name.
-pub fn theme_role_hex(appid: &str, role: &str, dark: bool) -> Option<String> {
+pub fn theme_role(appid: &str, role: &str, dark: bool) -> Option<Rgba> {
     let role = Role::from_name(role)?;
-    let color = if appid.is_empty() || role.host_only() {
-        host_role(role, dark)?
+    if appid.is_empty() || role.host_only() {
+        host_role(role, dark)
     } else {
-        app_role(appid, role, dark)
-    };
-    Some(color.hex())
+        Some(app_role(appid, role, dark))
+    }
 }
 
 /// `--lx-<role>` for every role but the host's own and `--lx-app-<name>` for every app colour of
