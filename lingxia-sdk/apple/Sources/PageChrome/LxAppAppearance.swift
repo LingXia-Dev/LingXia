@@ -188,6 +188,9 @@ enum LxAppAppearanceRegistry {
             apply(dark, to: webView)
         }
         GpuPages.schemeChanged(appId: appId)
+        #if os(macOS)
+        LxAppSurface.schemeChanged(appId: appId)
+        #endif
         NotificationCenter.default.post(name: .navBarStateChanged, object: appId)
         NotificationCenter.default.post(name: .tabBarStateChanged, object: appId)
     }
@@ -214,14 +217,10 @@ enum LxAppAppearanceRegistry {
         webView.scrollView.layer.backgroundColor = background.cgColor
         #else
         webView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        // Setup pre-paints fixed white (light-first); once a scheme resolves,
-        // the canvas must follow it or dark pages flash white on load/resize.
+        // The ground under the page follows, or a dark page flashes light on load and resize.
         if !webView.drawsTransparentCanvas {
-            let background =
-                dark
-                ? NSColor(srgbRed: 0x1C / 255.0, green: 0x1C / 255.0, blue: 0x1E / 255.0, alpha: 1)
-                : NSColor.white
-            webView.layer?.backgroundColor = background.cgColor
+            webView.layer?.backgroundColor =
+                WebViewManager.opaquePageStyle(appId: webView.appId).color.cgColor
         }
         #endif
     }

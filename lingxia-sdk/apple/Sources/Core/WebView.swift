@@ -476,7 +476,7 @@ final class WebViewManager {
         view.layer?.backgroundColor = style.color.cgColor
     }
 
-    private static func opaquePageStyle(appId: String?) -> (appearance: NSAppearance, color: NSColor) {
+    static func opaquePageStyle(appId: String?) -> (appearance: NSAppearance, color: NSColor) {
         let dark =
             appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) }
             ?? (NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
