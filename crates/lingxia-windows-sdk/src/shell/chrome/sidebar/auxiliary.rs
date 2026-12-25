@@ -277,9 +277,9 @@ pub(in crate::shell::chrome) fn draw_sidebar_auxiliary_section(
         let item_rect = *item_rect;
         if item.pinned {
             if item.active {
-                fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().selection_background);
+                fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().on_shell.selected);
             } else {
-                draw_hover_wash(hdc, item_rect, px(6), cursor);
+                draw_shell_hover(hdc, item_rect, px(6), cursor);
             }
             let left =
                 item_rect.left + (rect_width(&item_rect) - pinned_shortcut_icon_size()).max(0) / 2;
@@ -320,9 +320,9 @@ pub(in crate::shell::chrome) fn draw_sidebar_auxiliary_section(
             continue;
         }
         if item.active {
-            fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().selection_background);
+            fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().on_shell.selected);
         } else {
-            draw_hover_wash(hdc, item_rect, px(6), cursor);
+            draw_shell_hover(hdc, item_rect, px(6), cursor);
         }
         let hovered = rect_contains(&item_rect, cursor.unwrap_or((-1, -1)));
 
@@ -355,7 +355,7 @@ pub(in crate::shell::chrome) fn draw_sidebar_auxiliary_section(
         };
         draw_text(hdc, &item.title, label_rect, text_color, DT_LEFT);
         if hovered {
-            draw_hover_circle(hdc, menu_rect, cursor);
+            draw_hover_circle(hdc, menu_rect, item.active, cursor);
             draw_design_icon_button(
                 hdc,
                 menu_rect,
@@ -365,7 +365,7 @@ pub(in crate::shell::chrome) fn draw_sidebar_auxiliary_section(
             );
         }
         if item.closable && hovered {
-            draw_hover_circle(hdc, close_rect, cursor);
+            draw_hover_circle(hdc, close_rect, item.active, cursor);
             draw_design_icon_button(
                 hdc,
                 close_rect,
@@ -378,7 +378,7 @@ pub(in crate::shell::chrome) fn draw_sidebar_auxiliary_section(
 
     if let Some(add_rect) = auxiliary.add {
         // Add row: a centered "+" glyph only, no label.
-        draw_hover_wash(hdc, add_rect, px(8), cursor);
+        draw_shell_hover(hdc, add_rect, px(8), cursor);
         draw_frame_button_glyph(hdc, GLYPH_ADD, add_rect, shell_palette().text_muted);
     }
 }

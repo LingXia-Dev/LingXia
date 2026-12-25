@@ -667,7 +667,7 @@ mod embedded {
                 log::warn!("embedded webview {webtag:?}: {error}");
                 continue;
             }
-            let _ = view.set_content_geometry(*x, *y, *width, *height, [0; 4], 0);
+            let _ = view.set_content_geometry(*x, *y, *width, *height, [0; 4], Default::default());
             let _ = view.set_content_visible(*shown);
             // The web page's `prefers-color-scheme` follows the View page, live.
             if schemes.insert(webtag.clone(), *dark) != Some(*dark) {

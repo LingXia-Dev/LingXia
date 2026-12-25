@@ -151,10 +151,13 @@ pub(crate) fn shell_panel_radius() -> i32 {
     style::shell_panel_radius()
 }
 
-/// The shell background surrounding the workspace card (theme-dependent) —
-/// the backdrop color the webview corner wedges paint outside the arc.
-pub(crate) fn shell_window_background() -> u32 {
-    style::shell_palette().window_background
+/// What a page card's webview shows outside its rounded corners: the shell and the card's edge.
+pub(crate) fn page_card_corner_outside() -> lingxia_webview::platform::windows::CornerOutside {
+    let palette = style::shell_palette();
+    lingxia_webview::platform::windows::CornerOutside {
+        backdrop: 0xff00_0000 | palette.window_background,
+        edge: palette.page_edge,
+    }
 }
 
 /// Re-read the Win11 light/dark + system-accent theme into the shell palette

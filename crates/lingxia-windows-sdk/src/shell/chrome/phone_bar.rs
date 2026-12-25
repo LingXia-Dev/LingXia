@@ -237,6 +237,7 @@ pub(super) fn draw_phone_browser_bar(
 
 /// Compact tab-switcher bottom sheet: a dimmed backdrop with a rounded-top
 /// panel listing every open provider tab.
+#[derive(Clone)]
 pub(crate) struct PhoneTabSwitcherLayout {
     pub(crate) width: i32,
     pub(crate) height: i32,
@@ -244,6 +245,7 @@ pub(crate) struct PhoneTabSwitcherLayout {
     pub(crate) rows: Vec<PhoneTabSwitcherRow>,
 }
 
+#[derive(Clone)]
 pub(crate) struct PhoneTabSwitcherRow {
     pub(crate) tab_id: String,
     pub(crate) title: String,
@@ -316,7 +318,7 @@ pub(crate) fn phone_tab_switcher_layout(
 }
 
 /// Paints the switcher into a layered-window surface: black backdrop (the
-/// alpha mask turns it into the dim), a white sheet, and the tab rows.
+/// alpha mask turns it into the dim), an overlay sheet, and the tab rows.
 pub(crate) fn paint_phone_tab_switcher(hdc: HDC, layout: &PhoneTabSwitcherLayout) {
     let pal = shell_palette();
     fill_rect(
@@ -333,7 +335,7 @@ pub(crate) fn paint_phone_tab_switcher(hdc: HDC, layout: &PhoneTabSwitcherLayout
         hdc,
         layout.sheet,
         PHONE_SWITCHER_SHEET_RADIUS,
-        pal.panel_background,
+        pal.overlay_background,
     );
     // Square the sheet's bottom corners (it sits flush with the screen edge).
     fill_rect(
@@ -344,7 +346,7 @@ pub(crate) fn paint_phone_tab_switcher(hdc: HDC, layout: &PhoneTabSwitcherLayout
             right: layout.sheet.right,
             bottom: layout.sheet.bottom,
         },
-        pal.panel_background,
+        pal.overlay_background,
     );
     draw_text(
         hdc,
@@ -360,7 +362,7 @@ pub(crate) fn paint_phone_tab_switcher(hdc: HDC, layout: &PhoneTabSwitcherLayout
     );
     for row in &layout.rows {
         if row.active {
-            fill_round_rect_aa(hdc, row.rect, 8, pal.control_surface);
+            fill_round_rect_aa(hdc, row.rect, 8, pal.on_overlay.selected);
         }
         let title_rect = RECT {
             left: row.rect.left + 10,

@@ -363,7 +363,7 @@ pub(super) fn draw_top_bar_controls(
     if !layout.suppress_window_controls
         && let Some(app_icon) = controls.app_icon
     {
-        draw_hover_wash(hdc, app_icon, 5, cursor);
+        draw_shell_hover(hdc, app_icon, 5, cursor);
         draw_app_menu_icon(hdc, app_icon);
     }
     if let Some(toggle) = controls.sidebar_toggle {
@@ -381,7 +381,7 @@ pub(super) fn draw_top_bar_controls(
         // Muted like the sidebar header actions - it's a secondary control,
         // not a primary caption button.
         // Same wash as the header actions it now sits beside.
-        draw_hover_wash(hdc, toggle, 6, cursor);
+        draw_shell_hover(hdc, toggle, 6, cursor);
         draw_design_icon_button(hdc, toggle, icon, shell_palette().text_muted, px(18));
     }
     // Back/forward dim while the presented tab has no history in that
@@ -392,7 +392,7 @@ pub(super) fn draw_top_bar_controls(
         .map(|address_bar| (address_bar.can_go_back, address_bar.can_go_forward))
         .unwrap_or((true, true));
     if let Some(back) = controls.nav_back {
-        draw_hover_wash(hdc, back, 5, cursor);
+        draw_shell_hover(hdc, back, 5, cursor);
         let color = if can_back {
             shell_palette().frame_button_icon
         } else {
@@ -401,7 +401,7 @@ pub(super) fn draw_top_bar_controls(
         draw_design_icon_button(hdc, back, WindowsDesignIcon::Back, color, px(18));
     }
     if let Some(forward) = controls.nav_forward {
-        draw_hover_wash(hdc, forward, 5, cursor);
+        draw_shell_hover(hdc, forward, 5, cursor);
         let color = if can_forward {
             shell_palette().frame_button_icon
         } else {
@@ -410,7 +410,7 @@ pub(super) fn draw_top_bar_controls(
         draw_design_icon_button(hdc, forward, WindowsDesignIcon::Forward, color, px(18));
     }
     if let Some(reload) = controls.nav_reload {
-        draw_hover_wash(hdc, reload, 5, cursor);
+        draw_shell_hover(hdc, reload, 5, cursor);
         draw_design_icon_button(
             hdc,
             reload,
@@ -420,7 +420,7 @@ pub(super) fn draw_top_bar_controls(
         );
     }
     if let Some(close) = controls.browser_close {
-        draw_hover_wash(hdc, close, 5, cursor);
+        draw_shell_hover(hdc, close, 5, cursor);
         draw_frame_button_glyph(hdc, GLYPH_CLOSE, close, shell_palette().frame_button_icon);
     }
     if let Some(address) = controls.address {
@@ -490,7 +490,7 @@ pub(super) fn draw_top_bar_controls(
         );
     }
     if let Some(page_menu) = controls.page_menu {
-        draw_hover_wash(hdc, page_menu, 5, cursor);
+        draw_shell_hover(hdc, page_menu, 5, cursor);
         draw_design_icon_button(
             hdc,
             page_menu,
@@ -718,7 +718,7 @@ fn centered_square(rect: RECT, size: i32) -> RECT {
 /// Draws the Win11-style caption buttons: 46px-wide cells flush against the
 /// top-right edge, Segoe Fluent Icons glyphs (restore glyph while zoomed),
 /// and system hover/pressed states; the close button turns system red with
-/// a white glyph; minimize/maximize get a subtle black overlay.
+/// a white glyph; minimize/maximize step off the shell.
 pub(super) fn draw_window_frame_buttons(hdc: HDC, state: &WindowsChromeState) {
     for (button, rect) in window_frame_button_rects(state.client) {
         let hovered = state.frame_button_hover == Some(button);
@@ -738,15 +738,9 @@ pub(super) fn draw_window_frame_buttons(hdc: HDC, state: &WindowsChromeState) {
                 None
             }
         } else if show_pressed {
-            Some(darken_rgb(
-                shell_palette().window_background,
-                FRAME_BUTTON_PRESSED_OVERLAY,
-            ))
+            Some(shell_palette().frame_button_pressed)
         } else if show_hover {
-            Some(darken_rgb(
-                shell_palette().window_background,
-                FRAME_BUTTON_HOVER_OVERLAY,
-            ))
+            Some(shell_palette().frame_button_hovered)
         } else {
             None
         };
@@ -772,12 +766,6 @@ pub(super) fn draw_window_frame_buttons(hdc: HDC, state: &WindowsChromeState) {
         };
         draw_frame_button_glyph(hdc, glyph, rect, glyph_color);
     }
-}
-
-/// Blends `percent`% black into an `0xRRGGBB` color.
-pub(super) fn darken_rgb(rgb: u32, percent: u32) -> u32 {
-    let blend = |channel: u32| channel * (100 - percent) / 100;
-    (blend((rgb >> 16) & 0xff) << 16) | (blend((rgb >> 8) & 0xff) << 8) | blend(rgb & 0xff)
 }
 
 pub(super) fn draw_frame_button_glyph(hdc: HDC, glyph: &str, rect: RECT, rgb: u32) {

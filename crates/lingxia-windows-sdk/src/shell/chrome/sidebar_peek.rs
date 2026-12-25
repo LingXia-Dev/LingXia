@@ -353,7 +353,7 @@ pub(crate) fn paint_sidebar_peek(hdc: HDC, peek: &SidebarPeekLayout, cursor: Opt
     draw_footer_actions(hdc, body, &peek.local_rects(), &peek.layout, cursor);
     // Same metrics as the rail draws it, so opening the peek moves nothing.
     let expand = peek.expand_rect();
-    draw_hover_wash(hdc, expand, 6, cursor);
+    draw_shell_hover(hdc, expand, 6, cursor);
     draw_design_icon_button(
         hdc,
         expand,
@@ -364,13 +364,15 @@ pub(crate) fn paint_sidebar_peek(hdc: HDC, peek: &SidebarPeekLayout, cursor: Opt
     for (index, rect) in peek.header_action_rects() {
         let action = &peek.header_actions[index];
         if !action.disabled {
-            draw_hover_wash(hdc, rect, px(6), cursor);
+            draw_shell_hover(hdc, rect, px(6), cursor);
         }
         super::sidebar::draw_header_action_icon(hdc, rect, action);
     }
     match peek.position {
-        WindowsShellTabBarPosition::Right => draw_left_border(hdc, body, shell_palette().divider),
-        _ => draw_right_border(hdc, body, shell_palette().divider),
+        WindowsShellTabBarPosition::Right => {
+            draw_left_border(hdc, body, shell_palette().on_shell.line)
+        }
+        _ => draw_right_border(hdc, body, shell_palette().on_shell.line),
     }
 }
 

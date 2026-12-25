@@ -193,6 +193,10 @@ impl WindowsShell for SdkShell {
         crate::window_host::repaint_all_host_chrome();
     }
 
+    fn host_roles_changed(&self) {
+        crate::window_host::repaint_all_host_chrome();
+    }
+
     fn lift_launch_face(&self) {
         #[cfg(feature = "runtime")]
         if self.default_host() {

@@ -88,6 +88,12 @@ impl Appearance for Platform {
         }
     }
 
+    fn host_roles_changed(&self) {
+        if let Some(shell) = super::shell::shell() {
+            shell.host_roles_changed();
+        }
+    }
+
     fn apply_lxapp_appearance(&self, appid: &str, dark: bool) -> Result<(), Error> {
         use lingxia_webview::platform::windows::{
             WindowsPreferredColorScheme, find_webview_handler,

@@ -360,18 +360,11 @@ pub(super) fn draw_sidebar_tab_bar(
     let chevron_rect = sidebar_group_chevron_rect(rect, tabbar, scroll_offset);
     let close_rect = sidebar_group_close_rect(rect, tabbar, scroll_offset);
     let menu_rect = sidebar_group_menu_rect(rect, tabbar, scroll_offset);
-    // The active lxapp is a top-level tab just like a web tab. macOS gives the
-    // group header a quiet wash while its selected child carries the stronger
-    // page-level card, preserving both levels without stacking white pills.
-    if tabbar.group_active {
-        fill_round_rect_aa(
-            hdc,
-            group_rect,
-            px(6),
-            shell_palette().group_active_background,
-        );
+    let selected = tabbar.group_header_selected();
+    if selected {
+        fill_round_rect_aa(hdc, group_rect, px(6), shell_palette().on_shell.selected);
     } else {
-        draw_hover_wash(hdc, group_rect, px(6), cursor);
+        draw_shell_hover(hdc, group_rect, px(6), cursor);
     }
     let hovered = rect_contains(&group_rect, cursor.unwrap_or((-1, -1)));
     // The lxapp's own icon (via the app-info API) leads the group header.
@@ -397,7 +390,7 @@ pub(super) fn draw_sidebar_tab_bar(
         } else {
             WindowsDesignIcon::DisclosureDown
         };
-        draw_hover_circle(hdc, chevron_rect, cursor);
+        draw_hover_circle(hdc, chevron_rect, selected, cursor);
         draw_design_icon_button(
             hdc,
             chevron_rect,
@@ -407,7 +400,7 @@ pub(super) fn draw_sidebar_tab_bar(
         );
     }
     if tabbar.group_closable && hovered {
-        draw_hover_circle(hdc, close_rect, cursor);
+        draw_hover_circle(hdc, close_rect, selected, cursor);
         draw_design_icon_button(
             hdc,
             close_rect,
@@ -417,7 +410,7 @@ pub(super) fn draw_sidebar_tab_bar(
         );
     }
     if hovered {
-        draw_hover_circle(hdc, menu_rect, cursor);
+        draw_hover_circle(hdc, menu_rect, selected, cursor);
         draw_design_icon_button(
             hdc,
             menu_rect,
@@ -427,7 +420,8 @@ pub(super) fn draw_sidebar_tab_bar(
         );
     }
     if !tabbar.items_collapsed {
-        draw_sidebar_items(hdc, rect, tabbar, cursor, scroll_offset);
+        let steps = shell_palette().on_shell;
+        draw_sidebar_items(hdc, rect, tabbar, steps, cursor, scroll_offset);
     }
 
     draw_sidebar_auxiliary_section(hdc, rect, tabbar, cursor, scroll_offset, viewport_bottom);
@@ -447,7 +441,7 @@ pub(super) fn draw_sidebar_tab_bar(
                 right: rect.right - sidebar_item_inset(),
                 bottom: rect.bottom,
             },
-            shell_palette().divider,
+            shell_palette().on_shell.line,
         );
     }
     for (action_id, action_rect) in sidebar_header_action_rects(rect, tabbar) {
@@ -459,7 +453,7 @@ pub(super) fn draw_sidebar_tab_bar(
             continue;
         };
         if !action.disabled {
-            draw_hover_wash(hdc, action_rect, px(6), cursor);
+            draw_shell_hover(hdc, action_rect, px(6), cursor);
         }
         draw_header_action_icon(hdc, action_rect, action);
     }
@@ -516,6 +510,7 @@ pub(super) fn draw_sidebar_items(
     hdc: HDC,
     rect: RECT,
     tabbar: &WindowsShellTabBarLayout,
+    steps: Steps,
     cursor: Option<(i32, i32)>,
     scroll_offset: i32,
 ) {
@@ -547,7 +542,7 @@ pub(super) fn draw_sidebar_items(
                 bottom: (last.bottom - px(7))
                     .max(sidebar_group_bottom(rect, tabbar, scroll_offset) - px(2)),
             },
-            shell_palette().divider,
+            steps.line,
         );
     }
 
@@ -559,12 +554,7 @@ pub(super) fn draw_sidebar_items(
             // A flat selection avoids the horizontal shadow residue that was
             // especially visible while the old and new rows repainted during
             // tab switches. The accent guide already carries active emphasis.
-            fill_round_rect_aa(
-                hdc,
-                item_rect,
-                px(6),
-                shell_palette().tab_selected_background,
-            );
+            fill_round_rect_aa(hdc, item_rect, px(6), steps.selected);
             let guide_x = rect.left + sidebar_item_inset() + px(12);
             fill_round_rect_aa(
                 hdc,
@@ -578,7 +568,7 @@ pub(super) fn draw_sidebar_items(
                 tabbar.selected_color,
             );
         } else {
-            draw_hover_wash(hdc, item_rect, px(6), cursor);
+            draw_step_hover(hdc, item_rect, px(6), steps, cursor);
         }
 
         let label_rect = RECT {
@@ -588,7 +578,7 @@ pub(super) fn draw_sidebar_items(
             bottom: item_rect.bottom,
         };
         let text_color = if selected {
-            tabbar.selected_color
+            shell_palette().text_primary
         } else {
             tabbar.color
         };
@@ -632,13 +622,14 @@ fn draw_sidebar_rail(
         );
     }
     if let Some(divider) = sidebar_rail_pinned_divider_rect(rect, tabbar, scroll_offset) {
-        fill_rect(hdc, divider, shell_palette().divider);
+        fill_rect(hdc, divider, shell_palette().on_shell.line);
     }
     let app_rect = sidebar_rail_item_rect(rect, sidebar_group_rail_index(tabbar), scroll_offset);
     if tabbar.group_active {
-        fill_round_rect_aa(hdc, app_rect, px(6), shell_palette().selection_background);
+        fill_round_rect_aa(hdc, app_rect, px(6), shell_palette().on_shell.selected);
+    } else {
+        draw_shell_hover(hdc, app_rect, px(6), cursor);
     }
-    draw_hover_wash(hdc, app_rect, px(6), cursor);
     let app_icon_rect = centered_icon_rect(app_rect, sidebar_rail_icon_size());
     draw_icon_or_default(
         hdc,
@@ -660,9 +651,10 @@ fn draw_sidebar_rail(
             scroll_offset,
         );
         if item.active {
-            fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().selection_background);
+            fill_round_rect_aa(hdc, item_rect, px(6), shell_palette().on_shell.selected);
+        } else {
+            draw_shell_hover(hdc, item_rect, px(6), cursor);
         }
-        draw_hover_wash(hdc, item_rect, px(6), cursor);
         let icon_rect = centered_icon_rect(item_rect, sidebar_rail_icon_size());
         let drew = match item.icon_png.as_deref() {
             Some(png) => draw_icon_from_png_bytes(hdc, &item.id, png, icon_rect),
@@ -685,7 +677,7 @@ fn draw_sidebar_rail(
     // auxiliary section (full browser environment only).
     if tabbar.show_auxiliary_add {
         let add_rect = sidebar_rail_add_rect(rect, tabbar, scroll_offset);
-        draw_hover_wash(hdc, add_rect, px(8), cursor);
+        draw_shell_hover(hdc, add_rect, px(8), cursor);
         draw_frame_button_glyph(hdc, GLYPH_ADD, add_rect, shell_palette().text_muted);
     }
 
@@ -696,7 +688,7 @@ fn draw_sidebar_rail(
     // Keep the control outside the scrolling navigation clip. It stays
     // actionable in compact desktop, where it peeks instead of pinning.
     let expand_rect = sidebar_rail_expand_rect(rect);
-    draw_hover_wash(hdc, expand_rect, px(6), cursor);
+    draw_shell_hover(hdc, expand_rect, px(6), cursor);
     draw_design_icon_button(
         hdc,
         expand_rect,

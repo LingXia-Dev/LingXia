@@ -6,6 +6,15 @@
 
 use super::*;
 
+/// What a rounded content corner shows outside its arc.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CornerOutside {
+    /// `0xAARGB`; alpha 0 leaves the corner to the clip alone, `0xFF` covers it.
+    pub backdrop: u32,
+    /// A hairline round the arc on an opaque backdrop, `0xRRGGBB`.
+    pub edge: Option<u32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowsWebViewNativeView {
     pub window: isize,
@@ -265,8 +274,7 @@ impl WindowsWebViewHandler {
     }
 
     /// Bounds plus per-corner rounding applied in one composition commit:
-    /// clip radii `[tl, tr, br, bl]` and the `0xAARGB` backdrop the corner
-    /// wedges paint outside the arc (alpha 0 = clip only, no wedges).
+    /// clip radii `[tl, tr, br, bl]` and what lies outside the arc.
     /// Windowed hosting applies the bounds and ignores the corner style.
     pub fn set_content_geometry(
         &self,
@@ -275,14 +283,14 @@ impl WindowsWebViewHandler {
         width: i32,
         height: i32,
         corner_radii: [i32; 4],
-        corner_color: u32,
+        outside: CornerOutside,
     ) -> StdResult<()> {
         let rect = content_rect(left, top, width, height);
         match &self.content {
             Content::WebView(webview) => {
                 webview
                     .inner
-                    .set_content_geometry(rect, corner_radii, corner_color)
+                    .set_content_geometry(rect, corner_radii, outside)
             }
             Content::Native(_, native) => {
                 native.set_content_geometry(left, top, width.max(0), height.max(0), corner_radii)

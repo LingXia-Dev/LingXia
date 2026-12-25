@@ -40,7 +40,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use lingxia_webview::platform::windows::{
-    ParentRetirement, ParkOutcome, WindowsWebViewHandler, WindowsWebViewNativeView,
+    CornerOutside, ParentRetirement, ParkOutcome, WindowsWebViewHandler, WindowsWebViewNativeView,
     WindowsWebViewNativeViewHost, find_webview_handler, is_webview_ui_thread,
     run_on_webview_ui_thread, set_webview_native_view_host,
 };
@@ -604,9 +604,8 @@ struct ContentBounds {
     /// a radii-only layout change (aside open/close, dock/float, frame
     /// enter/exit) still reaches the webview.
     corner_radii: [i32; 4],
-    /// Wedge backdrop color; part of the dedupe key so theme flips repaint
-    /// the corner wedges.
-    corner_color: u32,
+    /// Part of the dedupe key so theme flips repaint the corner wedges.
+    corner_outside: CornerOutside,
     /// Device-frame fit factor ×1000; part of the dedupe key so a device
     /// switch re-applies the webview's rasterization scale.
     css_scale_milli: u32,
@@ -3533,12 +3532,12 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
     content
 }
 
-/// Per-corner composition rounding for a surface — clip radii plus the
-/// backdrop color its corner wedges paint — derived from the same layout
+/// Per-corner composition rounding for a surface — clip radii plus what its
+/// corner wedges paint — derived from the same layout
 /// pass that produced `rect`. Square whenever the surface is not part of a
 /// rounded silhouette (fullscreen drill, no shell chrome, collapsed rect).
 #[cfg(feature = "shell-chrome")]
-fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u32) {
+fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], CornerOutside) {
     // A framed simulator screen rounds to the device silhouette, not the
     // shell workspace. Floating overlays live in their own top-level window,
     // so resolve their framed owner and compare both rectangles in screen
@@ -3549,15 +3548,15 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
         return style;
     }
     if windows_chrome_renderer().is_none() || webtag_is_fullscreen_drill(webtag_key) {
-        return ([0; 4], 0);
+        return ([0; 4], CornerOutside::default());
     }
-    let backdrop = 0xff00_0000 | crate::shell::shell_window_background();
+    let outside = crate::shell::page_card_corner_outside();
     let mut client = RECT::default();
     if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_err() {
-        return ([0; 4], 0);
+        return ([0; 4], CornerOutside::default());
     }
     let Some(active_key) = active_webtag_key_for_window(hwnd) else {
-        return ([0; 4], 0);
+        return ([0; 4], CornerOutside::default());
     };
     // Main and each attached panel are individual cards separated by
     // gutters — the macOS aside look. A surface rounds against its own card
@@ -3581,7 +3580,7 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
                     card,
                     crate::shell::shell_content_radius(),
                 ),
-                backdrop,
+                outside,
             );
         }
     }
@@ -3589,12 +3588,12 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
     if let Some(panel_id) = panel_id_for_webtag(webtag_key)
         && !panel_is_docked(&panel_id)
     {
-        return ([crate::shell::shell_panel_radius(); 4], backdrop);
+        return ([crate::shell::shell_panel_radius(); 4], outside);
     }
     let Some(silhouette) =
         crate::shell::workspace_silhouette_rect(client, &current_window_layout(&active_key))
     else {
-        return ([0; 4], 0);
+        return ([0; 4], CornerOutside::default());
     };
     (
         crate::shell::workspace_corner_radii(
@@ -3602,7 +3601,7 @@ fn surface_clip_style(hwnd: HWND, webtag_key: &str, rect: RECT) -> ([i32; 4], u3
             silhouette,
             crate::shell::shell_content_radius(),
         ),
-        backdrop,
+        outside,
     )
 }
 
@@ -3674,7 +3673,7 @@ fn device_frame_surface_clip_style(
     hwnd: HWND,
     webtag_key: &str,
     rect: RECT,
-) -> Option<([i32; 4], u32)> {
+) -> Option<([i32; 4], CornerOutside)> {
     let frame_owner = floating_overlay_owner(webtag_key).unwrap_or(hwnd);
     let (radius, corner_color) =
         crate::device_frame::device_frame_screen_clip_style(hwnd_handle(frame_owner))?;
@@ -3687,7 +3686,10 @@ fn device_frame_surface_clip_style(
     let surface = client_rect_to_screen(hwnd, rect)?;
     Some((
         device_frame_surface_corner_radii(surface, screen, radius),
-        0xff00_0000 | corner_color,
+        CornerOutside {
+            backdrop: 0xff00_0000 | corner_color,
+            edge: None,
+        },
     ))
 }
 
@@ -3726,8 +3728,8 @@ fn presentation_region(_hwnd: HWND) -> Option<([i32; 4], [i32; 4])> {
 }
 
 #[cfg(not(feature = "shell-chrome"))]
-fn surface_clip_style(_hwnd: HWND, _webtag_key: &str, _rect: RECT) -> ([i32; 4], u32) {
-    ([0; 4], 0)
+fn surface_clip_style(_hwnd: HWND, _webtag_key: &str, _rect: RECT) -> ([i32; 4], CornerOutside) {
+    ([0; 4], CornerOutside::default())
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -5415,6 +5417,7 @@ struct PhoneTabSwitcher {
     window: isize,
     owner: isize,
     layout: crate::shell::PhoneTabSwitcherLayout,
+    screen_corner_radius: i32,
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -5515,6 +5518,7 @@ fn toggle_phone_tab_switcher_on_thread(owner: isize, tabs: Vec<(String, String, 
                     window: hwnd_handle(window),
                     owner: hwnd_handle(owner_hwnd),
                     layout,
+                    screen_corner_radius,
                 },
             );
         })
@@ -5545,6 +5549,23 @@ fn toggle_phone_tab_switcher_on_thread(owner: isize, tabs: Vec<(String, String, 
         height,
         tabs.len()
     );
+}
+
+/// Draws an open switcher again in the colours now in effect.
+#[cfg(feature = "shell-chrome")]
+fn repaint_phone_tab_switcher(owner: isize) {
+    let open = PHONE_TAB_SWITCHERS
+        .get()
+        .and_then(|switchers| switchers.lock().ok())
+        .and_then(|switchers| {
+            let open = switchers.get(&owner)?;
+            Some((open.window, open.layout.clone(), open.screen_corner_radius))
+        });
+    if let Some((window, layout, radius)) = open
+        && is_window_handle_valid(window)
+    {
+        upload_phone_tab_switcher(hwnd_from_handle(window), &layout, radius);
+    }
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -6197,7 +6218,7 @@ fn sync_content_bounds_in_card(hwnd: HWND, card_key: &str, webtag_key: &str, rec
     }
     let width = (rect.right - rect.left).max(0);
     let height = (rect.bottom - rect.top).max(0);
-    let (corner_radii, corner_color) = surface_clip_style(hwnd, card_key, rect);
+    let (corner_radii, corner_outside) = surface_clip_style(hwnd, card_key, rect);
     let css_scale = window_css_scale(hwnd);
     let host_bounds = ContentBounds {
         hwnd: hwnd_handle(hwnd),
@@ -6206,7 +6227,7 @@ fn sync_content_bounds_in_card(hwnd: HWND, card_key: &str, webtag_key: &str, rec
         width,
         height,
         corner_radii,
-        corner_color,
+        corner_outside,
         css_scale_milli: (css_scale * 1000.0).round() as u32,
     };
     let Some(webtag) = webtag_for_key(webtag_key) else {
@@ -6242,7 +6263,7 @@ fn sync_content_bounds_in_card(hwnd: HWND, card_key: &str, webtag_key: &str, rec
             controller_bounds.right - controller_bounds.left,
             controller_bounds.bottom - controller_bounds.top,
             corner_radii,
-            corner_color,
+            corner_outside,
         )
     {
         log::debug!("Failed to sync Windows WebView content bounds: {err}");
@@ -7037,6 +7058,8 @@ pub(crate) fn repaint_all_host_chrome() {
         }
         invalidate_window(host);
         let _ = request_host_layout_sync_inner(host, true);
+        let owner = hwnd_handle(host);
+        post_to_window_thread(owner, Box::new(move || repaint_phone_tab_switcher(owner)));
     }
 }
 
@@ -14363,12 +14386,12 @@ mod tests {
     #[cfg(feature = "shell-chrome")]
     use super::apply_phone_switcher_alpha;
     use super::{
-        ChromeBackBuffer, ContentBounds, MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH,
-        WindowResizeDrag, WindowResizeEdge, WindowsFrameButton, clear_webtag_content_bounds,
-        default_host_parent_window, frame_button_from_non_client_hit, frame_button_non_client_hit,
-        full_chrome_window_style, lock_leaves_seen, registered_host_keeps_message_loop,
-        resized_window_rect, same_window_generation, shell_window_style,
-        webtag_content_bounds_changed,
+        ChromeBackBuffer, ContentBounds, CornerOutside, MAIN_WINDOW_MIN_HEIGHT,
+        MAIN_WINDOW_MIN_WIDTH, WindowResizeDrag, WindowResizeEdge, WindowsFrameButton,
+        clear_webtag_content_bounds, default_host_parent_window, frame_button_from_non_client_hit,
+        frame_button_non_client_hit, full_chrome_window_style, lock_leaves_seen,
+        registered_host_keeps_message_loop, resized_window_rect, same_window_generation,
+        shell_window_style, webtag_content_bounds_changed,
     };
     use super::{
         centered_origin, custom_shell_minmax_info, fit_rect_to_work_area, monitor_edge_is_outer,
@@ -14682,7 +14705,7 @@ mod tests {
             width: 840,
             height: 736,
             corner_radii: [0; 4],
-            corner_color: 0,
+            corner_outside: CornerOutside::default(),
             css_scale_milli: 1_000,
         };
         clear_webtag_content_bounds(key);

@@ -283,7 +283,7 @@ pub(in crate::shell::chrome) fn draw_footer_actions(
         let text_color = palette.text_muted;
 
         if !disabled {
-            draw_hover_wash(hdc, rect, px(6), cursor);
+            draw_shell_hover(hdc, rect, px(6), cursor);
         }
 
         let icon_rect = if icon_only {

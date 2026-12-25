@@ -50,6 +50,8 @@ pub trait WindowsShell: Send + Sync + 'static {
     fn automation_hold_changed(&self);
     /// The product's light/dark setting moved.
     fn color_mode_changed(&self);
+    /// The host's theme or the contrast moved.
+    fn host_roles_changed(&self);
     /// The home page's first frame is ready: reveal the window.
     fn lift_launch_face(&self);
     fn exit(&self);

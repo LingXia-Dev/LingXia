@@ -80,7 +80,7 @@ pub use composition::{
 };
 pub use environment::set_windows_context_menu_refresh_provider;
 pub use native_view::{
-    ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
+    CornerOutside, ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
     WindowsWebViewNativeView, WindowsWebViewNativeViewHost, create_native_content_parent,
     destroy_native_content_parent, find_webview_handler, list_content_webtags,
     preferred_color_scheme_for, register_native_content, retire_native_content_parent,

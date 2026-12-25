@@ -1995,7 +1995,8 @@ fn sync_app_shell_layout(appid: &str) {
                 match layout.navigation_bar.as_ref().filter(|nav| nav.visible) {
                     Some(nav) => (nav.text_color, nav.background_color),
                     None => {
-                        let chrome = super::style::shell_palette().window_background;
+                        let chrome = super::style::declared_page_background()
+                            .unwrap_or(super::style::shell_palette().window_background);
                         (contrasting_text_color(chrome), chrome)
                     }
                 }
@@ -2261,7 +2262,7 @@ fn build_window_layout_with_visible_main(
 /// A visible side column under a simulated status bar: the status bar becomes
 /// one neutral band over the column and the content, instead of taking the
 /// content's navigation-bar color across the whole width.
-fn status_band_in(layout: &WindowsShellWindowLayout) -> bool {
+pub(super) fn status_band_in(layout: &WindowsShellWindowLayout) -> bool {
     layout.tab_bar.as_ref().is_some_and(status_band_beside)
         || layout
             .touch_tab_bar

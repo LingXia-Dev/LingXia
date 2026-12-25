@@ -45,6 +45,17 @@ pub struct WindowsShellTabBarItemLayout {
 }
 
 impl WindowsShellTabBarLayout {
+    /// Whether the sidebar group's header carries the selection. One fill says
+    /// where the user is: an open header leaves it to its selected row.
+    pub fn group_header_selected(&self) -> bool {
+        let row_selected = !self.items_collapsed
+            && self
+                .items
+                .iter()
+                .any(|item| self.selected_index == item.index as i32);
+        self.group_active && !row_selected
+    }
+
     /// First item the bottom strip folds behind "more". Only the compact
     /// bottom shape folds; a sidebar lists everything it is given.
     pub fn bottom_overflow_start(&self) -> Option<usize> {
@@ -387,6 +398,22 @@ mod click_index_tests {
             show_auxiliary_add: false,
             header_actions: Vec::new(),
         }
+    }
+
+    #[test]
+    fn one_fill_says_where_the_user_is_in_a_sidebar_group() {
+        let mut bar = tabbar(vec![item(0), item(2)]);
+        assert!(!bar.group_header_selected());
+
+        bar.items_collapsed = true;
+        assert!(bar.group_header_selected());
+
+        bar.items_collapsed = false;
+        bar.selected_index = -1;
+        assert!(bar.group_header_selected());
+
+        bar.group_active = false;
+        assert!(!bar.group_header_selected());
     }
 
     #[test]

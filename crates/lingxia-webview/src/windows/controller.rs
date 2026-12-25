@@ -131,13 +131,13 @@ pub(crate) enum UiCommand {
         resp: Sender<StdResult<()>>,
     },
     /// Position the controller and set the per-corner rounding (radii +
-    /// wedge backdrop color) in one composition commit, so bounds and
+    /// what lies outside the arc) in one composition commit, so bounds and
     /// corners never present out of sync. Windowed hosting applies the
     /// bounds and ignores the corner style.
     SetContentGeometry {
         bounds: RECT,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: super::CornerOutside,
         resp: Sender<StdResult<()>>,
     },
     /// Show or hide the WebView2 controller without touching the parent HWND.
@@ -669,12 +669,12 @@ impl WebViewInner {
         &self,
         bounds: RECT,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: super::CornerOutside,
     ) -> StdResult<()> {
         self.dispatch_command_same_thread_safe(|resp| UiCommand::SetContentGeometry {
             bounds,
             radii,
-            corner_color,
+            outside,
             resp,
         })
     }
@@ -1715,10 +1715,10 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
         UiCommand::SetContentGeometry {
             bounds,
             radii,
-            corner_color,
+            outside,
             resp,
         } => {
-            let result = set_content_geometry(state, bounds, Some((radii, corner_color)));
+            let result = set_content_geometry(state, bounds, Some((radii, outside)));
             let _ = resp.send(result);
         }
         UiCommand::SetContentVisible { visible, resp } => {
@@ -1917,7 +1917,7 @@ fn bring_controller_content_to_front(state: &mut UiState) -> StdResult<()> {
 fn set_content_geometry(
     state: &mut UiState,
     bounds: RECT,
-    corners: Option<([i32; 4], u32)>,
+    corners: Option<([i32; 4], super::CornerOutside)>,
 ) -> StdResult<()> {
     match &mut state.hosting {
         HostingMode::Windowed => unsafe {
