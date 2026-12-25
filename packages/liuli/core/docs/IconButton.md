@@ -116,6 +116,7 @@ export function InRows() {
 | `variant` | `ButtonVariant` | `'ghost'` | In a ButtonGroup the group's variant, unless set here. Quiet by default: an icon button is rarely the main action. |
 | `size` | `ButtonSize` | `'md'` | 32, 40 or 48 points square. In a ButtonGroup the group's size, unless set here. |
 | `edge` | `ButtonEdge` |  | At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. |
+| `keepFocus` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle attached to the button: to bring focus back to it after an action. |
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled: read as its description while disabled; not drawn. |

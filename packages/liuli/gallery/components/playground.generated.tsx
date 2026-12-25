@@ -2839,6 +2839,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         ]
       },
       {
+        "name": "keepFocus",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
         "name": "disabled",
         "required": false,
         "kind": "boolean"
