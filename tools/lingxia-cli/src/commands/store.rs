@@ -173,6 +173,9 @@ fn submit(platform: StorePlatform, opts: SubmitOptions) -> Result<()> {
         &artifact,
         &expected_identity(&config, platform, packaged.env)?,
     )?;
+    if artifact.extension().is_some_and(|ext| ext == "aab") {
+        artifact_identity::verify_bundle_signature(&artifact)?;
+    }
 
     println!(
         "{} uploading {} to {}",

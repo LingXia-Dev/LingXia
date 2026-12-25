@@ -92,11 +92,27 @@ gradle.allprojects { proj ->
                 ext.defaultConfig.ndk.abiFilters.addAll(abis)
                 proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
             }
+            def compileSdk = proj.findProperty("lingxia.compileSdk")
+            if (compileSdk != null && !compileSdk.toString().isEmpty()) {
+                ext.compileSdk = compileSdk.toString().toInteger()
+                proj.logger.lifecycle("[lingxia] compileSdk set to ${compileSdk}")
+            }
+            def targetSdk = proj.findProperty("lingxia.targetSdk")
+            if (targetSdk != null && !targetSdk.toString().isEmpty()) {
+                ext.defaultConfig.targetSdk = targetSdk.toString().toInteger()
+                proj.logger.lifecycle("[lingxia] targetSdk set to ${targetSdk}")
+            }
             // lingxia.yaml's minSdk also sets the native API level: the two must agree.
             def minSdk = proj.findProperty("lingxia.minSdk")
             if (minSdk != null && !minSdk.toString().isEmpty()) {
                 ext.defaultConfig.minSdk = minSdk.toString().toInteger()
                 proj.logger.lifecycle("[lingxia] minSdk set to ${minSdk}")
+            }
+        }
+        def overlay = proj.findProperty("lingxia.manifestOverlay")
+        if (overlay != null && !overlay.toString().isEmpty()) {
+            proj.androidComponents.onVariants(proj.androidComponents.selector().all()) { variant ->
+                variant.sources.manifests.addStaticManifestFile(overlay.toString())
             }
         }
     }
@@ -464,13 +480,32 @@ gradle.settingsEvaluated {{ settings ->
             .arg(application_id_arg)
             .arg(app_name_arg)
             .arg(abis_arg);
-        if let Some(min_sdk) = config
+        if let Some(android) = config
             .lingxia_config
             .as_ref()
             .and_then(|c| c.android.as_ref())
-            .and_then(|android| android.min_sdk)
         {
-            command.arg(format!("-Plingxia.minSdk={min_sdk}"));
+            for (name, level) in [
+                ("minSdk", android.min_sdk),
+                ("targetSdk", android.target_sdk),
+                ("compileSdk", android.compile_sdk),
+            ] {
+                if let Some(level) = level {
+                    command.arg(format!("-Plingxia.{name}={level}"));
+                }
+            }
+        }
+        if config.android_aab {
+            let host = project_root.join("app/src/main/AndroidManifest.xml");
+            let manifest = fs::read_to_string(&host)
+                .with_context(|| format!("Failed to read {}", host.display()))?;
+            let manifest = play_manifest_overlay(&manifest)
+                .with_context(|| format!("Failed to parse {}", host.display()))?;
+            let overlay = res_overlay
+                .res_overlay_dir
+                .with_file_name("play-AndroidManifest.xml");
+            write_overlay_file(&overlay, manifest.as_bytes())?;
+            command.arg(format!("-Plingxia.manifestOverlay={}", overlay.display()));
         }
         // Without capabilities.webview the app leaves the SDK's WebView module out.
         let webview = config
@@ -988,6 +1023,50 @@ fn collect_asset_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result
         }
     }
     Ok(())
+}
+
+/// Permissions of the SDK that Google Play grants only to an app built around them: updating
+/// itself is Play's job there, and picking a photo needs no read access.
+const PLAY_RESTRICTED_PERMISSIONS: [&str; 4] = [
+    "android.permission.REQUEST_INSTALL_PACKAGES",
+    "android.permission.READ_MEDIA_IMAGES",
+    "android.permission.READ_MEDIA_VIDEO",
+    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+];
+
+/// The manifest merged over a Play bundle's: it drops [`PLAY_RESTRICTED_PERMISSIONS`], except
+/// what the host's own manifest declares.
+fn play_manifest_overlay(host_manifest: &str) -> Result<String> {
+    const ANDROID: &str = "http://schemas.android.com/apk/res/android";
+    const TOOLS: &str = "http://schemas.android.com/tools";
+    let host = roxmltree::Document::parse(host_manifest)?;
+    let declared: Vec<&str> = host
+        .root_element()
+        .children()
+        .filter(|node| {
+            node.tag_name().name().starts_with("uses-permission")
+                && node.attribute((TOOLS, "node")) != Some("remove")
+        })
+        .filter_map(|node| node.attribute((ANDROID, "name")))
+        .collect();
+    let keeps = |permission: &str| {
+        declared.contains(&permission)
+            // Android 14's "Select photos" answer, which goes with the other two.
+            || permission.ends_with("READ_MEDIA_VISUAL_USER_SELECTED")
+                && declared
+                    .iter()
+                    .any(|name| PLAY_RESTRICTED_PERMISSIONS[1..3].contains(name))
+    };
+    let mut xml = format!("<manifest xmlns:android=\"{ANDROID}\" xmlns:tools=\"{TOOLS}\">\n");
+    for permission in PLAY_RESTRICTED_PERMISSIONS {
+        if !keeps(permission) {
+            xml.push_str(&format!(
+                "    <uses-permission android:name=\"{permission}\" tools:node=\"remove\" />\n"
+            ));
+        }
+    }
+    xml.push_str("</manifest>\n");
+    Ok(xml)
 }
 
 /// The `android:screenOrientation` the launcher activity should declare,
@@ -1937,6 +2016,45 @@ mod tests {
         file(im.join("incremental/mergeDebugAssets/merger.xml"));
         file(im.join("incremental/mergeDebugJniLibFolders/merger.xml"));
         root
+    }
+
+    #[test]
+    fn a_play_bundle_drops_restricted_permissions_the_host_does_not_declare() {
+        let dropped = |permissions: &str| -> Vec<&'static str> {
+            let xml = super::play_manifest_overlay(&format!(
+                r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+                    xmlns:tools="http://schemas.android.com/tools">{permissions}</manifest>"#
+            ))
+            .unwrap();
+            super::PLAY_RESTRICTED_PERMISSIONS
+                .into_iter()
+                .filter(|name| {
+                    xml.contains(&format!(r#"android:name="{name}" tools:node="remove""#))
+                })
+                .collect()
+        };
+        let all = super::PLAY_RESTRICTED_PERMISSIONS;
+        assert_eq!(dropped(""), all);
+        assert_eq!(
+            dropped(
+                r#"<!-- <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" /> -->"#
+            ),
+            all
+        );
+        assert_eq!(
+            dropped(
+                r#"<uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />"#
+            ),
+            all
+        );
+        // "Select photos" stays with the permission it narrows.
+        assert_eq!(
+            dropped("<uses-permission android:name='android.permission.READ_MEDIA_IMAGES' />"),
+            [
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.READ_MEDIA_VIDEO"
+            ]
+        );
     }
 
     #[test]

@@ -14,17 +14,35 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64URL;
 use colored::Colorize;
 use serde_json::{Value, json};
-use std::io::Read;
 use std::path::Path;
+use std::time::Duration;
 
 use super::backend::{SubmitOptions, http};
 use super::creds::GooglePlayCreds;
+use super::processing::check_http_status;
 use crate::http_client::{ReadJson, SendJson};
 
 const OAUTH_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const SCOPE: &str = "https://www.googleapis.com/auth/androidpublisher";
 const API: &str = "https://androidpublisher.googleapis.com/androidpublisher/v3";
 const UPLOAD_API: &str = "https://androidpublisher.googleapis.com/upload/androidpublisher/v3";
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
+
+/// The JSON of a 2xx answer; any other fails with the reason Google gives.
+fn answer(mut resp: ureq::http::Response<ureq::Body>, what: &str) -> Result<Value> {
+    if let Err(status) = check_http_status(resp.status().as_u16()) {
+        let body: Value = resp.body_mut().read_json().unwrap_or_default();
+        let reason = body
+            .pointer("/error/message")
+            .or_else(|| body.get("error_description"))
+            .and_then(Value::as_str)
+            .unwrap_or("no reason given");
+        return Err(status.context(format!("{what} failed: {reason}")));
+    }
+    resp.body_mut()
+        .read_json()
+        .with_context(|| format!("parse the answer to {what}"))
+}
 
 struct Session {
     token: String,
@@ -39,15 +57,12 @@ impl Session {
             urlencode("urn:ietf:params:oauth:grant-type:jwt-bearer"),
             urlencode(&assertion)
         );
-        let mut resp = http()
+        let resp = http()
             .post(OAUTH_TOKEN_URL)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .send(form.as_bytes())
             .map_err(|e| anyhow::anyhow!("Google OAuth token request failed: {e}"))?;
-        let v: Value = resp
-            .body_mut()
-            .read_json()
-            .context("parse Google token response")?;
+        let v = answer(resp, "Google sign-in")?;
         let token = v
             .get("access_token")
             .and_then(Value::as_str)
@@ -57,46 +72,46 @@ impl Session {
     }
 
     fn post(&self, url: &str, body: &Value) -> Result<Value> {
-        let mut resp = http()
+        let resp = http()
             .post(url)
             .header("Authorization", &format!("Bearer {}", self.token))
             .send_json(body)
             .map_err(|e| anyhow::anyhow!("POST {url} failed: {e}"))?;
-        resp.body_mut().read_json().context("parse response")
+        answer(resp, &format!("POST {url}"))
     }
 
     fn put(&self, url: &str, body: &Value) -> Result<Value> {
-        let mut resp = http()
+        let resp = http()
             .put(url)
             .header("Authorization", &format!("Bearer {}", self.token))
             .send_json(body)
             .map_err(|e| anyhow::anyhow!("PUT {url} failed: {e}"))?;
-        resp.body_mut().read_json().context("parse response")
+        answer(resp, &format!("PUT {url}"))
     }
 
     fn get(&self, url: &str) -> Result<Value> {
-        let mut resp = http()
+        let resp = http()
             .get(url)
             .header("Authorization", &format!("Bearer {}", self.token))
             .call()
             .map_err(|e| anyhow::anyhow!("GET {url} failed: {e}"))?;
-        resp.body_mut().read_json().context("parse response")
+        answer(resp, &format!("GET {url}"))
     }
 
     /// Upload the artifact bytes to an `edits.*.upload` media endpoint.
     fn upload(&self, url: &str, artifact: &Path) -> Result<Value> {
-        let mut bytes = Vec::new();
-        std::fs::File::open(artifact)
-            .with_context(|| format!("open {}", artifact.display()))?
-            .read_to_end(&mut bytes)
-            .with_context(|| format!("read {}", artifact.display()))?;
-        let mut resp = http()
+        let bytes =
+            std::fs::read(artifact).with_context(|| format!("read {}", artifact.display()))?;
+        let resp = http()
             .post(url)
+            .config()
+            .timeout_global(Some(UPLOAD_TIMEOUT))
+            .build()
             .header("Authorization", &format!("Bearer {}", self.token))
             .header("Content-Type", "application/octet-stream")
             .send(bytes.as_slice())
             .map_err(|e| anyhow::anyhow!("Google Play upload failed: {e}"))?;
-        resp.body_mut().read_json().context("parse upload response")
+        answer(resp, "Google Play upload")
     }
 }
 
@@ -286,8 +301,32 @@ fn urlencode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::rs256_sign;
+    use super::{Session, rs256_sign};
     use openssl::{hash::MessageDigest, pkey::PKey, rsa::Rsa, sign::Verifier};
+
+    #[test]
+    fn a_refused_request_fails_with_googles_reason() {
+        let session = Session {
+            token: "token".into(),
+        };
+        let test_server = super::super::processing::test_server;
+
+        let (url, server) = test_server(
+            403,
+            r#"{"error":{"code":403,"message":"The caller does not have permission"}}"#,
+        );
+        let error = format!("{:#}", session.get(&url).unwrap_err());
+        server.join().unwrap();
+        assert!(
+            error.contains("The caller does not have permission"),
+            "{error}"
+        );
+        assert!(error.contains("HTTP 403"), "{error}");
+
+        let (url, server) = test_server(200, r#"{"id":"edit"}"#);
+        assert_eq!(session.get(&url).unwrap()["id"], "edit");
+        server.join().unwrap();
+    }
 
     #[test]
     fn a_service_account_signature_verifies() {
