@@ -121,6 +121,17 @@ fn svg_icon(
         })
 }
 
+/// Waits for the SVG icon in `path` in every size it was asked for.
+#[cfg(test)]
+pub(super) fn wait_until_drawn(path: &Path) {
+    let drawn = SVG_DRAWN.wait_timeout_while(svg_icons(), Duration::from_secs(20), |icons| {
+        icons
+            .iter()
+            .any(|((of, _), icon)| of == path && icon.image.is_none())
+    });
+    assert!(!drawn.unwrap().1.timed_out(), "{}", path.display());
+}
+
 fn draw_svg_icon(key: SvgIconKey, stamp: IconStamp, svg: Vec<u8>) {
     {
         let mut icons = svg_icons();

@@ -820,7 +820,7 @@ pub(in crate::shell) fn draw_action_icon(
     draw_icon(hdc, icon, rect)
 }
 
-/// An SVG template (an address-bar action) drawn in `tint`, sized to `rect`.
+/// An icon sized to `rect`: an SVG is a template drawn in `tint`, a raster keeps its colours.
 pub(in crate::shell) fn draw_tinted_icon(hdc: HDC, path: &str, rect: RECT, tint: u32) -> bool {
     let size = rect_width(&rect).max(1) as u32;
     draw_icon(hdc, cached_icon(path, size, Some(tint)), rect)
