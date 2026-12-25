@@ -164,7 +164,8 @@ enum LxAppLayoutReconciler {
     /// float visibility — dismiss what the core dropped, keep back what waits, show the rest,
     /// the lowest first.
     private static func presentFloats(_ floats: [PlanFloat]) {
-        for id in LxAppSurface.presentedFloatIds().subtracting(floats.map(\.id)) {
+        let known = LxAppSurface.presentedFloatIds()
+        for id in known.subtracting(floats.map(\.id)) {
             _ = LxAppSurface.dismissFloat(id: id)
         }
         for float in floats {
@@ -172,8 +173,8 @@ enum LxAppLayoutReconciler {
         }
         for float in floats where !float.visible { LxAppSurface.keepBackFloat(id: float.id) }
         let visible = floats.filter(\.visible).map(\.id)
-        for id in visible { _ = LxAppSurface.showFloat(id: id) }
-        LxAppSurface.stackFloats(visible)
+        if !known.isSuperset(of: visible) { LxAppActiveHost.activeShell?.orderFrontForFloat() }
+        LxAppSurface.showFloats(visible)
     }
 
     private static func reconcile(windowId: String, label: String, json: String) -> Bool {

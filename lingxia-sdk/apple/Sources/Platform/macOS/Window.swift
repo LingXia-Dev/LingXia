@@ -250,9 +250,36 @@ class LxAppWindow: PlacedWindow {
     }
 
     override func makeKeyAndOrderFront(_ sender: Any?) {
-        guard cover != nil else { return super.makeKeyAndOrderFront(sender) }
-        orderFront(sender)
-        makeKey()
+        guard cover == nil else {
+            orderFront(sender)
+            makeKey()
+            return
+        }
+        comesUp { super.makeKeyAndOrderFront(sender) }
+    }
+
+    override func orderFront(_ sender: Any?) { comesUp { super.orderFront(sender) } }
+
+    override func orderBack(_ sender: Any?) { comesUp { super.orderBack(sender) } }
+
+    // MARK: - Put away
+
+    private var hasBeenUp = false
+
+    /// In the Dock, closed, or hidden with the app: what the app opens over it waits for its return.
+    var isPutAway: Bool {
+        isMiniaturized || NSApplication.shared.isHidden || hasBeenUp && !isVisible
+    }
+
+    private func comesUp(_ order: () -> Void) {
+        let returns = isPutAway
+        order()
+        hasBeenUp = true
+        if returns { bringsFloatsBack() }
+    }
+
+    private func bringsFloatsBack() {
+        if !isPutAway { LxAppSurface.hostCameBack(self) }
     }
 
     override func accessibilityChildren() -> [Any]? {
@@ -302,7 +329,16 @@ class LxAppWindow: PlacedWindow {
             (NotificationCenter.default, NSApplication.didBecomeActiveNotification),
             (NSWorkspace.shared.notificationCenter, NSWorkspace.activeSpaceDidChangeNotification),
         ] { center.addObserver(LxAppWindow.self, selector: #selector(cameBack), name: name, object: nil) }
+        for name in [NSWindow.didDeminiaturizeNotification, NSApplication.didUnhideNotification] {
+            NotificationCenter.default.addObserver(
+                LxAppWindow.self, selector: #selector(isSeenAgain), name: name, object: nil)
+        }
     }()
+
+    @objc private static func isSeenAgain(_ note: Notification) {
+        let back = (note.object as? NSWindow).map { [$0] } ?? NSApplication.shared.windows
+        for case let host as LxAppWindow in back { host.bringsFloatsBack() }
+    }
 
     /// AppKit has its choice first. It offers the keyboard to the window that came back and,
     /// refused under a cover, to no other one.

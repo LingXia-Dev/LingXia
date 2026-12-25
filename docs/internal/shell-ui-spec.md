@@ -532,6 +532,10 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   with it, as it was. The lxapp is on screen in the main, in an open aside, in a window of its
   own, or while a page of it that the host opened lies under the float. The host's own floats
   stay whatever is in front. A touch host shows every open float.
+- Whatever an app opens, a float included, brings a window that is minimized, closed or hidden back
+  when it answers a press on the tray, a banner or a link, or when the app is the active one. Else
+  the window stays put away, and a float waits as one whose lxapp left the screen, and shows with
+  the window.
 - The layout lists the floats lowest first, as they were opened. A press raises a float over the
   others, for its return with the lxapp too; one that lies under a modal float, or is modal,
   stays where it is.

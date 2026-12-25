@@ -167,6 +167,19 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
+    func testAWindowIsPutAwayOnceItWasUpAndIsNoLonger() {
+        let host = makeHost()
+        host.alphaValue = 0
+        XCTAssertFalse(host.isPutAway, "a float of the launch comes up with the window")
+        host.orderBack(nil)
+        XCTAssertFalse(host.isPutAway)
+        host.orderOut(nil)
+        XCTAssertTrue(host.isPutAway, "a float opened now would stand alone on the screen")
+        host.orderBack(nil)
+        defer { host.orderOut(nil) }
+        XCTAssertFalse(host.isPutAway)
+    }
+
     /// WebKit hands an Escape its page did not use to the views around it, the app's own page among them.
     func testEscapeAWebPageInsideAPageHasNoUseForClosesTheFloat() throws {
         final class WebPage: NSView { override var acceptsFirstResponder: Bool { true } }

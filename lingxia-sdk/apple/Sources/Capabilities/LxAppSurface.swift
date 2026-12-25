@@ -1585,15 +1585,38 @@ enum LxAppSurface {
         takeOffScreen(entry, window)
     }
 
+    /// The floats the layout shows, the lowest first.
+    private static var layoutShows: [String] = []
+
+    static func showFloats(_ ids: [String]) {
+        layoutShows = ids
+        for id in ids { _ = showFloat(id: id) }
+        stackFloats(ids)
+    }
+
+    /// The user sees `host` again, and with it the floats that opened meanwhile.
+    static func hostCameBack(_ host: LxAppWindow) {
+        let over = layoutShows.filter { entries[$0]?.isPlanned == true && entries[$0]?.parentWindow === host }
+        for id in over { _ = showFloat(id: id) }
+        stackFloats(over)
+    }
+
     /// Order a registered (hidden) float popup on-screen. Idempotent: a float
     /// already visible is left exactly as is (no flicker). Driven solely by the
     /// reconciler from `plan.floats`.
-    @discardableResult
-    static func showFloat(id: String) -> Bool {
+    private static func showFloat(id: String) -> Bool {
         guard let entry = entries[id], entry.isFloat, let window = entry.window else {
             return false
         }
-        if window.isVisible || entry.isShown && window.parent?.isMiniaturized == true { return true }
+        if window.isVisible { return true }
+        // Over a window the user put away it would stand alone on the screen: it waits as one
+        // whose lxapp is not in front, and `hostCameBack` shows it. A cover has to have drawn by then.
+        if (entry.parentWindow as? LxAppWindow)?.isPutAway == true {
+            if entry.floatLayout?.comesIn == true, !entry.isShown, !entry.isAsleep {
+                tellPage(entry, asleep: true)
+            }
+            return true
+        }
         let returns = entry.hasComeUp
         entry.isShown = true
         entry.hasComeUp = true
@@ -1625,7 +1648,7 @@ enum LxAppSurface {
     }
 
     /// The layout has the order, the lowest first: one that came back takes its place in it.
-    static func stackFloats(_ ids: [String]) {
+    private static func stackFloats(_ ids: [String]) {
         let shown = ids.compactMap { entries[$0] }.filter(\.isShown)
         for host in Set(shown.compactMap { $0.parentWindow as? LxAppWindow }) {
             host.stack(shown.filter { $0.parentWindow === host }.compactMap(\.window))

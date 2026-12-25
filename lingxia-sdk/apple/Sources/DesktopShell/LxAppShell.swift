@@ -1876,14 +1876,21 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// The app opened something in the window, which stays where the user put it.
     func orderFrontForOpen() {
-        let closed = hasShown && window?.isVisible != true
         guard Self.actOutside.bringsForward(
-            putAway: closed || window?.isMiniaturized == true || NSApp.isHidden,
+            putAway: isPutAway,
             appActive: NSApp.isActive,
             driven: DevSession.attached
         ) else { return }
         raise()
     }
+
+    /// A float opened over the window, as anything else the app opens in it. Over one that stays
+    /// put away it waits, see `LxAppSurface.hostCameBack`.
+    func orderFrontForFloat() {
+        if hasShown { orderFrontForOpen() }
+    }
+
+    private var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
 
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a
