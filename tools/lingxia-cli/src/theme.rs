@@ -204,6 +204,39 @@ pub fn names_spec(path: &Path) -> Result<Option<String>> {
     }
 }
 
+/// Where the theme at `path` looks for the `id` it extends, the first file there winning.
+fn extended(path: &Path, id: &str) -> [PathBuf; 2] {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let name = format!("{id}.json");
+    [dir.join(&name), dir.join("themes").join(name)]
+}
+
+/// The files the theme at `path` is read from: its own and each it extends, one that is missing
+/// included.
+pub(crate) fn files(path: &Path) -> Vec<PathBuf> {
+    let mut files = vec![path.to_path_buf()];
+    let mut read = 0;
+    while let Some(file) = files.get(read).cloned() {
+        read += 1;
+        let Ok((_, Some(id))) = read_value(&file) else {
+            continue;
+        };
+        if id == "default" {
+            continue;
+        }
+        for base in extended(&file, &id) {
+            let found = base.is_file();
+            if !files.contains(&base) {
+                files.push(base);
+            }
+            if found {
+                break;
+            }
+        }
+    }
+    files
+}
+
 /// What a theme and everything it extends wrote, the theme's own values winning.
 fn written(path: &Path, chain: &mut Vec<PathBuf>) -> Result<Value> {
     let key = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -219,19 +252,15 @@ fn written(path: &Path, chain: &mut Vec<PathBuf>) -> Result<Value> {
     let Some(id) = extends.filter(|id| id != "default") else {
         return Ok(value);
     };
-    let dir = path.parent().unwrap_or(Path::new("."));
-    let file = [
-        dir.join(format!("{id}.json")),
-        dir.join("themes").join(format!("{id}.json")),
-    ]
-    .into_iter()
-    .find(|file| file.is_file())
-    .with_context(|| {
-        format!(
-            "{} extends {id}, but there is no {id}.json beside it",
-            path.display()
-        )
-    })?;
+    let file = extended(path, &id)
+        .into_iter()
+        .find(|file| file.is_file())
+        .with_context(|| {
+            format!(
+                "{} extends {id}, but there is no {id}.json beside it",
+                path.display()
+            )
+        })?;
     let mut base = written(&file, chain)?;
     drop_shell_under_own_canvas(&mut base, &value);
     overlay(&mut base, value);

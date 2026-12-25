@@ -81,8 +81,8 @@ web page in a hidden Runner.
   `lingxia dev stop`; `lxdev status` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
 - **Host theme.** `--host-theme FILE` runs the session under that host theme, in place of the
-  project's `themes/` or its template's; saving the file applies it. The log names the file in use
-  when the app connects. Lxapps with their own `theme.json` keep theirs.
+  project's `themes/` or its template's; saving the file, or a theme it extends, applies it. The
+  log names the file in use when the app connects. Lxapps with their own `theme.json` keep theirs.
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
   saved by `lingxia account login lingxia --server` and reaches the template's
   companion: a Worker template runs its local Worker only in `dev`; with
