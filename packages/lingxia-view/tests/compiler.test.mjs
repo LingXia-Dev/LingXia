@@ -123,6 +123,14 @@ test('HTML tags, other frameworks\' prop names and a row scroll get the View way
   flags('export function render(){return <view class="p-4" />}', /VIEW_PROP: class is not a property of <view>; write className/);
   flags('export function render(){return <view ariaLabel="Card" />}', /VIEW_PROP: ariaLabel is not a property of <view>; write aria-label/);
   flags('export function render(){return <input bind={d} aria-label="x" maxlength={3} />}', /VIEW_PROP: maxlength is not a property of <input>; write maxLength/);
+  // A misspelling names the nearest prop the element takes, and a name like none of them gets no guess.
+  flags('const a = <view aria-labl="Card" />;', /VIEW_PROP: aria-labl is not a property of <view>; did you mean aria-label\?/);
+  flags('const a = <image alt="" onLod={f} />;', /VIEW_PROP: onLod is not a property of <image>; did you mean onLoad\?/);
+  flags('const a = <button isDisabled aria-label="Save" />;', /VIEW_PROP: isDisabled is not a property of <button>; did you mean disabled\?/);
+  // Two letters from `ref` and one from `bind`, and nothing to do with either.
+  flags('const a = <text href="x">A</text>;', /VIEW_PROP: href is not a property of <text>(?!;)/);
+  flags('const a = <input kind="x" aria-label="A" />;', /VIEW_PROP: kind is not a property of <input>(?!;)/);
+  flags('const a = <view foo="Card" />;', /VIEW_PROP: foo is not a property of <view>$/);
   assert.equal(classElementProblem('flex-row', 'flexDirection', 'scroll'),
     'VIEW_CLASS_ELEMENT: flex-row does not apply to <scroll>; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside');
 });

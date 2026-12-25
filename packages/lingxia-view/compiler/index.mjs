@@ -37,7 +37,7 @@ import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
-import { nearestSupported } from './suggest.mjs';
+import { nearestSupported, wrongPropHint } from './suggest.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
@@ -46,7 +46,7 @@ import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, 
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { elements, kindOf, style as styleTable, commonProps, limits } from '../src/generated/contract.js';
-import { classElementProblem, appliesTo, gridProblem, gridRefuses, propHint, tagHint, styleValueProblem } from '../src/style/hints.js';
+import { classElementProblem, appliesTo, gridProblem, gridRefuses, tagHint, styleValueProblem } from '../src/style/hints.js';
 import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
 const runtime = packagePath('src/internal.js');
@@ -149,7 +149,7 @@ export function acceptsProp(tag, key) {
 // Every prop name `tag` takes, for a misspelling's hint.
 const acceptedProps = tag => {
   const { props, binding, open } = elements[tag];
-  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
+  return [...common, 'data-testid', ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
 };
 
 export function styleProblem(tag, name) {
@@ -479,14 +479,14 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
           if (prop.type === 'JSXSpreadAttribute') {
             for (const propName of checker.declaredPropertyNames(prop.argument)) {
               if (!acceptsProp(tag, propName)) {
-                reportNode(prop, `VIEW_PROP: ${propName} is not a property of <${tag}> (spread)${propHint(propName, acceptedProps(tag))}`);
+                reportNode(prop, `VIEW_PROP: ${propName} is not a property of <${tag}> (spread)${wrongPropHint(propName, acceptedProps(tag))}`);
               }
             }
             continue;
           }
           const key = jsxAttrName(prop);
           if (!acceptsProp(tag, key)) {
-            reportNode(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
+            reportNode(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${wrongPropHint(key, acceptedProps(tag))}`);
           }
           // The build erases it, so only the literal it can see is meaningful.
           if (key === 'translate' && !(isStringLiteral(prop.value) && prop.value.value === 'no')) {
