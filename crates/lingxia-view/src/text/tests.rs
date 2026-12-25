@@ -944,6 +944,9 @@ fn numeric_variants_inherit_as_opentype_features_and_reset_with_normal() {
     assert!(page.layout(200, 100, 1.0).is_ok());
 }
 
+#[path = "tests/addresses.rs"]
+mod addresses;
+
 #[path = "tests/runs.rs"]
 mod runs;
 

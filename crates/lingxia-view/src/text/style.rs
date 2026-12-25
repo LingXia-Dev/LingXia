@@ -382,6 +382,8 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             Some("break-word") => 1,
             Some("anywhere") => 2,
             Some("normal") => 0,
+            // As a browser's own style sheet has it: what is typed never runs past the field.
+            _ if record.tag == tag::TEXTAREA => 1,
             _ => parent.as_ref().map(|p| p.overflow_wrap).unwrap_or(0),
         };
         let family = record
