@@ -1,6 +1,7 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
+import { HostPalette, hostRolesRevision } from './HostRole';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
 const DOMAIN = 0x0000;
@@ -91,13 +92,13 @@ export interface AsideState {
   /** The app's accent, which the tongue takes. */
   accent: string;
   windowWidth: number;
-  /** The scheme of the lxapp on screen, which the panel's chrome takes. */
-  dark: boolean;
+  /** In the scheme of the lxapp on screen, which the panel's chrome takes. */
+  colors: AsidePalette;
 }
 
-/** The panel's chrome colours in light and dark. */
+/** The panel's chrome colours. */
 interface AsidePalette {
-  panel: ResourceColor;
+  panel: string;
   line: string;
   title: string;
   muted: string;
@@ -107,19 +108,18 @@ interface AsidePalette {
   tongueEdge: string;
 }
 
-const LIGHT: AsidePalette = {
-  panel: Color.White, line: '#1F000000', title: '#E6000000', muted: '#99000000', chip: '#0F000000',
+const PALETTE: HostPalette<AsidePalette> = new HostPalette<AsidePalette>({
+  panel: '#FFFFFF', line: '#1F000000', title: '#E6000000', muted: '#99000000', chip: '#0F000000',
   grip: '#59000000', tongue: '#FFFFFF', tongueEdge: 'rgba(0,0,0,0.14)'
-};
-
-const DARK: AsidePalette = {
+}, {
   panel: '#1C1C1E', line: '#2EFFFFFF', title: '#E6FFFFFF', muted: '#99FFFFFF', chip: '#1FFFFFFF',
   grip: '#66FFFFFF', tongue: '#2C2C2E', tongueEdge: 'rgba(255,255,255,0.18)'
-};
-
-export function asidePalette(dark: boolean): AsidePalette {
-  return dark ? DARK : LIGHT;
-}
+}, (role: (name: string) => string): AsidePalette => {
+  return {
+    panel: role('surface'), line: role('line'), title: role('text'), muted: role('text-muted'), chip: role('neutral-soft'),
+    grip: role('line-strong'), tongue: role('surface-overlay'), tongueEdge: role('line-on-overlay')
+  };
+});
 
 /**
  * Where the tongue goes along an edge `length` long: the top of the clear position nearest the
@@ -155,8 +155,8 @@ export function placeTongue(length: number, blocked: number[][], start: number, 
 
 // fillColor repaints only SVG fills and the design icons are strokes; a SRC_IN
 // matrix recolors any art, like a template image. Takes '#AARRGGBB'.
-function iconTint(argb: string): ColorFilter {
-  const hex = argb.replace('#', '');
+function iconTint(color: string): ColorFilter {
+  const hex = color.replace('#', '').padStart(8, 'f');
   return tintMatrix(parseInt(hex.substring(2, 4), 16) / 255, parseInt(hex.substring(4, 6), 16) / 255,
     parseInt(hex.substring(6, 8), 16) / 255, parseInt(hex.substring(0, 2), 16) / 255);
 }
@@ -209,7 +209,7 @@ function emptyState(): AsideState {
     tongueLabel: '',
     accent: DEFAULT_ACCENT,
     windowWidth: 0,
-    dark: false
+    colors: PALETTE.of(false, hostRolesRevision())
   };
 }
 
@@ -321,6 +321,10 @@ export class AsideRegionModel {
       return;
     }
     AsideRegionModel.dark = dark;
+    AsideRegionModel.publish();
+  }
+
+  static hostRolesChanged(): void {
     AsideRegionModel.publish();
   }
 
@@ -536,7 +540,7 @@ export class AsideRegionModel {
     const over = AsideRegionModel.isOverlay();
     state.windowWidth = width;
     state.height = height;
-    state.dark = AsideRegionModel.dark;
+    state.colors = PALETTE.of(AsideRegionModel.dark, hostRolesRevision());
     state.shown = shown;
     state.overlay = over;
     state.stripTop = AsideRegionModel.statusTop;
@@ -774,12 +778,12 @@ export struct AsideRegion {
         right: STRIP_PAD_END_VP + this.state.panelX + this.state.panelWidth - this.state.innerX - this.state.innerWidth
       })
       .alignItems(VerticalAlign.Center)
-      .border({ width: { bottom: 0.5 }, color: { bottom: asidePalette(this.state.dark).line } })
+      .border({ width: { bottom: 0.5 }, color: { bottom: this.state.colors.line } })
     }
     .width(this.state.panelWidth)
     .height('100%')
     .padding({ top: this.state.stripTop })
-    .backgroundColor(asidePalette(this.state.dark).panel)
+    .backgroundColor(this.state.colors.panel)
     .position({ x: this.state.panelX, y: 0 })
     .shadow(this.state.overlay ? { radius: 24, color: '#2E000000', offsetX: 0, offsetY: 0 } : { radius: 0, color: Color.Transparent })
     // Default, not Block: Block also keeps the touch from the strip's own buttons.
@@ -795,7 +799,7 @@ export struct AsideRegion {
       Text(tab.title)
         .fontSize(15)
         .fontWeight(FontWeight.Medium)
-        .fontColor(asidePalette(this.state.dark).title)
+        .fontColor(this.state.colors.title)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
@@ -815,7 +819,7 @@ export struct AsideRegion {
       Text(tab.title)
         .fontSize(13)
         .fontWeight(tab.id === this.state.active ? FontWeight.Medium : FontWeight.Normal)
-        .fontColor(tab.id === this.state.active ? asidePalette(this.state.dark).title : asidePalette(this.state.dark).muted)
+        .fontColor(tab.id === this.state.active ? this.state.colors.title : this.state.colors.muted)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .layoutWeight(1)
@@ -827,7 +831,7 @@ export struct AsideRegion {
     .padding({ left: 10, right: tab.id === this.state.active || this.chipWidth() >= CHIP_CLOSE_MIN_VP ? 0 : 10 })
     .height(TAB_VP)
     .borderRadius(8)
-    .backgroundColor(tab.id === this.state.active ? asidePalette(this.state.dark).chip : Color.Transparent)
+    .backgroundColor(tab.id === this.state.active ? this.state.colors.chip : Color.Transparent)
     .alignItems(VerticalAlign.Center)
     .onClick(() => {
       if (tab.id !== this.state.active) {
@@ -844,7 +848,7 @@ export struct AsideRegion {
       .height(size)
       .padding(size / ICON_INSET_DIVISOR)
       .objectFit(ImageFit.Contain)
-      .colorFilter(iconTint(asidePalette(this.state.dark).muted))
+      .colorFilter(iconTint(this.state.colors.muted))
       .opacity(opacity)
       .accessibilityText(label)
       .onClick(action)
@@ -856,7 +860,7 @@ export struct AsideRegion {
       .width(GLOBE_VP)
       .height(GLOBE_VP)
       .objectFit(ImageFit.Contain)
-      .colorFilter(iconTint(asidePalette(this.state.dark).muted))
+      .colorFilter(iconTint(this.state.colors.muted))
   }
 
   @Builder
@@ -867,7 +871,7 @@ export struct AsideRegion {
 
   @Builder
   Divider() {
-    AsideDivider({ resizable: this.state.canResize, dark: this.state.dark })
+    AsideDivider({ resizable: this.state.canResize, colors: this.state.colors })
       .width(DIVIDER_HIT_VP)
       .height(Math.max(0, this.state.height - this.state.stripTop))
       .position({ x: this.state.panelX - DIVIDER_HIT_VP / 2, y: this.state.stripTop })
@@ -894,7 +898,7 @@ export struct AsideRegion {
 
   @Builder
   Tongue() {
-    AsideTongue({ count: this.state.tongueCount, accent: this.state.accent, dark: this.state.dark })
+    AsideTongue({ count: this.state.tongueCount, accent: this.state.accent, colors: this.state.colors })
       .width(this.state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP)
       .height(TONGUE_HIT_H_VP)
       .position({ x: this.state.tongueX, y: this.state.tongueY })
@@ -911,20 +915,20 @@ export struct AsideRegion {
 @Component
 struct AsideDivider {
   @Prop resizable: boolean = true;
-  @Prop dark: boolean = false;
+  @Prop colors: AsidePalette;
 
   build() {
     Stack() {
       Column()
         .width(0.5)
         .height('100%')
-        .backgroundColor(asidePalette(this.dark).line)
+        .backgroundColor(this.colors.line)
       if (this.resizable) {
         Column()
           .width(4)
           .height(36)
           .borderRadius(2)
-          .backgroundColor(asidePalette(this.dark).grip)
+          .backgroundColor(this.colors.grip)
       }
     }
     .width('100%')
@@ -940,7 +944,7 @@ struct AsideDivider {
 struct AsideTongue {
   @Prop @Watch('redraw') count: number = 0;
   @Prop @Watch('redraw') accent: string = DEFAULT_ACCENT;
-  @Prop @Watch('redraw') dark: boolean = false;
+  @Prop @Watch('redraw') colors: AsidePalette;
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
 
@@ -971,13 +975,13 @@ struct AsideTongue {
     ctx.shadowBlur = 4;
     ctx.shadowOffsetX = -1;
     ctx.shadowColor = 'rgba(0,0,0,0.16)';
-    ctx.fillStyle = asidePalette(this.dark).tongue;
+    ctx.fillStyle = this.colors.tongue;
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.shadowOffsetX = 0;
     ctx.shadowColor = 'rgba(0,0,0,0)';
     ctx.lineWidth = 0.75;
-    ctx.strokeStyle = asidePalette(this.dark).tongueEdge;
+    ctx.strokeStyle = this.colors.tongueEdge;
     ctx.stroke();
 
     const cx = (inner + outer) / 2;

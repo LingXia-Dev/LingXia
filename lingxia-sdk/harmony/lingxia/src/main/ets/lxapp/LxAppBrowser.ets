@@ -8,6 +8,7 @@ import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
+import { HostPalette } from './HostRole';
 import {
   handleWebViewLoadError,
   WebViewManager,
@@ -72,7 +73,7 @@ interface BrowserUrlDisplay {
   iconVisible: boolean;
 }
 
-/** Chrome colors; the light set is the original design. */
+/** Chrome colors. */
 interface BrowserChromeColors {
   canvas: string;
   bar: string;
@@ -92,7 +93,7 @@ interface BrowserChromeColors {
   scrim: string;
 }
 
-const LIGHT_CHROME: BrowserChromeColors = {
+const PALETTE: HostPalette<BrowserChromeColors> = new HostPalette<BrowserChromeColors>({
   canvas: '#FFFFFF',
   bar: '#F5F5F7',
   divider: '#E0E0E0',
@@ -109,9 +110,7 @@ const LIGHT_CHROME: BrowserChromeColors = {
   title: '#1A1A1A',
   inactiveTitle: '#4D4D4D',
   scrim: '#66000000',
-};
-
-const DARK_CHROME: BrowserChromeColors = {
+}, {
   canvas: '#1C1C1E',
   bar: '#242426',
   divider: '#3A3A3C',
@@ -128,7 +127,26 @@ const DARK_CHROME: BrowserChromeColors = {
   title: '#F2F2F7',
   inactiveTitle: '#C7C7CC',
   scrim: '#A6000000',
-};
+}, (role: (name: string) => string): BrowserChromeColors => {
+  return {
+    canvas: role('canvas'),
+    bar: role('surface'),
+    divider: role('line'),
+    pill: role('surface-sunken'),
+    icon: role('text'),
+    secondaryIcon: role('text-muted'),
+    disabledIcon: role('text-faint'),
+    text: role('text'),
+    placeholder: role('text-muted'),
+    warning: role('warning-mark'),
+    surface: role('surface-overlay'),
+    hairline: role('line-on-overlay'),
+    stroke: role('line-on-overlay'),
+    title: role('text'),
+    inactiveTitle: role('text-muted'),
+    scrim: role('scrim'),
+  };
+});
 
 interface DisplayMetrics {
   heightVp: number;
@@ -582,6 +600,7 @@ export struct LxAppBrowser {
 	  @State private tabRows: Array<BrowserTabRow> = [];
   @State private keyboardOffsetVp: number = 0;
   @State private appearanceDark: boolean = false;
+  @StorageProp('lxHostRoles') private hostRoles: number = 0;
   /** The start page's GPU page while the active tab is at its start. */
   @State private startGpuPage: GpuPageModel | undefined = undefined;
   @State private startShown: boolean = false;
@@ -693,9 +712,9 @@ export struct LxAppBrowser {
   }
 
   // SRC_IN tint for the stroke-only menu icons: fillColor would paint their
-  // circles solid. Light keeps the art's own #666666.
+  // circles solid. Light keeps the art's own muted ink.
   private menuIconFilter(): ColorFilter {
-    return this.tintFilter(this.appearanceDark ? DARK_CHROME.text : LIGHT_CHROME.secondaryIcon);
+    return this.tintFilter(this.appearanceDark ? this.colors().text : this.colors().secondaryIcon);
   }
 
   // fillColor leaves stroke-only art untinted; a SRC_IN matrix recolors it.
@@ -713,7 +732,7 @@ export struct LxAppBrowser {
   }
 
   private colors(): BrowserChromeColors {
-    return this.appearanceDark ? DARK_CHROME : LIGHT_CHROME;
+    return PALETTE.of(this.appearanceDark, this.hostRoles);
   }
 
   private syncAppearance(): void {

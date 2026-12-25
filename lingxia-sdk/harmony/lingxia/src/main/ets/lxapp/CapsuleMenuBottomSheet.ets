@@ -18,6 +18,7 @@ import {
   CAPSULE_ACTION_RESTART,
   CAPSULE_ACTION_UNINSTALL
 } from '../app/NativeBridge';
+import { HostPalette } from './HostRole';
 
 const TAG = 'CapsuleMenuBottomSheet';
 const DOMAIN = 0xFF00;
@@ -58,30 +59,36 @@ interface OverlayPalette {
   icon: string;
 }
 
-function overlayPalette(dark: boolean): OverlayPalette {
-  if (dark) {
-    return {
-      scrim: 'rgba(0,0,0,0.65)',
-      surface: '#1C1C1E',
-      title: '#FFFFFF',
-      body: '#A1A1AA',
-      secondaryFill: '#2C2C2E',
-      secondaryText: '#E5E5E7',
-      separator: 'rgba(255,255,255,0.12)',
-      icon: '#E5E5E7'
-    };
-  }
+const PALETTE: HostPalette<OverlayPalette> = new HostPalette<OverlayPalette>({
+  scrim: 'rgba(0,0,0,0.45)',
+  surface: '#FFFFFF',
+  title: '#000000',
+  body: '#666666',
+  secondaryFill: '#F5F5F5',
+  secondaryText: '#555555',
+  separator: '#EEEEEE',
+  icon: '#333333'
+}, {
+  scrim: 'rgba(0,0,0,0.65)',
+  surface: '#1C1C1E',
+  title: '#FFFFFF',
+  body: '#A1A1AA',
+  secondaryFill: '#2C2C2E',
+  secondaryText: '#E5E5E7',
+  separator: 'rgba(255,255,255,0.12)',
+  icon: '#E5E5E7'
+}, (role: (name: string) => string): OverlayPalette => {
   return {
-    scrim: 'rgba(0,0,0,0.45)',
-    surface: '#FFFFFF',
-    title: '#000000',
-    body: '#666666',
-    secondaryFill: '#F5F5F5',
-    secondaryText: '#555555',
-    separator: '#EEEEEE',
-    icon: '#333333'
+    scrim: role('scrim'),
+    surface: role('surface-overlay'),
+    title: role('text'),
+    body: role('text-muted'),
+    secondaryFill: role('neutral-soft'),
+    secondaryText: role('text'),
+    separator: role('line-on-overlay'),
+    icon: role('text')
   };
-}
+});
 
 /**
  * Manager class to control the bottom sheet visibility from anywhere
@@ -99,9 +106,9 @@ export class CapsuleMenuManager {
     }
   }
 
-  public static show(appId: string, appearanceDark: boolean = false): boolean {
+  public static show(appId: string): boolean {
     if (CapsuleMenuManager.managerRef) {
-      CapsuleMenuManager.managerRef.show(appId, appearanceDark);
+      CapsuleMenuManager.managerRef.show(appId);
       return true;
     }
     LxLog.e(TAG, 'CapsuleMenuManager: managerRef is null');
@@ -124,7 +131,9 @@ export struct CapsuleMenuBottomSheetComponent {
   @State appId: string = '';
   @State appInfo: LxAppInfo | null = null;
   @State customActions: MenuAction[] = [];
-  @State appearanceDark: boolean = false;
+  // The scheme of the lxapp on screen, and the host's roles in it: both may change while open.
+  @StorageProp('lxAppearanceDark') appearanceDark: boolean = false;
+  @StorageProp('lxHostRoles') private hostRoles: number = 0;
 
   private readonly actions: MenuAction[] = [
     {
@@ -230,7 +239,7 @@ export struct CapsuleMenuBottomSheetComponent {
   }
 
   private palette(): OverlayPalette {
-    return overlayPalette(this.appearanceDark);
+    return PALETTE.of(this.appearanceDark, this.hostRoles);
   }
 
   private actionIconTint(item: MenuAction): string {
@@ -300,10 +309,8 @@ export struct CapsuleMenuBottomSheetComponent {
     .justifyContent(FlexAlign.Center)
   }
 
-  public show(appId: string, appearanceDark: boolean = false): void {
+  public show(appId: string): void {
     hilog.info(DOMAIN, TAG, `Showing capsule menu for app: ${appId}`);
-    this.appearanceDark = appearanceDark;
-
     // Get app info
     const info: LxAppInfo | null = getLxAppInfo(appId);
     if (info) {
