@@ -51,7 +51,7 @@ await notes.unmount();
 import { render } from '@lingxia/view/testing';
 
 const screen = await render('tests/counter.page.tsx', { data: { label: 'Taps' } });
-screen.click(screen.getByRole('button', { name: 'Add' }));   // onClick, re-renders
+screen.click(screen.getByRole('button', { name: 'Add' }));   // onClick, draws what it set
 assert.equal(screen.getByTestId('value').text, 'Taps: 1');
 screen.fill(screen.getByRole('textbox', { name: 'Note' }), 'hi');
 ```
@@ -65,6 +65,7 @@ Verbs are the device tests': `click`, `fill` (replace), `type` (per character), 
 `selectOption`; plus `toggle`, `slide`, `submit`, `focus`, `paste`, `pointer`, `pinch`, `wheel`,
 `escape`, …, which call the handler directly: gesture arbitration is native. Event fields are the
 handler's: `click(el, { detail: 2, shiftKey: true })`, `wheel(el, { …, deltaY })`, `pinch(el, { …, panX })`.
+A step whose handler sets no cell draws nothing, as on a device.
 
 - Compiled pages are cached in `.lingxia/cache/view-test`, rebuilt when a file they read
   changes; `LINGXIA_VIEW_TEST_CACHE=off` builds every time.

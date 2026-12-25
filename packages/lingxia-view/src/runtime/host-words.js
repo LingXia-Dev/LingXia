@@ -10,7 +10,9 @@ export const FAILURE = 2, PICKER = 4, HAPTIC = 8, REVEALS = 16, MEASURES = 32, K
   // Set exactly while requestAnimationFrame callbacks wait for a frame.
   FRAME = 4096,
   // Set when any 2D OffscreenCanvas has draw ops waiting to flush at task end.
-  OFFSCREEN_2D = 8192;
+  OFFSCREEN_2D = 8192,
+  // What a handler leaves for a render to show, or for the host to take with a rendered frame.
+  DRAWS = LOCAL | REVEALS | MEASURES;
 
 export function mark(bits) { words[0] |= bits; }
 export function unmark(bits) { words[0] &= ~bits; }

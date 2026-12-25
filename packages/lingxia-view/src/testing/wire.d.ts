@@ -45,7 +45,7 @@ export interface Screen {
   readonly nodes: WireNode[];
   /** The page's runtime, for `dispatch` and the other low-level calls. */
   readonly host: Host;
-  /** The wire buffer of a fresh describe. */
+  /** The wire buffer of what the screen shows, once what waits is drawn. */
   wire(): unknown[];
   /** Throws on no match, listing the test ids on screen, and on several, naming each. */
   getByTestId(id: string): WireNode;
@@ -122,7 +122,7 @@ export interface Screen {
   /**
    * Moves the clock on by `ms`: `useNow` re-renders when its step changes, and each `useTimer` and
    * `useEvery` that comes due on the way runs at its own time, in order (one a callback starts
-   * included), then the page re-renders once. Nothing fires without it. A timer callback that
+   * included), and what it changed is drawn. Nothing fires without it. A timer callback that
    * throws, or more than 1000 runs in one step, throws here.
    */
   advance(ms: number): void;
@@ -130,7 +130,7 @@ export interface Screen {
   readonly now: number;
   /** Merges `data` and `env` into the current view and re-renders; local state is kept. */
   rerender(view: ViewInput): void;
-  /** Re-renders until the page's channel frames and the promises they settle have run out. */
+  /** Waits until the page's action answers, channel frames and the promises they settle have run out, drawing what they change. */
   settle(): Promise<void>;
   /** What the last render did: wire nodes sent, and component functions called (reused subtrees not counted). */
   lastRender(): { nodes: number; components: number };

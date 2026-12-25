@@ -319,12 +319,11 @@ impl ViewSession {
     /// Whether View code that just ran left something for a render to show: a cell, an
     /// uncontrolled control or editor, or a request taken with a rendered frame.
     pub(crate) fn wants_render(&self) -> bool {
-        use crate::engine::words::{LOCAL, MEASURES, REVEALS};
         #[cfg(feature = "gpu")]
         if self.has_new_ring() {
             return true;
         }
-        self.words.marked(LOCAL | REVEALS | MEASURES)
+        self.words.marked(crate::engine::words::DRAWS)
             || self.input_dirty
             || self.pointer_dirty
             || self.input_rebuild

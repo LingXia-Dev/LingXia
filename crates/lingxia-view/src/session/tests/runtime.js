@@ -114,6 +114,7 @@
   var LOCAL = 2048;
   var FRAME = 4096;
   var OFFSCREEN_2D = 8192;
+  var DRAWS = LOCAL | REVEALS | MEASURES;
   function mark(bits) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     words[0] |= bits;
   }
