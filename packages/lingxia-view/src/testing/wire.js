@@ -10,6 +10,7 @@ import { createContext, runInContext } from 'node:vm';
 import { viewAbi, viewContract, tags, field, state as stateIds } from '../generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from '../generated/contract.js';
 import { fieldFor } from '../generated/testing.js';
+import { DRAWS, LOCAL } from '../runtime/host-words.js';
 
 // Each `<image>` code with the one reason the host gives it.
 const imageReasons = { E_INVALID_ARG: 'sourceInvalid', E_QUOTA: 'imageTooLarge', E_NOT_SUPPORTED: 'imageFormatUnsupported', E_INVALID_DATA: 'imageDecodeFailed' };
@@ -49,6 +50,8 @@ export function installHost(source) {
     __lingxiaViewHost: { viewAbi, contract: viewContract },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
+  // The marks the runtime shares with its host.
+  runInContext("Object.defineProperty(globalThis, '__lingxiaHostWords', { value: new Uint32Array(2) })", host);
   const module = { exports: {} };
   const require = specifier => { throw Error(`installHost loads a page built without chunks, not ${specifier}`); };
   // The checkpoints' countdown, as a host's module boot declares it; no abort ever comes.
@@ -244,22 +247,40 @@ function screen(host, view, resolved) {
   const bridge = serveBridge(host, rest.actions, served, clipboard);
   current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
+  let buffer;
+  const describe = () => decode(buffer = describePage(host, current));
   const read = () => {
     host.__lingxiaSetNow(clock);
-    let decoded = decode(describePage(host, current));
+    let decoded = describe();
     // As the engine does: a popover whose invoker or named anchor is not on the page closes, in this frame.
     const owned = JSON.parse(host.__lingxiaOwnedOverlays()).popovers;
     const named = new Set(decoded.flatMap(node => node.props.anchorName?.split('\n') ?? []));
     const orphans = owned.filter(id => !named.has(`--lx-popover-${id}`));
-    if (orphans.length) { host.__lingxiaCloseOrphans(false, orphans); decoded = decode(describePage(host, current)); }
+    if (orphans.length) { host.__lingxiaCloseOrphans(false, orphans); decoded = describe(); }
     if (resolved) for (const node of decoded) node.props = points(node.props);
     return decoded;
   };
-  let nodes = read();
-  const refresh = () => { nodes = read(); bridge.pump(); };
+  let nodes;
+  const words = host.__lingxiaHostWords;
+  const draw = () => {
+    nodes = read();
+    // The host takes these with the frame; LOCAL the runtime clears itself.
+    words[0] &= ~(DRAWS & ~LOCAL);
+  };
+  // Answers what the page sent, then draws while its code left a mark, the one a device draws by. A
+  // device also draws for what only it holds (typed text, a slider's thumb), which is not in `nodes`.
+  const refresh = () => {
+    bridge.pump();
+    for (let frames = 0; words[0] & DRAWS; frames++) {
+      if (frames === 50) throw Error('the page still changed after 50 frames: each frame sets a cell again');
+      draw();
+      bridge.pump();
+    }
+  };
+  draw();
+  refresh();
   // A handler the page wrote wrongly fails the test, as it fails a dev build.
   const handlerFailed = () => { const failure = host.__lingxiaTakeHandlerFailure(); if (failure) throw Error(failure); };
-  bridge.pump();
   const single = (matches, what, onScreen) => {
     if (matches.length === 1) return matches[0];
     if (matches.length === 0) throw Error(`no node has ${what}; on screen: ${onScreen() || 'none'}`);
@@ -277,7 +298,6 @@ function screen(host, view, resolved) {
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
     if (!dispatch(host, handle, value, clock, relatedId)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
-    bridge?.pump();
     refresh();
   };
   const json = (node, prop, payload) => fire(node, prop, JSON.stringify(payload));
@@ -286,7 +306,7 @@ function screen(host, view, resolved) {
     get nodes() { return nodes; },
     /** The page's runtime, for `dispatch` and the other low-level calls. */
     host,
-    wire: () => describePage(host, current),
+    wire: () => { refresh(); return buffer; },
     getByTestId: id => single(nodes.filter(node => node.testId === id), `data-testid="${id}"`,
       () => list(nodes.filter(node => node.testId).map(node => node.testId))),
     // The innermost node whose text is `text`, so a wrapper is not a second match.
@@ -316,7 +336,6 @@ function screen(host, view, resolved) {
         if (!outcome) throw Error(`${label(node)} refused onPaste`);
         handlerFailed();
         prevented = outcome === 'prevented';
-        bridge?.pump();
         refresh();
       }
       if (!prevented) {
@@ -352,7 +371,6 @@ function screen(host, view, resolved) {
       const outcome = dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
       if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
       handlerFailed();
-      bridge?.pump();
       refresh();
       const prevented = outcome === 'prevented';
       if (prevented) return { prevented };
@@ -400,11 +418,11 @@ function screen(host, view, resolved) {
     /** A close request, as Escape (or `back`, `dismiss`) sends it. */
     escape(reason = 'escape') { const closed = host.__lingxiaEscape(reason); handlerFailed(); refresh(); return closed; },
     /** Simulates a host leave request (`"back"` or `"home"`), dispatching to `useBackHandler` and `useConfirmLeave`. */
-    requestLeave(reason = 'back') { host.__lingxiaRequestLeave(reason); handlerFailed(); bridge?.pump(); refresh(); },
-    command(keys) { const ran = host.__lingxiaKeyCommand(keys); bridge?.pump(); refresh(); return ran; },
+    requestLeave(reason = 'back') { host.__lingxiaRequestLeave(reason); handlerFailed(); refresh(); },
+    command(keys) { const ran = host.__lingxiaKeyCommand(keys); refresh(); return ran; },
     /**
      * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in
-     * order, one a callback starts included, and the page re-renders after each due time, as on
+     * order, one a callback starts included, and what they change is drawn after each due time, as on
      * a device; `useNow` re-renders when its step changes.
      */
     advance(ms) {
@@ -423,7 +441,8 @@ function screen(host, view, resolved) {
       }
       clock = start + ms; shownTime = end;
       host.__lingxiaRunTimers(end);
-      if (host.__lingxiaSetNow(clock)) refresh();
+      if (host.__lingxiaSetNow(clock)) draw();
+      refresh();
     },
     get now() { return clock; },
     rerender(next = {}) {
@@ -433,6 +452,7 @@ function screen(host, view, resolved) {
       next = view;
       given = { ...given, ...next.env };
       current = { ...current, ...next, data: { ...current.data, ...next.data }, env: defaultEnv(given) };
+      draw();
       refresh();
     },
     /** What the last render did: wire nodes sent, and component functions called (reused subtrees not counted). */

@@ -2688,8 +2688,11 @@ fn advance_frames_steps_a_still_page_s_canvas_and_answers_once_the_last_step_pre
     host.set_visible(true);
     // A still page settles even with a canvas animating: its first frame, then nothing.
     platform.settle(&[&host]);
+    // The canvas's own first frame comes by its wakeup, for which the clock must move.
+    run_frames(&platform, &host, 6);
     let rest = presents(&host);
-    platform.settle(&[&host]);
+    assert!(rest <= 4, "{rest}");
+    run_frames(&platform, &host, 6);
     assert_eq!(presents(&host), rest);
     let call = host
         .automation_request(&serde_json::json!({"op": "advanceFrames", "count": 3, "deltaMs": 20}))
@@ -7914,6 +7917,8 @@ fn a_tap_elsewhere_closes_a_hint_whatever_opened_it_and_still_reaches_what_it_hi
 
 #[path = "autoclose.rs"]
 mod autoclose;
+#[path = "event_frames.rs"]
+mod event_frames;
 #[path = "panel_press.rs"]
 mod panel_press;
 #[path = "picker_fill.rs"]

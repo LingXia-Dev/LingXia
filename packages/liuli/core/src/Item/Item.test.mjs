@@ -34,11 +34,12 @@ test('an Item outside an ItemList is not wrapped', async () => {
 test('a pressable row runs its onClick once per press', async () => {
   const screen = await renderPage(`
     import { Item } from '@liulidesign/core/Item';
-    let presses = 0;
+    import { useLocal } from '@lingxia/view';
     export function render() {
+      const presses = useLocal(0);
       return <page>
-        <Item label="Wi-Fi" onClick={() => { presses++; }} data-testid="row" />
-        <text data-testid="presses">{String(presses)}</text>
+        <Item label="Wi-Fi" onClick={() => presses.set(count => count + 1)} data-testid="row" />
+        <text data-testid="presses">{String(presses.value)}</text>
       </page>;
     }
   `);

@@ -140,6 +140,28 @@ is clear, so an idle bridge step or input event makes no call for its takes. A m
 set costs one take that finds nothing; a missing mark loses work, so a new queue the host
 takes needs its own mark. Word 1 holds the last render's environment reads.
 
+## What an event costs
+
+A handler that ran is not a change. A click, a pointer, pinch or wheel report, a key command, a
+context menu, a frame event (`onLayout`, `onVisibleChange`, `onSelectionChange`), a timer and an
+answer from Logic draw a frame only if `ViewSession::wants_render` says that they left something
+to show: a cell (the exact `LOCAL` mark), an uncontrolled control or editor, or a request the
+host takes with a rendered frame (`reveal`, `measureFrames`). So runtime state that a render
+reads and that is not in a cell must set `page.invalidated` when it changes, as the picker and a
+popover do. A drawing or `requestAnimationFrame` asks for its frame without a render.
+
+- Input may start a frame before it has run, so that the frame shows it
+  (`Inner::start_for_input`). If nothing changed and nobody else wants that frame, it ends unbuilt,
+  and asks again for what counted on it (`not_drawn`: an animation's wakeup).
+- The frame that ran the input shows its change and says itself what is left, so one change is
+  one frame, with Logic too.
+- Code that answers nothing of what it left (after an `await`, in `setTimeout`, after
+  `scheduler.yield()` or GPU work, in a handler that failed) is judged by the same marks once it
+  ran (`Asked`, `Inner::run_input`). What it asks of Logic, or of the host without Logic,
+  goes at once: a hidden page draws no frame that would send it.
+- Other activations (editors, sliders, drags, snaps, the picker, the platform's own closes) draw
+  whenever they return `true`: the control may have to come back to the value the page kept.
+
 ## Lifecycle and transactions
 
 The session issues typed lifecycle tickets (page, surface, connection, commit).

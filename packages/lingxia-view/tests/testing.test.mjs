@@ -38,6 +38,67 @@ test('a compiled page renders, takes presses and re-renders with its local state
   assert.ok(Array.isArray(screen.wire()));
 }));
 
+test('the screen draws only what the page marked: a value outside cells stays as it was drawn', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-marks-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useAction, useEvery, useLocal, useView } from '@lingxia/view';
+let presses = 0;
+export function render() {
+  const { actions } = useView();
+  const shown = useLocal(0), running = useLocal(false);
+  const load = useAction(actions.load);
+  useEvery(100, () => { presses++; }, { enabled: running.value });
+  return <view>
+    <text data-testid="outside">{String(presses)}</text>
+    <text data-testid="cell">{String(shown.value)}</text>
+    <button data-testid="count" onClick={() => { presses++; }}>Count</button>
+    <button data-testid="load" onClick={() => { load.run().then(settled => { presses++; if (settled.value) shown.set(settled.value as number); }); }}>Load</button>
+    <button data-testid="run" onClick={() => running.set(true)}>Run</button>
+  </view>;
+}
+`);
+    let answer = 0;
+    const screen = await render(join(root, 'page.tsx'), { actions: { load: async () => answer } });
+    const at = id => textOf(screen.getByTestId(id));
+    screen.press(screen.getByTestId('count'));
+    await screen.settle();
+    assert.equal(at('outside'), '0');
+    screen.press(screen.getByTestId('run'));
+    assert.equal(at('outside'), '1');
+    screen.advance(100);
+    assert.equal(at('outside'), '1');
+    answer = 7;
+    screen.press(screen.getByTestId('load'));
+    await screen.settle();
+    assert.equal(at('cell'), '7');
+    assert.equal(at('outside'), '3');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('wire() is what the screen shows, and takes nothing from a later draw', () => withPage(async page => {
+  const { decode } = await import('@lingxia/view/testing/wire');
+  const screen = await render(page);
+  const shown = () => textOf(screen.getByTestId('value'));
+  const wired = () => decode(screen.wire()).find(node => node.testId === 'value');
+  // As a test that calls the runtime itself: nothing is drawn yet.
+  screen.host.__lingxiaDispatch(screen.getByTestId('inc').props.onClick);
+  assert.equal(textOf(wired()), 'Count: 1');
+  assert.equal(shown(), 'Count: 1');
+  await screen.settle();
+  assert.equal(shown(), 'Count: 1');
+}));
+
+test('the runtime and the engine name the same marks', async () => {
+  const words = await import('../src/runtime/host-words.js');
+  const engine = await readFile(new URL('../../../crates/lingxia-view/src/engine/words.rs', import.meta.url), 'utf8');
+  const bits = {};
+  for (const [, name, value] of engine.matchAll(/const ([A-Z_0-9]+): u32 = ([^;]+);/g))
+    bits[name] = value.split('|').reduce((all, part) => all | (bits[part.trim()] ?? Number(part)), 0);
+  delete bits.BRIDGE;
+  assert.deepEqual(bits, Object.fromEntries(Object.entries(words).filter(([, value]) => typeof value === 'number')));
+});
+
 test('a page using t renders the catalogue text: the project\'s compiled messages by default, or the ones given', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-messages-'));
   try {

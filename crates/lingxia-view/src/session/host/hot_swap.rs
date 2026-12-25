@@ -59,6 +59,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     // A later reload evaluates what is now running.
                     main.source = source.clone();
                     main.swap_failure = None;
+                    main.failure_left = None;
                     main.dirty = true;
                     drop(main);
                     inner.schedule();

@@ -114,6 +114,7 @@
   var LOCAL = 2048;
   var FRAME = 4096;
   var OFFSCREEN_2D = 8192;
+  var DRAWS = LOCAL | REVEALS | MEASURES;
   function mark(bits) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     words[0] |= bits;
   }
@@ -4492,9 +4493,11 @@ ${trace2}`);
   function settle(id, entry, next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     entry.open = next2;
     if (entry.binding) entry.binding.set(next2);
-    else if (!entry.controlled) {
-      if (next2) uncontrolled.add(id);
-      else uncontrolled.delete(id);
+    else {
+      if (!entry.controlled) {
+        if (next2) uncontrolled.add(id);
+        else uncontrolled.delete(id);
+      }
       page.invalidated = true;
     }
     entry.onOpenChange?.(next2);
@@ -18359,6 +18362,7 @@ ${site}` : ""}`);
     const entry = page.callbacks.get(handle2);
     if (!entry || !accepts(entry.kind, value)) return false;
     const previous = entry.isolated ? new Map(page.updates) : void 0;
+    if (hasPicker()) page.invalidated = true;
     try {
       const epoch3 = actionEpochNow();
       hapticTurn(true);

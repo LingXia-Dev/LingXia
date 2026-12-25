@@ -69,11 +69,24 @@ type Ran = Option<Result<(Vec<crate::session::ClickRecord>, bool), String>>;
 
 /// Main-thread follow-up of one queued input; `rendered` when the frame that ran it
 /// already shows its change.
-type Done<A> = Box<dyn FnOnce(&Arc<Inner<A>>, Ran, bool) + Send>;
+type Done<A> = Box<dyn FnOnce(&Arc<Inner<A>>, Ran, Shows) + Send>;
+
+/// Where what an input changed shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shows {
+    /// In the frame that ran the input.
+    Here,
+    /// In a frame still to come.
+    Next,
+    /// It changed nothing that is drawn.
+    Nowhere,
+}
 
 /// Input waiting for the worker.
 pub(super) struct Queued<A: PlatformAdapter> {
     page: PageTicket,
+    /// `run` calls the page's handler: `Ok(true)` says it ran, not that it changed anything.
+    event: bool,
     run: Activation,
     done: Done<A>,
 }
@@ -81,13 +94,13 @@ pub(super) struct Queued<A: PlatformAdapter> {
 /// Queued input a worker job ran, for the main thread.
 pub(super) struct InputRun<A: PlatformAdapter> {
     ran: Vec<(Done<A>, Ran)>,
-    /// Some input changed the View.
-    pub(super) changed: bool,
+    /// The page whose View some input changed.
+    pub(super) changed: Option<PageTicket>,
     /// Some input drew on a canvas: a frame repaints it without rendering the View.
-    canvas: bool,
+    pub(super) canvas: bool,
     /// A handler that changed nothing asked for `haptics()`: no frame carries it, so it plays now.
     haptic: Option<crate::interaction::view::HapticKind>,
-    update: Result<super::bridge::Drained, String>,
+    pub(super) update: Result<super::bridge::Drained, String>,
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -363,6 +376,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         page,
                         true,
                         identity.to_string(),
+                        true,
                         Box::new(move |session| {
                             session.click_control(commit, handle, &identity, point, click)
                         }),
@@ -451,9 +465,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     handle,
                     identity,
                     payload,
-                } => self.activate(
+                } => self.hear(
                     page,
-                    false,
                     Box::new(move |session| {
                         session.context_menu_event(commit, handle, &identity, &payload)
                     }),
@@ -564,9 +577,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     handle,
                     identity,
                     enter,
-                } => self.activate(
+                } => self.hear(
                     page,
-                    false,
                     Box::new(move |session| {
                         session.pointer_crossing(commit, handle, &identity, enter)
                     }),
@@ -612,9 +624,8 @@ impl<A: PlatformAdapter> Inner<A> {
                 Dispatch::Escape { reason } => {
                     self.activate(page, false, Box::new(move |session| session.escape(reason)))
                 }
-                Dispatch::KeyCommand { key, repeat } => self.activate(
+                Dispatch::KeyCommand { key, repeat } => self.hear(
                     page,
-                    false,
                     Box::new(move |session| session.key_command(&key, repeat)),
                 ),
                 Dispatch::PickerKey { key } => self.activate(
@@ -644,27 +655,34 @@ impl<A: PlatformAdapter> Inner<A> {
         announce: bool,
         activation: Activation,
     ) {
-        self.activate_reporting(page, announce, String::new(), activation);
+        self.activate_reporting(page, announce, String::new(), false, activation);
     }
 
-    /// Run an activation, then `then` on the main thread with whether the View changed and
-    /// whether the frame that ran it already rebuilt.
+    /// Run the page's handler for an event: a frame follows only what it changed.
+    pub(super) fn hear(self: &Arc<Self>, page: PageTicket, activation: Activation) {
+        self.activate_reporting(page, false, String::new(), true, activation);
+    }
+
+    /// Run an activation, or with `event` a handler, then `then` on the main thread with its
+    /// result and where its change shows.
     pub(super) fn activate_then(
         self: &Arc<Self>,
         page: PageTicket,
+        event: bool,
         activation: Activation,
-        then: impl FnOnce(&Arc<Self>, Option<Result<bool, String>>, bool) + Send + 'static,
+        then: impl FnOnce(&Arc<Self>, Option<Result<bool, String>>, Shows) + Send + 'static,
     ) {
         self.main().activating += 1;
         self.queue_input(
             page,
+            event,
             false,
             activation,
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, shows| {
                 inner.main().activating -= 1;
                 let result = result.map(|result| result.map(|(_, changed)| changed));
-                inner.activated(page, false, result.clone(), rendered);
-                then(inner, result, rendered);
+                inner.activated(page, false, result.clone(), shows);
+                then(inner, result, shows);
             }),
         );
     }
@@ -675,6 +693,7 @@ impl<A: PlatformAdapter> Inner<A> {
         page: PageTicket,
         announce: bool,
         identity: String,
+        event: bool,
         activation: Activation,
     ) {
         let act = {
@@ -684,9 +703,10 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.queue_input(
             page,
+            event,
             false,
             activation,
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, shows| {
                 inner.main().activating -= 1;
                 let mut dropped = None;
                 let result = result.map(|result| {
@@ -713,7 +733,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         *slot = Some(outcome);
                     }
                 }
-                inner.activated(page, announce, result, rendered)
+                inner.activated(page, announce, result, shows)
             }),
         );
     }
@@ -760,11 +780,12 @@ impl<A: PlatformAdapter> Inner<A> {
         } = report;
         self.queue_input(
             page,
+            true,
             latest,
             Box::new(move |session| {
                 session.input_report(kind, commit, handle, &identity, &payload)
             }),
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, shows| {
                 let next = {
                     let mut main = inner.main();
                     main.activating -= 1;
@@ -776,7 +797,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                 };
                 let result = result.map(|result| result.map(|(_, changed)| changed));
-                inner.activated(page, false, result, rendered);
+                inner.activated(page, false, result, shows);
                 if let Some(report) = next {
                     inner.pointer_report(page, report, true);
                 }
@@ -791,6 +812,7 @@ impl<A: PlatformAdapter> Inner<A> {
     fn queue_input(
         self: &Arc<Self>,
         page: PageTicket,
+        event: bool,
         continuous: bool,
         run: Activation,
         done: Done<A>,
@@ -798,23 +820,35 @@ impl<A: PlatformAdapter> Inner<A> {
         self.input
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .push_back(Queued { page, run, done });
-        {
+            .push_back(Queued {
+                page,
+                event,
+                run,
+                done,
+            });
+        let dropped = {
             // Two frames drawn before this input would only delay it; a fresh one replaces
             // both, as the session builds ahead only on a frame that will present.
             let mut main = self.main();
+            let mut dropped = false;
             if !(continuous && main.builds_slow()) {
                 main.input_seq += 1;
                 if let Some(next) = main.next_prepared.take() {
                     main.release_input(next.input());
                     main.drop_prepared();
                     main.dirty = true;
+                    dropped = true;
                 }
             }
-        }
+            dropped
+        };
         // A frame starting now runs the input first; this job runs it if no frame did.
         self.revive();
-        self.schedule();
+        if dropped {
+            self.schedule();
+        } else {
+            self.start_for_input();
+        }
         self.work(
             Guard::Page(page),
             |inner, session| Ok(inner.run_input(session)),
@@ -840,16 +874,25 @@ impl<A: PlatformAdapter> Inner<A> {
             .unwrap_or_else(|p| p.into_inner())
             .drain(..)
             .collect();
-        let mut changed = false;
+        let mut changed = None;
+        let mut heard = false;
+        let mut last = None;
         let mut ran = Vec::with_capacity(queued.len());
         let mut panicked = None;
-        for Queued { page, run, done } in queued {
+        for Queued {
+            page,
+            event,
+            run,
+            done,
+        } in queued
+        {
             // After a native panic the page fails; what is left is answered, never dropped.
             if panicked.is_some() {
                 ran.push((done, None));
                 continue;
             }
-            let result = self.lifecycle.is_current_page(page).then(|| {
+            let current = self.lifecycle.is_current_page(page);
+            let result = current.then(|| {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     #[cfg(test)]
                     {
@@ -870,17 +913,34 @@ impl<A: PlatformAdapter> Inner<A> {
                 let clicks = session.take_clicks();
                 result.map(|c| (clicks, c))
             });
-            changed |= matches!(result, Some(Ok((_, true))));
+            if current {
+                last = Some(page);
+            }
+            if matches!(result, Some(Ok((_, true)))) {
+                heard = true;
+                if !event || session.wants_render() {
+                    changed = Some(page);
+                } else {
+                    // No frame ends the press this handler answered.
+                    session.end_user_activation();
+                }
+            }
             ran.push((done, result));
         }
-        let haptic = if !changed && panicked.is_none() && !ran.is_empty() {
+        // A timer, code after a handler's first `await` or a handler that failed does not answer what
+        // it left. Asked only after input: what an earlier frame left waiting has asked for its own.
+        if changed.is_none() && panicked.is_none() && last.is_some() && session.wants_render() {
+            changed = last;
+        }
+        let haptic = if changed.is_none() && panicked.is_none() && !ran.is_empty() {
             session.take_haptic().ok().flatten()
         } else {
             None
         };
         let update = if let Some(error) = panicked {
             Err(error)
-        } else if changed {
+        } else if heard || (last.is_some() && !session.bridge_idle()) {
+            // No frame need follow that would send what the page asks of Logic.
             self.drained(session)
         } else {
             Ok(None)
@@ -900,31 +960,51 @@ impl<A: PlatformAdapter> Inner<A> {
         let InputRun {
             ran,
             update,
+            changed,
             canvas,
             haptic,
-            ..
         } = run;
+        let shows = match changed {
+            None => Shows::Nowhere,
+            Some(_) if rendered => Shows::Here,
+            Some(_) => Shows::Next,
+        };
         if let Some(pulse) = haptic {
             self.adapter
                 .apply(&[crate::interaction::view::Effect::Haptic { pulse }]);
         }
-        if canvas && !rendered && !self.main().disposed {
-            self.schedule();
-        }
         match update {
             Ok(Some((connection, mut update))) => {
-                // The frame that ran the input renders what it changed.
-                if rendered {
-                    update.changed = false;
+                update.changed = false;
+                // One frame shows it all, asked for below.
+                if !rendered {
+                    update.local_changed = false;
+                    update.canvas = false;
                 }
                 self.publish(connection, update);
             }
             Ok(None) => {}
-            Err(error) if self.lifecycle.is_current_page(self.lifecycle.page()) => self.fail(error),
+            Err(error) if self.lifecycle.is_current_page(self.lifecycle.page()) => {
+                self.fail_input(error)
+            }
             Err(_) => {}
         }
+        let failed = ran.iter().any(|(_, result)| matches!(result, Some(Err(_))));
+        let owed = {
+            let mut main = self.main();
+            let changed = changed.is_some_and(|page| self.lifecycle.is_current_page(page));
+            if changed && failed {
+                // This frame, or the next to start, whoever asks for it.
+                main.failure_left = Some(main.next_flight + u64::from(!rendered));
+            }
+            main.dirty |= changed && !rendered && !main.disposed;
+            !rendered && !main.disposed && (changed || canvas)
+        };
         for (done, result) in ran {
-            done(self, result, rendered);
+            done(self, result, shows);
+        }
+        if owed {
+            self.schedule();
         }
     }
 
@@ -943,7 +1023,7 @@ impl<A: PlatformAdapter> Inner<A> {
             }
         };
         for queued in abandoned {
-            (queued.done)(self, None, false);
+            (queued.done)(self, None, Shows::Nowhere);
         }
     }
 
@@ -988,12 +1068,26 @@ impl<A: PlatformAdapter> Inner<A> {
         ));
     }
 
+    /// A handler failed: the page as drawn runs on.
+    fn fail_input(self: &Arc<Self>, error: String) {
+        self.fail(error);
+        // Failing voided the wakeup an animation waits for, which only a frame sets again.
+        let drawable = self
+            .main()
+            .failure
+            .as_ref()
+            .is_some_and(|failure| failure.recovery.kind == super::FailureKind::Candidate);
+        if drawable {
+            self.schedule();
+        }
+    }
+
     fn activated(
         self: &Arc<Self>,
         page: PageTicket,
         announce: bool,
         result: Option<Result<bool, String>>,
-        rendered: bool,
+        shows: Shows,
     ) {
         let inner = self;
         match result {
@@ -1004,12 +1098,11 @@ impl<A: PlatformAdapter> Inner<A> {
                 if announce {
                     inner.adapter.clicked();
                 }
-                if !rendered {
-                    inner.main().dirty = true;
+                if shows == Shows::Nowhere && inner.main().animating {
                     inner.schedule();
                 }
             }
-            Some(Err(error)) if inner.lifecycle.is_current_page(page) => inner.fail(error),
+            Some(Err(error)) if inner.lifecycle.is_current_page(page) => inner.fail_input(error),
             // A running animation whose queued frames gave way to this input resumes.
             _ if inner.main().animating => inner.schedule(),
             _ => {}
@@ -1078,9 +1171,11 @@ impl<A: PlatformAdapter> Inner<A> {
         let identity = proposal.identity.clone();
         self.queue_input(
             page,
+            // The thumb rests where the page puts it, so even one that refuses the value draws.
+            false,
             false,
             Box::new(move |session| session.number_control(commit, handle, &identity, value)),
-            Box::new(move |inner, result, rendered| {
+            Box::new(move |inner, result, _| {
                 let pending = {
                     let mut main = inner.main();
                     main.number_busy = false;
@@ -1097,10 +1192,6 @@ impl<A: PlatformAdapter> Inner<A> {
                         if inner.lifecycle.is_current_page(page) {
                             inner.fail(error);
                         }
-                    }
-                    Some(Ok((_, true))) if !rendered => {
-                        inner.main().dirty = true;
-                        inner.schedule();
                     }
                     // The next proposal goes once the frame showing this one presents.
                     Some(Ok((_, true))) => {}

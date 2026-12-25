@@ -266,7 +266,11 @@ impl<A: PlatformAdapter> Inner<A> {
         }) {
             return;
         }
-        self.main().failure = None;
+        {
+            let mut main = self.main();
+            main.failure = None;
+            main.failure_left = None;
+        }
         log::info!(target: "lingxia_view", "recovery cleared: the logic connected");
         self.adapter.recovery(None);
         self.work(

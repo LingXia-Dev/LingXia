@@ -54,7 +54,7 @@ impl ViewSession {
                 .map_err(fail)
         })?;
         Ok(crate::session::state::StateUpdate {
-            changed: changed && self.ready_to_render(),
+            changed: changed && self.wants_render() && self.ready_to_render(),
             ..Default::default()
         })
     }
@@ -314,6 +314,20 @@ impl ViewSession {
     /// Whether a local update or an invalidation waits for a render.
     pub fn has_local_updates(&self) -> bool {
         self.words.marked(crate::engine::words::LOCAL)
+    }
+
+    /// Whether View code that just ran left something for a render to show: a cell, an
+    /// uncontrolled control or editor, or a request taken with a rendered frame.
+    pub(crate) fn wants_render(&self) -> bool {
+        #[cfg(feature = "gpu")]
+        if self.has_new_ring() {
+            return true;
+        }
+        self.words.marked(crate::engine::words::DRAWS)
+            || self.input_dirty
+            || self.pointer_dirty
+            || self.input_rebuild
+            || self.reveal_input
     }
 
     /// What the View queued for Logic since the last call, walked out of the isolate in order.

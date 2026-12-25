@@ -113,8 +113,8 @@ interface At {
  * return null for none. Text matches whole after collapsing whitespace, or by a pattern, on the
  * innermost element that holds it.
  *
- * Actions run the element's handler and re-render, as the host would deliver the input; gesture
- * arbitration is native. Acting on a disabled element throws.
+ * Actions run the element's handler, as the host would deliver the input, and draw what it changed:
+ * one that sets no cell leaves the screen as it was, as on a device. Gesture arbitration is native. Acting on a disabled element throws.
  */
 export interface Screen {
   getByRole(role: LocatorRole, options?: ByRoleOptions): TestElement;
@@ -206,13 +206,13 @@ export interface Screen {
   readonly now: number;
   /**
    * Moves the clock on by `ms`: `useNow` re-renders when its step changes, and each `useTimer` and
-   * `useEvery` that comes due on the way runs at its own time, in order, then the page re-renders once.
+   * `useEvery` that comes due on the way runs at its own time, in order, and what it changed is drawn.
    * Nothing fires without it. A timer callback that throws, or more than 1000 runs in one step, throws here.
    */
   advance(ms: number): void;
   /** Merges `data` and `env` into the current view and re-renders; local state is kept. */
   rerender(view: ViewInput): void;
-  /** Re-renders until the page's action answers, channel frames and the promises they settle have run out. */
+  /** Waits until the page's action answers, channel frames and the promises they settle have run out, drawing what they change. */
   settle(): Promise<void>;
   /** Settles pending work and retries `assertion` while advancing the test clock by `stepMs` (default 50 ms) up to `timeoutMs` (default 1000 ms). */
   waitFor<T>(assertion: () => T | Promise<T>, options?: { timeoutMs?: number; stepMs?: number }): Promise<T>;

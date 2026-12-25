@@ -64,6 +64,11 @@ impl ViewSession {
         }
     }
 
+    /// The press is over: nothing it left opens a keyboard any more.
+    pub(crate) fn end_user_activation(&mut self) {
+        self.set_input_user_activation(false);
+    }
+
     /// A tap on `identity` in the presented frame. If a newer View superseded that frame,
     /// the same control's current callback runs: a stale frame never costs a tap. Only a
     /// control that is gone or no longer clickable drops it.

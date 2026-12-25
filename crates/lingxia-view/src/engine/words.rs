@@ -20,6 +20,8 @@ pub(crate) const LOCAL: u32 = 2048;
 pub(crate) const FRAME: u32 = 4096;
 /// Set when any 2D `OffscreenCanvas` has draw ops waiting to flush at task end.
 pub(crate) const OFFSCREEN_2D: u32 = 8192;
+/// What a handler leaves for a render to show, or for the host to take with a rendered frame.
+pub(crate) const DRAWS: u32 = LOCAL | REVEALS | MEASURES;
 /// What a bridge step takes.
 pub(crate) const BRIDGE: u32 = FAILURE | REQUESTS | ERRORS | AUTOMATION | TIMERS | LOCAL;
 
