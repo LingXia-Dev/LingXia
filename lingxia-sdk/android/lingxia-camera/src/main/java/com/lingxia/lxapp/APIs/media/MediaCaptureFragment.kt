@@ -29,6 +29,7 @@ import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageButton
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -399,6 +400,18 @@ internal class MediaCaptureFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    // The close button is away while the shutter is held to record.
+                    if (activeRecording != null) return
+                    // From a taken shot Back returns to the camera; otherwise it closes, once.
+                    if (pendingCapture == null) isEnabled = false
+                    handleBackButton()
+                }
+            }
+        )
         requestPermissionsAndStart()
     }
 
