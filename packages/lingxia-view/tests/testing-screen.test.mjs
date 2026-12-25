@@ -39,7 +39,7 @@ export function render() {
     <button aria-expanded={open.value} onClick={() => open.set(!open.value)}><text>More</text><text>options</text></button>
     <button aria-label="Close" onClick={() => {}}><image src="x.png" alt="" /></button>
     <view aria-hidden><button onClick={() => {}}>Ghost</button></view>
-    <image src="cat.png" alt="A cat" />
+    <image src="cat.png" alt="A cat" data-test-id="cat" />
     <button data-testid="send" onClick={() => sent.set(name.value)}>Send</button>
   </page>;
 }
@@ -72,7 +72,8 @@ test('a failed query lists what is on screen; several matches name each', () => 
   assert.throws(() => screen.getByRole('button', { name: 'Save' }), /no element with role button named "Save"; on screen: heading "Sign up", textbox "Name", .*button "Send" \[data-testid="send"\]/);
   assert.throws(() => screen.getByRole('tab'), /2 elements with role tab:\n {2}tab "First"\n {2}tab "Second"/);
   assert.throws(() => screen.getByRole('textbox', { label: 'Name' }), /getByRole takes name and selected, not label/);
-  assert.throws(() => screen.getByTestId('missing'), /no element with data-testid="missing"; on screen: sent, send/);
+  assert.throws(() => screen.getByTestId('missing'), /no element with data-testid="missing"; on screen: sent, send$/);
+  assert.throws(() => screen.getByTestId('cat'), /on screen: sent, send; an element has data-test-id="cat": write data-testid$/);
 }));
 
 test('elements read the current render: each verb acts as the person would and the fields follow', () => withPage(form, screen => {

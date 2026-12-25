@@ -227,6 +227,9 @@ export async function render(page, view, options) {
   const textWhat = text => `with text ${text instanceof RegExp ? text : JSON.stringify(text)}`;
   const textsOnScreen = () => list(wire.nodes.filter(node => node.text?.trim()).map(node => JSON.stringify(normalize(node.text))));
   const byTestId = id => wire.nodes.filter(node => node.testId === id);
+  // `data-test-id` is a data attribute like any other, not a test id.
+  const misspelled = id => (wire.nodes.some(node => node.props.dataAttributes?.['test-id'] === id)
+    ? `; an element has data-test-id="${id}": write data-testid` : '');
   const testIdsOnScreen = () => list(wire.nodes.filter(node => node.testId).map(node => node.testId));
 
   const usable = (element, verb) => {
@@ -274,7 +277,7 @@ export async function render(page, view, options) {
       return found.map(element);
     },
     queryAllByText: text => byText(text).map(element),
-    getByTestId: id => one(byTestId(id), `with data-testid="${id}"`, testIdsOnScreen),
+    getByTestId: id => one(byTestId(id), `with data-testid="${id}"`, () => (testIdsOnScreen() || 'none') + misspelled(id)),
     queryByTestId: id => maybe(byTestId(id), `with data-testid="${id}"`),
 
     click,
