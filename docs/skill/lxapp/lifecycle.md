@@ -78,6 +78,9 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   then a single `onShow`; with `onOpen` defined, a link arriving just after another show
   brought the app forward reaches `onOpen` alone.
 
+- **Desktop: the App's hooks go around its page's.** On every switch, minimize and return
+  App `onShow` starts before the page's, and the page's `onHide` before the App's.
+
 - **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
   opens beside the main, which gets no `onHide`. Collapsing a docked aside is
   a page event, not an App event: the aside lxapp's App hooks stay quiet (see

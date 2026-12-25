@@ -27,7 +27,11 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
             onShow(e) { hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
             onHide(e) { hear(`hide ${e.reason}`); },
         });
-        __registerPage("pages/home/index", { data: {} });"#;
+        __registerPage("pages/home/index", {
+            data: {},
+            onShow() { hear("page show"); },
+            onHide() { hear("page hide"); },
+        });"#;
     std::fs::write(dir.join("logic.js"), logic).unwrap();
     let manifest = json!({
         "appId": appid,
@@ -362,13 +366,13 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     presses_row(OTHER);
     let before = app(OTHER).session_id();
     let platform = store().platform();
-    let opens = || platform.calls_to("show_lxapp").len();
-    let asked = opens();
+    let presents = || platform.calls_to("show_lxapp").len();
+    let asked = presents();
     app(OTHER).restart().unwrap();
     reports_closed(OTHER);
     for _ in 0..200 {
         tokio::time::sleep(Duration::from_millis(30)).await;
-        if opens() > asked {
+        if presents() > asked {
             break;
         }
     }
@@ -380,4 +384,28 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     // A second main the host brings up itself.
     brings_up(DECLARED);
     follows_its_row(DECLARED).await;
+
+    // The hooks of a page that has loaded go inside those of its App, whoever switches.
+    if KEEPS_PAGE {
+        presses_row(HOME);
+        store().load_page(HOME).await.unwrap();
+        hears(HOME, &["page show"]).await;
+        store().load_page(OTHER).await.unwrap();
+        hears(OTHER, &NOTHING).await;
+        let left = ["page hide", "hide switchAway"];
+        let back = ["show switchBack", "page show"];
+        presses_row(OTHER);
+        hears(HOME, &left).await;
+        hears(OTHER, &back).await;
+        opens(HOME, "");
+        hears(HOME, &back).await;
+        hears(OTHER, &left).await;
+        app(HOME).host_window_seen(false);
+        hears(HOME, &["page hide", "hide background"]).await;
+        // The host reports the page before the lxapp.
+        let _ = lxapp::notify_page_host_visibility(HOME, PAGE, true);
+        hears(HOME, &NOTHING).await;
+        app(HOME).host_window_seen(true);
+        hears(HOME, &["show foreground", "page show"]).await;
+    }
 }

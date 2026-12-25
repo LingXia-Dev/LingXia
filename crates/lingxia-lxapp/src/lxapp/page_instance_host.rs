@@ -1508,6 +1508,11 @@ impl LxApp {
                 if !closes && !self.is_shown() && self.has_desktop_window() {
                     return Ok(());
                 }
+                // On a desktop the page hides before its lxapp and shows after it, whoever
+                // switches: see `holds_page_show`.
+                if !closes && self.is_desktop_main() {
+                    crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+                }
                 self.mark_hidden();
             }
             AppServiceEvent::OnShow => {
@@ -1519,7 +1524,10 @@ impl LxApp {
                 }
                 let opened = self.open_shown.load(Ordering::SeqCst);
                 match self.foreground_show(payload_json.as_deref(), reveal) {
-                    ForegroundShow::Drop => return Ok(()),
+                    ForegroundShow::Drop => {
+                        self.tell_due_page_show();
+                        return Ok(());
+                    }
                     ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
                     ForegroundShow::New => returns = opened && !by_host && self.is_desktop_main(),
                 }
@@ -1537,8 +1545,16 @@ impl LxApp {
         // Its page stayed mounted behind the other main, so the host has no show of it to report.
         if returns {
             crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        } else if matches!(event, AppServiceEvent::OnShow) {
+            self.tell_due_page_show();
         }
         told
+    }
+
+    fn tell_due_page_show(&self) {
+        if self.page_show_due.swap(false, Ordering::SeqCst) {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        }
     }
 
     /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
@@ -1903,6 +1919,25 @@ impl LxApp {
         .to_json_string();
         let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
         crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+    }
+
+    /// Keeps the show of a desktop main's page for after the lxapp's own: an author sets state in
+    /// the App's `onShow` and reads it in the page's, and a host reports the page as soon as it
+    /// is up. [`Self::notify_app_service`] tells it.
+    pub(crate) fn holds_page_show(&self, page: &PageInstance, visible: bool) -> bool {
+        let in_front = self
+            .current_page()
+            .is_ok_and(|current| current.instance_id() == page.instance_id());
+        if !in_front {
+            return false;
+        }
+        let held = visible
+            && self.open_shown.load(Ordering::SeqCst)
+            && !self.is_shown()
+            && self.is_desktop_main();
+        self.page_show_due.store(held, Ordering::SeqCst);
+        // Shown in the meantime: whoever takes the mark tells the page.
+        held && !(self.is_shown() && self.page_show_due.swap(false, Ordering::SeqCst))
     }
 
     /// This lxapp's main came to the front of a desktop window that can be seen.

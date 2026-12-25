@@ -1880,7 +1880,7 @@ impl PageInstance {
         }
     }
 
-    #[cfg(all(test, feature = "js-appservice"))]
+    #[cfg(any(all(test, feature = "js-appservice"), feature = "testing"))]
     pub(crate) fn complete_test_document_load(&self) {
         self.notify_render_started_inner();
         self.notify_render_finished_after_scripts();

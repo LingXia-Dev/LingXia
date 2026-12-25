@@ -1624,6 +1624,8 @@ pub struct LxApp {
     pub(crate) open_shown: AtomicBool,
     /// An open is under way and sends the `onShow` with its page and params itself.
     show_due: AtomicBool,
+    /// The host reported the page before the lxapp heard its own `onShow`, which brings the page's.
+    page_show_due: AtomicBool,
     /// Host-window input focus, held back while a native modal picker is open.
     host_focus: page_instance_host::HostFocus,
     /// When the current foreground's first show went out.
@@ -3005,6 +3007,7 @@ impl LxApp {
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
             show_due: AtomicBool::new(false),
+            page_show_due: AtomicBool::new(false),
             host_focus: page_instance_host::HostFocus::new(),
             foreground_since: Mutex::new(None),
             foreground_revealed: AtomicBool::new(false),

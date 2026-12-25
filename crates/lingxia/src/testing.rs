@@ -480,6 +480,11 @@ mod store {
             self.0.page_shown(appid)
         }
 
+        /// Finishes the load of `appid`'s current page, whose hooks its Logic hears from then on.
+        pub async fn load_page(&self, appid: &str) -> crate::Result<()> {
+            self.0.load_page(appid).await
+        }
+
         /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
         pub fn cover(&self, appid: &str, page: &str) -> crate::Result<String> {
             self.0.cover(appid, page)

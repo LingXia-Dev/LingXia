@@ -208,6 +208,26 @@ impl TestStore {
         Some(page.is_visible())
     }
 
+    /// Finishes the load of `appid`'s current page, whose hooks its Logic hears from then on. The
+    /// page has no WebView, whose creation makes the Logic side of a page elsewhere.
+    pub async fn load_page(&self, appid: &str) -> lingxia_error::Result<()> {
+        let app = crate::try_get(appid)
+            .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
+        let page = app.current_page()?;
+        let (ack, made) = tokio::sync::oneshot::channel();
+        app.executor.create_page_svc_with_ack(
+            Arc::clone(&app),
+            page.path(),
+            Some(page.instance_id_string()),
+            ack,
+        )?;
+        made.await
+            .unwrap_or_else(|gone| Err(gone.to_string()))
+            .map_err(lingxia_error::Error::internal)?;
+        page.complete_test_document_load();
+        Ok(())
+    }
+
     /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
     pub fn cover(&self, appid: &str, page: &str) -> lingxia_error::Result<String> {
         let app = crate::try_get(appid)
