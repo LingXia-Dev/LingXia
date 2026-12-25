@@ -31,15 +31,15 @@ struct CaptionOverlay {
     ax_close: isize,
 }
 
-/// UIA Name for each caption control. Tests match these keywords instead of
-/// clicking live preview coordinates.
-fn ax_caption_name(button: WindowsFrameButton, maximized: bool) -> &'static str {
-    match button {
-        WindowsFrameButton::Minimize => "Minimize",
-        WindowsFrameButton::Maximize if maximized => "Restore",
-        WindowsFrameButton::Maximize => "Maximize",
-        WindowsFrameButton::Close => "Close",
-    }
+/// The name of each caption control for a screen reader, in the app's language.
+fn ax_caption_name(button: WindowsFrameButton, maximized: bool) -> String {
+    let (key, fallback) = match button {
+        WindowsFrameButton::Minimize => ("window.minimize", "Minimize"),
+        WindowsFrameButton::Maximize if maximized => ("aside.restore", "Restore"),
+        WindowsFrameButton::Maximize => ("aside.maximize", "Maximize"),
+        WindowsFrameButton::Close => ("common.close", "Close"),
+    };
+    lingxia_platform::i18n::text(key, fallback)
 }
 
 fn ax_button_id(button: WindowsFrameButton) -> isize {
@@ -298,7 +298,7 @@ fn sync_ax_buttons(host: HWND, strip: RECT) -> [isize; 3] {
             continue;
         }
         let (_, rect) = rects[index];
-        let name = wide(ax_caption_name(button, maximized));
+        let name = wide(&ax_caption_name(button, maximized));
         unsafe {
             let _ = WindowsAndMessaging::SetWindowTextW(hwnd, PCWSTR(name.as_ptr()));
             let _ = WindowsAndMessaging::SetWindowPos(
@@ -319,7 +319,7 @@ fn create_ax_button(host: HWND, button: WindowsFrameButton) -> HWND {
     let instance = unsafe { LibraryLoader::GetModuleHandleW(None) }
         .ok()
         .map(|module| HINSTANCE(module.0));
-    let name = wide(ax_caption_name(button, false));
+    let name = wide(&ax_caption_name(button, false));
     let created = unsafe {
         WindowsAndMessaging::CreateWindowExW(
             WindowsAndMessaging::WS_EX_NOACTIVATE | WindowsAndMessaging::WS_EX_TRANSPARENT,

@@ -1,6 +1,9 @@
 # Desktop-shell strings — Windows SDK (Rust + TS) and Apple Localizable.strings.
 # Kept out of the Android and Harmony resource bundles.
 
+window:
+  minimize: "最小化"
+
 # Browser
 browser:
   label: "浏览器"

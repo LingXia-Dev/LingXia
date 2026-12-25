@@ -1,6 +1,11 @@
 # Desktop-shell strings — Windows SDK (Rust + TS) and Apple Localizable.strings.
 # Kept out of the Android and Harmony resource bundles.
 
+# Windows: the button of a page or a drawer that reaches the top of its window. Its neighbours
+# are aside.maximize, aside.restore and common.close.
+window:
+  minimize: "Minimize"
+
 # Browser
 browser:
   label: "Browser"

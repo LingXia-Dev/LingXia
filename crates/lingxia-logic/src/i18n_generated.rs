@@ -251,6 +251,7 @@ pub enum I18nKey {
     WebviewLoadErrorMessage,
     WebviewLoadErrorTitle,
     WebviewRetry,
+    WindowMinimize,
 }
 
 #[rustfmt::skip]
@@ -506,6 +507,7 @@ impl I18nKey {
             I18nKey::WebviewLoadErrorMessage => "webview_load_error_message",
             I18nKey::WebviewLoadErrorTitle => "webview_load_error_title",
             I18nKey::WebviewRetry => "webview_retry",
+            I18nKey::WindowMinimize => "window_minimize",
         }
     }
 }
@@ -769,6 +771,7 @@ accessible videos",
             (I18nKey::WebviewLoadErrorMessage, "en") => "Check your connection and try again.",
             (I18nKey::WebviewLoadErrorTitle, "en") => "Couldn't load this page",
             (I18nKey::WebviewRetry, "en") => "Retry",
+            (I18nKey::WindowMinimize, "en") => "Minimize",
             (I18nKey::AlbumAddMoreMedia, "zh") => "添加更多
 可访问内容",
             (I18nKey::AlbumAddMorePhotos, "zh") => "添加更多
@@ -1023,6 +1026,7 @@ accessible videos",
             (I18nKey::WebviewLoadErrorMessage, "zh") => "请检查网络连接后重试。",
             (I18nKey::WebviewLoadErrorTitle, "zh") => "无法打开此页面",
             (I18nKey::WebviewRetry, "zh") => "重试",
+            (I18nKey::WindowMinimize, "zh") => "最小化",
             _ => self.get("en"),
         }
     }
