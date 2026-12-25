@@ -182,8 +182,8 @@ pub use lxapp::{
     release_retained_surfaces, resolve_open_channel, restart_lxapp, resume_lxapp_admission,
     set_display_language_preference, set_display_language_preference_in,
     set_host_appearance_preference, shell_presence, show_lxapp_in_region, shutdown_lxapps_except,
-    subscribe_display_language_effective, subscribe_display_language_state, tabbar,
-    terminate_lxapp, theme_for, try_get, uninstall_lxapp,
+    someone_looks_on, subscribe_display_language_effective, subscribe_display_language_state,
+    tabbar, terminate_lxapp, theme_for, try_get, uninstall_lxapp,
 };
 pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,

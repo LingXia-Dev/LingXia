@@ -89,6 +89,39 @@ enum FrontNews {
     WindowSeen(String, bool),
 }
 
+/// The lxapps somebody looks at from outside the window; `None` is all of them.
+static LOOKED_AT: std::sync::Mutex<Vec<Option<String>>> = std::sync::Mutex::new(Vec::new());
+
+#[doc(hidden)]
+#[must_use]
+pub struct SomeoneLooksOn(Option<String>);
+
+/// An automation run counts as someone looking at every lxapp, and an open asked for from a
+/// terminal at that one: while this lives it hears `onShow` as it comes in front, though nobody
+/// sees the window.
+#[doc(hidden)]
+pub fn someone_looks_on(appid: Option<&str>) -> SomeoneLooksOn {
+    let appid = appid.map(str::to_string);
+    LOOKED_AT.lock().unwrap().push(appid.clone());
+    SomeoneLooksOn(appid)
+}
+
+impl Drop for SomeoneLooksOn {
+    fn drop(&mut self) {
+        let mut looked_at = LOOKED_AT.lock().unwrap();
+        if let Some(at) = looked_at.iter().position(|it| *it == self.0) {
+            looked_at.swap_remove(at);
+        }
+    }
+}
+
+fn is_looked_at(appid: &str) -> bool {
+    let looked_at = LOOKED_AT.lock().unwrap();
+    looked_at
+        .iter()
+        .any(|it| it.as_deref().is_none_or(|it| it == appid))
+}
+
 fn has_main_of(graph: &lingxia_surface::SurfaceGraph, app_id: &str) -> bool {
     graph.surfaces().iter().any(|surface| {
         surface.role == lingxia_surface::Role::Main && surface.content.app_id() == Some(app_id)
@@ -100,9 +133,14 @@ impl Front {
         self.main.as_ref()?.app.as_ref()
     }
 
+    /// Nobody sees `app` when it is in front.
+    fn hides(&self, app: Option<&str>) -> bool {
+        self.covered || self.out_of_sight && !app.is_some_and(is_looked_at)
+    }
+
     /// Queues the entrance that waited for the window to be seen.
     fn show_if_seen(&mut self) {
-        if self.shown_later && !self.covered && !self.out_of_sight {
+        if self.shown_later && !self.hides(self.app().map(String::as_str)) {
             self.shown_later = false;
             let app = self.app().cloned();
             self.untold.extend(app.map(FrontNews::Entered));
@@ -586,6 +624,14 @@ impl WindowSurfaceController {
         }
         self.tell_front_soon();
         true
+    }
+
+    /// Nobody can see `app` come in front now: [`Self::tell_front`] tells it when somebody can.
+    fn hides_entrance_of(&self, app: &str) -> bool {
+        let front = self.front.lock().unwrap();
+        let is_there = !front.shown_later && front.app().is_some_and(|it| it == app);
+        // The first main of a start is told at once.
+        front.main.is_some() && !is_there && front.hides(Some(app))
     }
 
     /// Off the caller's path: a commit and a host's report both come on the UI thread.
@@ -3453,6 +3499,13 @@ impl LxApp {
             && self
                 .desktop_active_main_appid()
                 .is_some_and(|front| front.as_deref() != Some(&self.appid))
+    }
+
+    /// This lxapp is a main of a desktop window and comes in front, or is about to, where nobody
+    /// can see it.
+    pub(crate) fn enters_unseen(&self) -> bool {
+        self.is_desktop_main()
+            && window_controller(PRIMARY_WINDOW, &self.platform).hides_entrance_of(&self.appid)
     }
 
     /// This lxapp is a main of a desktop window that is minimized, hidden or on another desktop.

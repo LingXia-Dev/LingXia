@@ -199,7 +199,7 @@ impl LxAppDelegate for LxApp {
         let options_untold = std::mem::take(&mut self.state.lock().unwrap().options_untold);
         // A host can ask for the page an open just made once more while it mounts it.
         let nothing_new = was_already_opened
-            && self.is_shown()
+            && (self.is_shown() || self.holds_show())
             && !options_untold
             && previous_appid == self.appid
             && resolved.query.as_deref().is_none_or(str::is_empty)

@@ -811,6 +811,7 @@ pub(crate) async fn lxapp_dev_nav_back(
     appid: Option<&str>,
     delta: u32,
 ) -> Result<LxAppDevPageInfo, String> {
+    let _looks_on = appid.map(|id| lxapp::someone_looks_on(Some(id.trim())));
     let app = resolve_nav_lxapp(appid)?;
     let (app, page, name) = auto::navigate_back(&app, delta, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await
@@ -838,6 +839,7 @@ async fn lxapp_dev_nav_with_kind(
     query: Option<serde_json::Value>,
     kind: lxapp::NavigationType,
 ) -> Result<LxAppDevPageInfo, String> {
+    let _looks_on = appid.map(|id| lxapp::someone_looks_on(Some(id.trim())));
     let app = resolve_nav_lxapp(appid)?;
     let (page, name) = auto::navigate(&app, page_name, query.as_ref(), kind, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await

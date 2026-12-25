@@ -198,7 +198,7 @@ pub use surface::{
     browser_main_surface_id, browser_main_tab_id, next_surface_context_revision,
     register_surface_active_main_observer, register_surface_close_observer,
     register_surface_context_observer, register_surface_context_snapshot,
-    register_surface_visibility_observer,
+    register_surface_visibility_observer, someone_looks_on,
 };
 pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
 #[cfg(feature = "webview")]
@@ -1624,6 +1624,8 @@ pub struct LxApp {
     pub(crate) open_shown: AtomicBool,
     /// An open is under way and sends the `onShow` with its page and params itself.
     show_due: AtomicBool,
+    /// The `onShow` of opens nobody could see yet: see `LxApp::notify_app_service`.
+    held_shows: Mutex<Vec<String>>,
     /// The host reported the page before the lxapp heard its own `onShow`, which brings the page's.
     page_show_due: AtomicBool,
     /// Host-window input focus, held back while a native modal picker is open.
@@ -2947,6 +2949,7 @@ impl LxApp {
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
         self.open_settled();
+        self.held_shows().clear();
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
         if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
@@ -3007,6 +3010,7 @@ impl LxApp {
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
             show_due: AtomicBool::new(false),
+            held_shows: Mutex::new(Vec::new()),
             page_show_due: AtomicBool::new(false),
             host_focus: page_instance_host::HostFocus::new(),
             foreground_since: Mutex::new(None),

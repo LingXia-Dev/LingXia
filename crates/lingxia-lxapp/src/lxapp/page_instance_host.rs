@@ -1491,7 +1491,62 @@ impl LxApp {
     }
 
     /// `reveal`: the show a closing main sends the lxapp it leaves in front.
+    ///
+    /// A desktop main that comes in front where nobody can see it hears of it once it can be
+    /// seen, with what it was opened with.
     pub(crate) fn notify_app_service(
+        &self,
+        event: AppServiceEvent,
+        payload_json: Option<String>,
+        reveal: bool,
+    ) -> Result<(), lingxia_error::Error> {
+        if !matches!(event, AppServiceEvent::OnShow) || !self.is_desktop_main() {
+            return self.tell_app_service(event, payload_json, reveal);
+        }
+        let by_host = event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+        if by_host && self.is_behind_another_main() {
+            return Ok(());
+        }
+        let by_open = !by_host && !reveal;
+        let shows = {
+            // Locked while looking, so that a window seen meanwhile finds what is held.
+            let mut held = self.held_shows();
+            if self.enters_unseen() {
+                if by_open {
+                    *held = join_shows(std::mem::take(&mut *held), payload_json);
+                    self.open_settled();
+                    self.mark_hidden();
+                }
+                return Ok(());
+            }
+            std::mem::take(&mut *held)
+        };
+        if shows.is_empty() {
+            return self.tell_app_service(event, payload_json, reveal);
+        }
+        let shows = match by_open {
+            true => join_shows(shows, payload_json),
+            false => shows,
+        };
+        for show in shows {
+            self.tell_app_service(AppServiceEvent::OnShow, Some(show), false)?;
+        }
+        if !by_open {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn held_shows(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.held_shows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// It was opened and has yet to hear of it, because nobody could see it.
+    pub(crate) fn holds_show(&self) -> bool {
+        !self.held_shows().is_empty()
+    }
+
+    fn tell_app_service(
         &self,
         event: AppServiceEvent,
         payload_json: Option<String>,
@@ -1873,11 +1928,7 @@ impl LxApp {
                 .and_then(|value| value.as_str())
                 .map(str::to_owned)
         };
-        let link = args
-            .as_ref()
-            .and_then(|args| args.get("scene"))
-            .and_then(|scene| scene.as_u64())
-            == Some(APP_LINK_SCENE);
+        let link = payload.is_some_and(is_link);
         let opened = self.open_shown.load(Ordering::SeqCst);
         let shown = opened && self.shown.load(Ordering::SeqCst);
         let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
@@ -1932,7 +1983,7 @@ impl LxApp {
             return false;
         }
         let held = visible
-            && self.open_shown.load(Ordering::SeqCst)
+            && (self.open_shown.load(Ordering::SeqCst) || self.holds_show())
             && !self.is_shown()
             && self.is_desktop_main();
         self.page_show_due.store(held, Ordering::SeqCst);
@@ -1965,6 +2016,30 @@ impl LxApp {
 fn event_field(payload: Option<&str>, name: &str) -> Option<String> {
     let args = serde_json::from_str::<serde_json::Value>(payload?).ok()?;
     args.get(name)?.as_str().map(str::to_owned)
+}
+
+/// The shows to tell once an lxapp can be seen: every link, and of the other opens the last. The
+/// first one told is the session's first where that was still held.
+fn join_shows(held: Vec<String>, next: Option<String>) -> Vec<String> {
+    let is_open =
+        |show: &String| event_field(Some(show.as_str()), "reason").as_deref() == Some("open");
+    let first_open = held.iter().any(is_open);
+    let mut shows: Vec<String> = held.into_iter().filter(|show| is_link(show)).collect();
+    shows.extend(next);
+    if first_open
+        && !shows.iter().any(is_open)
+        && let Some(first) = shows.first_mut()
+        && let Ok(serde_json::Value::Object(mut args)) = serde_json::from_str(first)
+    {
+        args.insert("reason".into(), "open".into());
+        *first = serde_json::Value::Object(args).to_string();
+    }
+    shows
+}
+
+fn is_link(show: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(show)
+        .is_ok_and(|args| args["scene"].as_u64() == Some(APP_LINK_SCENE))
 }
 
 /// Marks a reopen's show as part of a show already sent.

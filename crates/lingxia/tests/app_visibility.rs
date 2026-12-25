@@ -9,6 +9,7 @@ use std::time::Duration;
 const HOME: &str = "com.example.visible-home";
 const OTHER: &str = "com.example.visible-other";
 const DECLARED: &str = "com.example.visible-declared";
+const LATE: &str = "com.example.visible-late";
 const PAGE: &str = "pages/home/index";
 /// On Windows only a host with a window can make the WebView, and a page without one is dropped.
 const KEEPS_PAGE: bool = !cfg!(windows);
@@ -170,7 +171,7 @@ const BACK: [&str; 1] = ["show switchBack"];
 #[tokio::test(flavor = "multi_thread")]
 async fn an_lxapp_hears_whether_its_main_is_in_front() {
     let packages = tempfile::tempdir().unwrap();
-    for appid in [HOME, OTHER, DECLARED] {
+    for appid in [HOME, OTHER, DECLARED, LATE] {
         store().stage(package(packages.path(), appid)).unwrap();
     }
 
@@ -262,6 +263,87 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     hears(OTHER, &BACK).await;
     hears(HOME, &NOTHING).await;
 
+    // So is an open, a first one too, with what it was opened with and the link it came by.
+    presses_row(HOME);
+    heard(HOME).await;
+    heard(OTHER).await;
+    app(HOME).host_window_seen(false);
+    hears(HOME, &["hide background"]).await;
+    opens(OTHER, "?id=2");
+    opens(OTHER, "?id=3");
+    asks_again(OTHER);
+    hears(OTHER, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    hears(OTHER, &["show switchBack 3"]).await;
+    app(HOME).host_window_seen(false);
+    heard(OTHER).await;
+    opens(LATE, "");
+    asks_again(LATE);
+    hears(LATE, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    hears(LATE, &["show open"]).await;
+    presses_row(HOME);
+    app(HOME).host_window_seen(false);
+    heard(HOME).await;
+    heard(LATE).await;
+    lxapp::open_lxapp(LATE, link()).unwrap();
+    app(LATE).set_active_main();
+    presented(LATE);
+    opens(LATE, "?id=4");
+    hears(LATE, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    let links = heard(LATE).await;
+    assert_eq!(links.last().unwrap(), "show switchBack 4", "{links:?}");
+    told(links);
+
+    // The one a close leaves in front hears of it when it can be seen, too.
+    app(HOME).host_window_seen(false);
+    closes(LATE);
+    let front = app(HOME).surface_switcher_snapshot().active_surface_id;
+    let front = front.unwrap();
+    hears(&front, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    hears(&front, &BACK).await;
+
+    // A test run counts as someone looking.
+    presses_row(HOME);
+    app(HOME).host_window_seen(false);
+    heard(HOME).await;
+    heard(OTHER).await;
+    let run = lxapp::someone_looks_on(None);
+    opens(OTHER, "");
+    hears(OTHER, &BACK).await;
+    drop(run);
+    app(HOME).host_window_seen(true);
+    heard(OTHER).await;
+
+    // So does whoever asks for an lxapp from a terminal, even one that waits already, but not for
+    // another that comes in front by itself then.
+    app(HOME).host_window_seen(false);
+    heard(OTHER).await;
+    presses_row(HOME);
+    hears(HOME, &NOTHING).await;
+    let asked = lxapp::someone_looks_on(Some(HOME));
+    let main = lxapp::LxAppOpenRegion::Main;
+    lxapp::show_lxapp_in_region(None, HOME, main, None)
+        .await
+        .unwrap();
+    hears(HOME, &BACK).await;
+    opens(OTHER, "");
+    hears(HOME, &LEFT).await;
+    hears(OTHER, &NOTHING).await;
+    drop(asked);
+    let asked = lxapp::someone_looks_on(Some(LATE));
+    opens(LATE, "");
+    hears(LATE, &["show open"]).await;
+    drop(asked);
+    app(HOME).host_window_seen(true);
+    hears(LATE, &NOTHING).await;
+    closes(LATE);
+    presses_row(OTHER);
+    heard(OTHER).await;
+    heard(HOME).await;
+
     // So is one away from a browser tab, which no lxapp was told to leave.
     app(HOME)
         .add_browser_main("t2", "https://example.com/")
@@ -292,6 +374,29 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
         presses_row(HOME);
         hears(HOME, &BACK).await;
         hears(OTHER, &LEFT).await;
+
+        // An open under it as well, or later, where another came in front meanwhile.
+        for returns in [false, true] {
+            let cover = store().cover(HOME, PAGE).unwrap();
+            opens(OTHER, "?id=5");
+            hears(HOME, &LEFT).await;
+            if returns {
+                opens(HOME, "");
+            }
+            hears(HOME, &NOTHING).await;
+            hears(OTHER, &NOTHING).await;
+            app(HOME).close_surface(&cover, "programmatic").unwrap();
+            if returns {
+                hears(HOME, &BACK).await;
+                hears(OTHER, &NOTHING).await;
+                presses_row(OTHER);
+                hears(HOME, &LEFT).await;
+            }
+            hears(OTHER, &["show switchBack 5"]).await;
+            presses_row(HOME);
+            hears(HOME, &BACK).await;
+            hears(OTHER, &LEFT).await;
+        }
     }
 
     // Ten quick switches end where the last one went, one hide for every show.

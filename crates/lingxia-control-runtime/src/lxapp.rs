@@ -181,6 +181,8 @@ fn handle_lxapp_command_impl(handler: &str, args: Option<Value>) -> Result<Optio
             // Asides are registered and shown through the app that owns the
             // window's shell, as they are for the Logic API.
             let shell = lingxia_host_config::home_app_id().and_then(lxapp::try_get);
+            // Whoever asked reads its state next, often from a terminal that covers the window.
+            let _looks_on = lxapp::someone_looks_on(Some(&args.appid));
             let app = match open_plan(lxapp::open_region(&args.appid), requested, same_channel) {
                 // Already open: show it where it is. Where the user put an
                 // app is their layout; an open only brings it into view. It
@@ -254,6 +256,7 @@ fn handle_lxapp_command_impl(handler: &str, args: Option<Value>) -> Result<Optio
         methods::lxapp::RESTART => {
             let args: AppArgs = parse_args(handler, args)?;
             let appid = resolve_appid(&args.appid)?;
+            let _looks_on = lxapp::someone_looks_on(Some(&appid));
             let page = run_async(crate::devtool::lxapp_dev_restart(
                 &appid,
                 Duration::from_secs(15),

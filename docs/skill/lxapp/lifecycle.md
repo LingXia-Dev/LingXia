@@ -78,6 +78,9 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   then a single `onShow`; with `onOpen` defined, a link arriving just after another show
   brought the app forward reaches `onOpen` alone.
 
+- **Desktop: an lxapp opened behind a minimized window or a host's cover gets `onShow` when it
+  can be seen.** Opened by `lxdev` or in a test it gets it at once. `onLaunch` never waits.
+
 - **Desktop: the App's hooks go around its page's.** On every switch, minimize and return
   App `onShow` starts before the page's, and the page's `onHide` before the App's.
 

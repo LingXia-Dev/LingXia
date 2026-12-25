@@ -391,6 +391,7 @@ async fn execute_run(
     // the run wakes it and holds it on; `lxdev test` needs no `caffeinate -u`.
     let _display_awake =
         lingxia_platform::screen_session::keep_display_awake("LingXia automation run");
+    let _looks_on = lxapp::someone_looks_on(None);
     raise_app_window().await;
     let pool = match rong {
         Some(pool) => pool,
