@@ -1680,11 +1680,21 @@ impl PageInstance {
     /// on screen, so `onReady` is owed to its next show. A reload of such a
     /// page is complete; waiting for ready would wait for the user.
     pub fn loaded_while_hidden(&self) -> bool {
-        self.inner.state.lock().is_ok_and(|state| {
-            state.entry == EntryPhase::Loaded
-                && state.visibility == Visibility::Hidden
-                && state.render_status == PageRenderStatus::Finished
-        })
+        self.inner
+            .state
+            .lock()
+            .is_ok_and(|state| Self::is_loaded_while_hidden(&state))
+    }
+
+    /// A GPU page presents no frame while hidden: `onLoad` ends its load, and without Logic
+    /// nothing is left to wait for.
+    fn is_loaded_while_hidden(state: &PageState) -> bool {
+        let loaded = state.entry == EntryPhase::Loaded;
+        state.visibility == Visibility::Hidden
+            && match state.renderer {
+                PageRenderer::Gpu => loaded || !state.requires_bridge_ready,
+                _ => loaded && state.render_status == PageRenderStatus::Finished,
+            }
     }
 
     /// `onLoad` reached the current entry.
@@ -4864,6 +4874,29 @@ mod tests {
             ]
         );
         assert!(state.ready_dispatched);
+    }
+
+    /// Behind another tab a GPU page presents nothing, so a reload may not wait for its frame.
+    #[test]
+    fn a_hidden_gpu_page_has_reloaded_once_its_new_logic_loaded_it() {
+        let reloaded = |renderer, logic| {
+            let mut state = test_page_state();
+            state.renderer = renderer;
+            state.requires_bridge_ready = logic;
+            state.entry = EntryPhase::Loaded;
+            state.event = Some(PageLifecycleEvent::OnHide);
+            state.render_status = PageRenderStatus::Finished;
+            PageInstance::reset_for_cold_restart(&mut state);
+            let at_once = PageInstance::is_loaded_while_hidden(&state);
+            state.render_status = PageRenderStatus::Started;
+            state.bridge_ready = logic;
+            PageInstance::collect_ready_lifecycle_events(&mut state, &mut Vec::new());
+            (at_once, PageInstance::is_loaded_while_hidden(&state))
+        };
+        assert_eq!(reloaded(PageRenderer::Gpu, true), (false, true));
+        assert_eq!(reloaded(PageRenderer::Gpu, false), (true, true));
+        // A document finishes hidden too, and is waited for.
+        assert_eq!(reloaded(PageRenderer::Webview, true), (false, false));
     }
 
     /// Cold restart while a page is on screen but its first entry is still in flight: shown
