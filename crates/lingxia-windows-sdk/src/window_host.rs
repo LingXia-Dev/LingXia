@@ -15,6 +15,7 @@ pub(crate) use relaunch_cover::{cover_relaunch, cover_swap, swap_presented};
 mod sidebar_peek;
 #[cfg(feature = "shell-chrome")]
 mod tabbar_overflow;
+mod workspace;
 #[cfg(feature = "shell-chrome")]
 pub(crate) use tabbar_overflow::{dismiss_tabbar_overflow_on_owner, toggle_tabbar_overflow};
 
@@ -819,6 +820,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         primary_host_window_handle()
     }
 
+    fn bring_back_main_window(&self) {
+        bring_back_main_window();
+    }
+
     fn presentation_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
         presentation_region(HWND(hwnd as *mut _))
     }
@@ -1405,7 +1410,7 @@ fn present_webview_in_active_group_with_policy(
 
 /// Shows a host the present of `webtag` needs on screen.
 fn show_presented_host(webtag: &WebTag, host: HWND) -> StdResult<()> {
-    if !is_window_visible(host) {
+    if !is_window_visible(host) && !stays_away(host) {
         first_window::show_host(webtag, host, || {
             show_host_window(host);
             Ok(())
@@ -1474,14 +1479,13 @@ fn shown_window_comes_forward() -> bool {
 }
 
 fn app_has_foreground() -> bool {
+    let front = unsafe { WindowsAndMessaging::GetForegroundWindow() };
     let mut pid = 0;
     unsafe {
-        WindowsAndMessaging::GetWindowThreadProcessId(
-            WindowsAndMessaging::GetForegroundWindow(),
-            Some(&mut pid),
-        );
+        WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut pid));
     }
-    pid == std::process::id()
+    // With no other window to give it to, a window keeps the foreground as it is minimized.
+    pid == std::process::id() && !is_minimized(front)
 }
 
 fn clear_presented_group_main_for_host(host: HWND) {
@@ -7039,10 +7043,53 @@ fn registered_host_windows() -> Vec<HWND> {
         .collect()
 }
 
+/// A host window that has an area to lay out in, which a minimized one has not.
 fn is_valid_host_window(hwnd: HWND) -> bool {
     (unsafe { WindowsAndMessaging::IsWindow(Some(hwnd)).as_bool() })
         && is_top_level_window(hwnd)
         && !is_minimized(hwnd)
+}
+
+/// A host window a page can be shown in, minimized or not.
+fn is_live_host_window(hwnd: HWND) -> bool {
+    (unsafe { WindowsAndMessaging::IsWindow(Some(hwnd)).as_bool() })
+        && is_top_level_window(hwnd)
+        && host_window_owner_is_live(hwnd)
+}
+
+/// The main window while it is hidden because the user closed it to the tray, or the app did.
+static IN_TRAY: AtomicIsize = AtomicIsize::new(0);
+
+fn hide_to_tray(hwnd: HWND) {
+    // One that has yet to be shown for the first time still comes up by itself.
+    if primary_host_window_except(None) == Some(hwnd)
+        && is_window_visible(hwnd)
+        && !is_tray_popover(hwnd)
+    {
+        IN_TRAY.store(hwnd_handle(hwnd), Ordering::Release);
+    }
+    unsafe {
+        let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
+    }
+}
+
+/// Minimized, or in the tray.
+fn is_put_away(hwnd: HWND) -> bool {
+    is_minimized(hwnd)
+        || IN_TRAY.load(Ordering::Acquire) == hwnd_handle(hwnd) && !is_window_visible(hwnd)
+}
+
+/// What is shown in `hwnd` now leaves it where the user put it: see [`workspace::stays_away`].
+/// A click on the tray, a notification or `lx.control.workspace.open` brings it back itself.
+fn stays_away(hwnd: HWND) -> bool {
+    workspace::stays_away(is_put_away(hwnd), app_has_foreground())
+}
+
+/// Brings the main window back from the taskbar or the tray, for a request of the user.
+fn bring_back_main_window() {
+    if let Some(main) = primary_host_window_except(None).filter(|main| is_put_away(*main)) {
+        restore_and_focus_host_window(hwnd_handle(main));
+    }
 }
 
 fn host_window_owner_is_live(hwnd: HWND) -> bool {
@@ -7118,19 +7165,24 @@ fn first_visible_registered_host_window_except(excluded: Option<HWND>) -> Option
     })
 }
 
-/// The shell owns exactly ONE workspace window. Whenever a visible shell
-/// host exists, a hidden candidate (typically a stale per-webtag
-/// registration pointing at the webview's own parked parent window) must
-/// lose to it — showing the candidate would surface a duplicate shell
-/// window beside the workspace. With no visible host (startup presents
-/// into a still-hidden window) the candidate passes through untouched.
-fn prefer_visible_workspace(candidate: Option<HWND>) -> Option<HWND> {
-    match candidate.filter(|hwnd| is_valid_host_window(*hwnd) && host_window_owner_is_live(*hwnd)) {
-        Some(hwnd) if is_window_visible(hwnd) => Some(hwnd),
-        other => first_visible_registered_host_window_except(None)
-            .filter(|hwnd| !is_separate_shell_window(*hwnd))
-            .or(other),
-    }
+/// The shell owns exactly ONE workspace window, also while that is minimized or
+/// in the tray: see [`workspace::host_for`].
+fn the_workspace_or(candidate: Option<HWND>) -> Option<HWND> {
+    let host = |window: HWND| workspace::Host {
+        window,
+        shown: is_window_visible(window),
+        separate: is_separate_shell_window(window),
+    };
+    // Nobody sees a second window of a headless run, whose pages keep their own.
+    let workspace = primary_host_window_except(None)
+        .filter(|hwnd| !is_tray_popover(*hwnd) && !DEFAULT_HOST_HEADLESS.load(Ordering::Acquire));
+    workspace::host_for(
+        candidate
+            .filter(|hwnd| is_live_host_window(*hwnd))
+            .map(host),
+        workspace.map(host),
+        first_visible_registered_host_window_except(None).map(host),
+    )
 }
 
 /// True for windows that are legitimately their own top-level presentation
@@ -7881,10 +7933,7 @@ unsafe fn bring_to_foreground(hwnd: HWND) {
 pub fn hide_host_window(window: isize) -> bool {
     post_to_window_thread(
         window,
-        Box::new(move || unsafe {
-            let hwnd = hwnd_from_handle(window);
-            let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
-        }),
+        Box::new(move || hide_to_tray(hwnd_from_handle(window))),
     )
 }
 
@@ -8113,8 +8162,8 @@ fn device_framed_host_window() -> Option<HWND> {
         crate::device_frame::framed_content_windows()
             .into_iter()
             .map(hwnd_from_handle)
-            .filter(|hwnd| is_valid_host_window(*hwnd) && host_window_owner_is_live(*hwnd))
-            .min_by_key(|hwnd| !is_window_visible(*hwnd))
+            .filter(|hwnd| is_live_host_window(*hwnd))
+            .min_by_key(|hwnd| (!is_window_visible(*hwnd), is_minimized(*hwnd)))
     }
     #[cfg(not(feature = "device-frame"))]
     {
@@ -8133,7 +8182,7 @@ fn preferred_workspace_host() -> Option<HWND> {
     framed
         .filter(|hwnd| is_window_visible(*hwnd) && !is_minimized(*hwnd))
         .or(framed)
-        .or_else(|| prefer_visible_workspace(active_host_window()))
+        .or_else(|| the_workspace_or(active_host_window()))
 }
 
 fn apply_shell_window_frame(hwnd: HWND) -> StdResult<()> {
@@ -10219,6 +10268,10 @@ fn handle_chrome_right_up(hwnd: HWND, point: (i32, i32)) -> bool {
 /// `>=600`; the sidebar expands from 820).
 #[cfg(feature = "shell-chrome")]
 fn window_logical_client_width(hwnd: HWND) -> f64 {
+    // The strip Windows keeps of a minimized window is no width to lay out for.
+    if is_minimized(hwnd) {
+        return 0.0;
+    }
     let mut client = RECT::default();
     if unsafe { WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.is_err() {
         return 0.0;
@@ -10555,12 +10608,11 @@ fn show_webview_window_replacing(
     // parent window, hiding every page in the host the user was looking at
     // (a stuck white shell) while a duplicate shell window appeared.
     let native_parent = hwnd_from_handle(handler.native_view().window);
-    let target = prefer_visible_workspace(
+    let target = the_workspace_or(
         device_framed_host_window()
             .or_else(|| stable_host_for_replacement(webtag, &hide_webtags))
             .or_else(|| {
-                window_handle_for_key(webtag.key())
-                    .filter(|hwnd| is_valid_host_window(*hwnd) && host_window_owner_is_live(*hwnd))
+                window_handle_for_key(webtag.key()).filter(|hwnd| is_live_host_window(*hwnd))
             })
             .or_else(|| primary_host_window_except(None)),
     )
@@ -10663,7 +10715,11 @@ fn show_webview_window_replacing(
 fn show_replaced_host(webtag: &WebTag, host: HWND, activate: bool) -> StdResult<()> {
     first_window::show_host(webtag, host, || {
         let activate = activate && shown_window_comes_forward();
-        if is_window_visible(host) && !activate {
+        if is_window_visible(host) && !activate || stays_away(host) {
+            return Ok(());
+        }
+        if is_minimized(host) {
+            restore_and_focus_host_window(hwnd_handle(host));
             return Ok(());
         }
         let mut flags = WindowsAndMessaging::SWP_NOMOVE
@@ -11994,9 +12050,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // windows hide; Quit in the tray is what ends the process.
                 #[cfg(feature = "runtime")]
                 if should_hide_window_on_close(hwnd) {
-                    unsafe {
-                        let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_HIDE);
-                    }
+                    hide_to_tray(hwnd);
                     return LRESULT(0);
                 }
                 if (is_native_framed_window(hwnd) || is_full_chrome_window(hwnd))
@@ -13645,6 +13699,10 @@ fn is_in_sight(hwnd: HWND) -> bool {
 }
 
 fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
+    // The layout pass that follows the window's return tells it.
+    if visible && window_handle_for_key(webtag_key).is_some_and(is_put_away) {
+        return;
+    }
     let visibility = WEBTAG_VISIBILITY.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(mut visibility) = visibility.lock()
         && visibility.get(webtag_key).copied() != Some(visible)

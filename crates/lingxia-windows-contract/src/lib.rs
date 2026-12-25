@@ -358,6 +358,9 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// Shows the main window again when the user minimized it or closed it to the tray.
+    fn bring_back_main_window(&self) {}
+
     /// The main page card of host window `hwnd` in client pixels as `[left, top, width,
     /// height]`, navigation bar included, with its corner radii: what a window overlay covers.
     fn presentation_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
@@ -1198,6 +1201,12 @@ pub fn primary_host_window() -> Option<isize> {
     backend()
         .ok()
         .and_then(|backend| backend.primary_host_window())
+}
+
+pub fn bring_back_main_window() {
+    if let Ok(backend) = backend() {
+        backend.bring_back_main_window();
+    }
 }
 
 pub fn present_webview_as_group_main(webtag: &WebTag, group_key: String) -> StdResult<()> {

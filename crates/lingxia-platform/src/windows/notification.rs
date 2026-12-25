@@ -30,6 +30,7 @@ const UNIX_MS_TO_WINRT: u64 = 11_644_473_600_000;
 /// A toast was tapped. Brings the product forward first: a token that no
 /// longer resolves still has to land the user on a visible product.
 pub(super) fn on_toast_activated(args: &str) {
+    lingxia_windows_contract::bring_back_main_window();
     activate_host_windows();
     let Some(token) = toast_activator::token_from_launch(args) else {
         log::debug!("ignoring a toast activation that is not ours: {args:?}");
