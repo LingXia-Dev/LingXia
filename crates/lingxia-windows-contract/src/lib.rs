@@ -358,8 +358,9 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
-    /// Shows the main window again when the user minimized it or closed it to the tray.
-    fn bring_back_main_window(&self) {}
+    /// The user acted on something of the app outside its windows, such as a notification: what
+    /// the app shows next may bring its window back and in front.
+    fn user_acted_outside(&self) {}
 
     /// The main page card of host window `hwnd` in client pixels as `[left, top, width,
     /// height]`, navigation bar included, with its corner radii: what a window overlay covers.
@@ -1203,9 +1204,9 @@ pub fn primary_host_window() -> Option<isize> {
         .and_then(|backend| backend.primary_host_window())
 }
 
-pub fn bring_back_main_window() {
+pub fn user_acted_outside() {
     if let Ok(backend) = backend() {
-        backend.bring_back_main_window();
+        backend.user_acted_outside();
     }
 }
 

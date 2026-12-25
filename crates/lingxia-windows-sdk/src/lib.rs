@@ -422,6 +422,7 @@ pub fn install_default_windows_host() {
     host_shell::enable_default_host();
     install_windows_components();
     #[cfg(feature = "shell-chrome")]
+    lingxia::navigation::install_activate_handler(window_host::come_forward_if_free);
     shell::install();
     app_menu::install_host_window_menu_support();
 }

@@ -48,6 +48,13 @@ pub(super) fn is_out_of_sight(host: HWND) -> bool {
     hosts_out_of_sight().contains(&hwnd_handle(host))
 }
 
+/// Whether `host` has yet to be shown for the first time, which it is by itself.
+#[cfg(feature = "runtime")]
+pub(super) fn is_to_come(host: HWND) -> bool {
+    is_out_of_sight(host)
+        || !OVER.load(Ordering::Acquire) && !is_window_visible(host) && !is_put_away(host)
+}
+
 pub(super) fn set_window_cloaked(hwnd: HWND, cloaked: bool) {
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     let flag: i32 = i32::from(cloaked);

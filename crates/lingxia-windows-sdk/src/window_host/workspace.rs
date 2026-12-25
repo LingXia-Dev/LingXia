@@ -37,6 +37,19 @@ pub(super) fn stays_away(put_away: bool, app_in_front: bool) -> bool {
     put_away && !app_in_front
 }
 
+/// Whether the window comes in front for something the app opened that is no answer to the user:
+/// in the app the user is in, else only a window that is up, and not while a dev session drives it.
+#[cfg(any(feature = "shell-chrome", test))]
+pub(super) fn open_comes_forward(put_away: bool, app_in_front: bool, driven: bool) -> bool {
+    !stays_away(put_away, app_in_front) && (app_in_front || !driven)
+}
+
+/// Whether an open may answer an act of the user `since` then: the time a click in a browser tab
+/// has too, and long enough for an lxapp that has to start first.
+pub(super) fn is_fresh(since: std::time::Duration) -> bool {
+    since < std::time::Duration::from_secs(10)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +111,13 @@ mod tests {
         assert!(stays_away(true, false));
         assert!(!stays_away(true, true));
         assert!(!stays_away(false, false));
+    }
+
+    #[test]
+    fn what_the_app_opens_leaves_a_window_where_the_user_put_it() {
+        assert!(!open_comes_forward(true, false, false));
+        assert!(open_comes_forward(false, false, false));
+        assert!(!open_comes_forward(false, false, true));
+        assert!(open_comes_forward(true, true, true));
     }
 }

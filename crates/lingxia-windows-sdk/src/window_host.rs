@@ -37,7 +37,6 @@ use std::sync::MutexGuard;
 use std::sync::atomic::AtomicU8;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-#[cfg(feature = "components")]
 use std::time::Instant;
 
 use lingxia_webview::platform::windows::{
@@ -822,8 +821,8 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         primary_host_window_handle()
     }
 
-    fn bring_back_main_window(&self) {
-        bring_back_main_window();
+    fn user_acted_outside(&self) {
+        user_acted_outside();
     }
 
     fn presentation_region(&self, hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
@@ -1412,9 +1411,14 @@ fn present_webview_in_active_group_with_policy(
 
 /// Shows a host the present of `webtag` needs on screen.
 fn show_presented_host(webtag: &WebTag, host: HWND) -> StdResult<()> {
-    if !is_window_visible(host) && !stays_away(host) {
+    let answers = take_act_outside();
+    if answers || !is_window_visible(host) && !stays_away(host) {
         first_window::show_host(webtag, host, || {
-            show_host_window(host);
+            if answers {
+                restore_and_focus_host_window(hwnd_handle(host));
+            } else {
+                show_host_window(host);
+            }
             Ok(())
         })?;
     }
@@ -1619,7 +1623,8 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         dress_floating_overlay(hwnd, owner, rect, layout.cover);
         let unseen = owner.is_some_and(first_window::is_out_of_sight);
         first_window::set_window_cloaked(hwnd, unseen || cover::has_not_drawn(hwnd));
-        let forward = !unseen && comes_forward();
+        let answers = !unseen && known.is_none() && take_act_outside();
+        let forward = !unseen && (answers || comes_forward());
         let mut flags = WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED;
         if !forward || known.is_some() {
             flags |= WindowsAndMessaging::SWP_NOACTIVATE;
@@ -7082,15 +7087,65 @@ fn is_put_away(hwnd: HWND) -> bool {
 }
 
 /// What is shown in `hwnd` now leaves it where the user put it: see [`workspace::stays_away`].
-/// A click on the tray, a notification or `lx.control.workspace.open` brings it back itself.
 fn stays_away(hwnd: HWND) -> bool {
     workspace::stays_away(is_put_away(hwnd), app_has_foreground())
 }
 
-/// Brings the main window back from the taskbar or the tray, for a request of the user.
-fn bring_back_main_window() {
-    if let Some(main) = primary_host_window_except(None).filter(|main| is_put_away(*main)) {
-        restore_and_focus_host_window(hwnd_handle(main));
+/// The user's last act on the app outside its windows.
+static ACTED_OUTSIDE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// A press on the tray icon, an entry of its menu, a banner or a notification. The app's own code
+/// answers it, and an open made after an `await` cannot be told from one of its own accord: so
+/// the first open within [`workspace::is_fresh`] counts as the answer and comes in front.
+pub(crate) fn user_acted_outside() {
+    *ACTED_OUTSIDE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(Instant::now());
+}
+
+fn take_act_outside() -> bool {
+    ACTED_OUTSIDE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .take()
+        .is_some_and(|act| workspace::is_fresh(act.elapsed()))
+}
+
+/// Brings the app in front, its window back from the taskbar or the tray. `false` without a
+/// window to bring.
+#[cfg(feature = "runtime")]
+pub(crate) fn come_forward() -> bool {
+    if is_exclusive_tray_host() {
+        return crate::tray_icon::show_tray_popover();
+    }
+    let Some(main) = primary_host_window_except(None) else {
+        return false;
+    };
+    // The first window of a start comes up by itself, with its content.
+    first_window::is_to_come(main) || restore_and_focus_host_window(hwnd_handle(main))
+}
+
+/// [`come_forward`] for a request that may be the app's own: one a dev session drives stays
+/// behind the user's work, as in [`show_host_window`].
+#[cfg(feature = "runtime")]
+pub(crate) fn come_forward_if_free() {
+    if take_act_outside() || comes_forward() {
+        come_forward();
+    }
+}
+
+/// The app opened something in `window`: that comes in front as the answer to the user, or by
+/// [`workspace::open_comes_forward`].
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn come_forward_for_open(window: isize) {
+    if take_act_outside()
+        || workspace::open_comes_forward(
+            is_put_away(hwnd_from_handle(window)),
+            app_has_foreground(),
+            lxapp::is_dev_session(),
+        )
+    {
+        restore_and_focus_host_window(window);
     }
 }
 
@@ -7896,6 +7951,8 @@ pub(crate) fn dismiss_phone_tab_switcher_if_not_compact(owner: isize) {
 }
 
 pub fn restore_and_focus_host_window(window: isize) -> bool {
+    // In front now: nothing is left to answer.
+    take_act_outside();
     post_to_window_thread(
         window,
         Box::new(move || unsafe {
@@ -7933,6 +7990,8 @@ unsafe fn bring_to_foreground(hwnd: HWND) {
 }
 
 pub fn hide_host_window(window: isize) -> bool {
+    // The user's act was to close it.
+    take_act_outside();
     post_to_window_thread(
         window,
         Box::new(move || hide_to_tray(hwnd_from_handle(window))),
@@ -10716,11 +10775,12 @@ fn show_webview_window_replacing(
 
 fn show_replaced_host(webtag: &WebTag, host: HWND, activate: bool) -> StdResult<()> {
     first_window::show_host(webtag, host, || {
+        let answers = take_act_outside();
         let activate = activate && shown_window_comes_forward();
-        if is_window_visible(host) && !activate || stays_away(host) {
+        if !answers && (is_window_visible(host) && !activate || stays_away(host)) {
             return Ok(());
         }
-        if is_minimized(host) {
+        if answers || is_minimized(host) {
             restore_and_focus_host_window(hwnd_handle(host));
             return Ok(());
         }

@@ -4183,11 +4183,8 @@ fn lxapp_main_focus_action(
 }
 
 fn foreground_shell_window() {
-    if !crate::window_host::comes_forward() {
-        return;
-    }
     if let Some(handle) = crate::window_host::primary_host_window_handle() {
-        crate::window_host::restore_and_focus_host_window(handle);
+        crate::window_host::come_forward_for_open(handle);
     }
 }
 
@@ -9011,7 +9008,7 @@ fn sync_shell_owner_host_layout(appid: &str) {
     // its standalone HWND is hidden. Native panels belong to the shell owner,
     // so explicitly refresh that HWND instead of relying on global focus.
     crate::window_host::request_host_window_layout(WindowsHostWindow { window });
-    crate::window_host::restore_and_focus_host_window(window);
+    crate::window_host::come_forward_for_open(window);
 }
 
 fn register_managed_aside(

@@ -611,6 +611,7 @@ fn activate_tray_item() {
     let Some(item) = current_item() else {
         return;
     };
+    crate::window_host::user_acted_outside();
     // While a JS `lx.control.tray.onClick` handler is registered, the left-click is the
     // app's to handle: deliver it to that app and suppress the surface action.
     if TRAY_CLICK_INTERCEPT.load(Ordering::Relaxed) {
@@ -808,6 +809,7 @@ fn show_tray_menu(hwnd: HWND) {
             return;
         }
         if command >= 1 && command != DEFAULT_QUIT_COMMAND {
+            crate::window_host::user_acted_outside();
             // Deliver to the owning app's handler for that menu index.
             let event = format!("lx.host.tray.menu:{}", command - 1);
             lxapp::publish_app_event(&item.app_id, &event, None);
