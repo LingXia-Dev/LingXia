@@ -12,13 +12,16 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   `light-dark()`, `color-mix()`, a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
   A bad literal fails the build (`VIEW_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
 - Prefer theme roles to fixed colours; roles follow appearance, so `dark:` on a role fails (`VIEW_COLOR`):
-  - surfaces `bg-surface`, `bg-surface-raised`, `bg-surface-overlay`; text `text-muted`, tints `bg-text/8`.
+  - grounds: page floor `bg-canvas` (what `<page>` has unless you set one), cards `bg-surface` with `border-line`,
+    lifted `bg-surface-raised`, floating `bg-surface-overlay`. A page shown as a float, sheet or drawer floats itself:
+    its floor is `bg-surface-overlay`, cards and fields on it `bg-surface`. Text `text-muted`, tints `bg-text/8`.
   - edges: `border-line` (decorative), `border-line-strong` (editors, controls), dividers `bg-line`. An edge in
     another role at an opacity fails `VIEW_CLASS_EDGE`. Inside a raised or overlay surface keep writing `border-line`.
   - `bg-accent-solid text-on-accent-solid` for pressed or switched controls; badges and labels keep `bg-accent text-on-accent`.
   - plot series `chart-1`..`chart-8`; controls over video `bg-media text-on-media`.
     Color alone is not enough to tell series apart: Liuli's `LineChart` also dashes each line, its other charts
-    go by position, legend order and the readout; in your own drawing add a dash or a label.
+    go by position, legend order and the readout; in your own drawing add a dash or a label. In light
+    high contrast two series can look alike to a colour-blind reader.
 - Type, radius, spacing and motion are theme steps: `text-sm`, `rounded-lg`, `p-4`, `duration-fast|base|slow`,
   `ease-standard|enter|exit|spring` (not milliseconds). Liuli's names come from the same ramps:
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
@@ -31,6 +34,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   derives every accent role from one colour; `appearance` may also set surfaces, lines, text and status colours
   for light and dark, and `type`, `shape.radius`, `space.unit` and `motion` retune the steps (`type.family` `{sans, serif, mono}`: a declared face or `"system"`). Every other role
   is derived to pass its contrast pairs.
+  Choose a `chart-N` you write for marks, not text: a `<text>` in it takes a readable step by itself.
 - Without a `theme.json`, pages use the host's theme ([`theme`](../../app/project.md#theme)), else the
   LingXia default. `"extends": "<id>"` starts from a theme file beside it.
 - An app for another product's host ships no `theme.json`: its own replaces the host's whole theme.

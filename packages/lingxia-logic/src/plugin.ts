@@ -56,7 +56,7 @@ export type PluginOpenOptions =
       readonly chrome?: never;
     }
   | {
-      /** Present as a floating overlay over the host lxapp. */
+      /** Present as a floating overlay over the host lxapp. The page sets the floor of a float itself: `<page className="bg-surface-overlay">`. */
       readonly placement: 'float';
       /** Where the float anchors (`'center' | 'bottom' | 'left' | 'right' | 'top'`). */
       readonly position?: SurfaceFloatPosition;

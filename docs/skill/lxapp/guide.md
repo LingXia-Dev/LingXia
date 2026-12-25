@@ -356,7 +356,8 @@ does not join the stack; `await lx.openExternal(url)` hands a URL to the system 
 `lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
 handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
 `{ reason }`); the floated page reaches its opener
-through `page.opener` and its surface through `surface`.
+through `page.opener` and its surface through `surface`. It sets the floor of a float itself:
+`<page className="bg-surface-overlay">`, else it keeps a page's `bg-canvas`.
 A press beside a float closes it and does not reach the page. To let people work beside it, pass
 `interaction: { dismiss: 'none', closeButton: true }`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
