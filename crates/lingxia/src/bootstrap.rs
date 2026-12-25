@@ -356,6 +356,8 @@ pub(crate) fn init_with_platform(
     // Policy inventory is registered before validation, but no runtime object
     // is created and no handler is invoked. Conflicting policies remain visible
     // through the read-only lookup used by validation.
+    // Before the host's own code, which may put its handler in place.
+    crate::navigation::install_handlers();
     crate::host_addon::run_install_host_apis();
     crate::__lingxia_install_routes();
     crate::browser::register_builtin_route_inventory();
@@ -439,7 +441,6 @@ pub(crate) fn init_with_platform(
     crate::browser::register_bundled_app();
     crate::browser::register_builtin_runtime();
     crate::applink::install_handler();
-    crate::navigation::install_handlers();
     // Routes and the intent store first: COM starts the exe for a cold toast
     // tap and then waits for the class object, so a register-then-install
     // order loses the token against an empty store.

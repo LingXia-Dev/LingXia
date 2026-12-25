@@ -45,3 +45,5 @@ pub use app::Platform;
 pub use app::apply_staged_macos_update;
 #[cfg(not(any(test, feature = "fake")))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
+#[cfg(target_os = "macos")]
+pub use ffi::bring_app_forward;

@@ -39,6 +39,7 @@ final class DesktopBannerController {
             sourceName: sourceName,
             sourceIcon: sourceIconPath.isEmpty ? nil : NSImage(contentsOfFile: sourceIconPath),
             onAction: { [weak self] actionId in
+                LxAppShell.actOutside.mark()
                 self?.finish(kind: 0, action: actionId)
             },
             onDismiss: { [weak self] in

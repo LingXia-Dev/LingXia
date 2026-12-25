@@ -197,13 +197,12 @@ pub(crate) fn mark_ready() {
     service::mark_ready();
 }
 
-/// Say when a target cannot be opened.
-///
-/// Nothing here brings the product forward: every platform entry point
-/// already activates the host before it hands the token back, so a tap that
+/// Say when a target cannot be opened, and bring a desktop product forward for a tap: one that
 /// resolves to nothing still lands on a visible product.
 pub(crate) fn install_handlers() {
     service::install_feedback_handler(|error| show_unavailable(error.message()));
+    #[cfg(target_os = "macos")]
+    service::install_activate_handler(lingxia_platform::bring_app_forward);
 }
 
 /// The feedback handler: `lingxia_service` has already logged the reason, so

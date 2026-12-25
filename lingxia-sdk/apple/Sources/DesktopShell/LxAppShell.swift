@@ -501,7 +501,15 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Something of the app is opened in the window: only the first one makes it come up as at the
+    /// launch, a later one goes by `ActOutside.bringsForward`.
+    func showForOpen() {
+        if hasShown { orderFrontForOpen() } else { show() }
+    }
+
     public func hide() {
+        // The user's act was to close it.
+        _ = Self.actOutside.take()
         window?.orderOut(nil)
     }
 
@@ -1860,15 +1868,35 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         browserCoordinator.graphMainsDidChange()
     }
 
+    /// The app asks to be in front, wherever the user put its window.
+    func comeForward() {
+        guard Self.actOutside.take() || comesForward else { return }
+        raise()
+    }
+
+    /// The app opened something in the window, which stays where the user put it.
+    func orderFrontForOpen() {
+        let closed = hasShown && window?.isVisible != true
+        guard Self.actOutside.bringsForward(
+            putAway: closed || window?.isMiniaturized == true || NSApp.isHidden,
+            appActive: NSApp.isActive,
+            driven: DevSession.attached
+        ) else { return }
+        raise()
+    }
+
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a
     /// background app's self-activation; nothing stronger exists.
-    func orderShellFront() {
-        guard comesForward else { return }
+    private func raise() {
         willComeUp()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    /// The user's last act on the app outside its windows.
+    static var actOutside = ActOutside()
 
     /// Whether this app may put itself over others: it is in front already (the user clicked
     /// it), or no dev session drives it.
@@ -1878,7 +1906,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// Orders the window front only while this app is active: an inactive app's window would
     /// rise over other apps' background windows (a `--background` dev session over the user's).
+    /// What the user asked for outside the app's windows comes in front.
     func orderFrontIfActive() {
+        if Self.actOutside.take() { return raise() }
         guard NSApp.isActive else { return }
         willComeUp()
         window?.makeKeyAndOrderFront(nil)

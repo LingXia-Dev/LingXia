@@ -94,7 +94,7 @@ impl NavigationRequest {
 type ActivateHandler = Arc<dyn Fn() + Send + Sync>;
 type FeedbackHandler = Arc<dyn Fn(&NavigationError) + Send + Sync>;
 
-static ACTIVATE: OnceLock<ActivateHandler> = OnceLock::new();
+static ACTIVATE: Mutex<Option<ActivateHandler>> = Mutex::new(None);
 static FEEDBACK: OnceLock<FeedbackHandler> = OnceLock::new();
 static READY: AtomicBool = AtomicBool::new(false);
 static NEXT_PENDING: AtomicU64 = AtomicU64::new(0);
@@ -104,9 +104,10 @@ fn pending() -> &'static Mutex<Vec<(u64, Instant, NavigationRequest)>> {
     PENDING.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// Bring the product forward. Installed by the host bootstrap.
+/// What brings the product forward: the desktop SDKs install theirs, and a host may put its own
+/// in its place.
 pub fn install_activate_handler(handler: impl Fn() + Send + Sync + 'static) {
-    let _ = ACTIVATE.set(Arc::new(handler));
+    *ACTIVATE.lock().unwrap_or_else(|error| error.into_inner()) = Some(Arc::new(handler));
 }
 
 /// Tell the user a target cannot be opened. Installed by the host bootstrap;
@@ -117,7 +118,11 @@ pub fn install_feedback_handler(handler: impl Fn(&NavigationError) + Send + Sync
 
 /// Bring the product forward without navigating anywhere.
 pub fn activate() {
-    if let Some(handler) = ACTIVATE.get() {
+    let handler = ACTIVATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(handler) = handler {
         handler();
     }
 }

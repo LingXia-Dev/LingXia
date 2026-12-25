@@ -56,8 +56,8 @@ enum LxAppLayoutReconciler {
         guard let shell = LxAppActiveHost.activeShell else { return }
         if raiseHost {
             // Not a click in this process's foreground window: order the host
-            // front before the layout commit.
-            shell.orderShellFront()
+            // front before the layout commit, unless the user put it away.
+            shell.orderFrontForOpen()
         }
         // The sidebar highlight is not in the surface graph. Selecting here
         // covers a reopen whose active main did not change, so no later plan
