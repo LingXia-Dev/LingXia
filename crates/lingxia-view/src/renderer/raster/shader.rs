@@ -12,6 +12,10 @@ pub(crate) trait Shader {
     fn opaque(&self) -> bool {
         false
     }
+    /// The one colour of all of row `y`, when it has one: drawn as a plain colour instead.
+    fn row_color(&self, _y: i32) -> Option<Px> {
+        None
+    }
 }
 
 /// Entries of a gradient's colour table.
@@ -214,6 +218,15 @@ impl Shader for GradientShader {
         for (i, o) in out.iter_mut().enumerate() {
             *o = self.color_at(x0 + i as i32, y);
         }
+    }
+
+    fn row_color(&self, y: i32) -> Option<Px> {
+        let straight_down = matches!(self.kind, Kind::Linear { .. }) && !self.varies()[0];
+        straight_down.then(|| {
+            let mut color = [[0; 4]];
+            self.shade(y, 0, &mut color);
+            color[0]
+        })
     }
 }
 
@@ -860,6 +873,11 @@ mod tests {
             let shader = GradientShader::new(&gradient, place).unwrap();
             assert_eq!(shader.varies(), varies);
             for y in 0..140 {
+                let mut row = [[0; 4]; 240];
+                shader.shade(y, 0, &mut row);
+                let one = shader.row_color(y);
+                assert_eq!(one.is_some(), !varies[0]);
+                assert!(one.is_none_or(|color| row.iter().all(|px| *px == color)));
                 for x in 0..240 {
                     if !varies[0] {
                         assert_eq!(shader.alpha_at(x, y), shader.alpha_at(0, y));

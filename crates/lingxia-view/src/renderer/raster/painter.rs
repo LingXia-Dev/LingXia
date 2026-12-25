@@ -5,6 +5,7 @@ use super::coverage::{Coverage, Row};
 use super::shader::Shader;
 
 /// What fills the covered pixels.
+#[derive(Clone, Copy)]
 pub(crate) enum Source<'s> {
     Solid(Px),
     Shade(&'s dyn Shader),
@@ -173,6 +174,14 @@ impl<'a> Painter<'a> {
         }
         let mut spans = std::mem::take(&mut buffers.spans);
         for y in area.y0..area.y1 {
+            let source = match source {
+                Source::Shade(shader) => match shader.row_color(y) {
+                    Some([0, 0, 0, 0]) => continue,
+                    Some(color) => Source::Solid(color),
+                    None => source,
+                },
+                _ => source,
+            };
             spans.clear();
             shape.spans(y, area.x0, area.x1, &mut spans);
             // Columns the shape or the clips cover fully skip that coverage: only the edges
