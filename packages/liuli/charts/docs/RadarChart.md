@@ -123,7 +123,7 @@ export function Single() {
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
 | first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.67:1 | 7.21:1 |
 | spoke names | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.

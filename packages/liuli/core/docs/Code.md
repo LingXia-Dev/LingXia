@@ -307,8 +307,8 @@ export function InSentence() {
 | a number on a marked line | `text-muted` on `accent-soft` | 4.5:1 | 5.16:1 | 5.39:1 |
 | a hunk or file header on its tint, over the block | `text-muted` on `text/12` over `surface` | 4.5:1 | 4.64:1 | 4.81:1 |
 | a keyword | `accent` on `text/6` over `surface` | 4.5:1 | 5.00:1 | 5.33:1 |
-| a string | `chart-5` on `text/6` over `surface` | 4.5:1 | 5.03:1 | 7.16:1 |
-| a number or literal | `chart-4` on `text/6` over `surface` | 4.5:1 | 5.17:1 | 6.12:1 |
+| a string | `chart-5` on `text/6` over `surface` | 4.5:1 | 5.03:1 | 7.95:1 |
+| a number or literal | `chart-4` on `text/6` over `surface` | 4.5:1 | 5.17:1 | 5.07:1 |
 | a type | `chart-7` on `text/6` over `surface` | 4.5:1 | 7.38:1 | 7.04:1 |
 | "Copied" in its bubble | `surface` on `text` | 4.5:1 | 16.26:1 | 13.87:1 |
 

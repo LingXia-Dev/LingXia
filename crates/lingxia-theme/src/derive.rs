@@ -1,9 +1,9 @@
 //! Derived roles: computed from a pack's authored roles, so a seed and a few surfaces give a
 //! whole theme. A role the pack wrote is never replaced.
 
-use crate::ALIKE;
-use crate::color::{Oklch, Rgba, contrast, distance, ensure_contrast, over};
+use crate::color::{Cone, Oklch, Rgba, contrast, distance, ensure_contrast, over};
 use crate::generated::{CONTRAST, ROLE_COUNT, Role};
+use crate::{ALIKE, CHARTS};
 
 /// The tinted fills a separator may sit on. `neutral-soft` is left out: under high contrast it is
 /// itself an edge 3:1 off the floors.
@@ -89,6 +89,14 @@ const SERIES_SPARES: [Swatch; 8] = [
 /// Hues, then series, with a smaller [`gap`] than this crowd each other. Series are read side
 /// by side in one chart, so they keep further apart.
 const CROWDED: [f64; 2] = [10.0, 12.0];
+/// How far apart two series stay for a reader without red or green cones: past [`ALIKE`], so
+/// rounding never takes a pair under it.
+const SEEN_APART: f64 = 5.5;
+/// The contrast with the surface a series is moved to at most, light then dark: past it the color
+/// is nearly black or white.
+const SERIES_REACH: [f64; 2] = [9.0, 13.5];
+/// How much further one may go when no way within [`SERIES_REACH`] parts them all.
+const SERIES_STRETCH: f64 = 1.0;
 /// What a step in the chroma plane counts for in a [`gap`]: half of `CROWDED` there is crowded
 /// at any lightness.
 const PLANE: f64 = 2.0;
@@ -1240,7 +1248,174 @@ impl Build<'_> {
             let color = at_contrast(angle, chroma, ratio, surface, self.dark);
             self.put(role, ensure_contrast(color, self.get(Role::Canvas), off));
         }
+        let chroma = series
+            .iter()
+            .map(|swatch| self.pick(swatch.chroma))
+            .collect();
+        self.part_series(chroma, off);
     }
+
+    /// Moves the series a red- or green-blind reader takes for another in lightness alone, each as
+    /// little as it takes. The first is the accent and a written one its author's: they stay.
+    fn part_series(&mut self, chroma: Vec<f64>, off: f64) {
+        let home: [Rgba; 8] = CHARTS.map(|role| self.get(role));
+        let free: Vec<usize> = (1..CHARTS.len())
+            .filter(|&at| !self.has(CHARTS[at]))
+            .collect();
+        let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
+        let first = if self.dark { 1.0 } else { -1.0 };
+        let steps = |most: f64| {
+            let of = |(at, color): (usize, &Rgba)| {
+                let tone = Oklch {
+                    c: if at == 0 { 0.0 } else { chroma[at - 1] },
+                    ..color.oklch()
+                };
+                (1..=30)
+                    .flat_map(|step| {
+                        [first, -first].map(|sign| tone.l + sign * f64::from(step) * 0.01)
+                    })
+                    .filter(|l| (0.0..1.0).contains(l))
+                    .map(|l| Oklch { l, ..tone }.rgba(255))
+                    .filter(|&color| {
+                        grounds.iter().all(|&ground| contrast(color, ground) >= off)
+                            && contrast(color, grounds[0]) <= most
+                    })
+                    .collect()
+            };
+            home.iter().enumerate().map(of).collect()
+        };
+        let most = self.pick(SERIES_REACH);
+        let mut family = Series {
+            steps: steps(most),
+            home,
+        };
+        let last_first: Vec<usize> = free.iter().rev().copied().collect();
+        let mut best = (family.least(&home), home);
+        // One series at a time first: that moves the fewest.
+        for (along, stretch) in [(false, false), (true, false), (true, true)] {
+            if stretch && best.0 < SEEN_APART {
+                family.steps = steps(most + SERIES_STRETCH);
+            }
+            for order in [&last_first, &free] {
+                if best.0 >= SEEN_APART {
+                    break;
+                }
+                let parted = family.part(order, along);
+                let least = family.least(&parted);
+                if least > best.0 {
+                    best = (least, parted);
+                }
+            }
+        }
+        for at in free {
+            self.put(CHARTS[at], best.1[at]);
+        }
+    }
+}
+
+/// The categorical series while they are parted: where each stands, and where it may move to,
+/// nearest first.
+struct Series {
+    home: [Rgba; 8],
+    steps: Vec<Vec<Rgba>>,
+}
+
+impl Series {
+    /// Whether `one` in place `at` and `other` in place `beside` read as two, for every reader.
+    fn apart(&self, (at, one): (usize, Rgba), (beside, other): (usize, Rgba)) -> bool {
+        seen_gap(one, other) >= SEEN_APART && self.clear((at, one), (beside, other))
+    }
+
+    /// Whether the two stand no closer than the family set them, or clear of each other.
+    fn clear(&self, (at, one): (usize, Rgba), (beside, other): (usize, Rgba)) -> bool {
+        let set = gap(self.home[at], self.home[beside]).min(CROWDED[1]);
+        gap(one, other) + 0.01 >= set
+    }
+
+    fn least(&self, series: &[Rgba; 8]) -> f64 {
+        (0..series.len())
+            .map(|at| nearest_seen(series[at], at, series))
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    /// `home` with each series in `order` that reads as another moved to its first free step.
+    /// With `along`, the one other series in the way moves too.
+    fn part(&self, order: &[usize], along: bool) -> [Rgba; 8] {
+        let mut series = self.home;
+        for _ in 0..4 {
+            let before = series;
+            for &at in order {
+                let now = nearest_seen(series[at], at, &series);
+                if now >= SEEN_APART {
+                    continue;
+                }
+                let blocked = |color: Rgba, series: &[Rgba; 8]| -> Vec<usize> {
+                    (0..series.len())
+                        .filter(|&other| other != at)
+                        .filter(|&other| !self.apart((at, color), (other, series[other])))
+                        .collect()
+                };
+                let found =
+                    self.steps[at]
+                        .iter()
+                        .find_map(|&color| match blocked(color, &series)[..] {
+                            [] => Some((color, None)),
+                            [other] if along && order.contains(&other) => self.steps[other]
+                                .iter()
+                                .copied()
+                                .find(|&moved| {
+                                    (0..series.len()).filter(|&beside| beside != other).all(
+                                        |beside| {
+                                            let there =
+                                                if beside == at { color } else { series[beside] };
+                                            self.apart((other, moved), (beside, there))
+                                        },
+                                    )
+                                })
+                                .map(|moved| (color, Some((other, moved)))),
+                            _ => None,
+                        });
+                if let Some((color, moved)) = found {
+                    series[at] = color;
+                    if let Some((other, moved)) = moved {
+                        series[other] = moved;
+                    }
+                    continue;
+                }
+                let mut best = now;
+                for &color in &self.steps[at] {
+                    let seen = nearest_seen(color, at, &series);
+                    let clear = (0..series.len())
+                        .filter(|&other| other != at)
+                        .all(|other| self.clear((at, color), (other, series[other])));
+                    if clear && seen > best {
+                        (best, series[at]) = (seen, color);
+                    }
+                }
+            }
+            if series == before {
+                break;
+            }
+        }
+        series
+    }
+}
+
+/// How far apart two colors read for the reader without red or green cones who takes them for
+/// each other soonest.
+fn seen_gap(one: Rgba, other: Rgba) -> f64 {
+    [Cone::Red, Cone::Green]
+        .map(|cone| distance(one.seen_without(cone), other.seen_without(cone)))
+        .into_iter()
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// The least [`seen_gap`] between `color` in place `at` and the rest of `series`.
+fn nearest_seen(color: Rgba, at: usize, series: &[Rgba; 8]) -> f64 {
+    (0..series.len())
+        .filter(|&other| other != at)
+        .map(|other| seen_gap(color, series[other]))
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// `neutral`'s hue at CIE lightness `lstar` (0-100), its chroma held to a neutral's.

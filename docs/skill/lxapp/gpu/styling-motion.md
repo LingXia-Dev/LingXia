@@ -17,6 +17,8 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
     another role at an opacity fails `VIEW_CLASS_EDGE`. Inside a raised or overlay surface keep writing `border-line`.
   - `bg-accent-solid text-on-accent-solid` for pressed or switched controls; badges and labels keep `bg-accent text-on-accent`.
   - plot series `chart-1`..`chart-8`; controls over video `bg-media text-on-media`.
+    Color alone is not enough to tell series apart: Liuli's `LineChart` also dashes each line, its other charts
+    go by position, legend order and the readout; in your own drawing add a dash or a label.
 - Type, radius, spacing and motion are theme steps: `text-sm`, `rounded-lg`, `p-4`, `duration-fast|base|slow`,
   `ease-standard|enter|exit|spring` (not milliseconds). Liuli's names come from the same ramps:
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.

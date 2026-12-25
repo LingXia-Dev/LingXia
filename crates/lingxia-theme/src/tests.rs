@@ -2630,6 +2630,94 @@ fn the_page_card_has_an_edge_only_where_the_shell_does_not_part_from_it() {
     );
 }
 
+/// A seed at a hue angle, a saturation and a value, as a color picker gives it.
+fn picked(hue: u16, saturation: f64, value: f64) -> Rgba {
+    let channel = |n: f64| {
+        let k = (n + f64::from(hue) / 60.0) % 6.0;
+        let part = value - value * saturation * k.min(4.0 - k).clamp(0.0, 1.0);
+        (part * 255.0).round() as u8
+    };
+    Rgba([channel(5.0), channel(3.0), channel(1.0), 255])
+}
+
+#[test]
+fn whatever_the_seed_no_reader_takes_two_series_for_one() {
+    let strengths = [(0.85, 0.85), (0.6, 0.6), (0.95, 0.45), (0.35, 0.9)];
+    for hue in (0..360).step_by(12) {
+        for (saturation, value) in strengths {
+            let seed = picked(hue, saturation, value).hex();
+            let pack = complete(
+                serde_json::from_str(&format!(
+                    r##"{{"name":"seeded","version":1,"accent":{{"seed":"{seed}","derive":true}}}}"##
+                ))
+                .unwrap(),
+            );
+            for appearance in [Appearance::Light, Appearance::Dark] {
+                let prefs = Prefs {
+                    appearance,
+                    ..Prefs::default()
+                };
+                let theme = resolve(&pack, &prefs).unwrap();
+                let label = format!("{seed} {appearance:?}");
+                assert_eq!(theme.color(Role::Chart1), theme.color(Role::Accent));
+                for (at, one) in CHARTS.into_iter().enumerate() {
+                    let color = theme.color(one);
+                    for ground in [Role::Surface, Role::Canvas] {
+                        let ratio = contrast(color, theme.color(ground));
+                        assert!(
+                            ratio >= 3.0,
+                            "{label}: {} is {ratio:.2}:1 on {}",
+                            one.name(),
+                            ground.name()
+                        );
+                    }
+                    for other in &CHARTS[at + 1..] {
+                        let beside = theme.color(*other);
+                        let seen =
+                            |cone| distance(color.seen_without(cone), beside.seen_without(cone));
+                        for (reader, apart, floor) in [
+                            ("any", distance(color, beside), 10.0),
+                            ("a red-blind", seen(Cone::Red), ALIKE),
+                            ("a green-blind", seen(Cone::Green), ALIKE),
+                        ] {
+                            assert!(
+                                apart >= floor,
+                                "{label}: {} and {} are {apart:.1} apart for {reader} reader",
+                                one.name(),
+                                other.name()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_written_series_stays_and_the_derived_ones_part_from_it() {
+    let mut pack = default_pack();
+    let written = [
+        (Role::Chart2, hex("#db5a33")),
+        (Role::Chart3, hex("#1d7266")),
+    ];
+    for (role, color) in written {
+        pack.appearance.light.insert(role.name().into(), color);
+    }
+    let theme = resolve(&pack, &Prefs::default()).unwrap();
+    for (role, color) in written {
+        assert_eq!(theme.color(role), color);
+        for other in CHARTS.into_iter().filter(|&other| other != role) {
+            for cone in [Cone::Red, Cone::Green] {
+                let beside = theme.color(other).seen_without(cone);
+                let apart = distance(color.seen_without(cone), beside);
+                let (one, other) = (role.name(), other.name());
+                assert!(apart >= ALIKE, "{one} and {other} are {apart:.1} apart");
+            }
+        }
+    }
+}
+
 #[test]
 fn advice_names_written_chart_colors_a_color_blind_reader_takes_for_one() {
     let told = |pack: &Pack| -> Vec<String> {

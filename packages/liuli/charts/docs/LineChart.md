@@ -503,12 +503,12 @@ export function LogScale() {
 | a reference's label | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 | a reference's dashed line | `text-muted` on `surface` | 3:1 | 5.89:1 | 6.64:1 |
 | first mark color | `chart-1` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
-| second mark color | `chart-2` on `surface` | 3:1 | 4.30:1 | 7.21:1 |
-| third mark color | `chart-3` on `surface` | 3:1 | 4.36:1 | 7.60:1 |
-| fourth mark color | `chart-4` on `surface` | 3:1 | 5.81:1 | 7.11:1 |
-| fifth mark color | `chart-5` on `surface` | 3:1 | 5.65:1 | 8.32:1 |
-| second mark color, straight on the page | `chart-2` on `canvas` | 3:1 | 4.01:1 | 7.96:1 |
-| third mark color, straight on the page | `chart-3` on `canvas` | 3:1 | 4.07:1 | 8.39:1 |
+| second mark color | `chart-2` on `surface` | 3:1 | 4.67:1 | 7.21:1 |
+| third mark color | `chart-3` on `surface` | 3:1 | 4.55:1 | 7.60:1 |
+| fourth mark color | `chart-4` on `surface` | 3:1 | 5.81:1 | 5.89:1 |
+| fifth mark color | `chart-5` on `surface` | 3:1 | 5.65:1 | 9.24:1 |
+| second mark color, straight on the page | `chart-2` on `canvas` | 3:1 | 4.36:1 | 7.96:1 |
+| third mark color, straight on the page | `chart-3` on `canvas` | 3:1 | 4.25:1 | 8.39:1 |
 | title and figures | `text` on `surface` | 4.5:1 | 16.26:1 | 13.87:1 |
 | description, labels and legend | `text-muted` on `surface` | 4.5:1 | 5.89:1 | 6.64:1 |
 

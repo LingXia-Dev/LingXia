@@ -87,6 +87,7 @@ default the category), which is what `value` holds. `formatValue` turns numbers 
 - Numbers are set in tabular figures.
 - A missing reading is `NaN` and is never drawn as zero: a line or a bar leaves a gap, and a radar pulls that spoke to its center, its reading a dash.
 - Nothing is drawn that carries no data: no frames, grid lines or shadows.
+- Color alone is not enough: two series can look close to a color-blind reader. Lines also differ by dash; bars, slices and tiles by position, legend order and the readout.
 
 ## Layout of the package
 

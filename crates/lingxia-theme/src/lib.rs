@@ -1280,7 +1280,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
 pub(crate) const ALIKE: f64 = 5.0;
 
 /// The categorical series, in order.
-const CHARTS: [Role; 8] = [
+pub(crate) const CHARTS: [Role; 8] = [
     Role::Chart1,
     Role::Chart2,
     Role::Chart3,
