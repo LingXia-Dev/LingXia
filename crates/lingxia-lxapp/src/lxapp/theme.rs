@@ -1,19 +1,8 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
+use lingxia_platform::traits::prelude::*;
 use lingxia_theme::{GroundSteps, Rgba, Role, ThemeLooks, looks, lxapp_pack};
-use std::sync::{Arc, Mutex};
-
-type HostThemeListener = Box<dyn Fn() + Send + Sync>;
-
-static HOST_THEME_LISTENER: Mutex<Option<HostThemeListener>> = Mutex::new(None);
-
-/// Native product chrome reads the host's roles when it paints or its appearance changes;
-/// nothing else tells it a dev session replaced the host's theme.
-pub fn set_host_theme_change_listener(listener: HostThemeListener) {
-    *HOST_THEME_LISTENER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(listener);
-}
+use std::sync::Arc;
 
 /// Whether the product is in high contrast: the user's `more` override, or the system's
 /// high-contrast setting when contrast preference is `auto`.
@@ -116,12 +105,8 @@ pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
         Some(appid) => super::try_get(appid).into_iter().collect(),
         None => {
             lingxia_host_config::set_dev_host_theme_pack(pack.to_owned());
-            if let Some(listener) = HOST_THEME_LISTENER
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_ref()
-            {
-                listener();
+            if let Some(platform) = super::runtime_registry::get_platform() {
+                platform.host_roles_changed();
             }
             super::get_lxapps_manager()
                 .map(|manager| {

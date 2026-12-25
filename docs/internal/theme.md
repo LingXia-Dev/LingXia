@@ -189,7 +189,10 @@ Host chrome around a page (navigation bar, tab bar, separator, window floor) tak
 `line`, `text`, `text-muted`, `accent` and `canvas` from `theme_for(appid)` in the page's
 appearance, the same way on every host. Product chrome (the desktop window ground, sidebar, rail,
 gutters, aside) takes the host pack's roles, its ground `shell`, in the host's appearance: a page that pins
-its own look changes the floor, not the shell around it. WebView pages get the roles a page may name as
+its own look changes the floor, not the shell around it. On phones it is the capsule's menu, a sheet's
+scrim and grabber, the side panel's bar and the browser's bars, in the look of the lxapp under them.
+`Appearance::host_roles_changed` tells a host that its theme or the contrast changed; chrome on
+screen reads its roles again. WebView pages get the roles a page may name as
 `--lx-<role>`, and the pack's app colours as
 `--lx-app-<name>`, from the same resolver before first paint; `@lingxia/webview`'s canvas and
 Tailwind preset read only these variables.

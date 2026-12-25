@@ -16,6 +16,10 @@ impl Appearance for Platform {
         });
     }
 
+    fn host_roles_changed(&self) {
+        ffi::host_roles_changed();
+    }
+
     fn apply_lxapp_appearance(&self, appid: &str, dark: bool) -> Result<(), Error> {
         if ffi::apply_appearance(appid, dark) {
             Ok(())

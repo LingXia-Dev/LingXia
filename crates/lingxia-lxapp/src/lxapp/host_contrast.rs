@@ -121,6 +121,9 @@ fn publish(update: HostContrastUpdate) {
     if let Some(layer) = crate::feedback::feedback_layer() {
         layer.contrast_changed();
     }
+    if let Some(platform) = get_platform() {
+        platform.host_roles_changed();
+    }
     let Some(manager) = get_lxapps_manager() else {
         return;
     };

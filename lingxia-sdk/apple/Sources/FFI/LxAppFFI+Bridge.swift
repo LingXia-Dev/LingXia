@@ -72,7 +72,7 @@ extension LxApp {
         }
     }
 
-    nonisolated static func hostThemeChanged() {
+    nonisolated static func hostRolesChanged() {
         #if os(macOS)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
