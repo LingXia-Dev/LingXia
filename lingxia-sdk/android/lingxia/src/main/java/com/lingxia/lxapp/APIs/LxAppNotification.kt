@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.lingxia.app.Lingxia
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.PermissionFeature
+import com.lingxia.lxapp.APIs.media.photosNeedNoPermission
 import com.lingxia.lxapp.LxApp
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -120,6 +121,7 @@ internal object LxAppNotification {
 
     private fun hasDevicePermission(context: Context, name: String, perms: Array<String>): Boolean {
         val granted = PackageManager.PERMISSION_GRANTED
+        if (name == "photos" && photosNeedNoPermission(context)) return true
         if (name == "photos" && Build.VERSION.SDK_INT >= 34) {
             if (ContextCompat.checkSelfPermission(
                     context,

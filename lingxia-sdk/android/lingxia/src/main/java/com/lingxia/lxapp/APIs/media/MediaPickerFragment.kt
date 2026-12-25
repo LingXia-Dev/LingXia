@@ -5,6 +5,7 @@ import com.lingxia.app.media.modules.MediaModules
 import com.lingxia.lxapp.LxAppDismissal
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
@@ -86,6 +87,42 @@ private fun loadThumbnailCompat(
     )
 }
 
+/** Answers a pick with `[{uri, fileType, isOriginal, fileName?}]`, off the main thread. */
+internal fun sendPickedMedia(
+    resolver: ContentResolver,
+    callbackId: Long,
+    uris: List<Uri>,
+    isOriginal: Boolean,
+    onSent: () -> Unit = {},
+    fileType: (Uri) -> String,
+) {
+    Thread {
+        try {
+            val arr = org.json.JSONArray()
+            for (uri in uris) {
+                val obj = JSONObject().apply {
+                    put("uri", uri.toString())
+                    put("fileType", fileType(uri))
+                    put("isOriginal", isOriginal)
+                    displayName(resolver, uri)?.let { put("fileName", it) }
+                }
+                arr.put(obj)
+            }
+            NativeApi.onCallback(callbackId, true, arr.toString())
+        } catch (e: Exception) {
+            NativeApi.onCallback(callbackId, false, (e.message ?: "build result failed"))
+        } finally {
+            onSent()
+        }
+    }.start()
+}
+
+private fun displayName(resolver: ContentResolver, uri: Uri): String? = runCatching {
+    resolver.query(
+        uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null,
+    )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
+}.getOrNull()
+
 /**
  * Unified custom media picker UI (grid multi-select, confirm), attached to current Activity.
  */
@@ -120,6 +157,10 @@ internal class MediaPickerFragment : Fragment() {
             maxDurationSeconds: Int,
             cameraFacing: Int
         ) {
+            if (systemPickerReplacesGallery(activity, mode)) {
+                SystemMediaPickerFragment.start(activity, maxCount, mode, callbackId)
+                return
+            }
             val frag = MediaPickerFragment().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_MAX_COUNT, maxCount)
@@ -143,6 +184,10 @@ internal class MediaPickerFragment : Fragment() {
             allowCamera: Boolean = false,
             onPicked: (List<Uri>, Boolean) -> Unit
         ) {
+            if (systemPickerReplacesGallery(activity, mode)) {
+                SystemMediaPickerFragment.start(activity, maxCount, mode, 0L, onPicked)
+                return
+            }
             val frag = MediaPickerFragment().apply {
                 arguments = Bundle().apply {
                     putInt(ARG_MAX_COUNT, maxCount)
@@ -824,12 +869,6 @@ internal class MediaPickerFragment : Fragment() {
 
     private enum class PermissionState { FULL, LIMITED, NONE }
 
-    private fun displayName(uri: Uri): String? = runCatching {
-        requireContext().contentResolver.query(
-            uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null,
-        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null }
-    }.getOrNull()
-
     data class GridItem(
         val uri: Uri,
         val fileType: String,
@@ -974,27 +1013,10 @@ internal class MediaPickerFragment : Fragment() {
             activity?.runOnUiThread { removeSelf() }
             return
         }
-        val cbId = callbackId
-        Thread {
-            try {
-                val arr = org.json.JSONArray()
-                for (uri in keys) {
-                    val typeStr = when (itemsIndex[uri]?.fileType) { "video" -> "video"; else -> "image" }
-                    val obj = org.json.JSONObject().apply {
-                        put("uri", uri.toString())
-                        put("fileType", typeStr)
-                        put("isOriginal", isOriginal)
-                        displayName(uri)?.let { put("fileName", it) }
-                    }
-                    arr.put(obj)
-                }
-                NativeApi.onCallback(cbId, true, arr.toString())
-            } catch (e: Exception) {
-                NativeApi.onCallback(cbId, false, (e.message ?: "build result failed"))
-            } finally {
-                activity?.runOnUiThread { removeSelf() }
-            }
-        }.start()
+        sendPickedMedia(
+            requireContext().contentResolver, callbackId, keys, isOriginal,
+            onSent = { activity?.runOnUiThread { removeSelf() } },
+        ) { uri -> if (itemsIndex[uri]?.fileType == "video") "video" else "image" }
     }
 
 
