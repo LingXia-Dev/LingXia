@@ -330,7 +330,7 @@ pub(crate) fn resolve_tsc(root: &Path) -> Result<PathBuf> {
         .find(|tsc| tsc.is_file())
         .with_context(|| {
             format!(
-                "Type check: TypeScript is not installed for {}; run `npm install` there (or pass --no-typecheck)",
+                "Type check: TypeScript is not installed for {}; run `npm install` there",
                 root.display()
             )
         })
@@ -687,7 +687,6 @@ pages/b/index.tsx: see the problems above",
         let temp = tempfile::tempdir().unwrap();
         let error = resolve_tsc(temp.path()).unwrap_err().to_string();
         assert!(error.contains("npm install"), "{error}");
-        assert!(error.contains("--no-typecheck"), "{error}");
     }
 
     #[test]
