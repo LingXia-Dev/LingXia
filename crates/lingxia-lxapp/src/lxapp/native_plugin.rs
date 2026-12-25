@@ -112,8 +112,14 @@ pub async fn open_home_plugin_page(
 ) -> Result<NativePluginPage, lingxia_error::Error> {
     let home_id = lingxia_host_config::home_app_id()
         .ok_or_else(|| lingxia_error::Error::not_supported("the host has no home lxapp"))?;
+    let opening = (request.presentation == NativePagePresentation::Cover)
+        .then(crate::page::OpeningCover::begin);
     let app = wait_for_home(home_id).await?;
-    app.open_native_plugin_page(request).await
+    let page = app.open_native_plugin_page(request).await?;
+    if let Some(opening) = opening {
+        opening.opened();
+    }
+    Ok(page)
 }
 
 /// End the open native page of `plugin_id` on home, as its opener dropping it would: the flow

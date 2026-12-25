@@ -165,6 +165,7 @@ class LxAppWindow: PlacedWindow {
     private weak var keyBeforeCover: NSWindow?
 
     override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        shows(childWin)
         super.addChildWindow(childWin, ordered: place)
         findCover()
     }
@@ -177,7 +178,7 @@ class LxAppWindow: PlacedWindow {
     private func findCover() {
         let before = cover
         cover = childWindows?.lazy.compactMap { $0 as? PopupWindow }
-            .last { $0.isCover }
+            .last { $0.isCover && $0 !== undrawnCover }
         if before == nil, cover != nil {
             keyBeforeCover = NSApplication.shared.keyWindow
         } else if before != nil, cover == nil, let last = keyBeforeCover, last.isVisible {
@@ -187,8 +188,9 @@ class LxAppWindow: PlacedWindow {
         }
     }
 
-    /// Whether `window`, this one or a float of it, lies under the cover.
+    /// Whether `window`, this one or a float of it, lies under the cover or is out of sight.
     fileprivate func hides(_ window: NSWindow) -> Bool {
+        if unseen.contains(where: { $0.window === window }) { return true }
         guard let cover, window !== cover else { return false }
         let floats = childWindows ?? []
         guard let own = floats.firstIndex(of: window), let above = floats.firstIndex(of: cover) else {
@@ -267,6 +269,46 @@ class LxAppWindow: PlacedWindow {
         return front !== key && front?.canBecomeKey == true ? front : nil
     }
 
+    // MARK: - Out of sight
+
+    /// This window and those over it while they wait for a cover, as each was before. They are on
+    /// screen all the while, so that their pages draw.
+    private var unseen: [(window: NSWindow, alpha: CGFloat, ignoredMouse: Bool)] = []
+    /// The cover the wait ended without.
+    private weak var undrawnCover: PopupWindow?
+
+    func keepOutOfSight() {
+        keepOutOfSight(self)
+        childWindows?.forEach(keepOutOfSight)
+    }
+
+    /// `window` comes up over this one, or over a float of it.
+    func shows(_ window: NSWindow) {
+        if unseen.contains(where: { $0.window === self }) { keepOutOfSight(window) }
+    }
+
+    private func keepOutOfSight(_ window: NSWindow) {
+        guard !unseen.contains(where: { $0.window === window }) else { return }
+        unseen.append((window, window.alphaValue, window.ignoresMouseEvents))
+        window.alphaValue = 0
+        // A transparent window still takes presses. A dialog's window sets this by itself.
+        if !(window is GpuOverlayWindow) { window.ignoresMouseEvents = true }
+    }
+
+    /// Shows them, the topmost first, so that nothing is seen before what covers it. A cover that
+    /// has not drawn stays out of sight, and in nobody's way, until it has.
+    func comeIntoSight(coverDrawn: Bool) {
+        guard !unseen.isEmpty else { return }
+        undrawnCover = coverDrawn ? nil : cover
+        for (window, alpha, ignoredMouse) in unseen.reversed() where window !== undrawnCover {
+            window.alphaValue = alpha
+            if !(window is GpuOverlayWindow) { window.ignoresMouseEvents = ignoredMouse }
+        }
+        unseen.removeAll { $0.window !== undrawnCover }
+        findCover()
+        front.makeKey()
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let isDevtoolsShortcut = modifiers == [.command, .option]
@@ -336,7 +378,7 @@ class LxAppWindow: PlacedWindow {
 }
 
 extension NSWindow {
-    /// Under a cover: neither keyboard nor VoiceOver gets here.
+    /// Under a cover, or waiting out of sight for one: neither keyboard nor VoiceOver gets here.
     var isOutOfReach: Bool {
         if let host = self as? LxAppWindow { return host.hides(host) }
         guard let parent else { return false }

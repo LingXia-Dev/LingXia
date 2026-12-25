@@ -269,6 +269,9 @@ mod bridge {
         #[swift_bridge(swift_name = "splashMarkLaunchFace")]
         fn splash_mark_launch_face(dark: bool);
 
+        #[swift_bridge(swift_name = "holdLaunchWindow")]
+        fn hold_launch_window() -> bool;
+
         #[swift_bridge(swift_name = "themeRole")]
         fn theme_role(appid: &str, role: &str, dark: bool) -> String;
 
@@ -1291,6 +1294,12 @@ fn present_settings_destination_resolution(
 /// resolved. Runs before runtime initialization on iOS.
 pub fn splash_mark_launch_face(dark: bool) {
     crate::splash::mark_launch_face(dark)
+}
+
+/// Whether the first window stays out of sight for a cover a provider is about to open. Asked on
+/// macOS with the runtime up, before the window shows.
+pub fn hold_launch_window() -> bool {
+    lxapp::hold_launch_window()
 }
 
 /// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when

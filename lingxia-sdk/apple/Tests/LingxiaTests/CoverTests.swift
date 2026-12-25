@@ -96,5 +96,56 @@ final class CoverTests: XCTestCase {
         XCTAssertTrue(card.canBecomeKey)
         XCTAssertEqual(card.accessibilityChildren()?.isEmpty, false)
     }
+
+    func testAWindowWaitingForItsCoverIsSeenOnlyWithIt() {
+        let host = makeHost()
+        let cover = makePopup(cover: true)
+        host.keepOutOfSight()
+        XCTAssertEqual(host.alphaValue, 0)
+        XCTAssertFalse(host.canBecomeKey)
+        XCTAssertTrue(host.ignoresMouseEvents, "a press goes to what the user sees")
+
+        host.addChildWindow(cover, ordered: .above)
+        XCTAssertEqual(cover.alphaValue, 0, "a cover still loading is not shown")
+
+        host.comeIntoSight(coverDrawn: true)
+        XCTAssertEqual([host.alphaValue, cover.alphaValue], [1, 1])
+        XCTAssertEqual([host.ignoresMouseEvents, cover.ignoresMouseEvents], [false, false])
+        XCTAssertFalse(host.canBecomeKey)
+        XCTAssertTrue(cover.canBecomeKey)
+    }
+
+    func testAnUpdateCardWaitsWithTheWindow() {
+        let host = makeHost()
+        let card = makeCard()
+        host.keepOutOfSight()
+        host.addChildWindow(card, ordered: .above)
+        XCTAssertEqual(card.alphaValue, 0)
+        XCTAssertFalse(card.canBecomeKey, "Return would press a button nobody sees")
+
+        host.comeIntoSight(coverDrawn: true)
+        XCTAssertEqual(card.alphaValue, 1)
+        XCTAssertTrue(card.canBecomeKey)
+    }
+
+    func testACoverThatNeverDrawsLeavesTheWindowToTheUser() {
+        let host = makeHost()
+        let cover = makePopup(cover: true)
+        host.keepOutOfSight()
+        host.addChildWindow(cover, ordered: .above)
+
+        host.comeIntoSight(coverDrawn: false)
+        XCTAssertEqual([host.alphaValue, cover.alphaValue], [1, 0])
+        XCTAssertTrue(host.canBecomeKey)
+        XCTAssertFalse(host.ignoresMouseEvents)
+        XCTAssertFalse(cover.canBecomeKey)
+        XCTAssertTrue(cover.ignoresMouseEvents, "clicks go through to the window")
+
+        host.comeIntoSight(coverDrawn: true)
+        XCTAssertEqual(cover.alphaValue, 1)
+        XCTAssertFalse(cover.ignoresMouseEvents)
+        XCTAssertFalse(host.canBecomeKey)
+        XCTAssertTrue(cover.canBecomeKey)
+    }
 }
 #endif

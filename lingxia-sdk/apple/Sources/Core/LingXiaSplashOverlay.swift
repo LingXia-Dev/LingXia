@@ -335,14 +335,12 @@ extension UIColor {
 
 #else
 
-/// The splash overlay is a mobile concern — desktop shells present native
-/// chrome immediately, so both runtime signals are no-ops here. They still
-/// have to exist: the FFI bridge is one file for every Apple platform, and a
-/// signal the runtime can send is a signal this side must be able to receive.
+/// The splash overlay is a mobile concern. Here both signals end the wait of a first window
+/// kept out of sight for a cover, and do nothing for one shown at once.
 @MainActor
 enum LingXiaSplashOverlay {
-    static func notifyHomeReady() {}
-    static func showCampaign(path: String, durationMs: UInt32) {}
+    static func notifyHomeReady() { LxAppActiveHost.activeShell?.launchRevealed() }
+    static func showCampaign(path: String, durationMs: UInt32) { notifyHomeReady() }
 }
 
 #endif

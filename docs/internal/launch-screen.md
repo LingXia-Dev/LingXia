@@ -53,8 +53,12 @@ that reproduces the launch frame exactly.
   (`set_launch_reveal_gate`), asked once at that render, keeps the face up for
   a native `Cover` page (see the container doc), whose own first render then
   lifts it — the user goes from the face straight to that page. The cover
-  ending unrendered, or `release_launch_hold`, falls back to home. Desktop has
-  no face and never holds.
+  ending unrendered, or `release_launch_hold`, falls back to home.
+- macOS has no face; there the first window itself waits. Its gate is asked as
+  that window is about to show, and a `true`, or a `Cover` asked for by then,
+  keeps the window on screen but fully transparent, out of reach of mouse and
+  keyboard, until the same signal, so it comes up with the page on it. A `Cover` asked for later comes over a
+  window already seen. Windows never holds.
 - The 6 s timeout dismisses regardless, so a broken home page cannot strand
   the user on the cover.
 - While up, the cover swallows input.
@@ -107,5 +111,6 @@ because `actool` can fail: the cover and mark ship as plain bundle resources
 and the colour as the `LingXiaSplashBackground` Info.plist key. The catalog
 colour is only a fallback when that key is absent.
 
-Desktop shells take no overlay. On macOS the ready signal is a no-op; on
-Windows it shows the first home window.
+Desktop shells take no overlay. On macOS the ready signal does nothing unless
+the first window waits for a `Cover`; on Windows it shows the first home
+window.

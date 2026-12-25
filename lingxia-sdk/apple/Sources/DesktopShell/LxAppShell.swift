@@ -143,6 +143,9 @@ final class MacTitlebarActionStrip: NSView {
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hasShown = false
+    /// How long the first window waits out of sight for a cover, as long as a phone's launch
+    /// face at most.
+    private static let coverTimeout: TimeInterval = 6
 
     // MARK: - Layout Constants
 
@@ -474,6 +477,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     // MARK: - Show / Hide
 
     public func show() {
+        if !hasShown, holdLaunchWindow() { keepOutOfSightForCover() }
         // The launch comes forward unless it was scripted; a later show never pulls a
         // dev-driven app over the user's front app.
         let forward = hasShown
@@ -498,6 +502,18 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     public func hide() {
         window?.orderOut(nil)
+    }
+
+    private func keepOutOfSightForCover() {
+        (window as? LxAppWindow)?.keepOutOfSight()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverTimeout) { [weak self] in
+            (self?.window as? LxAppWindow)?.comeIntoSight(coverDrawn: false)
+        }
+    }
+
+    /// The cover the first window waited for has drawn, or none comes.
+    func launchRevealed() {
+        (window as? LxAppWindow)?.comeIntoSight(coverDrawn: true)
     }
 
     // MARK: - Window Creation

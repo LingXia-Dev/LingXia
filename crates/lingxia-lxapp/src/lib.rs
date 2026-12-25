@@ -214,8 +214,8 @@ pub use page::{
     LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
+pub use page::{hold_launch_window, release_launch_hold, set_launch_reveal_gate};
 pub use page::{reapply_dev_page_config, reload_dev_web_pages, show_dev_problems};
-pub use page::{release_launch_hold, set_launch_reveal_gate};
 pub use plugin::{
     build_plugin_page_path, clear_dev_plugin_sources_for_app, parse_plugin_page_path,
     parse_plugin_url, register_dev_plugin_source,

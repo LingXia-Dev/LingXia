@@ -20,6 +20,11 @@ final class PopupWindow: NSPanel {
         isOutOfReach ? [] : super.accessibilityChildren()
     }
 
+    override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        (parent as? LxAppWindow)?.shows(childWin)
+        super.addChildWindow(childWin, ordered: place)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         deliverKeepingPlace(event) { super.sendEvent($0) }
     }
