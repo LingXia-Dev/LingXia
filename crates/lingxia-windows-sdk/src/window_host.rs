@@ -55,9 +55,9 @@ use lingxia_windows_contract::{
     WindowsNavAnimation, WindowsPanelPosition, WindowsWebViewContentWindow,
     WindowsWebViewWindowSnapshot, WindowsWindowLayout, cleanup_webview_state,
     current_window_layout, default_window_size_override, host_panel_input_handler,
-    host_window_created_handlers, set_webview_window_layout, set_windows_host_backend,
-    webview_chrome_event_handler, webview_close_handler, webview_visibility_handler,
-    windows_chrome_renderer,
+    host_window_created_handlers, host_window_seen_handler, set_webview_window_layout,
+    set_windows_host_backend, webview_chrome_event_handler, webview_close_handler,
+    webview_visibility_handler, windows_chrome_renderer,
 };
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -12087,6 +12087,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     notify_webtag_visibility(&webtag_key, false);
                 }
+                report_main_window_seen(hwnd);
                 handle_window_position_changed(hwnd, lparam);
                 // First time a main window becomes visible after a post-update
                 // relaunch, (re-)center it and force it to the foreground, then
@@ -13522,26 +13523,69 @@ fn park_foreign_webview_controllers(host: HWND) -> StdResult<ParentRetirement> {
     Ok(retirement)
 }
 
-type VisibilityEvent = (WebTag, bool);
+enum VisibilityEvent {
+    Webview(WebTag, bool),
+    MainWindow(bool),
+}
 
-fn enqueue_webtag_lifecycle_visibility(webtag_key: &str, visible: bool) {
+fn enqueue_visibility(event: VisibilityEvent) {
     static EVENTS: OnceLock<std::sync::mpsc::Sender<VisibilityEvent>> = OnceLock::new();
     let events = EVENTS.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel::<VisibilityEvent>();
         std::thread::Builder::new()
             .name("lingxia-windows-visibility".to_string())
             .spawn(move || {
-                for (webtag, visible) in receiver {
-                    if let Some(handler) = webview_visibility_handler() {
-                        handler(&webtag, visible);
+                for event in receiver {
+                    match event {
+                        VisibilityEvent::Webview(webtag, visible) => {
+                            if let Some(handler) = webview_visibility_handler() {
+                                handler(&webtag, visible);
+                            }
+                        }
+                        VisibilityEvent::MainWindow(seen) => {
+                            if let Some(handler) = host_window_seen_handler() {
+                                handler(seen);
+                            }
+                        }
                     }
                 }
             })
             .expect("Windows visibility worker");
         sender
     });
+    let _ = events.send(event);
+}
+
+fn enqueue_webtag_lifecycle_visibility(webtag_key: &str, visible: bool) {
     // Final Hidden can arrive after the WebView registry entry is removed.
-    let _ = events.send((WebTag::from(webtag_key), visible));
+    enqueue_visibility(VisibilityEvent::Webview(WebTag::from(webtag_key), visible));
+}
+
+/// Tells the runtime when the user begins or ceases to see the main window. A window that has
+/// not been shown yet says nothing.
+fn report_main_window_seen(hwnd: HWND) {
+    static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+    static SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    if stored_primary_host_window() != Some(hwnd) || first_window::is_out_of_sight(hwnd) {
+        return;
+    }
+    let seen = is_window_visible(hwnd) && is_in_sight(hwnd);
+    if seen {
+        SHOWN.store(true, Ordering::Release);
+    }
+    if SHOWN.load(Ordering::Acquire) && SEEN.swap(seen, Ordering::AcqRel) != seen {
+        enqueue_visibility(VisibilityEvent::MainWindow(seen));
+    }
+}
+
+/// Not minimized, on another desktop or behind the lock screen.
+fn is_in_sight(hwnd: HWND) -> bool {
+    lock_leaves_seen(
+        SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire),
+        lingxia_platform::windows::automation_holds_screen(),
+    ) && !first_window::is_hidden_by_cloak(hwnd)
+        && !is_minimized(hwnd)
 }
 
 fn notify_webtag_visibility(webtag_key: &str, visible: bool) {
@@ -13626,11 +13670,8 @@ fn lock_leaves_seen(locked: bool, automation: bool) -> bool {
 
 /// Tell the lxapp shown in `hwnd` whether the user can see it after a lock or cloak change.
 fn dispatch_host_lifecycle_visibility(hwnd: HWND) {
-    let seen = lock_leaves_seen(
-        SESSION_LOCKED.load(std::sync::atomic::Ordering::Acquire),
-        lingxia_platform::windows::automation_holds_screen(),
-    ) && !first_window::is_hidden_by_cloak(hwnd)
-        && !is_minimized(hwnd);
+    report_main_window_seen(hwnd);
+    let seen = is_in_sight(hwnd);
     for webtag_key in shown_webtag_keys_in_host(hwnd) {
         dispatch_webtag_lifecycle_visibility(&webtag_key, seen);
     }

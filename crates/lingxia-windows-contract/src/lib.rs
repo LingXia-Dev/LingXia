@@ -22,6 +22,7 @@ pub type HostWindowCreatedHandler = Arc<dyn Fn(isize) + Send + Sync>;
 pub type CloseHandler = Arc<dyn Fn() + Send + Sync>;
 pub type ChromeEventHandler = Arc<dyn Fn(WindowsChromeCommand) + Send + Sync>;
 pub type WebViewVisibilityHandler = Arc<dyn Fn(&WebTag, bool) + Send + Sync>;
+pub type HostWindowSeenHandler = Arc<dyn Fn(bool) + Send + Sync>;
 pub type WindowsHostPanelInputHandler = Arc<dyn Fn(WindowsHostPanelKeyEvent) -> bool + Send + Sync>;
 
 static DEFAULT_WINDOW_SIZE: OnceLock<(i32, i32)> = OnceLock::new();
@@ -29,6 +30,7 @@ static BACKEND: OnceLock<Arc<dyn WindowsHostBackend>> = OnceLock::new();
 static CLOSE_HANDLERS: OnceLock<Mutex<HashMap<String, CloseHandler>>> = OnceLock::new();
 static CHROME_HANDLERS: OnceLock<Mutex<HashMap<String, ChromeEventHandler>>> = OnceLock::new();
 static VISIBILITY_HANDLER: OnceLock<Mutex<Option<WebViewVisibilityHandler>>> = OnceLock::new();
+static HOST_WINDOW_SEEN_HANDLER: OnceLock<HostWindowSeenHandler> = OnceLock::new();
 static HOST_WINDOW_CREATED_HANDLERS: OnceLock<Mutex<Vec<HostWindowCreatedHandler>>> =
     OnceLock::new();
 static HOST_PANEL_INPUT_HANDLERS: OnceLock<Mutex<HashMap<String, WindowsHostPanelInputHandler>>> =
@@ -1050,6 +1052,16 @@ pub fn webview_visibility_handler() -> Option<WebViewVisibilityHandler> {
         .get()
         .and_then(|slot| slot.lock().ok())
         .and_then(|slot| slot.clone())
+}
+
+/// Hears when the main window comes into sight or leaves it: minimized, hidden, on another desktop
+/// or behind the lock screen. Set once, at startup.
+pub fn set_host_window_seen_handler(handler: HostWindowSeenHandler) {
+    let _ = HOST_WINDOW_SEEN_HANDLER.set(handler);
+}
+
+pub fn host_window_seen_handler() -> Option<HostWindowSeenHandler> {
+    HOST_WINDOW_SEEN_HANDLER.get().cloned()
 }
 
 pub fn set_webview_chrome_event_handler(webtag: &WebTag, handler: ChromeEventHandler) {

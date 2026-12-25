@@ -3521,9 +3521,7 @@ impl LxApp {
     /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
     /// this one where it is not a main.
     pub fn host_window_seen(&self, seen: bool) {
-        let told = self.has_desktop_window()
-            && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen);
-        if !told || !self.is_desktop_main() {
+        if !self.front_main_seen(seen) || !self.is_desktop_main() {
             let _ = crate::lxapp::notify_lxapp_host_visibility(&self.appid, seen);
         }
     }
@@ -3546,6 +3544,12 @@ impl LxApp {
                         )
                 }
             }
+    }
+
+    /// [`Self::host_window_seen`] for the lxapp in front only. `false` when there is none.
+    pub fn front_main_seen(&self, seen: bool) -> bool {
+        self.has_desktop_window()
+            && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen)
     }
 
     /// This lxapp is a main of a desktop window with another main in front.

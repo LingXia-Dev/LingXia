@@ -239,6 +239,11 @@ fn install_lifecycle_bridge() {
     lingxia_windows_contract::set_webview_visibility_handler(Arc::new(|webtag, visible| {
         on_webview_visibility_changed(webtag, visible);
     }));
+    lingxia_windows_contract::set_host_window_seen_handler(Arc::new(|seen| {
+        if let Some(app) = lingxia_host_config::home_app_id().and_then(lxapp::try_get) {
+            app.front_main_seen(seen);
+        }
+    }));
 }
 
 fn install_aside_panel_bridge() {
