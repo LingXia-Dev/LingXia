@@ -96,7 +96,7 @@ export function FullScreenWithActions() {
 | `onError` | `((event: WebViewErrorEvent) => void)` |  | Runs when loading fails or a queued message is dropped. A failed load also shows in the frame; see `failure`. |
 | `failure` | `Child` |  | Shown over the empty box of a document that failed, in place of the reason and its "Try again"; `null` leaves the box empty. |
 | `className` | `string` |  | Classes for the inline frame, such as its height or aspect ratio. |
-| `data-testid` | `string` |  | On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. |
+| `data-testid` | `string` |  | On the inline `<webview>`; the expand button takes `<id>-expand`, the expanded dialog `<id>-sheet`, and the words of a failure `<id>-failure`. |
 
 ## Anatomy
 

@@ -464,7 +464,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       if (isShown) lines.push({ kind: 'row', row, key, depth, isBranch: given !== undefined, loading: open && given === 'loading' });
       if (open && isWaiting) {
         const failure = given === 'loading' ? undefined : (given as TableRowsFailure);
-        lines.push({ kind: 'pending', key: `lx-${failure ? 'failed' : 'loading'}-${key}`, row, rowKey: key, depth: depth + 1, failure });
+        lines.push({ kind: 'pending', key: `lx-${failure ? 'failure' : 'loading'}-${key}`, row, rowKey: key, depth: depth + 1, failure });
       }
       // Levels deeper than a row reads are not walked.
       if (children.length > 0 && depth < 32) walk(order(children), depth + 1, open);
@@ -679,7 +679,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
         asked.add(each.key);
         newest.current.onLoadRowChildren?.(parent);
       };
-      const id = testId && `${testId}-${rowKey}-${failure ? 'failed' : 'loading'}`;
+      const id = testId && `${testId}-${rowKey}-${failure ? 'failure' : 'loading'}`;
       return (
         <view key={each.key} role="row" aria-level={depth} data-testid={id}>
           <view role="gridcell" onLayout={failure ? undefined : ask} style={{ paddingInlineStart: (depth - 1) * levelIndent }}
@@ -809,11 +809,11 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       {reorderStatus}
       {!loading && error !== undefined && (
         // A mark and a way on, so a failure reads as a state the table is in, not as no rows.
-        <view className={r.failed.base}>
-          <Glyph name="error" side={20} className={r.failed.icon} />
-          <text role="alert" className={r.failed.message}>{error}</text>
+        <view className={r.failure.base}>
+          <Glyph name="error" side={20} className={r.failure.icon} />
+          <text role="alert" className={r.failure.message}>{error}</text>
           {onRetry !== undefined && (
-            <view className={r.failed.action}>
+            <view className={r.failure.action}>
               <Button label={retryLabel} size="sm" width="content" onClick={onRetry} data-testid={testId && `${testId}-retry`} />
             </view>
           )}

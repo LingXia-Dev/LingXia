@@ -26,7 +26,7 @@ export const tableParts = {
   empty: 'view',
   moreRow: 'view',
   childLine: 'view',
-  failed: 'view',
+  failure: 'view',
   block: 'view',
   lead: 'view',
   leadCell: 'view',
@@ -272,7 +272,7 @@ export const tableRecipe = {
     base: 'flex-row items-center gap-2 py-2',
     text: 'min-w-0 text-footnote text-muted break-words',
   },
-  failed: {
+  failure: {
     base: 'items-center gap-2 px-4 py-6',
     icon: 'text-danger',
     message: 'max-w-full text-center text-body text-text break-words',

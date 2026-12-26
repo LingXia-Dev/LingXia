@@ -7,8 +7,8 @@ export const switchParts = {
   labelRow: 'view',
   label: 'text',
   description: 'text',
-  failed: 'view',
-  failedMark: 'view',
+  failure: 'view',
+  failureMark: 'view',
   alert: 'view',
 } as const;
 
@@ -63,11 +63,11 @@ export const switchRecipe = {
     base: 'text-footnote text-muted whitespace-pre-line break-words',
   },
   /** A failed `changeAction`, under the label, until the next change. */
-  failed: {
+  failure: {
     base: 'text-footnote',
   },
   /** Label hidden: a failure marked before the track, named by its words, until the next change. */
-  failedMark: {
+  failureMark: {
     base: 'shrink-0',
     icon: 'text-danger',
   },

@@ -27,9 +27,9 @@ export const doc: ComponentDoc = {
     { part: 'body', required: false, description: 'The description and `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it.' },
     { part: 'content', required: false, description: 'With `contentScrolls`, in place of `children` in the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines.' },
     { part: 'headerEnd', required: false, description: '`headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh.' },
-    { part: 'failed', required: false, description: 'AlertDialog: the failure row, right above the actions, when `confirmAction` fails.' },
-    { part: 'failedIcon', required: false, description: 'AlertDialog: the danger glyph that marks the failure.' },
-    { part: 'failedText', required: false, description: 'AlertDialog: the failure message, in the body color.' },
+    { part: 'failure', required: false, description: 'AlertDialog: the failure row, right above the actions, when `confirmAction` fails.' },
+    { part: 'failureIcon', required: false, description: 'AlertDialog: the danger glyph that marks the failure.' },
+    { part: 'failureText', required: false, description: 'AlertDialog: the failure message, in the body color.' },
     { part: 'footer', required: false, description: '`actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow.' },
   ],
   accessibility: {

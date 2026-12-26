@@ -366,9 +366,9 @@ export function AlertDialog({
       </>
     ),
     children: failed.value ? (
-      <view role="alert" className={r.failed.base} data-testid={testId && `${testId}-failed`}>
-        <Glyph name="error" className={r.failedIcon.base} />
-        <text className={r.failedText.base}>{failedMessage}</text>
+      <view role="alert" className={r.failure.base} data-testid={testId && `${testId}-failure`}>
+        <Glyph name="error" className={r.failureIcon.base} />
+        <text className={r.failureText.base}>{failedMessage}</text>
       </view>
     ) : undefined,
   }, true);

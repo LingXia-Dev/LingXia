@@ -350,7 +350,7 @@
           "name": "data-testid",
           "type": "string",
           "required": false,
-          "description": "On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-retry`."
+          "description": "On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-failure`, `-retry`."
         }
       ],
       "otherProps": {
@@ -506,7 +506,7 @@
         "chip": "button",
         "list": "view",
         "row": "button",
-        "error": "view"
+        "failure": "view"
       },
       "accessibility": {
         "pattern": null,
@@ -8713,9 +8713,9 @@
         "body": "scroll",
         "content": "view",
         "footer": "view",
-        "failed": "view",
-        "failedIcon": "vector",
-        "failedText": "text"
+        "failure": "view",
+        "failureIcon": "vector",
+        "failureText": "text"
       },
       "accessibility": {
         "pattern": "dialog",
@@ -22653,8 +22653,8 @@
         "labelRow": "view",
         "label": "text",
         "description": "text",
-        "failed": "view",
-        "failedMark": "view",
+        "failure": "view",
+        "failureMark": "view",
         "alert": "view"
       },
       "accessibility": {
@@ -23315,7 +23315,7 @@
         "empty": "view",
         "moreRow": "view",
         "childLine": "view",
-        "failed": "view",
+        "failure": "view",
         "block": "view",
         "lead": "view",
         "leadCell": "view",
@@ -29203,7 +29203,7 @@
           "name": "data-testid",
           "type": "string",
           "required": false,
-          "description": "On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`."
+          "description": "On the inline `<webview>`; the expand button takes `<id>-expand`, the expanded dialog `<id>-sheet`, and the words of a failure `<id>-failure`."
         }
       ],
       "otherProps": {},

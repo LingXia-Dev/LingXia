@@ -66,7 +66,7 @@ export type WebViewProps = WebViewExpansion & {
   failure?: Child;
   /** Classes for the inline frame, such as its height or aspect ratio. */
   className?: string;
-  /** On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. */
+  /** On the inline `<webview>`; the expand button takes `<id>-expand`, the expanded dialog `<id>-sheet`, and the words of a failure `<id>-failure`. */
   'data-testid'?: string;
 };
 
@@ -106,7 +106,7 @@ export function WebView({
   const panelMode = expand === 'full' ? 'full' : 'sheet';
   // The box of a failed document is empty, so the frame that shows it says why.
   const emptyBox = session.status === 'failed' && (failure !== undefined ? failure : (
-    <view role="alert" data-testid={testId && `${testId}-error`} className={r.failure.base}>
+    <view role="alert" data-testid={testId && `${testId}-failure`} className={r.failure.base}>
       <text className={r.failureText.base}>{errorText(session.error)}</text>
       {session.error.recoverable && (
         <Button label={liuliText('@liuli.tryAgain')} size="sm" clickAction={() => session.reload()} data-testid={testId && `${testId}-retry`} />

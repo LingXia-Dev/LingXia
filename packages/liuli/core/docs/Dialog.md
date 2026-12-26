@@ -636,9 +636,9 @@ export function Required() {
 | body | `<scroll>` | no | The description and `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it. |
 | content | `<view>` | no | With `contentScrolls`, in place of `children` in the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
 | headerEnd | `<view>` | no | `headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh. |
-| failed | `<view>` | no | AlertDialog: the failure row, right above the actions, when `confirmAction` fails. |
-| failedIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
-| failedText | `<text>` | no | AlertDialog: the failure message, in the body color. |
+| failure | `<view>` | no | AlertDialog: the failure row, right above the actions, when `confirmAction` fails. |
+| failureIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
+| failureText | `<text>` | no | AlertDialog: the failure message, in the body color. |
 | footer | `<view>` | no | `actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow. |
 
 ## What an app may override

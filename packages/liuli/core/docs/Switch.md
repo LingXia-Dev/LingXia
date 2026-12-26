@@ -194,7 +194,7 @@ export function SavedLabelHidden() {
 | label | `<text>` | yes | The visible label, also the name. |
 | description | `<text>` | no | Help text under the label, read as the description; inside the press target unless there is an info button. |
 | labelRow | `<view>` | no | With `info`: the label and its info button, beside the track. |
-| failedMark | `<view>` | no | Label hidden, after a failed `changeAction`: an error mark before the track, named by the failure, until the next change. In an Item the row draws the failure under its words instead. |
+| failureMark | `<view>` | no | Label hidden, after a failed `changeAction`: an error mark before the track, named by the failure, until the next change. In an Item the row draws the failure under its words instead. |
 | alert | `<view>` | no | Label hidden: the failure's words, announced at once and read as the switch's description; not drawn. |
 
 ## What an app may override

@@ -16,9 +16,9 @@ export const dialogParts = {
   body: 'scroll',
   content: 'view',
   footer: 'view',
-  failed: 'view',
-  failedIcon: 'vector',
-  failedText: 'text',
+  failure: 'view',
+  failureIcon: 'vector',
+  failureText: 'text',
 } as const;
 
 /**
@@ -118,13 +118,13 @@ export const dialogRecipe = {
    * An AlertDialog's failed action, right above the buttons and never scrolled away: the words in the body
    * color, which reads on every surface, marked by the danger glyph.
    */
-  failed: {
+  failure: {
     base: 'flex-row items-start gap-2',
   },
-  failedIcon: {
+  failureIcon: {
     base: 'size-5 shrink-0 text-danger',
   },
-  failedText: {
+  failureText: {
     base: 'flex-1 min-w-0 text-body text-text break-words',
   },
 } as const;
