@@ -1,0 +1,20 @@
+# shellcheck shell=bash
+# Sourced by the choice and by the watch: what the run's own token can say about our Mac. Whether a
+# runner is online it cannot say.
+
+api=${GITHUB_API_URL:-https://api.github.com}/repos/${GITHUB_REPOSITORY:-}/actions
+
+ask() {
+  curl -sSf --max-time 15 -H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN:-}" "$@"
+}
+
+# With `pipefail`. The jobs our Mac has or is to have, `RUN STATUS NAME` each. Fails when one answer does not come.
+mac_jobs() {
+  local runs run jobs
+  runs=$(ask "$api/workflows/ci.yml/runs?status=in_progress&per_page=100" | jq -r '.workflow_runs[].id') || return 1
+  for run in $runs; do
+    jobs=$(ask "$api/runs/$run/jobs?per_page=100" | jq -r --arg label "$MAC_RUNNER_LABEL" \
+      '.jobs[] | select(.status != "completed" and any(.labels[]; . == $label)) | "\(.run_id) \(.status) \(.name)"') || return 1
+    [[ -z $jobs ]] || echo "$jobs"
+  done
+}

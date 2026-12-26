@@ -1,0 +1,39 @@
+name: Prepare the Mac
+description: >
+  After the checkout of a macOS job that may run on GitHub's machine or on ours
+  (scripts/ci/mac-runner). GitHub's gets the pinned Xcode, if the job names one.
+  Ours works with the Xcode it has and gets the target directory kept between
+  its jobs.
+
+inputs:
+  xcode-version:
+    description: Xcode for GitHub's machine; empty leaves its default
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - if: runner.environment == 'github-hosted' && inputs.xcode-version != ''
+      uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+      with:
+        xcode-version: ${{ inputs.xcode-version }}
+
+    # A link, not CARGO_TARGET_DIR: the jobs name files below target/.
+    - if: runner.environment == 'self-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        rm -rf target
+        ln -s "$LINGXIA_CI_TARGET" target
+        # What the jobs hand on is made anew, never found from another run.
+        rm -rf target/debug/{lingxia,lxdev,.lingxia-cli-fingerprint} target/lingxia/ios/*.app
+        # No line tables: half the disk, and nobody debugs what is built here.
+        echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
+        # rustup-init would write to the login files, which the sandbox refuses.
+        if [[ ! -x $HOME/.cargo/bin/rustup ]]; then
+          curl --proto '=https' --tlsv1.2 --retry 3 -sSf https://sh.rustup.rs |
+            sh -s -- -y --no-modify-path --default-toolchain none
+        fi
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+        xcodebuild -version || true

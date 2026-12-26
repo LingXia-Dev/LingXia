@@ -358,7 +358,9 @@ pub fn set_simulation(simulation: Option<Simulation>) {
     let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
     for (hwnd, dispatcher) in pages {
         dispatcher.post(Box::new(move || {
-            if let Some(page) = view::page_for(hwnd) {
+            if let Some(page) = view::page_for(hwnd)
+                && !page.ignores_simulation.get()
+            {
                 page.report();
             }
         }));
@@ -489,6 +491,8 @@ pub struct Page {
     pub(crate) input: RefCell<view::InputState>,
     /// Physical pixels per CSS pixel the host imposes (a fit-scaled simulated device).
     scale: Cell<Option<f32>>,
+    /// Measure the window directly at its desktop DPI even while the Runner simulates a mobile device.
+    ignores_simulation: Cell<bool>,
     scheme: Cell<Scheme>,
     /// A presenter is bound, or its attach is pending.
     attached: Cell<bool>,
@@ -572,6 +576,7 @@ impl Page {
             hwnd,
             input: Default::default(),
             scale: Cell::new(None),
+            ignores_simulation: Cell::new(false),
             scheme: Cell::new(scheme),
             attached: Cell::new(false),
             visible: Cell::new(true),
@@ -1020,6 +1025,21 @@ impl Page {
         }
     }
 
+    /// Measure the window directly at its desktop DPI even while the Runner simulates a mobile device.
+    pub fn set_ignores_simulation(&self, ignores: bool) {
+        if self.ignores_simulation.replace(ignores) != ignores {
+            self.report();
+        }
+    }
+
+    fn effective_simulation(&self) -> Option<Simulation> {
+        if self.ignores_simulation.get() {
+            None
+        } else {
+            simulation()
+        }
+    }
+
     pub fn set_scheme(&self, scheme: Scheme) {
         if self.scheme.replace(scheme) == scheme {
             return;
@@ -1058,7 +1078,8 @@ impl Page {
 
     /// Whether the page is told high contrast: the simulated device's, else the system's.
     pub(crate) fn high_contrast(&self) -> bool {
-        simulation().map_or_else(environment::high_contrast, |s| s.high_contrast)
+        self.effective_simulation()
+            .map_or_else(environment::high_contrast, |s| s.high_contrast)
     }
 
     /// Measure the window and tell the host; binds a presenter once it can.
@@ -1068,7 +1089,7 @@ impl Page {
             return;
         }
         composition::set_window_size(self.hwnd, window_width, window_height);
-        let simulated = simulation();
+        let simulated = self.effective_simulation();
         let placement = simulated.as_ref().and_then(|s| self.screen_placement(s));
         let shown = self.shown_scale();
         let scale = simulated.as_ref().map_or(shown, |s| s.pixel_ratio);
@@ -1173,7 +1194,8 @@ impl Page {
 
     /// Pixels per point of the page: a simulated device's ratio, else the window's.
     pub(crate) fn scale(&self) -> f32 {
-        simulation().map_or_else(|| self.shown_scale(), |s| s.pixel_ratio)
+        self.effective_simulation()
+            .map_or_else(|| self.shown_scale(), |s| s.pixel_ratio)
     }
 
     /// Where this page sits on the simulated screen: its parent's client area is the screen.
@@ -1190,7 +1212,7 @@ impl Page {
 
     /// Window pixels per point of the page.
     pub(crate) fn shown_scale(&self) -> f32 {
-        if let Some(s) = simulation() {
+        if let Some(s) = self.effective_simulation() {
             // The screen sets pixels per point; a page narrower than it is narrower in points.
             let (screen_width, _) = view::client_size(self.parent_window());
             let width = if screen_width > 0 {

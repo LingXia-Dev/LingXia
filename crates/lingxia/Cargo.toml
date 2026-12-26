@@ -33,7 +33,7 @@ desktop-automation = ["automation", "lingxia-automation/desktop"]
 automation-runtime = ["automation", "lingxia-automation/runtime"]
 # On Apple, dev builds also report unhandled promise rejections through JavaScriptCore's private
 # SPI, so App.onError and tests hear them; release builds never link it.
-devtool = ["dep:lingxia-control-protocol", "lxapp/automation", "lxapp/dev", "lingxia-logic?/dev", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap", "dep:rong_jscore"]
+devtool = ["dep:lingxia-control-protocol", "dep:regex", "dep:base64", "dep:http", "dep:http-body-util", "dep:bytes", "lxapp/automation", "lxapp/dev", "lxapp/network-observer", "lingxia-logic?/dev", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap", "dep:rong_jscore"]
 # Chinese and Japanese word breaks for `Intl.Segmenter` in Logic and View on QuickJS and JSVM
 # (Android, HarmonyOS, Windows): embeds ICU4X's 2 MB dictionary. Without it, Han and kana split
 # one character a word. Apple's JavaScriptCore has its own.
@@ -98,6 +98,9 @@ lingxia-browser = { workspace = true, optional = true }
 lingxia-logic = { workspace = true, optional = true }
 lingxia-automation = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+http = { workspace = true, optional = true }
+http-body-util = { workspace = true, optional = true }
 lingxia-browser-shell = { workspace = true, optional = true }
 lingxia-platform = { workspace = true }
 lingxia-shell = { workspace = true }
@@ -108,6 +111,7 @@ lingxia-messaging = { workspace = true }
 lingxia-native-macros = { workspace = true }
 futures-core = { workspace = true }
 log = { workspace = true }
+regex = { version = "1", optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Dev bundles arrive as one archive.
@@ -140,11 +144,18 @@ rong_modules = { workspace = true, default-features = false }
 base64 = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(target_env = "ohos")'.dependencies]

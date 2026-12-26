@@ -18,7 +18,7 @@ runs:
   steps:
     - name: Download prebuilt CLI binaries from workflow artifact
       if: inputs.use-artifact == 'true'
-      uses: actions/download-artifact@v7
+      uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
       with:
         name: cli-bins-${{ runner.os }}-${{ runner.arch }}
         path: target/debug
@@ -30,7 +30,7 @@ runs:
 
     - id: restore
       if: inputs.use-artifact != 'true'
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: |
           target/debug/lingxia
@@ -45,7 +45,7 @@ runs:
     # Configure needs, so point openssl-src at the runner's Strawberry Perl.
     - name: Cache prebuilt WebKit JSCOnly artifact on Windows
       if: inputs.use-artifact != 'true' && runner.os == 'Windows' && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache@v5
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: ~/.lingxia/cache/webkit
         key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
@@ -66,7 +66,7 @@ runs:
 
     # A manually focused Windows run can reuse its branch's CLI on the next dispatch.
     - if: inputs.use-artifact != 'true' && (github.ref == 'refs/heads/main' || (runner.os == 'Windows' && github.event.inputs.focus == 'automation-windows')) && steps.restore.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
         path: |
           target/debug/lingxia

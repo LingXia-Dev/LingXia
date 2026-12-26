@@ -9,10 +9,12 @@ description: >
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
       with:
         node-version: ${{ env.NODE_VERSION || '22' }}
-        cache: npm
+        # A machine of our own keeps ~/.npm itself and uploads no cache.
+        cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+        package-manager-cache: ${{ runner.environment == 'github-hosted' }}
         cache-dependency-path: |
           packages/package-lock.json
           examples/lingxia-showcase/browser/package-lock.json

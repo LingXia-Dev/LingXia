@@ -177,10 +177,20 @@ async fn fulfilled(fulfill: Fulfill) -> ViewFetchResult {
         Some(ResponseBody::Binary(bytes)) => (bytes, None),
         None => (Vec::new(), None),
     };
+    let final_ct = content_type.clone().or_else(|| implied.map(str::to_string));
+    let mut headers = fulfill.headers;
+    if content_type.is_none()
+        && let Some(ct) = &final_ct
+    {
+        headers.push(("content-type".to_string(), ct.clone()));
+    }
     Ok(ViewFetchResponse {
         status: fulfill.status,
-        content_type: content_type.or_else(|| implied.map(str::to_string)),
+        content_type: final_ct,
+        request_headers: Vec::new(),
+        headers,
         body,
+        ttfb: None,
     })
 }
 
@@ -251,7 +261,8 @@ async fn run_mock<O: Owner>(app: &Arc<O>, key: &str, method: &str, url: &str, ca
                       detail: String,
                       status: f64,
                       content_type: JSValue,
-                      body: JSValue| {
+                      body: JSValue,
+                      headers_json: JSValue| {
                     let outcome = match kind.as_str() {
                         "real" => Ok(Mocked::Real),
                         "answer" => {
@@ -264,10 +275,18 @@ async fn run_mock<O: Owner>(app: &Arc<O>, key: &str, method: &str, url: &str, ca
                                 .to_rust::<String>()
                                 .ok()
                                 .filter(|kind| !kind.is_empty());
+                            let headers: Vec<(String, String)> = headers_json
+                                .to_rust::<String>()
+                                .ok()
+                                .and_then(|raw| serde_json::from_str(&raw).ok())
+                                .unwrap_or_default();
                             Ok(Mocked::Answer(Ok(ViewFetchResponse {
                                 status: status as u16,
                                 content_type,
+                                request_headers: Vec::new(),
+                                headers,
                                 body,
+                                ttfb: None,
                             })))
                         }
                         _ => Err(detail),
@@ -309,15 +328,15 @@ pub(crate) const VIEW_MOCK_BRIDGE: &str = r#"(function (key, method, url, call, 
       return String(error);
     } catch (_) { return 'error'; }
   };
-  if (!runner) { sink('failed', 'mocks are not loaded in this Logic context', 0, null, null); return; }
+  if (!runner) { sink('failed', 'mocks are not loaded in this Logic context', 0, null, null, null); return; }
   runner.run(key, method, url, url, { method: method }, call).then(function (hit) {
-    if (hit === undefined || hit === null || hit.real === true) return sink('real', '', 0, null, null);
+    if (hit === undefined || hit === null || hit.real === true) return sink('real', '', 0, null, null, null);
     if (hit.hang > 0 || Array.isArray(hit.sse)) {
       return sink('failed', "mock handler '" + key + "' answers with " + (hit.hang > 0 ? 'hang' : 'sse')
-        + ", which a View page's fetch reads whole", 0, null, null);
+        + ", which a View page's fetch reads whole", 0, null, null, null);
     }
     if (typeof hit.patch === 'string') {
-      return sink('failed', "mock handler '" + key + "' answers with patchJson, which needs the real response: a View page's fetch takes it from a test route", 0, null, null);
+      return sink('failed', "mock handler '" + key + "' answers with patchJson, which needs the real response: a View page's fetch takes it from a test route", 0, null, null, null);
     }
     const headers = new Headers(hit.headers || undefined);
     const body = hit.body;
@@ -328,9 +347,10 @@ pub(crate) const VIEW_MOCK_BRIDGE: &str = r#"(function (key, method, url, call, 
       if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
     } else bytes = new Uint8Array(body);
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    const send = function () { sink('answer', '', hit.status || 200, headers.get('content-type') || '', buffer); };
+    const headerPairs = JSON.stringify(Array.from(headers.entries()));
+    const send = function () { sink('answer', '', hit.status || 200, headers.get('content-type') || '', buffer, headerPairs); };
     if (hit.delay > 0) setTimeout(send, hit.delay); else send();
   }, function (error) {
-    sink('failed', message(error), 0, null, null);
+    sink('failed', message(error), 0, null, null, null);
   });
 })"#;

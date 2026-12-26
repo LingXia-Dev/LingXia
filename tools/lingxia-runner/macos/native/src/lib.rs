@@ -113,6 +113,7 @@ impl lingxia::dev::DeviceController for MacRunnerDeviceController {
 impl lingxia::HostAddon for RunnerDevtoolAddon {
     fn before_init(&self) {
         lingxia::register_runner_host();
+        lingxia_control_runtime::start_runner_inspector();
         // An injected provider owns the registry when one is linked in — only
         // one may register.
         #[cfg(not(feature = "cloud"))]
@@ -154,6 +155,7 @@ impl lingxia::HostAddon for RunnerDevtoolAddon {
     fn start_services(&self) {
         lingxia::dev::register_device_controller(Box::new(MacRunnerDeviceController));
         lingxia_control_runtime::start_dev_session_bridge_from_env();
+        lingxia_control_runtime::start_runner_inspector();
     }
 }
 

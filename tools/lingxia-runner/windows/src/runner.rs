@@ -67,6 +67,7 @@ struct RunnerDevtoolAddon;
 impl lingxia::HostAddon for RunnerDevtoolAddon {
     fn before_init(&self) {
         lingxia::register_runner_host();
+        lingxia_control_runtime::start_runner_inspector();
         // An injected provider owns the registry when one is linked in — only
         // one may register.
         #[cfg(not(feature = "cloud"))]
@@ -97,6 +98,7 @@ impl lingxia::HostAddon for RunnerDevtoolAddon {
 
     fn start_services(&self) {
         lingxia_control_runtime::start_dev_session_bridge_from_env();
+        lingxia_control_runtime::start_runner_inspector();
     }
 }
 
@@ -627,8 +629,8 @@ fn install_runner_commands(home_app_id: String) {
     lingxia_windows_sdk::set_windows_app_menu_command_handler(std::sync::Arc::new(
         move |command| {
             if command == OPEN_DEVTOOLS_COMMAND {
-                if let Err(err) = lingxia_windows_sdk::open_current_page_devtools(&home_app_id) {
-                    eprintln!("lingxia-runner: failed to open DevTools: {err}");
+                if let Err(err) = lingxia::windows::open_inspector() {
+                    eprintln!("lingxia-runner: failed to open LingXia Inspector: {err}");
                 }
                 return;
             }

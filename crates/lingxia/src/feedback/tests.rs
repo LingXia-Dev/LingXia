@@ -23,6 +23,29 @@ struct Surface {
     shown: Mutex<Vec<bool>>,
     /// The page has not presented a frame yet; `frame` says so until this clears.
     holds_frames: Mutex<bool>,
+    /// The state the last frame shows, once frames are held; before, the last one written.
+    drawn: Mutex<Option<Value>>,
+}
+
+impl Surface {
+    /// No frame of the page reaches the screen until [`Self::present`].
+    fn hold_frames(&self) {
+        *self.drawn.lock().unwrap() = self.last_state();
+        *self.holds_frames.lock().unwrap() = true;
+    }
+    fn present(&self) {
+        *self.holds_frames.lock().unwrap() = false;
+    }
+    fn last_state(&self) -> Option<Value> {
+        let states = self.states.lock().unwrap();
+        states.last().map(|(_, state)| state.clone())
+    }
+    fn on_screen(&self) -> Option<Value> {
+        if *self.holds_frames.lock().unwrap() {
+            return self.drawn.lock().unwrap().clone();
+        }
+        self.last_state()
+    }
 }
 
 /// Dropping the boxed surface is the platform closing it.
@@ -63,7 +86,16 @@ impl OverlaySurface for Handle {
     ) {
         if request["op"] == "frame" {
             let presented = (!*self.0.holds_frames.lock().unwrap()).then(epoch_ms);
-            return reply(Ok(serde_json::json!({ "lastPresentEpochMs": presented })));
+            let owed = self.0.on_screen() != self.0.last_state();
+            return reply(Ok(
+                serde_json::json!({ "lastPresentEpochMs": presented, "owed": owed }),
+            ));
+        }
+        if request["css"] == ITEMS {
+            let shown = self.0.on_screen().unwrap_or_default();
+            let items = ["toast", "dialog"].map(|item| !shown[item].is_null());
+            let count = items.into_iter().filter(|shown| *shown).count();
+            return reply(Ok(serde_json::json!({ "count": count })));
         }
         reply(Ok(serde_json::json!({ "asked": request })));
     }
@@ -741,6 +773,101 @@ fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface
     assert_eq!(f.opened(), 1, "the kept surface shows it");
     assert_eq!(*f.surface(0).shown.lock().unwrap(), [false, true]);
     assert_eq!(f.data(0)["toast"]["title"], "Again");
+}
+
+/// On a slow renderer the answered dialog is still the last frame when its exit would be over:
+/// a layer hidden then comes back showing it, and the next dialog's press lands on it.
+#[test]
+fn a_kept_layer_never_comes_back_showing_the_answered_dialog() {
+    let f = Fixture::keeping();
+    let _first = f
+        .feedback
+        .dialog("app.a", "en-US", confirm("Delete?"))
+        .unwrap();
+    let surface = f.surface(0);
+    surface.hold_frames();
+    f.answer(0, 1, json!("cancel"));
+    f.fire(CLOSE_AFTER);
+    f.fire(PRESENT_POLL);
+    assert!(
+        surface.shown.lock().unwrap().is_empty(),
+        "not hidden while the dialog is on the screen"
+    );
+
+    surface.present();
+    f.fire(PRESENT_POLL);
+    assert_eq!(*surface.shown.lock().unwrap(), [false]);
+    let _second = f
+        .feedback
+        .dialog("app.a", "en-US", confirm("Again?"))
+        .unwrap();
+    assert_eq!(*surface.shown.lock().unwrap(), [false, true]);
+    assert_eq!((f.opened(), f.closed()), (1, 0), "the kept surface");
+}
+
+#[test]
+fn a_dialog_asked_before_the_last_one_left_the_screen_keeps_the_layer_up() {
+    let f = Fixture::keeping();
+    let _first = f
+        .feedback
+        .dialog("app.a", "en-US", confirm("Delete?"))
+        .unwrap();
+    let surface = f.surface(0);
+    surface.hold_frames();
+    f.answer(0, 1, json!("cancel"));
+    f.fire(CLOSE_AFTER);
+    let _second = f
+        .feedback
+        .dialog("app.a", "en-US", confirm("Again?"))
+        .unwrap();
+    surface.present();
+    f.fire(PRESENT_POLL);
+    assert!(surface.shown.lock().unwrap().is_empty());
+    assert_eq!(f.data(0)["dialog"]["title"], "Again?");
+}
+
+#[test]
+fn a_layer_that_never_draws_its_empty_state_closes_instead_of_being_kept() {
+    let f = Fixture::keeping();
+    let _first = f
+        .feedback
+        .dialog("app.a", "en-US", confirm("Delete?"))
+        .unwrap();
+    f.surface(0).hold_frames();
+    f.answer(0, 1, json!("cancel"));
+    let generation = f.feedback.windows.lock().unwrap()[&MAIN].generation;
+    f.feedback
+        .close_when_drawn(MAIN, generation, Instant::now());
+    assert_eq!(f.closed(), 1);
+    assert!(f.surface(0).shown.lock().unwrap().is_empty());
+}
+
+/// The layer waits for its page's items to leave the frame, so it must know each of them.
+#[test]
+fn every_item_of_the_built_page_is_one_the_layer_waits_for() {
+    use lingxia_view::ViewSession;
+    let toast = json!({"key": 1, "title": "Saved", "tone": "success", "loading": false, "position": "bottom"});
+    let modal = json!({"key": 2, "kind": "confirm", "title": "Go?", "message": "", "confirm": "OK", "cancel": "Cancel", "destructive": false});
+    let sheet = json!({"key": 3, "kind": "sheet", "items": ["Copy"], "cancel": "Cancel", "label": "Actions", "destructive": false});
+    for (toast, dialog) in [
+        (toast, Value::Null),
+        (Value::Null, modal),
+        (Value::Null, sheet),
+    ] {
+        let mut page = ViewSession::new_with_logic(PAGE, true).unwrap();
+        page.begin_bridge().unwrap();
+        let state = json!({"toast": toast, "dialog": dialog});
+        page.write_state(snapshot(state.clone())).unwrap();
+        let frame = page.layout(390, 844, 3.0).unwrap();
+        assert!(
+            frame
+                .nodes
+                .iter()
+                .any(|node| !node.test_id.is_empty()
+                    && ITEMS.contains(&format!("\"{}\"", node.test_id))),
+            "{state}"
+        );
+    }
 }
 
 #[test]

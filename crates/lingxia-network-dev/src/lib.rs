@@ -1294,7 +1294,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
   const HANG_POLL_MS = 200;
   // A text/event-stream body that plays the route's items, honouring
   // delays; `drop` closes it, otherwise it stays open while the route holds.
-  const sseBody = function (hit, signal) {
+  const sseBody = function (hit, signal, call) {
     const steps = hit.sse;
     let stop = null;
     return new StreamCtor({
@@ -1315,6 +1315,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
             if (error !== undefined) controller.error(error);
             else controller.close();
           } catch (_) {}
+          try { host.ended(call, error === undefined ? null : errorText(error)); } catch (_) {}
         };
         const onAbort = function () { finish(signal.reason); };
         stop = function () { finish(); };
@@ -1354,7 +1355,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
     if (typeof hit.mock !== 'string') return originalFetch.apply(c.self, c.args);
     return mocks.run(hit.mock, c.method, c.url, c.input, c.init, c.id).then(function (next) {
       if (next.real === true) return originalFetch.apply(c.self, c.args);
-      return answer({ self: c.self, args: c.args, url: c.url, init: c.init, id: 0, contract: false, method: c.method, input: c.input }, next);
+      return answer({ self: c.self, args: c.args, url: c.url, init: c.init, id: 0, call: c.call, contract: false, method: c.method, input: c.input }, next);
     });
   };
   const answer = function (c, hit) {
@@ -1410,7 +1411,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
       return Promise.reject(new Error('route sse needs setTimeout, ReadableStream and TextEncoder in this context'));
     }
     const respond = function () {
-      const response = new ResponseCtor(streams ? sseBody(hit, signal) : hit.body, {
+      const response = new ResponseCtor(streams ? sseBody(hit, signal, c.call) : hit.body, {
         status: hit.status,
         statusText: hit.statusText,
         headers: hit.headers,
@@ -1476,7 +1477,7 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
     if (hit === undefined || hit === null) {
       return track(originalFetch.apply(this, arguments), id, contract, url);
     }
-    const c = { self: self, args: args, url: url, init: init, id: id, contract: contract, method: method, input: input };
+    const c = { self: self, args: args, url: url, init: init, id: id, call: id, contract: contract, method: method, input: input };
     if (typeof hit.unhandled === 'string') {
       return track(Promise.reject(failWith(hit.unhandled)), id, false, url);
     }
@@ -1709,9 +1710,21 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
     let closed = false;
     let delegate = null;
     let chain = Promise.resolve();
+    // The call a played stream or hang belongs to, until it is over.
+    let playing = 0;
+    const ended = function (call) {
+      if (call) { try { host.ended(call, null); } catch (_) {} }
+    };
     const close = function () {
       if (closed) return;
       closed = true;
+      ended(playing);
+      // Closed unread: the answer was decided when the connection was attempted.
+      if (current !== null) {
+        const call = current.call;
+        if (current.kind === 'mock') current.pending.then(function () { ended(call); });
+        else ended(call);
+      }
       if (delegate) { try { delegate.close(); } catch (_) {} }
       while (wakers.length > 0) wakers.shift()();
     };
@@ -1762,8 +1775,9 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           current = null;
           if (opening.kind === 'mock') {
             opening = await opening.pending;
-            if (closed) return done();
+            if (closed) { ended(opening.call); return done(); }
           }
+          playing = opening.call;
           if (opening.kind === 'real') {
             const headers = {};
             request.pairs.forEach(function (pair) { headers[pair[0]] = pair[1]; });
@@ -1830,6 +1844,7 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           await held(token);
           if (closed) return done();
         }
+        ended(playing);
         // The stream ended: reconnect as the native client does.
         if (!mayRetry()) { close(); return done(); }
         retries += 1;
@@ -2116,6 +2131,7 @@ impl rong::JSContextService for ContextCalls {
     fn on_shutdown(&self) {
         let context = self.0;
         registry::with_registry(|routes| routes.calls.abandon_context(context));
+        observer::mocks_abandoned(context);
     }
 }
 
@@ -2142,17 +2158,42 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 let Some(target) = decide_target(&ctx) else {
                     return Ok(JSValue::undefined(&ctx));
                 };
+                let call_id = call as u64;
+                let inspector_on = observer::inspector_active();
+                let mut inspector_sent = inspector_on.then(|| {
+                    let parsed = serde_json::from_str(&headers).unwrap_or_default();
+                    SentRequest::new(parsed, body.clone(), overflow)
+                });
                 let (action, next) = decide_request(
                     &target.appid,
                     |host| (target.allowed)(host),
                     &method,
                     &url,
                     || {
-                        let headers = serde_json::from_str(&headers).unwrap_or_default();
-                        SentRequest::new(headers, body, overflow)
+                        inspector_sent.clone().unwrap_or_else(|| {
+                            let parsed = serde_json::from_str(&headers).unwrap_or_default();
+                            SentRequest::new(parsed, body, overflow)
+                        })
                     },
-                    call as u64,
+                    call_id,
                 );
+                if let Some(sent) = inspector_sent.take() {
+                    registry::with_registry(|routes| {
+                        if let Some(call) = routes.calls.find(call_id) {
+                            call.sent = Some(sent);
+                        }
+                    });
+                    match (&action, &next) {
+                        (
+                            None | Some(RouteAction::Continue),
+                            MockDecision::Unhandled { detail, .. },
+                        ) => {
+                            report_mocked(call_id, Err(detail));
+                        }
+                        (Some(action), _) => report_mocked(call_id, Ok(action)),
+                        (None, _) => {}
+                    }
+                }
                 match action {
                     None | Some(RouteAction::Continue) => next_js(&ctx, next, None),
                     Some(RouteAction::Abort(kind)) => Err(fetch_failed(kind)),
@@ -2214,6 +2255,7 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                     None
                 };
                 let status = (100.0..=999.0).contains(&status).then_some(status as u16);
+                observer::mock_settled(id as u64, error.as_deref());
                 registry::with_registry(|routes| {
                     routes.settle(
                         id as u64,
@@ -2228,6 +2270,12 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
                 Ok(())
             },
         )?,
+    )?;
+    host.set(
+        "ended",
+        JSFunc::new(ctx, |call: f64, error: Option<String>| {
+            observer::mock_ended(call as u64, error.as_deref());
+        })?,
     )?;
     host.set(
         "patchBody",
@@ -2297,8 +2345,9 @@ fn interceptor_host(ctx: &JSContext, resolve: Resolve) -> JSResult<JSObject> {
         "mockFailed",
         JSFunc::new(
             ctx,
-            move |ctx: JSContext, key: String, detail: String, _call: f64| -> JSResult<JSValue> {
+            move |ctx: JSContext, key: String, detail: String, call: f64| -> JSResult<JSValue> {
                 let appid = failed_target(&ctx).map(|target| target.appid);
+                report_mocked(call as u64, Err(&detail));
                 Err(mock_failure(appid.as_deref(), &key, detail))
             },
         )?,
@@ -2322,6 +2371,20 @@ fn next_js(ctx: &JSContext, next: MockDecision, object: Option<JSObject>) -> JSR
     let object = object.unwrap_or_else(|| JSObject::new(ctx));
     object.set(key, value)?;
     Ok(object.into_js_value())
+}
+
+/// Tells the Inspector how the mock layers answered a Logic call. A page's `fetch` logs no sent
+/// request: the page reports that one itself.
+fn report_mocked(call: u64, outcome: Result<&RouteAction, &str>) {
+    if !observer::inspector_active() {
+        return;
+    }
+    let Some(call) = registry::with_registry(|routes| routes.calls.find(call).cloned()) else {
+        return;
+    };
+    if let Some(sent) = &call.sent {
+        observer::emit_mocked(&call, sent, outcome);
+    }
 }
 
 /// Record a handler failure, warn the session, and build the error the
@@ -2406,11 +2469,9 @@ fn mock_answer(
     call: u64,
 ) -> JSResult<JSValue> {
     let invalid = |reason: String| {
-        mock_failure(
-            Some(appid),
-            key,
-            format!("mock handler '{key}' returned an invalid answer: {reason}"),
-        )
+        let detail = format!("mock handler '{key}' returned an invalid answer: {reason}");
+        report_mocked(call, Err(&detail));
+        mock_failure(Some(appid), key, detail)
     };
     let Some(object) = answer.into_object() else {
         return Err(invalid(
@@ -2442,6 +2503,7 @@ fn mock_answer(
         }
         routes.mock_answered(call, key, &action);
     });
+    report_mocked(call, Ok(&action));
     match action {
         RouteAction::Continue => {
             let object = JSObject::new(ctx);
