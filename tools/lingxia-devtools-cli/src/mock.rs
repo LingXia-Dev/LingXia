@@ -1051,6 +1051,14 @@ pub(crate) fn status_lines(status: &Value, functions: Option<&str>) -> Vec<Strin
             });
         }
         lines.push(format!("handlers: {handlers}"));
+        for key in app["keys"].as_array().into_iter().flatten() {
+            if let Some(first) = key["hiddenBy"].as_str() {
+                lines.push(format!(
+                    "never answers: {} — {first} comes first and matches the same calls",
+                    key["key"].as_str().unwrap_or("")
+                ));
+            }
+        }
         for entry in app["unhandled"].as_array().into_iter().flatten() {
             lines.push(format!(
                 "unhandled: {} {} {}× (last {})",
@@ -2264,7 +2272,8 @@ mod tests {
                 "keys": [
                     { "key": "GET **/sub/locations/*/clients", "hits": 5 },
                     { "key": "DELETE **/sub/auth/sessions/current", "hits": 1 },
-                    { "key": "GET **/a", "hits": 0 }, { "key": "GET **/b", "hits": 0 }
+                    { "key": "GET **/a/*", "hits": 0 },
+                    { "key": "GET **/a/1", "hits": 0, "hiddenBy": "GET **/a/*" }
                 ],
                 "unhandled": [{ "method": "GET", "url": "https://h/sub/insights/weekly", "count": 2, "last": "2026-09-26T12:01:03.000Z" }],
                 "errors": [{ "key": "GET **/sub/locations/*/clients", "count": 1, "message": "Cannot read properties of undefined", "last": "2026-09-26T12:00:41.000Z" }],
@@ -2284,6 +2293,7 @@ mod tests {
                  answered 0×",
                 "handlers: GET **/sub/locations/*/clients 5× · DELETE **/sub/auth/sessions/current \
                  1× · 2 more 0×",
+                "never answers: GET **/a/1 — GET **/a/* comes first and matches the same calls",
                 "unhandled: GET https://h/sub/insights/weekly 2× (last 12:01:03)",
                 "errors: GET **/sub/locations/*/clients 1× — Cannot read properties of undefined \
                  (last 12:00:41)",

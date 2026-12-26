@@ -125,6 +125,38 @@ impl UrlMatcher {
         }
     }
 
+    /// Whether this certainly matches every URL `other` matches. Only what
+    /// can be proven is claimed: the same glob, `**`, and a glob over one
+    /// without wildcards, a leading `**` in both aside.
+    pub(crate) fn covers(&self, other: &Self) -> bool {
+        let (
+            Self::Glob { pattern, query, .. },
+            Self::Glob {
+                pattern: covered,
+                query: covered_query,
+                ..
+            },
+        ) = (self, other)
+        else {
+            return false;
+        };
+        if pattern == covered || pattern == "**" {
+            return true;
+        }
+        // Without `?`, `other` matches every query; this one may not. And a
+        // leading `**` with a query reaches into the query itself:
+        // `**/a?b=1` also matches `/x?next=/a?b=1`, whose path is `/x`.
+        if *query && !covered_query || !*query && *covered_query && covered.starts_with("**") {
+            return false;
+        }
+        // This glob's leading `**` takes whatever the other's does.
+        let rest = match covered.strip_prefix("**") {
+            Some(rest) if pattern.starts_with("**") => rest,
+            _ => covered.as_str(),
+        };
+        !rest.contains(['*', '{', '}']) && self.is_match(rest)
+    }
+
     pub(crate) fn label(&self) -> String {
         match self {
             Self::Glob { pattern, .. } => pattern.clone(),
@@ -2155,6 +2187,39 @@ mod tests {
         // A bare `?`: no query at all.
         assert!(matches("**/devices?", "https://h/devices"));
         assert!(!matches("**/devices?", "https://h/devices?page=1"));
+    }
+
+    #[test]
+    fn a_glob_covers_another_only_when_that_is_certain() {
+        let covers = |first: &str, later: &str| {
+            let matcher = |url| super::super::scenario::parse_url_string(url).unwrap();
+            matcher(first).covers(&matcher(later))
+        };
+        for (first, later) in [
+            ("**/a", "**/a"),
+            ("**", "https://h/a?b=1"),
+            ("**/devices/*", "**/devices/7"),
+            ("**/devices/*", "https://h/devices/7"),
+            ("**/devices", "https://h/devices?page=1"),
+            ("**/devices?*", "**/devices?page=1"),
+            ("https://h/**", "https://h/a/b"),
+        ] {
+            assert!(covers(first, later), "{first} over {later}");
+        }
+        for (first, later) in [
+            ("**/devices/7", "**/devices/*"),
+            ("**/devices/*", "**/devices/7/name"),
+            // `/redirect?next=/devices?page=1` is the later one's alone.
+            ("**/devices", "**/devices?page=1"),
+            ("**/devices?page=1", "**/devices"),
+            ("**/devices?*", "**/devices"),
+            ("https://h/devices/*", "**/devices/7"),
+            // True, but not proven.
+            ("**/a/**", "**/a/b/*"),
+            ("**", "/devices/"),
+        ] {
+            assert!(!covers(first, later), "{first} over {later}");
+        }
     }
 
     #[test]

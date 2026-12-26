@@ -71,6 +71,21 @@ impl Matcher {
             _ => false,
         }
     }
+
+    /// Whether this certainly matches every call `other` matches.
+    fn covers(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Http(method, url), Self::Http(other_method, other_url)) => {
+                (method.is_none() || method == other_method) && url.covers(other_url)
+            }
+            (Self::Native(glob), Self::Native(other)) => {
+                glob == other
+                    || glob == "**"
+                    || (!other.contains('*') && native_route_matches(glob, other))
+            }
+            _ => false,
+        }
+    }
 }
 
 /// One handler key, compiled.
@@ -79,6 +94,8 @@ pub(crate) struct MockKey {
     pub key: String,
     matcher: Matcher,
     pub hits: u64,
+    /// An earlier key that matches every call this one does: it never answers.
+    pub hidden_by: Option<String>,
 }
 
 /// Compile an HTTP (`METHOD url-glob`) or native (`native route-glob`) target.
@@ -231,10 +248,15 @@ impl Mocks {
             if compiled.iter().any(|seen: &MockKey| seen.key == *key) {
                 return Err(format!("mocks/index.ts: '{key}' is listed twice"));
             }
+            let hidden_by = compiled
+                .iter()
+                .find(|seen| seen.matcher.covers(&matcher))
+                .map(|seen| seen.key.clone());
             compiled.push(MockKey {
                 key: key.clone(),
                 matcher,
                 hits: 0,
+                hidden_by,
             });
         }
         let config = config
@@ -278,6 +300,15 @@ impl Mocks {
         self.sets.retain(|set| set.appid != appid);
         self.sets.push(set);
         Ok(generation)
+    }
+
+    /// `(key, earlier key)` of the app's handler keys that can never answer.
+    pub(crate) fn hidden_keys(&self, appid: &str) -> Vec<(String, String)> {
+        self.set(appid)
+            .into_iter()
+            .flat_map(|set| &set.keys)
+            .filter_map(|key| Some((key.key.clone(), key.hidden_by.clone()?)))
+            .collect()
     }
 
     /// Give the app's loaded set its grants source (`None`: it has none).
@@ -539,7 +570,13 @@ impl Mocks {
                     },
                     "config": set.config,
                     "handlers": set.keys.len(),
-                    "keys": set.keys.iter().map(|key| json!({ "key": key.key, "hits": key.hits })).collect::<Vec<_>>(),
+                    "keys": set.keys.iter().map(|key| {
+                        let mut entry = json!({ "key": key.key, "hits": key.hits });
+                        if let Some(first) = &key.hidden_by {
+                            entry["hiddenBy"] = json!(first);
+                        }
+                        entry
+                    }).collect::<Vec<_>>(),
                     "unhandled": set.unhandled.iter().map(|entry| json!({
                         "method": entry.method,
                         "url": entry.url,
@@ -771,6 +808,57 @@ mod tests {
         assert_eq!(set.unhandled[0].count, 2);
         assert_eq!(suggested_glob("https://h/a/b"), "**/a/b");
         assert_eq!(suggested_glob("https://h"), "**/");
+    }
+
+    #[test]
+    fn a_key_an_earlier_one_hides_is_named() {
+        let hidden = |list: &[&str]| {
+            let mut mocks = Mocks::new();
+            mocks.load("app", "({})", &keys(list), None).unwrap();
+            mocks.hidden_keys("app")
+        };
+        let pair = |key: &str, first: &str| (key.to_string(), first.to_string());
+        assert_eq!(
+            hidden(&[
+                "GET **/devices/*",
+                "GET **/devices/7",
+                "PATCH **/devices/7",
+                "* **/users",
+                "GET **/users",
+                "native notes.*",
+                "native notes.list",
+                "native **",
+                "native other.*",
+            ]),
+            [
+                pair("GET **/devices/7", "GET **/devices/*"),
+                pair("GET **/users", "* **/users"),
+                pair("native notes.list", "native notes.*"),
+                pair("native other.*", "native **"),
+            ]
+        );
+        // The narrow key first, and a method only the later one takes.
+        assert!(
+            hidden(&[
+                "GET **/devices/7",
+                "GET **/devices/*",
+                "* **/devices/*",
+                "native notes.list",
+                "native notes.*",
+            ])
+            .is_empty()
+        );
+
+        let mut mocks = Mocks::new();
+        mocks
+            .load("app", "({})", &keys(&["GET **/a/*", "GET **/a/1"]), None)
+            .unwrap();
+        let listed = &mocks.status()["apps"][0]["keys"];
+        assert_eq!(listed[0], json!({ "key": "GET **/a/*", "hits": 0 }));
+        assert_eq!(
+            listed[1],
+            json!({ "key": "GET **/a/1", "hits": 0, "hiddenBy": "GET **/a/*" })
+        );
     }
 
     #[test]

@@ -64,7 +64,8 @@ export default defineMocks({
   text, `*` no `/`; or `/regex/flags`). A glob without `?` matches any query;
   with one it covers the query too (`/a?page=1`; `/a?` is `/a` without a
   query). They are written out in the default export: no spreads or computed
-  keys. The first key that matches answers.
+  keys. The first key that matches answers; `lxdev mock` names a key an
+  earlier one hides.
 - **Values** are an answer or a handler `(req, ctx) => answer`. An answer is
   a [scenario](#scenarios) `http` answer without `sequence`, `times`,
   `match` or `bodyBase64`: code handles those. `defineMocks` rejects an

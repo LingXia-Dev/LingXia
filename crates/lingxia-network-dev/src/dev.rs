@@ -529,7 +529,7 @@ pub fn mock_load(
     baseline: Option<MockMode>,
 ) -> Result<Value, String> {
     mock_bootstrap_progress();
-    let generation = registry::with_registry(|routes| {
+    let (generation, hidden) = registry::with_registry(|routes| {
         let generation = routes.mocks.load(appid, source, keys, config)?;
         routes.mocks.set_grants(appid, grants);
         match baseline {
@@ -542,8 +542,16 @@ pub fn mock_load(
             }
         }
         routes.release_mock_holds(Some(appid));
-        Ok::<_, String>(generation)
+        Ok::<_, String>((generation, routes.mocks.hidden_keys(appid)))
     })?;
+    for (key, first) in hidden {
+        warn(
+            appid,
+            format!(
+                "mocks/index.ts: '{key}' never answers: '{first}' comes first and matches the same calls"
+            ),
+        );
+    }
     Ok(json!({ "handlers": keys.len(), "generation": generation }))
 }
 
