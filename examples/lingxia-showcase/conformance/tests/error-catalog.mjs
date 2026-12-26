@@ -23,7 +23,7 @@ export const families = [
       'appSuspended', 'notControlApp', 'tabAlreadyOpen', 'stackFull', 'appClosed', 'pageUnloaded',
       'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'appNotInstalled', 'audioFormatUnsupported',
       'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded',
-      'sourceInvalid', 'sourceNotGranted', 'videoFormatUnsupported', 'videoDecodeFailed', 'videoDecoderMissing', 'videoPlayerMissing', 'videoSessionLimit',
+      'sourceInvalid', 'sourceNotGranted', 'sourceIsDownload', 'sourceOpensApp', 'videoFormatUnsupported', 'videoDecodeFailed', 'videoDecoderMissing', 'videoPlayerMissing', 'videoSessionLimit',
       'imageTooLarge', 'imageFormatUnsupported', 'imageDecodeFailed', 'webviewCrashed', 'webviewUnsupported', 'messageBacklogFull',
       'storageQuotaExceeded',
       'storageFull',

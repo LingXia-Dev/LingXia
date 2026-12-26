@@ -8,6 +8,7 @@
 //! until `Network.enable` is dispatched by a caller.
 
 use super::*;
+use crate::events::normalizer::{self, NativeSignal};
 use crate::traits::{NetworkBody, NetworkCaptureSnapshot, NetworkEntry};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -358,6 +359,32 @@ pub(crate) fn stop_capture(
         }
     }
     let _ = call_cdp(webview, "Network.disable", "{}");
+}
+
+/// Drops the entries around the current one. Reported once done: WebView2 may name the old
+/// availability until then, and is silent about this change.
+pub(crate) fn reset_history(
+    webview: &ICoreWebView2,
+    webtag: WebTag,
+    native_view_id: NativeWebViewId,
+) -> StdResult<()> {
+    let handler =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_result, _json| {
+            normalizer::submit(
+                &webtag,
+                native_view_id,
+                NativeSignal::BackForwardChanged {
+                    can_go_back: false,
+                    can_go_forward: false,
+                },
+            );
+            Ok(())
+        }));
+    unsafe {
+        webview
+            .CallDevToolsProtocolMethod(w!("Page.resetNavigationHistory"), w!("{}"), &handler)
+            .map_err(|err| WebViewError::WebView(format!("forgetting the history failed: {err}")))
+    }
 }
 
 /// Fire-and-forget CDP call (no result needed).

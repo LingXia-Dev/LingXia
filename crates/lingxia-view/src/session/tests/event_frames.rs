@@ -124,6 +124,37 @@ fn a_handler_costs_the_frames_its_change_needs() {
     }
 }
 
+/// Out of sight, a page still runs its handlers; what they changed shows on the return.
+#[test]
+fn a_change_made_out_of_sight_shows_in_one_frame_on_the_return() {
+    type Sight = fn(&ViewHost<Fake>, bool);
+    let ways: [(&str, Sight); 3] = [
+        ("stopped", |host, seen| host.window_visible(seen)),
+        ("covered", |host, seen| host.window_covered(!seen)),
+        ("watched", |host, seen| host.window_covered_watched(!seen)),
+    ];
+    for (way, sight) in ways {
+        let worker = ViewWorker::spawn("test-event-out-of-sight").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = page(&platform, &worker, false, CLICKS);
+        for handler in ["set", "nothing"] {
+            let (_, presents) = cost(&platform, &host, || {
+                sight(&host, false);
+                click(&host, handler);
+            });
+            assert_eq!(presents, 0, "{way}, {handler}: nothing shows out of sight");
+            let (_, presents) = cost(&platform, &host, || sight(&host, true));
+            assert_eq!(presents, 1, "{way}, {handler}: one frame on the return");
+            let shown = host
+                .automation_request(
+                    &serde_json::json!({"op": "query", "css": "[data-testid=\"n\"]"}),
+                )
+                .unwrap();
+            assert_eq!(shown["text"], "n 1 20", "{way}, {handler}");
+        }
+    }
+}
+
 #[test]
 fn an_answer_of_logic_costs_a_frame_only_for_what_it_changes() {
     let worker = ViewWorker::spawn("test-answer-frames").unwrap();

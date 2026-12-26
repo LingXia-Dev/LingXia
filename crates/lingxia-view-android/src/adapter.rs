@@ -112,6 +112,10 @@ pub trait StateListener: Send + Sync + 'static {
     fn exit_webview_fullscreen(&self, owner: i64, web_id: &str) {
         let _ = (owner, web_id);
     }
+    /// Main thread: what the page asks of the document in `web_id`.
+    fn command_webview(&self, owner: i64, web_id: &str, command: lingxia_view::WebViewCommand) {
+        let _ = (owner, web_id, command);
+    }
     /// Main thread: tear down all embedded `<webview>` mounts for `owner`.
     fn clear_webviews(&self, owner: i64) {
         let _ = owner;
@@ -191,7 +195,7 @@ pub(super) struct AndroidAdapter {
     pub(crate) shown: Arc<AtomicBool>,
     /// What each of the page surface's buffers holds, for CPU presents.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-    kept: Mutex<super::buffer_age::Kept>,
+    kept: Mutex<lingxia_view::renderer::window_buffers::Kept>,
     /// The video boxes of the last CPU frame shown, and the layer places Java last took.
     layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
     /// Java's facts, sampled again only once it reports a change.
@@ -512,7 +516,11 @@ impl Presenter for AndroidAdapter {
                 self.raster
                     .get_or_init(|| {
                         lingxia_view::renderer::pool::Mailbox::ranked(
-                            move |(display, generation)| rasterize(&host, display, generation),
+                            move |(display, generation)| {
+                                host.draw_deferred(generation, |host| {
+                                    rasterize(host, display, generation)
+                                })
+                            },
                             move || shown.load(Ordering::Acquire),
                         )
                     })
@@ -1333,15 +1341,11 @@ impl HostEvents for AndroidAdapter {
             && super::gpu_enabled()
             && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
         {
-            for mount in mounts {
-                host.webview_event(
-                    mount.web_id.clone(),
-                    lingxia_view::WebViewInbound::Error {
-                        failure: lingxia_view::WebViewFailure::Unsupported,
-                        message: "GPU composition is unavailable on this device".into(),
-                    },
-                );
-            }
+            host.refuse_webviews(
+                mounts,
+                lingxia_view::WebViewFailure::Unsupported,
+                "GPU composition is unavailable on this device",
+            );
             return;
         }
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
@@ -1370,6 +1374,12 @@ impl HostEvents for AndroidAdapter {
     fn exit_webview_fullscreen(&self, web_id: &str) {
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
             listener.exit_webview_fullscreen(self.owner, web_id);
+        }
+    }
+
+    fn command_webview(&self, web_id: &str, command: lingxia_view::WebViewCommand) {
+        if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
+            listener.command_webview(self.owner, web_id, command);
         }
     }
 

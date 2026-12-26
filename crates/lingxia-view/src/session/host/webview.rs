@@ -3,7 +3,10 @@
 use super::{Guard, Inner, ViewHost};
 use crate::platform::PlatformAdapter;
 use crate::protocol::limits::{WEB_MESSAGE_BYTES, WEB_MESSAGE_QUEUE};
-use crate::scene::webview::{WebViewFailure, WebViewInbound, WebViewMount, mount_of};
+use crate::scene::webview::{
+    WebViewCommand, WebViewFailure, WebViewInbound, WebViewMount, WebViewReport, WebViewStatus,
+    is_ready_key, make_key, mount_of,
+};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -81,6 +84,10 @@ pub(super) struct WebViewState {
     pub(super) scope: Option<u64>,
     pending_ready: BTreeMap<String, bool>,
     mailboxes: BTreeMap<String, Mailbox>,
+    /// The number of the newest report taken from each web view.
+    reported: HashMap<String, u64>,
+    /// Boxes that stay empty: the `src` that failed or ended there.
+    left_empty: HashMap<String, String>,
     native_fullscreen: HashSet<String>,
     awaiting_fullscreen: HashSet<String>,
     last_mounts: Vec<WebViewMount>,
@@ -111,6 +118,8 @@ impl WebViewState {
         }
         self.pending_ready.clear();
         self.mailboxes.clear();
+        self.reported.clear();
+        self.left_empty.clear();
         self.native_fullscreen.clear();
         self.awaiting_fullscreen.clear();
         self.last_mounts.clear();
@@ -126,6 +135,14 @@ impl WebViewState {
             changed |= crate::scene::webview::set_ready(scope, &web_id, ready);
         }
         changed
+    }
+
+    /// Nothing more will be drawn in this box, so a capture waits for nothing.
+    fn stays_empty(&self, mount: &WebViewMount) -> bool {
+        let address = |src: &str| src.split('#').next().map(str::to_owned);
+        self.left_empty
+            .get(&mount.web_id)
+            .is_some_and(|src| address(src) == address(&mount.src))
     }
 
     fn has_pending_events(&self) -> bool {
@@ -145,16 +162,34 @@ impl<A: PlatformAdapter> ViewHost<A> {
             .post(Box::new(move || inner.on_webview_event(web_id, event)));
     }
 
+    /// Tells the page that nothing can be shown in any of `mounts`. Safe to call from any thread.
+    pub fn refuse_webviews(&self, mounts: &[WebViewMount], failure: WebViewFailure, message: &str) {
+        for mount in mounts {
+            let report = WebViewReport::failed(mount.src.as_str(), failure, message);
+            self.webview_event(mount.web_id.clone(), WebViewInbound::State(report));
+            let message = message.to_owned();
+            self.webview_event(
+                mount.web_id.clone(),
+                WebViewInbound::Error { failure, message },
+            );
+        }
+    }
+
     /// A PNG picture of `web_id`, asked for with
     /// [`crate::platform::HostEvents::picture_webviews`]. Safe to call from any thread.
     pub fn webview_picture(&self, web_id: String, png: Vec<u8>) {
         let inner = self.inner.clone();
-        super::decode::decode(png, crate::scene::image::Bucket::FULL, move |bitmap| {
-            let host = inner.clone();
-            inner
-                .adapter
-                .post(Box::new(move || host.bind_webview_picture(web_id, bitmap)));
-        });
+        super::decode::decode(
+            png,
+            crate::scene::image::Bucket::FULL,
+            || true,
+            move |bitmap| {
+                let host = inner.clone();
+                inner
+                    .adapter
+                    .post(Box::new(move || host.bind_webview_picture(web_id, bitmap)));
+            },
+        );
     }
 
     /// [`Self::webview_picture`] as premultiplied RGBA rows, `width` × `height`, which a
@@ -196,13 +231,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
             .last_mounts
             .iter()
             .filter(|m| m.visible_bounds[2] > 0.0 && m.visible_bounds[3] > 0.0)
+            .filter(|m| !main.webviews.stays_empty(m))
             .collect();
-        let (ready, loading): (Vec<&WebViewMount>, Vec<&WebViewMount>) =
-            shown.into_iter().partition(|m| {
-                crate::scene::webview::is_ready_key(&crate::scene::webview::make_key(
-                    scope, &m.web_id,
-                ))
-            });
+        let (ready, loading): (Vec<&WebViewMount>, Vec<&WebViewMount>) = shown
+            .into_iter()
+            .partition(|m| is_ready_key(&make_key(scope, &m.web_id)));
         let not_ready = |ids: Vec<&str>| {
             format!(
                 "webview not drawn: <webview> {} has not drawn its content yet; wait for it, or capture with allowNotReady",
@@ -280,7 +313,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let logical = [point_px[0] / scale, point_px[1] / scale];
         let minimum = main.interaction.touch_target();
         let (_, node) = snapshot.frame.webview_at(logical, minimum)?;
-        mount_of(node)
+        shown_mount(node)
     }
 
     /// Same as [`Self::webview_at`], taking logical surface coordinates directly (e.g. UIKit `hitTest`).
@@ -292,8 +325,13 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let snapshot = main.snapshot.as_ref()?;
         let minimum = main.interaction.touch_target();
         let (_, node) = snapshot.frame.webview_at(point, minimum)?;
-        mount_of(node)
+        shown_mount(node)
     }
+}
+
+/// A hidden view under an empty box takes no touch.
+fn shown_mount(node: &crate::scene::node::NodeSnapshot) -> Option<WebViewMount> {
+    mount_of(node).filter(|mount| is_ready_key(&make_key(mount.scope, &mount.web_id)))
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -321,7 +359,11 @@ impl<A: PlatformAdapter> Inner<A> {
         }) else {
             return;
         };
-        let key = crate::scene::webview::make_key(scope, &web_id);
+        let key = make_key(scope, &web_id);
+        // Of a document that left the screen meanwhile.
+        if !is_ready_key(&key) {
+            return;
+        }
         self.work(
             Guard::Page(self.lifecycle.page()),
             move |_, session| Ok(session.bind_web_picture(&key, bitmap)),
@@ -353,32 +395,71 @@ impl<A: PlatformAdapter> Inner<A> {
         self.adapter.picture_webviews(&web_ids, scale);
     }
 
+    /// Worker, after a job: what the page asked of its `<webview>`s goes to the platform.
+    pub(super) fn webview_commands(self: &Arc<Self>, commands: Vec<(String, WebViewCommand)>) {
+        if commands.is_empty() {
+            return;
+        }
+        let inner = self.clone();
+        self.adapter.post(Box::new(move || {
+            if inner.main().disposed {
+                return;
+            }
+            for (web_id, command) in commands {
+                inner.adapter.command_webview(&web_id, command);
+            }
+        }));
+    }
+
     pub(super) fn on_webview_event(self: &Arc<Self>, web_id: String, event: WebViewInbound) {
         let mut flush_now = false;
         let mut ready_changed = false;
         let mut request_vsync = false;
         // A picture kept from the last paint shows at once when motion starts.
         let mut picture = None;
+        let mut emptied = None;
         {
             let mut main = self.main();
             if main.disposed {
                 return;
             }
             match event {
-                WebViewInbound::Ready(ready) => {
-                    if ready {
-                        picture = Some(web_id.clone());
+                WebViewInbound::State(report) => {
+                    if report.sequence != 0 {
+                        let newest = main.webviews.reported.entry(web_id.clone()).or_default();
+                        if report.sequence < *newest {
+                            return;
+                        }
+                        *newest = report.sequence;
                     }
+                    match report.status {
+                        WebViewStatus::Failed | WebViewStatus::Closed => {
+                            let src = report.src.clone();
+                            main.webviews.left_empty.insert(web_id.clone(), src);
+                        }
+                        WebViewStatus::Pending | WebViewStatus::Done => {
+                            main.webviews.left_empty.remove(&web_id);
+                        }
+                    }
+                    let ready = report.status == WebViewStatus::Done;
                     if let Some(scope) = main.webviews.scope {
                         ready_changed = crate::scene::webview::set_ready(scope, &web_id, ready);
+                        if ready_changed && !ready {
+                            main.webviews.pictured.remove(&web_id);
+                            emptied = Some(make_key(scope, &web_id));
+                        }
                     } else {
-                        main.webviews.pending_ready.insert(web_id, ready);
+                        main.webviews.pending_ready.insert(web_id.clone(), ready);
                     }
                     if ready_changed {
+                        picture = ready.then(|| web_id.clone());
                         main.drop_prepared();
                         main.drop_ahead();
                         main.pending = true;
                     }
+                    let mailbox = main.webviews.mailboxes.entry(web_id).or_default();
+                    mailbox.lifecycle.push(report.event());
+                    flush_now = true;
                 }
                 WebViewInbound::Load { url, title } => {
                     picture = Some(web_id.clone());
@@ -392,15 +473,6 @@ impl<A: PlatformAdapter> Inner<A> {
                             "url": url,
                             "title": title,
                         }));
-                    flush_now = true;
-                }
-                WebViewInbound::Title(title) => {
-                    main.webviews
-                        .mailboxes
-                        .entry(web_id)
-                        .or_default()
-                        .lifecycle
-                        .push(serde_json::json!({"type": "title", "title": title}));
                     flush_now = true;
                 }
                 WebViewInbound::Blocked { url } => {
@@ -462,6 +534,16 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                 }
             }
+        }
+        if let Some(key) = emptied {
+            self.work(
+                Guard::Page(self.lifecycle.page()),
+                move |_, session| {
+                    session.forget_web_picture(&key);
+                    Ok(())
+                },
+                |_, _: Option<Result<(), String>>| {},
+            );
         }
         if ready_changed {
             self.schedule();
@@ -576,6 +658,12 @@ impl<A: PlatformAdapter> Inner<A> {
             let live_ids: HashSet<&str> = mounts.iter().map(|m| m.web_id.as_str()).collect();
             main.webviews
                 .mailboxes
+                .retain(|id, _| live_ids.contains(id.as_str()));
+            main.webviews
+                .reported
+                .retain(|id, _| live_ids.contains(id.as_str()));
+            main.webviews
+                .left_empty
                 .retain(|id, _| live_ids.contains(id.as_str()));
             main.webviews
                 .native_fullscreen

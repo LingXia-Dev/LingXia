@@ -4755,12 +4755,14 @@ mod tests {
         persist_runtime_events, read_wire_message, resolve_lxapp_dir, route_runtime_message,
         send_wire_message, session_token, wait_for_result,
     };
-    use crate::commands::dev::lxapp_watch::{WatchRoot, is_lxapp_theme, push_themes, release_held};
+    use crate::commands::dev::lxapp_watch::{
+        WatchRoot, hold_failed, is_lxapp_theme, push_themes, release_held,
+    };
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
         capabilities,
     };
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::net::{SocketAddr, TcpListener};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
@@ -6201,6 +6203,48 @@ mod tests {
         assert!(release_held(&state, &root, &mut held, &mut paths));
         assert_eq!(paths, BTreeSet::from([page, manifest]));
         assert!(held.is_empty());
+    }
+
+    #[test]
+    fn a_page_repaired_after_a_failed_rebuild_brings_the_edit_that_failed_with_it() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let page = root.path.join("pages/a/index.tsx");
+        let logic = root.path.join("pages/a/index.ts");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        for file in [&page, &logic] {
+            std::fs::write(file, "export {}").unwrap();
+        }
+        let record = crate::lxapp::session_inputs_record(&project.path().join("build"));
+        std::fs::write(&record, r#"{"pages/a/index.tsx":["pages/a/index.tsx"]}"#).unwrap();
+        std::fs::write(
+            crate::lxapp::record_beside(&record, "logic"),
+            serde_json::to_string(&[&logic]).unwrap(),
+        )
+        .unwrap();
+        let mut held = BTreeMap::new();
+        // Saves `file`, with what waits: the edits that go out, and whether a page swap will do.
+        let save = |file: &PathBuf, held: &mut BTreeMap<_, _>| {
+            let mut paths = BTreeSet::from([file.clone()]);
+            assert!(release_held(&state, &root, held, &mut paths));
+            let swaps = crate::commands::dev::gpu_swap::plan(&root.path, &record, &paths).is_some();
+            (paths, swaps)
+        };
+
+        let (failed, swaps) = save(&logic, &mut held);
+        assert!(!swaps);
+        hold_failed(&root, failed, &mut held);
+        // The page is saved with another mistake, then without one.
+        let (failed, swaps) = save(&page, &mut held);
+        assert!(!swaps);
+        hold_failed(&root, failed, &mut held);
+        assert!(!save(&page, &mut held).1);
+        // That one was built: a page is a page again.
+        assert!(save(&page, &mut held).1);
+
+        // An edit from before the session watched has no name.
+        hold_failed(&root, BTreeSet::new(), &mut held);
+        assert!(!save(&page, &mut held).1);
     }
 
     #[test]

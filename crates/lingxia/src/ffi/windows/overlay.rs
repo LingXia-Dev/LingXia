@@ -261,7 +261,9 @@ impl Drop for WinSurface {
 struct OverlayShell;
 
 impl Shell for OverlayShell {
-    fn presented(&self, _: i64, _: u64) {}
+    fn presented(&self, _: i64, _: u64) -> bool {
+        true
+    }
     fn logic(&self, token: i64, _: u64, messages: Vec<ToLogic>) {
         let logic = overlays().get(&token).cloned();
         if let Some(logic) = logic {
@@ -300,6 +302,13 @@ impl Shell for OverlayShell {
     fn sync_webviews(&self, _: i64, _: &[WebViewMount]) {}
     fn picture_webviews(&self, _: i64, _: &[String], _: f32) {}
     fn exit_webview_fullscreen(&self, _: i64, _: &str) {}
+    fn command_webview(
+        &self,
+        _: i64,
+        _: &str,
+        _: lingxia_view_windows::lingxia_view::WebViewCommand,
+    ) {
+    }
     fn clear_webviews(&self, _: i64) {}
     fn can_pull_refresh(&self, _: i64) -> bool {
         false

@@ -391,8 +391,9 @@ pub(crate) const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8
 
 /// The offscreen target: drawn by render passes, sampled by the blit and composition.
 pub(crate) fn target_view(device: &wgpu::Device, width: u32, height: u32) -> wgpu::TextureView {
-    device
-        .create_texture(&wgpu::TextureDescriptor {
+    super::create_texture(
+        device,
+        &wgpu::TextureDescriptor {
             label: Some("LingXia sparse target"),
             size: wgpu::Extent3d {
                 width,
@@ -409,8 +410,9 @@ pub(crate) fn target_view(device: &wgpu::Device, width: u32, height: u32) -> wgp
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
             texture_binding_view_dimension: None,
-        })
-        .create_view(&wgpu::TextureViewDescriptor::default())
+        },
+    )
+    .create_view(&wgpu::TextureViewDescriptor::default())
 }
 
 #[cfg(test)]

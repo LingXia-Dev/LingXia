@@ -32,7 +32,7 @@ fn calling_page(
             "embeddedDocumentProbe exists only in a dev session",
         ));
     }
-    invocation.page().ok_or_else(|| {
+    invocation.page_instance().ok_or_else(|| {
         lingxia_error::Error::invalid_arg("embeddedDocumentProbe must be called from a page View")
     })
 }

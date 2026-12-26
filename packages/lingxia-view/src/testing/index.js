@@ -165,6 +165,26 @@ function describe(node) {
 
 const list = items => [...new Set(items)].slice(0, 20).join(', ') + (new Set(items).size > 20 ? ', …' : '');
 
+const siteOf = url => { try { const { protocol, hostname } = new URL(url); return /^https?:$/.test(protocol) ? hostname : ''; } catch { return ''; } };
+
+/** What a device sends for a test's `<webview>` event: what the box shows comes before the event that changed it. */
+function webViewEvents(src, event) {
+  const failure = event?.type === 'error' ? event : event?.error;
+  if (failure && typeof failure.recoverable !== 'boolean') throw TypeError('webview: an error says whether it is `recoverable`');
+  const state = { type: 'state', src, loading: false, host: '', canGoBack: false, url: '', title: '', error: null };
+  switch (event?.type) {
+    case 'message': return Object.hasOwn(event, 'json') ? event
+      : { type: 'message', json: JSON.stringify(event.data ?? null), origin: event.origin ?? 'lxapp' };
+    case 'state': {
+      if ((event.status === 'failed') !== (event.error != null)) throw TypeError('webview: a state has `error` exactly while `status` is "failed"');
+      return { ...state, loading: event.status === 'pending', ...event };
+    }
+    case 'load': return [{ ...state, status: 'done', host: siteOf(event.url), url: event.url, title: event.title ?? '' }, event];
+    case 'error': return event.reason === 'messageBacklogFull' ? event : [{ ...state, status: 'failed', error: event }, event];
+    default: return event;
+  }
+}
+
 const defaultVideoStatus = Object.freeze({
   loadState: 'ready', currentTime: 0, duration: null, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null,
@@ -207,6 +227,9 @@ export async function render(page, view, options) {
   const textWhat = text => `with text ${text instanceof RegExp ? text : JSON.stringify(text)}`;
   const textsOnScreen = () => list(wire.nodes.filter(node => node.text?.trim()).map(node => JSON.stringify(normalize(node.text))));
   const byTestId = id => wire.nodes.filter(node => node.testId === id);
+  // `data-test-id` is a data attribute like any other, not a test id.
+  const misspelled = id => (wire.nodes.some(node => node.props.dataAttributes?.['test-id'] === id)
+    ? `; an element has data-test-id="${id}": write data-testid` : '');
   const testIdsOnScreen = () => list(wire.nodes.filter(node => node.testId).map(node => node.testId));
 
   const usable = (element, verb) => {
@@ -254,7 +277,7 @@ export async function render(page, view, options) {
       return found.map(element);
     },
     queryAllByText: text => byText(text).map(element),
-    getByTestId: id => one(byTestId(id), `with data-testid="${id}"`, testIdsOnScreen),
+    getByTestId: id => one(byTestId(id), `with data-testid="${id}"`, () => (testIdsOnScreen() || 'none') + misspelled(id)),
     queryByTestId: id => maybe(byTestId(id), `with data-testid="${id}"`),
 
     click,
@@ -311,11 +334,9 @@ export async function render(page, view, options) {
       const node = nodeOf(element);
       if (node.tag !== 'webview') throw Error(`webview: ${describe(node)} is not a <webview>`);
       const list = Array.isArray(input) ? input : [input];
-      const mapped = list.map(entry => entry?.type === 'message' && !Object.hasOwn(entry, 'json')
-        ? { type: 'message', json: JSON.stringify(entry.data ?? null), origin: entry.origin ?? 'lxapp' }
-        : entry);
-      wire.webview(node, mapped);
+      wire.webview(node, list.flatMap(entry => webViewEvents(node.props.webSrc, entry)));
     },
+    takeWebViewCommands: element => wire.takeWebViewCommands(nodeOf(element)),
     scrollEdge: (element, ...rest) => wire.scrollEdge(nodeOf(element), ...rest),
     visible: (element, items) => wire.visible(nodeOf(element), items),
     snap: (element, index) => wire.snap(nodeOf(element), index),

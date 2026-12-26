@@ -109,6 +109,7 @@ export function render() {
               <Button variant="primary" data-testid="wv-btn-bad-src" size="sm" onClick={() => src.set('tel:10086')} label="BadSrc" />
               <Button variant="primary" data-testid="wv-btn-ungranted" size="sm" onClick={() => src.set('https://intranet/page')} label="Ungranted" />
               <Button variant="primary" data-testid="wv-btn-reset" size="sm" onClick={() => src.set('public/embed/demo.html')} label="Reset" />
+              <Button variant="primary" data-testid="wv-btn-reload" size="sm" onClick={() => web.reload()} label="Reload" />
               <Button variant="primary" data-testid="wv-btn-sheet" size="sm" onClick={() => sheetOpen.set(true)} label="Sheet" />
               <Button variant="primary" data-testid="wv-btn-dialog" size="sm" onClick={() => dialogOpen.set(true)} label="Dialog" />
             </view>
@@ -118,6 +119,7 @@ export function render() {
             <text data-testid="wv-state-taps">{`html=${htmlTaps.value}|fab=${fabTaps.value}`}</text>
             <text data-testid="wv-state-msg">{`coalesced=${coalesced.value}|queued=${queued.value}|oversize=${oversizeErr.value}|flood=${floodLast.value}`}</text>
             <text data-testid="wv-state-inset">{`safe=${env.safeArea.top},${env.safeArea.bottom}`}</text>
+            <text data-testid="wv-state-status">{`status=${web.status}|loading=${web.loading}|host=${web.host}|error=${web.error?.code ?? ''}`}</text>
             <text data-testid="wv-state-err">{`blocked=${blockedUrl.value}|err=${lastErr.value}`}</text>
 
             <dialog

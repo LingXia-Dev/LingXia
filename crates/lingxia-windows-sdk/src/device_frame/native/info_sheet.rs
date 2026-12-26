@@ -49,9 +49,12 @@ fn content_scale(content: HWND) -> f64 {
 /// Display scale of the content window that owns the sheet, read live so a
 /// monitor change while the sheet is open repaints at the new scale.
 fn owner_scale(sheet: HWND) -> f64 {
-    let owner = unsafe { WindowsAndMessaging::GetWindow(sheet, WindowsAndMessaging::GW_OWNER) }
-        .unwrap_or_default();
-    content_scale(owner)
+    content_scale(owner(sheet))
+}
+
+fn owner(sheet: HWND) -> HWND {
+    unsafe { WindowsAndMessaging::GetWindow(sheet, WindowsAndMessaging::GW_OWNER) }
+        .unwrap_or_default()
 }
 
 /// Opaque RGB (0xRRGGBB) for the capsule click sheet. Matches the iOS/Android
@@ -630,6 +633,7 @@ fn paint_sheet(hwnd: HWND) {
     let palette = overlay_palette();
     fill_rect(dc, client, palette.surface);
 
+    let _painting = crate::shell::painting(owner(hwnd), |_| restyle_info_sheets());
     paint_capsule_menu(dc, &client, &info, &palette, owner_scale(hwnd));
 
     unsafe {

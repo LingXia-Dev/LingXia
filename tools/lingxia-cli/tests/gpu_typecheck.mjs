@@ -120,6 +120,7 @@ try {
     const result = run(cli, args, app);
     assert.notEqual(result.status, 0, result.output);
     for (const pattern of all) assert.match(result.output, pattern, `lingxia ${args[0]}\n${result.output}`);
+    assert.doesNotMatch(result.output, /Cannot find name 'lx'/, `the View has said it\n${result.output}`);
   }
   const skipped = run(cli, ['build', '--no-typecheck'], app);
   assert.notEqual(skipped.status, 0, skipped.output);
@@ -128,6 +129,69 @@ try {
 } finally {
   fs.writeFileSync(view, source);
   fs.writeFileSync(logic, logicSource);
+}
+
+// What TypeScript lets through is refused all the same, with or without its check: a prop the
+// installed component does not declare, and a file no type-check reads.
+const refusals = [['check'], ['build'], ['build', '--no-typecheck'], ['build', '--release']];
+function refused(pattern, what) {
+  for (const args of refusals) {
+    const result = run(cli, args, app);
+    assert.notEqual(result.status, 0, `lingxia ${args.join(' ')} takes ${what}\n${result.output}`);
+    assert.match(result.output, pattern, `lingxia ${args.join(' ')}\n${result.output}`);
+  }
+}
+fs.writeFileSync(view, `import { Button as Save } from '@liulidesign/core/Button';\n${source}\nexport const Toolbar = () => <Save label="Save" aria-label="Save" onClick={() => {}} />;\n`);
+try {
+  refused(/pages\/home\/index\.tsx:\d+:\d+: VIEW_PROP: aria-label is not a property of <Save>; did you mean label\?/, 'a prop Button does not declare');
+  // A mistake TypeScript finds too is told once, in the View's words.
+  fs.writeFileSync(view, `import { Button as Save } from '@liulidesign/core/Button';\n${source}\nexport const Toolbar = () => <Save label="Save" varient="primary" onClick={() => {}} />;\n`);
+  const { output } = run(cli, ['check'], app);
+  assert.match(output, /VIEW_PROP: varient is not a property of <Save>; did you mean variant\?/, output);
+  assert.equal(output.match(/varient/g).length, 1, output);
+} finally {
+  fs.writeFileSync(view, source);
+}
+fs.renameSync(logic, logic.replace(/\.ts$/, '.js'));
+try {
+  refused(/pages\/home\/index\.js: JavaScript is not type-checked; rename it to index\.ts/, 'JavaScript Logic');
+} finally {
+  fs.renameSync(logic.replace(/\.ts$/, '.js'), logic);
+}
+
+// What only a release build refuses, `check` refuses too.
+const stray = path.join(app, 'public/notes.ts');
+fs.mkdirSync(path.dirname(stray), { recursive: true });
+fs.writeFileSync(stray, 'export const notes = 1;\n');
+try {
+  for (const args of [['check'], ['build', '--release']]) {
+    const result = run(cli, args, app);
+    assert.notEqual(result.status, 0, `lingxia ${args.join(' ')} takes a source file under public/\n${result.output}`);
+    assert.match(result.output, /notes\.ts: source files are not allowed in release/, result.output);
+  }
+} finally {
+  fs.rmSync(stray);
+}
+
+// An installed Liuli built for another View line; `doctor` says the same.
+const liuli = path.join(modules, '@liulidesign/core');
+fs.renameSync(liuli, `${liuli}-linked`);
+fs.mkdirSync(liuli);
+fs.writeFileSync(path.join(liuli, 'package.json'), JSON.stringify({ name: '@liulidesign/core', version: '0.0.1', peerDependencies: { '@lingxia/view': '>=0.1.0 <0.2.0' } }));
+// The View is a link here, and a link is held to no range.
+const linkedView = path.join(modules, '@lingxia/view');
+const viewPackage = JSON.parse(fs.readFileSync(path.join(linkedView, 'package.json'), 'utf8'));
+fs.renameSync(linkedView, `${linkedView}-linked`);
+fs.cpSync(path.join(packages, 'lingxia-view'), linkedView, { recursive: true, filter: file => !/lingxia-view\/(node_modules|tests)(\/|$)/.test(file.replaceAll('\\', '/')) });
+try {
+  const problem = new RegExp(`@lingxia/view ${viewPackage.version.replaceAll('.', '\\.')} is installed, but @liulidesign/core 0\\.0\\.1 needs >=0\\.1\\.0 <0\\.2\\.0 . fix: `);
+  refused(problem, 'Liuli built for another View');
+  assert.match(run(cli, ['doctor', '--project'], app).output, problem);
+} finally {
+  fs.rmSync(liuli, { recursive: true });
+  fs.renameSync(`${liuli}-linked`, liuli);
+  fs.rmSync(linkedView, { recursive: true });
+  fs.renameSync(`${linkedView}-linked`, linkedView);
 }
 
 // The type-check writes nothing outside `.lingxia/`, whatever the tsconfig: a dev session's watcher
@@ -298,28 +362,20 @@ pub fn rename(input: Rename) -> lingxia::Result<String> { Ok(input.title) }
   ok(cli, ['gen', 'types'], app);
 }
 
-// A copied page directory is a second page. Composed pages no tsconfig project reaches are named together, with the root tsconfig.json that fixes it.
-// Oxc reads a spread of a local object itself; a call through a member leaves the actions to TypeScript.
-const second = path.join(app, 'pages/second');
-const spread = `import { definePage } from '@lingxia/logic';\nconst shared = { async ping() { return 1; } };\nexport default definePage({ data: { greetCount: 0 }, actions: () => ({ ...Object.assign({}, shared) }) });\n`;
+// A tsconfig.json that skips the generated projects is told the file to write. The View project
+// references the Logic one, so naming it alone reaches both.
 try {
-  fs.cpSync(path.join(app, 'pages/home'), second, { recursive: true });
-  for (const file of [logic, path.join(second, 'index.ts')]) fs.writeFileSync(file, spread);
-  for (const file of [view, path.join(second, 'index.tsx')]) {
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/import type \{ View \} from '\.\/\$types';\n/, '').replace(/: View\b/g, ': any'));
-  }
   fs.writeFileSync(rootConfig, '{ "files": [] }');
-  const refused = run(cli, ['build', '--release', '--no-typecheck'], app);
-  assert.notEqual(refused.status, 0, refused.output);
-  assert.match(refused.output, /2 pages compose their actions, which the build reads with TypeScript, but no tsconfig project includes their Logic modules:/, refused.output);
-  assert.match(refused.output, /  pages\/home\/index \(pages[\\/]home[\\/]index\.ts\)\n  pages\/second\/index \(pages[\\/]second[\\/]index\.ts\)/, refused.output);
-  assert.doesNotMatch(refused.output, /\.\.\.shared/, refused.output);
-  assert.match(refused.output, /tsconfig\.json does not reference the projects LingXia generates\. Make it:\n\{\n  "files": \[\],/, refused.output);
+  refused(/tsconfig\.json: this lxapp is type-checked through the projects LingXia generates; keep your `compilerOptions` and make the rest of the file:\n\{\n  "files": \[\],/, 'a tsconfig.json without the generated projects');
+  fs.writeFileSync(rootConfig, '{ "files": [], "references": [{ "path": "./.lingxia/tsconfig.view.json" }] }');
+  assert.match(ok(cli, ['check'], app), /no problems/);
+  fs.writeFileSync(logic, `${logicSource}\nconst logicWrong: number = 'logic';\nvoid logicWrong;\n`);
+  const wrong = run(cli, ['check'], app);
+  assert.notEqual(wrong.status, 0, wrong.output);
+  assert.match(wrong.output, /pages\/home\/index\.ts:\d+:\d+: TS2322/, wrong.output);
 } finally {
   fs.writeFileSync(rootConfig, solution);
   fs.writeFileSync(logic, logicSource);
-  fs.writeFileSync(view, source);
-  fs.rmSync(second, { recursive: true, force: true });
 }
 
 // A TypeScript outside the supported range is refused with the fix, never driven half-way.

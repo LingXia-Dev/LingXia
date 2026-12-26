@@ -101,6 +101,8 @@ jobs:
               # Only what lingxia-cli embeds (see scripts/ci/cli-fingerprint.sh).
               - 'design/icons/svg/**'
               - 'design/app-icon/**'
+              # The CLI's tests hold Liuli's peer ranges to the CLI's own line.
+              - 'packages/liuli/*/package.json'
               # docs/skill is embedded too, but the fingerprint already rebuilds
               # the CLI for it and `Check skill docs` runs on every PR; it does
               # not need the rust-wide fan-out.
@@ -926,6 +928,9 @@ jobs:
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia template_provider::tests::local_git_sources_drop_verbatim
           # Replacing a running executable, and the handles and jobs a child inherits.
           bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia update::tests
+          # Not about Windows: the whole suite's own job is advisory, and a release PR must not
+          # pass with a Liuli that refuses its LingXia line.
+          bash scripts/ci/cargo-test-required.sh -p lingxia-cli --bin lingxia versions::tests
           bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker --lib a_detached_child
           # A read that times out loses no data.
           bash scripts/ci/cargo-test-required.sh -p lingxia-control-protocol --features broker,dev-socket --lib socket::tests
@@ -1371,7 +1376,7 @@ jobs:
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
@@ -2198,6 +2203,10 @@ jobs:
         working-directory: packages
         run: npm test --workspace @liulidesign/core
 
+      - name: Test Jinshu (document model, source, editor)
+        working-directory: packages
+        run: npm test --workspace @liulidesign/jinshu
+
       # Recipes, parts and docs, then the generated docs, catalog and gallery pages.
       - name: Check recipes and generated files
         working-directory: packages
@@ -2220,6 +2229,11 @@ jobs:
 
       - name: Put lingxia on PATH
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      # Its message catalogue is checked by `lingxia gen i18n`.
+      - name: Check Jinshu's recipes and generated files
+        working-directory: packages
+        run: npm run check --workspace @liulidesign/jinshu
 
       # Its typecheck is `lingxia check` too.
       - name: Check showcase contracts and Logic
@@ -2393,7 +2407,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-crate-inventory.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
 
       # Every publishable package must be registered in npm.sh AND in the two
       # release workflows, or it publishes untagged and unverified.

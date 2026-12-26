@@ -71,7 +71,7 @@ export const searchFieldRecipe = {
     base: 'flex-row items-center min-h-control-md px-3 py-2 rounded-control text-start text-text hover:bg-text/5 active:bg-text/8 focus-visible:bg-text/8',
     // The row the arrow keys are on, while focus stays in the text.
     active: 'bg-text/8',
-    label: 'grow basis-0 min-w-0 text-body',
+    label: 'grow basis-0 min-w-0 text-body break-words',
   },
   panel: {
     base: 'self-stretch gap-3',

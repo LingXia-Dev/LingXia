@@ -60,6 +60,10 @@ pub struct WindowsAdapter {
     ticking: Arc<AtomicBool>,
     pub(crate) target: Mutex<Target>,
     pub(crate) cpu_frame: Mutex<Option<CpuFrame>>,
+    /// The page waits for its first frame, and a host may keep its window hidden until then: a
+    /// CPU frame kept for that window counts. Later ones do not, or an animation would draw on
+    /// for a window nobody sees.
+    first_due: AtomicBool,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// Bumped to disarm a pending long press.
     long_press: AtomicU64,
@@ -103,6 +107,7 @@ impl WindowsAdapter {
             // CPU frames until the window attaches a presenter.
             target: Mutex::new(Target::Unavailable),
             cpu_frame: Mutex::new(None),
+            first_due: AtomicBool::new(true),
             images: Mutex::new(HashMap::new()),
             long_press: AtomicU64::new(0),
             modal: AtomicBool::new(false),
@@ -349,7 +354,9 @@ impl Presenter for WindowsAdapter {
                 self.raster
                     .get_or_init(|| {
                         Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
+                            host.draw_deferred(generation, |host| {
+                                rasterize(host, display, generation)
+                            })
                         })
                     })
                     .submit((*display, generation));
@@ -360,6 +367,10 @@ impl Presenter for WindowsAdapter {
 
     fn deferred(&self, _: &Frame) -> bool {
         true
+    }
+
+    fn on_screen(&self) -> bool {
+        crate::view::on_screen(self.hwnd.load(Ordering::Acquire))
     }
 }
 
@@ -397,7 +408,10 @@ fn rasterize(host: &WeakViewHost<WindowsAdapter>, display: DisplayList, generati
             height,
             bgra,
         });
-        let shown = crate::view::repaint(adapter.hwnd.load(Ordering::Acquire));
+        let shown = crate::view::repaint(
+            adapter.hwnd.load(Ordering::Acquire),
+            adapter.first_due.load(Ordering::Acquire),
+        );
         host.deferred_presented(generation, shown);
     }));
 }
@@ -691,7 +705,8 @@ impl HostEvents for WindowsAdapter {
             .weak()
             .and_then(|host| host.upgrade())
             .map_or(0, |host| host.lifecycle().connection().get());
-        self.shell.presented(self.token, connection);
+        let taken = self.shell.presented(self.token, connection);
+        self.first_due.store(!taken, Ordering::Release);
         let page = self.hwnd.load(Ordering::Acquire);
         let (width, height, scale) = (u32::from(frame.width), u32::from(frame.height), frame.scale);
         self.dispatcher.post(Box::new(move || {
@@ -809,15 +824,11 @@ impl HostEvents for WindowsAdapter {
             || crate::composition::existing(self.hwnd.load(Ordering::Acquire)).is_none();
         if unavailable {
             if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
-                for mount in mounts {
-                    host.webview_event(
-                        mount.web_id.clone(),
-                        lingxia_view::WebViewInbound::Error {
-                            failure: lingxia_view::WebViewFailure::Unsupported,
-                            message: "GPU composition is unavailable on this device".into(),
-                        },
-                    );
-                }
+                host.refuse_webviews(
+                    mounts,
+                    lingxia_view::WebViewFailure::Unsupported,
+                    "GPU composition is unavailable on this device",
+                );
             }
             return;
         }
@@ -828,6 +839,9 @@ impl HostEvents for WindowsAdapter {
     }
     fn exit_webview_fullscreen(&self, web_id: &str) {
         self.shell.exit_webview_fullscreen(self.token, web_id);
+    }
+    fn command_webview(&self, web_id: &str, command: lingxia_view::WebViewCommand) {
+        self.shell.command_webview(self.token, web_id, command);
     }
     fn clear_webviews(&self) {
         self.shell.clear_webviews(self.token);

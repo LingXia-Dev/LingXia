@@ -80,7 +80,9 @@
         "grabber": "view",
         "header": "view",
         "title": "text",
+        "message": "scroll",
         "description": "text",
+        "body": "scroll",
         "actions": "view",
         "item": "button",
         "itemContent": "view",
@@ -348,7 +350,7 @@
           "name": "data-testid",
           "type": "string",
           "required": false,
-          "description": "On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-retry`."
+          "description": "On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-failure`, `-retry`."
         }
       ],
       "otherProps": {
@@ -504,7 +506,7 @@
         "chip": "button",
         "list": "view",
         "row": "button",
-        "error": "view"
+        "failure": "view"
       },
       "accessibility": {
         "pattern": null,
@@ -2325,6 +2327,12 @@
           "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
+          "name": "expanded",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself."
+        },
+        {
           "name": "to",
           "type": "LinkTarget",
           "required": false,
@@ -2336,7 +2344,8 @@
         [
           [
             "onClick",
-            "clickAction"
+            "clickAction",
+            "expanded"
           ],
           [
             "to"
@@ -2365,6 +2374,10 @@
           {
             "state": "busy",
             "from": "loading, or a pending clickAction"
+          },
+          {
+            "state": "expanded",
+            "from": "expanded"
           }
         ],
         "keyboard": [],
@@ -8441,7 +8454,7 @@
       "status": "preview",
       "since": "2026-11-12",
       "summary": "A modal panel: centered, on a side edge, or a sheet on the bottom edge",
-      "description": "Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents=\"expandable\"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.",
+      "description": "Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents=\"expandable\"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The description and the body scroll together when they outgrow the panel, and the title and the actions stay in reach; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.",
       "keywords": [
         "dialog",
         "infinite scroll",
@@ -8491,7 +8504,7 @@
           "name": "description",
           "type": "string",
           "required": false,
-          "description": "One or two sentences under the title, read as the dialog's description."
+          "description": "One or two sentences under the title, read as the dialog's description. When the panel reaches its height it scrolls with the body, between the title and the actions."
         },
         {
           "name": "children",
@@ -8700,9 +8713,9 @@
         "body": "scroll",
         "content": "view",
         "footer": "view",
-        "failed": "view",
-        "failedIcon": "vector",
-        "failedText": "text"
+        "failure": "view",
+        "failureIcon": "vector",
+        "failureText": "text"
       },
       "accessibility": {
         "pattern": "dialog",
@@ -10627,6 +10640,13 @@
           ]
         },
         {
+          "name": "keepFocus",
+          "type": "boolean",
+          "required": false,
+          "description": "A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar.",
+          "default": "false"
+        },
+        {
           "name": "ref",
           "type": "ElementHandle",
           "required": false,
@@ -10684,6 +10704,12 @@
           "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
+          "name": "expanded",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself."
+        },
+        {
           "name": "to",
           "type": "LinkTarget",
           "required": false,
@@ -10695,7 +10721,8 @@
         [
           [
             "onClick",
-            "clickAction"
+            "clickAction",
+            "expanded"
           ],
           [
             "to"
@@ -10719,6 +10746,10 @@
           {
             "state": "busy",
             "from": "loading, or a pending clickAction"
+          },
+          {
+            "state": "expanded",
+            "from": "expanded"
           }
         ],
         "keyboard": [],
@@ -22622,8 +22653,8 @@
         "labelRow": "view",
         "label": "text",
         "description": "text",
-        "failed": "view",
-        "failedMark": "view",
+        "failure": "view",
+        "failureMark": "view",
         "alert": "view"
       },
       "accessibility": {
@@ -23284,7 +23315,7 @@
         "empty": "view",
         "moreRow": "view",
         "childLine": "view",
-        "failed": "view",
+        "failure": "view",
         "block": "view",
         "lead": "view",
         "leadCell": "view",
@@ -29154,7 +29185,13 @@
           "name": "onError",
           "type": "((event: WebViewErrorEvent) => void)",
           "required": false,
-          "description": "Runs when loading fails or a queued message is dropped."
+          "description": "Runs when loading fails or a queued message is dropped. A failed load also shows in the frame; see `failure`."
+        },
+        {
+          "name": "failure",
+          "type": "Child",
+          "required": false,
+          "description": "Shown over the empty box of a document that failed, in place of the reason and its \"Try again\"; `null` leaves the box empty."
         },
         {
           "name": "className",
@@ -29166,7 +29203,7 @@
           "name": "data-testid",
           "type": "string",
           "required": false,
-          "description": "On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`."
+          "description": "On the inline `<webview>`; the expand button takes `<id>-expand`, the expanded dialog `<id>-sheet`, and the words of a failure `<id>-failure`."
         }
       ],
       "otherProps": {},
@@ -29174,6 +29211,8 @@
       "parts": {
         "root": "view",
         "webview": "webview",
+        "failure": "view",
+        "failureText": "text",
         "expand": "button",
         "expandIcon": "vector",
         "panel": "dialog",
@@ -29181,7 +29220,7 @@
         "title": "text",
         "close": "button",
         "closeIcon": "vector",
-        "stage": "webview",
+        "stage": "view",
         "footer": "view"
       },
       "accessibility": {
@@ -29239,6 +29278,7 @@
           }
         ],
         "tokens": [
+          "--text-body",
           "--text-title",
           "--shadow-modal",
           "--radius-container",

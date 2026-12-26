@@ -267,7 +267,8 @@ export struct LxAppNavigation {
     }, 32);
   }
 
-  private closeActiveOverlayIfAny(): boolean {
+  /** Back in what lies over the page: whether it was handled, or undefined when nothing is there. */
+  private backInActiveOverlay(): boolean | undefined {
     // Keep ordering aligned with zIndex (topmost first).
     try {
       if (LxAppBrowserManager.isShowing()) {
@@ -320,12 +321,13 @@ export struct LxAppNavigation {
 	    }
 
     try {
-      if (LxAppSurface.closeTopmostVisible('user')) {
-        hilog.info(DOMAIN, TAG, 'BackPress: closing overlay LxAppSurface');
-        return true;
+      const inSurface = LxAppSurface.back();
+      if (inSurface !== undefined) {
+        hilog.info(DOMAIN, TAG, `BackPress: in the top surface, handled=${inSurface}`);
+        return inSurface;
       }
     } catch (error) {
-      LxLog.e(TAG, `Error closing overlay LxAppSurface: ${error}`);
+      LxLog.e(TAG, `Error handling back in LxAppSurface: ${error}`);
     }
 
     // A side panel over the main is put away whole; its children stay open.
@@ -335,7 +337,7 @@ export struct LxAppNavigation {
       return true;
     }
 
-	    return false;
+	    return undefined;
 	  }
 
   private handleEntryBackPress(): boolean {
@@ -358,10 +360,13 @@ export struct LxAppNavigation {
       return true;
     }
 
-    // Overlays should be closed before forwarding BackPress into the LxApp stack.
-    if (this.closeActiveOverlayIfAny()) {
-      this.lastBackHandledAt = now;
-      return true;
+    // Overlays come before the LxApp stack.
+    const inOverlay = this.backInActiveOverlay();
+    if (inOverlay !== undefined) {
+      if (inOverlay) {
+        this.lastBackHandledAt = now;
+      }
+      return inOverlay;
     }
 
     this.isBackHandling = true;
@@ -716,6 +721,10 @@ export struct LxAppNavigation {
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
     this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    if (!alreadyShown && current.appId === appId && current.webTag === webtag) {
+      // The container keeps the page it had, so nothing else reports it.
+      LxAppContainer.notifyForeground(appId);
+    }
     // `opened` settles on this: the sheet laid out and done rising, not the open taken.
     const presented = (): void => this.afterLayout(() => {
       if (sheet && sessionId > 0) {

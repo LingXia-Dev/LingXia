@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { collectClassAnalysis, traceClasses } from '../compiler/class-usage.mjs';
-import { moduleChecker, parseSource, sourceChecker } from '../compiler/source.mjs';
+import { forEachChild, moduleChecker, parseSource, sourceChecker } from '../compiler/source.mjs';
 
 // Traces every className in one page module: the class words it can see, and why it cannot follow the rest.
 function analyze(source) {
@@ -72,6 +72,15 @@ for (const [name, source, classes] of traced)
     assert.deepEqual(result.classes, classes);
     assert.ok(result.complete);
   });
+
+test('a type is read the same whether or not a JavaScript file was parsed before it', () => {
+  parseSource('vendor.js', 'export const first = ({ a }) => a;');
+  const file = parseSource('page.tsx', 'export const second = ({ a }: Props) => a;');
+  const types = [];
+  const visit = node => { if (node.type === 'TSTypeReference') types.push(node.typeName.name); forEachChild(node, visit); };
+  visit(file);
+  assert.deepEqual(types, ['Props']);
+});
 
 test('a class passed through props is checked on the element it lands on', () => {
   const result = analyze(`function Part({ className }: { className?: string }) { return <text className={className}/>; } export const A = () => <Part className="p-1"/>;`);

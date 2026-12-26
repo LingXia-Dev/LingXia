@@ -845,9 +845,9 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
   assert.deepEqual(plain(asked), ['a'], 'once while it stays up');
   screen.press(screen.getByTestId('fail'));
   assert.ok(none('t-a-loading'));
-  assert.equal(textOf(screen.getByTestId('t-a-failed')).startsWith('Offline'), true);
+  assert.equal(textOf(screen.getByTestId('t-a-failure')).startsWith('Offline'), true);
   assert.equal(rowOf('t-a').props.ariaBusy, undefined);
-  screen.press(screen.getByTestId('t-a-failed-retry'));
+  screen.press(screen.getByTestId('t-a-failure-retry'));
   screen.layout(line().children[0], { width: 300, height: 36 });
   assert.deepEqual(plain(asked), ['a', 'a'], 'shown again, it asks again');
   screen.press(screen.getByTestId('arrive'));

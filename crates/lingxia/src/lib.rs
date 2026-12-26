@@ -37,6 +37,7 @@ pub use lxapp::host::NativeHostRuntimeAuthority;
 lingxia::routes!();
 
 pub use host_addon::LogicLauncher;
+pub use lxapp::PageVisit;
 pub use lxapp::host;
 /// Cancels a [`LogicFunction::call`]; clone it to share one cancel among calls.
 #[cfg(feature = "standard")]
@@ -72,13 +73,11 @@ pub use lxapp::register_runner_host;
 // receive it through macro-generated parameters rather than orchestrate it.
 pub use lingxia_host_config::SettingsDestination;
 #[doc(hidden)]
-pub use lxapp::{AppSessionClass, LxApp};
+pub use lxapp::AppSessionClass;
 pub use lxapp::{
-    FloatDismiss, LxAppSecurityPrivilege, PageQueryInput, PageSurface, PageSurfaceRequest,
+    FloatDismiss, LxApp, LxAppSecurityPrivilege, PageQueryInput, PageSurface, PageSurfaceRequest,
     PageSurfaceTarget, SurfaceInteraction, SurfaceKind, SurfacePosition, SurfaceRole, WindowChrome,
 };
-#[cfg(feature = "webview")]
-pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 
 /// Result of successfully initializing a LingXia host runtime.
 ///
@@ -320,11 +319,14 @@ pub mod terminal {
         ThemeStore, resolve_font,
     };
 }
+/// A page of a plugin over every lxapp, opened by native code.
+#[cfg(feature = "standard")]
+pub mod plugin_page;
 /// Host app update helpers and update event types.
 pub mod update;
-/// Process-local URL callback channels for native handoff flows.
+/// Sign-in, payment or consent at an outside site, ended by a callback URL.
 #[cfg(feature = "webview")]
-pub mod url_callback;
+pub mod web_document;
 #[cfg(all(
     feature = "webview",
     any(

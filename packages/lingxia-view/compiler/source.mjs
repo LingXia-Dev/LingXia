@@ -121,23 +121,26 @@ export function findAncestor(node, predicate) {
 
 const NON_CHILD_KEYS = new Set([
   'type', 'start', 'end', 'loc', 'range', 'parent', 'file',
-  'fileName', 'text', 'module', 'comments', 'errors', 'isDeclarationFile', '_lineStarts',
+  'fileName', 'text', 'module', 'comments', 'errors', 'isDeclarationFile', '_lineStarts', 'typescript',
 ]);
-const CHILD_KEYS_BY_TYPE = new Map();
+// A node of a JavaScript file lacks the fields TypeScript gives its type.
+const TS_CHILD_KEYS = new Map();
+const JS_CHILD_KEYS = new Map();
 
 function getChildKeys(node) {
-  let keys = CHILD_KEYS_BY_TYPE.get(node.type);
+  const known = node.file?.typescript ? TS_CHILD_KEYS : JS_CHILD_KEYS;
+  let keys = known.get(node.type);
   if (keys === undefined) {
     keys = Object.keys(node).filter(k => !NON_CHILD_KEYS.has(k));
-    CHILD_KEYS_BY_TYPE.set(node.type, keys);
+    known.set(node.type, keys);
   }
   return keys;
 }
 
 function bindTree(node, parent, file) {
-  const keys = getChildKeys(node);
   node.parent = parent;
   node.file = file;
+  const keys = getChildKeys(node);
   for (let k = 0; k < keys.length; k++) {
     const value = node[keys[k]];
     if (!value || typeof value !== 'object') continue;
@@ -224,6 +227,7 @@ export function parseSource(filename, source, options = {}) {
     comments: parsed.comments,
     errors: parsed.errors,
     isDeclarationFile: /\.d\.[cm]?ts$/.test(filename),
+    typescript: /^tsx?$/.test(lang),
     _lineStarts: null,
   });
   bindTree(file, null, file);
@@ -643,6 +647,9 @@ function analyzeFileScopes(file) {
           typeAnnotation: outerType,
         }, [], [], byDeclNode);
       });
+      for (const { name } of node.typeParameters?.params ?? []) {
+        fnScope.types.set(name.name ?? name, makeSymbol({ name: name.name ?? name, file, kind: 'typeParameter' }));
+      }
       if (node.typeParameters) walk(node.typeParameters, fnScope, true);
       for (const param of node.params) walk(param, fnScope, inType);
       if (node.returnType) walk(node.returnType, fnScope, true);
@@ -1034,6 +1041,22 @@ class OxcChecker {
     return local;
   }
 
+  /** What the type reference `node` names in its module; nothing for a type that a function around it declares. */
+  resolveTypeReference(node, file) {
+    const { typeRefToSymbol, moduleScope } = analyzeFileScopes(file);
+    const { name } = node.typeName;
+    const inner = typeRefToSymbol.get(node);
+    return inner && inner !== moduleScope.types.get(name) ? undefined : this.resolveTypeSymbol(name, file);
+  }
+
+  /** The value an import of a default export without a name stands for, as if a const held it. */
+  unnamedDefault({ file: from, importedName, source }) {
+    const file = importedName === 'default' ? this.resolveModuleFile(from, source) : undefined;
+    const value = file && analyzeFileScopes(file).defaultExport;
+    const initializer = value && !value.symbol ? value.expression ?? value.declaration : undefined;
+    return initializer && makeSymbol({ file, kind: 'variable', varKind: 'const', node: initializer, initializer });
+  }
+
   /**
    * Resolves an Oxc TS type AST node (with its owning `file` and optional generic `typeBindings`)
    * into a normalized descriptor:
@@ -1149,7 +1172,7 @@ class OxcChecker {
         if (BUILTIN_PASSTHROUGH_WRAPPERS.has(name) && typeArgs[0]) {
           return this.evaluateTypeNode(typeArgs[0], file, bindings, seen);
         }
-        const tySym = file ? this.resolveTypeSymbol(name, file) : undefined;
+        const tySym = file ? this.resolveTypeReference(typeNode, file) : undefined;
         if (!tySym?.node) return { kind: 'named', name };
         const nextSeen = new Set(seen).add(typeNode).add(tySym.node);
         const nextBindings = new Map();
@@ -1203,13 +1226,22 @@ class OxcChecker {
       for (const prop of expr.properties) {
         if (prop.type === 'SpreadElement') {
           const inner = this.evaluateExpressionType(prop.argument, new Set(seen).add(expr));
-          if (inner?.kind === 'object') for (const [k, v] of inner.props) props.set(k, v);
+          for (const part of inner?.kind === 'union' ? inner.parts : [inner]) {
+            if (part?.kind === 'object') for (const [k, v] of part.props) props.set(k, v);
+          }
         } else if (prop.type === 'Property') {
           const name = propKeyName(prop.key, prop.computed);
           if (name !== undefined) props.set(name, { expr: prop.value });
         }
       }
       return { kind: 'object', props };
+    }
+    // `x && {…}` and `x ? {…} : {…}`: only what an object on either side names.
+    if (expr.type === 'LogicalExpression' || expr.type === 'ConditionalExpression') {
+      const sides = expr.type === 'ConditionalExpression' ? [expr.consequent, expr.alternate] : expr.operator === '&&' ? [expr.right] : [expr.left, expr.right];
+      const parts = sides.map(side => this.evaluateExpressionType(side, new Set(seen).add(expr)))
+        .flatMap(side => (side?.kind === 'union' ? side.parts : [side])).filter(side => side?.kind === 'object');
+      return parts.length ? { kind: 'union', parts } : undefined;
     }
     if (expr.type === 'Identifier') {
       const sym = this.resolveSymbol(expr);

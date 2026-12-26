@@ -8,8 +8,8 @@ const application = { company: 'Northwind', email: 'ops@northwind.example', plan
 test('__PAGE__: a whole application is accepted, an incomplete one refused', async () => {
   const mounted = await mount(page, { lx: createLxMock() });
   try {
-    await assert.rejects(mounted.actions.submit({ ...application, terms: false }), error => error.code === 'E_INVALID_ARGUMENT');
-    await assert.rejects(mounted.actions.submit({ ...application, seats: 0 }), error => error.code === 'E_INVALID_ARGUMENT');
+    await assert.rejects(mounted.actions.submit({ ...application, terms: false }), error => error.code === 'E_INVALID_ARG');
+    await assert.rejects(mounted.actions.submit({ ...application, seats: 0 }), error => error.code === 'E_INVALID_ARG');
     assert.equal(mounted.data.submitted, null);
     const reference = await mounted.actions.submit(application);
     assert.match(reference, /^APP-\d{6}$/);

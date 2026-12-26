@@ -33,7 +33,7 @@ class LxAppSystemBackCallbackTest {
             var result = NativeApi.UI_EVENT_RESULT_HANDLED
             var defaultBackCalls = 0
             val dispatcher = OnBackPressedDispatcher { defaultBackCalls++ }
-            dispatcher.addCallback(activity, LxAppSystemBackCallback(activity, { false }, { result }))
+            dispatcher.addCallback(activity, LxAppSystemBackCallback(activity, { null }, { result }))
 
             // Page pop, rejected navigation, and unknown results all stay in the app.
             for (value in listOf(NativeApi.UI_EVENT_RESULT_HANDLED, NativeApi.UI_EVENT_RESULT_UNHANDLED, 99)) {
@@ -59,7 +59,7 @@ class LxAppSystemBackCallbackTest {
             val callback = LxAppSystemBackCallback(activity, {
                 val wasVisible = overlayVisible
                 overlayVisible = false
-                wasVisible
+                NativeApi.UI_EVENT_RESULT_HANDLED.takeIf { wasVisible }
             }, {
                 navigationCalls++
                 NativeApi.UI_EVENT_RESULT_BACKGROUND_HOST
@@ -75,6 +75,23 @@ class LxAppSystemBackCallbackTest {
             dispatcher.onBackPressed()
             assertEquals(1, navigationCalls)
             assertEquals(1, activity.backgroundCalls)
+        }
+    }
+
+    @Test
+    fun aCoverThatStaysSendsTheAppToTheBackground() {
+        Robolectric.buildActivity(HostActivity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            var navigationCalls = 0
+            val dispatcher = OnBackPressedDispatcher()
+            dispatcher.addCallback(activity, LxAppSystemBackCallback(
+                activity,
+                { NativeApi.UI_EVENT_RESULT_BACKGROUND_HOST },
+                { navigationCalls++; NativeApi.UI_EVENT_RESULT_HANDLED },
+            ))
+            dispatcher.onBackPressed()
+            assertEquals(1, activity.backgroundCalls)
+            assertEquals(0, navigationCalls)
         }
     }
 }
