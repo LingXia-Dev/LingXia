@@ -3,7 +3,7 @@ import { Badge } from '@liulidesign/core/Badge';
 import { Pagination } from '@liulidesign/core/Pagination';
 import { SearchField } from '@liulidesign/core/SearchField';
 import { Select } from '@liulidesign/core/Select';
-import { Table, type TableRow, type TableSort } from '@liulidesign/core/Table';
+import { Table, type TableRow, type TableSortDirection } from '@liulidesign/core/Table';
 import type { View } from './$types';
 
 type Status = 'active' | 'trial' | 'paused';
@@ -17,14 +17,14 @@ export function render({ actions }: View) {
   // What was searched: the field settles on it after a pause in typing.
   const search = useLocal('');
   const status = useLocal<string | null>(null);
-  const sort = useLocal<TableSort | null>({ field: 'name', direction: 'ascending' });
+  const sort = useLocal<{ field: SortField; direction: TableSortDirection } | null>({ field: 'name', direction: 'ascending' });
   const page = useLocal(1);
   // The query is the request's params: any change loads again; a reload keeps the rows on screen.
   const result = useRead(actions.query, {
     params: {
       search: search.value,
       status: status.value as Status | null,
-      sort: sort.value && { field: sort.value.field as SortField, direction: sort.value.direction },
+      sort: sort.value,
       page: page.value,
       pageSize: PAGE_SIZE,
     },
@@ -79,7 +79,7 @@ export function render({ actions }: View) {
             columns={[
               { field: 'name', header: t('__KEY__.name'), width: '2fr', sortable: true },
               { field: 'plan', header: t('__KEY__.plan'), sortable: true },
-              { field: 'status', header: t('__KEY__.status'), cell: statusBadge },
+              { field: 'status', header: t('__KEY__.status'), renderCell: statusBadge },
               { field: 'seats', header: t('__KEY__.seats'), align: 'end', width: 72, sortable: true, format: seats => format.number(Number(seats)) },
               { field: 'renews', header: t('__KEY__.renews'), align: 'end', width: 112, sortable: true, format: renews => format.date(Number(renews), 'monthDayYear', { timeZone: 'UTC' }) },
             ]}
@@ -89,7 +89,7 @@ export function render({ actions }: View) {
             onRetry={() => { void result.reload(); }}
             sort={sort.value}
             presorted
-            onSortChange={next => refine(() => sort.set(next))}
+            onSortChange={next => refine(() => sort.set(next && { field: next.field as SortField, direction: next.direction }))}
             emptyLabel={t('__KEY__.empty')}
             emptyHint={t('__KEY__.emptyHint')}
             data-testid="__PAGE__-table"

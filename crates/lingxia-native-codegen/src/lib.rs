@@ -659,6 +659,8 @@ struct NativeRoute {
     uses_ext: bool,
     /// Takes a `LogicFunction`, which only the host's own routes can.
     takes_function: bool,
+    /// Takes a `PageVisit` or a `PageState<T>`, so only a page can call it.
+    takes_page: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1308,6 +1310,10 @@ fn extract_route_info(
             .0
             .iter()
             .any(|param| matches!(param, Param::LogicFunction)),
+        takes_page: params
+            .0
+            .iter()
+            .any(|param| matches!(param, Param::Page | Param::PageState(_))),
         module: Vec::new(),
         cfgs: cfgs(&item_fn.attrs),
         loc,
@@ -2558,6 +2564,12 @@ function __watch<E>(
 }
 "#;
 
+const WITHOUT_PAGE_ROUTES: &str = r#"// A route that takes the page calling it is on `page.native` only.
+type WithoutPageRoutes<T, P> = {
+  [K in keyof T as K extends keyof P ? (P[K] extends true ? never : K) : K]: K extends keyof P ? WithoutPageRoutes<T[K], P[K]> : T[K];
+};
+"#;
+
 fn render_logic_ts(manifest: &NativeManifest) -> Result<String> {
     let used_types = collect_and_validate_types(manifest)?;
     let mut out = String::new();
@@ -2578,8 +2590,13 @@ fn render_logic_ts(manifest: &NativeManifest) -> Result<String> {
     out.push_str("export function createNative(pageId?: string) {\n  return ");
     out.push_str(&tree.render(2, RenderTarget::Logic));
     out.push_str(";\n}\n\n");
-    out.push_str("export const native = createNative();\n");
-    out.push_str("export type NativeClient = typeof native;\n");
+    match tree.page_routes() {
+        Some(routes) => out.push_str(&format!(
+            "{WITHOUT_PAGE_ROUTES}export const native: WithoutPageRoutes<NativeClient, {routes}> = createNative();\n"
+        )),
+        None => out.push_str("export const native = createNative();\n"),
+    }
+    out.push_str("export type NativeClient = ReturnType<typeof createNative>;\n");
     out.push_str("(globalThis as { __lingxiaCreatePageNative?: typeof createNative }).__lingxiaCreatePageNative = createNative;\n");
     out.push_str("declare module \"@lingxia/logic/page\" {\n  interface PageNativeRegistry {\n    native: NativeClient;\n  }\n}\n");
     out.push_str(&render_native_mock_registry(manifest));
@@ -2834,6 +2851,25 @@ impl RouteNode {
             node.route = Some(r.clone());
         }
         Ok(root)
+    }
+
+    /// The type literal naming the routes only a page can call; `None` when there are none.
+    fn page_routes(&self) -> Option<String> {
+        if let Some(route) = &self.route {
+            return route.takes_page.then(|| "true".to_string());
+        }
+        let children: Vec<String> = self
+            .children
+            .iter()
+            .filter_map(|(name, child)| {
+                Some(format!(
+                    "{}: {}",
+                    safe_ts_property(name),
+                    child.page_routes()?
+                ))
+            })
+            .collect();
+        (!children.is_empty()).then(|| format!("{{ {} }}", children.join("; ")))
     }
 
     fn render(&self, indent: usize, target: RenderTarget) -> String {
@@ -3982,6 +4018,34 @@ mod tests {
             assert!(ts.contains(line), "{line}\n{ts}");
         }
         assert!(!ts.contains("\"notes.shout\": { input"), "{ts}");
+    }
+
+    /// A module has no page, and calling one of these from it could only fail.
+    #[test]
+    fn routes_that_take_the_page_are_typed_on_the_pages_client_only() {
+        let manifest = scan_source(
+            r#"
+            #[lingxia::native("account.profile")]
+            pub fn profile() -> lingxia::Result<String> { todo!() }
+
+            #[lingxia::native("account.signIn", stream)]
+            pub async fn sign_in(page: lingxia::PageVisit, progress: Progress<String>) -> lingxia::Result<()> { todo!() }
+
+            #[lingxia::native("editor.draft.save")]
+            pub fn save(state: PageState<Draft>, text: String) -> lingxia::Result<()> { todo!() }
+        "#,
+        );
+        let ts = render(&manifest, OutputKind::LogicTypeScript).unwrap();
+        for line in [
+            "export const native: WithoutPageRoutes<NativeClient, { account: { signIn: true }; editor: { draft: { save: true } } }> = createNative();\n",
+            "export type NativeClient = ReturnType<typeof createNative>;\n",
+            "  interface PageNativeRegistry {\n    native: NativeClient;\n",
+        ] {
+            assert!(ts.contains(line), "{line}\n{ts}");
+        }
+        // A View's calls are its page's.
+        let view = render(&manifest, OutputKind::ViewTypeScript).unwrap();
+        assert!(view.contains("export const native = {"), "{view}");
     }
 
     #[test]

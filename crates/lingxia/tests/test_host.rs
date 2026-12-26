@@ -41,6 +41,24 @@ async fn progress(progress: lingxia::Progress<u32>) -> lingxia::Result<u32> {
     Ok(6)
 }
 
+#[cfg(feature = "webview")]
+#[lingxia::native("t.signIn", stream)]
+async fn sign_in(
+    page: lingxia::PageVisit,
+    progress: lingxia::Progress<String>,
+) -> lingxia::Result<String> {
+    use lingxia::web_document::{WebDocumentRequest, grant};
+    let request = WebDocumentRequest::new("https://id.example/authorize", "my-app://signed-in");
+    let (source, web) = grant(&page, request)?;
+    progress.send(source)?;
+    let callback = web.wait().await?;
+    Ok(callback
+        .rsplit("code=")
+        .next()
+        .unwrap_or_default()
+        .to_string())
+}
+
 static CANCELED: AtomicBool = AtomicBool::new(false);
 
 /// Cancel drops an async route at its next `.await`.
@@ -137,6 +155,8 @@ fn __lingxia_install_routes() {
         register_host_entry(__lingxia_route_fail("t", "fail", AppSessionOnly));
         register_host_entry(__lingxia_route_find("t", "find", AppSessionOnly));
         register_host_entry(__lingxia_route_shout("t", "shout", AppSessionOnly));
+        #[cfg(feature = "webview")]
+        register_host_entry(__lingxia_route_sign_in("t", "signIn", AppSessionOnly));
     });
 }
 
@@ -240,4 +260,54 @@ async fn channels_exchange_messages_and_report_a_failed_close() {
 
     let err = host.channel::<String, String>("t.nope", ()).err().unwrap();
     assert!(err.to_string().contains("not registered"), "{err}");
+}
+
+#[cfg(feature = "webview")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_plays_every_outcome_of_the_web_document_it_was_granted() {
+    let host = lingxia::test_host!();
+    let page = host.page();
+    let open = async || {
+        let mut call = page.stream::<String, String>("t.signIn", ());
+        let source = call.next().await.unwrap().unwrap();
+        (call, source)
+    };
+
+    let (call, source) = open().await;
+    page.web_document(&source)
+        .finish("my-app://signed-in?code=c1");
+    assert_eq!(call.result().await.unwrap(), "c1");
+
+    let (call, source) = open().await;
+    page.web_document(&source).close();
+    assert_eq!(call.result().await.unwrap_err().code(), "E_ABORT");
+
+    let (call, source) = open().await;
+    page.web_document(&source).crash();
+    let crashed = call.result().await.unwrap_err();
+    assert_eq!(crashed.reason(), Some("webviewCrashed"));
+
+    let (call, _) = open().await;
+    drop(page);
+    assert_eq!(call.result().await.unwrap_err().code(), "E_ABORT");
+}
+
+#[cfg(feature = "webview")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_route_that_needs_a_page_is_refused_without_one() {
+    let host = lingxia::test_host!();
+    let call = host.stream::<String, String>("t.signIn", ());
+    let err = call.result().await.unwrap_err();
+    assert!(err.to_string().contains("page.native"), "{err}");
+}
+
+#[cfg(feature = "webview")]
+#[tokio::test(flavor = "multi_thread")]
+#[should_panic(expected = "belongs to another page")]
+async fn a_page_cannot_show_what_another_was_granted() {
+    let host = lingxia::test_host!();
+    let (page, other) = (host.page(), host.page());
+    let mut call = page.stream::<String, String>("t.signIn", ());
+    let source = call.next().await.unwrap().unwrap();
+    other.web_document(&source);
 }

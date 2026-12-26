@@ -48,6 +48,7 @@ use aside_panel::*;
 pub(super) use drawing::*;
 use floating_tab_bar::*;
 pub(crate) use floating_tab_bar::{floating_tabbar_overlay_rect, paint_floating_tabbar_overlay};
+pub(crate) use icons::painting;
 pub(super) use icons::svg_argb_premultiplied;
 pub use layout::*;
 use native_panel::*;
@@ -3904,6 +3905,9 @@ pub(crate) fn workspace_silhouette_rect(
 }
 
 #[cfg(test)]
+pub(crate) use scroll_tests::bottom_tabbar;
+
+#[cfg(test)]
 mod scroll_tests {
     use super::{
         WindowsChromeHit, WindowsChromePanelLayoutInput, WindowsChromeState, WindowsPanelPosition,
@@ -3943,7 +3947,10 @@ mod scroll_tests {
         }
     }
 
-    fn bottom_tabbar(visible: bool, background_transparent: bool) -> WindowsShellTabBarLayout {
+    pub(crate) fn bottom_tabbar(
+        visible: bool,
+        background_transparent: bool,
+    ) -> WindowsShellTabBarLayout {
         WindowsShellTabBarLayout {
             visible,
             position: WindowsShellTabBarPosition::Bottom,
@@ -3986,6 +3993,139 @@ mod scroll_tests {
             show_auxiliary_add: false,
             header_actions: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_page_icon_takes_the_color_of_its_row_and_a_picture_keeps_its_own() {
+        use windows::Win32::Graphics::Gdi::{
+            BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+            DeleteDC, DeleteObject, GetPixel, SelectObject,
+        };
+        let folder = std::env::temp_dir().join(format!("lx-page-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (glyph, picture) = (folder.join("glyph.svg"), folder.join("picture.png"));
+        std::fs::write(
+            &glyph,
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>{}"#,
+                crate::svg_icon::HOLDABLE
+            ),
+        )
+        .unwrap();
+        image::RgbaImage::from_pixel(32, 32, image::Rgba([0x20, 0x90, 0x40, 0xff]))
+            .save(&picture)
+            .unwrap();
+        let mut bar = bottom_tabbar(true, false);
+        bar.color = 0xa0a8b0;
+        bar.selected_color = 0x3070f0;
+        let page = bar.items[0].clone();
+        bar.items = [&glyph, &glyph, &picture]
+            .into_iter()
+            .enumerate()
+            .map(|(index, icon)| WindowsShellTabBarItemLayout {
+                index,
+                icon_path: icon.to_string_lossy().into_owned(),
+                badge: Some("3".into()),
+                ..page.clone()
+            })
+            .collect();
+        let area = RECT {
+            left: 0,
+            top: 0,
+            right: 240,
+            bottom: 400,
+        };
+        let middle = |rect: RECT| ((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+        // SAFETY: the DC and its bitmap live and die here.
+        let paint = || unsafe {
+            let hdc = CreateCompatibleDC(None);
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: area.right,
+                    biHeight: -area.bottom,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits = std::ptr::null_mut();
+            let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+            let before = SelectObject(hdc, bitmap.into());
+            let at = |(x, y)| {
+                let [r, g, b, _] = GetPixel(hdc, x, y).0.to_le_bytes();
+                u32::from_be_bytes([0, r, g, b])
+            };
+            let pixels = std::slice::from_raw_parts_mut(
+                bits.cast::<u32>(),
+                (area.right * area.bottom) as usize,
+            );
+            // The pixels of all but the icons, whose places are left black.
+            let mut beside = Vec::new();
+            let mut note = |icons: &[RECT]| {
+                let _ = windows::Win32::Graphics::Gdi::GdiFlush();
+                for icon in icons {
+                    for y in icon.top..icon.bottom {
+                        let row = (y * area.right) as usize;
+                        pixels[row + icon.left as usize..row + icon.right as usize].fill(0);
+                    }
+                }
+                beside.push(pixels.to_vec());
+                pixels.fill(0);
+            };
+            let around = |(x, y): (i32, i32), side: i32| RECT {
+                left: x - side / 2,
+                top: y - side / 2,
+                right: x - side / 2 + side,
+                bottom: y - side / 2 + side,
+            };
+            super::draw_sidebar_items(hdc, area, &bar, super::shell_palette().on_shell, None, 0);
+            let places = [0, 1, 2].map(|index| {
+                let row = super::sidebar_item_rect(area, &bar, index, 0);
+                let icon = row.left + super::px(8) + super::sidebar_icon_size() / 2;
+                (icon, middle(row).1)
+            });
+            let rows: Vec<_> = places.iter().copied().map(at).collect();
+            note(&places.map(|place| around(place, super::sidebar_icon_size())));
+            let cells: Vec<_> = (0..3)
+                .map(|index| {
+                    let cell = RECT {
+                        bottom: super::px(49),
+                        ..area
+                    };
+                    super::draw_tab_cell(
+                        hdc,
+                        cell,
+                        0,
+                        &bar,
+                        super::BottomSlot::Tab(index),
+                        index == 0,
+                        None,
+                    );
+                    let place = (middle(cell).0, super::px(17));
+                    // Above the badge, which covers the middle.
+                    let icon = at((place.0, super::px(9)));
+                    note(&[around(place, super::px(22))]);
+                    icon
+                })
+                .collect();
+            SelectObject(hdc, before);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(hdc);
+            (rows, cells, beside)
+        };
+        // The first paint only asks for the SVG and leaves its place empty.
+        let held = crate::svg_icon::hold();
+        let (first_rows, first_cells, first_beside) = paint();
+        drop(held);
+        assert_eq!((first_rows[1], first_cells[1]), (0, 0));
+        super::icons::wait_until_drawn(&glyph);
+        let (rows, cells, beside) = paint();
+        assert!(beside == first_beside, "a label or a badge moved");
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(rows, [0x3070f0, 0xa0a8b0, 0x209040]);
+        assert_eq!(cells, [0x3070f0, 0xa0a8b0, 0x209040]);
     }
 
     #[test]

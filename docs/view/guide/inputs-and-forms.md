@@ -151,7 +151,7 @@ export default definePage({
 });
 ```
 
-`<input type="search">` has the search keyboard and reads as a search field; it draws no magnifier. `<textarea>` is 120 px tall until sized.
+`<input type="search">` has the search keyboard and reads as a search field; it draws no magnifier. `<textarea>` is 120 px tall until sized, and cuts a word longer than its line unless `overflow-wrap` says `normal`.
 
 `focus:` styles a focused editor (paint only). Focus follows the editor across reorders and ends when it
 is disabled or removed. `userSelect` (`select-*`) is refused on editors: they always select their own text.

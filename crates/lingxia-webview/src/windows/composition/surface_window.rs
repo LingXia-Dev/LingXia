@@ -68,6 +68,7 @@ struct SurfaceInputState {
     buttons_down: u32,
     /// True while a `TME_LEAVE` request is armed.
     tracking_leave: bool,
+    acts: Rc<Acts>,
 }
 
 /// Borrows the state for the duration of `run` only. See the module-level
@@ -141,6 +142,7 @@ pub(crate) fn attach_input(
     env3: &ICoreWebView2Environment3,
     controller: &ICoreWebView2CompositionController,
     base: &ICoreWebView2Controller,
+    acts: &Rc<Acts>,
 ) -> InputSubscriptions {
     let state = Box::new(SurfaceInputState {
         env3: env3.clone(),
@@ -148,6 +150,7 @@ pub(crate) fn attach_input(
         base: base.clone(),
         buttons_down: 0,
         tracking_leave: false,
+        acts: Rc::clone(acts),
     });
     unsafe {
         WindowsAndMessaging::SetWindowLongPtrW(hwnd, GWLP_USERDATA, Box::into_raw(state) as isize);
@@ -225,6 +228,13 @@ fn surface_is_hovered(hwnd: HWND) -> bool {
     }
 }
 
+fn message_point(lparam: LPARAM) -> POINT {
+    POINT {
+        x: (lparam.0 & 0xffff) as i16 as i32,
+        y: ((lparam.0 >> 16) & 0xffff) as i16 as i32,
+    }
+}
+
 fn button_bit(msg: u32, wparam: WPARAM) -> u32 {
     use WindowsAndMessaging as WM;
     match msg {
@@ -276,11 +286,25 @@ unsafe extern "system" fn surface_proc(
         | WM::WM_POINTERACTIVATE => {
             // Touch/pen only; a mouse pointer falls through so DefWindowProc
             // synthesizes the legacy mouse messages handled above.
-            let handles = with_state(hwnd, |state| (state.env3.clone(), state.controller.clone()));
-            if let Some((env3, controller)) = handles
-                && let Some(result) =
-                    super::pointer::forward_pointer_message(&env3, &controller, hwnd, msg, wparam)
+            let handles = with_state(hwnd, |state| {
+                (
+                    state.env3.clone(),
+                    state.controller.clone(),
+                    Rc::clone(&state.acts),
+                )
+            });
+            if let Some((env3, controller, acts)) = handles
+                && super::pointer::is_touch_or_pen(wparam)
             {
+                let at = message_point(lparam);
+                acts.pointer(msg, (wparam.0 & 0xffff) as u32, at, unsafe {
+                    windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd)
+                });
+                let Some(result) =
+                    super::pointer::forward_pointer_message(&env3, &controller, hwnd, msg, wparam)
+                else {
+                    return unsafe { WM::DefWindowProcW(hwnd, msg, wparam, lparam) };
+                };
                 // Same focus bridge as the mouse button-down path: WebView2
                 // then moves real focus to its hidden input window, so a tap
                 // into a text field can actually receive keyboard/IME input.
@@ -403,10 +427,7 @@ fn forward_mouse_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
     let (virtual_keys, mouse_data, point) = if msg == WM_MOUSELEAVE {
         (0u32, 0u32, POINT::default())
     } else {
-        let mut point = POINT {
-            x: (lparam.0 & 0xffff) as i16 as i32,
-            y: ((lparam.0 >> 16) & 0xffff) as i16 as i32,
-        };
+        let mut point = message_point(lparam);
         // Wheel messages carry screen coordinates.
         if is_wheel {
             unsafe {
@@ -425,6 +446,21 @@ fn forward_mouse_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
         };
         ((wparam.0 & 0xffff) as u32, mouse_data, point)
     };
+
+    let pressed = matches!(
+        msg,
+        WM::WM_LBUTTONDOWN
+            | WM::WM_LBUTTONDBLCLK
+            | WM::WM_RBUTTONDOWN
+            | WM::WM_RBUTTONDBLCLK
+            | WM::WM_MBUTTONDOWN
+            | WM::WM_MBUTTONDBLCLK
+            | WM::WM_XBUTTONDOWN
+            | WM::WM_XBUTTONDBLCLK
+    );
+    if pressed && let Some(acts) = with_state(hwnd, |state| Rc::clone(&state.acts)) {
+        acts.pressed();
+    }
 
     // Bookkeeping under a scoped borrow; message-dispatching calls run after
     // it ends (module-level re-entrancy contract).

@@ -303,77 +303,6 @@ enum LxAppSurface {
         }
     }
 
-    private final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
-        let initialURL: URL
-        /// Browser-relaxed navigation for URL surfaces that host multi-origin
-        /// journeys (e.g. an auth page hopping through an external IdP and
-        /// back). The sentinel check above still intercepts the callback; the
-        /// relaxation only permits intermediate http(s) cross-origin hops.
-        let allowsCrossOrigin: Bool
-        let urlCallback: Bool
-
-        init(initialURL: URL, allowsCrossOrigin: Bool = false, urlCallback: Bool = false) {
-            self.initialURL = initialURL
-            self.allowsCrossOrigin = allowsCrossOrigin
-            self.urlCallback = urlCallback
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
-            // A registered URL-callback sentinel (e.g. an auth handoff) is
-            // consumed by the waiting Rust channel; cancel the load.
-            if urlCallbackDispatch(url.absoluteString) {
-                decisionHandler(.cancel)
-                return
-            }
-            // target=_blank / window.open (nil targetFrame): keep the login
-            // sheet and hand web URLs and app deep links to the system handler.
-            if urlCallback && navigationAction.targetFrame == nil {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-                decisionHandler(.cancel)
-                return
-            }
-            if allowsCrossOrigin {
-                // Any http(s) destination may render. Other schemes are app
-                // deep links (dingtalk://, feishu://, ...) an IdP page uses to
-                // launch its native app — hand those to the OS instead.
-                let scheme = url.scheme?.lowercased()
-                if scheme == "http" || scheme == "https" || (scheme == "file" && !urlCallback) {
-                    decisionHandler(.allow)
-                } else if scheme == "file" {
-                    decisionHandler(.cancel)
-                } else {
-                    NSWorkspace.shared.open(url)
-                    decisionHandler(.cancel)
-                }
-                return
-            }
-            guard LxAppSurface.isSameOrigin(initialURL, url) else {
-                decisionHandler(.cancel)
-                return
-            }
-            decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if urlCallback, let url = navigationAction.request.url {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-            }
-            return nil
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-    }
-
     static func present(
         id: String,
         appId: String,
@@ -526,7 +455,9 @@ enum LxAppSurface {
                 width: surfaceFrame.width,
                 height: surfaceFrame.height
             )
-            let card = FloatCard(appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius)
+            let card = FloatCard(
+                appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius,
+                strip: urlCallback && closeButton ? DocumentStrip.height : 0)
             windowContent.addSubview(card)
             contentHost = card.content
             floatLayout?.card = card
@@ -545,7 +476,9 @@ enum LxAppSurface {
                 // The system passes a press on clear pixels to the window beneath unless this is set.
                 if modal || dismissOnOutside { popup.ignoresMouseEvents = false }
                 popup.pressed = { _ = focusSurface(appId, id) }
-                popup.dismiss = dismissOnOutside ? { _ = close(id: id, appId: appId, reason: "user") } : nil
+                let closeForUser: () -> Void = { _ = close(id: id, appId: appId, reason: "user") }
+                popup.dismiss = dismissOnOutside ? closeForUser : nil
+                popup.closeDocument = urlCallback ? closeForUser : nil
             }
             place(window, over: context, floatLayout)
         }
@@ -617,7 +550,7 @@ enum LxAppSurface {
                 sessionId,
                 url.absoluteString,
                 ephemeralWebData,
-                urlCallback
+                id
             ) {
                 let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !tabId.isEmpty else { return false }
@@ -626,13 +559,10 @@ enum LxAppSurface {
                 navigationDelegate = nil
             } else {
                 browserTabId = nil
-                let wkWebView = WKWebView(
+                let wkWebView = InputReportingWebView(
                     frame: contentHost.bounds,
                     configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-                let delegate = WebNavigationDelegate(
-                    initialURL: url,
-                    allowsCrossOrigin: true,
-                    urlCallback: urlCallback)
+                let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
                 wkWebView.navigationDelegate = delegate
                 if urlCallback { wkWebView.uiDelegate = delegate }
                 prepareRunnerWebSurface(wkWebView)
@@ -657,7 +587,10 @@ enum LxAppSurface {
             // attach its own compositing layers after presentation; placing the
             // button in the window overlay prevents those layers from covering
             // part of the circle.
-            addCloseButton(to: windowContent, anchoredTo: contentHost, id: id, appId: appId)
+            let card = contentHost.superview as? FloatCard
+            addCloseButton(
+                to: windowContent, anchoredTo: card ?? contentHost, margin: card?.closeButtonMargin ?? 12,
+                id: id, appId: appId)
         }
 
         // A popup (kind == kindPopup, non-aside) is a float: created + registered
@@ -705,6 +638,7 @@ enum LxAppSurface {
     private static func addCloseButton(
         to overlay: NSView,
         anchoredTo content: NSView? = nil,
+        margin: CGFloat = 12,
         id: String,
         appId: String
     ) {
@@ -714,10 +648,10 @@ enum LxAppSurface {
         button.identifier = NSUserInterfaceItemIdentifier("LingXiaSurfaceCloseButton")
         overlay.addSubview(button, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
-            button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -12),
-            button.topAnchor.constraint(equalTo: anchor.topAnchor, constant: 12),
-            button.widthAnchor.constraint(equalToConstant: 32),
-            button.heightAnchor.constraint(equalToConstant: 32),
+            button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -margin),
+            button.topAnchor.constraint(equalTo: anchor.topAnchor, constant: margin),
+            button.widthAnchor.constraint(equalToConstant: DocumentStrip.button),
+            button.heightAnchor.constraint(equalToConstant: DocumentStrip.button),
         ])
     }
 
@@ -819,7 +753,7 @@ enum LxAppSurface {
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let delegate = WindowDelegate(id: id, appId: appId)
-        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData, urlCallback) {
+        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData, id) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return false }
             entries[id] = Entry(
@@ -839,10 +773,10 @@ enum LxAppSurface {
             )
             attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
         } else {
-            let webView = WKWebView(
+            let webView = InputReportingWebView(
                 frame: container.bounds,
                 configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-            let navigation = WebNavigationDelegate(initialURL: url, allowsCrossOrigin: true, urlCallback: urlCallback)
+            let navigation = WebNavigationDelegate(surfaceId: id, initialURL: url)
             webView.navigationDelegate = navigation
             if urlCallback { webView.uiDelegate = navigation }
             prepareRunnerWebSurface(webView)
@@ -1369,6 +1303,7 @@ enum LxAppSurface {
         } else {
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
+            (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
         }
         // Multi-tab browser aside: a tab close removes just that tab. When the
         // closed node is the anchor (dockedContainer set) and other tabs
@@ -2098,29 +2033,6 @@ enum LxAppSurface {
             return "unknown"
         }
     }
-
-    private static func isSameOrigin(_ initial: URL, _ next: URL) -> Bool {
-        guard let initialScheme = initial.scheme?.lowercased(),
-              let nextScheme = next.scheme?.lowercased(),
-              initialScheme == nextScheme,
-              let initialHost = initial.host?.lowercased(),
-              let nextHost = next.host?.lowercased(),
-              initialHost == nextHost else {
-            return false
-        }
-        return effectivePort(initial) == effectivePort(next)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return -1
-        }
-    }
 }
 
 #elseif os(iOS)
@@ -2190,77 +2102,6 @@ enum LxAppSurface {
         }
     }
 
-    private final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate {
-        let initialURL: URL
-        /// Browser-relaxed navigation for URL surfaces that host multi-origin
-        /// journeys (e.g. an auth page hopping through an external IdP and
-        /// back). The sentinel check above still intercepts the callback; the
-        /// relaxation only permits intermediate http(s) cross-origin hops.
-        let allowsCrossOrigin: Bool
-        let urlCallback: Bool
-
-        init(initialURL: URL, allowsCrossOrigin: Bool = false, urlCallback: Bool = false) {
-            self.initialURL = initialURL
-            self.allowsCrossOrigin = allowsCrossOrigin
-            self.urlCallback = urlCallback
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
-            guard let url = navigationAction.request.url else {
-                decisionHandler(.cancel)
-                return
-            }
-            // A registered URL-callback sentinel (e.g. an auth handoff) is
-            // consumed by the waiting Rust channel; cancel the load.
-            if urlCallbackDispatch(url.absoluteString) {
-                decisionHandler(.cancel)
-                return
-            }
-            // target=_blank / window.open (nil targetFrame): keep the login
-            // sheet and hand web URLs and app deep links to the system handler.
-            if urlCallback && navigationAction.targetFrame == nil {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-                decisionHandler(.cancel)
-                return
-            }
-            if allowsCrossOrigin {
-                // Any http(s) destination may render. Other schemes are app
-                // deep links (dingtalk://, feishu://, ...) an IdP page uses to
-                // launch its native app — hand those to the OS instead.
-                let scheme = url.scheme?.lowercased()
-                if scheme == "http" || scheme == "https" || (scheme == "file" && !urlCallback) {
-                    decisionHandler(.allow)
-                } else if scheme == "file" {
-                    decisionHandler(.cancel)
-                } else {
-                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
-                    decisionHandler(.cancel)
-                }
-                return
-            }
-            guard LxAppSurface.isSameOrigin(initialURL, url) else {
-                decisionHandler(.cancel)
-                return
-            }
-            decisionHandler(.allow)
-        }
-
-        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if urlCallback, let url = navigationAction.request.url {
-                LxAppSurface.openURLSurfaceNewWindow(url)
-            }
-            return nil
-        }
-
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
-        }
-    }
-
     private final class SurfaceWindow: UIWindow {
         var passesBackgroundTouches = false
 
@@ -2274,7 +2115,9 @@ enum LxAppSurface {
         let id: String
         let appId: String
         let contentView = UIView()
-        private let contentFrame: CGRect
+        /// Where the content goes: all of `contentView`, or what the strip leaves of it.
+        let contentHost: UIView
+        private let placement: FloatPlacement
         /// True when the surface fills the whole window. This can be an adaptive
         /// aside/main drill-in or an explicitly full-screen float.
         private let fillsScreen: Bool
@@ -2285,25 +2128,34 @@ enum LxAppSurface {
         private let closeButtonVisible: Bool
         private let dismissOnOutside: Bool
         private let modal: Bool
+        /// The strip above a web document native code owns, which the close button lies in.
+        private let hasStrip: Bool
+        /// The lxapp page shown here; nil for a web document.
+        private let page: LxAppHostView?
 
         init(
             id: String,
             appId: String,
-            contentFrame: CGRect,
+            page: LxAppHostView?,
+            placement: FloatPlacement,
             fillsScreen: Bool,
             usesDrillInChrome: Bool,
             closeButtonVisible: Bool,
             dismissOnOutside: Bool,
-            modal: Bool
+            modal: Bool,
+            hasStrip: Bool
         ) {
             self.id = id
             self.appId = appId
-            self.contentFrame = contentFrame
+            self.page = page
+            self.placement = placement
             self.fillsScreen = fillsScreen
             self.usesDrillInChrome = usesDrillInChrome
             self.closeButtonVisible = closeButtonVisible
             self.dismissOnOutside = dismissOnOutside
             self.modal = modal
+            self.hasStrip = hasStrip
+            contentHost = hasStrip ? UIView() : contentView
             super.init(nibName: nil, bundle: nil)
             modalPresentationStyle = .overFullScreen
         }
@@ -2331,20 +2183,20 @@ enum LxAppSurface {
                 view.addGestureRecognizer(tap)
             }
 
-            // A drill-in aside has an iOS-style way back. Full-screen floats
-            // keep the edge swipe as a safety path.
-            if fillsScreen {
-                let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(closeFromEdgeSwipe(_:)))
+            // The edge swipe is Back: a page is asked first, wherever it floats.
+            if fillsScreen || page != nil {
+                let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backFromEdgeSwipe(_:)))
                 edge.edges = .left
                 view.addGestureRecognizer(edge)
             }
 
-            contentView.frame = contentFrame
+            placeContent()
             contentView.backgroundColor = .systemBackground
             contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
             contentView.layer.masksToBounds = true
             contentView.isUserInteractionEnabled = true
             view.addSubview(contentView)
+            if hasStrip { layOutStrip() }
 
             if closeButtonVisible {
                 let close = UIButton(type: .system)
@@ -2357,16 +2209,20 @@ enum LxAppSurface {
                 close.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
                 view.addSubview(close)
                 NSLayoutConstraint.activate([
-                    close.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
-                    close.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+                    close.trailingAnchor.constraint(
+                        equalTo: contentView.trailingAnchor,
+                        constant: hasStrip ? -DocumentStrip.buttonMargin : -12),
+                    hasStrip
+                        ? close.bottomAnchor.constraint(
+                            equalTo: contentHost.topAnchor, constant: -DocumentStrip.buttonMargin)
+                        : close.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
                     close.widthAnchor.constraint(equalToConstant: 32),
                     close.heightAnchor.constraint(equalToConstant: 32),
                 ])
             }
 
             // Full-screen surfaces have no host chrome. Adaptive asides get a
-            // page-like Back affordance; immersive floats keep the edge swipe
-            // as a safety path when no close button was requested.
+            // page-like Back affordance; immersive floats have the edge swipe.
             if usesDrillInChrome {
                 let action = UIButton(type: .system)
                 action.translatesAutoresizingMaskIntoConstraints = false
@@ -2379,7 +2235,7 @@ enum LxAppSurface {
                 action.layer.shadowRadius = 8
                 action.layer.shadowOffset = CGSize(width: 0, height: 2)
                 action.accessibilityLabel = "Back"
-                action.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
+                action.addTarget(self, action: #selector(goBack), for: .touchUpInside)
                 view.addSubview(action)
                 NSLayoutConstraint.activate([
                     action.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
@@ -2388,6 +2244,51 @@ enum LxAppSurface {
                     action.heightAnchor.constraint(equalToConstant: 36),
                 ])
             }
+        }
+
+        override func viewWillLayoutSubviews() {
+            super.viewWillLayoutSubviews()
+            placeContent()
+        }
+
+        /// The window follows a turn of the device and the size of its scene; the float follows the window.
+        private func placeContent() {
+            let frame = fillsScreen ? view.bounds : placement.frame(in: view.bounds)
+            if contentView.frame != frame { contentView.frame = frame }
+        }
+
+        /// The document starts below the strip, and the strip below the status bar and the notch.
+        private func layOutStrip() {
+            contentHost.translatesAutoresizingMaskIntoConstraints = false
+            contentHost.backgroundColor = .systemBackground
+            contentView.addSubview(contentHost)
+            let atTheTop = contentHost.topAnchor.constraint(
+                equalTo: contentView.topAnchor, constant: DocumentStrip.height)
+            atTheTop.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                atTheTop,
+                contentHost.topAnchor.constraint(
+                    greaterThanOrEqualTo: contentView.topAnchor, constant: DocumentStrip.height),
+                contentHost.topAnchor.constraint(
+                    greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: DocumentStrip.height),
+                contentHost.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                contentHost.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                contentHost.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            ])
+            updateFloor()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(updateFloor), name: .tabBarStateChanged, object: nil)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+                (controller: PopupViewController, _) in controller.updateFloor()
+            }
+        }
+
+        /// The strip has its lxapp's floor, in the lxapp's scheme, which this window does not carry.
+        @objc private func updateFloor() {
+            let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId) ?? LxAppAppearanceRegistry.hostIsDark()
+            contentView.backgroundColor = HostRole
+                .color("surface-overlay", of: appId, LxAppAppearanceRegistry.overlayColors.surface)
+                .resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         }
 
         @objc private func closeFullScreen() {
@@ -2402,12 +2303,20 @@ enum LxAppSurface {
             _ = LxAppSurface.close(id: id, appId: appId, reason: "user")
         }
 
-        @objc private func closeFromEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        /// The page's open dialog takes it, then the page; the runtime closes what does not stay.
+        @objc private func goBack() {
+            guard let page else { return closeFullScreen() }
+            if !page.closeRequest() {
+                _ = onLxappEvent(appId, LxAppEvent.backPress, id)
+            }
+        }
+
+        @objc private func backFromEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
             guard gesture.state == .ended else { return }
             let translation = gesture.translation(in: view).x
             let velocity = gesture.velocity(in: view).x
             if translation > max(view.bounds.width * 0.2, 80) || velocity > 700 {
-                _ = LxAppSurface.close(id: id, appId: appId, reason: "user")
+                goBack()
             }
         }
 
@@ -2437,6 +2346,7 @@ enum LxAppSurface {
         browserTabId: String = "",
         chrome: Int32
     ) -> Bool {
+        let logPath = urlCallback ? "(a sign-in)" : content.logPath
         // Mobile surfaces have no configurable desktop window decoration or
         // main-area browser tabs to take over.
         _ = chrome
@@ -2447,11 +2357,11 @@ enum LxAppSurface {
         // full-screen — the same way the primary lxapp page is shown. A float
         // (kind Overlay, role Float) keeps the positioned-popup treatment below.
         guard kind == kindPopup || kind == kindWindow else {
-            LXLog.error("unsupported mobile surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId, path: content.logPath)
+            LXLog.error("unsupported mobile surface kind=\(kind) id=\(id) app=\(appId)", category: "Surface", appId: appId, path: logPath)
             return false
         }
         guard let windowScene = activeWindowScene() else {
-            LXLog.error("no active window scene for surface id=\(id) app=\(appId)", category: "Surface", appId: appId, path: content.logPath)
+            LXLog.error("no active window scene for surface id=\(id) app=\(appId)", category: "Surface", appId: appId, path: logPath)
             return false
         }
 
@@ -2486,47 +2396,46 @@ enum LxAppSurface {
                 && widthRatio >= 0.999
                 && heightRatio >= 0.999)
 
-        let containerFrame = windowScene.screen.bounds
-        let contentFrame = isFullScreenSurface
-            ? containerFrame
-            : popupFrame(
+        var hostView: LxAppHostView?
+        if case .page = content {
+            hostView = LxAppHostView(controller: LxAppActiveHost.activeController ?? LxAppController())
+        }
+        let controller = PopupViewController(
+            id: id,
+            appId: appId,
+            page: hostView,
+            placement: FloatPlacement(
                 width: width,
                 height: height,
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
                 position: position,
-                containerFrame: containerFrame
-            )
-        let controller = PopupViewController(
-            id: id,
-            appId: appId,
-            contentFrame: contentFrame,
+                closesOnlyByPressBeside: dismissOnOutside && !closeButton
+            ),
             fillsScreen: isFullScreenSurface,
             usesDrillInChrome: usesDrillInChrome,
             closeButtonVisible: closeButton,
             dismissOnOutside: dismissOnOutside,
-            modal: modal
+            modal: modal,
+            hasStrip: urlCallback && closeButton
         )
         let window = SurfaceWindow(windowScene: windowScene)
         window.passesBackgroundTouches = !modal && !dismissOnOutside
-        window.frame = containerFrame
         window.windowLevel = .alert + 1
         window.backgroundColor = .clear
         window.rootViewController = controller
 
         let pageInstanceId: String
-        let hostView: LxAppHostView?
         let webView: WKWebView?
         let navigationDelegate: WKNavigationDelegate?
         var browserTabId: String?
 
         switch content {
         case .page(let instanceId, let path):
+            guard let lxHostView = hostView else { return false }
             browserTabId = nil
             pageInstanceId = instanceId
 
-            let activeController = LxAppActiveHost.activeController ?? LxAppController()
-            let lxHostView = LxAppHostView(controller: activeController)
             lxHostView.translatesAutoresizingMaskIntoConstraints = false
             controller.contentView.addSubview(lxHostView)
             pinToEdges(lxHostView, in: controller.contentView)
@@ -2541,7 +2450,6 @@ enum LxAppSurface {
                     "dynamicSurfaceId": .string(id),
                 ]
             )
-            hostView = lxHostView
             webView = nil
             navigationDelegate = nil
             Task { @MainActor in
@@ -2555,7 +2463,6 @@ enum LxAppSurface {
 
         case .url(let urlString):
             pageInstanceId = ""
-            hostView = nil
             guard let opened = makeURLContent(
                 id: id,
                 appId: appId,
@@ -2563,7 +2470,7 @@ enum LxAppSurface {
                 urlString: urlString,
                 ephemeralWebData: ephemeralWebData,
                 urlCallback: urlCallback,
-                in: controller.contentView
+                in: controller.contentHost
             ) else { return false }
             browserTabId = opened.browserTabId
             webView = opened.webView
@@ -2583,7 +2490,7 @@ enum LxAppSurface {
             window: window
         )
         if let tabId = browserTabId {
-            attachManagedBrowserTab(id: id, tabId: tabId, to: controller.contentView, attempt: 0)
+            attachManagedBrowserTab(id: id, tabId: tabId, to: controller.contentHost, attempt: 0)
         }
         window.makeKeyAndVisible()
         return true
@@ -2609,19 +2516,16 @@ enum LxAppSurface {
             sessionId,
             url.absoluteString,
             ephemeralWebData,
-            urlCallback
+            id
         ) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return nil }
             return (tabId, nil, nil)
         }
-        let wkWebView = WKWebView(
+        let wkWebView = InputReportingWebView(
             frame: container.bounds,
             configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
-        let delegate = WebNavigationDelegate(
-            initialURL: url,
-            allowsCrossOrigin: true,
-            urlCallback: urlCallback)
+        let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
         wkWebView.navigationDelegate = delegate
         if urlCallback { wkWebView.uiDelegate = delegate }
         wkWebView.translatesAutoresizingMaskIntoConstraints = false
@@ -2754,6 +2658,7 @@ enum LxAppSurface {
         } else {
             entry.webView?.stopLoading()
             entry.webView?.navigationDelegate = nil
+            (entry.navigationDelegate as? WebNavigationDelegate)?.dismissDialogs()
         }
         if entry.inAside {
             entry.webView?.removeFromSuperview()
@@ -2832,79 +2737,12 @@ enum LxAppSurface {
         ])
     }
 
-    private static func popupFrame(
-        width: Double,
-        height: Double,
-        widthRatio: Double,
-        heightRatio: Double,
-        position: Int32,
-        containerFrame: CGRect
-    ) -> CGRect {
-        let resolvedWidth = finitePositive(width)
-            ?? ratioSize(widthRatio, base: containerFrame.width)
-            ?? containerFrame.width * 0.9
-        let resolvedHeight = finitePositive(height)
-            ?? ratioSize(heightRatio, base: containerFrame.height)
-            ?? containerFrame.height * 0.55
-        let size = CGSize(
-            width: min(max(resolvedWidth, 160), containerFrame.width),
-            height: min(max(resolvedHeight, 160), containerFrame.height)
-        )
-        let origin: CGPoint
-        switch position {
-        case 1:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.maxY - size.height)
-        case 2:
-            origin = CGPoint(x: containerFrame.minX, y: containerFrame.midY - size.height / 2)
-        case 3:
-            origin = CGPoint(x: containerFrame.maxX - size.width, y: containerFrame.midY - size.height / 2)
-        case 4:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.minY)
-        default:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.midY - size.height / 2)
-        }
-        return CGRect(origin: origin, size: size)
-    }
-
-    private static func finitePositive(_ value: Double) -> CGFloat? {
-        guard value.isFinite, value > 0 else { return nil }
-        return CGFloat(value)
-    }
-
-    private static func ratioSize(_ value: Double, base: CGFloat) -> CGFloat? {
-        guard value.isFinite, value > 0 else { return nil }
-        return CGFloat(min(value, 1.0)) * base
-    }
-
     private static func closeReason(_ reason: String) -> String {
         switch reason {
         case "user", "programmatic", "owner_closed", "app_closed", "reclaimed", "failed", "unknown":
             return reason
         default:
             return "unknown"
-        }
-    }
-
-    private static func isSameOrigin(_ initial: URL, _ next: URL) -> Bool {
-        guard let initialScheme = initial.scheme?.lowercased(),
-              let nextScheme = next.scheme?.lowercased(),
-              initialScheme == nextScheme,
-              let initialHost = initial.host?.lowercased(),
-              let nextHost = next.host?.lowercased(),
-              initialHost == nextHost else {
-            return false
-        }
-        return effectivePort(initial) == effectivePort(next)
-    }
-
-    private static func effectivePort(_ url: URL) -> Int {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return -1
         }
     }
 }
@@ -2973,18 +2811,106 @@ enum LxAppSurface {
 import WebKit
 
 extension LxAppSurface {
-    /// `target=_blank` / `window.open` from a URL surface (the auth login
-    /// sheet). Keep the sheet; hand web URLs and app deep links to the system handler.
-    static func openURLSurfaceNewWindow(_ url: URL) {
-        if urlCallbackDispatch(url.absoluteString) { return }
-        let scheme = url.scheme?.lowercased() ?? ""
-        guard !scheme.isEmpty,
-              !["file", "content", "about", "data", "blob", "javascript"].contains(scheme) else { return }
-        #if os(macOS)
-        NSWorkspace.shared.open(url)
-        #else
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
-        #endif
+    /// The delegate of a URL surface's own web view. The runtime answers for every navigation,
+    /// so nothing here knows a scheme or a callback.
+    final class WebNavigationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, PersonActDelegate {
+        private let surfaceId: String
+        private let initialURL: URL
+        private var dialogs: [UUID: WebDialog] = [:]
+
+        init(surfaceId: String, initialURL: URL) {
+            self.surfaceId = surfaceId
+            self.initialURL = initialURL
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            // `target=_blank` has no target frame.
+            let frame = navigationAction.targetFrame
+            if navigationAction.navigationType == .linkActivated, personActsAreHidden() {
+                urlSurfacePersonActed(surfaceId, true)
+            }
+            let loads = urlSurfaceLoads(
+                surfaceId, url.absoluteString, frame?.isMainFrame ?? false, frame == nil)
+            decisionHandler(loads ? .allow : .cancel)
+        }
+
+        /// `window.open` comes here alone, without the policy question before it.
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url {
+                _ = urlSurfaceLoads(surfaceId, url.absoluteString, false, true)
+            }
+            return nil
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
+            ask(over: webView, .alert, message, by: frame) { _, _ in completionHandler() }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
+            ask(over: webView, .confirm, message, by: frame) { accepted, _ in completionHandler(accepted) }
+        }
+
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
+            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: frame) { accepted, text in
+                completionHandler(accepted ? text ?? "" : nil)
+            }
+        }
+
+        private func ask(
+            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
+            defaultText: String? = nil, by frame: WKFrameInfo,
+            answer: @escaping @MainActor (Bool, String?) -> Void
+        ) {
+            let origin = frame.securityOrigin
+            let asker = origin.host.isEmpty
+                ? frame.request.url?.absoluteString ?? ""
+                : "\(origin.protocol)://\(origin.host)"
+            let title = urlSurfaceDialogTitle(surfaceId, asker).toString()
+            guard !title.isEmpty else { return answer(false, nil) }
+            let key = UUID()
+            let surfaceId = surfaceId
+            let dialog = WebDialog.show(
+                over: webView, kind: kind.rawValue, title: title, message: message,
+                defaultText: defaultText
+            ) { [weak self] accepted, text in
+                self?.dialogs[key] = nil
+                urlSurfaceDialogClosed(surfaceId)
+                answer(accepted, text)
+            }
+            // The answer comes by itself when nothing could be shown.
+            dialogs[key] = dialog
+        }
+
+        /// The surface goes, and what it asked goes with it, answered as Cancel.
+        func dismissDialogs() {
+            dialogs.values.forEach { $0.dismiss() }
+        }
+
+        /// A sign-in takes no files. Before 18.4 iOS shows a picker of its own and asks nobody.
+        @available(iOS 18.4, *)
+        func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+            completionHandler(nil)
+        }
+
+        func personActed() {
+            urlSurfacePersonActed(surfaceId, false)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            urlSurfaceCrashed(surfaceId)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            LxAppSurface.loadWebSurfaceError(in: webView, url: initialURL, error: error)
+        }
     }
 
     static func supportsWebSurfaceURL(_ url: URL, urlCallback: Bool) -> Bool {
@@ -3003,6 +2929,8 @@ extension LxAppSurface {
         let configuration = WKWebViewConfiguration()
         if ephemeral {
             configuration.websiteDataStore = .nonPersistent()
+            // Only a tap or a key opens a window: an advertisement in the page may not.
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         }
         return configuration
     }

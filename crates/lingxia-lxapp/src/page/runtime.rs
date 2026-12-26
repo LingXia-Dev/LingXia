@@ -54,6 +54,8 @@ pub struct CreatePageInstanceRequest {
     pub target: PageTarget,
     pub query: Option<PageQueryInput>,
     pub surface: PresentationKind,
+    /// The host configuration declares that the lxapp starts at `target`; nobody asks for it.
+    pub start_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

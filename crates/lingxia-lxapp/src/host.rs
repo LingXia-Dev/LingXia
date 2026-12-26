@@ -519,7 +519,7 @@ impl AppResourceGrants {
                 LxAppSessionStatus::Closed
                     | LxAppSessionStatus::Closing
                     | LxAppSessionStatus::Restarting
-            )
+            ) && !app.serves_native_plugin_page_unopened()
         {
             return Err(lingxia_error::Error::not_found(
                 "lxapp resource scope no longer matches its native session",
@@ -751,14 +751,29 @@ impl AuthenticatedCaller {
 pub struct HostInvocationContext {
     caller: AuthenticatedCaller,
     lxapp: Arc<LxApp>,
-    /// The page whose View issued the call; `None` for Logic-originated
-    /// calls. An id, so a stored context does not keep the page alive.
-    page: Option<crate::page::PageInstanceId>,
+    /// The page whose View or `page.native` issued the call, as it was when the call arrived. It
+    /// does not keep the page alive.
+    page: Option<CallingPage>,
     /// The native extension whose route is called, from the route's registration.
     extension: Option<&'static str>,
     /// The function a Logic caller passed after its input.
     #[cfg(feature = "js-appservice")]
     logic_function: Option<crate::appservice::LogicFunction>,
+}
+
+#[derive(Clone)]
+struct CallingPage {
+    id: crate::page::PageInstanceId,
+    visit: crate::page::PageVisit,
+}
+
+impl CallingPage {
+    fn of(page: &crate::page::PageInstance) -> Self {
+        Self {
+            id: page.instance_id(),
+            visit: page.visit(),
+        }
+    }
 }
 
 impl HostInvocationContext {
@@ -784,7 +799,7 @@ impl HostInvocationContext {
                 crate::page::PageInstanceId::parse(id).and_then(|parsed| {
                     lxapp
                         .get_page_by_instance_id(&parsed)
-                        .map(|p| p.instance_id())
+                        .map(|page| CallingPage::of(&page))
                 })
             }
             _ => None,
@@ -836,7 +851,7 @@ impl HostInvocationContext {
         Some(Self {
             caller: caller.clone(),
             lxapp,
-            page: page.map(|page| page.instance_id()),
+            page: page.map(CallingPage::of),
             extension: None,
             #[cfg(feature = "js-appservice")]
             logic_function: None,
@@ -855,9 +870,15 @@ impl HostInvocationContext {
         Arc::clone(&self.lxapp)
     }
 
-    /// The page whose View or `page.native` made this call, while it is still alive.
-    pub(crate) fn page(&self) -> Option<crate::page::PageInstance> {
-        self.lxapp.get_page_by_instance_id(self.page.as_ref()?)
+    /// The page whose View or `page.native` made this call; `None` when no page did (module-level
+    /// `native`). A route takes it as a [`PageVisit`](crate::PageVisit) parameter.
+    pub(crate) fn page(&self) -> Option<crate::page::PageVisit> {
+        self.page.as_ref().map(|page| page.visit.clone())
+    }
+
+    /// [`Self::page`], for the runtime's own routes.
+    pub(crate) fn page_instance(&self) -> Option<crate::page::PageInstance> {
+        self.lxapp.get_page_by_instance_id(&self.page.as_ref()?.id)
     }
 
     /// The native extension whose route this call reached, if any.
@@ -867,7 +888,7 @@ impl HostInvocationContext {
 
     /// The page instance id attached to this call, if any (`None` for module-level `native`).
     pub fn page_id(&self) -> Option<&str> {
-        self.page.as_ref().map(|id| id.as_str())
+        self.page.as_ref().map(|page| page.id.as_str())
     }
 }
 
@@ -3114,6 +3135,44 @@ mod tests {
             get_host_for_caller("ext_privilege.scan", &caller).is_none(),
             "a closed session holds no privilege"
         );
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_home_that_never_opened_grants_only_while_native_code_has_a_plugin_page_open() {
+        let grants = |home: bool| {
+            let (root, app) = session_with(true, |app| app.is_home_lxapp = home);
+            app.set_status(LxAppSessionStatus::Closed);
+            app.logic_context.store(7, Ordering::SeqCst);
+            let scope = AppScope::from_lxapp(&app);
+            (root, app, move || {
+                scope.resource_grants().live_owner().is_ok()
+            })
+        };
+        let (_root, app, granted) = grants(true);
+        assert!(!granted(), "no page");
+        let (flow, _ended) = app
+            .begin_native_plugin_flow("com.test.account", true)
+            .unwrap();
+        assert!(granted());
+        for status in [LxAppSessionStatus::Closing, LxAppSessionStatus::Restarting] {
+            app.set_status(status);
+            assert!(!granted(), "{status:?}");
+        }
+        app.set_status(LxAppSessionStatus::Closed);
+        app.logic_context.store(0, Ordering::SeqCst);
+        assert!(!granted(), "its Logic ended");
+        app.logic_context.store(7, Ordering::SeqCst);
+        assert!(granted());
+        let canceled = crate::lxapp::PluginFlowResult::Canceled;
+        app.end_native_plugin_flow("com.test.account", flow, canceled);
+        assert!(!granted(), "the page closed");
+
+        let (_root, guest, granted) = grants(false);
+        let _flow = guest
+            .begin_native_plugin_flow("com.test.account", true)
+            .unwrap();
+        assert!(!granted(), "only home");
     }
 
     #[test]

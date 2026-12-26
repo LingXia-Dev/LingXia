@@ -8,6 +8,8 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -17,9 +19,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 @RunWith(RobolectricTestRunner.class)
@@ -29,8 +34,9 @@ public final class CreateOptionsTokenTest {
         "embed_mailbox",
         "native_component_bridge",
         "native_console",
-        "js_dialogs",
+        "logs_urls",
         "new_windows_without_handler",
+        "scripted_windows",
         "downloads",
         "reports_blocked_downloads",
         "persistent_data",
@@ -74,7 +80,7 @@ public final class CreateOptionsTokenTest {
         assertTrue(options.hasDownloadHandler);
         assertTrue(options.rules.nativeConsole);
         assertTrue(options.rules.downloads);
-        assertFalse(options.rules.jsDialogs);
+        assertFalse(options.rules.logsUrls);
         assertFalse(options.rules.newWindowsWithoutHandler);
         assertFalse(options.rules.siteStorage);
         assertFalse(options.rules.proxy);
@@ -124,28 +130,10 @@ public final class CreateOptionsTokenTest {
     @Test
     public void permits_nothing_before_a_token_is_applied() {
         ProfileRules none = LingXiaWebView.CreateOptions.unconfigured().rules;
-        assertFalse(none.nativeConsole || none.jsDialogs || none.newWindowsWithoutHandler
+        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler || none.scriptedWindows
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
                 || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads);
-    }
-
-    @Test
-    public void embedded_ephemeral_mode_never_wipes_process_cookies_without_multi_profile()
-            throws Exception {
-        TestWebView embedded = new TestWebView(false);
-        embedded.applyCreateOptions(decode(
-                options("embedded_document", rules(false).put("embed_mailbox", true))
-                        .put("data_mode", "ephemeral")));
-        assertFalse(embedded.shouldUseGlobalEphemeralFallback(false));
-        assertFalse(embedded.shouldUseGlobalEphemeralFallback(true));
-
-        TestWebView browserAuth = new TestWebView(false);
-        browserAuth.applyCreateOptions(decode(
-                options("browser_tab", rules(false).put("persistent_data", true))
-                        .put("data_mode", "ephemeral")));
-        assertTrue(browserAuth.shouldUseGlobalEphemeralFallback(false));
-        assertFalse(browserAuth.shouldUseGlobalEphemeralFallback(true));
     }
 
     @Test
@@ -159,6 +147,7 @@ public final class CreateOptionsTokenTest {
         assertNotNull(blocked);
         assertEquals(204, blocked.getStatusCode());
         assertEquals(1, blockedView.navigationChecks);
+        assertEquals("the form is the act of the person", 1, blockedView.acts);
         assertEquals(0, blockedView.schemeChecks);
 
         // Allowed main-frame POST proceeds (respecting proxy skip).
@@ -168,6 +157,7 @@ public final class CreateOptionsTokenTest {
         assertNull(allowedClient.shouldInterceptRequest(
                 allowedView, request("https://trusted.example/post", "POST", true)));
         assertEquals(1, allowedView.navigationChecks);
+        assertTrue(allowedView.lastSentForm);
         assertEquals(0, allowedView.schemeChecks);
 
         // Main-frame GET and subframe POST are not re-checked in shouldInterceptRequest.
@@ -195,11 +185,29 @@ public final class CreateOptionsTokenTest {
         };
     }
 
+    @Test
+    public void a_form_is_not_sent_again_and_its_load_ends() {
+        TestWebView view = new TestWebView(false);
+        List<String> answers = new ArrayList<>();
+        Handler handler = new Handler(Looper.getMainLooper(), message -> {
+            answers.add((String) message.obj);
+            return true;
+        });
+        new LingXiaWebViewClient(view).onFormResubmission(
+                view, handler.obtainMessage(0, "keep"), handler.obtainMessage(0, "send"));
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Collections.singletonList("keep"), answers);
+        assertEquals(1, view.loadingEnds);
+    }
+
     private static final class TestWebView extends LingXiaWebView {
         private final boolean blockNavigation;
         boolean forceSkipRustIntercept;
         int navigationChecks;
         int schemeChecks;
+        boolean lastSentForm;
+        int acts;
+        int loadingEnds;
 
         TestWebView(boolean blockNavigation) {
             super(RuntimeEnvironment.getApplication());
@@ -212,9 +220,21 @@ public final class CreateOptionsTokenTest {
         }
 
         @Override
-        boolean checkNavigationPolicy(String url, boolean hasUserGesture, boolean isMainFrame) {
+        void reportPersonActed(boolean byEngine) {
+            acts++;
+        }
+
+        @Override
+        boolean checkNavigationPolicy(
+                String url, boolean hasUserGesture, boolean isMainFrame, boolean sendsForm) {
             navigationChecks++;
+            lastSentForm = sendsForm;
             return blockNavigation;
+        }
+
+        @Override
+        void loadingEnded() {
+            loadingEnds++;
         }
 
         @Override

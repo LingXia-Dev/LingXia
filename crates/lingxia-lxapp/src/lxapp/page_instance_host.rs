@@ -200,6 +200,10 @@ impl LxApp {
         }
     }
 
+    pub(crate) fn has_own_page(&self, target: &crate::route::RouteTarget) -> bool {
+        matches!(target, crate::route::RouteTarget::Normal { path } if self.is_configured_page(path))
+    }
+
     fn is_configured_page(&self, path: &str) -> bool {
         let pages = self.config().page_paths();
         !path.trim_start_matches('/').is_empty() && find_matching_page_path(&pages, path).is_some()
@@ -340,6 +344,19 @@ impl LxApp {
         surface: PresentationKind,
         isolated: bool,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        self.create_page_instance_for_host(owner, target, query, surface, isolated, false)
+    }
+
+    /// `start_only`: see [`CreatePageInstanceRequest`].
+    pub(crate) fn create_page_instance_for_host(
+        &self,
+        owner: PageOwner,
+        target: PageTarget,
+        query: Option<PageQueryInput>,
+        surface: PresentationKind,
+        isolated: bool,
+        start_only: bool,
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
         // A host reacting to this session's close (revealing the "next" app) can still hold
         // it; a page made here would run on no Logic and present nothing.
         if self.session.is_cancelled() {
@@ -347,8 +364,14 @@ impl LxApp {
                 "lxapp session is closed; open the app again",
             ));
         }
-        let target_url = self.build_page_target_url(&target, query.as_ref())?;
-        let resolved = self.resolve_page_target(&target, query.as_ref())?;
+        // No page named is not the start page asked for: an open lxapp stays where it is.
+        let names_none =
+            query.is_none() && matches!(&target, PageTarget::Path(path) if path.trim().is_empty());
+        let target_url = match names_none {
+            true => String::new(),
+            false => self.build_page_target_url(&target, query.as_ref())?,
+        };
+        let mut resolved = self.resolve_page_target(&target, query.as_ref())?;
 
         // Keep AppService alive only for logic-enabled apps.
         if self.logic_enabled()
@@ -370,15 +393,16 @@ impl LxApp {
                 page
             }
             false => {
-                let resolved_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
-                    self.clone_arc(),
-                    target_url,
-                    self.session.id,
-                );
-                if resolved_path.is_empty() {
+                let opened_path =
+                    (self.clone_arc()).opened_by_host(target_url, self.session.id, start_only);
+                if opened_path.is_empty() {
                     return Err(lingxia_error::Error::not_supported(
                         "failed to open page instance for current session",
                     ));
+                }
+                // An lxapp that was open shows its current page, and opens this one after it.
+                if opened_path != resolved.path {
+                    resolved = self.resolve_page_target(&PageTarget::Path(opened_path), None)?;
                 }
 
                 if let Some(page) = self.get_page(&resolved.path) {
@@ -822,7 +846,7 @@ impl LxApp {
         };
 
         self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed();
+        self.evict_inactive_pages_if_needed(&page);
         page.set_query(query);
         if created {
             self.start_page_instance(&page);
@@ -869,7 +893,7 @@ impl LxApp {
                 .insert(page.instance_id_string(), page.clone());
         }
         self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed();
+        self.evict_inactive_pages_if_needed(&page);
         page.set_query(query);
         page.mark_entering();
         self.start_page_instance(&page);
@@ -898,8 +922,9 @@ impl LxApp {
         page_count > max_allowed
     }
 
-    /// Evict least recently used pages when memory is full
-    fn evict_inactive_pages_if_needed(&self) {
+    /// Evict least recently used pages when memory is full; never `entering`, which is about to
+    /// go on the stack.
+    fn evict_inactive_pages_if_needed(&self, entering: &PageInstance) {
         if !self.should_evict_pages() {
             return;
         }
@@ -918,6 +943,7 @@ impl LxApp {
             if let Ok(pins) = state.path_pins.lock() {
                 protected.extend(pins.values().cloned());
             }
+            protected.insert(entering.instance_id_string());
             protected
         };
 
@@ -963,6 +989,26 @@ impl LxApp {
             }
             info!("Evicted inactive page: {}", removed_page.path()).with_appid(self.appid.clone());
         }
+    }
+
+    /// The lxapp's window closes. Its pages stay warm, but a return starts at the first page: what
+    /// native code gave the others ends here, as it does by Back. Tab pages wait for a switch back.
+    pub(crate) fn leave_page_stack(&self) -> Result<(), lingxia_error::Error> {
+        let pages = self.get_page_stack_pages();
+        self.clear_page_stack()?;
+        let first = self.config().get_initial_route();
+        let first = self.get_page(&self.resolve_entry_route(&first).internal_path());
+        let returns_to = |page: &PageInstance| {
+            first
+                .as_ref()
+                .is_some_and(|first| first.instance_id() == page.instance_id())
+        };
+        for page in pages {
+            if !returns_to(&page) && !page.is_tabbar_page() {
+                page.end_entry();
+            }
+        }
+        Ok(())
     }
 
     /// Clear the page navigation stack
@@ -1327,10 +1373,19 @@ impl LxApp {
             })
     }
 
-    /// WebView key of the current page, whose window owns a system dialog.
+    /// The page a dialog belongs to and ends with: the plugin page native code opened over
+    /// everything, else the current one.
+    pub fn dialog_page(&self) -> Option<PageInstance> {
+        self.front_native_plugin_page()
+            .and_then(|page| self.get_page_by_instance_id_str(&page))
+            .or_else(|| self.current_page().ok())
+    }
+
+    /// WebView key of the page whose window owns a system dialog.
     pub fn dialog_owner(&self) -> Option<String> {
         self.current_page()
             .ok()
+            .or_else(|| self.dialog_page())
             .map(|page| page.webtag().key().to_string())
     }
 
@@ -1493,7 +1548,7 @@ impl LxApp {
     /// `reveal`: the show a closing main sends the lxapp it leaves in front.
     ///
     /// A desktop main that comes in front where nobody can see it hears of it once it can be
-    /// seen, with what it was opened with.
+    /// seen.
     pub(crate) fn notify_app_service(
         &self,
         event: AppServiceEvent,
@@ -1503,47 +1558,72 @@ impl LxApp {
         if !matches!(event, AppServiceEvent::OnShow) || !self.is_desktop_main() {
             return self.tell_app_service(event, payload_json, reveal);
         }
-        let by_host = event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+        let by_host = is_by_host(payload_json.as_deref());
         if by_host && self.is_behind_another_main() {
             return Ok(());
         }
         let by_open = !by_host && !reveal;
-        let shows = {
+        let show = {
             // Locked while looking, so that a window seen meanwhile finds what is held.
-            let mut held = self.held_shows();
+            let mut held = self.held_show();
             if self.enters_unseen() {
                 if by_open {
-                    *held = join_shows(std::mem::take(&mut *held), payload_json);
+                    if !self.told_shown() {
+                        *held = join_shows(held.take(), payload_json);
+                    }
                     self.open_settled();
-                    self.mark_hidden();
+                    self.opening_moved.send_replace(());
                 }
                 return Ok(());
             }
-            std::mem::take(&mut *held)
+            held.take()
         };
-        if shows.is_empty() {
+        if show.is_none() {
             return self.tell_app_service(event, payload_json, reveal);
         }
-        let shows = match by_open {
-            true => join_shows(shows, payload_json),
-            false => shows,
+        let show = match by_open {
+            true => join_shows(show, payload_json),
+            false => show,
         };
-        for show in shows {
-            self.tell_app_service(AppServiceEvent::OnShow, Some(show), false)?;
-        }
+        self.tell_app_service(AppServiceEvent::OnShow, show, false)?;
         if !by_open {
             crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
         }
         Ok(())
     }
 
-    pub(crate) fn held_shows(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
-        self.held_shows.lock().unwrap_or_else(|e| e.into_inner())
+    /// The show of an open it has yet to hear of, because nobody could see it.
+    pub(crate) fn held_show(&self) -> std::sync::MutexGuard<'_, Option<String>> {
+        self.held_show.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// It was opened and has yet to hear of it, because nobody could see it.
-    pub(crate) fn holds_show(&self) -> bool {
-        !self.held_shows().is_empty()
+    /// `onShow` was the last of the two this session's Logic heard.
+    fn told_shown(&self) -> bool {
+        self.open_shown.load(Ordering::SeqCst) && self.is_shown()
+    }
+
+    /// Whether it is on the screen the whole app leaves, or was as it left.
+    pub(crate) fn moves_with_host(&self, seen: bool) -> bool {
+        if seen {
+            return self.returns_with_host.swap(false, Ordering::SeqCst);
+        }
+        let shown = self.is_opened() && self.told_shown();
+        if shown {
+            self.returns_with_host.store(true, Ordering::SeqCst);
+        }
+        shown
+    }
+
+    /// A host that tells of the page itself has done so before it names the lxapp.
+    pub(crate) fn move_page_with_host(&self, seen: bool) {
+        let moves = match seen {
+            true => self.page_returns_with_host.swap(false, Ordering::SeqCst),
+            false => self.current_page().is_ok_and(|page| page.is_visible()),
+        };
+        if moves {
+            self.page_returns_with_host.store(!seen, Ordering::SeqCst);
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, seen);
+        }
     }
 
     fn tell_app_service(
@@ -1552,41 +1632,48 @@ impl LxApp {
         payload_json: Option<String>,
         reveal: bool,
     ) -> Result<(), lingxia_error::Error> {
-        let mut payload_json = payload_json;
         let mut returns = false;
+        // Hosts report from several threads: whoever flips `shown` also tells Logic before another
+        // may flip it back.
+        let mut turn = None;
         match event {
             AppServiceEvent::OnHide => {
-                let closes =
-                    event_field(payload_json.as_deref(), "reason").as_deref() == Some("close");
-                // Whoever switches a desktop's main says so, and the host reports the page it
-                // took down as well.
-                if !closes && !self.is_shown() && self.has_desktop_window() {
+                if reason_of(payload_json.as_deref()).as_deref() != Some("background") {
+                    self.returns_with_host.store(false, Ordering::SeqCst);
+                    self.page_returns_with_host.store(false, Ordering::SeqCst);
+                }
+                // Several tell of the same hide.
+                if !self.is_shown() {
                     return Ok(());
                 }
+                let closes = reason_of(payload_json.as_deref()).as_deref() == Some("close");
                 // On a desktop the page hides before its lxapp and shows after it, whoever
                 // switches: see `holds_page_show`.
                 if !closes && self.is_desktop_main() {
                     crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
                 }
+                turn = Some(self.show_turn.lock().unwrap_or_else(|e| e.into_inner()));
+                let told = self.told_shown();
                 self.mark_hidden();
+                // One that never heard a show, because nobody saw it yet, hears no hide.
+                if !told {
+                    return Ok(());
+                }
             }
             AppServiceEvent::OnShow => {
                 // A host can report a page as shown behind a browser tab or in a minimized window.
-                let by_host =
-                    event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+                let by_host = is_by_host(payload_json.as_deref());
                 if by_host && (self.is_behind_another_main() || self.is_in_window_out_of_sight()) {
                     return Ok(());
                 }
+                turn = Some(self.show_turn.lock().unwrap_or_else(|e| e.into_inner()));
                 let opened = self.open_shown.load(Ordering::SeqCst);
-                match self.foreground_show(payload_json.as_deref(), reveal) {
-                    ForegroundShow::Drop => {
-                        self.tell_due_page_show();
-                        return Ok(());
-                    }
-                    ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
-                    ForegroundShow::New => returns = opened && !by_host && self.is_desktop_main(),
+                if !self.begins_show(by_host, reveal) {
+                    drop(turn);
+                    self.tell_due_page_show();
+                    return Ok(());
                 }
-                self.recover_terminated_renderers();
+                returns = opened && !by_host && self.is_desktop_main();
             }
             _ => {}
         }
@@ -1597,6 +1684,10 @@ impl LxApp {
             self.executor
                 .call_app_service_event(self.clone_arc(), event, payload_json)
         };
+        drop(turn);
+        if matches!(event, AppServiceEvent::OnShow) {
+            self.recover_terminated_renderers();
+        }
         // Its page stayed mounted behind the other main, so the host has no show of it to report.
         if returns {
             crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
@@ -1614,30 +1705,38 @@ impl LxApp {
 
     /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
     /// a back by that many does (their results settle canceled); `url`'s params become its
-    /// params and reach the `onShow` that reveals it. `false` when no instance is on the stack:
+    /// params, which its `onParams` hears. `false` when no instance is on the stack:
     /// the caller opens one.
     pub fn reuse_page(&self, url: &str) -> Result<bool, lingxia_error::Error> {
         let resolved = self.resolve_entry_route(url);
         let path = resolved.internal_path().to_string();
         let pages = self.get_page_stack_pages();
         let paths: Vec<String> = pages.iter().map(|page| page.path()).collect();
-        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
-            .ok()
-            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())?;
+        let Some(depth) = paths.iter().rev().position(|entry| *entry == path) else {
             return Ok(false);
         };
-        let target = &pages[pages.len() - 1 - plan.depth()];
-        target.hand_off(params);
-        match plan {
-            ReusePlan::Stay => {}
-            ReusePlan::ShowAgain => {
-                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-                self.publish_current_page();
-            }
-            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
-        }
+        let target = &pages[pages.len() - 1 - depth];
+        self.return_to(target, depth, params)?;
         Ok(true)
+    }
+
+    /// Back to `page`, open `depth` pages below the top, giving it `params` if there are any.
+    pub(crate) fn return_to(
+        &self,
+        page: &PageInstance,
+        depth: usize,
+        params: serde_json::Value,
+    ) -> Result<(), lingxia_error::Error> {
+        if params.as_object().is_some_and(|params| !params.is_empty()) {
+            page.give(params);
+        }
+        if depth > 0 {
+            return self.current_page()?.navigate_back(depth as u32);
+        }
+        self.publish_current_page();
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnParams);
+        Ok(())
     }
 
     /// Reuse within the active plugin flow's contiguous stack segment `[base_stack_len..]`.
@@ -1655,22 +1754,12 @@ impl LxApp {
         }
         let flow_pages = &pages[base..];
         let paths: Vec<String> = flow_pages.iter().map(|page| page.path()).collect();
-        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
-            .ok()
-            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())?;
+        let Some(depth) = paths.iter().rev().position(|entry| *entry == path) else {
             return Ok(false);
         };
-        let target = &flow_pages[flow_pages.len() - 1 - plan.depth()];
-        target.hand_off(params);
-        match plan {
-            ReusePlan::Stay => {}
-            ReusePlan::ShowAgain => {
-                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-                self.publish_current_page();
-            }
-            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
-        }
+        let target = &flow_pages[flow_pages.len() - 1 - depth];
+        self.return_to(target, depth, params)?;
         Ok(true)
     }
 
@@ -1802,34 +1891,6 @@ impl NavCurrent {
     }
 }
 
-#[derive(Debug, PartialEq)]
-enum ReusePlan {
-    /// Already on top and no params: nothing moves and nothing is shown.
-    Stay,
-    /// Already on top with params: shown again with them, without a navigation.
-    ShowAgain,
-    /// Close this many pages above it.
-    Back(usize),
-}
-
-impl ReusePlan {
-    fn depth(&self) -> usize {
-        match self {
-            Self::Stay | Self::ShowAgain => 0,
-            Self::Back(depth) => *depth,
-        }
-    }
-}
-
-/// How a reuse reaches the topmost stack entry on `path`; `None` when none is on the stack.
-fn reuse_plan(stack_paths: &[String], path: &str, carries_params: bool) -> Option<ReusePlan> {
-    match stack_paths.iter().rev().position(|entry| entry == path)? {
-        0 if carries_params => Some(ReusePlan::ShowAgain),
-        0 => Some(ReusePlan::Stay),
-        depth => Some(ReusePlan::Back(depth)),
-    }
-}
-
 fn isolated_page_waits_for_page_service(logic_enabled: bool) -> bool {
     // Shape C has no AppService or PageSvc. Its surface-owned View must load as
     // soon as the WebView exists instead of waiting on a service that cannot be
@@ -1900,74 +1961,27 @@ enum Leave {
     Refused(&'static str),
 }
 
-/// A reopen this soon after the show that began a foreground belongs to that foreground.
-const SAME_FOREGROUND: Duration = Duration::from_secs(2);
-/// The `scene` of a show an App Link brought.
-const APP_LINK_SCENE: u64 = 8003;
-
-enum ForegroundShow {
-    /// Starts a foreground, or a reopen while the app is in front.
-    New,
-    /// Repeats this foreground's show: not dispatched.
-    Drop,
-    /// A link reopen joining this foreground's show: `onOpen` runs, `onShow` does not run again.
-    Repeat,
-}
-
 impl LxApp {
-    /// `onShow` runs once per foreground. The host's foreground is dropped while the app is shown
-    /// and before the session's open show, which carries the launch; a second open show is
-    /// dropped; a reopen just after the foreground began joins it. A reveal is dropped while the
-    /// app is shown, and a reopen that is not a link joining a reveal is dropped: both say the
-    /// same page is in front again.
-    fn foreground_show(&self, payload: Option<&str>, reveal: bool) -> ForegroundShow {
-        let args = payload.and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
-        let field = |name: &str| {
-            args.as_ref()
-                .and_then(|args| args.get(name))
-                .and_then(|value| value.as_str())
-                .map(str::to_owned)
-        };
-        let link = payload.is_some_and(is_link);
-        let opened = self.open_shown.load(Ordering::SeqCst);
-        let shown = opened && self.shown.load(Ordering::SeqCst);
-        let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
-            (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
-            (_, Some("open")) if opened => ForegroundShow::Drop,
-            _ if reveal && shown => ForegroundShow::Drop,
-            (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
-                if !link && self.foreground_revealed.load(Ordering::SeqCst) {
-                    ForegroundShow::Drop
-                } else {
-                    ForegroundShow::Repeat
-                }
-            }
-            _ => ForegroundShow::New,
-        };
-        if matches!(verdict, ForegroundShow::New) && !shown {
-            *self
-                .foreground_since
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
-            self.foreground_revealed.store(reveal, Ordering::SeqCst);
-        }
-        if field("source").as_deref() != Some("host") {
+    /// Whether a show is one: `onShow` and `onHide` take turns, and several tell of the same
+    /// show. A host's foreground before the session's open is that open's show.
+    fn begins_show(&self, by_host: bool, reveal: bool) -> bool {
+        let told = self.told_shown();
+        if !by_host {
             self.open_shown.store(true, Ordering::SeqCst);
+            self.opening_moved.send_replace(());
             if !reveal {
                 self.open_settled();
             }
+        } else if !self.open_shown.load(Ordering::SeqCst) {
+            return false;
         }
         self.shown.store(true, Ordering::SeqCst);
-        verdict
+        !told
     }
 
     /// Another main took this lxapp's place in front of a desktop window.
     pub(crate) fn leave_front(&self) {
-        let args = crate::lifecycle::AppServiceEventArgs {
-            source: crate::lifecycle::AppServiceEventSource::Lxapp,
-            reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-        }
-        .to_json_string();
+        let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
         let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
         crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
     }
@@ -1983,7 +1997,7 @@ impl LxApp {
             return false;
         }
         let held = visible
-            && (self.open_shown.load(Ordering::SeqCst) || self.holds_show())
+            && (self.open_shown.load(Ordering::SeqCst) || self.held_show().is_some())
             && !self.is_shown()
             && self.is_desktop_main();
         self.page_show_due.store(held, Ordering::SeqCst);
@@ -2004,52 +2018,23 @@ impl LxApp {
     pub(crate) fn open_settled(&self) -> bool {
         self.show_due.swap(false, Ordering::SeqCst)
     }
-
-    fn foreground_age(&self) -> Duration {
-        self.foreground_since
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .map_or(Duration::MAX, |since| since.elapsed())
-    }
 }
 
-fn event_field(payload: Option<&str>, name: &str) -> Option<String> {
+/// The whole app came to the foreground, rather than this lxapp alone.
+fn is_by_host(payload: Option<&str>) -> bool {
+    reason_of(payload).as_deref() == Some("foreground")
+}
+
+fn reason_of(payload: Option<&str>) -> Option<String> {
     let args = serde_json::from_str::<serde_json::Value>(payload?).ok()?;
-    args.get(name)?.as_str().map(str::to_owned)
+    args.get("reason")?.as_str().map(str::to_owned)
 }
 
-/// The shows to tell once an lxapp can be seen: every link, and of the other opens the last. The
-/// first one told is the session's first where that was still held.
-fn join_shows(held: Vec<String>, next: Option<String>) -> Vec<String> {
-    let is_open =
-        |show: &String| event_field(Some(show.as_str()), "reason").as_deref() == Some("open");
-    let first_open = held.iter().any(is_open);
-    let mut shows: Vec<String> = held.into_iter().filter(|show| is_link(show)).collect();
-    shows.extend(next);
-    if first_open
-        && !shows.iter().any(is_open)
-        && let Some(first) = shows.first_mut()
-        && let Ok(serde_json::Value::Object(mut args)) = serde_json::from_str(first)
-    {
-        args.insert("reason".into(), "open".into());
-        *first = serde_json::Value::Object(args).to_string();
-    }
-    shows
-}
-
-fn is_link(show: &str) -> bool {
-    serde_json::from_str::<serde_json::Value>(show)
-        .is_ok_and(|args| args["scene"].as_u64() == Some(APP_LINK_SCENE))
-}
-
-/// Marks a reopen's show as part of a show already sent.
-fn mark_repeat(json: String) -> String {
-    match serde_json::from_str::<serde_json::Value>(&json) {
-        Ok(serde_json::Value::Object(mut args)) => {
-            args.insert("repeat".into(), serde_json::Value::Bool(true));
-            serde_json::Value::Object(args).to_string()
-        }
-        _ => json,
+/// The one show to tell once an lxapp can be seen. The session's first stays its first.
+fn join_shows(held: Option<String>, next: Option<String>) -> Option<String> {
+    match held {
+        Some(held) if reason_of(Some(&held)).as_deref() == Some("open") => Some(held),
+        _ => next,
     }
 }
 
@@ -2218,49 +2203,6 @@ mod tests {
         let error = validate_navigation_stack(&stack, None, "pages/new", NavigationType::Forward)
             .unwrap_err();
         assert_eq!(navigation_reason(error), "stackFull");
-    }
-
-    #[test]
-    fn reuse_returns_to_the_topmost_instance_of_the_page() {
-        use super::{ReusePlan, reuse_plan};
-        let stack: Vec<String> = [
-            "pages/home",
-            "pages/cart",
-            "pages/item",
-            "pages/cart",
-            "pages/pay",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-        assert_eq!(
-            reuse_plan(&stack, "pages/cart", false),
-            Some(ReusePlan::Back(1)),
-            "the upper of two, one page above it"
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/home", true),
-            Some(ReusePlan::Back(4))
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/other", true),
-            None,
-            "none open: a plain go"
-        );
-    }
-
-    #[test]
-    fn reusing_the_top_page_shows_it_again_only_with_params() {
-        use super::{ReusePlan, reuse_plan};
-        let stack = vec!["pages/home".to_string(), "pages/pay".to_string()];
-        assert_eq!(
-            reuse_plan(&stack, "pages/pay", true),
-            Some(ReusePlan::ShowAgain)
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/pay", false),
-            Some(ReusePlan::Stay)
-        );
     }
 
     #[test]

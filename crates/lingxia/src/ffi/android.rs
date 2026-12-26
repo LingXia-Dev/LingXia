@@ -10,7 +10,6 @@ use lingxia_messaging::invoke_callback;
 use lingxia_platform::CachedClass;
 use log::{error, info, warn};
 use lxapp::{
-    AppServiceEvent, AppServiceEventArgs, AppServiceEventReason, AppServiceEventSource,
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
     PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
 };
@@ -1016,6 +1015,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppOpened<'a>(
             target: PageTarget::Path(path),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1064,6 +1064,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppPageOpened<'a>(
             target: PageTarget::Path(route),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1528,14 +1529,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppShow(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventArgs {
-                source: AppServiceEventSource::Host,
-                reason: AppServiceEventReason::Foreground,
-            }
-            .to_json_string();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnShow, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, true);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -1561,14 +1555,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppHide(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventArgs {
-                source: AppServiceEventSource::Host,
-                reason: AppServiceEventReason::Background,
-            }
-            .to_json_string();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnHide, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, false);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -1696,7 +1683,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
     session_id: jlong,
     url: JString<'a>,
     ephemeral_web_data: jboolean,
-    url_callback: jboolean,
+    surface_id: JString<'a>,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         let appid = match appid.try_to_string(env) {
@@ -1704,6 +1691,10 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             Err(_) => return Ok(JString::null()),
         };
         let url = match url.try_to_string(env) {
+            Ok(value) => value.to_string(),
+            Err(_) => return Ok(JString::null()),
+        };
+        let surface_id = match surface_id.try_to_string(env) {
             Ok(value) => value.to_string(),
             Err(_) => return Ok(JString::null()),
         };
@@ -1716,7 +1707,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             &url,
             None,
             ephemeral_web_data,
-            url_callback,
+            &surface_id,
         ) {
             Ok(tab_id) => tab_id,
             Err(error) => {
@@ -2180,14 +2171,49 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_asideCommand<'a>(
 
 #[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfaceLoads<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
+    surface_id: JString<'a>,
     url: JString<'a>,
+    main_frame: jboolean,
+    new_window: jboolean,
 ) -> jboolean {
     env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
         let url: String = url.try_to_string(env)?;
-        Ok(lingxia_webview::url_callback::dispatch(&url) as jboolean)
+        Ok(lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfacePersonActed<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+    by_engine: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        lxapp::url_surface_person_acted(&surface_id, by_engine);
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[cfg(feature = "webview")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfaceCrashed<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        lxapp::url_surface_crashed(&surface_id);
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

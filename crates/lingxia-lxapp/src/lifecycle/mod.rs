@@ -7,40 +7,29 @@ use std::hash::Hash;
 pub enum AppServiceEvent {
     // Lifecycle
     OnLaunch,
+    OnOpen,
     OnShow,
     OnHide,
     OnFocusChange,
     OnUserCaptureScreen,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AppServiceEventSource {
-    Host,
-    Lxapp,
-}
-
+/// Why an lxapp is shown (`Open`, `SwitchBack`, `Foreground`) or hidden (the others).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AppServiceEventReason {
-    Foreground,
-    Background,
-    Screenshot,
     Open,
-    Close,
     SwitchBack,
+    Foreground,
+    Close,
     SwitchAway,
+    Background,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-pub struct AppServiceEventArgs {
-    pub source: AppServiceEventSource,
-    pub reason: AppServiceEventReason,
-}
-
-impl AppServiceEventArgs {
-    pub fn to_json_string(self) -> String {
-        serde_json::to_string(&self).unwrap_or_else(|_| "{}".to_string())
+impl AppServiceEventReason {
+    /// What `onShow` and `onHide` receive, as JSON.
+    pub fn to_args(self) -> String {
+        serde_json::json!({ "reason": self }).to_string()
     }
 }
 
@@ -48,6 +37,7 @@ impl AppServiceEvent {
     pub fn as_str(&self) -> &'static str {
         match self {
             AppServiceEvent::OnLaunch => "onLaunch",
+            AppServiceEvent::OnOpen => "onOpen",
             AppServiceEvent::OnShow => "onShow",
             AppServiceEvent::OnHide => "onHide",
             AppServiceEvent::OnFocusChange => "onFocusChange",
@@ -58,6 +48,7 @@ impl AppServiceEvent {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "onLaunch" => Some(AppServiceEvent::OnLaunch),
+            "onOpen" => Some(AppServiceEvent::OnOpen),
             "onShow" => Some(AppServiceEvent::OnShow),
             "onHide" => Some(AppServiceEvent::OnHide),
             "onFocusChange" => Some(AppServiceEvent::OnFocusChange),
@@ -78,6 +69,8 @@ impl fmt::Display for AppServiceEvent {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum PageLifecycleEvent {
     OnLoad,
+    /// Params given to an open page. Dispatched, it delivers those that wait.
+    OnParams,
     OnReady,
     OnShow,
     OnHide,
@@ -86,8 +79,9 @@ pub enum PageLifecycleEvent {
 }
 
 impl PageLifecycleEvent {
-    pub const ALL: [PageLifecycleEvent; 6] = [
+    pub const ALL: [PageLifecycleEvent; 7] = [
         PageLifecycleEvent::OnLoad,
+        PageLifecycleEvent::OnParams,
         PageLifecycleEvent::OnReady,
         PageLifecycleEvent::OnShow,
         PageLifecycleEvent::OnHide,
@@ -98,6 +92,7 @@ impl PageLifecycleEvent {
     pub fn as_str(&self) -> &'static str {
         match self {
             PageLifecycleEvent::OnLoad => "onLoad",
+            PageLifecycleEvent::OnParams => "onParams",
             PageLifecycleEvent::OnReady => "onReady",
             PageLifecycleEvent::OnShow => "onShow",
             PageLifecycleEvent::OnHide => "onHide",

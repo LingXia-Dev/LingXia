@@ -173,6 +173,14 @@ name = "service_env_routes"
 required-features = ["testing"]
 
 [[test]]
+name = "open_request"
+required-features = ["testing", "standard"]
+
+[[test]]
+name = "phone_visibility"
+required-features = ["testing", "standard"]
+
+[[test]]
 name = "logic_call"
 required-features = ["testing", "standard"]
 
@@ -183,6 +191,18 @@ required-features = ["testing", "standard"]
 [[test]]
 name = "app_visibility"
 required-features = ["testing", "standard"]
+
+[[test]]
+name = "plugin_page"
+required-features = ["testing", "standard", "webview"]
+
+[[test]]
+name = "plugin_page_over_link"
+required-features = ["testing", "standard", "webview"]
+
+[[test]]
+name = "web_document_window"
+required-features = ["testing", "standard", "webview"]
 
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.

@@ -66,7 +66,7 @@ export const messageBubbleRecipe = {
     side: { start: 'items-start', end: 'items-end' } satisfies Record<MessageSide, string>,
   },
   author: {
-    base: 'ps-3 text-caption font-medium text-muted',
+    base: 'max-w-full ps-3 text-caption font-medium text-muted break-words',
   },
   bubble: {
     base: 'max-w-130 px-3 py-2 gap-2 rounded-container',
@@ -75,7 +75,7 @@ export const messageBubbleRecipe = {
     joinBefore: { start: 'rounded-ss-checkbox', end: 'rounded-se-checkbox' } satisfies Record<MessageSide, string>,
     joinAfter: { start: 'rounded-es-checkbox', end: 'rounded-ee-checkbox' } satisfies Record<MessageSide, string>,
   },
-  /** Long words and addresses break rather than push the bubble past the row. */
+  /** The bubble is as wide as its words, up to a measure of its own: `anywhere` lets it be narrower than a long one. */
   text: {
     // A conversation is copied from: the words select, as they would on the Web.
     base: 'text-body wrap-anywhere select-text',
@@ -126,7 +126,8 @@ export const messageBubbleRecipe = {
     closed: 'h-0',
   },
   reasoningText: {
-    base: 'mt-1 mb-2 ps-3 border-s-2 border-line text-footnote text-muted break-words select-text',
+    // As wide as its words, up to a measure of its own, like the bubble.
+    base: 'mt-1 mb-2 ps-3 border-s-2 border-line text-footnote text-muted wrap-anywhere select-text',
   },
   /** MessageToolCall: the reasoning's quiet line, with a mark for where the run stands; its details open behind the same rule. */
   tool: {
@@ -157,14 +158,14 @@ export const messageBubbleRecipe = {
     base: 'shrink-0 text-caption tabular-nums',
   },
   toolDetails: {
-    base: 'mt-1 mb-2 ps-3 border-s-2 border-line gap-2 text-footnote text-muted',
+    base: 'mt-1 mb-2 ps-3 border-s-2 border-line gap-2 text-footnote text-muted break-words',
   },
   toolAnswers: {
     base: 'flex-row flex-wrap gap-2 mt-1 mb-2 ps-3.5',
   },
-  /** MessageNote: a quiet caption centered between the messages. */
+  /** MessageNote: a quiet caption centered between the messages, as wide as its words, so `anywhere` as in the bubble. */
   note: {
-    base: 'self-center max-w-130 px-4 py-2 text-caption text-muted text-center',
+    base: 'self-center max-w-130 px-4 py-2 text-caption text-muted text-center wrap-anywhere',
   },
   /** MessageTyping: their bubble, as small as three dots allow. */
   typing: {

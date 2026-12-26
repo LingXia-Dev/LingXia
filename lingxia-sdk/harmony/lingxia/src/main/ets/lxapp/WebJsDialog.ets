@@ -1,0 +1,95 @@
+/** What a page's `alert`, `confirm` or `prompt` shows; ArkWeb draws none of its own. */
+export interface WebJsDialogContent {
+  /** The host that asked, which the runtime names. */
+  title: string;
+  message: string;
+  /** A prompt's first text; `undefined` for the others. */
+  text?: string;
+  cancelable: boolean;
+  okLabel: string;
+  cancelLabel: string;
+}
+
+/** One dialog on screen. However it goes, the page gets one answer. */
+export class OpenWebJsDialog {
+  private answer?: (accepted: boolean, text: string) => void;
+  private controller?: CustomDialogController;
+
+  constructor(answer: (accepted: boolean, text: string) => void) {
+    this.answer = answer;
+  }
+
+  open(controller: CustomDialogController): void {
+    this.controller = controller;
+    controller.open();
+  }
+
+  /** Takes the dialog off the screen and answers; later calls do nothing. */
+  finish(accepted: boolean, text: string): void {
+    const answer = this.answer;
+    this.answer = undefined;
+    const controller = this.controller;
+    this.controller = undefined;
+    controller?.close();
+    answer?.(accepted, text);
+  }
+}
+
+@CustomDialog
+export struct WebJsDialogPanel {
+  controller: CustomDialogController;
+  content: WebJsDialogContent = {
+    title: '', message: '', cancelable: false, okLabel: '', cancelLabel: ''
+  };
+  done: (accepted: boolean, text: string) => void = () => {};
+  @State private text: string = '';
+
+  aboutToAppear(): void {
+    this.text = this.content.text ?? '';
+  }
+
+  build() {
+    Column({ space: 12 }) {
+      Text(this.content.title)
+        .fontSize(18)
+        .fontWeight(FontWeight.Medium)
+        .fontColor($r('sys.color.ohos_id_color_text_primary'))
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+
+      if (this.content.message.length > 0) {
+        Scroll() {
+          Text(this.content.message)
+            .fontSize(15)
+            .fontColor($r('sys.color.ohos_id_color_text_primary'))
+            .width('100%')
+        }
+        .align(Alignment.Top)
+        .constraintSize({ maxHeight: 320 })
+      }
+
+      if (this.content.text !== undefined) {
+        TextInput({ text: this.text })
+          .defaultFocus(true)
+          .onChange((value: string) => {
+            this.text = value;
+          })
+      }
+
+      Row({ space: 12 }) {
+        if (this.content.cancelable) {
+          Button(this.content.cancelLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
+            .layoutWeight(1)
+            .onClick(() => this.done(false, ''))
+        }
+        Button(this.content.okLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
+          .layoutWeight(1)
+          .onClick(() => this.done(true, this.text))
+      }
+      .width('100%')
+    }
+    .padding(20)
+    .width('100%')
+  }
+}

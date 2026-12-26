@@ -1115,14 +1115,14 @@ mod tests {
         temp
     }
 
-    /// Record `content` as the last embed build of `plan`'s current inputs, with `inputs` as
-    /// its GPU inputs record when given.
-    fn record_build_with(plan: &ResourceBundlePlan, content: &str, inputs: Option<&str>) {
+    /// Record `content` as the last embed build of `plan`'s current inputs, with `records`, each
+    /// a kind and its text, beside it.
+    fn record_build_with(plan: &ResourceBundlePlan, content: &str, records: &[(&str, &str)]) {
         let built = plan.bundle_dir.with_file_name(format!("built-{content}"));
         fs::create_dir_all(&built).unwrap();
         fs::write(built.join("logic.js"), content).unwrap();
-        if let Some(inputs) = inputs {
-            fs::write(crate::lxapp::session_inputs_record(&built), inputs).unwrap();
+        for (kind, text) in records {
+            fs::write(crate::lxapp::session_record(&built, kind), text).unwrap();
         }
         let dist = hash_tree(&built, &[]).unwrap();
         plan.embed_cache
@@ -1138,7 +1138,7 @@ mod tests {
     }
 
     fn record_build(plan: &ResourceBundlePlan, content: &str) {
-        record_build_with(plan, content, None);
+        record_build_with(plan, content, &[]);
     }
 
     fn prepare(plan: ResourceBundlePlan) -> Result<PreparedResourceBundle> {
@@ -1177,7 +1177,7 @@ mod tests {
         record_build_with(
             &plan(),
             "v1",
-            Some(r#"{"pages/home/index.tsx":["../kit.tsx"]}"#),
+            &[("gpu", r#"{"pages/home/index.tsx":["../kit.tsx"]}"#)],
         );
         prepare(plan()).unwrap();
 
@@ -1193,31 +1193,41 @@ mod tests {
         assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
     }
 
-    /// A session seeded from the cache hot-swaps on its first save: the record of the build it
-    /// copied lands beside its output, where the watcher plans from.
+    /// A session seeded from the cache hot-swaps on its first save, and rebuilds for a file that
+    /// Logic holds too: the records of the build it copied land beside its output, where the
+    /// watcher plans from.
     #[test]
-    fn a_seeded_session_plans_a_hot_swap_from_the_restored_record() {
+    fn a_seeded_session_plans_its_first_save_from_the_restored_records() {
         let temp = embed_project();
-        let page = temp.path().join("app/pages/home/index.tsx");
-        fs::create_dir_all(page.parent().unwrap()).unwrap();
-        fs::write(&page, "export function render() {}").unwrap();
-        let record = r#"{"pages/home/index.tsx":["pages/home/index.tsx"]}"#;
+        let app = temp.path().join("app");
+        let page = app.join("pages/home/index.tsx");
+        let shared = app.join("logic/messages.ts");
+        for file in [&page, &shared] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "export {}").unwrap();
+        }
+        let gpu = r#"{"pages/home/index.tsx":["pages/home/index.tsx","logic/messages.ts"]}"#;
+        let logic = serde_json::to_string(&[&shared]).unwrap();
         record_build_with(
             &session_plan(temp.path(), "aaaaaa", BuildProfile::Debug),
             "v1",
-            Some(record),
+            &[("gpu", gpu), ("logic", &logic)],
         );
         let seeded = prepare(session_plan(temp.path(), "bbbbbb", BuildProfile::Debug)).unwrap();
         let restored = crate::lxapp::session_inputs_record(&seeded.dist_dir);
-        assert_eq!(fs::read_to_string(&restored).unwrap(), record);
-        assert_eq!(
+        assert_eq!(fs::read_to_string(&restored).unwrap(), gpu);
+        let first_save = |file| {
             crate::commands::dev::gpu_swap::plan(
-                &temp.path().join("app"),
+                &app,
                 &restored,
-                &std::collections::BTreeSet::from([page]),
-            ),
+                &std::collections::BTreeSet::from([file]),
+            )
+        };
+        assert_eq!(
+            first_save(page),
             Some(vec!["pages/home/index.tsx".to_owned()])
         );
+        assert_eq!(first_save(shared), None);
     }
 
     #[test]

@@ -146,7 +146,7 @@ export function Failed() {
 | `onRetry` | `(() => void)` |  | Shows Retry beside a failure. |
 | `variant` | `AudioPlayerVariant` | `'full'` |  |
 | `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-retry`. |
+| `data-testid` | `string` |  | On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-failure`, `-retry`. |
 
 ## AudioPlayerStatus props
 

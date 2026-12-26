@@ -59,6 +59,19 @@ impl LogicLease {
                 .is_some_and(|app| app.logic_is(self.context))
     }
 
+    /// `App.onLaunch` settled in `app`, whose Logic this keeps, or that Logic ended.
+    pub(super) async fn launch_settled(&self, app: &LxApp) {
+        tokio::select! {
+            _ = app.wait_launch_settled() => {}
+            // A context that failed to start never settles onLaunch.
+            _ = async {
+                while self.is_live() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            } => {}
+        }
+    }
+
     /// The app id whose Logic it keeps.
     pub fn app_id(&self) -> Option<String> {
         self.app.upgrade().map(|app| app.appid.clone())
@@ -200,11 +213,8 @@ impl LxApp {
     }
 
     /// Starts Logic and `App.onLaunch` with no page or window.
-    fn start_logic_without_page(&self) -> Result<(), lingxia_error::Error> {
-        let _open = self
-            .presentation_open_lock
-            .lock()
-            .unwrap_or_else(|err| err.into_inner());
+    pub(super) fn start_logic_without_page(&self) -> Result<(), lingxia_error::Error> {
+        let _open = self.lock_presentation();
         if self.session.is_retired() {
             return Err(lingxia_error::Error::invalid_state(
                 "LxApp instance has been terminated",
@@ -213,7 +223,6 @@ impl LxApp {
         if self.session.is_cancelled() {
             self.session.revive();
         }
-        let launched = self.logic_launched();
         let unseen = !self.presented.load(Ordering::SeqCst)
             && !matches!(
                 self.status(),
@@ -230,9 +239,6 @@ impl LxApp {
             // Shown since `unseen` was read: `mark_shown` may have cleared the mark already.
             if self.presented.load(Ordering::SeqCst) {
                 self.windowless_start.store(0, Ordering::SeqCst);
-            }
-            if !launched {
-                self.launched_before_open.store(true, Ordering::SeqCst);
             }
         }
         self.ensure_app_launch_dispatched()
@@ -456,18 +462,7 @@ impl LxApps {
             )));
         };
         // Neither the admission permit nor the transition lock is held while Logic starts.
-        let started = async {
-            tokio::select! {
-                _ = app.wait_launch_settled() => {}
-                // A context that failed to start never settles onLaunch.
-                _ = async {
-                    while lease.is_live() {
-                        tokio::time::sleep(Duration::from_millis(20)).await;
-                    }
-                } => {}
-            }
-        };
-        let result = match tokio::time::timeout(deadline, started).await {
+        let result = match tokio::time::timeout(deadline, lease.launch_settled(&app)).await {
             Err(_) => Err(lingxia_error::Error::timeout(format!(
                 "{appid}'s App.onLaunch did not settle"
             ))),

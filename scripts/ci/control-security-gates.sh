@@ -67,6 +67,7 @@ case "$profile" in
     cargo test -p lingxia-browser --lib
     cargo test -p lingxia-transfer --lib download::manager::tests
     cargo test -p lingxia --lib host_addon::tests
+    node scripts/ci/test-programs.mjs lingxia
     cargo test -p lingxia-logic --lib authorization::tests
     bash scripts/ci/authority-escape-gate.sh run
     ;;

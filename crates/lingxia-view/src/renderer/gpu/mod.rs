@@ -14,6 +14,7 @@ pub(crate) mod text;
 pub(crate) mod timing;
 pub use super::video;
 pub(crate) mod video_quad;
+mod zeroed;
 
 pub use wgpu;
 
@@ -27,6 +28,8 @@ use std::{
     },
     time::Instant,
 };
+pub(crate) use zeroed::create_page_texture;
+pub use zeroed::create_texture;
 
 static SOFTWARE_ADAPTER: AtomicBool = AtomicBool::new(false);
 
@@ -209,6 +212,8 @@ pub(crate) struct PrepareJob {
     scene_cache_hit: bool,
     /// Drawn for a capture: videos show the frame on screen and no player advances.
     capture: bool,
+    /// Where it drew its videos, once it did, when all of them can be quads.
+    placed: Option<Vec<video_quad::Placement>>,
 }
 
 /// Renders after which kept scenes are encoded again, under the atlas's 64-render entry age.
@@ -306,6 +311,9 @@ impl PrepareJob {
         // renders: well before that, every scene is encoded again.
         let renders = self.renderer.renders();
         let video_epoch = video::epoch();
+        if has_video {
+            self.placed = video_quad::placements(display);
+        }
         let aged = renders.saturating_sub(self.scenes.encoded_at) > ATLAS_REFRESH;
         if self.scenes.video_epoch != video_epoch {
             self.scenes.clear();
@@ -628,6 +636,8 @@ pub struct Presenter {
     video_fence: Option<Arc<()>>,
     /// How the kept frame's videos redraw as quads, for the revision it was built for.
     video_plan: Option<video_quad::Plan>,
+    /// Where the last frame drawn whole has its videos: quads redraw no other place.
+    placed: Option<Vec<video_quad::Placement>>,
     /// Built off the render thread on first need: compiling them would stall a frame.
     video_pipelines: Arc<std::sync::OnceLock<video_quad::Pipelines>>,
     video_pipelines_started: bool,
@@ -936,6 +946,7 @@ impl Presenter {
             page_drawn: None,
             video_fence: software.then(|| Arc::new(())),
             video_plan: None,
+            placed: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
             drew_quads: false,
@@ -978,6 +989,7 @@ impl Presenter {
             page_drawn: None,
             video_fence: None,
             video_plan: None,
+            placed: None,
             video_pipelines: Default::default(),
             video_pipelines_started: false,
             drew_quads: false,
@@ -1210,6 +1222,7 @@ impl Presenter {
             preparation_us: [0; 4],
             scene_cache_hit: false,
             capture: false,
+            placed: None,
         }))
     }
 
@@ -1243,6 +1256,7 @@ impl Presenter {
         self.scene_cache_hit = job.scene_cache_hit;
         self.prepared[job.slot] = Some(job.revision);
         self.drew_quads = false;
+        self.placed = job.placed;
         self.drawn[job.slot] = job.drawn;
         self.lists[job.slot] = job.list;
         Ok(true)
@@ -1417,6 +1431,16 @@ impl Presenter {
         self.retained.take()
     }
 
+    /// The kept frame, when it is the one [`Self::readback`] answers with: lent out as by
+    /// [`Self::take_due`].
+    pub(crate) fn take_read(&mut self) -> Option<(u64, Box<crate::DisplayList>)> {
+        let (revision, _) = self.retained.as_ref()?;
+        if self.held_revision.or(self.presented) != Some(*revision) {
+            return None;
+        }
+        self.retained.take()
+    }
+
     pub(crate) fn device_queue(&self) -> Result<(wgpu::Device, wgpu::Queue), String> {
         let context = self.context.lock()?;
         let device = &context.devices[self.device_id];
@@ -1458,16 +1482,10 @@ impl Presenter {
         let (_, imported) = video::import_frames(&device, &queue, display);
         let import_us = crate::renderer::micros(started);
         let started = Instant::now();
-        let serves = self
-            .video_plan
-            .as_ref()
-            .is_some_and(|plan| plan.serves(revision, slot));
-        // Boxes that changed besides the players' frames go into the plan's layers; with no plan
-        // for the frame the target holds, the target outside the players would go stale.
-        if !damage.is_empty() {
-            let Some(plan) = self.video_plan.as_ref().filter(|_| serves) else {
-                return Ok(None);
-            };
+        let plan = self.video_plan.as_ref();
+        let serves = plan.is_some_and(|plan| plan.serves(revision, slot));
+        // Boxes that changed besides the players' frames go into the plan's layers.
+        if let Some(plan) = plan.filter(|_| serves && !damage.is_empty()) {
             let mut draw = video_quad::Draw {
                 device: &device,
                 queue: &queue,
@@ -1482,6 +1500,9 @@ impl Presenter {
         }
         if !serves {
             self.video_plan = None;
+            let Some(placed) = &self.placed else {
+                return Ok(None);
+            };
             let page_glyphs = self.scenes.glyph_images().cloned().collect();
             let mut draw = video_quad::Draw {
                 device: &device,
@@ -1491,7 +1512,9 @@ impl Presenter {
                 images: &mut self.images,
                 page_glyphs,
             };
-            self.video_plan = video_quad::plan(&mut draw, pipelines, display, revision, slot)?;
+            self.video_plan = video_quad::plan(
+                &mut draw, pipelines, display, placed, damage, revision, slot,
+            )?;
             if self.video_plan.is_some() {
                 video::note_plan(crate::renderer::micros(started));
             }
@@ -1819,15 +1842,14 @@ impl Presenter {
             preparation_us: [0; 4],
             scene_cache_hit: false,
             capture: true,
+            placed: None,
         })
     }
 
     /// Marks `revision` as the newest completed frame while presents are held, so `readback`
-    /// returns it instead of an earlier presented slot.
+    /// returns it instead of an earlier presented slot. Its draw may still be queued.
     pub fn mark_held(&mut self, revision: u64) {
-        if self.prepared.contains(&Some(revision)) {
-            self.held_revision = Some(revision);
-        }
+        self.held_revision = Some(revision);
     }
 
     /// The newest frame this presenter holds, shown or waiting to be, as straight-alpha RGBA rows.

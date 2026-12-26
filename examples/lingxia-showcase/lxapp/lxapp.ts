@@ -1,7 +1,6 @@
 import {
   defineApp,
   lx,
-  type AppLifecycleEventArgs,
   type NavTarget,
   type OpenLink,
   type SidebarAction,
@@ -109,17 +108,16 @@ export default defineApp({
     // Not awaited: the first page's onLoad waits for onLaunch.
     void lookUpPublicIp();
   },
-  onShow(options?: AppLifecycleEventArgs) {
+  onShow() {
     appState.lifecycle.shows++;
     appState.lifecycle.last = 'show';
-    appState.lifecycle.lastShow = options;
   },
   onHide() {
     appState.lifecycle.hides++;
     appState.lifecycle.last = 'hide';
   },
-  onOpen(link: OpenLink) {
-    return targetOfLink(link);
+  onOpen({ link }) {
+    return link ? targetOfLink(link) : undefined;
   },
 });
 

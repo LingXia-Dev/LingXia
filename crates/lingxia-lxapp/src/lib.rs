@@ -78,6 +78,8 @@ thread_local! {
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
+#[cfg(feature = "webview")]
+mod web_navigation;
 
 /// SDK/runtime version of lingxia-lxapp.
 /// This is used for update compatibility checks and can be reported to update services.
@@ -107,10 +109,7 @@ pub use delegate::{LxAppDelegate, LxAppUiEventResult, LxAppUiEventType};
 pub use error::EvalError;
 #[cfg(feature = "js-appservice")]
 pub use error::rong_error;
-pub use lifecycle::{
-    AppServiceEvent, AppServiceEventArgs, AppServiceEventReason, AppServiceEventSource,
-    PageLifecycleEvent,
-};
+pub use lifecycle::{AppServiceEvent, AppServiceEventReason, PageLifecycleEvent};
 pub use lingxia_platform::traits::ui::WindowChrome;
 pub use lingxia_surface;
 pub use lingxia_surface::{FloatDismiss, SurfaceInteraction};
@@ -118,8 +117,6 @@ pub use lingxia_update::default_channel;
 pub use lingxia_update::{
     Channel, PluginVersionReq, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
 };
-#[cfg(feature = "webview")]
-pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
 /// Host-owned data-root override for isolated test runs. Not an lxapp API.
 #[doc(hidden)]
@@ -128,6 +125,8 @@ pub use lxapp::device_region::{
     DeviceRegion, device_region, device_region_snapshot, update_device_region,
     weekday_from_sunday_first,
 };
+#[cfg(feature = "js-appservice")]
+pub use lxapp::plugin_page;
 #[cfg(feature = "dev")]
 pub use lxapp::set_dev_bundle_preparer;
 pub use lxapp::set_num_workers;
@@ -142,7 +141,7 @@ pub use lxapp::{
     LxAppOpenRegion, LxAppRuntimeInfo, LxAppRuntimePageInfo, LxAppRuntimeSurfaceInfo,
     LxAppSecurityPrivilege, ManagedNativeSurface, ModalPickerGuard, PageDefinition,
     PageInstanceEvent, PageInstanceRuntimeInfo, PageOwner, PageQueryInput, PageSurface,
-    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResolution,
+    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResult,
     PresentationKind, ResolvedPage, SceneId, ShellPresence, ShellPresentation,
     ShellSurfaceIdentity, SurfaceKind, SurfacePosition, SurfaceRole,
     add_display_language_effective_listener, await_page_webview, await_page_webview_then,
@@ -161,7 +160,7 @@ pub use lxapp::{
     install_display_language_session_override, installed_lxapp_path, is_declared_icon_reference,
     is_dev_bundle_appid, is_dev_session, is_host_bundled_lxapp, is_public_network_address,
     is_pull_down_refresh_enabled, keep_responsive_for_development, list_lxapps, mark_lxapp_active,
-    navbar, next_surface_context_revision, notify_lxapp_host_visibility,
+    navbar, next_surface_context_revision, notify_host_seen, notify_lxapp_host_visibility,
     notify_lxapp_host_visibility_by_session, notify_page_host_visibility,
     notify_page_host_visibility_by_webtag, notify_page_instance, notify_page_instance_by_id,
     observe_display_language_state, observe_host_appearance, on_low_memory,
@@ -189,13 +188,6 @@ pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
 };
-#[cfg(feature = "js-appservice")]
-pub use lxapp::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
-    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
-};
-#[cfg(feature = "webview")]
-pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};
@@ -203,15 +195,19 @@ pub use page::config::{OrientationConfig, PageOrientation, PageRenderer};
 #[cfg(feature = "webview")]
 pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
-    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
+    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError, Reloaded,
 };
+#[cfg(feature = "webview")]
+pub use page::screen::{DocumentSnapshot, DocumentStatus};
+#[cfg(feature = "webview")]
+pub use page::web_document;
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
     GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewCreation, GpuViewEvent,
     GpuViewGeneration, GpuViewMessage, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
-    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
+    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId, PageVisit,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
 pub use page::{
@@ -230,12 +226,17 @@ pub use provider::{
     register_lxapp_registry_provider, register_provider,
 };
 pub use startup::{
-    LxAppStartupOptions, Scene, append_page_query, parse_channel, parse_optional_channel,
+    LxAppStartupOptions, append_page_query, parse_channel, parse_optional_channel,
     parse_requested_channel,
 };
 pub use update::{
     DownloadedUpdateInfo, OtaUpdateTarget, UpdateManager, ensure_first_install,
     ensure_target_version_ready, prepare_lxapp_open, schedule_lxapp_update_check,
+};
+#[cfg(feature = "webview")]
+pub use web_navigation::{
+    set_app_in_front, url_surface_crashed, url_surface_dialog_closed, url_surface_dialog_title,
+    url_surface_loads, url_surface_person_acted, url_surface_waits,
 };
 
 // Re-export for internal crate usage

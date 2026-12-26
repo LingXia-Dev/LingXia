@@ -18,7 +18,7 @@ import { finishTopLayer, resetTopLayer, copyLayer, forgetGone } from './toplayer
 import { resetSnaps } from './snap.js';
 import { fullscreenFallback, fullscreenDrawn, resolveBare } from './fullscreen.js';
 import { resetVideos } from './video.js';
-import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, resetWebViews } from './webview.js';
+import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, commitWebViews, resetWebViews } from './webview.js';
 import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
@@ -71,7 +71,7 @@ function runCandidate(view, lookup, build, recall = null) {
   Object.assign(render, { active: true, view, lookupLocals: lookup, recall: recall?.memo, recallClosures: recall?.closures });
   if (render.candidate) page.pending = render.candidate.locals;
   render.candidate = { locals: new Map(), callbacks: new Map(), lists: new Map(), resources: new Map(), hookSites: new Set(), refs: new Map(), view,
-    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map(), components: 0 };
+    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map(), webViews: new Map(), components: 0 };
   try { render.scope = 'root'; render.hookPath = []; return build(render.candidate); }
   // A render that throws reverts to the committed page: every pending update is dropped,
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
@@ -156,13 +156,12 @@ export function prepareWindows(windows) {
     candidate.resources = new Map(base.resources);
     candidate.topLayer = copyLayer(base.topLayer);
     candidate.fullscreenHandlers = base.fullscreenHandlers;
-    candidate.webFullscreenHandlers = base.webFullscreenHandlers;
-    candidate.webSources = base.webSources && new Map(base.webSources);
     candidate.tree = copyTree(base.tree, base === page.committed);
     candidate.memo = new Map(base.memo);
     candidate.closures = new Map(base.closures);
     candidate.canvases = new Map(base.canvases);
     candidate.refs = new Map(base.refs);
+    candidate.webViews = new Map(base.webViews);
     candidate.baseLocals = new Map(base.baseLocals);
     retainCells(candidate.baseLocals);
     const encoding = now();
@@ -194,6 +193,7 @@ function commitCandidate() {
   const retained = new Set(page.locals.values()), next = new Map(), definitions = new Map();
   commitCanvases(candidate.canvases, retained);
   commitRefs(candidate.refs);
+  commitWebViews(candidate.webViews);
   for (const [cell, resource] of page.resources) if (!retained.has(cell)) resource.dispose();
   for (const cell of retained) {
     const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);

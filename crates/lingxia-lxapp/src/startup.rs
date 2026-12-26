@@ -2,66 +2,29 @@ use crate::LxApp;
 use crate::lxapp::Channel;
 use lingxia_platform::traits::app_runtime::{LxAppOpenMode, SheetPresentation};
 use lingxia_update::default_channel;
-use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
-pub enum Scene {
-    #[default]
-    System = 8000,
-    NavigateTo = 8001,
-    NavigateBack = 8002,
-    AppLink = 8003,
-}
-
-impl From<i32> for Scene {
-    fn from(n: i32) -> Self {
-        match n {
-            8000 => Scene::System,
-            8001 => Scene::NavigateTo,
-            8002 => Scene::NavigateBack,
-            8003 => Scene::AppLink,
-            _ => Scene::System,
-        }
-    }
-}
-
-#[derive(Deserialize, Debug, Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct LxAppStartupOptions {
     pub path: String,
     pub query: String,
     /// Author-facing page selector. Resolved against `lxapp.json` when the app
     /// opens; native renderers continue to receive the resolved internal path.
-    #[serde(skip)]
     pub page: Option<String>,
     pub release_type: Channel,
-    pub scene: Scene,
-    /// Original inbound URL for `Scene::AppLink`. Cleared with the scene once
-    /// Logic has seen it, so a later plain `onShow` carries no stale link.
-    #[serde(skip)]
+    /// The App Link this open came by, as the OS delivered it; empty without one.
     pub link_url: String,
-    #[serde(skip)]
+    /// `path` and `query` say where the lxapp starts; an open one takes no notice of them, and
+    /// nothing is asked of its Logic.
+    pub(crate) start_only: bool,
     pub open_mode: LxAppOpenMode,
-    #[serde(skip)]
     pub panel_id: String,
-    #[serde(skip)]
     pub sheet: Option<SheetPresentation>,
     /// The lxapp a sheet opens above, fixed when the open was asked for: the
     /// open runs later, and by then another lxapp may be in front.
-    #[serde(skip)]
     pub(crate) opener: Option<std::sync::Weak<LxApp>>,
     /// The lxapp whose Logic asked for this open; a user open never ends it for a worker.
-    #[serde(skip)]
     pub(crate) caller: Option<std::sync::Weak<LxApp>>,
-}
-
-impl serde::Serialize for LxAppStartupOptions {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        self.launch_options_value().serialize(serializer)
-    }
 }
 
 /// Query key carrying a page's non-string params as one JSON object, so a
@@ -251,9 +214,9 @@ impl LxAppStartupOptions {
         self
     }
 
-    /// Sets the `scene` for the startup options.
-    pub fn set_scene(mut self, scene: Scene) -> Self {
-        self.scene = scene;
+    /// The host says where the lxapp starts (a declared page, a restart), and nobody asks for it.
+    pub fn start_only(mut self) -> Self {
+        self.start_only = true;
         self
     }
 
@@ -267,32 +230,6 @@ impl LxAppStartupOptions {
     pub fn set_link_url(mut self, link_url: String) -> Self {
         self.link_url = link_url;
         self
-    }
-
-    /// JS `AppLaunchOptions`: `{ path, query, scene, url }`. Query is a nested
-    /// object so home lxapp Logic can route with `lx.nav.go`. `url` is the
-    /// original inbound link and is present only for `scene: 8003`; `path` is
-    /// the lxapp page, which for a product link is the initial page.
-    pub fn launch_options_value(&self) -> Value {
-        let query =
-            parse_query_string(&self.query).unwrap_or_else(|_| Value::Object(Default::default()));
-        let mut map = serde_json::Map::new();
-        if !self.path.is_empty() {
-            map.insert("path".to_string(), Value::String(self.path.clone()));
-        }
-        map.insert("query".to_string(), query);
-        if !self.link_url.is_empty() {
-            map.insert("url".to_string(), Value::String(self.link_url.clone()));
-        }
-        map.insert(
-            "scene".to_string(),
-            Value::Number(serde_json::Number::from(self.scene as u32)),
-        );
-        Value::Object(map)
-    }
-
-    pub fn launch_options_json(&self) -> String {
-        self.launch_options_value().to_string()
     }
 
     /// Sets the open mode for the startup options.
@@ -381,33 +318,6 @@ mod tests {
         assert_eq!(
             options.query,
             "source=menu%20bar&__lxparams=%7B%22compact%22%3Atrue%7D"
-        );
-    }
-
-    #[test]
-    fn launch_options_nests_query_and_scene() {
-        let options = LxAppStartupOptions::new("pages/home/index")
-            .set_query("page=order&id=42".to_string())
-            .set_scene(super::Scene::AppLink);
-        assert_eq!(
-            options.launch_options_value(),
-            serde_json::json!({
-                "path": "pages/home/index",
-                "query": { "page": "order", "id": "42" },
-                "scene": 8003,
-            })
-        );
-    }
-
-    #[test]
-    fn launch_options_carry_the_inbound_link_url() {
-        let options = LxAppStartupOptions::new("pages/home/index")
-            .set_query("code=1".to_string())
-            .set_scene(super::Scene::AppLink)
-            .set_link_url("https://app.example.com/app/auth/reset?code=1#t".to_string());
-        assert_eq!(
-            options.launch_options_value()["url"],
-            serde_json::json!("https://app.example.com/app/auth/reset?code=1#t")
         );
     }
 }

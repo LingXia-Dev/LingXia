@@ -46,6 +46,7 @@ pub(crate) struct CompositionSurface {
     /// Controller-level event subscriptions owned by the current surface
     /// window; removed before a recreation re-subscribes.
     input_tokens: surface_window::InputSubscriptions,
+    acts: Rc<Acts>,
     /// The host the surface currently lives under, so a recreation from the
     /// geometry/visibility paths knows where to rebuild.
     parent: HWND,
@@ -94,9 +95,10 @@ fn composition_hosting_enabled() -> bool {
 pub(crate) fn create_hosting_controller(
     env: &ICoreWebView2Environment,
     parent: HWND,
+    acts: &Rc<Acts>,
 ) -> StdResult<(ICoreWebView2Controller, HostingMode)> {
     if composition_hosting_enabled() {
-        match create_composition_surface(env, parent) {
+        match create_composition_surface(env, parent, acts) {
             Ok((controller, surface)) => {
                 return Ok((controller, HostingMode::Composition(surface)));
             }
@@ -111,6 +113,7 @@ pub(crate) fn create_hosting_controller(
 fn create_composition_surface(
     env: &ICoreWebView2Environment,
     parent: HWND,
+    acts: &Rc<Acts>,
 ) -> StdResult<(ICoreWebView2Controller, Box<CompositionSurface>)> {
     let env3: ICoreWebView2Environment3 = env.cast().map_err(|err| {
         WebViewError::WebView(format!("WebView2 runtime lacks composition hosting: {err}"))
@@ -124,7 +127,7 @@ fn create_composition_surface(
     let assembled = (|| {
         let dcomp = DcompTree::new(hwnd)?;
         let controller = create_composition_controller(&env3, hwnd)?;
-        let input_tokens = attach_surface(hwnd, &dcomp, &env3, &controller)?;
+        let input_tokens = attach_surface(hwnd, &dcomp, &env3, &controller, acts)?;
         let base: ICoreWebView2Controller = controller.cast().map_err(|err| {
             WebViewError::WebView(format!("composition controller cast failed: {err}"))
         })?;
@@ -136,6 +139,7 @@ fn create_composition_surface(
                 controller,
                 dcomp,
                 input_tokens,
+                acts: Rc::clone(acts),
                 parent,
                 radii: [0; 4],
                 outside: super::CornerOutside::default(),
@@ -161,6 +165,7 @@ fn attach_surface(
     dcomp: &DcompTree,
     env3: &ICoreWebView2Environment3,
     controller: &ICoreWebView2CompositionController,
+    acts: &Rc<Acts>,
 ) -> StdResult<surface_window::InputSubscriptions> {
     unsafe {
         controller
@@ -170,7 +175,7 @@ fn attach_surface(
     let base: ICoreWebView2Controller = controller.cast().map_err(|err| {
         WebViewError::WebView(format!("composition controller cast failed: {err}"))
     })?;
-    let tokens = surface_window::attach_input(hwnd, env3, controller, &base);
+    let tokens = surface_window::attach_input(hwnd, env3, controller, &base, acts);
     dragdrop::register_drop_target(hwnd, controller);
     Ok(tokens)
 }
@@ -235,7 +240,7 @@ impl CompositionSurface {
         let hwnd = surface_window::create_surface_window(parent, self.bounds)?;
         let rebuilt = (|| {
             let dcomp = DcompTree::new(hwnd)?;
-            let tokens = attach_surface(hwnd, &dcomp, &self.env3, &self.controller)?;
+            let tokens = attach_surface(hwnd, &dcomp, &self.env3, &self.controller, &self.acts)?;
             Ok((dcomp, tokens))
         })();
         let (dcomp, tokens) = match rebuilt {

@@ -286,13 +286,10 @@ fn dispatch(command: Commands) -> Result<()> {
                 None => std::env::current_dir()?,
             };
             toolchain::refuse_other_pin(&dir)?;
-            let host_problems = match config::LingXiaConfig::load(&dir) {
-                Ok(host) => platform::ios::check_host(&dir, &host),
-                Err(_) => Vec::new(),
-            };
+            let host = config::has_host_config(&dir).then(|| dir.clone());
             let dir = ProjectContext::resolve_lxapp_or_hosted_subdir(&dir);
             if json {
-                match lxapp::check_in_dir(&dir, host_problems, true) {
+                match lxapp::check_in_dir(&dir, host.as_deref(), true) {
                     Ok(()) => {
                         println!("{}", serde_json::json!({ "ok": true, "problems": [] }));
                     }
@@ -328,7 +325,7 @@ fn dispatch(command: Commands) -> Result<()> {
                     }
                 }
             } else {
-                lxapp::check_in_dir(&dir, host_problems, false)?;
+                lxapp::check_in_dir(&dir, host.as_deref(), false)?;
             }
         }
         Commands::I18n {

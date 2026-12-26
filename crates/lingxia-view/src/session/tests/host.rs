@@ -88,6 +88,7 @@ struct Log {
     hud: Vec<bool>,
     webviews: Vec<Vec<crate::scene::webview::WebViewMount>>,
     exited_webview_fs: Vec<String>,
+    webview_commands: Vec<(String, crate::scene::webview::WebViewCommand)>,
     cleared_webviews: usize,
 }
 
@@ -118,12 +119,16 @@ struct Fake {
     pending: std::sync::atomic::AtomicBool,
     /// Presenting only queues the frame, as a CPU raster thread does.
     defer: std::sync::atomic::AtomicBool,
+    /// The window around the page is hidden, which the host was not told.
+    window_gone: std::sync::atomic::AtomicBool,
     /// A held reveal keeps the outgoing page on screen, as the Windows host does.
     holds_outgoing: std::sync::atomic::AtomicBool,
     /// Simulated worker and UI-thread costs; frames present only once ready.
     costs: Mutex<Option<Costs>>,
     /// Answers to the next `edit_text` calls; `Applied` once they run out.
     edit_outcomes: Mutex<std::collections::VecDeque<EditOutcome>>,
+    /// The next frame built says it began, then waits to be let go.
+    build_gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
 }
 
 impl Fake {
@@ -160,6 +165,11 @@ impl Presenter for Fake {
         _: SurfaceTicket,
         generation: CommitTicket,
     ) -> Result<Option<Encoded>, String> {
+        let gate = self.build_gate.lock().unwrap().take();
+        if let Some((began, go)) = gate {
+            began.send(()).unwrap();
+            go.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
         {
             let mut log = self.log.lock().unwrap();
             log.generations.push(generation);
@@ -289,6 +299,9 @@ impl Presenter for Fake {
             costs.on_screen = Some(frame);
         }
         Ok(true)
+    }
+    fn on_screen(&self) -> bool {
+        !self.window_gone.load(std::sync::atomic::Ordering::Acquire)
     }
     fn deferred(&self, _: &Encoded) -> bool {
         self.defer.load(std::sync::atomic::Ordering::Acquire)
@@ -435,6 +448,11 @@ impl HostEvents for Fake {
     fn exit_webview_fullscreen(&self, web_id: &str) {
         self.main().exited_webview_fs.push(web_id.to_owned());
     }
+    fn command_webview(&self, web_id: &str, command: crate::scene::webview::WebViewCommand) {
+        self.main()
+            .webview_commands
+            .push((web_id.to_owned(), command));
+    }
     fn clear_webviews(&self) {
         self.main().cleared_webviews += 1;
     }
@@ -493,9 +511,11 @@ impl Platform {
                 restart: false,
                 pending: Default::default(),
                 defer: Default::default(),
+                window_gone: Default::default(),
                 holds_outgoing: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
+                build_gate: Default::default(),
             },
             worker.clone(),
             logic,
@@ -856,6 +876,37 @@ fn a_module_that_throws_while_it_loads_keeps_recovery_when_logic_connects() {
         shown.last().is_some_and(|last| last.is_some()),
         "the recovery panel stays shown: {shown:?}"
     );
+}
+
+#[test]
+fn an_svg_drawn_with_fewer_pixels_is_named_once_with_both_sizes() {
+    let worker = ViewWorker::spawn("test-fewer-pixels").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){return h('view',{},...['map.svg','map.svg','data:image/svg+xml,'+'x'.repeat(99)].map((src,i)=>h('image',{src,retryKey:'k'+i,alt:'',style:{position:'absolute',top:0,left:0,width:1024,height:512}})))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let fetched = host.adapter().log.lock().unwrap().fetched.clone();
+    assert_eq!(fetched.len(), 3);
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="500"><pattern id="d" patternUnits="userSpaceOnUse" width="40000" height="1000"><path fill="#28c" d="M0 0h1000v1000h-1000z"/></pattern><path fill="url(#d)" d="M0 0h1000v500h-1000z"/></svg>"##;
+    for (token, _) in fetched {
+        host.image_loaded(token, Ok(svg.into()));
+        platform.settle(&[&host]);
+    }
+    assert_eq!(loaded_images(&host), 2);
+    let mut said = host.adapter().log.lock().unwrap().warnings.clone();
+    said.retain(|warning| warning.starts_with("VIEW_IMAGE"));
+    assert_eq!(said.len(), 2, "{said:?}");
+    let inline = format!("data:image/svg+xml,{}…", "x".repeat(29));
+    for (said, name) in said.iter().zip(["map.svg", inline.as_str()]) {
+        let start = format!("VIEW_IMAGE: {name} is drawn at 1024×512 instead of 2048×1024: ");
+        assert!(said.starts_with(&start), "{said:?}");
+    }
 }
 
 #[test]
@@ -2551,18 +2602,7 @@ fn run_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32) {
         platform.advance(frame);
         let mut vsynced = false;
         loop {
-            for worker in &platform.workers {
-                let (done, wait) = channel();
-                worker.run_background(move |_| {
-                    let _ = done.send(());
-                });
-                wait.recv_timeout(Duration::from_secs(30)).unwrap();
-            }
-            let mut ran = false;
-            while let Ok(task) = platform.tasks.try_recv() {
-                task();
-                ran = true;
-            }
+            let mut ran = run_tasks(platform);
             if !vsynced && std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
                 host.vsync();
                 vsynced = true;
@@ -2573,6 +2613,23 @@ fn run_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32) {
             }
         }
     }
+}
+
+/// Run what the workers and the main thread have to do now; false if there was nothing.
+fn run_tasks(platform: &Platform) -> bool {
+    for worker in &platform.workers {
+        let (done, wait) = channel();
+        worker.run_background(move |_| {
+            let _ = done.send(());
+        });
+        wait.recv_timeout(Duration::from_secs(30)).unwrap();
+    }
+    let mut ran = false;
+    while let Ok(task) = platform.tasks.try_recv() {
+        task();
+        ran = true;
+    }
+    ran
 }
 
 fn animation_frames(host: &ViewHost<Fake>) -> u64 {
@@ -5072,11 +5129,9 @@ fn a_deferred_present_holds_the_next_frame_until_it_reaches_the_screen() {
     );
 }
 
-/// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
-/// a few retries; the platform's redraw for a returning surface tries again.
 #[test]
-fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraws() {
-    let worker = ViewWorker::spawn("test-refused-loop").unwrap();
+fn a_page_draws_again_after_a_deferred_frame_that_panicked() {
+    let worker = ViewWorker::spawn("test-deferred-panic").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
@@ -5089,26 +5144,215 @@ fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraw
     host.set_visible(true);
     platform.settle(&[&host]);
     let handed = || *host.adapter().log.lock().unwrap().handed.last().unwrap();
-    let mut retried = 0;
-    loop {
-        let refused = handed();
-        host.deferred_presented(refused, false);
-        run_frames(&platform, &host, 3);
-        if handed() == refused {
-            break;
-        }
-        retried += 1;
-        assert!(
-            retried < 20,
-            "frames keep coming for a surface that refuses them"
-        );
-    }
-    assert_eq!(retried, crate::session::host::REFUSED_PRESENTS);
-    host.redraw();
+    let first = handed();
+    host.downgrade()
+        .draw_deferred(first, |_| panic!("test fault while rasterizing"));
     run_frames(&platform, &host, 3);
-    host.deferred_presented(handed(), true);
+    let next = handed();
+    assert_ne!(next, first, "the page prepared another frame");
+    host.downgrade().draw_deferred(next, |host| {
+        host.upgrade().unwrap().deferred_presented(next, true);
+    });
     platform.settle(&[&host]);
     assert_eq!(last(&host), ["R"]);
+}
+
+#[test]
+fn a_frame_drawn_while_hidden_keeps_no_more_memory_than_hiding_left() {
+    let worker = ViewWorker::spawn("test-hidden-frame-memory").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',{},'H')}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    let released = || host.adapter().log.lock().unwrap().released_transient;
+    // A frame of a new environment, handed to the raster threads.
+    let draw = || {
+        let before = host.adapter().log.lock().unwrap().handed.len();
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.request_frame();
+        platform.settle(&[&host]);
+        let log = host.adapter().log.lock().unwrap();
+        assert!(log.handed.len() > before, "a frame draws");
+        *log.handed.last().unwrap()
+    };
+    let shown = draw();
+    host.deferred_presented(shown, true);
+    platform.settle(&[&host]);
+    assert_eq!(released(), 0, "a page on screen keeps what it reuses");
+    host.set_visible(false);
+    for reached_the_window in [true, false] {
+        let before = released();
+        let hidden = draw();
+        assert_eq!(released(), before, "it is still drawing");
+        host.deferred_presented(hidden, reached_the_window);
+        while let Ok(task) = platform.tasks.try_recv() {
+            task();
+        }
+        assert_eq!(
+            released(),
+            before + 1,
+            "in the window: {reached_the_window}"
+        );
+    }
+}
+
+/// A page whose target refuses frames: `style` is its one box's.
+fn refused_page(worker: &Arc<ViewWorker>, platform: &Platform, style: &str) -> ViewHost<Fake> {
+    let host = platform.host(
+        worker,
+        &source(&format!(
+            "function render(){{return h('view',{{style:{style}}},h('text',{{}},'R'))}}"
+        )),
+        false,
+    );
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.set_visible(true);
+    host
+}
+
+/// Run `frames` display frames on a target that answers `shown` to each frame drawn; how many
+/// were drawn.
+fn answer_frames(platform: &Platform, host: &ViewHost<Fake>, frames: u32, shown: bool) -> usize {
+    let handed = || {
+        let log = host.adapter().log.lock().unwrap();
+        (log.handed.len(), log.handed.last().copied())
+    };
+    let (before, mut answered) = (handed().0, None);
+    for _ in 0..frames {
+        let (_, newest) = handed();
+        if newest != answered {
+            host.deferred_presented(newest.unwrap(), shown);
+            answered = newest;
+        }
+        run_frames(platform, host, 1);
+    }
+    handed().0 - before
+}
+
+/// A still page's box and an animated one's.
+fn still_and_spinning() -> [String; 2] {
+    let spinning = format!("{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}");
+    ["{}".into(), spinning]
+}
+
+/// A target that refuses every frame is not drawn for at the display's rate, not for an
+/// animation either: a few tries at once, then about one a second, and none while the page is
+/// off screen.
+#[test]
+fn a_surface_refusing_every_frame_is_tried_once_a_second_while_the_page_is_on_screen() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-loop").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.redraw();
+        let refused = |frames| answer_frames(&platform, &host, frames, false);
+        let at_once = refused(30);
+        assert!(
+            (2..=8).contains(&at_once),
+            "{at_once} in half a second: {style}"
+        );
+        let later = refused(300);
+        assert!((3..=5).contains(&later), "{later} in five seconds: {style}");
+        host.window_visible(false);
+        refused(60);
+        assert_eq!(refused(180), 0, "in a stopped window: {style}");
+        host.window_visible(true);
+        assert!(refused(180) > 0, "in a window started again: {style}");
+        let gone = &host.adapter().window_gone;
+        gone.store(true, std::sync::atomic::Ordering::Release);
+        refused(60);
+        assert_eq!(refused(180), 0, "in a hidden window: {style}");
+        gone.store(false, std::sync::atomic::Ordering::Release);
+        assert!(refused(180) > 0, "in a window that shows again: {style}");
+        host.set_visible(false);
+        refused(60);
+        assert_eq!(refused(180), 0, "on a hidden page: {style}");
+    }
+}
+
+/// A target that takes frames again without the platform saying so (a late drawable, a buffer
+/// free again) shows the page's newest frame, and its animation goes on.
+#[test]
+fn a_page_goes_on_after_refused_frames_without_a_word_from_the_platform() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-then-taken").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.environment_changed();
+        // 300 ms of refusals, then nothing but the target's own answer.
+        answer_frames(&platform, &host, 18, false);
+        assert!(!host.frame_is_current(), "{style}");
+        let after = answer_frames(&platform, &host, 180, true);
+        assert!(host.frame_is_current(), "{style}");
+        if style != "{}" {
+            assert!(
+                after > 90,
+                "{after} frames of the animation in three seconds"
+            );
+        }
+    }
+}
+
+/// The one frame tried in a second is dropped when the screen changes before its vsync: no
+/// refusal, but the page still goes on.
+#[test]
+fn a_page_goes_on_when_the_screen_changes_under_the_frame_tried_after_refusals() {
+    for style in &still_and_spinning() {
+        let worker = ViewWorker::spawn("test-refused-then-changed").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = refused_page(&worker, &platform, style);
+        answer_frames(&platform, &host, 30, true);
+        host.redraw();
+        answer_frames(&platform, &host, 30, false);
+        let frame = Duration::from_micros(16_667);
+        let mut waited = 0;
+        while !host.adapter().log.lock().unwrap().vsync {
+            waited += 1;
+            assert!(waited < 90, "no try in a second and a half: {style}");
+            platform.advance_clocked(&[&host], frame);
+            while run_tasks(&platform) {}
+        }
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .insets
+            .bottom += 40.0;
+        host.environment_changed();
+        answer_frames(&platform, &host, 180, true);
+        assert!(host.frame_is_current(), "{style}");
+    }
 }
 
 fn dark_notice() -> u32 {
@@ -8203,6 +8447,110 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
 }
 
 #[test]
+fn a_page_follows_its_web_view_and_asks_it_to_go_on() {
+    use crate::scene::webview::{
+        WebViewCommand, WebViewFailure, WebViewInbound, WebViewReport, WebViewStatus,
+    };
+    const SRC: &str = "https://shop.example/form";
+    let worker = ViewWorker::spawn("test-webview-status").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){\
+           const web=useWebView();\
+           return h('page',{},\
+             h('webview',{webView:web,'aria-label':'Shop',src:'https://shop.example/form',style:{width:120,height:80}}),\
+             h('button',{'data-testid':'again',onClick:()=>web.reload().catch(()=>{})},'Again'),\
+             h('button',{'data-testid':'back',onClick:()=>web.goBack()},'Back'),\
+             h('text',{'data-testid':'log'},[web.status,web.loading?'loading':'still',web.host,web.canGoBack?'back':'',web.error?.message??''].join('|')+(web.error?.recoverable?'|again':'')));\
+         }",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let tell = |sequence: u64, status: WebViewStatus, change: &dyn Fn(&mut WebViewReport)| {
+        let mut report = WebViewReport {
+            sequence,
+            status,
+            error: None,
+            ..WebViewReport::failed(SRC, WebViewFailure::Network, "")
+        };
+        change(&mut report);
+        host.webview_event("wv-1".into(), WebViewInbound::State(report));
+        platform.settle(&[&host]);
+        press_log(&host)
+    };
+    let click = |id: &str| {
+        host.automate(
+            &format!("[data-testid=\"{id}\"]"),
+            None,
+            crate::interaction::view::AutomationAct::Click,
+            false,
+        )
+        .unwrap();
+        platform.settle(&[&host]);
+        std::mem::take(&mut host.adapter().log.lock().unwrap().webview_commands)
+    };
+    // The surface has two pixels a point.
+    let on_page = [120.0, 80.0];
+
+    assert_eq!(press_log(&host), "pending|loading|||");
+    assert!(host.webview_at(on_page).is_none(), "the box is empty");
+    assert!(
+        host.web_capture_ready(false).is_err(),
+        "a screenshot waits for the document"
+    );
+    let done = |report: &mut WebViewReport| {
+        report.host = "shop.example".into();
+        report.can_go_back = true;
+    };
+    assert_eq!(
+        tell(5, WebViewStatus::Done, &done),
+        "done|still|shop.example|back|"
+    );
+    assert!(host.webview_at(on_page).is_some());
+    assert_eq!(
+        tell(4, WebViewStatus::Pending, &|_| {}),
+        "done|still|shop.example|back|",
+        "told late"
+    );
+    assert_eq!(click("back"), [("wv-1".to_owned(), WebViewCommand::GoBack)]);
+
+    let failed = |report: &mut WebViewReport| {
+        report.error = Some((WebViewFailure::Network, "offline".into()));
+    };
+    assert_eq!(
+        tell(6, WebViewStatus::Failed, &failed),
+        "failed|still|||offline|again"
+    );
+    assert!(
+        host.webview_at(on_page).is_none(),
+        "a hidden page takes no touch"
+    );
+    host.web_capture_ready(false)
+        .expect("a screenshot takes the empty box as it is");
+    assert_eq!(click("back"), [], "there is nothing to go back to");
+    assert_eq!(
+        click("again"),
+        [("wv-1".to_owned(), WebViewCommand::Reload)]
+    );
+    for (sequence, failure, again) in [
+        (7, WebViewFailure::Source, ""),
+        (8, WebViewFailure::NotGranted, ""),
+        (9, WebViewFailure::Download, ""),
+        (10, WebViewFailure::OpensApp, "|again"),
+        (11, WebViewFailure::Crashed, "|again"),
+        (12, WebViewFailure::Unsupported, ""),
+    ] {
+        let told = tell(sequence, WebViewStatus::Failed, &|report| {
+            report.error = Some((failure, "why".into()));
+        });
+        assert_eq!(told, format!("failed|still|||why{again}"), "{failure:?}");
+    }
+    assert_eq!(tell(13, WebViewStatus::Closed, &|_| {}), "closed|still|||");
+    assert_eq!(click("again"), [], "nothing is left to load");
+}
+
+#[test]
 fn a_surface_bound_after_a_stop_whose_start_never_came_shows_the_page_again() {
     let worker = ViewWorker::shared("test:stop-without-start").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -9975,6 +10323,8 @@ mod menu_drag;
 
 #[path = "cursor.rs"]
 mod cursor;
+#[path = "drag_settle.rs"]
+mod drag_settle;
 
 /// A page's `fetch` reaches the platform loader as a `fetch:` source, read under the fetch cap,
 /// and its body comes back whole past the image cap.

@@ -238,7 +238,7 @@ pub(crate) fn paint_tabbar_overflow(
             );
         }
         let drew_icon = !item.icon_path.trim().is_empty()
-            && draw_icon_from_path(hdc, &item.icon_path, icon, overflow_icon_size() as u32);
+            && draw_tinted_icon(hdc, &item.icon_path, icon, color);
         if !drew_icon {
             fill_round_rect_aa(hdc, icon, overflow_icon_size() / 2, color);
         }

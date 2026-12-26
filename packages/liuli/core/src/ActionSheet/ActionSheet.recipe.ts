@@ -5,7 +5,9 @@ export const actionSheetParts = {
   grabber: 'view',
   header: 'view',
   title: 'text',
+  message: 'scroll',
   description: 'text',
+  body: 'scroll',
   actions: 'view',
   item: 'button',
   itemContent: 'view',
@@ -29,15 +31,31 @@ export const actionSheetRecipe = {
   grabber: {
     base: 'self-center w-9 h-1 rounded-full bg-text/20',
   },
-  /** The title and the message, set in from the rows' text so they line up with it. */
+  /** The title, set in to line up with the rows' text. */
   header: {
-    base: 'gap-0.5 px-3 pt-1 pb-1',
+    base: 'px-3 pt-1 pb-1',
+    /** The message comes right under it. */
+    described: '-mb-2.5',
   },
   title: {
-    base: 'text-footnote font-semibold text-text',
+    base: 'text-footnote font-semibold text-text break-words',
+  },
+  /**
+   * When the panel reaches its height the message gives way first and scrolls, down to about a line: the rows are
+   * the answers and stay in sight. Only then do they scroll too; the title and Cancel never move.
+   */
+  message: {
+    base: 'shrink-[9999] min-h-5',
+    sheet: 'overscroll-contain',
+  },
+  body: {
+    base: 'shrink min-h-0',
+    sheet: 'overscroll-contain',
   },
   description: {
-    base: 'text-footnote text-muted whitespace-pre-line',
+    base: 'px-3 pb-1 text-footnote text-muted whitespace-pre-line break-words',
+    /** With no title above it. */
+    first: 'pt-1',
   },
   actions: {
     base: 'self-stretch gap-0.5',
@@ -61,7 +79,7 @@ export const actionSheetRecipe = {
   },
   itemLabel: {
     base: 'grow shrink min-w-0',
-    type: 'text-body',
+    type: 'text-body break-words',
   },
   /** Cancel stands apart, under a hairline. */
   cancel: {

@@ -87,6 +87,8 @@ mod shell;
 #[cfg(feature = "shell-chrome")]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod static_settings;
+#[cfg(all(target_os = "windows", feature = "runtime"))]
+mod svg_icon;
 #[cfg(all(target_os = "windows", feature = "components"))]
 mod system_appearance;
 #[cfg(all(target_os = "windows", feature = "terminal-runtime"))]
@@ -669,7 +671,7 @@ fn open_home_app_target(
     page: Option<&str>,
     query: Option<&serde_json::Value>,
 ) -> std::result::Result<(), String> {
-    let options = lxapp::LxAppStartupOptions::for_page(page, query)?;
+    let options = lxapp::LxAppStartupOptions::for_page(page, query)?.start_only();
     lxapp::open_lxapp(appid, options)
         .map(|_| ())
         .map_err(|error| error.to_string())

@@ -125,9 +125,10 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 | Hook | When it fires |
 | --- | --- |
 | `onLoad(params)` | Entering the page, with its params: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
-| `onShow({ params? })` | Becoming visible, on entry and every return. `params` only on the show a `go` with `params` caused: an open, a tab switch, a `reuse`. |
+| `onParams(params)` | Params given to this open page, by a tab switch or a `reuse` with `params`, also when they are the ones it has: the person may have moved on inside the page. A notification or link reaches it only on a tab, or with the params the page already has; with others it opens a new page on top ([one page for all](./lifecycle.md#navigation)). The first params go to `onLoad` only. |
+| `onShow()` | Becoming visible, on entry and every return. |
 | `onReady()` | The document finished rendering, after the first `onShow`. |
-| `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |
+| `onHide()` | Another page over it, or its lxapp left the screen: background, a switch to another main, a close, a collapsed desktop aside. A float, a sheet or a host's cover over it is no `onHide`. |
 | `onUnload()` | Left the stack (`lx.nav.back`, a replace, a tab switch that drops it, `lx.nav.reset`). |
 | `onRefresh()` | Pull to refresh or `refresh()`; needs `pullToRefresh: true` in the View's `config` ([details](./lifecycle.md#two-layers)). |
 
@@ -214,11 +215,15 @@ import { session } from './logic/session';
 
 export default defineApp({
   async onLaunch() {
-    // Once per Logic start. May return the first page; a cold App Link goes to `onOpen`.
+    // Once per Logic start. May return the start page.
     const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
     if (!loaded.ok) console.warn('session not restored', loaded.error);
   },
-  onShow({ source, reason }) {},  // also onHide, onScreenshot, onOpen, onError
+  onOpen({ page }) {
+    // A page, params or a link was asked for; it opens by itself unless this answers another.
+    if (page === 'orders' && !session.get().userId) return { page: 'sign-in' };
+  },
+  // also onShow, onHide, onScreenshot, onError
 });
 ```
 
@@ -342,13 +347,13 @@ A sheet rises over this app (`size: { height }` `'40%'`–`'90%'`, default `'70%
 or `opener`. A sheet has no `show`/`hide`/`focus` (`E_NOT_SUPPORTED`). Phones and the Runner only: on
 desktop the app opens as usual and `sheet.placement` is `'main'`.
 
-`reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would; already
-on top, only `params` show it again. With none open it is a plain `go` (a replace with
-`replace: true`); with one open, `replace` is ignored. It returns no handle.
+`reuse` goes to the topmost open instance, closing the pages above it as `back(n)` would. With
+none open it is a plain `go` (a replace with `replace: true`); with one open, `replace` is
+ignored. It returns no handle.
 `lx.nav.current` is a `Live` of the main stack's top page, `{ page, params } | null`.
 
-A page has one current `page.params`: a reuse or tab switch with `params` replaces it and hands it
-to that `onShow`; one without keeps it. A tab page cannot replace another page.
+A page has one current `page.params`: a reuse or tab switch with `params` replaces it and runs
+`onParams`; one without keeps it. A tab page cannot replace another page.
 Moves run one at a time in the order issued; past 8 waiting, another throws `E_INVALID_STATE`. `{ url }` opens the in-app browser and
 does not join the stack; `await lx.openExternal(url)` hands a URL to the system and rejects
 `E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.

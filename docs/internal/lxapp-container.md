@@ -95,17 +95,24 @@ flowchart LR
   (10 pages) fails before mutating query/opener state; `redirectTo` cannot target a
   tab page; public View navigation routes require configured page names and reject raw paths.
 - **Native-opened plugin pages**: a provider opens a page of a plugin that *home* declares with
-  `open_home_plugin_page`, as a `Cover` (the host's whole window, sidebar and title bar included, not
+  `lingxia::plugin_page::open`, as a `Cover` (the host's whole window, sidebar and title bar included, not
   user-dismissable), a `Sheet`, or a `Drawer` (a panel of fixed width at the left edge of the whole
   window, the rest of it dimmed; a press beside the panel or Escape closes it; for desktop windows).
   The dimmed ground comes at once, the panel with its page's first frame, or after 1 s with a
   small system spinner that goes when the page has drawn. A float
-  opened over either is laid out over the window too. Nothing under them is reached by pointer,
+  opened over either is laid out over the window too. On a phone, Back in one of the three is a
+  `BackPress` with its surface id: a back handler of the page takes it, else a `Sheet` or `Drawer`
+  closes and a `Cover` answers `BackgroundHost`. The flow ends with the opener's future or
+  `PluginPage`, and a page mounted after that closes at once. Nothing under them is reached by pointer,
   keyboard or a screen reader: the host window (macOS `LxAppWindow.cover`, Windows
   `window_host/cover.rs`) hands the keyboard on. Its buttons, edges, minimizing and maximizing stay
   the host's. A launch waits for a `Cover`, never for a `Drawer`. The
   page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
-  instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. One
+  instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. An open waits
+  for the first lxapp on screen. When that is another one (the app was started by a link or a
+  notification) and home is closed, home's Logic starts with no page and the page opens once
+  `App.onLaunch` settled; a lease keeps that Logic while the page is open. Home itself opens later, as
+  after any windowless launch. One
   native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
   this one, once mounted, unless its `lx.plugin.open` flow is newer and has a surface of its own
   (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page
@@ -145,8 +152,8 @@ flowchart LR
   timer ends it through the same locked re-check.
 - **Low memory** additionally ends one unleased launcher-started session, then evicts exactly as
   before; a leased launcher-started session goes only when neither found anything.
-- **Open after a windowless launch** sends no second onLaunch; its query and link reach Logic
-  through that open's `onShow`.
+- **Open after a windowless launch** sends no second onLaunch; what it asks goes to `onOpen`,
+  whose answer the first page waits for, and the start page `onLaunch` picked is used then.
 
 ---
 

@@ -391,8 +391,8 @@ impl WindowsNativeContent for Content {
 struct Bridge;
 
 impl Shell for Bridge {
-    fn presented(&self, token: i64, connection: u64) {
-        gpu_page::presented(token, connection);
+    fn presented(&self, token: i64, connection: u64) -> bool {
+        gpu_page::presented(token, connection)
     }
     fn logic(
         &self,
@@ -515,6 +515,20 @@ impl Shell for Bridge {
     }
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str) {
         gpu_page::webviews::exit_webview_fullscreen(token, web_id);
+    }
+    fn command_webview(
+        &self,
+        token: i64,
+        web_id: &str,
+        command: lingxia_view_windows::lingxia_view::WebViewCommand,
+    ) {
+        gpu_page::webviews::command_webview(
+            token,
+            web_id,
+            command,
+            embedded::deliver,
+            embedded::place,
+        );
     }
     fn clear_webviews(&self, token: i64) {
         gpu_page::webviews::clear_webviews(token, Some(embedded::clear));

@@ -206,10 +206,11 @@ URL normalisation unifies scheme and host case, default ports and the empty
 path. Query and fragment are part of the key. One implementation serves every
 platform.
 
-A reused instance keeps its launch parameters. A new `page` or `params` on a
-reused lxapp reaches its Logic as App `onShow` (`reason: 'switchBack'`, with
-`path` and `query`); its page stack is kept and its launch lifecycle does not
-run again. Other follow-up data goes by messaging.
+A new `page` or `params` on a reused lxapp is asked of its App `onOpen`, and
+the page then opens in the stack it has, in the role it has: never as a second
+instance. Its launch lifecycle does not run again. A declared start page asks
+nothing (`LxAppStartupOptions::start_only`). Other follow-up data goes by
+messaging.
 
 ### 2.3 Open pipeline
 
@@ -243,6 +244,7 @@ covers several causes. Names are those of `@lingxia/logic`.
 | `E_INVALID_STATE` | `appOpenInOtherRole` | The lxapp is live in another role and cannot move there: on another channel, only inside another surface's app navigation, or `lx.nav.go({ app })` to an lxapp docked as an aside |
 | `E_INVALID_STATE` | `rootSurfaceLocked` | Hiding a main; closing the stable root; moving the root out of main |
 | `E_INVALID_STATE` | `surfaceClosed` | Any call on a closed handle |
+| `E_INVALID_STATE` | `appClosed` | The lxapp that asks is not open: `closed` of its own page or tab gives `appClosed`, that of another lxapp's sheet `opener` |
 | `E_INVALID_STATE` | — | Another open or move of the same lxapp is in flight |
 | `E_INVALID_STATE` | `tabBarNotDeclared` | `lx.app.tabBar.update` in an lxapp without a tab bar |
 | `E_INTERNAL` | — | The host failed to open what it accepted |
@@ -293,8 +295,7 @@ moved.
   in the role it has. It never puts back the declared role over one the user
   chose by dragging.
 - A notification or menu target naming an lxapp docked as an aside shows that
-  aside and delivers `page` / `params` as App `onShow`; it does not fail for
-  want of the main.
+  aside and opens the page there; it does not fail for want of the main.
 - An lxapp live only inside another surface's app navigation, or on another
   channel than the one asked for, cannot move: `E_INVALID_STATE` with
   `appOpenInOtherRole`.
@@ -562,9 +563,13 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - Escape in a maximized aside's page, or in the shell, returns the aside to its
   dock; it never collapses it.
 - Escape that neither the page, a text field nor a dialog of the page took closes the front
-  float a tap outside would close. One with `dismiss: 'none'` stays. A held key closes one.
+  float a tap outside would close. One with `dismiss: 'none'` stays, but for the window of a web
+  document native code owns, which it closes. A held key closes one.
 - System Back and edge-swipe Back on a touch host act on the topmost region: an
-  overlaid slot is dismissed whole (§9.2) before the main's stack pops.
+  overlaid slot is dismissed whole (§9.2) before the main's stack pops. In a float they go to its
+  page: an open dialog, then a back handler or leave guard takes them, else the float closes. A
+  float that shows a web document closes at once. A cover asks only its page's back handler and
+  stays; Back then backgrounds the host, and the edge swipe of iOS does nothing.
 
 ### 5.7 Where each host puts the slots
 
@@ -1064,7 +1069,7 @@ There is no `sidebar:` field. Sidebar entries come only from
 
 | Call | Who | Does | Fails with |
 |---|---|---|---|
-| `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
+| `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`), `E_INVALID_STATE` (`appClosed`) |
 | `lx.nav.go({ url })` | any lxapp | A browser tab in main; settles when shown | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
 | `lx.nav.open({ url }, { placement?, edge?, key?, size? })` | any lxapp | A browser tab in main (default) or the side panel; returns its handle at once | as `go({ url })` |
 | `lx.nav.open({ app, page?, params? }, { placement: 'sheet', … })` | any lxapp | Another lxapp as a bottom sheet; returns its `AppSurface` at once | `E_INVALID_ARG`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `appOpenInOtherRole`) |
@@ -1120,8 +1125,14 @@ notifications — are on `lx.host`, never on `lx.control`.
   sheet whatever its position. A window defaults to 960 × 720 dp/pt, clamped
   to the work area. Sizes are hints, clamped by
   admission (§4.3); a non-finite, negative or malformed size fails with
-  `E_INVALID_ARG`, while too little room degrades instead of failing.
-- `interaction.closeButton` adds the standard circular close control. A float
+  `E_INVALID_ARG`, while too little room degrades instead of failing. On Android and
+  iOS a float is placed again when its window changes size; on HarmonyOS it keeps its first place.
+- `interaction.closeButton` adds the standard circular close control. Over a web document native
+  code owns it lies in a strip of its own, 48 high, below the status bar and the notch; the float
+  keeps its size and the document gets the rest. Over anything else it lies on the content.
+  Such a document's drawer has it on touch hosts only; a plugin page's drawer that native code opens
+  leaves 56 dp/pt beside it there, measured on the narrower side of the screen. On iOS, which has no
+  Back, so does every float of full height at a side that only a tap outside closes. A float
   with `dismiss: 'none'` needs it or its own close path. A modal float blocks
   input to what it covers (§5.5) and restores focus on close.
 - An explicit `placement` changes only the live instance, never the declaration or the

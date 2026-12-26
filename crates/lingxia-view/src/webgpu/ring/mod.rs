@@ -67,6 +67,12 @@ pub trait RingMemory: Send + Sync + 'static {
         desc: &SlotDesc,
     ) -> Result<(wgpu::Texture, Self::PageBinding), RingError>;
 
+    /// Whether the page texture `wrap_page` made with `binding` is the slot's memory, not a
+    /// texture of wgpu's own.
+    fn foreign(&self, _binding: &Self::PageBinding) -> bool {
+        true
+    }
+
     /// The slot as a sampled texture of the UI device, imported once per slot. Render thread.
     fn wrap_ui(
         &self,
@@ -493,6 +499,15 @@ impl Ring {
         Ok((index, texture))
     }
 
+    /// Whether wgpu did not make the page texture of slot `index`.
+    pub fn foreign(&self, index: usize) -> bool {
+        self.lock()
+            .slots
+            .get(index)
+            .and_then(|entry| entry.page.as_ref())
+            .is_some_and(|(_, binding)| self.memory.foreign(binding))
+    }
+
     /// The task drew slot `index`: once the page queue has done its work, the slot is finished.
     pub fn present(self: &Arc<Self>, index: usize, queue: &wgpu::Queue) -> Result<(), RingError> {
         let (seq, slot, opaque, device, texture, generation) = {
@@ -580,7 +595,36 @@ impl Ring {
 
     /// Whether a frame newer than `seen` is ready.
     pub fn has_new(&self, seen: u64) -> bool {
-        Self::newest(&self.lock()).is_some_and(|(_, seq)| seq > seen)
+        let ready = || Self::newest(&self.lock()).is_some_and(|(_, seq)| seq > seen);
+        // Only a poll tells that a frame is finished, and a page that drew its last one polls
+        // no more.
+        ready() || (self.poll(wgpu::PollType::Poll) && ready())
+    }
+
+    /// Waits until the page queue has done the frames presented so far, `limit` at most.
+    pub fn finish(&self, limit: std::time::Duration) {
+        self.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: Some(limit),
+        });
+    }
+
+    /// Polls the page device while a frame is on its queue: whether one was. The ring is not
+    /// locked meanwhile, as the completions take its lock.
+    fn poll(&self, how: wgpu::PollType) -> bool {
+        let device = {
+            let inner = self.lock();
+            inner
+                .slots
+                .iter()
+                .any(|entry| matches!(entry.state, State::InFlight(_)))
+                .then(|| inner.page_device.clone())
+                .flatten()
+        };
+        device.is_some_and(|device| {
+            let _ = device.poll(how);
+            true
+        })
     }
 
     /// The canvas's scale, for the compositor's placement.

@@ -810,15 +810,15 @@ test('table: columns size to their content, the same in the reader and the edito
 });
 
 test('loading: before the first snapshot the reader and the editor show a skeleton, and "unavailable" only when the channel fails', async () => {
-  for (const component of ['JinshuView/JinshuView', 'JinshuEditor/JinshuEditor']) {
-    const name = component.split('/')[1];
+  for (const [name, own] of [['JinshuView', ''], ['JinshuEditor', ' confirmLeave={false}']]) {
+    const component = `${name}/${name}`;
     const mount = channel => renderPage(
       linked => `import { useView } from '@lingxia/view';
 import { ${name} } from ${JSON.stringify(`${linked}/src/${component}`)};
 function Doc() {
   const { actions } = useView();
   if (!actions?.syncDoc) return <view />;
-  return <${name} channel={actions.syncDoc} docKey="w3" confirmLeave={false} />;
+  return <${name} channel={actions.syncDoc} docKey="w3"${own} />;
 }
 export function render() { return <page><Doc /></page>; }
 `,
@@ -1120,8 +1120,10 @@ test('find and replace: Replace All changes every match Find counts, any case, a
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
-  screen.press(byLabel(screen, 'Show replace'));
+  assert.equal(byLabel(screen, 'Replace row').props.ariaExpanded, 0);
+  screen.press(byLabel(screen, 'Replace row'));
   await settle();
+  assert.equal(byLabel(screen, 'Replace row').props.ariaExpanded, 1);
   screen.type(byLabel(screen, 'Find text'), 'limit');
   screen.type(byLabel(screen, 'Replace with'), 'a<b> & c');
   await settle();
@@ -1298,7 +1300,7 @@ test('find and replace: an open field with a match takes the replacement, and le
   await settle();
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
-  screen.press(byLabel(screen, 'Show replace'));
+  screen.press(byLabel(screen, 'Replace row'));
   await settle();
   screen.type(byLabel(screen, 'Find text'), 'paragraph');
   screen.type(byLabel(screen, 'Replace with'), 'line');
@@ -1427,7 +1429,7 @@ test('find: a regular expression replaces with its groups in one step; a bad one
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Find and replace'));
   await settle();
-  screen.press(byLabel(screen, 'Show replace'));
+  screen.press(byLabel(screen, 'Replace row'));
   await settle();
   screen.press(byLabel(screen, 'Regular expression'));
   screen.type(byLabel(screen, 'Find text'), '(\\w+ ');
@@ -1561,9 +1563,8 @@ test('bottom bar: pill and status share one row on a transparent dock; the find 
   const firstRow = () => screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Close find') && holds(n, 'Find text') && !holds(n, 'Document toolbar')).at(-1);
   assert.ok(firstRow(), 'find, its steps and close share the first row');
   assert.ok(!hasLabel(screen, 'Replace with') && !hasText(screen, 'Replace all'), 'replace waits behind its toggle');
-  screen.press(byLabel(screen, 'Show replace'));
+  screen.press(byLabel(screen, 'Replace row'));
   await settle();
-  assert.ok(hasLabel(screen, 'Hide replace'));
   assert.ok(!holds(firstRow(), 'Replace with'), 'replace opens on a row of its own');
   const replaceRow = screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Replace with') && !holds(n, 'Find text'))[0];
   assert.ok(replaceRow && holds(replaceRow, 'Replace all') && !holds(replaceRow, 'Close find'), 'the replace field with its two actions');
@@ -2417,7 +2418,7 @@ test('inline markdown, regex atom preservation, URL auto-linking, duplicate atom
   const rMount = await mountLive(regexSource);
   rMount.screen.press(byLabel(rMount.screen, 'Find and replace'));
   await rMount.settle();
-  rMount.screen.press(byLabel(rMount.screen, 'Show replace'));
+  rMount.screen.press(byLabel(rMount.screen, 'Replace row'));
   await rMount.settle();
   rMount.screen.press(byLabel(rMount.screen, 'Regular expression'));
   await rMount.settle();

@@ -912,7 +912,7 @@ pub(crate) fn open_home_app_with_target(
     if lingxia_host_config::terminal_enabled() {
         super::terminal_panel::ensure_configuration_loaded();
     }
-    let options = LxAppStartupOptions::for_page(page, query)?;
+    let options = LxAppStartupOptions::for_page(page, query)?.start_only();
     let app = lxapp::open_lxapp(appid, options).map_err(|err| err.to_string())?;
     // A restarted lxapp cannot reuse browser WebViews attached to its previous
     // session. Persistent pins remain in the bookmark store and reopen cleanly.
@@ -6686,7 +6686,9 @@ fn present_main_surface_inner(
                 let _ = crate::window_host::with_host_layout_batch(|| {
                     let app = lxapp::open_lxapp(
                         &app_id,
-                        LxAppStartupOptions::new(&path).set_release_type(channel),
+                        LxAppStartupOptions::new(&path)
+                            .start_only()
+                            .set_release_type(channel),
                     )
                     .map_err(|error| error.to_string())?;
                     if !present_current_lxapp_main(&app) {
@@ -6975,15 +6977,10 @@ fn activate_main_tab(owner_appid: &str, tab_id: Option<&str>) {
 }
 
 fn panel_startup_options(
-    target_appid: &str,
     path: &str,
     page: Option<&str>,
     query: Option<&serde_json::Value>,
 ) -> lingxia::Result<LxAppStartupOptions> {
-    if let Some(current) = lxapp::try_get(target_appid).and_then(|panel| panel.peek_current_page())
-    {
-        return Ok(LxAppStartupOptions::new(&current));
-    }
     if page.is_some() || query.is_some() {
         return LxAppStartupOptions::for_page(page, query).map_err(lingxia::Error::invalid_arg);
     }
@@ -9076,7 +9073,7 @@ async fn open_panel_lxapp(
 ) -> lingxia::Result<()> {
     let channel = lxapp::resolve_open_channel(appid, None);
     lxapp::prepare_lxapp_open(appid, channel).await?;
-    let options = panel_startup_options(appid, path, page, query)?;
+    let options = panel_startup_options(path, page, query)?.start_only();
     let _ = lxapp::open_lxapp(
         appid,
         options

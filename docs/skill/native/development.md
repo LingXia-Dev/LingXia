@@ -94,6 +94,8 @@ Parameters are recognized by type, in any order, all optional:
   `lingxia::host::HostInvocationContext` to authorize app-owned or granted
   resources;
 - `lingxia::host::HostCancel` (unary only);
+- `lingxia::PageVisit`: the page that called through `page.native`
+  ([Web documents](#web-documents)); any other call fails with `E_INVALID_ARG`;
 - route state: `PageState<T>` (unary only), `lingxia::LxAppState<T>`,
   `lingxia::Host<A>` ([Route state](#route-state));
 - `lingxia::Progress<E>` (required by `stream`) or `ChannelContext` (required by
@@ -359,10 +361,133 @@ A unary route (`async fn`, plain `fn` or `sync`) may take
 `mut state: lingxia::PageState<MyState>` (`MyState: Default + Send + 'static`):
 one value per page instance, and calls on the same page for the same `T`
 serialize; a `sync` route fails instead of waiting while an async call holds it.
-Call such routes through `page.native` in `setup(page)` or `actions`; module-level
-`native` fails. The build bundles the Logic client, so `page.native` needs no
+Call such routes, and those that take a `PageVisit`, through `page.native` in `setup(page)`
+or `actions`; module-level `native` does not have them. The build bundles the Logic client, so `page.native` needs no
 import. Removing the page drops the state, cancels its in-flight calls
 (`HostCancel`) and closes its channels; so does a throwing `setup`.
+
+### Web documents
+
+Sign-in, payment or consent at an outside site, ended by a callback URL. The URLs
+and the code stay in Rust. In a page of yours, grant the page a document for its
+`<webview>`:
+
+```rust
+use lingxia::web_document::{self, WebDocumentRequest};
+
+#[derive(serde::Serialize)]
+struct SignInPage {
+    source: String,
+}
+
+#[lingxia::native("account.signIn", stream)]
+async fn sign_in(
+    page: lingxia::PageVisit,
+    account: lingxia::Host<Account>,
+    progress: lingxia::Progress<SignInPage>,
+) -> lingxia::Result<Profile> {
+    let flow = account.new_flow(); // `state` and PKCE stay here
+    let request = WebDocumentRequest::new(flow.authorize_url(), "my-app://signed-in");
+    let (source, web) = web_document::grant(&page, request)?;
+    progress.send(SignInPage { source })?;
+    let callback = web.wait().await?; // `E_ABORT` once the page took it away
+    account.finish(flow, &callback).await // checks `state`, exchanges the code
+}
+```
+
+The page's action hands its signal on, so that Cancel ends the document too:
+
+```ts
+async *signIn(_: void, { signal }: ActionContext) {
+  return yield* page.native.account.signIn({ signal });
+}
+```
+
+```tsx
+const signIn = useAction(actions.signIn);
+const web = useWebView();
+useBackHandler(() => (web.canGoBack ? web.goBack() : signIn.cancel()), { enabled: signIn.pending });
+
+if (signIn.status === 'done') return <Welcome name={signIn.result.name} />;
+if (signIn.status !== 'streaming') return <SignInButton action={signIn} />; // busy, or `errorText(signIn.error)`
+return (
+  <view className="grow relative">
+    <text>{web.host}</text>
+    <webview webView={web} src={signIn.value.source} aria-label="Sign in" className="grow" />
+    {web.status === 'pending' && <text role="status">Loading…</text>}
+    {web.status === 'closed' && <text role="status">Signing in…</text>}
+    {web.status === 'failed' && (
+      <view role="alert">
+        <text>{errorText(web.error)}</text>
+        {web.error.recoverable && <button onClick={() => web.reload()}><text>Try again</text></button>}
+      </view>
+    )}
+    {web.canGoBack && <button onClick={() => web.goBack()}><text>Back</text></button>}
+    <button onClick={() => signIn.cancel()}><text>Cancel</text></button>
+  </view>
+);
+```
+
+- Mount the `<webview>` when the action has a `source`, not by `web.status`, which
+  starts with it. `closed` while the action runs means Rust is finishing; the
+  action's result or error says how it ended. The page gets no URL, title or message.
+- `reload()` and `goBack()` resolve at once; watch `status` and `loading`.
+- One source is one `<webview>`, once. Moving it takes the same `useWebView()` handle.
+- Read the callback with `Url::parse(&callback)?.query_pairs()`: it may end in the `#…` of
+  the page before.
+- Check `state`: any frame of the document can reach the callback. The site must get
+  there by a link, a redirect or a script; a form post is not delivered.
+- The document is not bound to `security.network.trustedDomains`, but every
+  navigation is https (http too in a dev session). It has no camera, microphone, location, file picker
+  (Windows, and iOS before 18.4, still show theirs), download or `window.opener`. Each tap or key in it lets one link open another app;
+  with VoiceOver only a real link counts, so a button that goes there by script opens it once.
+- It starts signed in nowhere and keeps no cookies, with two exceptions. On HarmonyOS
+  the embedded documents of the app share one session: starting or ending a sign-in
+  signs the others out, and IndexedDB is kept. An Android WebView before 119 shares
+  its cookies with the app's other web views and keeps them.
+- No page of yours: `web_document::open(&app, request, placement)` shows the document
+  in a sheet, drawer or dialog; closing it ends `wait()` with `Closed`. Both take any
+  https address, so never one from an lxapp's payload. The window may use the camera and the
+  microphone once the person allows it, for a sign-in that checks a face, but on iOS, macOS and
+  Windows only: Android and HarmonyOS refuse them.
+  On a desktop that window shows, hides and closes with `app`; hidden, it runs on. Opened while
+  a browser tab is in front, it starts unseen. Over a plugin page you opened from Rust it
+  closes with that page.
+- A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
+  lxapp ends it too, and any window, but not on the first page or a tab, where the person may
+  return to it: put a time limit of your own on `wait()`.
+- A `PageVisit` is good until the page leaves or closes, also when Logic restarts under it
+  (documents granted before end `Closed`: grant again).
+
+### Plugin pages
+
+A sign-in or payment page of yours over every lxapp is a page of a plugin that the home lxapp
+declares, opened from Rust:
+
+```rust
+use lingxia::plugin_page::{self, PluginPagePlacement, PluginPageRequest, PluginPageResult};
+
+let request = PluginPageRequest::new("com.example.account").page("signin").params(&SignIn { attempt: 2 })?;
+let mut sign_in = plugin_page::open(request, PluginPagePlacement::Cover).await?; // or `Sheet`, `Drawer`
+match sign_in.wait().await {
+    PluginPageResult::Ok(value) => finish(value), // `lx.plugin.close(value)`
+    PluginPageResult::Canceled => {}
+}
+```
+
+- `open` may be called during launch: it waits for the first lxapp on screen. When a link started the
+  app in another lxapp, the page opens over that one; of home only `onLaunch` runs, no page and no `onShow`.
+- Home's `onLaunch` finishes before the page opens: never wait for the page there, or `open` fails after 15 s.
+- An error of `open` means the page never opened. Try again after `E_INVALID_STATE`, `E_NETWORK`
+  or `E_INTERNAL`, and after `E_QUOTA` once an lxapp is closed. `E_ABORT` is a cancel while it opened;
+  other codes stay.
+- `Canceled` means it was open and ended without a value. A View that fails once the page is open
+  shows its own "try again" and ends nothing.
+- Back on a phone, and the iPhone's edge swipe, go to the page's `useBackHandler` first. Not taken, they
+  close a `Sheet` or `Drawer`; a `Cover` stays, and Back sends the app to the background.
+- `web_document::grant(&sign_in.page(), request)` gives the open page a document.
+- Dropping `sign_in`, or `open` while it runs (a time limit), closes it, and the plugin sees a cancel, after a
+  success too: let the page finish itself where it should know.
 
 ### DTO types
 
@@ -409,6 +534,17 @@ opens a channel (`send`, `recv`; dropping closes it). `call_as::<T, MyError>` re
 `RouteError::Route(MyError)` for the route's error enum (add `Deserialize`) and
 `RouteError::Framework` otherwise. `lingxia build` fails if `testing` reaches the app's
 own dependency graph.
+
+A route that takes a `PageVisit` is called from `host.page()`, and the test plays
+the web document's outcome:
+
+```rust
+let page = host.page();
+let mut call = page.stream::<SignInPage, Profile>("account.signIn", ());
+let source = call.next().await.unwrap().unwrap().source;
+page.web_document(&source).finish("my-app://signed-in?code=c&state=s"); // or `.close()`, `.crash()`
+let profile = call.result().await.unwrap();
+```
 
 ## Facades
 

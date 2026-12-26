@@ -291,8 +291,6 @@ export const labels = {
   changeSize: 'lab.label.changeSize',
   rotate: 'lab.label.rotate',
   reverse: 'lab.label.reverse',
-  showNote: 'lab.label.showNote',
-  hideNote: 'lab.label.hideNote',
   pieceNote: 'lab.label.pieceNote',
   hide: 'lab.label.hide',
   show: 'lab.label.show',
