@@ -8,6 +8,7 @@ use std::time::Duration;
 const HOME: &str = "com.example.asked-home";
 const CHAT: &str = "com.example.asked-chat";
 const TABS: &str = "com.example.asked-tabs";
+const FULL: &str = "com.example.asked-full";
 
 fn __lingxia_install_routes() {}
 
@@ -16,7 +17,7 @@ fn store() -> &'static lingxia::testing::TestStore {
     STORE.get_or_init(|| {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
-        for appid in [HOME, CHAT, TABS] {
+        for appid in [HOME, CHAT, TABS, FULL] {
             let dir = packages.path().join(appid);
             std::fs::create_dir_all(&dir).unwrap();
             let mut logic = "__registerApp({});".to_string();
@@ -135,4 +136,19 @@ async fn a_tab_asked_of_an_open_lxapp_is_switched_to() {
     opens(TABS, Some("home"), json!({}));
     stands(TABS, &["home"]).await;
     assert_eq!(app(TABS).get_tabbar().unwrap().get_selected_index(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_asked_of_a_full_stack_takes_the_place_of_the_top_one() {
+    opens(FULL, None, json!({}));
+    for id in 1..10 {
+        pushes(FULL, "chat", &format!("?id={id}"));
+    }
+    opens(FULL, Some("chat"), json!({ "id": "asked" }));
+    let pages = [
+        "home", "chat 1", "chat 2", "chat 3", "chat 4", "chat 5", "chat 6", "chat 7", "chat 8",
+    ];
+    let mut expected = pages.to_vec();
+    expected.push("chat asked");
+    stands(FULL, &expected).await;
 }

@@ -826,7 +826,7 @@ impl LxApp {
         };
 
         self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed();
+        self.evict_inactive_pages_if_needed(&page);
         page.set_query(query);
         if created {
             self.start_page_instance(&page);
@@ -873,7 +873,7 @@ impl LxApp {
                 .insert(page.instance_id_string(), page.clone());
         }
         self.pin_if_tabbar_page(&page, &path);
-        self.evict_inactive_pages_if_needed();
+        self.evict_inactive_pages_if_needed(&page);
         page.set_query(query);
         page.mark_entering();
         self.start_page_instance(&page);
@@ -902,8 +902,9 @@ impl LxApp {
         page_count > max_allowed
     }
 
-    /// Evict least recently used pages when memory is full
-    fn evict_inactive_pages_if_needed(&self) {
+    /// Evict least recently used pages when memory is full; never `entering`, which is about to
+    /// go on the stack.
+    fn evict_inactive_pages_if_needed(&self, entering: &PageInstance) {
         if !self.should_evict_pages() {
             return;
         }
@@ -922,6 +923,7 @@ impl LxApp {
             if let Ok(pins) = state.path_pins.lock() {
                 protected.extend(pins.values().cloned());
             }
+            protected.insert(entering.instance_id_string());
             protected
         };
 
