@@ -12,7 +12,7 @@ static READY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default)
 /// What the box of a `<webview>` shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WebViewStatus {
-    /// Nothing yet: the document is on its way.
+    /// Nothing yet: the first document is on its way, or another try after `Failed`.
     Pending,
     /// A document, also while it goes on to another.
     Done,

@@ -88,7 +88,7 @@ Its `status` says what the box shows, in the words `useAction` and `useRead` use
 | `status` | The box | Next |
 | --- | --- | --- |
 | `idle` | no `<webview>` shows the handle | put it on the page |
-| `pending` | empty; the first document of this `src` is on its way | |
+| `pending` | empty; the first document of this `src` is on its way, or another try after `failed` | |
 | `done` | a document, also while it goes on to another (`loading`) | |
 | `failed` | empty; the last load failed or the web page's process ended, and `error` is set | `reload()` when `error.recoverable`, `goBack()` or a new `src` |
 | `closed` | empty; a document native code owns is over, whatever ended it: its action says why | a new `src` |

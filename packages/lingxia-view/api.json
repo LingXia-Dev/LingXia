@@ -9381,8 +9381,8 @@
     },
     {
       "name": "WebViewStatus",
-      "summary": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is empty, `error` says why. `closed`: a document native code owns is over, whatever ended it; the box is empty until `src` changes, and the action that owns the document says why.",
-      "description": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the\nfirst document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is\nempty, `error` says why. `closed`: a document native code owns is over, whatever ended it;\nthe box is empty until `src` changes, and the action that owns the document says why.",
+      "summary": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the first document is on its way, or another try after `failed`. `done`: a document is on screen, also while it goes on to another. `failed`: the box is empty, `error` says why. `closed`: a document native code owns is over, whatever ended it; the box is empty until `src` changes, and the action that owns the document says why.",
+      "description": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the\nfirst document is on its way, or another try after `failed`. `done`: a document is on screen, also while it goes on to another. `failed`: the box is\nempty, `error` says why. `closed`: a document native code owns is over, whatever ended it;\nthe box is empty until `src` changes, and the action that owns the document says why.",
       "text": "\"idle\" | \"pending\" | \"done\" | \"failed\" | \"closed\"",
       "source": "src/generated/authoring.d.ts:610",
       "kind": "type",

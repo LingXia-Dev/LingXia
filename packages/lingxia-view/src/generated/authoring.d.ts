@@ -602,8 +602,8 @@ export interface WebViewMessageEvent extends TimeStamped { readonly data: unknow
 /** A navigation the host canceled: an address outside trustedDomains, or a scheme other than https. */
 export interface WebViewBlockedEvent extends TimeStamped { readonly url: string }
 /**
- * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the
- * first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is
+ * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the
+ * first document is on its way, or another try after `failed`. `done`: a document is on screen, also while it goes on to another. `failed`: the box is
  * empty, `error` says why. `closed`: a document native code owns is over, whatever ended it;
  * the box is empty until `src` changes, and the action that owns the document says why.
  */
