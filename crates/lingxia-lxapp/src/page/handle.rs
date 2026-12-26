@@ -7,7 +7,8 @@ use super::{PageInstance, PageInstanceInner};
 ///
 /// Only the runtime makes one: for the page that called a route through `page.native`, which takes
 /// it as a parameter, and for a page native code opened. It names that one visit of the page, not a
-/// later one, and does not keep the page alive.
+/// later one, and does not keep the page alive. It is good for as long as the page is open, over a
+/// restart of its lxapp's Logic too.
 #[derive(Debug, Clone)]
 pub struct PageHandle {
     page: Weak<PageInstanceInner>,

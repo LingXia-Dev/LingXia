@@ -1428,9 +1428,12 @@ impl PageInstance {
         }
     }
 
-    /// A cold restart replaces Logic under a page that stays where it is.
+    /// A cold restart replaces Logic under a page that stays where it is: the same visit of it, so
+    /// a [`PageHandle`] stays good, while the documents it was granted end with what it showed.
     pub(crate) fn prepare_for_cold_restart(&self) {
         self.cancel_bridge_work();
+        #[cfg(feature = "webview")]
+        self.end_web_documents(|| {});
         if let Ok(mut state) = self.inner.state.lock() {
             Self::reset_for_cold_restart(&mut state);
         }

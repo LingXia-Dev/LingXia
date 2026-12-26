@@ -4418,6 +4418,19 @@ impl LxApp {
         self.close_surfaces(ids, reason);
     }
 
+    /// Closes the pages Logic opened in surfaces, whose result nobody waits for once it restarted,
+    /// and frees the slot of a plugin page still on its way. A page native code opened stays.
+    pub(crate) fn close_pages_opened_by_logic(&self) {
+        let ids = self.surface_ids(|record| {
+            record.owner_page_instance_id.is_some() && record.content_page_instance_id.is_some()
+        });
+        self.close_surfaces(ids, CloseReason::OwnerClosed);
+        self.active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take_if(|flow| flow.opening);
+    }
+
     /// Unload every page held by a hidden surface. Each owner's handle closes
     /// with `reclaimed`.
     pub(crate) fn reclaim_hidden_surface_pages(&self) {

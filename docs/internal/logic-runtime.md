@@ -99,6 +99,22 @@ Teardown must leave neither dangling JS roots nor wedged workers:
    called from need not be the one that registered. Futures are exempt: the context's task
    registry drains them at shutdown.
 
+### A restart in place
+
+`cold_restart` gives an open lxapp a new Logic under the pages it shows. **A page lives as long as
+whoever opened it still waits for it**:
+
+- A page on the page stack, and a page native code opened over the lxapp, is attached to the new
+  Logic. It is the same visit: same instance and params, its hooks run once more from `onLoad`, a
+  `PageHandle` stays good. What it showed ends, so a document granted to it ends `Closed`.
+- A page the old Logic opened in a surface closes: the promise that waited for its result is gone.
+  This comes after the new Logic is queued, so an opener that hears of it and opens again is
+  served by the new one.
+
+Native code decides which side it is on by where its opener runs: `ctx.spawn_task` ends with the
+Logic context, and drops the `NativePluginPage` it holds; `rong::spawn_local` belongs to the worker
+thread and goes on.
+
 ---
 
 ## 5. Extension Registration Boundary

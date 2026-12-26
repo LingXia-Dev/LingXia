@@ -451,7 +451,8 @@ return (
 - A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
   lxapp ends it too, and any window, but not on the first page or a tab, where the person may
   return to it: put a time limit of your own on `wait()`.
-- `PageHandle` in Rust names one visit of a page; it is not the `PageHandle` of
+- `PageHandle` in Rust names one visit of a page, and stays good when Logic restarts under the
+  open page (documents granted before end `Closed`: grant again); it is not the `PageHandle` of
   `@lingxia/logic`.
 
 ### DTO types

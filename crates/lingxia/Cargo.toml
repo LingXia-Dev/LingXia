@@ -185,6 +185,10 @@ name = "app_visibility"
 required-features = ["testing", "standard"]
 
 [[test]]
+name = "plugin_page"
+required-features = ["testing", "standard", "webview"]
+
+[[test]]
 name = "web_document_window"
 required-features = ["testing", "standard", "webview"]
 

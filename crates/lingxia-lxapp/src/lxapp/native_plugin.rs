@@ -84,7 +84,8 @@ impl NativePluginPage {
         &self.page_instance_id
     }
 
-    /// The page, to give it something of native code's.
+    /// The page, to give it something of native code's: good for as long as the flow is open, over
+    /// a restart of the host lxapp's Logic too.
     pub fn page(&self) -> PageHandle {
         self.page.clone()
     }

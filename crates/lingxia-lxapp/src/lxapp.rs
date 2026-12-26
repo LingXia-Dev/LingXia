@@ -5034,7 +5034,13 @@ impl LxApp {
         } else {
             self.sync_host_ui();
         }
-        self.recreate_retained_page_services(false)
+        // Without Logic a page in a surface has lost nothing, and runs on.
+        let logic = self.logic_enabled();
+        if logic {
+            // The new Logic is queued by now: what an opener told of this opens next runs there.
+            self.close_pages_opened_by_logic();
+        }
+        self.recreate_retained_page_services(logic)
     }
 
     fn recreate_retained_page_services(
