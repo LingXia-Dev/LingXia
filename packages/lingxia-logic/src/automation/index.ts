@@ -548,6 +548,7 @@ export interface PluginDriver {
    * Show a document at `url` in a sheet over home, as a host shows a web sign-in, and return its
    * handle at once.
    * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
+   * @throws {E_INVALID_STATE} Home is not open.
    * @throws {E_NOT_SUPPORTED} The host has no WebView.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
    */

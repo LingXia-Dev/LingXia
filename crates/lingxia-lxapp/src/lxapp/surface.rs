@@ -2356,9 +2356,10 @@ impl LxApp {
     ) -> Result<PageSurface, lingxia_error::Error> {
         let url_callback = web.waits_for_callback();
         if !self.is_opened() {
-            return Err(lingxia_error::Error::not_supported(
-                "lxapp is closed; surface suppressed",
-            ));
+            return Err(
+                lingxia_error::Error::invalid_state("this lxapp is not open")
+                    .with_reason("appClosed"),
+            );
         }
 
         let id = request.id.trim().to_string();

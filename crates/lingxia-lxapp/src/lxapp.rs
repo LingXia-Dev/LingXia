@@ -7784,7 +7784,11 @@ mod manifest_reload_tests {
         let (_temp, app, _page) = gpu_factory_fixture();
         let request = || WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
         let sheet = WebDocumentPlacement::Sheet { height_ratio: 0.9 };
-        assert!(open(&app, request(), sheet).is_err(), "the lxapp is closed");
+        let refused = open(&app, request(), sheet).err().expect("it is closed");
+        assert_eq!(
+            (refused.code(), refused.reason()),
+            (lingxia_error::code::INVALID_STATE, Some("appClosed"))
+        );
 
         app.set_status(LxAppSessionStatus::Opened);
         for placement in [

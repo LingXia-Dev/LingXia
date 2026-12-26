@@ -293,6 +293,33 @@ async fn a_closed_lxapp_ends_its_sign_in() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_opens_over_a_closed_lxapp() {
+    let window = Window::new();
+    window.brings(OTHER);
+    closes(OTHER);
+    let request = WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
+    let size = Dialog {
+        width: 400.0,
+        height: 500.0,
+    };
+    let refused = open(&app(OTHER), request, size).err().unwrap();
+    assert_eq!(
+        (refused.code(), refused.reason()),
+        (lingxia_error::code::INVALID_STATE, Some("appClosed"))
+    );
+    // Its Logic runs on and hears the same of a page of its own.
+    let float = r#"(async () => {
+        const float = lx.nav.open({ page: "home" }, { placement: "float" });
+        const error = await float.opened.catch(error => error);
+        return [error?.code, error?.reason, (await float.closed).reason];
+    })()"#;
+    assert_eq!(
+        app(OTHER).eval_logic(float.into()).await.unwrap(),
+        json!(["E_INVALID_STATE", "appClosed", "appClosed"])
+    );
+}
+
 /// A document `page` shows, and its end.
 fn granted(
     page: &lxapp::PageInstance,

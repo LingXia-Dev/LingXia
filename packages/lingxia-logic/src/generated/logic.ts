@@ -340,7 +340,7 @@ export interface NavApi {
    * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
    * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} `key` names a live tab.
+   * @throws {E_INVALID_STATE} `key` names a live tab. On `opened`: this app is not open; `reason` is `'appClosed'`.
    */
   open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
   /**

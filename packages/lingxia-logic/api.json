@@ -6002,7 +6002,7 @@
           },
           {
             "code": "E_INVALID_STATE",
-            "when": "`key` names a live tab."
+            "when": "`key` names a live tab. On `opened`: this app is not open; `reason` is `'appClosed'`."
           },
           {
             "code": "E_INVALID_ARG",
@@ -15226,7 +15226,7 @@
               },
               {
                 "code": "E_INVALID_STATE",
-                "when": "`key` names a live tab."
+                "when": "`key` names a live tab. On `opened`: this app is not open; `reason` is `'appClosed'`."
               },
               {
                 "code": "E_INVALID_ARG",

@@ -243,6 +243,7 @@ covers several causes. Names are those of `@lingxia/logic`.
 | `E_INVALID_STATE` | `appOpenInOtherRole` | The lxapp is live in another role and cannot move there: on another channel, only inside another surface's app navigation, or `lx.nav.go({ app })` to an lxapp docked as an aside |
 | `E_INVALID_STATE` | `rootSurfaceLocked` | Hiding a main; closing the stable root; moving the root out of main |
 | `E_INVALID_STATE` | `surfaceClosed` | Any call on a closed handle |
+| `E_INVALID_STATE` | `appClosed` | The lxapp that asks is not open: `closed` of its own page or tab gives `appClosed`, that of another lxapp's sheet `opener` |
 | `E_INVALID_STATE` | — | Another open or move of the same lxapp is in flight |
 | `E_INVALID_STATE` | `tabBarNotDeclared` | `lx.app.tabBar.update` in an lxapp without a tab bar |
 | `E_INTERNAL` | — | The host failed to open what it accepted |
@@ -1068,7 +1069,7 @@ There is no `sidebar:` field. Sidebar entries come only from
 
 | Call | Who | Does | Fails with |
 |---|---|---|---|
-| `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
+| `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`), `E_INVALID_STATE` (`appClosed`) |
 | `lx.nav.go({ url })` | any lxapp | A browser tab in main; settles when shown | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
 | `lx.nav.open({ url }, { placement?, edge?, key?, size? })` | any lxapp | A browser tab in main (default) or the side panel; returns its handle at once | as `go({ url })` |
 | `lx.nav.open({ app, page?, params? }, { placement: 'sheet', … })` | any lxapp | Another lxapp as a bottom sheet; returns its `AppSurface` at once | `E_INVALID_ARG`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `appOpenInOtherRole`) |
