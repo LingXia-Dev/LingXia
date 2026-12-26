@@ -7636,6 +7636,42 @@ mod manifest_reload_tests {
         panic!("no reply to {id}: {:?}", endpoint.1.lock().unwrap());
     }
 
+    /// Its View would wait for ever.
+    #[cfg(feature = "js-appservice")]
+    #[tokio::test]
+    async fn a_call_to_a_page_that_has_no_service_is_refused() {
+        let (temp, app, page) = gpu_factory_fixture_with_logic(true);
+        std::fs::write(temp.path().join("logic.js"), "").unwrap();
+        app.ensure_app_service_running().unwrap();
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let generation = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        let send = |event| page.gpu_view_event(&endpoint, generation, event).unwrap();
+        send(crate::GpuViewEvent::Connected);
+        send(crate::GpuViewEvent::ChannelOpen {
+            id: "channel".into(),
+            topic: "feed".into(),
+            params: None,
+        });
+        send(crate::GpuViewEvent::Call {
+            id: "call".into(),
+            method: "save".into(),
+            params: None,
+            sent_us: 0,
+        });
+        let (_, reply) = gpu_reply(&concrete, "call").await;
+        assert!(reply.contains("E_ABORT"), "{reply}");
+        // Asked first, so answered by now.
+        let heard = concrete.1.lock().unwrap();
+        let refused =
+            |message: &str| message.starts_with("ChannelAck") && message.contains("E_ABORT");
+        assert!(
+            heard.iter().any(|(_, message)| refused(message)),
+            "{heard:?}"
+        );
+    }
+
     #[tokio::test]
     async fn a_gpu_page_without_logic_reaches_its_own_page_routes_and_nothing_else() {
         crate::host::register_builtin_routes();
