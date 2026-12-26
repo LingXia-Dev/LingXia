@@ -190,7 +190,7 @@ class Components {
     // them, whose components also pass `data-*` on.
     const view = fromView(symbol.file);
     const complete = view || Boolean(packageOf(symbol.file.fileName)?.catalog);
-    const component = (shape, functions) => shape && { shape, view, complete, functions: functions.filter(fn => fn.body) };
+    const component = (shape, functions) => shape && { shape, view, complete, file: symbol.file, functions: functions.filter(fn => fn.body) };
     let functions;
     if (symbol.kind === 'variable') {
       const type = symbol.typeAnnotation ?? givenType(symbol.initializer, 'TSAsExpression');
@@ -366,7 +366,11 @@ export function componentPropProblems(files, checker, acceptsProp) {
         const component = components.of(checker.resolveSymbol(node.name));
         const check = (prop, name, how) => {
           if (name === 'key' || name === 'translate' || components.takes(component, name)) return;
-          problems.push(`${at(prop)}: VIEW_PROP: ${name} is not a property of <${jsxTagNameText(node.name)}>${how}${wrongPropHint(name, component.shape.names.keys())}`);
+          const tag = jsxTagNameText(node.name);
+          const own = packageOf(component.file.fileName)?.dir === packageOf(file.fileName)?.dir;
+          const hint = wrongPropHint(name, component.shape.names.keys())
+            || (own ? `, which would drop it: declare it in ${tag}'s props and hand it to an element, or remove it` : '');
+          problems.push(`${at(prop)}: VIEW_PROP: ${name} is not a property of <${tag}>${how}${hint}`);
         };
         if (component) for (const prop of node.attributes) {
           if (prop.type !== 'JSXAttribute') {

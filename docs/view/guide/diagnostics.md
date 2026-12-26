@@ -65,7 +65,7 @@ finds the same mistake, only this message is shown.
 | Code | Fix |
 | --- | --- |
 | `VIEW_TAG` | use an element of the language ([elements](../reference/elements.md)) |
-| `VIEW_PROP` | the element or component does not take that prop, and the message names the nearest it does; object spreads are checked too |
+| `VIEW_PROP` | the element or component does not take that prop, and the message names the nearest it does; a component of your own has to declare it and hand it to an element; object spreads are checked too |
 | `VIEW_STYLE` | an inline `style` key the element does not render |
 | `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; the message names the nearest supported one when it is close |
 | `VIEW_CLASS_UNSUPPORTED` | real Tailwind the renderer cannot draw; the message says what and often what to use instead |
