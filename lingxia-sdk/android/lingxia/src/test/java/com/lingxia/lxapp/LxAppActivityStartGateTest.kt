@@ -59,4 +59,18 @@ class LxAppActivityStartGateTest {
         assertEquals(Decision.START, gate.request(detail))
         assertTrue(gate.activityReady().isEmpty())
     }
+
+    @Test
+    fun aStartIsPendingUntilItsActivityExistsOrItIsGivenUp() {
+        assertEquals(0L, gate.pendingMs())
+        gate.request(home)
+        now += 2_000L
+        assertEquals(3_001L, gate.pendingMs())
+        now += gate.pendingMs()
+        assertEquals(0L, gate.pendingMs())
+        // Nothing holds the next open once the wait is over.
+        assertEquals(Decision.START, gate.request(home))
+        gate.activityReady()
+        assertEquals(0L, gate.pendingMs())
+    }
 }

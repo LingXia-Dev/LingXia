@@ -61,6 +61,10 @@ internal class LxAppActivityStartGate(
         return Decision.QUEUED
     }
 
+    /** How long the start in flight may still hold opens; 0 when there is none to wait for. */
+    fun pendingMs(): Long =
+        if (starting == null) 0L else (staleAfterMs + 1 - (clock() - startedAt)).coerceAtLeast(0L)
+
     /**
      * The started activity exists. Returns the opens it still has to present, in order; the
      * runtime already took each, so presenting must not report it again.

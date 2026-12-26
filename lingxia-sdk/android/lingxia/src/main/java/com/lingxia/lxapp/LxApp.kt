@@ -217,6 +217,9 @@ object LxApp {
     /** `LxAppOpenMode::Sheet`: mobile 70% bottom sheet. */
     private const val OPEN_MODE_SHEET = 2
 
+    /** How long an LxAppActivity start already under way may still take. Main thread only. */
+    internal fun activityStartPendingMs(): Long = activityStart.pendingMs()
+
     @JvmStatic
     internal fun openHome() {
         val homeId = homeAppId

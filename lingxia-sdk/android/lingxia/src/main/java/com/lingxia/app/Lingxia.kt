@@ -182,13 +182,27 @@ object Lingxia {
         // content of its own. Discard it and reveal the live LxApp surface instead of leaving
         // the launch colour on top of the app.
         when (bootstrapHandoff(activity.isTaskRoot, activity.taskId, existingLxAppActivity?.taskId)) {
-            BootstrapHandoff.STAY -> Unit
+            BootstrapHandoff.STAY -> watchForHome(activity)
             BootstrapHandoff.FINISH -> activity.finish()
             BootstrapHandoff.RAISE_APP_TASK_AND_FINISH -> {
                 existingLxAppActivity?.let { raiseTask(activity, it.taskId) }
                 activity.finish()
             }
         }
+    }
+
+    /** [activity] stays under the app: should it come to the front without one, home opens again. */
+    private fun watchForHome(activity: AppCompatActivity) {
+        activity.lifecycle.addObserver(
+            BootstrapHomeWatch(
+                homePresent = { activity.isFinishing || LxApp.getCurrentActivity() != null },
+                startPendingMs = LxApp::activityStartPendingMs,
+                reopenHome = {
+                    Log.w(TAG, "Launch screen in front without home; opening home again")
+                    LxApp.openHome()
+                },
+            )
+        )
     }
 
     private fun raiseTask(context: Context, taskId: Int) {
