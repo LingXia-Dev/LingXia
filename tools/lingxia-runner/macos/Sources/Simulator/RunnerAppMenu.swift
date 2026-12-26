@@ -9,6 +9,7 @@ import AppKit
 @MainActor
 final class RunnerAppMenu: NSObject {
     private static let appRestartTag = 0x4C58_5253
+    private static let appInspectorTag = 0x4C58_494E
     private static let appQuitTag = 0x4C58_5154
 
     func installIfNeeded() {
@@ -58,6 +59,18 @@ final class RunnerAppMenu: NSObject {
             }
         }
 
+        if appMenu.item(withTag: Self.appInspectorTag) == nil {
+            let inspector = NSMenuItem(
+                title: "Open LingXia Inspector",
+                action: #selector(openInspector(_:)),
+                keyEquivalent: "i"
+            )
+            inspector.keyEquivalentModifierMask = [.command, .option]
+            inspector.target = self
+            inspector.tag = Self.appInspectorTag
+            appMenu.insertItem(inspector, at: min(1, appMenu.items.count))
+        }
+
         let hasQuit = appMenu.items.contains { item in
             item.tag == Self.appQuitTag
                 || item.action == #selector(NSApplication.terminate(_:))
@@ -80,5 +93,9 @@ final class RunnerAppMenu: NSObject {
 
     @objc private func restartRunner(_ sender: NSMenuItem) {
         RunnerApp.shared.restartRunner()
+    }
+
+    @objc private func openInspector(_ sender: NSMenuItem) {
+        InspectorWindowController.shared.show()
     }
 }

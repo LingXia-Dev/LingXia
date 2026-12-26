@@ -363,6 +363,14 @@ mod bridge {
         // The system runs low on memory: hidden GPU pages give up their surfaces.
         #[swift_bridge(swift_name = "gpuMemoryPressure")]
         fn gpu_memory_pressure();
+
+        // Open a standalone Runner Inspector GPU page; returns its token or 0.
+        #[swift_bridge(swift_name = "gpuInspectorOpen")]
+        fn gpu_inspector_open() -> i64;
+
+        // Close a standalone Runner Inspector GPU page by token.
+        #[swift_bridge(swift_name = "gpuInspectorClose")]
+        fn gpu_inspector_close(token: i64);
     }
 
     extern "Swift" {
@@ -526,8 +534,30 @@ mod bridge {
 #[path = "overlay.rs"]
 mod overlay;
 
+#[cfg(feature = "devtool")]
+#[path = "inspector.rs"]
+mod inspector;
+
 #[cfg(feature = "standard")]
 pub(super) use overlay::install as install_overlays;
+
+fn gpu_inspector_open() -> i64 {
+    #[cfg(feature = "devtool")]
+    {
+        inspector::open()
+    }
+    #[cfg(not(feature = "devtool"))]
+    {
+        0
+    }
+}
+
+fn gpu_inspector_close(token: i64) {
+    #[cfg(feature = "devtool")]
+    inspector::close(token);
+    #[cfg(not(feature = "devtool"))]
+    let _ = token;
+}
 
 fn gpu_overlay_presents(app_id: &str, window: u64, touched: bool) {
     #[cfg(feature = "standard")]
@@ -686,18 +716,36 @@ fn gpu_page_raster(token: i64, scale: f32) {
     with_page(token, |page| page.raster((scale > 0.0).then_some(scale)));
 }
 
+fn is_inspector_page(token: i64) -> bool {
+    #[cfg(feature = "devtool")]
+    {
+        inspector::is_inspector_token(token)
+    }
+    #[cfg(not(feature = "devtool"))]
+    {
+        let _ = token;
+        false
+    }
+}
+
 fn gpu_page_attach(token: i64, view: usize, width: u32, height: u32) {
-    log::debug!(target: "lingxia_view", "attach token={token} {width}x{height}");
+    if !is_inspector_page(token) {
+        log::debug!(target: "lingxia_view", "attach token={token} {width}x{height}");
+    }
     with_page(token, |page| page.attach(view, width, height));
 }
 
 fn gpu_page_suspend(token: i64) {
-    log::debug!(target: "lingxia_view", "suspend token={token}");
+    if !is_inspector_page(token) {
+        log::debug!(target: "lingxia_view", "suspend token={token}");
+    }
     with_page(token, |page| page.suspend());
 }
 
 fn gpu_page_trim(token: i64) {
-    log::debug!(target: "lingxia_view", "trim token={token}");
+    if !is_inspector_page(token) {
+        log::debug!(target: "lingxia_view", "trim token={token}");
+    }
     with_page(token, |page| page.trim());
 }
 
@@ -1240,13 +1288,15 @@ fn gpu_page_close_request(token: i64) -> bool {
 }
 
 fn gpu_page_window_visible(token: i64, visible: bool) {
-    log::debug!(target: "lingxia_view", "window token={token} visible={visible}");
+    if !is_inspector_page(token) {
+        log::debug!(target: "lingxia_view", "window token={token} visible={visible}");
+    }
     // AppKit reports occlusion: a covered window's surface stays live (minimized and hidden
     // windows suspend their presenter separately).
     with_page(token, |page| {
         // A dev session drives and captures the page whatever is in front of its window.
         #[cfg(feature = "devtool")]
-        if crate::devtool::lxapp_dev_config().is_some() {
+        if !inspector::is_inspector_token(token) && crate::devtool::lxapp_dev_config().is_some() {
             return page.host().window_covered_watched(!visible);
         }
         page.host().window_covered(!visible)
@@ -1305,13 +1355,15 @@ mod live {
         });
     }
 
-    #[cfg(feature = "standard")]
+    #[cfg(any(feature = "standard", feature = "devtool"))]
     pub(super) fn insert_page(token: Token, page: Page) {
         PAGES.with(|pages| pages.borrow_mut().insert(token, page));
     }
 
-    #[cfg(feature = "standard")]
+    #[cfg(any(feature = "standard", feature = "devtool"))]
     pub(super) fn remove_page(token: Token) -> Option<Page> {
+        super::clear_simulated_hinge(token);
+        MEASURED_FACTS.with(|slot| slot.borrow_mut().remove(&token));
         PAGES.with(|pages| pages.borrow_mut().remove(&token))
     }
 
@@ -1492,6 +1544,10 @@ mod live {
             gpu_page::video_orientation(token, orientation.map(gpu_page::state::page_orientation));
         }
         fn console(&self, token: i64, level: log::Level, message: &str) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::console(token, level, message);
         }
         fn claim(&self, token: i64, exclusive: bool) {
@@ -1504,6 +1560,10 @@ mod live {
             super::bridge::gpu_pages_accessibility_event(token, kind, id, text);
         }
         fn presented(&self, token: i64, connection: u64) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::presented(token, connection);
         }
         fn logic(
@@ -1512,6 +1572,13 @@ mod live {
             connection: u64,
             messages: Vec<lingxia_view_apple::lingxia_view::session::logic::ToLogic>,
         ) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                if let Some(session) = super::inspector::logic_of(token) {
+                    session.handle_messages(messages);
+                }
+                return;
+            }
             #[cfg(feature = "standard")]
             if let Some(logic) = super::overlay::logic_of(token) {
                 return logic(messages);
@@ -1524,9 +1591,17 @@ mod live {
             connection: u64,
             signal: lingxia_view_apple::lingxia_view::session::state::StateSignal,
         ) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::state_signal(token, connection, gpu_page::state::from_view(signal));
         }
         fn restart(&self, token: i64, connection: u64) -> bool {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return false;
+            }
             gpu_page::restart(token, connection)
         }
         fn recovery(
@@ -1538,6 +1613,22 @@ mod live {
             let Some(failure) = failure else {
                 return super::bridge::gpu_pages_recovery(token, -1, -1, false, false, "");
             };
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                log::warn!(
+                    target: "lingxia::inspector",
+                    "runner inspector {token} failed: {}",
+                    failure.error
+                );
+                return super::bridge::gpu_pages_recovery(
+                    token,
+                    failure.message.code(),
+                    RecoveryAction::code(failure.action),
+                    failure.covers_page(),
+                    false,
+                    failure.detail.as_deref().unwrap_or_default(),
+                );
+            }
             log::warn!("GPU page {token} failed: {}", failure.error);
             gpu_page::failed(token, &failure.error);
             super::bridge::gpu_pages_recovery(
@@ -1550,9 +1641,17 @@ mod live {
             );
         }
         fn frame_gap(&self, token: i64, owed_ms: u64) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::frame_gap(token, owed_ms);
         }
         fn blank_shown(&self, token: i64, blank_ms: u64) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::blank_shown(token, blank_ms);
         }
         fn load_image(
@@ -1561,6 +1660,11 @@ mod live {
             source: String,
             done: Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>,
         ) -> Box<dyn Send> {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                done(crate::inspector::load_inspector_image(&source));
+                return Box::new(());
+            }
             Box::new(gpu_page::load_image(token, source, done))
         }
         fn video_url(&self, token: i64, source: &str) -> Result<String, String> {
@@ -1596,6 +1700,10 @@ mod live {
             gpu_page::webviews::exit_webview_fullscreen(token, web_id);
         }
         fn clear_webviews(&self, token: i64) {
+            #[cfg(feature = "devtool")]
+            if super::inspector::is_inspector_token(token) {
+                return;
+            }
             gpu_page::webviews::clear_webviews(token, Some(clear_apple_webviews_ui));
         }
     }

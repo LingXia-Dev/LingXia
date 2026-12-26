@@ -597,50 +597,112 @@ fn requests_to_har(requests: &[Value]) -> Value {
     })
 }
 
+fn har_timing_val(v: f64) -> Value {
+    if v < 0.0 { json!(-1) } else { json!(v) }
+}
+
 fn har_entry(request: &Value) -> Value {
     let url = request["url"].as_str().unwrap_or("");
-    let (time, wait, receive) = har_timings(request);
-    json!({
+    let t = har_timings(request);
+    let mut timings = json!({
+        "blocked": -1,
+        "dns": har_timing_val(t.dns),
+        "connect": har_timing_val(t.connect),
+        "send": har_timing_val(t.send),
+        "wait": har_timing_val(t.wait),
+        "receive": har_timing_val(t.receive),
+    });
+    if let Some(ssl) = t.ssl {
+        timings["ssl"] = json!(ssl);
+    }
+    let mut entry = json!({
         "pageref": "page_1",
         "startedDateTime": started_date_time(request),
-        "time": time,
+        "time": t.time,
         "request": har_request(request, url),
         "response": har_response(request),
         "cache": {},
-        "timings": {
-            "blocked": -1,
-            "dns": -1,
-            "connect": -1,
-            "send": -1,
-            "wait": wait,
-            "receive": receive,
-        },
+        "timings": timings,
         "_lingxia": lingxia_fields(request),
-    })
+    });
+    if let Some(addr) = request["remoteAddr"].as_str() {
+        // HAR wants the address alone.
+        let ip = addr
+            .parse::<std::net::SocketAddr>()
+            .map_or_else(|_| addr.to_string(), |addr| addr.ip().to_string());
+        entry["serverIPAddress"] = json!(ip);
+    }
+    entry
 }
 
-/// `(total, wait, receive)` in milliseconds, at 0.1 ms. A missing TTFB makes
-/// the whole duration wait. A missing duration after headers leaves receive
-/// unknown (`-1`).
-fn har_timings(request: &Value) -> (f64, f64, f64) {
+struct HarTimings {
+    time: f64,
+    dns: f64,
+    connect: f64,
+    ssl: Option<f64>,
+    send: f64,
+    wait: f64,
+    receive: f64,
+}
+
+/// Breakdown in milliseconds, at 0.1 ms. Per HAR 1.2, `connect` includes `ssl`
+/// when `tlsMs` is present. `send` is the post-connect request-upload portion
+/// of TTFB; `wait` is the remaining server wait.
+fn har_timings(request: &Value) -> HarTimings {
     let total = millis_field(request, "durationMs").map(tenths);
     let ttfb = millis_field(request, "ttfbMs").map(tenths);
-    let (time, wait, receive) = match (total, ttfb) {
+    let req_sent = millis_field(request, "requestSentMs").map(tenths);
+    let dns_opt = millis_field(request, "dnsMs").map(|v| tenths(v).max(0));
+    let tcp_opt = millis_field(request, "connectMs").map(|v| tenths(v).max(0));
+    let tls_opt = millis_field(request, "tlsMs").map(|v| tenths(v).max(0));
+
+    let connect_setup = dns_opt.unwrap_or(0) + tcp_opt.unwrap_or(0) + tls_opt.unwrap_or(0);
+    let har_connect = match (tcp_opt, tls_opt) {
+        (Some(c), Some(s)) => c + s,
+        (Some(c), None) => c,
+        (None, Some(s)) => s,
+        (None, None) => -1,
+    };
+
+    let split_send_wait = |ceiling: i64| -> (i64, i64) {
+        let setup = connect_setup.min(ceiling).max(0);
+        match req_sent {
+            Some(s) => {
+                let s_clamped = s.min(ceiling).max(setup);
+                ((s_clamped - setup).max(0), (ceiling - s_clamped).max(0))
+            }
+            None => (-1, (ceiling - setup).max(0)),
+        }
+    };
+
+    let (time, send, wait, receive) = match (total, ttfb) {
         (Some(total), Some(ttfb)) => {
-            let wait = ttfb.min(total).max(0);
-            (wait + (total - wait).max(0), wait, (total - wait).max(0))
+            let ttfb = ttfb.min(total).max(0);
+            let (send, wait) = split_send_wait(ttfb);
+            let receive = (total - ttfb).max(0);
+            (ttfb + receive, send, wait, receive)
         }
         (Some(total), None) => {
             let total = total.max(0);
-            (total, total, 0)
+            let (send, wait) = split_send_wait(total);
+            (total, send, wait, 0)
         }
         (None, Some(ttfb)) => {
-            let wait = ttfb.max(0);
-            (wait, wait, -1)
+            let ttfb = ttfb.max(0);
+            let (send, wait) = split_send_wait(ttfb);
+            (ttfb, send, wait, -1)
         }
-        (None, None) => (0, -1, -1),
+        (None, None) => (0, -1, -1, -1),
     };
-    (from_tenths(time), from_tenths(wait), from_tenths(receive))
+    HarTimings {
+        time: from_tenths(time),
+        dns: dns_opt.map_or(-1.0, from_tenths),
+        connect: from_tenths(har_connect),
+        ssl: tls_opt.map(from_tenths),
+        send: from_tenths(send),
+        wait: from_tenths(wait),
+        receive: from_tenths(receive),
+    }
 }
 
 fn tenths(ms: f64) -> i64 {
@@ -1370,5 +1432,38 @@ mod tests {
             har["log"]["pages"][0]["startedDateTime"],
             "1970-01-01T00:00:00.000Z"
         );
+    }
+
+    #[test]
+    fn har_maps_dns_connect_tls_send_wait_receive_and_server_ip() {
+        let har = requests_to_har(&[json!({
+            "id": 99,
+            "owner": "demo",
+            "kind": "fetch",
+            "method": "POST",
+            "url": "https://api.example/v2",
+            "startedAt": "2026-10-16T06:16:08.000Z",
+            "status": 200,
+            "dnsMs": 10.0,
+            "connectMs": 20.0,
+            "tlsMs": 30.0,
+            "remoteAddr": "93.184.216.34:443",
+            "requestSentMs": 65.0,
+            "ttfbMs": 100.0,
+            "durationMs": 140.0,
+            "outcome": "completed",
+            "requestBytes": 16,
+            "responseBytes": 32,
+        })]);
+        let entry = &har["log"]["entries"][0];
+        assert_eq!(entry["serverIPAddress"], "93.184.216.34");
+        assert_eq!(entry["time"], 140.0);
+        assert_eq!(entry["timings"]["dns"], 10.0);
+        // HAR 1.2: connect includes ssl when tlsMs is present
+        assert_eq!(entry["timings"]["connect"], 50.0);
+        assert_eq!(entry["timings"]["ssl"], 30.0);
+        assert_eq!(entry["timings"]["send"], 5.0);
+        assert_eq!(entry["timings"]["wait"], 35.0);
+        assert_eq!(entry["timings"]["receive"], 40.0);
     }
 }

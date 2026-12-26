@@ -2116,6 +2116,9 @@ jobs:
       - name: Check the built desktop media preview page
         run: node crates/lingxia/preview/build.mjs --check
 
+      - name: Check the built Runner Inspector page
+        run: node crates/lingxia/inspector/build.mjs --check
+
       - name: Check that examples do not import from each other
         run: node scripts/ci/check-example-imports.mjs
 
