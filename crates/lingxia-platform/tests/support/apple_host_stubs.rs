@@ -22,12 +22,14 @@ macro_rules! host_stub {
 }
 
 // Signatures mirror lingxia-platform/src/apple/ffi.rs after swift-bridge lowering.
-// Registering an app applies its appearance; test crates not on the fake reach
-// this, and there is no native view to update.
+// Registering an app applies its appearance and ending it clears it; test crates
+// not on the fake reach this, and there is no native view to update.
 #[unsafe(export_name = "__swift_bridge__$apply_appearance")]
 extern "C" fn apply_appearance(_appid: RustStr, _dark: bool) -> bool {
     true
 }
+#[unsafe(export_name = "__swift_bridge__$clear_appearance")]
+extern "C" fn clear_appearance(_appid: RustStr) {}
 host_stub!(host_appearance_dark() -> bool);
 host_stub!(start_pull_down_refresh(appid: RustStr, webtag: RustStr) -> bool);
 host_stub!(stop_pull_down_refresh(appid: RustStr, webtag: RustStr) -> bool);
