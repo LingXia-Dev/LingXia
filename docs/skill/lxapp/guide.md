@@ -128,7 +128,7 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 | `onParams(params)` | Params given to this open page, by a tab switch or a `reuse` with `params`, also when they are the ones it has: the person may have moved on inside the page. A notification or link reaches it only on a tab, or with the params the page already has; with others it opens a new page on top ([one page for all](./lifecycle.md#navigation)). The first params go to `onLoad` only. |
 | `onShow()` | Becoming visible, on entry and every return. |
 | `onReady()` | The document finished rendering, after the first `onShow`. |
-| `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |
+| `onHide()` | Another page over it, or its lxapp left the screen: background, a switch to another main, a close, a collapsed desktop aside. A float, a sheet or a host's cover over it is no `onHide`. |
 | `onUnload()` | Left the stack (`lx.nav.back`, a replace, a tab switch that drops it, `lx.nav.reset`). |
 | `onRefresh()` | Pull to refresh or `refresh()`; needs `pullToRefresh: true` in the View's `config` ([details](./lifecycle.md#two-layers)). |
 

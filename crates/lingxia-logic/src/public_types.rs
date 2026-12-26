@@ -57,7 +57,7 @@ rong::js_api! {
      * after 1.5 s, and a late answer is then followed.
      */
     onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
-    /** A person can see the lxapp now. */
+    /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */
     onShow?: (event: AppShowEvent) => unknown;
     /** A person can no longer see it. Save here: there may be no second one before it ends. */
     onHide?: (event: AppHideEvent) => unknown;

@@ -134,12 +134,17 @@ page instance. They advance independently.
   never refused: with ten pages stacked it takes the place of the top one. Params or a link
   without a page need an `onOpen`; without one nothing reads them.
 
+- **What lies over the lxapp does not hide it.** A host's cover (its sign-in over the whole
+  window), a drawer, a float or a sheet sends no `onHide`, to the lxapp or its page: work goes on
+  under it, so a session that ended has to stop it itself.
+
 - **Desktop: an lxapp opened as a main behind a minimized window or a host's cover gets `onShow`
   when it can be seen.** Opened by `lxdev` or in a test it gets it at once. `onLaunch` and `onOpen`
   never wait.
 
 - **Desktop: the App's hooks go around its page's.** On every switch, minimize and return
-  App `onShow` starts before the page's, and the page's `onHide` before the App's.
+  App `onShow` starts before the page's, and the page's `onHide` before the App's. Phones promise
+  no order between the two: set what a page's `onShow` reads in `onLaunch` or a store.
 
 - **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
   opens beside the main, which gets no `onHide`. Collapsing a docked aside is

@@ -781,7 +781,7 @@
       "entry": "@lingxia/logic",
       "audience": "any",
       "summary": "A person can see the lxapp now.",
-      "description": "A person can see the lxapp now.",
+      "description": "A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight.",
       "signatures": [
         {
           "text": "onShow(event: AppShowEvent): unknown",
@@ -9248,7 +9248,7 @@
           "type": "((event: AppShowEvent) => unknown) | undefined",
           "required": false,
           "summary": "A person can see the lxapp now.",
-          "description": "A person can see the lxapp now."
+          "description": "A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight."
         },
         {
           "name": "onHide",
@@ -12726,7 +12726,7 @@
           "type": "C[\"onShow\"] | undefined",
           "required": false,
           "summary": "A person can see the lxapp now.",
-          "description": "A person can see the lxapp now."
+          "description": "A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight."
         },
         {
           "name": "onHide",
