@@ -630,6 +630,7 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
         }
         if reopen && let Some(entry) = open.get_mut(key) {
             entry.from_start = true;
+            entry.held = false;
             entry.applied = None;
             cancel_switch(entry);
             entry.quality = None;
@@ -970,6 +971,11 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     };
     if let VideoOp::SetQuality(label) = op {
         return set_quality(key, entry, label);
+    }
+    match op {
+        VideoOp::Play | VideoOp::Retry => entry.held = false,
+        VideoOp::Pause => entry.held = true,
+        _ => {}
     }
     // Out of view, a play waits for the box to show again; a pause or retry ends the park.
     if entry.parked {
@@ -1394,8 +1400,12 @@ struct Entry {
     unseen: Option<Instant>,
     /// Paused for being out of view while it played; plays again once a frame draws it.
     parked: bool,
+    /// Its clip had finished when its page hid; starts over once a frame draws it.
+    finished: bool,
     /// Opening another source than before, which starts at its beginning.
     from_start: bool,
+    /// The page's last word on playing was a pause: its finished clip waits at its start.
+    held: bool,
     /// Last audibility reported to the host audio coordinator.
     audible: bool,
     /// Suppresses stale `audible = true` reads while an async focus-loss pause is landing.
@@ -1427,7 +1437,9 @@ impl Entry {
             seen: false,
             unseen: None,
             parked: false,
+            finished: false,
             from_start: false,
+            held: false,
             audible: false,
             focus_paused: false,
             frame: None,
@@ -1588,7 +1600,7 @@ const HIDDEN_IDLE: Duration = Duration::from_secs(30);
 /// layer's frame is not kept: only its place.
 struct Still {
     frame: Option<Frame>,
-    /// Where it was and whether it played; `None` once another source is to start.
+    /// Where it was and whether it played; `None` for a finished clip, which starts over.
     place: Option<(f64, bool)>,
 }
 
@@ -1624,10 +1636,13 @@ fn keep_still(key: &str, entry: &mut Entry) {
     let place = match &entry.state {
         State::Ready(player) => {
             let status = player.status();
-            Some((
-                status.current_time,
-                !status.paused || entry.resume || entry.parked,
-            ))
+            let plays = !status.paused || entry.resume || entry.parked;
+            if !status.ended {
+                Some((status.current_time, plays))
+            } else {
+                // A play asked of it while its page was hidden still holds, as does a pause.
+                (entry.resume || entry.held).then_some((0.0, entry.resume))
+            }
         }
         _ => return,
     };
@@ -1717,6 +1732,7 @@ pub(crate) fn set_hidden(scope: u64, hidden: bool) {
         // Shown again: not idle, whatever time passed while hidden.
         entry.drawn = now;
         if let State::Ready(player) = &mut entry.state {
+            entry.finished |= hidden && player.status().ended;
             let op = if hidden && !player.status().paused {
                 entry.resume = true;
                 Some(VideoOp::Pause)
@@ -1840,10 +1856,14 @@ fn open_player(key: &str) {
                 || players()
                     .get(key)
                     .is_some_and(|e| e.pending.last() == Some(&VideoOp::Pause));
-            // A recording's provider keeps its place itself, past its player.
+            // A recording's provider keeps its place itself, past its player: at its end once
+            // finished, and where it was left when another source took over.
             if is_stream_url(&url)
                 && let Some(transfer) = STREAM_POSITION_TRANSFER.get()
-                && players().get(key).is_some_and(|entry| entry.from_start)
+                && (players().get(key).is_some_and(|entry| entry.from_start)
+                    || stills().iter().any(|(k, still)| {
+                        k == key && still.place.is_none_or(|(time, _)| time == 0.0)
+                    }))
             {
                 transfer(&url, 0.0);
             }
@@ -2221,30 +2241,14 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
     set_state(entry, State::Ready(switch.player.unwrap()));
 }
 
-/// The page scope `display` draws: of its players, else of the `<video>`s its layout holds. A
-/// window overlay shows only part of its page, so it says nothing about what is out of view.
-fn display_scope(display: &crate::DisplayList, keys: &[&str]) -> Option<u64> {
-    if display.see_through {
-        return None;
-    }
-    keys.first()
-        .copied()
-        .or_else(|| {
-            display
-                .retained
-                .commands
-                .iter()
-                .find_map(|paint| match paint {
-                    Paint::Video { player, .. } => Some(player.as_str()),
-                    _ => None,
-                })
-        })
-        .and_then(scope_of)
+/// The page scope `display` draws. A window overlay shows only part of its page, so it says
+/// nothing about what is out of view.
+fn display_scope(display: &crate::DisplayList) -> Option<u64> {
+    (!display.see_through).then_some(display.retained.video_scope)
 }
 
 /// A frame of page `scope` drew `drawn` (sorted) and no other of its players: each of those is
-/// out of view from now, and parks once out for [`PARK_AFTER`]. A frame that names no scope
-/// (no `<video>` drawn or laid out) is no evidence: those players only idle out.
+/// out of view from now, and parks once out for [`PARK_AFTER`].
 fn out_of_view(
     players: &mut HashMap<String, Entry>,
     scope: Option<u64>,
@@ -2307,11 +2311,41 @@ fn out_of_view_for_long(key: &str, entry: &mut Entry) {
     silence(key, entry);
 }
 
-/// A frame draws `key` again: a parked player plays on from where it stopped.
+/// Sends a clip that has ended back to its beginning, to play if it is one that plays by itself
+/// and the page did not pause it.
+fn start_over(key: &str, entry: &mut Entry) {
+    let State::Ready(player) = &mut entry.state else {
+        return;
+    };
+    if !player.status().ended {
+        return;
+    }
+    let plays = !entry.held && settings_of(key).is_some_and(|settings| !settings.paused);
+    for op in [VideoOp::Seek(0.0)]
+        .into_iter()
+        .chain(plays.then_some(VideoOp::Play))
+    {
+        if let Err(error) = player.command(&op) {
+            log::warn!(target: "lingxia_view", "video {key}: start over: {}", error.message);
+        }
+    }
+    hold_switch(entry, Some(0.0));
+}
+
+/// A frame draws `key` again: a parked player plays on from where it stopped, and a finished
+/// clip starts over.
 fn into_view(key: &str, entry: &mut Entry) {
     entry.seen = true;
-    entry.unseen = None;
+    let away = entry
+        .unseen
+        .take()
+        .is_some_and(|since| since.elapsed() >= PARK_AFTER);
     if !std::mem::take(&mut entry.parked) {
+        entry.finished |= away;
+        if entry.finished && !is_hidden(key) {
+            entry.finished = false;
+            start_over(key, entry);
+        }
         return;
     }
     if is_hidden(key) {
@@ -2386,12 +2420,7 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         let mut players = players();
-        out_of_view(
-            &mut players,
-            display_scope(display, &keys),
-            &keys,
-            Instant::now(),
-        );
+        out_of_view(&mut players, display_scope(display), &keys, Instant::now());
         if players.values().any(|entry| entry.box_wait) {
             start_waiting(&mut players, display, &HashMap::new());
         }
@@ -2401,12 +2430,7 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
     let mut new = false;
     let views = views(display);
     start_waiting(&mut players, display, &views);
-    out_of_view(
-        &mut players,
-        display_scope(display, &keys),
-        &keys,
-        Instant::now(),
-    );
+    out_of_view(&mut players, display_scope(display), &keys, Instant::now());
     for key in keys {
         let touched = touch(&mut players, key).is_some();
         if !touched {
@@ -2453,6 +2477,16 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
 }
 
 fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a mut Entry> {
+    keep(players, key, true)
+}
+
+/// Keeps `key`'s player open and to its props. `fresh`: a new frame draws it, which brings it
+/// back into view.
+fn keep<'a>(
+    players: &'a mut HashMap<String, Entry>,
+    key: &str,
+    fresh: bool,
+) -> Option<&'a mut Entry> {
     if !players.contains_key(key) {
         let web = plays_webview(key);
         // Its decoder closed for a long hide, or its page closed: no new player for it.
@@ -2499,7 +2533,9 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
     }
     let entry = players.get_mut(key)?;
     entry.drawn = Instant::now();
-    into_view(key, entry);
+    if fresh || entry.unseen.is_none() {
+        into_view(key, entry);
+    }
     if let State::Ready(player) = &mut entry.state
         && let Some(mut settings) = settings_of(key)
     {
@@ -2529,12 +2565,7 @@ pub(crate) fn import_frames(
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         let mut players = players();
-        out_of_view(
-            &mut players,
-            display_scope(display, &keys),
-            &keys,
-            Instant::now(),
-        );
+        out_of_view(&mut players, display_scope(display), &keys, Instant::now());
         if players.values().any(|entry| entry.box_wait) {
             start_waiting(&mut players, display, &HashMap::new());
         }
@@ -2543,12 +2574,7 @@ pub(crate) fn import_frames(
     let mut players = players();
     // Desktop draws come here without passing `has_new`.
     start_waiting(&mut players, display, &views(display));
-    out_of_view(
-        &mut players,
-        display_scope(display, &keys),
-        &keys,
-        Instant::now(),
-    );
+    out_of_view(&mut players, display_scope(display), &keys, Instant::now());
     for key in &keys {
         let Some(entry) = touch(&mut players, key) else {
             continue;
@@ -2823,12 +2849,7 @@ pub fn layer_boxes(display: &crate::DisplayList) -> Vec<LayerBox> {
 fn mark_drawn(display: &crate::DisplayList) {
     let keys = keys(display);
     let mut players = players();
-    out_of_view(
-        &mut players,
-        display_scope(display, &keys),
-        &keys,
-        Instant::now(),
-    );
+    out_of_view(&mut players, display_scope(display), &keys, Instant::now());
     if keys.is_empty() {
         SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
         if players.values().any(|entry| entry.box_wait) {
@@ -2865,12 +2886,13 @@ fn mark_drawn(display: &crate::DisplayList) {
 }
 
 /// Keeps the players of `boxes` drawn and places those on layers: a player drawn in two boxes
-/// shows in the larger.
+/// shows in the larger. `boxes` are of the frame on screen, so one that a newer frame, still
+/// being drawn, left out stays out of view.
 pub fn place_layers(boxes: &[LayerBox]) -> Vec<LayerPlacement> {
     let mut players = players();
     let mut placed: Vec<LayerPlacement> = Vec::new();
     for shown in boxes {
-        let Some(entry) = touch(&mut players, &shown.key) else {
+        let Some(entry) = keep(&mut players, &shown.key, false) else {
             continue;
         };
         note_layer_frame(&shown.key, entry);
@@ -3136,6 +3158,7 @@ mod platform {
     use objc2::runtime::{Bool, ProtocolObject};
     use objc2_metal::{MTLTexture, MTLTextureType};
     use std::ffi::{c_char, c_void};
+    use std::time::{Duration, Instant};
 
     #[repr(C)]
     #[derive(Clone, Copy)]
@@ -3147,6 +3170,13 @@ mod platform {
     }
 
     type Id = *mut c_void;
+
+    /// After a seek off its end the clock reads the end until the seek lands; one that has not
+    /// in this long failed.
+    const LEAVES_END: Duration = Duration::from_secs(10);
+
+    /// Seconds before its last at which a clip counts as at its end.
+    const AT_END: f64 = 0.01;
 
     #[link(name = "objc")]
     unsafe extern "C" {
@@ -3436,6 +3466,8 @@ mod platform {
         view: Option<([f32; 2], super::Fit)>,
         looped: std::cell::Cell<bool>,
         ended: std::cell::Cell<bool>,
+        /// When a seek took a finished clip off its end, until the clock reads elsewhere.
+        left_end: std::cell::Cell<Option<Instant>>,
         rate: f32,
         /// The file's first frame, decoded while the player readies; shown until the player's own.
         first: std::cell::Cell<*mut c_void>,
@@ -3551,6 +3583,9 @@ mod platform {
                         send0(self.player, c"pause");
                     }
                     VideoOp::Seek(seconds) => {
+                        // By the clock: a seek back to the end can follow before the first lands.
+                        let leaves = self.at_end() && seconds < self.length() - AT_END;
+                        self.left_end.set(leaves.then(Instant::now));
                         self.ended.set(false);
                         let seek: unsafe extern "C" fn(Id, *const c_void, CMTime, CMTime, CMTime) =
                             std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
@@ -3607,8 +3642,12 @@ mod platform {
 
         fn status_now(&self) -> Status {
             unsafe {
+                // It may have reached its end since the last frame, or with none drawn.
+                if !self.looped.get() {
+                    self.end_there();
+                }
                 let seconds = |time: CMTime| CMTimeGetSeconds(time);
-                let duration = seconds(send_time(self.item, c"duration", None));
+                let duration = self.length();
                 let control = get_int(self.player, c"timeControlStatus");
                 Status {
                     current_time: seconds(send_time(self.item, c"currentTime", None)).max(0.0),
@@ -3827,6 +3866,7 @@ mod platform {
                     view: None,
                     looped: std::cell::Cell::new(false),
                     ended: std::cell::Cell::new(false),
+                    left_end: std::cell::Cell::new(None),
                     rate: 1.0,
                     first: std::cell::Cell::new(first),
                 })
@@ -3990,17 +4030,42 @@ mod platform {
         /// At the end a looping player starts over; any other pauses there, ended.
         unsafe fn restart_at_end(&self) {
             unsafe {
-                let duration = CMTimeGetSeconds(send_time(self.item, c"duration", None));
+                if !self.looped.get() {
+                    self.end_there();
+                } else if self.at_end() {
+                    let seek: unsafe extern "C" fn(Id, *const c_void, CMTime) =
+                        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                    seek(self.player, sel(c"seekToTime:"), kCMTimeZero);
+                }
+            }
+        }
+
+        /// The clip's seconds; NaN or infinite before metadata and for a live stream.
+        unsafe fn length(&self) -> f64 {
+            unsafe { CMTimeGetSeconds(send_time(self.item, c"duration", None)) }
+        }
+
+        unsafe fn at_end(&self) -> bool {
+            unsafe {
+                let length = self.length();
                 let now = CMTimeGetSeconds(send_time(self.item, c"currentTime", None));
-                if duration.is_finite() && duration > 0.0 && now >= duration - 0.01 {
-                    if self.looped.get() {
-                        let seek: unsafe extern "C" fn(Id, *const c_void, CMTime) =
-                            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-                        seek(self.player, sel(c"seekToTime:"), kCMTimeZero);
-                    } else if !self.ended.get() {
-                        self.ended.set(true);
-                        send0(self.player, c"pause");
-                    }
+                length.is_finite() && length > 0.0 && now >= length - AT_END
+            }
+        }
+
+        /// Marks a clip standing at its end ended, and pauses it there.
+        unsafe fn end_there(&self) {
+            unsafe {
+                if !self.at_end() {
+                    self.left_end.set(None);
+                } else if !self.ended.get()
+                    && self
+                        .left_end
+                        .get()
+                        .is_none_or(|at| at.elapsed() > LEAVES_END)
+                {
+                    self.ended.set(true);
+                    send0(self.player, c"pause");
                 }
             }
         }
@@ -4013,6 +4078,7 @@ mod platform {
         unsafe fn play(&self) {
             unsafe {
                 if self.ended.replace(false) {
+                    self.left_end.set(Some(Instant::now()));
                     let seek: unsafe extern "C" fn(Id, *const c_void, CMTime) =
                         std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
                     seek(self.player, sel(c"seekToTime:"), kCMTimeZero);
@@ -4566,18 +4632,36 @@ mod opener_tests {
         }
     }
 
-    /// Where each URL's player was sent as it opened.
+    /// Where each URL's player was sent, and how often it was told to play.
     static SEEKS: LazyLock<Mutex<HashMap<String, Vec<f64>>>> = LazyLock::new(Default::default);
+    static PLAYS: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Default::default);
+
+    /// Whether each URL's player opened paused, open by open.
+    static OPENED_PAUSED: LazyLock<Mutex<HashMap<String, Vec<bool>>>> =
+        LazyLock::new(Default::default);
 
     impl Player for Idle {
         fn has_new(&self) -> bool {
             false
         }
 
+        fn apply(&mut self, settings: &Settings, previous: Option<&Settings>) {
+            if previous.is_none() {
+                let mut opened = OPENED_PAUSED.lock().unwrap();
+                opened
+                    .entry(self.0.clone())
+                    .or_default()
+                    .push(settings.paused);
+            }
+        }
+
         fn command(&mut self, op: &VideoOp) -> Result<(), VideoError> {
             if let VideoOp::Seek(time) = op {
                 let mut seeks = SEEKS.lock().unwrap();
                 seeks.entry(self.0.clone()).or_default().push(*time);
+            }
+            if *op == VideoOp::Play {
+                *PLAYS.lock().unwrap().entry(self.0.clone()).or_default() += 1;
             }
             Ok(())
         }
@@ -4597,7 +4681,11 @@ mod opener_tests {
                     std::thread::sleep(Duration::from_millis(1));
                 }
             }
-            Status::default()
+            Status {
+                ended: self.0.contains("finished"),
+                current_time: 5.0,
+                ..Status::default()
+            }
         }
     }
 
@@ -5046,6 +5134,77 @@ mod opener_tests {
         forget(scope);
     }
 
+    fn autoplaying(url: &str) -> Result<Media, VideoError> {
+        let Ok(Media::Url(mut source)) = file(url) else {
+            unreachable!()
+        };
+        source.settings.paused = false;
+        Ok(Media::Url(source))
+    }
+
+    #[test]
+    fn a_clip_closed_after_it_finished_opens_at_its_beginning() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_015;
+        // Midway it had been paused, and comes back so.
+        for (name, url, seeks, paused) in [
+            (
+                "over",
+                "https://example.invalid/closed-finished.mp4",
+                &[][..],
+                false,
+            ),
+            (
+                "midway",
+                "https://example.invalid/closed-midway.mp4",
+                &[5.0],
+                true,
+            ),
+        ] {
+            let key = crate::scene::video::key(scope, &format!("name:{name}"));
+            configure(&key, autoplaying(url));
+            settle();
+            let mut closed = players().remove(&key).unwrap();
+            closed.frame = Some(Frame::on_layer([16, 9]));
+            keep_still(&key, &mut closed);
+            assert_eq!(stills().iter().filter(|(k, _)| *k == key).count(), 1);
+            redraw(&key);
+            settle();
+            assert_eq!(opened(url), 2, "{name} opens again");
+            let told = SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+            assert_eq!(told, seeks, "{name}");
+            let opened_paused = OPENED_PAUSED.lock().unwrap()[url].clone();
+            assert_eq!(opened_paused, [false, paused], "{name}");
+        }
+        forget(scope);
+    }
+
+    #[test]
+    fn a_play_asked_of_a_finished_clip_on_a_hidden_page_outlasts_its_player() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_017;
+        let key = crate::scene::video::key(scope, "name:asked-hidden");
+        configure(
+            &key,
+            file("https://example.invalid/finished-asked-hidden.mp4"),
+        );
+        settle();
+        redraw(&key);
+        set_hidden(scope, true);
+        command(&key, VideoOp::Play).unwrap();
+        let mut closed = players().remove(&key).unwrap();
+        closed.frame = Some(Frame::on_layer([16, 9]));
+        keep_still(&key, &mut closed);
+        let place = stills()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .and_then(|(_, s)| s.place);
+        assert_eq!(place, Some((0.0, true)));
+        forget(scope);
+    }
+
     #[test]
     fn another_source_keeps_the_closed_players_picture_but_not_its_place() {
         let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
@@ -5070,6 +5229,195 @@ mod opener_tests {
                 .iter()
                 .any(|(k, still)| *k == key && still.place.is_none())
         );
+        forget(scope);
+    }
+
+    #[test]
+    fn a_recording_restarts_at_its_provider_once_finished_or_named_anew() {
+        static SENT: Mutex<Vec<(String, f64)>> = Mutex::new(Vec::new());
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        install_stream_opener(counted);
+        install_stream_position_transfer(|url, time| {
+            SENT.lock().unwrap().push((url.to_owned(), time));
+        });
+        let sent = || std::mem::take(&mut *SENT.lock().unwrap());
+        let scope = 7_700_019;
+        let key = crate::scene::video::key(scope, "name:recording");
+        let close = || {
+            let mut closed = players().remove(&key).unwrap();
+            closed.frame = Some(Frame::on_layer([16, 9]));
+            keep_still(&key, &mut closed);
+        };
+        let (finished, midway) = ("lx-stream://finished-1", "lx-stream://midway-2");
+        configure(&key, file(finished));
+        settle();
+        assert_eq!(sent(), [], "a first open leaves the provider's place");
+        close();
+        redraw(&key);
+        settle();
+        assert_eq!(sent(), [(finished.to_owned(), 0.0)], "finished");
+        // Open and shown, it has no still that would tell.
+        stills().retain(|(k, _)| k != &key);
+        configure(&key, file(midway));
+        settle();
+        assert_eq!(sent(), [(midway.to_owned(), 0.0)], "another recording");
+        close();
+        redraw(&key);
+        settle();
+        assert_eq!(sent(), [], "one left midway goes on from its place");
+        forget(scope);
+    }
+
+    #[test]
+    fn a_finished_clip_swapped_for_a_photo_starts_over_when_it_is_back() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let url = "https://example.invalid/finished-swapped.mp4";
+        let module = crate::session::tests::source(
+            "function render(){const clip=useVideo(),shown=useLocal(true);return h('view',{},shown.value?h('video',{player:clip,autoPlay:true,src:'https://example.invalid/finished-swapped.mp4',style:{width:160,height:90}}):h('view',{style:{width:160,height:90}}),h('button',{onClick(){shown.set(!shown.value)}},'Swap'))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let swap = |page: &mut crate::ViewSession| {
+            let display = page.layout(200, 200, 1.0).unwrap();
+            let click = display.nodes.iter().find_map(|node| node.on_click).unwrap();
+            assert!(page.click(page.generation(), click).unwrap());
+        };
+        let draw = |page: &mut crate::ViewSession| {
+            let display = page.layout(200, 200, 1.0).unwrap();
+            mark_drawn(&display);
+        };
+        let seeks = || SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+        draw(&mut page);
+        settle();
+        draw(&mut page);
+        draw(&mut page);
+        assert_eq!(seeks(), [0.0; 0], "on screen, it stays on its last frame");
+        // No `<video>` is left on the page, and its player has not closed yet.
+        swap(&mut page);
+        draw(&mut page);
+        std::thread::sleep(PARK_AFTER);
+        draw(&mut page);
+        swap(&mut page);
+        draw(&mut page);
+        assert_eq!(opened(url), 1);
+        assert_eq!(seeks(), [0.0]);
+    }
+
+    #[test]
+    fn a_layer_placed_while_the_next_frame_draws_does_not_bring_its_clip_back_into_view() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let url = "https://example.invalid/finished-layer.mp4";
+        let module = crate::session::tests::source(
+            "function render(){const clip=useVideo(),shown=useLocal(true);return h('view',{},shown.value?h('video',{player:clip,autoPlay:true,src:'https://example.invalid/finished-layer.mp4',style:{width:160,height:90}}):h('view',{style:{width:160,height:90}}),h('button',{onClick(){shown.set(!shown.value)}},'Swap'))}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let mut draw = |swap: bool| {
+            let display = page.layout(200, 200, 1.0).unwrap();
+            if !swap {
+                return layer_boxes(&display);
+            }
+            let click = display.nodes.iter().find_map(|node| node.on_click).unwrap();
+            assert!(page.click(page.generation(), click).unwrap());
+            layer_boxes(&page.layout(200, 200, 1.0).unwrap())
+        };
+        let seeks = || SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+        draw(false);
+        settle();
+        // Only the display's refreshes place it once its page stands still.
+        let on_screen = draw(false);
+        place_layers(&on_screen);
+        assert_eq!(seeks(), [0.0; 0], "on screen, it stays on its last frame");
+        assert!(draw(true).is_empty());
+        // The photo's frame is still being drawn; it is the only one until the clip is back.
+        place_layers(&on_screen);
+        std::thread::sleep(PARK_AFTER);
+        place_layers(&on_screen);
+        assert_eq!(seeks(), [0.0; 0], "nothing draws it yet");
+        draw(true);
+        assert_eq!(opened(url), 1);
+        assert_eq!(seeks(), [0.0]);
+    }
+
+    #[test]
+    fn a_finished_clip_the_page_paused_waits_at_its_start() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_021;
+        let url = "https://example.invalid/finished-held.mp4";
+        let key = crate::scene::video::key(scope, "name:held");
+        let seeks = || SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+        let played = || PLAYS.lock().unwrap().get(url).copied().unwrap_or(0);
+        let place = || {
+            let mut closed = players().remove(&key).unwrap();
+            closed.frame = Some(Frame::on_layer([16, 9]));
+            keep_still(&key, &mut closed);
+            let stills = stills();
+            stills.iter().find(|(k, _)| *k == key).unwrap().1.place
+        };
+        configure(&key, autoplaying(url));
+        settle();
+        redraw(&key);
+        command(&key, VideoOp::Pause).unwrap();
+        let before = played();
+        players().get_mut(&key).unwrap().unseen = Some(Instant::now() - PARK_AFTER);
+        redraw(&key);
+        assert_eq!((seeks(), played()), (vec![0.0], before));
+        assert_eq!(place(), Some((0.0, false)), "and once its player closed");
+        redraw(&key);
+        settle();
+        command(&key, VideoOp::Play).unwrap();
+        assert_eq!(place(), None, "a play lets it start over again");
+        forget(scope);
+    }
+
+    #[test]
+    fn a_finished_clip_still_open_starts_over_only_when_it_was_out_of_sight() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_016;
+        let away = |key: &str| {
+            players().get_mut(key).unwrap().unseen = Some(Instant::now() - PARK_AFTER);
+        };
+        for (name, url, media, plays) in [
+            (
+                "auto",
+                "https://example.invalid/open-finished-auto.mp4",
+                autoplaying as fn(&str) -> Result<Media, VideoError>,
+                1,
+            ),
+            (
+                "asked",
+                "https://example.invalid/open-finished.mp4",
+                file,
+                0,
+            ),
+        ] {
+            let key = crate::scene::video::key(scope, &format!("name:{name}"));
+            let seeks = || SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+            let played = || PLAYS.lock().unwrap().get(url).copied().unwrap_or(0);
+            configure(&key, media(url));
+            settle();
+            redraw(&key);
+            let before = played();
+            redraw(&key);
+            assert_eq!(
+                seeks(),
+                [0.0; 0],
+                "{name}: on screen, it stays on its last frame"
+            );
+            away(&key);
+            redraw(&key);
+            assert_eq!(seeks(), [0.0], "{name}: back in view, once");
+            assert_eq!(played() - before, plays, "{name}");
+            set_hidden(scope, true);
+            redraw(&key);
+            assert_eq!(seeks(), [0.0], "{name}: not while its page is hidden");
+            set_hidden(scope, false);
+            assert_eq!(seeks(), [0.0], "{name}: nor before a frame draws it");
+            redraw(&key);
+            assert_eq!(seeks(), [0.0, 0.0], "{name}: its page shows again");
+        }
         forget(scope);
     }
 

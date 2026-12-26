@@ -398,7 +398,9 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   video work is pending. Each tick polls without waiting and picks up the newest frames
   once the queue callback runs. Page revisions bypass this check.
 - A playing player once drawn that its page's frames draw without for 100 ms parks (paused,
-  reason `parked`, last frame kept) and plays on at the first frame that draws it again.
+  reason `parked`, last frame kept) and plays on at the first frame that draws it again. One that
+  had finished starts over there instead, whether its player stayed open or closed, and after its
+  page hid too.
 
 GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be

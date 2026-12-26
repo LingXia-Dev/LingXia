@@ -2323,6 +2323,7 @@ impl Renderer {
             identity_index.entry(node.identity.clone()).or_insert(i);
         }
         Ok(RetainedLayout {
+            video_scope: self.videos.scope(),
             top_layer: records
                 .iter()
                 .zip(&collapsed)

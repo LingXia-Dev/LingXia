@@ -294,6 +294,11 @@ impl Video {
     }
 
     fn seek(&self, to: f64) {
+        // A finished clip waits where it is sent; only a play goes on from there.
+        if self.ended() {
+            self.playing.set(false);
+            self.events.wants_play.store(false, Ordering::Release);
+        }
         self.events.ended.store(false, Ordering::Release);
         self.events.seeking.store(true, Ordering::Release);
         self.paused_at.set(None);
