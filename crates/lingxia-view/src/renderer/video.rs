@@ -579,6 +579,19 @@ fn sources() -> MutexGuard<'static, HashMap<String, Result<Media, VideoError>>> 
     SOURCES.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// The mute and volume a page's handle set on a player: they outlast it, until another source.
+#[derive(Clone, Copy, Default)]
+struct Sound {
+    muted: Option<bool>,
+    volume: Option<f32>,
+}
+
+static SOUNDS: LazyLock<Mutex<HashMap<String, Sound>>> = LazyLock::new(Default::default);
+
+fn sounds() -> MutexGuard<'static, HashMap<String, Sound>> {
+    SOUNDS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// A scene asks `key` to play `source`: a new URL reopens the player, which keeps showing its
 /// last frame until the new one's first.
 pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
@@ -627,6 +640,9 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
         }
         if let (Some(height), Some(entry)) = (laid_out(key), open.get_mut(key)) {
             start_by_box(key, entry, height);
+        }
+        if reopen {
+            sounds().remove(key);
         }
         if reopen && let Some(entry) = open.get_mut(key) {
             entry.from_start = true;
@@ -962,6 +978,18 @@ fn start_wait(
 
 /// Applies `op` to player `key`, or queues it while the player opens.
 pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
+    // Noted for a player closed while out of view too, though the call itself fails.
+    if sources().contains_key(key) {
+        match op {
+            VideoOp::SetMuted(muted) => {
+                sounds().entry(key.to_owned()).or_default().muted = Some(muted);
+            }
+            VideoOp::SetVolume(volume) => {
+                sounds().entry(key.to_owned()).or_default().volume = Some(volume);
+            }
+            _ => {}
+        }
+    }
     let mut players = players();
     let Some(entry) = players.get_mut(key) else {
         return Err(VideoError::new(
@@ -1789,6 +1817,7 @@ pub(crate) fn forget(scope: u64) {
     let ours = |key: &String| scope_of(key) == Some(scope);
     stills().retain(|(key, _)| !ours(key));
     sources().retain(|key, _| !ours(key));
+    sounds().retain(|key, _| !ours(key));
     CONFIGURED
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -1815,6 +1844,7 @@ pub(crate) fn forget(scope: u64) {
 pub(crate) fn forget_key(key: &str) {
     stills().retain(|(k, _)| k != key);
     sources().remove(key);
+    sounds().remove(key);
     CONFIGURED
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -1870,6 +1900,9 @@ fn open_player(key: &str) {
             match open(&url) {
                 Ok(mut player) => {
                     let mut initial = source.settings.clone();
+                    let sound = sounds().get(key).copied().unwrap_or_default();
+                    initial.muted = sound.muted.unwrap_or(initial.muted);
+                    initial.volume = sound.volume.unwrap_or(initial.volume);
                     if starts_paused {
                         initial.paused = true;
                     }
@@ -4639,6 +4672,9 @@ mod opener_tests {
     /// Whether each URL's player opened paused, open by open.
     static OPENED_PAUSED: LazyLock<Mutex<HashMap<String, Vec<bool>>>> =
         LazyLock::new(Default::default);
+    /// The mute and volume each URL's player last opened with.
+    static OPENED_SOUND: LazyLock<Mutex<HashMap<String, (bool, f32)>>> =
+        LazyLock::new(Default::default);
 
     impl Player for Idle {
         fn has_new(&self) -> bool {
@@ -4652,6 +4688,8 @@ mod opener_tests {
                     .entry(self.0.clone())
                     .or_default()
                     .push(settings.paused);
+                let sound = (settings.muted, settings.volume);
+                OPENED_SOUND.lock().unwrap().insert(self.0.clone(), sound);
             }
         }
 
@@ -5368,6 +5406,43 @@ mod opener_tests {
         settle();
         command(&key, VideoOp::Play).unwrap();
         assert_eq!(place(), None, "a play lets it start over again");
+        forget(scope);
+    }
+
+    #[test]
+    fn the_mute_and_volume_a_handle_set_outlast_the_player_but_not_the_source() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_022;
+        let (first, second) = (
+            "https://example.invalid/finished-sound-1.mp4",
+            "https://example.invalid/finished-sound-2.mp4",
+        );
+        let key = crate::scene::video::key(scope, "name:sound");
+        let sound = |url: &str| OPENED_SOUND.lock().unwrap()[url];
+        configure(&key, autoplaying(first));
+        settle();
+        redraw(&key);
+        assert_eq!(sound(first), (false, 1.0));
+        command(&key, VideoOp::SetMuted(true)).unwrap();
+        command(&key, VideoOp::SetVolume(0.5)).unwrap();
+        // However often it closes, with a picture or before its first.
+        for pictured in [true, false] {
+            let mut closed = players().remove(&key).unwrap();
+            closed.frame = pictured.then(|| Frame::on_layer([16, 9]));
+            keep_still(&key, &mut closed);
+            redraw(&key);
+            settle();
+            assert_eq!(sound(first), (true, 0.5));
+        }
+        players().remove(&key);
+        assert!(command(&key, VideoOp::SetMuted(false)).is_err());
+        redraw(&key);
+        settle();
+        assert_eq!(sound(first), (false, 0.5), "asked while it was closed");
+        configure(&key, autoplaying(second));
+        settle();
+        assert_eq!(sound(second), (false, 1.0));
         forget(scope);
     }
 

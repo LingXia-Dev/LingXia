@@ -32,7 +32,8 @@ which the player picks from (`auto`) or the person chooses. Not both (`VIEW_PROP
 over from the beginning. `poster` shows until the first frame.
 
 `autoPlay` and `muted` set how a source starts, as HTML's attributes do; `loop` follows its prop.
-Everything after the start goes through the player.
+Everything after the start goes through the player; the mute and volume it sets hold until another
+source.
 
 `useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
 `useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
