@@ -23,6 +23,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import com.lingxia.app.Lingxia
 import com.lingxia.lxapp.R
 import kotlin.math.abs
 
@@ -496,9 +497,9 @@ internal class LxMediaControlsOverlay(
         if (minutes >= 60) {
             val hours = minutes / 60
             val remMinutes = minutes % 60
-            return "%d:%02d:%02d".format(hours, remMinutes, seconds)
+            return "%d:%02d:%02d".format(Lingxia.displayLocale(), hours, remMinutes, seconds)
         }
-        return "%d:%02d".format(minutes, seconds)
+        return "%d:%02d".format(Lingxia.displayLocale(), minutes, seconds)
     }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(

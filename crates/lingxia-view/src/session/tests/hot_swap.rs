@@ -222,7 +222,12 @@ fn component_locals_survive_a_swap_whatever_order_components_first_rendered_in()
 /// Showcase page `page` (as `view-input`) built as `lingxia dev` builds it, as one module: these
 /// sessions have no chunk loader.
 pub(crate) fn showcase_page_module(page: &str) -> String {
-    build_showcase(page, None, false).0
+    build_showcase(page, None, None, false).0
+}
+
+/// A page of `source`, built where the showcase's packages resolve.
+pub(crate) fn written_page_module(source: &str) -> String {
+    build_showcase("written", Some(source), None, false).0
 }
 
 /// Showcase page `page` built as `lingxia dev` builds it, on the shared chunk the loader serves,
@@ -232,7 +237,7 @@ pub(crate) fn showcase_hot_page(
     page: &str,
     edit: Option<(&str, &str, &str)>,
 ) -> (String, crate::ChunkLoader) {
-    let (module, files) = build_showcase(page, edit, true);
+    let (module, files) = build_showcase(page, None, edit, true);
     let loader: crate::ChunkLoader = std::sync::Arc::new(move |path: &str| {
         files
             .get(path)
@@ -249,9 +254,11 @@ pub(crate) const SIBLING_EDIT: (&str, &str, &str) = (
     "<text className=\"text-xs\">Edited</text>\n      <Readout data-testid=\"lab-controls-values\"",
 );
 
-/// The page module, and with `chunks` the dist's `_view` files by path.
+/// The page module, and with `chunks` the dist's `_view` files by path. `written` is the source of
+/// a page the showcase does not have.
 fn build_showcase(
     page: &str,
+    written: Option<&str>,
     edit: Option<(&str, &str, &str)>,
     chunks: bool,
 ) -> (String, std::collections::HashMap<String, String>) {
@@ -275,17 +282,17 @@ fn build_showcase(
     let mut source_root = lab.clone();
     // A chunked build hashes the paths it bundles: an edited page and the one it replaces build
     // from the same layout, as `lingxia dev` builds them, so the chunk they share keeps its id.
-    if chunks || edit.is_some() {
+    if chunks || edit.is_some() || written.is_some() {
         let copy = out.join("src");
-        for dir in [
-            format!("pages/{page}"),
-            "components".into(),
-            "logic".into(),
-            "shared".into(),
-            "theme".into(),
-            ".lingxia/theme".into(),
-        ] {
-            copy_tree(&lab.join(&dir), &copy.join(&dir));
+        let own = format!("pages/{page}");
+        if let Some(source) = written {
+            std::fs::create_dir_all(copy.join(&own)).unwrap();
+            std::fs::write(copy.join(&entry), source).unwrap();
+        } else {
+            copy_tree(&lab.join(&own), &copy.join(&own));
+        }
+        for dir in ["components", "logic", "shared", "theme", ".lingxia/theme"] {
+            copy_tree(&lab.join(dir), &copy.join(dir));
         }
         std::fs::copy(lab.join("lxapp.json"), copy.join("lxapp.json")).unwrap();
         // Packages resolve from the project's own node_modules, as `lingxia dev` finds them.

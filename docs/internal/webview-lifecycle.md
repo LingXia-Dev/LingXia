@@ -15,8 +15,8 @@ Five ideas govern WebView creation, presentation, and teardown across every plat
    and handles teardown. It knows nothing about hosts, `openURL`, tabs, or
    pages — all navigation, scheme, download, and new-window policy lives in **creator-supplied
    callbacks**. The only scheme the core reserves is `lx-apple` (the Apple bridge transport).
-2. **The security profile is the real boundary, not the platform engine.** Three profiles —
-   `AppPage`, `BrowserTab`, and `Embedded` — determine bridge installation, storage persistence,
+2. **The security profile is the real boundary, not the platform engine.** Four profiles —
+   `AppPage`, `BrowserTab`, `Embedded`, and `WebDocument` — determine bridge installation, storage persistence,
    downloads, dialogs, and navigation rules. Reason about a WebView by its profile, never by
    `WKWebView` vs Android `WebView` vs ArkWeb vs `WebView2`.
 3. **`PageInstance` is the unit of app lifecycle.** It wraps a page's view (a shared WebView
@@ -58,31 +58,70 @@ Profile capabilities live in one Rust rules table. Backends read its fields and 
 profile names; Android and Harmony receive the rules inside the create-options
 token and reject incomplete tokens so no platform keeps a stale copy.
 
-| Rule | `AppPage` | `BrowserTab` | `Embedded` |
-| --- | --- | --- | --- |
-| LxApp bridge transport | Installed | **None** | **None** |
-| One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) |
-| Native-component bridge & baseline CSS | Yes | No | No |
-| `lx://` scheme | Served by default | Creator-registered only (none) | Creator-registered only |
-| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; external schemes forwarded) | **Required** (creation fails without it; creator judges every top-level load) |
-| New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) |
-| Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only |
-| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown | Answered without UI |
-| Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on |
-| Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) |
-| Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists |
+| Rule | `AppPage` | `BrowserTab` | `Embedded` | `WebDocument` |
+| --- | --- | --- | --- | --- |
+| LxApp bridge transport | Installed | **None** | **None** | **None** |
+| One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) | No |
+| Native-component bridge & baseline CSS | Yes | No | No | No |
+| `lx://` scheme | Served by default | Creator-registered only (none) | Creator-registered only | None |
+| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; external schemes forwarded) | **Required** (creation fails without it; creator judges every top-level load) | **Required**, as `Embedded` |
+| New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) | Creator handler (default: load in place) |
+| New window a script opens by itself | As above | As above; none in an ephemeral tab | As above | None: only right after a tap or key |
+| Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
+| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown | Answered without UI | Shown |
+| JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
+| Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile | Not refused by the profile | Refused; WebView2, and WebKit on iOS before 18.4, show their file picker without asking the host |
+| Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
+| Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
+| Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists | No port exists |
+| Page URLs in native logs | Yes | Yes, but not of an ephemeral tab | Yes | Scheme and host only |
 
-For `BrowserTab` and `Embedded`, the primary security gate is that **no lxapp bridge transport is
+Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one
+incognito store for the whole app. There an ephemeral `BrowserTab` or `WebDocument` holds a sign-in,
+so `WebDocumentData.ets` clears the store before its first load, and again once its document has ended, its
+view is gone and no other sign-in is open. A view that is only hidden keeps its session. Android
+WebView before 119 has no profiles and uses the app's global store, which nobody clears: the app's
+other web pages live in it.
+
+For every profile but `AppPage`, the primary security gate is that **no lxapp bridge transport is
 installed** on any backend (downstream admission in [`trusted-control-plane.md`](trusted-control-plane.md)
 is not enough for untrusted documents).
 
 **WebView kinds**: **LxApp page** (`AppPage`, `PageInstance` delegate, full lifecycle); **Surface
 page target** (`AppPage`, isolated `PageInstance` in an overlay/window); **Surface URL target** (no
-Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains);
+Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains, and
+its view asks `lxapp::url_surface_loads` for every navigation and new window, and where the platform draws
+JS dialogs itself, `url_surface_dialog_title` for each. One that waits for a callback URL takes no files and
+downloads nothing);
 **Browser tab** (`BrowserTab`, browser tab delegate, no app-page lifecycle; load failures render host HTML at
 `about:blank` tracked by delegate state so a user's `about:blank` is unaffected); and **Embedded
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,
 admitting trusted `https://` hosts or single-file `lx://` and torn down with its owning page).
+
+**What an embedded box shows** has one account in Rust (`page/screen.rs`), fed by the events below; the adapters only
+show or hide the view by it, and the View's `useWebView()` hears its snapshots in order. A failed or ended document is
+hidden, never replaced by a page of ours, and its still picture is dropped with it. What a failed later load leaves:
+
+| | The document before | `goBack()` after the failure | `reload()` after the failure |
+| --- | --- | --- | --- |
+| WebKit | stays loaded behind the empty box | shows it again as it was | loads the failed address |
+| Chromium, ArkWeb | left for the engine's error entry in the history | one engine step back: its form fields come from the engine's history, script state does not unless the page was kept in its back/forward cache | the engine's own reload of the failed entry |
+
+The engine's own address is no proof of what is on screen. WebKit names a load's address right after the policy let it
+go, before it starts, and takes it back if the load fails or is overtaken; Windows, Android and ArkWeb name it after the
+start. A step inside the page is an address with no load; `pushState` does not even ask the policy. After `goBack()`
+WebKit names the address first, so whether that was a load or a step is known only when it starts one or stops loading.
+
+`reload()` never sends a form. Every top-level request the policy judges says whether it carries one (`sends_form`), a
+redirect anew, and the mark goes with the load to its page. A form that failed is gone back to; a page that answered
+one is loaded by its address, also after a step back to it, which no engine asks about. Android and ArkWeb would ask
+the app before they send a form again; they are told no, and that ends the load, which they report nowhere else. WebView2 names the form's `Content-Type` for
+the whole navigation, also after a 302 has dropped the form: such a page counts as an answer on Windows, and if it
+fails, `reload()` goes back to the form.
+
+`failed` means that `reload()` is worth calling, but for a download. After a crash the native view is unusable on Android, so every
+platform opens a new one at the address the document was at. A document native code owns does not come back: a crash, or
+no web view to show it, ends it, and its box is `closed`. A new `src` on the same handle starts a new history.
 
 ---
 
@@ -195,6 +234,47 @@ another thread**; other threads may block on it.
   host pushes `data` to the new document and only `onReady` replays (`onLoad` never does). A page
   that is leaving or whose WebView was discarded is skipped and builds the new document on its
   next entry.
+
+### Links to other apps
+
+One act of the person in a document lets one link out to another app (`LeaveGate` in
+`web_navigation.rs`), and opening the document counts as the first. An act is a tap, a click or a key,
+not a scroll. Acts do not add up; a redirect may use one seconds later; a dropped link uses none. The
+document must be on screen, the link top level and the app in front. The log says why a link was dropped.
+In a page's box, on screen means that the status is `done`, or that the first load is still on its way: one
+that leads straight to another app opens it and leaves the box `failed` (`sourceOpensApp`). A `reload()` of
+a failed document opens it again, and so counts as an act. WebKit runs the document before behind the empty
+box of a failed load; its links are dropped.
+
+The view that holds the document reports the act before the engine handles it: a managed view through
+`WebViewDelegate::on_person_acted`, a plain one through `url_surface_person_acted`.
+
+| Platform | What sees the act |
+| --- | --- |
+| macOS, iOS | `InputReportingWebView`: mouse and key events; a tap recognizer beside WebKit's own, and `pressesBegan` |
+| Android | `PersonActs`, in `onTouchEvent` and `dispatchKeyEvent` |
+| HarmonyOS | `PersonActs`, on the `Web` component's touch, mouse and key events |
+| Windows | the surface window: mouse, touch and pen; the keys WebView2 reports |
+
+Some acts no view sees. A screen reader, a switch or a voice presses a link by an accessibility action.
+WebView2 keeps ordinary keys from its host, Enter and Space among them, and a view without composition its
+mouse too. For these the engine's word counts as an act (`by_engine`):
+
+| Engine | Its word | When |
+| --- | --- | --- |
+| WebView2, Android WebView, ArkWeb | `IsUserInitiated`, `hasGesture()`, `isRequestGesture()` | always |
+| WebKit | `linkActivated` | while VoiceOver or Switch Control runs |
+
+It counts only if no act was reported within 5 s, which is how long Chromium lets one act last: until then
+the flag stays true for whatever a script does. The price is that a second press no view sees, on a link to
+another app within those 5 s, is dropped. A redirect carries the flag of its navigation on and is no new act,
+however late. Navigations the host asks for carry it in WebView2 too and never count.
+
+WebKit says `linkActivated` of a script's `a.click()` as well, so with VoiceOver a script can open one app
+every 5 s. It says nothing of a button that goes there by script, so that button opens one app only once.
+
+A script opens no window by itself in a document that holds a sign-in (`scripted_windows`); one opened
+right after an act loads in the document's place, or goes to the system from a callback window.
 
 ---
 

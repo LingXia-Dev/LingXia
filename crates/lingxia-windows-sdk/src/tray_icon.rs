@@ -713,7 +713,7 @@ fn toggle_runtime_tray_window(item: &TrayItem) -> bool {
     }
     let options =
         match lxapp::LxAppStartupOptions::for_page(item.page.as_deref(), item.query.as_ref()) {
-            Ok(options) => options,
+            Ok(options) => options.start_only(),
             Err(error) => {
                 log::warn!("Windows tray could not build startup options: {error}");
                 return false;

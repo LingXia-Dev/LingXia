@@ -842,7 +842,7 @@ mod switching {
             let state = app.state.lock().unwrap_or_else(|err| err.into_inner());
             Reopen {
                 release_type: app.release_type,
-                path: app.config().get_initial_route(),
+                path: state.named_start.clone().unwrap_or_default(),
                 open_mode: state.startup_options.open_mode,
                 panel_id: state.startup_options.panel_id.clone(),
                 sheet: state.startup_options.sheet,
@@ -881,6 +881,7 @@ mod switching {
             let app = manager.ensure_lxapp(appid.to_string(), reopen.release_type)?;
             app.open(
                 LxAppStartupOptions::new(&reopen.path)
+                    .start_only()
                     .set_release_type(reopen.release_type)
                     .set_open_mode(reopen.open_mode)
                     .set_panel_id(reopen.panel_id.clone())

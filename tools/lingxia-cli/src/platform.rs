@@ -18,9 +18,10 @@ pub mod spm;
 pub mod windows;
 
 pub fn resolve_cargo_target_dir(project_root: &Path) -> PathBuf {
+    // A test's project never builds into the folder the tests themselves are built in.
     if let Some(target_dir) = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty())
+        .filter(|path| !cfg!(test) && !path.as_os_str().is_empty())
     {
         return if target_dir.is_absolute() {
             target_dir

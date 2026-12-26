@@ -7,6 +7,10 @@ version so it can ship hotfixes against an unchanged base.
 Invariants:
 
 - Compatibility is decided by major.minor only; a patch never gates anything.
+- So a patch keeps its line's View contract. A host opens a GPU page only when the page's
+  View ABI and contract hash equal its own, and no install or update compares them first: those
+  look at `minRuntime`. `scripts/release/verify-view-contract.mjs` stops a patch whose contract
+  differs from its line's first release, before the version PR and again before the tags.
 - Everything except the CLI and Runner moves together at the workspace
   version; the CLI may run ahead on patches within the base line.
 - A host never runs a package built for a newer line than its own, and the CLI
@@ -53,8 +57,18 @@ Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
 on its own line through its own workflow and peers `@lingxia/*` on one minor line
 (`>=0.40.0 <0.41.0`), the View contract's, so each LingXia minor needs a Liuli
 release that moves that peer range. The CLI scaffolds the Liuli line it was built
-with and warns when an installed Liuli's peer range excludes the installed
-`@lingxia/view`; the `minRuntime` rule below covers `@lingxia/*` only.
+with; an installed Liuli whose peer range excludes the installed `@lingxia/view`
+is an error in `check`, `build`, `dev` and `doctor --project`, unless either is a
+linked checkout. The `minRuntime` rule below covers `@lingxia/*` only.
+
+Liuli is released by hand, and no workspace release waits for it. The release PR of a new
+minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
+the Liuli line of its own tree, and a CLI test fails on that PR until the ranges admit the new
+minor. Move them there, not before: on the old line the same test refuses the new range. Then
+publish in this order: component `npm` (the `@lingxia/view` that Liuli peers on), the Liuli
+workflow, then `all`, which skips what npm already has. `all` alone publishes the CLI before
+npm and Liuli; until both are there, `lingxia new` and `lingxia upgrade` write ranges npm has
+no version for.
 
 ## `minRuntime` is a build target
 
@@ -126,7 +140,8 @@ or skills root exists, so a home without agent tooling is never written to;
 
 The project half compares major.minor only. Applying a newer line updates:
 
-- `@lingxia/*` npm ranges, then runs `npm install`;
+- `@lingxia/*` npm ranges, and those of the `@liulidesign/*` packages the project
+  names, to the Liuli line the CLI scaffolds, then runs `npm install`;
 - each `lxapp.json` `minRuntime` to `M.m.0`, adding it when missing and never lowering it;
 - managed LingXia requirements in local Cargo manifests, including support crates
   and `[workspace.dependencies]`, then runs targeted `cargo update -p ...`.

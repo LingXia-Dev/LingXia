@@ -2,8 +2,9 @@ import { existsSync, readFileSync, dirname, join, relative, isAbsolute, resolve 
 
 const found = new Map();
 
-/** The nearest package.json above `file` that names a package: `{ dir, name, tokens }`, or undefined.
- * `tokens` is the package's declared token stylesheet (`"lingxia": { "tokens": "./tokens.css" }`). */
+/** The nearest package.json above `file` that names a package: `{ dir, name, tokens, catalog }`, or undefined.
+ * `tokens` and `catalog` are the token stylesheet and the component catalogue it declares
+ * (`"lingxia": { "tokens": "./tokens.css", "catalog": "./catalog.json" }`). */
 export function packageOf(file) {
   let dir = dirname(file);
   const seen = [];
@@ -15,7 +16,7 @@ export function packageOf(file) {
       let json;
       try { json = JSON.parse(readFileSync(manifest, 'utf8')); } catch {}
       const name = json?.name;
-      if (typeof name === 'string' && name) { found.set(dir, { dir, name, tokens: json.lingxia?.tokens }); break; }
+      if (typeof name === 'string' && name) { found.set(dir, { dir, name, tokens: json.lingxia?.tokens, catalog: json.lingxia?.catalog }); break; }
     }
     const up = dirname(dir);
     if (up === dir) { found.set(dir, undefined); break; }

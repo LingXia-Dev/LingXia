@@ -384,6 +384,7 @@ mod bridge {
             session_id: u64,
             surface: i32,
             owner_page_instance_id: &str,
+            start_only: bool,
         ) -> CreatePageInstanceResult;
 
         #[swift_bridge(swift_name = "isLxappRestartClosing")]
@@ -625,7 +626,7 @@ mod bridge {
             session_id: u64,
             url: &str,
             ephemeral_web_data: bool,
-            url_callback: bool,
+            surface_id: &str,
         ) -> Option<String>;
 
         // Open an API-managed tab in the compact aside browser group.
@@ -647,8 +648,25 @@ mod bridge {
         #[swift_bridge(swift_name = "browserCurrentTabId")]
         fn browser_current_tab_id() -> String;
 
-        #[swift_bridge(swift_name = "urlCallbackDispatch")]
-        fn url_callback_dispatch(url: &str) -> bool;
+        #[swift_bridge(swift_name = "urlSurfacePersonActed")]
+        fn url_surface_person_acted(surface_id: &str, by_engine: bool);
+
+        #[swift_bridge(swift_name = "urlSurfaceDialogTitle")]
+        fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String;
+
+        #[swift_bridge(swift_name = "urlSurfaceDialogClosed")]
+        fn url_surface_dialog_closed(surface_id: &str);
+
+        #[swift_bridge(swift_name = "urlSurfaceCrashed")]
+        fn url_surface_crashed(surface_id: &str);
+
+        #[swift_bridge(swift_name = "urlSurfaceLoads")]
+        fn url_surface_loads(
+            surface_id: &str,
+            url: &str,
+            main_frame: bool,
+            new_window: bool,
+        ) -> bool;
 
         #[swift_bridge(swift_name = "webviewLoadErrorDocument")]
         fn webview_load_error_document(url: &str) -> String;
@@ -1658,20 +1676,54 @@ pub fn configure_apple_user_agent_override(
     };
     configured
 }
-/// Offer a navigation URL from a native (non-managed) WebView to the
-/// URL-callback registry. `true` means a channel consumed it and the native
-/// side must cancel the navigation.
-pub fn url_callback_dispatch(url: &str) -> bool {
+/// See [`lxapp::url_surface_person_acted`].
+pub fn url_surface_person_acted(surface_id: &str, by_engine: bool) {
     #[cfg(feature = "webview")]
-    let consumed = ffi_catch_unwind!("url_callback_dispatch", false, || {
-        lingxia_webview::url_callback::dispatch(url)
+    lxapp::url_surface_person_acted(surface_id, by_engine);
+    #[cfg(not(feature = "webview"))]
+    let _ = (surface_id, by_engine);
+}
+
+/// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
+pub fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String {
+    #[cfg(feature = "webview")]
+    let title = lxapp::url_surface_dialog_title(surface_id, frame_url).unwrap_or_default();
+    #[cfg(not(feature = "webview"))]
+    let title = {
+        let _ = (surface_id, frame_url);
+        String::new()
+    };
+    title
+}
+
+/// See [`lxapp::url_surface_dialog_closed`].
+pub fn url_surface_dialog_closed(surface_id: &str) {
+    #[cfg(feature = "webview")]
+    lxapp::url_surface_dialog_closed(surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
+}
+
+/// See [`lxapp::url_surface_crashed`].
+pub fn url_surface_crashed(surface_id: &str) {
+    #[cfg(feature = "webview")]
+    lxapp::url_surface_crashed(surface_id);
+    #[cfg(not(feature = "webview"))]
+    let _ = surface_id;
+}
+
+/// See [`lxapp::url_surface_loads`].
+pub fn url_surface_loads(surface_id: &str, url: &str, main_frame: bool, new_window: bool) -> bool {
+    #[cfg(feature = "webview")]
+    let loads = ffi_catch_unwind!("url_surface_loads", false, || {
+        lxapp::url_surface_loads(surface_id, url, main_frame, new_window)
     });
     #[cfg(not(feature = "webview"))]
-    let consumed = {
-        let _ = url;
+    let loads = {
+        let _ = (surface_id, url, main_frame, new_window);
         false
     };
-    consumed
+    loads
 }
 
 pub fn webview_load_error_document(url: &str) -> String {
@@ -1690,7 +1742,7 @@ pub fn open_standalone_browser_tab(
     session_id: u64,
     url: &str,
     ephemeral_web_data: bool,
-    url_callback: bool,
+    surface_id: &str,
 ) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
         match crate::browser::open_standalone_for_app(
@@ -1699,7 +1751,7 @@ pub fn open_standalone_browser_tab(
             url,
             None,
             ephemeral_web_data,
-            url_callback,
+            surface_id,
         ) {
             Ok(tab_id) => Some(tab_id),
             Err(e) => {
@@ -2672,6 +2724,7 @@ pub fn create_page_instance_for_open(
     session_id: u64,
     surface: i32,
     owner_page_instance_id: &str,
+    start_only: bool,
 ) -> self::bridge::CreatePageInstanceResult {
     if session_id == 0 {
         return self::bridge::CreatePageInstanceResult {
@@ -2731,6 +2784,7 @@ pub fn create_page_instance_for_open(
         target: PageTarget::Path(path.to_string()),
         query: None::<PageQueryInput>,
         surface: map_presentation_kind(surface),
+        start_only,
     }) {
         Ok(created) => self::bridge::CreatePageInstanceResult {
             ok: true,
@@ -3068,32 +3122,19 @@ pub fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool {
 /// Notify that app entered foreground
 /// Called from Swift when UIApplication receives willEnterForeground notification
 pub fn on_app_show(lxappid: &str) {
-    if let Some(lxapp) = lxapp::try_get(lxappid) {
-        if cfg!(target_os = "macos") {
-            return lxapp.host_window_seen(true);
-        }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
-    }
+    host_seen(lxappid, true);
 }
 
 /// Notify that app entered background
 /// Called from Swift when UIApplication receives didEnterBackground notification
 pub fn on_app_hide(lxappid: &str) {
-    if let Some(lxapp) = lxapp::try_get(lxappid) {
-        if cfg!(target_os = "macos") {
-            return lxapp.host_window_seen(false);
-        }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
+    host_seen(lxappid, false);
+}
+
+fn host_seen(lxappid: &str, seen: bool) {
+    match lxapp::try_get(lxappid) {
+        Some(lxapp) if cfg!(target_os = "macos") => lxapp.host_window_seen(seen),
+        _ => lxapp::notify_host_seen(lxappid, seen),
     }
 }
 
@@ -3122,12 +3163,7 @@ pub fn on_host_foreground_changed(foreground: bool, grace_token: u64) {
 /// Called from Swift when UIApplication receives userDidTakeScreenshot notification
 pub fn on_user_capture_screen(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

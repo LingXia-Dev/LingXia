@@ -1,17 +1,25 @@
+#[cfg(feature = "webview")]
+mod account;
 pub(crate) mod config;
 pub(crate) mod definition;
 #[cfg(feature = "webview")]
 pub(crate) mod embedded_document;
 pub(crate) mod runtime;
+#[cfg(feature = "webview")]
+pub(crate) mod screen;
+mod visit;
 #[rustfmt::skip]
 pub(crate) mod view_limits;
 mod view;
+#[cfg(feature = "webview")]
+pub mod web_document;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
     GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
     PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub(crate) use view::{PageView, gpu_app_closed};
+pub use visit::PageVisit;
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) mod startup_test_host;
 
@@ -49,7 +57,7 @@ use lingxia_webview::{
 use ring::rand::{SecureRandom, SystemRandom};
 
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -442,6 +450,11 @@ pub(crate) struct PageInstanceInner {
     #[cfg(feature = "webview")]
     embedded_documents:
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
+    /// Web documents native code granted this entry of the page.
+    #[cfg(feature = "webview")]
+    web_documents: Mutex<web_document::GrantedDocuments>,
+    /// Counts the entries of this page that ended, so that a [`PageVisit`] names only its own.
+    ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
     /// Dev sessions: the theme the attached GPU View draws with.
@@ -534,10 +547,12 @@ pub struct PageState {
     presentation_orientation: Option<PageOrientation>,
     /// `page.orientation.lock` from Logic; ends with the instance, at `onUnload`.
     orientation_lock: Option<OrientationConfig>,
-    // Query parameters
+    /// The page's current params.
     pub(crate) query: serde_json::Value,
-    /// The params of the tab switch that showed this page; its next `onShow` takes them, once.
-    handoff: Option<serde_json::Value>,
+    /// What the entry under way loads with, where `query` moved on before its `onLoad`.
+    load_params: Option<serde_json::Value>,
+    /// Params given to the open page that its `onParams` has yet to hear, oldest first.
+    given: Vec<serde_json::Value>,
     /// A navigation is bringing this instance on screen; `page.visible` starts true.
     entering: bool,
 }
@@ -764,7 +779,8 @@ impl PageInstance {
             max_text_scale: page_config.max_text_scale,
             appearance: page_config.appearance,
             query: serde_json::json!({}),
-            handoff: None,
+            load_params: None,
+            given: Vec::new(),
             entering: false,
         }
     }
@@ -831,6 +847,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
@@ -896,6 +915,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
@@ -973,6 +995,7 @@ impl PageInstance {
             return Ok(());
         };
         self.cancel_bridge_work();
+        self.end_entry();
         if let Ok(mut webview_guard) = self.inner.view.lock() {
             let _ = webview_guard.take();
         }
@@ -1349,6 +1372,22 @@ impl PageInstance {
         }
     }
 
+    /// Its lxapp's window goes, which no host reports for the page: one that heard `onShow` hears
+    /// `onHide`, and none counts as shown any more.
+    pub(crate) fn hide_at_close(&self) {
+        let heard_show = {
+            let mut state = self.inner.state.lock().unwrap();
+            let heard_show = state.event == Some(PageLifecycleEvent::OnShow);
+            if !heard_show {
+                state.visibility = Visibility::Hidden;
+            }
+            heard_show
+        };
+        if heard_show {
+            self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+        }
+    }
+
     /// Marks the document departing; `blank_document` also swaps a WebView's
     /// document for an inert one. A GPU View is always parked.
     pub(crate) fn park_view(&self, blank_document: bool) {
@@ -1392,9 +1431,12 @@ impl PageInstance {
         }
     }
 
-    /// A cold restart replaces Logic under a page that stays where it is.
+    /// A cold restart replaces Logic under a page that stays where it is: the same visit of it, so
+    /// a [`PageVisit`] stays good, while the documents it was granted end with what it showed.
     pub(crate) fn prepare_for_cold_restart(&self) {
         self.cancel_bridge_work();
+        #[cfg(feature = "webview")]
+        self.end_web_documents(|| {});
         if let Ok(mut state) = self.inner.state.lock() {
             Self::reset_for_cold_restart(&mut state);
         }
@@ -1644,6 +1686,7 @@ impl PageInstance {
     // has nothing new to be ready about.
     fn request_on_load(state: &mut PageState) {
         state.entry = EntryPhase::LoadOwed;
+        Self::forget_given(state);
         state.reset = PageReset::None;
         if state.visibility == Visibility::Shown {
             state.visibility = Visibility::ShowOwed;
@@ -1737,6 +1780,7 @@ impl PageInstance {
             Visibility::Hidden
         };
         state.entry = EntryPhase::Idle;
+        Self::forget_given(state);
         state.bridge_ready = false;
         state.ready_dispatched = false;
         state.leave_guard = LeaveGuard::default();
@@ -1751,25 +1795,23 @@ impl PageInstance {
             && (!state.requires_bridge_ready || state.bridge_ready)
             && !matches!(state.render_status, PageRenderStatus::Unstarted)
         {
-            // A tab created by a switch with params loads with them too.
-            let query = serde_json::to_string(state.handoff.as_ref().unwrap_or(&state.query)).ok();
+            let params = state.load_params.take();
+            let query = serde_json::to_string(params.as_ref().unwrap_or(&state.query)).ok();
             events_to_fire.push((PageLifecycleEvent::OnLoad, query));
             state.entry = EntryPhase::Loaded;
         }
 
-        // Weixin ordering for the first visible load is Load -> Show -> Ready.
-        if state.entry == EntryPhase::Loaded && state.visibility == Visibility::ShowOwed {
-            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
-            state.visibility = Visibility::Shown;
-            state.event = Some(PageLifecycleEvent::OnShow);
+        if state.entry == EntryPhase::Loaded {
+            let given = std::mem::take(&mut state.given);
+            let given = given.iter().map(|params| Some(params.to_string()));
+            events_to_fire.extend(given.map(|params| (PageLifecycleEvent::OnParams, params)));
         }
 
-        // A switch with params to the tab already on screen shows it again, with them.
-        if state.entry == EntryPhase::Loaded
-            && state.visibility == Visibility::Shown
-            && state.handoff.is_some()
-        {
-            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
+        // Weixin ordering for the first visible load is Load -> Show -> Ready.
+        if state.entry == EntryPhase::Loaded && state.visibility == Visibility::ShowOwed {
+            events_to_fire.push((PageLifecycleEvent::OnShow, None));
+            state.visibility = Visibility::Shown;
+            state.event = Some(PageLifecycleEvent::OnShow);
         }
 
         // `onReady` is the first-paint hook of a visible entry. A document
@@ -1785,35 +1827,29 @@ impl PageInstance {
         }
     }
 
-    /// `onShow`'s argument; taking the handoff is what keeps it to one show.
-    fn show_options(state: &mut PageState) -> Option<String> {
-        state
-            .handoff
-            .take()
-            .map(|params| serde_json::json!({ "params": params }).to_string())
-    }
-
-    /// A tab switch: its params are this page's handoff, never its entry query, so no later
-    /// `onLoad` or `onShow` sees them again. A switch without params clears one still owed.
-    /// A push or replace with params: the entry's first `onShow` gets them too, once; the query
-    /// stays for `onLoad` and `page.params`.
-    fn arm_entry_handoff(state: &mut PageState) {
-        state.handoff = state
+    /// Gives the page its current params, if any. An entry yet to begin loads with them; an open
+    /// one hears them in `onParams`, also when they are the ones it has.
+    fn give_params(state: &mut PageState) {
+        let empty = state
             .query
             .as_object()
-            .is_some_and(|params| !params.is_empty())
-            .then(|| state.query.clone());
+            .is_none_or(|params| params.is_empty());
+        if !empty && state.entry != EntryPhase::Idle {
+            state.given.push(state.query.clone());
+        }
     }
 
-    /// A tab switch: params it carried are the instance's params from now on and reach the show
-    /// it causes; a switch without params leaves them and withdraws any not yet shown.
-    fn arm_handoff(state: &mut PageState, carried: bool) {
-        state.handoff = (carried
-            && state
-                .query
-                .as_object()
-                .is_some_and(|params| !params.is_empty()))
-        .then(|| state.query.clone());
+    /// Changes the params of a page that may still wait for its `onLoad`, which keeps its own.
+    fn change_params(state: &mut PageState, params: serde_json::Value) {
+        let before = std::mem::replace(&mut state.query, params);
+        if state.entry == EntryPhase::LoadOwed {
+            state.load_params.get_or_insert(before);
+        }
+    }
+
+    fn forget_given(state: &mut PageState) {
+        state.load_params = None;
+        state.given.clear();
     }
 
     fn collect_hidden_or_unloaded_lifecycle_event(
@@ -1828,7 +1864,7 @@ impl PageInstance {
 
         state.visibility = Visibility::Hidden;
         if event == PageLifecycleEvent::OnUnload {
-            state.handoff = None;
+            Self::forget_given(state);
         }
         if event == PageLifecycleEvent::OnUnload && state.entry == EntryPhase::LoadOwed {
             // Cancel an entry that never got its `onLoad`. One already
@@ -1906,6 +1942,21 @@ impl PageInstance {
         self.notify_render_started_inner();
         self.notify_render_finished_after_scripts();
         self.notify_bridge_ready();
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn test_view_waits(&self) -> bool {
+        let ready = self.inner.webview_ready_rx.lock();
+        ready.is_ok_and(|rx| rx.borrow().is_none())
+    }
+
+    /// Says its view is up, where a test has none to make.
+    #[cfg(feature = "testing")]
+    pub(crate) fn complete_test_view(&self) {
+        self.mark_webview_ready(WebviewSetupResult {
+            result: Ok(()),
+            removed_after_failure: false,
+        });
     }
 
     pub(crate) fn notify_bridge_ready(&self) {
@@ -2187,6 +2238,9 @@ impl PageInstance {
         if Self::lifecycle_cancels_bridge_work(event) {
             self.cancel_bridge_work();
         }
+        if event == PageLifecycleEvent::OnUnload {
+            self.end_entry();
+        }
 
         // An entry never inherits the instance that left: if this page was
         // popped and its deferred reset has not run yet, complete it here,
@@ -2421,6 +2475,16 @@ impl PageInstance {
         }
     }
 
+    /// Whether this page's first View could not be made, which removed the page.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) fn failed_to_set_up(&self) -> bool {
+        self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
+            rx.borrow()
+                .as_ref()
+                .is_some_and(|setup| setup.removed_after_failure)
+        })
+    }
+
     /// Whether the WebView is attached and its document loaded.
     pub(crate) fn webview_ready_now(&self) -> bool {
         self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
@@ -2632,6 +2696,7 @@ impl PageInstance {
     /// combined with registry removal.
     pub fn detach_webview(&self) {
         self.cancel_bridge_work();
+        self.end_entry();
         let detached = self.inner.view.lock().ok().and_then(|mut view| view.take());
         if let Some(view) = detached {
             view.dispose();
@@ -2729,6 +2794,19 @@ impl PageInstance {
     /// Returns the appid of this page
     pub fn path(&self) -> String {
         self.inner.path.clone()
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn new_gpu_for_test(lxapp: &LxApp) -> Self {
+        let page = Self::new_headless(lxapp.appid.clone(), "pages/test/index.js".into(), lxapp);
+        page.inner.state.lock().unwrap().renderer = PageRenderer::Gpu;
+        page
+    }
+
+    #[cfg(feature = "testing")]
+    #[doc(hidden)]
+    pub fn leave_for_test(&self) {
+        self.end_entry();
     }
 
     /// The validated backend selected when this page instance was allocated.
@@ -3226,18 +3304,6 @@ impl PageInstance {
         }
     }
 
-    pub fn navigate_to(
-        &self,
-        target_page: PageInstance,
-        nav_type: NavigationType,
-    ) -> Result<PageInstance, lingxia_error::Error> {
-        // Normalize through LxApp to ensure consistent canonical paths (e.g. plugin routes).
-        let target_url =
-            crate::append_page_query(target_page.path(), &target_page.automation_state().query)
-                .map_err(lingxia_error::Error::invalid_arg)?;
-        self.navigate_to_url(&target_url, nav_type)
-    }
-
     /// Navigate from this page to a target URL. This is the entry point that
     /// decides which instance the navigation lands on.
     pub fn navigate_to_url(
@@ -3394,13 +3460,11 @@ impl PageInstance {
         })?;
         let already_shown =
             nav_type == NavigationType::SwitchTab && target_page.inner.id == self.inner.id;
-        if is_tab_switch && let Ok(mut state) = target_page.inner.state.lock() {
-            let carried = requested_url.contains('?');
-            Self::arm_handoff(&mut state, carried);
-        } else if matches!(nav_type, NavigationType::Forward | NavigationType::Replace)
+        if nav_type == NavigationType::SwitchTab
+            && requested_url.contains('?')
             && let Ok(mut state) = target_page.inner.state.lock()
         {
-            Self::arm_entry_handoff(&mut state);
+            Self::give_params(&mut state);
         }
 
         // 3. Handle UI state based on navigation type (TabBar, NavBar)
@@ -3466,8 +3530,12 @@ impl PageInstance {
         // platform container, the same way navigateBack reveals a page.
         if nav_type != NavigationType::SwitchTab || target_page.switch_tab_owes_on_load() {
             target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-        } else if already_shown {
-            target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
+        } else {
+            // `onParams` finds itself in `lx.nav.current`.
+            lxapp.publish_current_page();
+            if already_shown {
+                target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnParams);
+            }
         }
 
         // 6. Perform the native navigation
@@ -3534,6 +3602,8 @@ impl PageInstance {
             // Forward navigation clears selected_index on detail pages, so
             // Back must restore selection as well as visibility.
             let _ = lxapp.with_tabbar_mut(|tabbar| restore_tabbar_after_back(tabbar, &path));
+            // First: a reuse gives the page new params before it is shown.
+            lxapp.publish_current_page();
 
             (*lxapp.platform).navigate(
                 self.appid(),
@@ -3548,7 +3618,6 @@ impl PageInstance {
             dest.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
             dest.mark_active();
             lxapp.sync_host_ui();
-            lxapp.publish_current_page();
             Ok(())
         } else {
             Err(lingxia_error::Error::not_supported(
@@ -3563,7 +3632,9 @@ impl PageInstance {
         if keeps_query(query.is_empty(), self.is_tabbar_page()) {
             return;
         }
-        self.set_query(query);
+        if let Ok(params) = parse_query_string(&query) {
+            Self::change_params(&mut self.inner.state.lock().unwrap(), params);
+        }
     }
 
     pub(crate) fn set_query(&self, query_str: String) {
@@ -3596,20 +3667,12 @@ impl PageInstance {
                 .is_ok_and(|top| top.inner.id == self.inner.id)
     }
 
-    /// A reuse showing this instance again: params it carried replace the instance's params and
-    /// reach that show; without params the instance keeps its own and the show carries none.
-    pub(crate) fn hand_off(&self, params: Option<serde_json::Value>) {
+    /// `params` become the open page's, which hears them in `onParams` before it is next shown.
+    pub(crate) fn give(&self, params: serde_json::Value) {
         if let Ok(mut state) = self.inner.state.lock() {
-            Self::arm_reuse(&mut state, params);
+            Self::change_params(&mut state, params);
+            Self::give_params(&mut state);
         }
-    }
-
-    fn arm_reuse(state: &mut PageState, params: Option<serde_json::Value>) {
-        let params = params.filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        if let Some(params) = &params {
-            state.query = params.clone();
-        }
-        state.handoff = params;
     }
 
     /// Call a JavaScript function in the page's logic service
@@ -4141,7 +4204,8 @@ mod tests {
             max_text_scale: None,
             appearance: None,
             query: serde_json::json!({}),
-            handoff: None,
+            load_params: None,
+            given: Vec::new(),
             entering: false,
         }
     }
@@ -4303,223 +4367,90 @@ mod tests {
         events
     }
 
-    /// What each `onShow` among `events` was given.
-    fn shows(events: &[(PageLifecycleEvent, Option<String>)]) -> Vec<Option<String>> {
-        events
-            .iter()
-            .filter(|(event, _)| *event == PageLifecycleEvent::OnShow)
-            .map(|(_, args)| args.clone())
-            .collect()
+    /// The events as `hook params`.
+    fn told(events: &[(PageLifecycleEvent, Option<String>)]) -> Vec<String> {
+        let told = events.iter().map(|(event, args)| match args {
+            Some(args) => format!("{event} {args}"),
+            None => event.to_string(),
+        });
+        told.collect()
     }
 
-    /// A tab switch, as navigation resolves it: params it carries replace the instance's, then arm
-    /// the handoff.
-    fn switch_tab(state: &mut PageState, params: Option<serde_json::Value>) {
-        let carried = params.is_some();
-        if let Some(params) = params {
-            state.query = params;
-        }
-        PageInstance::arm_handoff(state, carried);
-    }
-
-    fn handed(params: &str) -> Vec<Option<String>> {
-        vec![Some(format!("{{\"params\":{params}}}"))]
-    }
-
-    /// A tab that is not created yet, and one created and hidden behind another tab.
-    fn tabs() -> [(&'static str, PageState); 2] {
-        let mut fresh = test_page_state();
-        fresh.bridge_ready = true;
-        fresh.render_status = PageRenderStatus::Finished;
-        let mut warm = test_page_state();
-        warm.entry = EntryPhase::Loaded;
-        warm.bridge_ready = true;
-        warm.ready_dispatched = true;
-        warm.render_status = PageRenderStatus::Finished;
-        warm.event = Some(PageLifecycleEvent::OnHide);
-        [("not created", fresh), ("created", warm)]
-    }
-
-    /// Switch with params and show the tab, as `go({ tab, params })` does.
-    fn switch_and_show(state: &mut PageState, label: &str) {
-        switch_tab(state, Some(serde_json::json!({ "item": "7" })));
-        let mut events = Vec::new();
-        if PageInstance::switch_tab_should_request_on_load(state.entry) {
-            events.extend(step(state, PageLifecycleEvent::OnLoad));
-            assert_eq!(
-                events,
-                vec![(
-                    PageLifecycleEvent::OnLoad,
-                    Some(r#"{"item":"7"}"#.to_string())
-                )],
-                "{label}: a tab the switch creates loads with its params"
-            );
-        }
-        events.extend(step(state, PageLifecycleEvent::OnShow));
-        assert_eq!(shows(&events), handed(r#"{"item":"7"}"#), "{label}");
-    }
-
-    #[test]
-    fn tab_params_reach_one_show_and_not_the_show_after_a_page_above_closes() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            // A page pushed above hides the tab; closing it shows the tab again (the container
-            // and the windowed runtime may both report it).
-            step(&mut state, PageLifecycleEvent::OnHide);
-            let mut events = step(&mut state, PageLifecycleEvent::OnShow);
-            events.extend(step(&mut state, PageLifecycleEvent::OnShow));
-            assert_eq!(shows(&events), vec![None], "{label}");
+    /// A tab switch, as navigation resolves it.
+    fn switch_tab(state: &mut PageState, item: Option<u8>) {
+        if let Some(item) = item {
+            PageInstance::change_params(state, serde_json::json!({ "item": item }));
+            PageInstance::give_params(state);
         }
     }
 
-    #[test]
-    fn tab_params_are_not_replayed_when_the_app_returns_to_the_foreground() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            for _ in 0..2 {
-                assert!(shows(&step(&mut state, PageLifecycleEvent::OnHide)).is_empty());
-                assert_eq!(
-                    shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                    vec![None],
-                    "{label}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn reselecting_a_tab_without_params_shows_it_without_params() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            // Away to another tab and back, without params: it keeps the ones it has.
-            step(&mut state, PageLifecycleEvent::OnHide);
-            switch_tab(&mut state, None);
-            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
-            assert_eq!(
-                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                vec![None],
-                "{label}"
-            );
-            // Again while it is the current tab: nothing to show.
-            switch_tab(&mut state, None);
-            assert!(
-                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_switch_with_params_hands_them_over_only_on_the_switch_it_was_made_by() {
-        // A later switch without params withdraws the show they were owed; they stay the tab's params.
-        for (label, mut state) in tabs() {
-            switch_tab(&mut state, Some(serde_json::json!({ "item": "7" })));
-            switch_tab(&mut state, None);
-            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
-            if PageInstance::switch_tab_should_request_on_load(state.entry) {
-                assert_eq!(
-                    step(&mut state, PageLifecycleEvent::OnLoad),
-                    vec![(
-                        PageLifecycleEvent::OnLoad,
-                        Some(r#"{"item":"7"}"#.to_string())
-                    )]
-                );
-            }
-            assert_eq!(
-                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                vec![None],
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn switching_to_the_current_tab_with_params_shows_it_again_with_them() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            switch_tab(&mut state, Some(serde_json::json!({ "item": "8" })));
-            let events = step(&mut state, PageLifecycleEvent::OnShow);
-            assert_eq!(
-                events.len(),
-                1,
-                "{label}: only onShow, no onLoad or onReady"
-            );
-            assert_eq!(shows(&events), handed(r#"{"item":"8"}"#), "{label}");
-            assert!(
-                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
-                "{label}"
-            );
-        }
-    }
-
-    /// A pushed page with params, as navigation resolves it, then shown.
-    fn push_with(
-        state: &mut PageState,
-        params: serde_json::Value,
-    ) -> Vec<(PageLifecycleEvent, Option<String>)> {
+    /// A page of either kind, entered with `{ item: 1 }` and shown.
+    fn entered() -> PageState {
+        let mut state = test_page_state();
         state.bridge_ready = true;
         state.render_status = PageRenderStatus::Finished;
-        state.query = params;
-        PageInstance::arm_entry_handoff(state);
-        let mut events = step(state, PageLifecycleEvent::OnLoad);
-        events.extend(step(state, PageLifecycleEvent::OnShow));
-        events
+        switch_tab(&mut state, Some(1));
+        let mut events = step(&mut state, PageLifecycleEvent::OnLoad);
+        events.extend(step(&mut state, PageLifecycleEvent::OnShow));
+        let expected = [r#"onLoad {"item":1}"#, "onShow", "onReady"];
+        assert_eq!(
+            told(&events),
+            expected,
+            "the first params are onLoad's alone"
+        );
+        state
     }
 
     #[test]
-    fn a_page_opened_with_params_gets_them_on_its_first_show_only() {
-        let mut state = test_page_state();
-        let events = push_with(&mut state, serde_json::json!({ "id": "7" }));
-        assert_eq!(
-            events[0],
-            (
-                PageLifecycleEvent::OnLoad,
-                Some(r#"{"id":"7"}"#.to_string())
-            )
-        );
-        assert_eq!(shows(&events), handed(r#"{"id":"7"}"#));
-        // A page above it closes, the app returns to the front: no params again.
+    fn a_hidden_page_hears_its_new_params_and_then_that_it_shows() {
+        let mut state = entered();
         step(&mut state, PageLifecycleEvent::OnHide);
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            vec![None]
-        );
-        assert_eq!(
-            state.query,
-            serde_json::json!({ "id": "7" }),
-            "page.params keeps them"
-        );
-    }
+        switch_tab(&mut state, Some(2));
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        assert_eq!(told(&events), [r#"onParams {"item":2}"#, "onShow"]);
 
-    #[test]
-    fn a_page_opened_without_params_shows_without_them() {
-        let mut state = test_page_state();
-        let events = push_with(&mut state, serde_json::json!({}));
-        assert_eq!(shows(&events), vec![None]);
-    }
-
-    #[test]
-    fn a_reuse_with_params_replaces_the_instance_params_and_shows_with_them_once() {
-        let mut state = test_page_state();
-        push_with(&mut state, serde_json::json!({ "id": "1" }));
+        // No later show gives them again, nor does a switch without params, which keeps them.
         step(&mut state, PageLifecycleEvent::OnHide);
-        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            handed(r#"{"id":"2"}"#)
-        );
-        assert_eq!(
-            state.query,
-            serde_json::json!({ "id": "2" }),
-            "every reader sees the new params"
-        );
-        // Equal params are still a showing with params: the caller asked for this showing.
-        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            handed(r#"{"id":"2"}"#)
-        );
-        assert!(step(&mut state, PageLifecycleEvent::OnShow).is_empty());
+        switch_tab(&mut state, None);
+        let mut events = step(&mut state, PageLifecycleEvent::OnShow);
+        events.extend(step(&mut state, PageLifecycleEvent::OnShow));
+        assert_eq!(told(&events), ["onShow"]);
+        assert_eq!(state.query, serde_json::json!({ "item": 2 }));
+    }
+
+    #[test]
+    fn a_page_on_screen_hears_params_each_time_they_are_given() {
+        let mut state = entered();
+        for item in [2, 2] {
+            switch_tab(&mut state, Some(item));
+            let events = step(&mut state, PageLifecycleEvent::OnParams);
+            assert_eq!(told(&events), [r#"onParams {"item":2}"#]);
+        }
+        state.query = serde_json::json!({});
+        PageInstance::give_params(&mut state);
+        assert!(step(&mut state, PageLifecycleEvent::OnParams).is_empty());
+    }
+
+    #[test]
+    fn params_given_to_a_page_that_has_yet_to_load_follow_its_on_load_in_order() {
+        let mut state = test_page_state();
+        switch_tab(&mut state, Some(1));
+        step(&mut state, PageLifecycleEvent::OnLoad);
+        for item in [2, 3] {
+            switch_tab(&mut state, Some(item));
+            assert!(step(&mut state, PageLifecycleEvent::OnParams).is_empty());
+        }
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        let expected = [
+            r#"onLoad {"item":1}"#,
+            r#"onParams {"item":2}"#,
+            r#"onParams {"item":3}"#,
+            "onShow",
+            "onReady",
+        ];
+        assert_eq!(told(&events), expected);
     }
 
     #[test]
@@ -4536,34 +4467,16 @@ mod tests {
     }
 
     #[test]
-    fn a_reuse_without_params_keeps_the_instance_params_and_shows_without_any() {
-        let mut state = test_page_state();
-        push_with(&mut state, serde_json::json!({ "id": "1" }));
+    fn new_logic_loads_a_page_with_the_params_it_has_by_then() {
+        let mut state = entered();
         step(&mut state, PageLifecycleEvent::OnHide);
-        PageInstance::arm_reuse(&mut state, None);
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            vec![None]
-        );
-        assert_eq!(state.query, serde_json::json!({ "id": "1" }));
-    }
-
-    #[test]
-    fn a_new_document_loads_a_tab_with_its_current_params() {
-        let [(_, mut state), _] = tabs();
-        switch_and_show(&mut state, "not created");
-        PageInstance::reset_webview_lifecycle_state(&mut state);
+        switch_tab(&mut state, Some(2));
+        PageInstance::reset_for_cold_restart(&mut state);
         state.bridge_ready = true;
         state.render_status = PageRenderStatus::Finished;
-        let events = step(&mut state, PageLifecycleEvent::OnLoad);
-        assert_eq!(
-            events[0],
-            (
-                PageLifecycleEvent::OnLoad,
-                Some(r#"{"item":"7"}"#.to_string())
-            )
-        );
-        assert_eq!(shows(&events), vec![None]);
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        let expected = [r#"onLoad {"item":2}"#, "onShow", "onReady"];
+        assert_eq!(told(&events), expected);
     }
 
     #[test]

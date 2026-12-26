@@ -3,6 +3,7 @@
 use super::{AuthenticatedCaller, HostInvocationContext};
 use crate::appservice::LxAppWorkers;
 use crate::lxapp::{AppSessionClass, LxApp, LxAppSessionStatus};
+use crate::page::PageInstance;
 use lingxia_platform::Platform;
 use std::any::Any;
 use std::path::{Path, PathBuf};
@@ -50,10 +51,15 @@ impl TestSession {
     }
 
     /// What a route sees when this session calls it.
-    pub fn invocation(&self) -> HostInvocationContext {
+    pub fn invocation(&self, page: Option<&PageInstance>) -> HostInvocationContext {
         let caller = AuthenticatedCaller::for_lxapp(&self.lxapp);
-        HostInvocationContext::for_dispatch(Arc::clone(&self.lxapp), &caller, None)
+        HostInvocationContext::for_dispatch(Arc::clone(&self.lxapp), &caller, page)
             .expect("a session's own caller belongs to it")
+    }
+
+    /// A GPU View page of this session.
+    pub fn page(&self) -> PageInstance {
+        PageInstance::new_gpu_for_test(&self.lxapp)
     }
 
     pub fn lxapp(&self) -> Arc<LxApp> {
@@ -89,6 +95,9 @@ pub struct TestStore {
 impl TestStore {
     /// `on` makes of the plain fake platform the machine the store's apps run on.
     pub fn new(on: impl FnOnce(Platform) -> Platform) -> lingxia_error::Result<Self> {
+        // A page whose WebView fails is dropped, and a test process has no window to make one in.
+        #[cfg(feature = "webview")]
+        lingxia_webview::headless_process();
         // The install records are process-wide; one store per process holds them.
         static RECORDS: OnceLock<PathBuf> = OnceLock::new();
         let records = RECORDS.get_or_init(|| {
@@ -192,6 +201,13 @@ impl TestStore {
         }
     }
 
+    /// Makes `appid` live with neither Logic nor a page, as a host has home as it starts.
+    pub fn make_live(&self, appid: &str) -> lingxia_error::Result<()> {
+        self.manager
+            .ensure_lxapp(appid.to_string(), crate::default_channel())
+            .map(|_| ())
+    }
+
     /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
     pub fn start_logic(&self, appid: &str) -> lingxia_error::Result<Arc<LxApp>> {
         let app = self
@@ -214,18 +230,40 @@ impl TestStore {
         let app = crate::try_get(appid)
             .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
         let page = app.current_page()?;
+        Self::make_logic(&app, &page).await?;
+        page.complete_test_document_load();
+        Ok(())
+    }
+
+    /// Makes the views `appid`'s pages wait for, which lets its Logic navigate to them.
+    pub async fn make_views(&self, appid: &str) -> lingxia_error::Result<()> {
+        let app = crate::try_get(appid)
+            .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
+        let pages: Vec<_> = {
+            let state = app.state.lock().unwrap();
+            let pages = state.pages_by_id.lock().unwrap();
+            pages.values().cloned().collect()
+        };
+        for page in pages {
+            if page.test_view_waits() {
+                Self::make_logic(&app, &page).await?;
+                page.complete_test_view();
+            }
+        }
+        Ok(())
+    }
+
+    async fn make_logic(app: &Arc<LxApp>, page: &PageInstance) -> lingxia_error::Result<()> {
         let (ack, made) = tokio::sync::oneshot::channel();
         app.executor.create_page_svc_with_ack(
-            Arc::clone(&app),
+            Arc::clone(app),
             page.path(),
             Some(page.instance_id_string()),
             ack,
         )?;
         made.await
             .unwrap_or_else(|gone| Err(gone.to_string()))
-            .map_err(lingxia_error::Error::internal)?;
-        page.complete_test_document_load();
-        Ok(())
+            .map_err(lingxia_error::Error::internal)
     }
 
     /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
@@ -239,7 +277,7 @@ impl TestStore {
             dismiss: crate::FloatDismiss::Manual,
             modal: true,
         });
-        app.open_lxapp_owned_page_surface(request, crate::WindowChrome::Full)
+        app.open_host_page_surface(request, crate::WindowChrome::Full)
             .map(|surface| surface.id)
     }
 

@@ -82,7 +82,7 @@ final class GpuTextMenu {
             int title = code == 4 ? com.lingxia.lxapp.R.string.lingxia_view_undo
                 : code == 5 ? com.lingxia.lxapp.R.string.lingxia_view_redo
                 : new int[]{android.R.string.cut, android.R.string.copy, android.R.string.paste, android.R.string.selectAll}[code];
-            items.add(0, ITEMS[code], i, title).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
+            items.add(0, ITEMS[code], i, com.lingxia.app.Lingxia.localizedString(view.getContext(), title)).setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM);
         }
     }
 

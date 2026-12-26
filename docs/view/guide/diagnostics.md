@@ -59,10 +59,13 @@ pages/profile/index.tsx:5:23: VIEW_CLASS_ELEMENT: gap-2 does not apply to <text>
 pages/profile/index.tsx:6:25: VIEW_CLASS_ELEMENT: active:p-2: active styles change paint only, not paddingTop, paddingRight, paddingBottom, paddingLeft
 ```
 
+A problem in a file several pages share is listed once, under the first of them. Where TypeScript
+finds the same mistake, only this message is shown.
+
 | Code | Fix |
 | --- | --- |
 | `VIEW_TAG` | use an element of the language ([elements](../reference/elements.md)) |
-| `VIEW_PROP` | the element does not take that prop; spreads are checked too |
+| `VIEW_PROP` | the element or component does not take that prop, and the message names the nearest it does; object spreads are checked too |
 | `VIEW_STYLE` | an inline `style` key the element does not render |
 | `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; the message names the nearest supported one when it is close |
 | `VIEW_CLASS_UNSUPPORTED` | real Tailwind the renderer cannot draw; the message says what and often what to use instead |

@@ -396,7 +396,7 @@ impl ViewInteraction {
 
     fn drag_event(&mut self, phase: &str, index: usize, velocity: f32) {
         if let Some(identity) = self.gesture.drag.clone() {
-            self.drag_dispatch(&identity, phase, index, velocity, false);
+            self.drag_dispatch(&identity, phase, index, velocity, None);
         }
     }
 
@@ -406,13 +406,6 @@ impl ViewInteraction {
 
     /// A release's spring landed on point `index`: the View learns it (and its `bind`).
     pub fn drag_settled(&mut self, identity: &str, index: usize) -> Vec<Effect> {
-        self.drag_settled_at(identity, index, 0)
-    }
-
-    pub fn drag_settled_at(&mut self, identity: &str, index: usize, flight: u64) -> Vec<Effect> {
-        if flight > 0 {
-            self.drag.note_settled(identity, flight);
-        }
         let hidden = self.frame.as_ref().is_some_and(|frame| {
             frame.index_of(identity).is_some_and(|node| {
                 frame.nodes[node]
@@ -421,7 +414,7 @@ impl ViewInteraction {
                     .is_some_and(|drag| drag.hides.get(index) == Some(&true))
             })
         });
-        self.drag_dispatch(identity, "settle", index, 0.0, hidden);
+        self.drag_dispatch(identity, "settle", index, 0.0, Some(hidden));
         if self.dispatches.is_empty() {
             Vec::new()
         } else {
@@ -429,13 +422,19 @@ impl ViewInteraction {
         }
     }
 
+    /// The View ran that settle; frames after `flight` carry its answer.
+    pub fn drag_settle_heard(&mut self, identity: &str, index: usize, flight: u64) {
+        self.drag.settle_heard(identity, index, flight);
+    }
+
+    /// `settled` says the element rests there, and whether that hides it.
     fn drag_dispatch(
         &mut self,
         identity: &str,
         phase: &str,
         index: usize,
         velocity: f32,
-        hidden: bool,
+        settled: Option<bool>,
     ) {
         let Some(frame) = self.frame.as_ref() else {
             return;
@@ -452,8 +451,9 @@ impl ViewInteraction {
             commit: frame.commit,
             handle,
             identity: identity.to_owned(),
-            payload: serde_json::json!({"phase": phase, "index": index, "velocity": velocity, "hidden": hidden})
+            payload: serde_json::json!({"phase": phase, "index": index, "velocity": velocity, "hidden": settled == Some(true)})
                 .to_string(),
+            settled: settled.map(|_| index),
         });
     }
 

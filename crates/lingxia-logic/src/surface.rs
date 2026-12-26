@@ -1742,8 +1742,7 @@ async fn open_app_spec(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AppOpenPlan {
     region: lxapp::LxAppOpenRegion,
-    /// The running app is focused rather than started, so `page` / `query`
-    /// are delivered as a reopen.
+    /// The running app is focused rather than started, and asked for `page` / `query`.
     reuses_live_app: bool,
     /// The live app changes role in place: Logic, page stack and WebViews stay.
     migrates: bool,
@@ -1764,10 +1763,8 @@ impl AppOpenPlan {
     }
 }
 
-/// A reused surface still gets what this open asked for: the named page and
-/// the query reach the running lxapp's Logic as App `onShow`
-/// (`reason: 'switchBack'`, with `path` and `query`). Its page stack is kept.
-/// An open that names neither is a plain reveal and says nothing.
+/// A reused surface is still asked for what this open names. An open that names neither page
+/// nor query is a plain reveal and says nothing.
 fn reused_app_reopen(
     app: &LxApp,
     target: &crate::navigator::NavigateToAppOptions,
@@ -2863,11 +2860,13 @@ async fn open_surface(
         .open_surface_with_chrome(request, chrome)
         .map_err(|err| {
             unregister_closed_sender(&requested_surface_id);
-            if err.is(lingxia_error::code::NOT_SUPPORTED) {
-                surface_error(SurfaceErrorCode::UnsupportedPlacement, err.message())
-            } else {
-                surface_error(SurfaceErrorCode::Failed, err.message())
-            }
+            let code = match surface_code_for(&err) {
+                code @ (SurfaceErrorCode::UnsupportedPlacement | SurfaceErrorCode::AppClosed) => {
+                    code
+                }
+                _ => SurfaceErrorCode::Failed,
+            };
+            surface_error(code, err.message())
         })?;
     let surface_id = opened_surface.id.clone();
     if surface_id != requested_surface_id {
@@ -3245,6 +3244,7 @@ fn surface_code_for(error: &lingxia_error::Error) -> SurfaceErrorCode {
             Some("appOpenInOtherRole") => SurfaceErrorCode::AlreadyOpenOtherRole,
             Some("rootSurfaceLocked") => SurfaceErrorCode::RoleLocked,
             Some("surfaceClosed") => SurfaceErrorCode::Closed,
+            Some("appClosed") => SurfaceErrorCode::AppClosed,
             _ => SurfaceErrorCode::Busy,
         },
         _ => SurfaceErrorCode::Failed,
@@ -3956,6 +3956,8 @@ pub(crate) enum SurfaceErrorCode {
     AlreadyOpenOtherRole,
     RoleLocked,
     Closed,
+    /// The lxapp that asks is not open.
+    AppClosed,
     /// Another open or move of the same app is in flight.
     Busy,
     Failed,
@@ -3969,6 +3971,7 @@ impl SurfaceErrorCode {
             Self::AlreadyOpenOtherRole => Some("appOpenInOtherRole"),
             Self::RoleLocked => Some("rootSurfaceLocked"),
             Self::Closed => Some("surfaceClosed"),
+            Self::AppClosed => Some("appClosed"),
             _ => None,
         }
     }
@@ -3979,9 +3982,11 @@ impl SurfaceErrorCode {
             Self::Denied => rong::error::E_PERMISSION_DENIED,
             Self::NotDeclared => rong::error::E_NOT_FOUND,
             Self::InvalidArg => rong::error::E_INVALID_ARG,
-            Self::AlreadyOpenOtherRole | Self::RoleLocked | Self::Closed | Self::Busy => {
-                rong::error::E_INVALID_STATE
-            }
+            Self::AlreadyOpenOtherRole
+            | Self::RoleLocked
+            | Self::Closed
+            | Self::AppClosed
+            | Self::Busy => rong::error::E_INVALID_STATE,
             Self::Failed => rong::error::E_INTERNAL,
         }
     }
@@ -4103,6 +4108,7 @@ mod tests {
             SurfaceErrorCode::AlreadyOpenOtherRole,
             SurfaceErrorCode::RoleLocked,
             SurfaceErrorCode::Closed,
+            SurfaceErrorCode::AppClosed,
             SurfaceErrorCode::Busy,
             SurfaceErrorCode::Failed,
         ];
@@ -4131,6 +4137,12 @@ mod tests {
                 &lingxia_error::Error::invalid_state("root").with_reason("rootSurfaceLocked")
             ),
             SurfaceErrorCode::RoleLocked
+        );
+        assert_eq!(
+            surface_code_for(
+                &lingxia_error::Error::invalid_state("closed").with_reason("appClosed")
+            ),
+            SurfaceErrorCode::AppClosed
         );
         assert_eq!(
             surface_code_for(&lingxia_error::Error::internal("boom")),

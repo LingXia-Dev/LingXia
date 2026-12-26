@@ -35,25 +35,32 @@ rong::js_api! {
     id: string;
 } | CanceledResult"###;
 
-        /// What `defineApp({...})` takes: the lxapp's lifecycle hooks.
+        /// What `defineApp({...})` takes: the lxapp's lifecycle hooks. What is asked for opens by
+        /// itself. `onOpen` hears it first and may answer something else. `onShow` and `onHide`
+        /// only say whether a person can see the lxapp, strictly in turn.
         type AppConfig = r###"{
     /**
-     * Runs once when the lxapp starts, before its first page. A returned page or tab is the
-     * first page (signed out → onboarding), and the cold `link` then skips `onOpen`. Decide
-     * locally: with a cold link's `onOpen` it holds the launch screen at most 1.5 s, after which
-     * the start page opens and a late target is navigated to.
+     * Runs once when the lxapp starts, before any page loads. It may pick the start page, which
+     * shows when nothing asked for opens; what is asked goes to `onOpen`. Decide locally: with
+     * `onOpen` it holds the launch screen at most 1.5 s. After that, or when it throws, the first
+     * page of `lxapp.json` shows, and a late start page opens over it.
      */
-    onLaunch?: (launch: LaunchInfo) => NavTarget | void | Promise<NavTarget | void>;
+    onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
-     * An App Link from outside: cold, when `onLaunch` returned nothing, before the first page
-     * (its target is the first page); warm, before `onShow`. Turn its untrusted strings into a
-     * target here; returning nothing opens the start page cold and stays where the app is warm.
+     * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
+     * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
+     * `'handled'` to open nothing. If it throws, nothing asked for opens. A page that needs a
+     * sign-in: check it here, and return the target, as `lx.nav.go` has no stack before the first
+     * page.
+     *
+     * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
+     * after 1.5 s, and a late answer is then followed.
      */
-    onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
-    /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => unknown;
-    /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => unknown;
+    onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
+    /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */
+    onShow?: (event: AppShowEvent) => unknown;
+    /** A person can no longer see it. Save here: there may be no second one before it ends. */
+    onHide?: (event: AppHideEvent) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
     onScreenshot?: () => unknown;
     /**
@@ -96,7 +103,7 @@ rong::js_api! {
 } | {
     /** A page hook or page timer threw or rejected. */
     kind: 'hook';
-    /** `onLoad`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
+    /** `onLoad`, `onParams`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
     hook: string;
 } | {
     /** An App hook, a store callback, module code, or a promise nothing awaited or caught. */
@@ -175,13 +182,22 @@ rong::js_api! {
         /// target runtime rejects a name it does not have.
         type ExternalPageName = r###"string"###;
 
-        /// What `App` `onLaunch` receives.
-        type LaunchInfo = r###"{
-    /** The App Link the lxapp was started from, or `null`. */
+        /// What `App` `onOpen` hears. Bringing the lxapp up with neither page, params nor link
+        /// asks for nothing.
+        type OpenRequest = r###"{
+    /** The App Link it came by, or `null`. */
     link: OpenLink | null;
+    /** The page that opens when `onOpen` answers nothing; `null` when none was named. */
+    page: string | null;
+    /** That page's params, or a link's query; `{}` without any. From outside, they are untrusted. */
+    params: PageParams;
 }"###;
 
-        /// An inbound App Link, as `App.onOpen` receives it.
+        /// What `App` `onOpen` returns: nothing, a target in place of the page asked for (`reuse`
+        /// as in `lx.nav.go`), or `'handled'`.
+        type OpenAnswer = r###"NavTarget | (PageTarget & { reuse: true }) | 'handled' | void"###;
+
+        /// An inbound App Link.
         type OpenLink = r###"{
     /** The link exactly as the OS delivered it. Untrusted. */
     url: string;
@@ -191,16 +207,16 @@ rong::js_api! {
     query: Record<string, string>;
 }"###;
 
-        /// What `App` `onShow` and `onHide` receive: who moved and why.
-        type AppLifecycleEventArgs = r###"{
-    /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
-    source: 'host' | 'lxapp';
-    /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
-    /** The name of the page a link or switch-back lands on. */
-    page?: string;
-    /** That page's params. */
-    params?: PageParams;
+        /// Why the lxapp can be seen now, as `App` `onShow` receives it.
+        type AppShowEvent = r###"{
+    /** It was opened, another lxapp gave back the front, or the whole app came to the foreground. */
+    reason: 'open' | 'switchBack' | 'foreground';
+}"###;
+
+        /// Why the lxapp can no longer be seen, as `App` `onHide` receives it.
+        type AppHideEvent = r###"{
+    /** It was closed, another lxapp took the front, or the whole app went to the background. */
+    reason: 'close' | 'switchAway' | 'background';
 }"###;
 
         /// Options for `lx.control.screenshot`.
@@ -242,7 +258,7 @@ rong::js_api! {
         /// lxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,
         /// `{ appLink }`. One destination per target; a mix is a parameter error.
         /// An lxapp already open, such as docked as an aside, comes back where it
-        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switchBack'`).
+        /// is, and the page opens there: see `App` `onOpen`.
         type HostTarget = r###"PageTarget | (TabTarget & { params?: never }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget"###;
 
         /// A target that only brings the product forward.
@@ -1128,6 +1144,8 @@ rong::js_api! {
         /// - `audioNotLoaded` with `E_INVALID_STATE`
         /// - `sourceInvalid` with `E_INVALID_ARG`
         /// - `sourceNotGranted` with `E_PERMISSION_DENIED`
+        /// - `sourceIsDownload` with `E_NOT_SUPPORTED`
+        /// - `sourceOpensApp` with `E_NOT_SUPPORTED`
         /// - `videoFormatUnsupported` with `E_NOT_SUPPORTED`
         /// - `videoDecodeFailed` with `E_INVALID_DATA`
         /// - `videoDecoderMissing` with `E_NOT_SUPPORTED`
@@ -1155,7 +1173,7 @@ rong::js_api! {
         /// - `fileTooLarge` with `E_QUOTA`
         /// - `handleForgotten` with `E_NOT_FOUND`
         /// - `pickerOpen` with `E_INVALID_STATE`
-        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen'"###;
 
         /// The reasons each code may carry, for `LxReasonOf<C>`.
         type LxReasonByCode = r###"{
@@ -1178,7 +1196,7 @@ rong::js_api! {
     /** The reasons an error with this code may carry. */
     E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'appNotInstalled' | 'elementNotFound' | 'staleTarget' | 'pageNotFound' | 'handleForgotten';
     /** The reasons an error with this code may carry. */
-    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
+    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
     E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted' | 'accessRevoked' | 'fileReadOnly';
     /** The reasons an error with this code may carry. */

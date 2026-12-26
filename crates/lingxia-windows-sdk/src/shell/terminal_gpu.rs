@@ -245,7 +245,8 @@ impl Surface {
             let gpu_surface =
                 GpuSurface::from_composition_visual(&GpuContext::shared(), visual_ptr, 1, 1)?;
             composition.Commit().map_err(|e| e.to_string())?;
-            let pipeline = TerminalPipeline::new(&gpu_surface);
+            let pipeline =
+                TerminalPipeline::new(&gpu_surface, lingxia_view::renderer::gpu::create_texture);
 
             Ok(Self {
                 hwnd,

@@ -143,10 +143,21 @@ export interface MountedPage<D extends PageDefinition> {
   /** Current orientation lock set via `page.orientation.lock(...)`, or `null` when unlocked. */
   readonly orientation: DeviceOrientation | null;
   /**
-   * Run `onShow`; `{ params }` is a tab switch with params, as `lx.nav.go({ tab, params })` hands them over.
-   * The first show of a page mounted with `visible: false` enters it: `onLoad`, `onShow`, then `onReady`.
+   * Run `onShow`. The first show of a page mounted with `visible: false` enters it: `onLoad`, `onShow`,
+   * then `onReady`.
    */
-  show(options?: { params?: ParamsOf<D> }): Promise<void>;
+  show(): Promise<void>;
+  /**
+   * Give the open page `params`, as a tab switch, a `reuse` or a notification does: `onParams` runs.
+   * A page mounted with `visible: false` and not shown yet loads with them.
+   * @example
+   * ```ts
+   * await mounted.hide();
+   * await mounted.giveParams({ item: '7' });
+   * await mounted.show();
+   * ```
+   */
+  giveParams(params: ParamsOf<D>): Promise<void>;
   /** Run `onHide`. */
   hide(): Promise<void>;
   /** Change the host window's focus state for `page.focused` watchers. */

@@ -18,6 +18,7 @@ import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.LxAppActivity
+import com.lingxia.lxapp.R
 import com.lingxia.lxapp.HostFileDialogResult
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.APIs.document.PdfViewerActivity
@@ -979,7 +980,7 @@ internal object LxAppFile {
         val showToast = {
             Toast.makeText(
                 context,
-                "请安装 WPS Office 以打开此文档",
+                Lingxia.localizedString(context, R.string.lx_document_install_wps),
                 Toast.LENGTH_LONG
             ).show()
         }

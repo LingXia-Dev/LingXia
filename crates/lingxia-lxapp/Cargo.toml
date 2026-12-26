@@ -28,7 +28,7 @@ test-utils = []
 # Chinese and Japanese words for `Intl.Segmenter` where rong supplies `Intl` (2 MB of data).
 intl-cjdict = ["lingxia-i18n/cjdict"]
 # Rust route tests: a real session per test. Turned on only by `lingxia/testing`.
-testing = []
+testing = ["lingxia-webview?/test-support"]
 # Attribute Logic and transfer traffic to its lxapp in Rong's network
 # observer. Development hosts only (the automation test runtime).
 network-observer = [

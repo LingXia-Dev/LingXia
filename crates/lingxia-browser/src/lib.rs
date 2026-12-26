@@ -167,7 +167,7 @@ pub fn open_for_app(
         false,
         false,
         lingxia_webview::WebViewDataMode::ProfileDefault,
-        false,
+        None,
     )
 }
 
@@ -186,20 +186,22 @@ pub fn open_aside_for_app(
         false,
         true,
         lingxia_webview::WebViewDataMode::ProfileDefault,
-        false,
+        None,
     )
 }
 
 /// Open a standalone browser tab hosted outside the product browser chrome.
 /// This supports docked asides and URL surfaces. New-window requests load
 /// inline in the same WebView rather than spawning a main-area tab.
+/// `callback_surface` is the surface that waits for a callback URL in the tab:
+/// that surface then answers for every navigation.
 pub fn open_standalone_for_app(
     appid: &str,
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
     data_mode: lingxia_webview::WebViewDataMode,
-    url_callback: bool,
+    callback_surface: Option<&str>,
 ) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab_for_owner(
         appid,
@@ -209,7 +211,7 @@ pub fn open_standalone_for_app(
         true,
         false,
         data_mode,
-        url_callback,
+        callback_surface,
     )
 }
 

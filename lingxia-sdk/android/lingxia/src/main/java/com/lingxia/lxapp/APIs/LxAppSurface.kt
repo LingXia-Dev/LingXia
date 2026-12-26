@@ -15,11 +15,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.ViewGroup
-import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebStorage
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -31,11 +30,13 @@ import com.lingxia.lxapp.GpuPage
 import com.lingxia.lxapp.pause
 import com.lingxia.lxapp.resume
 import com.lingxia.lxapp.LxAppActivity
+import com.lingxia.lxapp.WebViews
 import com.lingxia.lxapp.R
 import com.lingxia.lxapp.updateFrameLayoutParamsIfChanged
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.NativeComponents.NativeBridge
 import com.lingxia.lxapp.APIs.media.ImmersiveWindowUi
+import com.lingxia.lxapp.chrome.OverlayPalette
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlin.math.abs
@@ -93,6 +94,8 @@ internal object LxAppSurface {
         val immersive: Boolean,
         /** Hosted as a tab of the activity's side panel, which owns its visibility. */
         val inAside: Boolean = false,
+        /** The card under a [DocumentStrip], in its lxapp's floor colour. */
+        val stripGround: GradientDrawable? = null,
         var windowSnapshot: ImmersiveWindowUi.Snapshot? = null,
     )
 
@@ -122,7 +125,13 @@ internal object LxAppSurface {
         val browserTabId: String? = null
     ) {
         /** What the surface shows, as log context. */
-        val logPath: String get() = if (content == CONTENT_URL) url else webtag
+        val logPath: String get() = when {
+            urlCallback -> "(a sign-in)"
+            content == CONTENT_URL -> url
+            else -> webtag
+        }
+
+        val hasStrip: Boolean get() = urlCallback && closeButton
     }
 
     private enum class PendingVisibility {
@@ -218,7 +227,7 @@ internal object LxAppSurface {
                     request.ownerSessionId,
                     request.url,
                     request.ephemeralWebData,
-                    request.urlCallback
+                    request.id
                 )
                 if (tabId.isNullOrBlank()) {
                     mount(
@@ -226,6 +235,7 @@ internal object LxAppSurface {
                         request,
                         createExternalWebView(
                             activity,
+                            request.id,
                             request.url,
                             request.ephemeralWebData,
                             request.urlCallback
@@ -509,9 +519,10 @@ internal object LxAppSurface {
         }
 
         val seatedSheet = request.position == SurfacePosition.BOTTOM && !fillsScreen
+        val ground = GradientDrawable()
         val surface = FrameLayout(activity).apply {
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
+            background = ground.apply {
+                setColor(if (request.hasStrip) stripColor(activity, request.appId) else Color.WHITE)
                 if (seatedSheet) {
                     // A bottom sheet sits on the screen edge (its background
                     // runs under the navigation bar), so only the top corners
@@ -552,27 +563,29 @@ internal object LxAppSurface {
             isClickable = true
         }
 
-        applySafeLayout(activity, rootView, overlay, surface, request)
+        surface.addView(contentView, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        val closeButton = if (request.closeButton) createSurfaceCloseButton(activity, request) else null
+        closeButton?.let { surface.addView(it) }
+        val layOut = {
+            applySafeLayout(activity, rootView, overlay, surface, contentView, closeButton, request)
+        }
+
+        layOut()
         ViewCompat.setOnApplyWindowInsetsListener(overlay) { _, _ ->
-            applySafeLayout(activity, rootView, overlay, surface, request)
+            layOut()
             WindowInsetsCompat.CONSUMED
         }
         // Insets can arrive before the new window dimensions are measured.
         overlay.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) {
-                applySafeLayout(activity, rootView, overlay, surface, request)
+                layOut()
             }
-        }
-        surface.addView(contentView, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        if (request.closeButton) {
-            surface.addView(createSurfaceCloseButton(activity, request))
         }
         overlay.addView(surface)
         // Drill-in asides/windows are page-like, so they get a Back affordance.
-        // A full-screen float keeps system Back as a safety path.
         if (fillsScreen && usesDrillInChrome) {
             overlay.addView(createFullScreenEdgeSwipeView(activity, request))
             val backButton = createFullScreenBackButton(activity, request)
@@ -610,6 +623,7 @@ internal object LxAppSurface {
             fullScreen = fillsScreen,
             modal = request.modal,
             immersive = immersive,
+            stripGround = ground.takeIf { request.hasStrip },
         )
         synchronized(stateLock) {
             entries[request.id] = entry
@@ -721,12 +735,10 @@ internal object LxAppSurface {
             }
             elevation = 8f * density
             translationZ = 24f * density
-            contentDescription = "Back"
+            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_back)
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                close(request.id, request.appId, "user")
-            }
+            setOnClickListener { back(request.id) }
         }
     }
 
@@ -744,17 +756,18 @@ internal object LxAppSurface {
         }
         return FrameLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(touchSize, touchSize, Gravity.TOP or Gravity.END).apply {
-                // The 32dp visual chip remains 12dp from each content edge;
-                // the transparent outer area only expands the touch target.
-                topMargin = dp(activity, 4)
-                marginEnd = dp(activity, 4)
+                // The 32dp visual chip remains 12dp from each content edge, or
+                // 8dp from the strip's; the transparent outer area only
+                // expands the touch target.
+                topMargin = if (request.hasStrip) 0 else dp(activity, 4)
+                marginEnd = if (request.hasStrip) 0 else dp(activity, 4)
             }
             background = RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#33FFFFFF")),
                 InsetDrawable(chip, visualInset),
                 InsetDrawable(rippleMask, visualInset),
             )
-            contentDescription = "Close"
+            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_close)
             isClickable = true
             isFocusable = true
             setOnClickListener { close(request.id, request.appId, "user") }
@@ -792,7 +805,7 @@ internal object LxAppSurface {
                         val deltaX = event.rawX - downX
                         val deltaY = abs(event.rawY - downY)
                         if (deltaX > minDistance && deltaX > deltaY * 1.5f) {
-                            close(request.id, request.appId, "user")
+                            back(request.id)
                         }
                         true
                     }
@@ -803,13 +816,35 @@ internal object LxAppSurface {
         }
     }
 
-    /** The top surface that Back closes; a side panel's tabs collapse with the panel instead. */
+    /**
+     * Back in the top surface: `UI_EVENT_RESULT_*`, or null when none is up. A side panel's tabs
+     * collapse with the panel instead.
+     */
     @JvmStatic
-    fun closeTopUser(): Boolean {
+    fun back(): Int? {
         val entry = synchronized(stateLock) {
             entries.values.lastOrNull { !it.inAside && it.overlay.visibility == View.VISIBLE }
-        } ?: return false
-        return close(entry.id, entry.appId, "user")
+        } ?: return null
+        return back(entry)
+    }
+
+    private fun back(id: String) {
+        val entry = synchronized(stateLock) { entries[id] } ?: return
+        back(entry)
+    }
+
+    /** The page's open dialog takes it, then the page itself; the runtime knows what follows. */
+    private fun back(entry: Entry): Int {
+        val page = entry.contentView as? GpuPage
+        if (page?.closeRequest() == true) return NativeApi.UI_EVENT_RESULT_HANDLED
+        val result = if (entry.pageInstanceId == null) {
+            NativeApi.UI_EVENT_RESULT_UNHANDLED
+        } else {
+            NativeApi.onLxappEvent(entry.appId, NativeApi.UI_EVENT_BACK_PRESS, entry.id)
+        }
+        if (result != NativeApi.UI_EVENT_RESULT_UNHANDLED) return result
+        close(entry.id, entry.appId, "user")
+        return NativeApi.UI_EVENT_RESULT_HANDLED
     }
 
     private fun closeEntry(id: String, appId: String, reason: String, notifyNative: Boolean = true): Boolean {
@@ -928,34 +963,38 @@ internal object LxAppSurface {
     @Suppress("DEPRECATION")
     private fun createExternalWebView(
         activity: Activity,
+        surfaceId: String,
         url: String,
         ephemeralWebData: Boolean,
         urlCallback: Boolean
     ): android.webkit.WebView {
-        val webView = android.webkit.WebView(activity).apply {
+        val webView = object : android.webkit.WebView(activity) {
+            var deleteStore: (() -> Unit)? = null
+
+            override fun destroy() {
+                super.destroy()
+                deleteStore?.invoke()
+                deleteStore = null
+            }
+        }
+        val module = WebViews.module()
+        if (ephemeralWebData) webView.deleteStore = module?.giveOwnStore(webView)
+        module?.reportPersonActs(webView) { NativeApi.urlSurfacePersonActed(surfaceId, false) }
+        webView.apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = !urlCallback
             settings.allowContentAccess = false
             settings.setSupportMultipleWindows(urlCallback)
-            settings.javaScriptCanOpenWindowsAutomatically = urlCallback
+            settings.javaScriptCanOpenWindowsAutomatically = false
             webViewClient = object : WebViewClient() {
-                // URL surfaces may cross origins during auth. Consume the
-                // registered callback, and hand non-web deep links to Android.
-                private fun handles(next: Uri): Boolean {
-                    if (NativeApi.urlCallbackDispatch(next.toString())) return true
-                    val scheme = next.scheme?.lowercase()
-                    if (scheme == "http" || scheme == "https" ||
-                        (scheme == "file" && !urlCallback)) return false
-                    if (scheme == "file") return true
-                    try {
-                        activity.startActivity(
-                            android.content.Intent(android.content.Intent.ACTION_VIEW, next)
-                        )
-                    } catch (error: Exception) {
-                        Log.w(TAG, "no handler for deep link $next: $error")
-                    }
+                // Unhandled, it takes the app down.
+                override fun onRenderProcessGone(
+                    view: android.webkit.WebView?,
+                    detail: RenderProcessGoneDetail?
+                ): Boolean {
+                    NativeApi.urlSurfaceCrashed(surfaceId)
                     return true
                 }
 
@@ -986,17 +1025,29 @@ internal object LxAppSurface {
                 override fun shouldOverrideUrlLoading(
                     view: android.webkit.WebView?,
                     request: WebResourceRequest?
-                ): Boolean = request?.url?.let(::handles) ?: true
+                ): Boolean {
+                    val navigation = request ?: return true
+                    val next = navigation.url ?: return true
+                    // A redirect carries the gesture of the act that was reported before it.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                        navigation.hasGesture() && !navigation.isRedirect
+                    ) {
+                        NativeApi.urlSurfacePersonActed(surfaceId, true)
+                    }
+                    return !NativeApi.urlSurfaceLoads(
+                        surfaceId, next.toString(), navigation.isForMainFrame, false
+                    )
+                }
 
                 @Deprecated("Deprecated in Android")
                 override fun shouldOverrideUrlLoading(
                     view: android.webkit.WebView?,
                     nextUrl: String?
-                ): Boolean = nextUrl?.let(Uri::parse)?.let(::handles) ?: true
+                ): Boolean =
+                    nextUrl == null || !NativeApi.urlSurfaceLoads(surfaceId, nextUrl, true, false)
             }
             webChromeClient = object : WebChromeClient() {
-                // target=_blank / window.open: keep the login sheet and hand
-                // the URL to the system browser.
+                // target=_blank / window.open: the runtime decides, the login sheet stays.
                 override fun onCreateWindow(
                     view: android.webkit.WebView?,
                     isDialog: Boolean,
@@ -1004,6 +1055,7 @@ internal object LxAppSurface {
                     resultMsg: android.os.Message?
                 ): Boolean {
                     if (!urlCallback || view == null || resultMsg == null) return false
+                    if (isUserGesture) NativeApi.urlSurfacePersonActed(surfaceId, true)
                     val transport = resultMsg.obj as? android.webkit.WebView.WebViewTransport
                         ?: return false
                     // Hit-test data describes the clicked element, not window.open's URL.
@@ -1020,17 +1072,7 @@ internal object LxAppSurface {
                         if (finished) return true
                         if (href.isBlank() || href == "about:blank") return false
                         dispose()
-                        if (NativeApi.urlCallbackDispatch(href)) return true
-                        val target = Uri.parse(href)
-                        val scheme = target.scheme?.lowercase()
-                        if (scheme == null || scheme in setOf("file", "content", "about", "data", "blob", "javascript")) return true
-                        try {
-                            activity.startActivity(
-                                android.content.Intent(android.content.Intent.ACTION_VIEW, target)
-                            )
-                        } catch (error: Exception) {
-                            Log.w(TAG, "no handler for new-window $href: $error")
-                        }
+                        NativeApi.urlSurfaceLoads(surfaceId, href, false, true)
                         return true
                     }
                     popup.webViewClient = object : WebViewClient() {
@@ -1052,18 +1094,7 @@ internal object LxAppSurface {
                 }
             }
         }
-        if (ephemeralWebData) {
-            // CookieManager is process-global and asynchronous, so wait for
-            // deletion before issuing the first request for an auth surface.
-            val cookieManager = CookieManager.getInstance()
-            cookieManager.removeAllCookies {
-                cookieManager.flush()
-                WebStorage.getInstance().deleteAllData()
-                webView.post { webView.loadUrl(url) }
-            }
-        } else {
-            webView.loadUrl(url)
-        }
+        webView.loadUrl(url)
         return webView
     }
 
@@ -1077,57 +1108,36 @@ internal object LxAppSurface {
         webView.loadDataWithBaseURL(failingUrl, html, "text/html", "UTF-8", failingUrl)
     }
 
+    /**
+     * Full-screen surfaces have no margins, so they reach edge to edge (and into the status / nav /
+     * cutout area once ImmersiveWindowUi expands the decor). A bottom surface sits on the screen
+     * edge: its background runs under the navigation bar, and [applySafeLayout] pads the content
+     * above it. Lifting the card instead bared a band of scrim along the bottom.
+     */
     private fun layoutParams(
         activity: Activity,
         request: Request,
         rootWidth: Int,
-        rootHeight: Int,
-        clearance: BottomClearance
-    ): FrameLayout.LayoutParams {
-        val defaultWidthRatio = 0.90
-        val defaultHeightRatio = 0.55
-        val width = resolveSize(activity, request.width, request.widthRatio, rootWidth, defaultWidthRatio)
-        val height = resolveSize(activity, request.height, request.heightRatio, rootHeight, defaultHeightRatio)
-        // Full-screen surfaces should have zero margins so they actually reach
-        // edge to edge (and into the status / nav / cutout area once
-        // ImmersiveWindowUi expands the decor). Sub-full surfaces keep the
-        // 16dp inset that gives the card a visible gap from screen edges.
-        val isFull = isFullScreenRequest(request)
-        // How far the card runs past its content to reach the screen edge; the
-        // matching content padding is applied in [applySafeLayout].
-        val seat = seatExtension(request, isFull, clearance)
-        return FrameLayout.LayoutParams(
-            if (isFull) FrameLayout.LayoutParams.MATCH_PARENT else width,
-            if (isFull) FrameLayout.LayoutParams.MATCH_PARENT else height + seat
-        ).apply {
-            gravity = when (request.position) {
-                SurfacePosition.BOTTOM -> Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                SurfacePosition.LEFT -> Gravity.START or Gravity.CENTER_VERTICAL
-                SurfacePosition.RIGHT -> Gravity.END or Gravity.CENTER_VERTICAL
-                SurfacePosition.TOP -> Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                SurfacePosition.CENTER -> Gravity.CENTER
-            }
-            val margin = if (isFull) 0 else dp(activity, 16)
-            if (request.position != SurfacePosition.BOTTOM) topMargin = margin
-            bottomMargin = when {
-                request.position != SurfacePosition.BOTTOM ->
-                    if (request.position != SurfacePosition.TOP) margin else 0
-                // A bottom surface sits on the screen edge. Its background runs
-                // under the navigation bar — the seat extension below — and the
-                // content is padded above it, the way any bottom sheet meets
-                // the bars; lifting the card instead bared a band of scrim
-                // along the bottom. Full screen draws through like any
-                // edge-to-edge page and the page owns its safe areas.
-                //
-                // The IME is the one thing that does lift the card: the
-                // activity does not resize for it, so a surface left under the
-                // keyboard never relayouts into the visible area — and while
-                // lifted the card is off the edge, so the seat is not needed.
-                else -> clearance.ime
-            }
-            if (request.position != SurfacePosition.RIGHT) leftMargin = margin
-            if (request.position != SurfacePosition.LEFT) rightMargin = margin
+        isFull: Boolean,
+        vertical: FloatVertical
+    ): FrameLayout.LayoutParams = FrameLayout.LayoutParams(
+        if (isFull) {
+            FrameLayout.LayoutParams.MATCH_PARENT
+        } else {
+            resolveSize(activity, request.width, request.widthRatio, rootWidth, 0.90)
+        },
+        vertical.height
+    ).apply {
+        gravity = vertical.gravity or when (request.position) {
+            SurfacePosition.LEFT -> Gravity.START
+            SurfacePosition.RIGHT -> Gravity.END
+            else -> Gravity.CENTER_HORIZONTAL
         }
+        topMargin = vertical.topMargin
+        bottomMargin = vertical.bottomMargin
+        val side = if (isFull) 0 else dp(activity, 16)
+        if (request.position != SurfacePosition.RIGHT) leftMargin = side
+        if (request.position != SurfacePosition.LEFT) rightMargin = side
     }
 
     private fun applySafeLayout(
@@ -1135,6 +1145,8 @@ internal object LxAppSurface {
         rootView: ViewGroup,
         overlay: FrameLayout,
         surface: FrameLayout,
+        contentView: View,
+        closeButton: View?,
         request: Request
     ) {
         val clearance = resolveBottomClearance(activity, rootView, request)
@@ -1149,15 +1161,58 @@ internal object LxAppSurface {
             ?: rootView.height.takeIf { it > 0 }
             ?: activity.resources.displayMetrics.heightPixels
         val contentHeight = (rootHeight - clearance.reserved()).coerceAtLeast(dp(activity, 160))
-        surface.updateFrameLayoutParamsIfChanged(
-            layoutParams(activity, request, rootWidth, contentHeight, clearance)
+        val isFull = isFullScreenRequest(request)
+        // How far the card runs past its content to reach the screen edge.
+        val seat = seatExtension(request, isFull, clearance)
+        val height = resolveSize(activity, request.height, request.heightRatio, contentHeight, 0.55)
+        val vertical = FloatVertical.of(
+            request.position,
+            if (isFull) null else height + seat,
+            contentHeight,
+            clearance.ime,
+            dp(activity, 16)
         )
+        surface.updateFrameLayoutParamsIfChanged(layoutParams(activity, request, rootWidth, isFull, vertical))
+        if (request.hasStrip) {
+            val top = DocumentStrip.top(vertical.top(rootHeight), safeTop(rootView))
+            closeButton?.updateTopMargin(top)
+            contentView.updateTopMargin(top + dp(activity, DocumentStrip.HEIGHT_DP))
+        }
 
         // The seat is background, not content: the WebView ends where the
         // navigation bar begins, and the card's ground fills the band below.
-        val seat = seatExtension(request, isFullScreenRequest(request), clearance)
         if (surface.paddingBottom != seat) {
             surface.setPadding(0, 0, 0, seat)
+        }
+    }
+
+    private fun View.updateTopMargin(top: Int) {
+        val params = layoutParams as FrameLayout.LayoutParams
+        if (params.topMargin == top) return
+        params.topMargin = top
+        layoutParams = params
+    }
+
+    /** How far the status bar, while it shows, and the notch reach into [rootView]. */
+    private fun safeTop(rootView: ViewGroup): Int {
+        val insets = ViewCompat.getRootWindowInsets(rootView) ?: return 0
+        val place = IntArray(2).also(rootView::getLocationInWindow)
+        return maxOf(
+            insets.getInsets(WindowInsetsCompat.Type.statusBars()).top,
+            insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout()).top,
+        ) - place[1]
+    }
+
+    /** The floor of a float of [appId], in the scheme that lxapp has now. */
+    private fun stripColor(activity: Activity, appId: String): Int {
+        val dark = LxApp.appearanceDarkFor(appId) ?: LxApp.hostAppearanceDark()
+        return NativeApi.themeColor(appId, "surface-overlay", dark) ?: OverlayPalette.of(activity).surface
+    }
+
+    /** Main thread: the theme or the scheme changed under the strips on screen. */
+    fun restyleStrips(activity: Activity) {
+        synchronized(stateLock) { entries.values.toList() }.forEach { entry ->
+            entry.stripGround?.setColor(stripColor(activity, entry.appId))
         }
     }
 
@@ -1175,7 +1230,7 @@ internal object LxAppSurface {
         }
 
     /**
-     * What has to stay clear below a bottom surface, kept apart because the
+     * What has to stay clear below a surface, kept apart because the
      * two are owed to different things: the navigation area is chrome a
      * full-screen surface is entitled to draw through, and the keyboard is a
      * hard limit at any size.
@@ -1190,20 +1245,22 @@ internal object LxAppSurface {
         rootView: ViewGroup,
         request: Request
     ): BottomClearance {
-        if (request.position != SurfacePosition.BOTTOM) {
-            return BottomClearance(0, 0)
+        // Only a sheet rests on the navigation area.
+        val navInset = if (request.position == SurfacePosition.BOTTOM) {
+            val contentInset = (activity as? LxAppActivity)?.getContentBottomInset()
+                ?: ViewCompat.getRootWindowInsets(rootView)
+                    ?.getInsets(WindowInsetsCompat.Type.navigationBars())
+                    ?.bottom
+                ?: 0
+            (contentInset - rootView.paddingBottom).coerceAtLeast(0)
+        } else {
+            0
         }
-        val contentInset = (activity as? LxAppActivity)?.getContentBottomInset()
-            ?: ViewCompat.getRootWindowInsets(rootView)
-                ?.getInsets(WindowInsetsCompat.Type.navigationBars())
-                ?.bottom
-            ?: 0
-        val navInset = (contentInset - rootView.paddingBottom).coerceAtLeast(0)
 
-        // The activity does not resize for the IME, so a full-height WebView
-        // renders beneath the keyboard and the page never sees a
-        // visualViewport change. Lift the sheet bottom above the IME so the
-        // web content relayouts into the visible area.
+        // The activity does not resize for the IME, so a WebView renders
+        // beneath the keyboard and the page never sees a visualViewport
+        // change. Keep the surface above the IME so the web content relayouts
+        // into the visible area. A lxapp page handles the keyboard itself.
         val imeInset = if (request.content == CONTENT_URL) {
             val insets = ViewCompat.getRootWindowInsets(rootView)
             if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {

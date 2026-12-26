@@ -54,11 +54,12 @@ export const jinshuEditorParts = {
 export const jinshuEditorRecipe = {
   /** `scrollable`: the editor's own scroll; the app bounds it. */
   scroll: {
-    base: 'w-full min-h-0',
+    base: 'w-full min-h-0 break-words',
     list: 'w-full grow basis-0 min-h-0',
   },
+  /** As the reader's: a word of the document longer than its line is cut. */
   root: {
-    base: 'w-full gap-4',
+    base: 'w-full gap-4 break-words',
     // Room for the bottom bar when it rides fixed above a phone's soft keyboard.
     keyboardPad: 'pb-14',
     /** Files are dragged over it. */

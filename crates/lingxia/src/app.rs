@@ -359,6 +359,8 @@ pub fn foreground_changes() -> Changes<bool> {
     allow(dead_code)
 )]
 pub(crate) fn set_foreground(foreground: bool) {
+    #[cfg(feature = "webview")]
+    lxapp::set_app_in_front(foreground);
     FOREGROUND.set(foreground);
 }
 
@@ -371,6 +373,8 @@ pub(crate) fn set_foreground(foreground: bool) {
     allow(dead_code)
 )]
 pub(crate) fn set_foreground_with_grace(foreground: bool, release: impl FnOnce() + Send + 'static) {
+    #[cfg(feature = "webview")]
+    lxapp::set_app_in_front(foreground);
     FOREGROUND.set_then(foreground, release);
 }
 
@@ -615,6 +619,13 @@ fn validate_state_file_name(name: &str) -> crate::Result<()> {
     Ok(())
 }
 
+/// Held by a test that changes the display language: all tests of the process share it.
+#[cfg(test)]
+pub(crate) fn language_turn() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    TURN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -623,6 +634,7 @@ mod tests {
 
     #[test]
     fn display_language_watchers_follow_the_service() {
+        let _turn = language_turn();
         let (sender, events) = mpsc::channel();
         let sender = Mutex::new(sender);
         let subscription = watch_display_language(move |tag| {
@@ -643,7 +655,6 @@ mod tests {
         let owner = lxapp::install_display_language_session_override(
             DisplayLanguagePreference::LanguageTag(wanted.clone()),
         );
-        // Other tests move the shared service too; every change still arrives.
         let deadline = Instant::now() + Duration::from_secs(2);
         while events.recv_timeout(deadline - Instant::now()).unwrap() != wanted {}
         lxapp::clear_display_language_session_override(owner);

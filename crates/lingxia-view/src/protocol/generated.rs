@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 7;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "eea3b7fcc0317854";
+pub const VIEW_CONTRACT: &str = "7b46c2e5995ce346";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -330,6 +330,7 @@ pub mod field {
     pub const LINK: usize = 290;
     pub const LIST_SCROLL: usize = 291;
     pub const SOURCE_LOCATION: usize = 292;
+    pub const WEB_HEARD: usize = 293;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -668,6 +669,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("link", "flag"),
     ("scrollRequest", "list-scroll"),
     ("sourceLocation", "string"),
+    ("heard", "flag"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -1588,4 +1590,5 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::BUTTON]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::LIST]), parents: &[] },
     FieldAdmission { tags: None, parents: &[] },
+    FieldAdmission { tags: Some(&[tag::WEBVIEW]), parents: &[] },
 ];

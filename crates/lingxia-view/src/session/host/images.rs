@@ -5,6 +5,16 @@ use crate::ImageSource;
 use crate::platform::PlatformAdapter;
 use std::sync::Arc;
 
+/// `source` as the log names it: a `data:` source is the picture itself, up to 8 KiB of it.
+fn named(source: &str) -> std::borrow::Cow<'_, str> {
+    match source.get(..5) {
+        Some(scheme) if scheme.eq_ignore_ascii_case("data:") => {
+            crate::protocol::shortened(source).into()
+        }
+        _ => source.into(),
+    }
+}
+
 impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn update_images(
         self: &Arc<Self>,
@@ -73,9 +83,14 @@ impl<A: PlatformAdapter> Inner<A> {
         match bytes {
             Ok(bytes) => {
                 let inner = self.clone();
+                let page = self.clone();
                 let bucket = request.bucket;
                 let key = super::decode::Key::of(&bytes);
-                super::decode::decode(bytes, bucket, move |bitmap| {
+                let wanted = move || {
+                    let main = page.main();
+                    !main.disposed && main.images.request(token).is_some()
+                };
+                super::decode::decode(bytes, bucket, wanted, move |bitmap| {
                     if bitmap.is_ok()
                         && let Some(scope) = inner.worker.key()
                     {
@@ -110,6 +125,20 @@ impl<A: PlatformAdapter> Inner<A> {
             Guard::Page(self.lifecycle.page()),
             move |inner, session| {
                 use crate::scene::image::ImageErrorCode;
+                let fewer = bitmap
+                    .as_ref()
+                    .ok()
+                    .and_then(|bitmap| bitmap.fewer_pixels());
+                let fewer = fewer.filter(|_| {
+                    let mut main = inner.main();
+                    main.images.note_fewer_pixels(&request.source)
+                });
+                if let Some(fewer) = fewer {
+                    inner.adapter.warn(&format!(
+                        "VIEW_IMAGE: {} is {fewer}",
+                        named(&request.source)
+                    ));
+                }
                 let result = bitmap.and_then(|bitmap| session.bind_image(&request.source, bitmap));
                 // The loader logs its own failures; the bytes' and the budget's are the page's.
                 if let Err(error) = &result
@@ -118,9 +147,10 @@ impl<A: PlatformAdapter> Inner<A> {
                         ImageErrorCode::Format | ImageErrorCode::Decode | ImageErrorCode::TooLarge
                     )
                 {
-                    inner
-                        .adapter
-                        .warn(&format!("VIEW_IMAGE: {} failed: {error}", request.source));
+                    inner.adapter.warn(&format!(
+                        "VIEW_IMAGE: {} failed: {error}",
+                        named(&request.source)
+                    ));
                 }
                 let bound = matches!(result, Ok(true));
                 session.image_completed(

@@ -29,7 +29,7 @@ export const popoverRecipe = {
     motion: { bottom: 'motion-safe:starting:-translate-y-1', top: 'motion-safe:starting:translate-y-1', end: 'motion-safe:starting:-translate-x-1 rtl:motion-safe:starting:translate-x-1', start: 'motion-safe:starting:translate-x-1 rtl:motion-safe:starting:-translate-x-1' } satisfies Record<PopoverPlacement, string>,
   },
   title: {
-    base: 'text-body font-semibold text-text',
+    base: 'text-body font-semibold text-text break-words',
     beside: 'grow basis-0 min-w-0',
   },
   /** The title and the close button; the button reaches into the panel's padding, so its icon lines up with the title. */

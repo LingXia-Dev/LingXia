@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createDocument, paragraph, heading, plainText } from './schema/index.ts';
@@ -155,6 +155,11 @@ describe('Agent tools: results', () => {
 });
 
 describe('Agent tools: jinshu_read waitMs', () => {
+  // The timer of an `AbortSignal.timeout` does not keep Node running, so a wait nothing else ends would end the file.
+  let running;
+  before(() => { running = setInterval(() => {}, 1000); });
+  after(() => clearInterval(running));
+
   it('returns at once when something changed after since', async () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     source.apply({ batchId: 'b', origin: { kind: 'human', id: 'me' }, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Top' }] });

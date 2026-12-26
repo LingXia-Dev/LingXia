@@ -120,10 +120,9 @@ fn every_field_of_a_common_kind_decodes_without_an_arm_of_its_own() {
             "element-ids" => (json!("a b"), json!("")),
             _ => continue,
         };
-        let tag = if id == field::WEB_HANDLES_DRAGS {
-            tag::WEBVIEW
-        } else {
-            tag::VIEW
+        let tag = match id {
+            field::WEB_HANDLES_DRAGS | field::WEB_HEARD => tag::WEBVIEW,
+            _ => tag::VIEW,
         };
         let check = |value: &Value| super::super::values::check(tag, id, value);
         assert!(check(&good).is_ok(), "{name}: {:?}", check(&good));

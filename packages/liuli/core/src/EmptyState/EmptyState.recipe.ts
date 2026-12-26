@@ -13,15 +13,15 @@ export const emptyStateRecipe = {
     size: { sm: 'size-10', md: 'size-14' } satisfies Record<EmptyStateSize, string>,
   },
   text: {
-    /** A measure that keeps the description to a few short lines. */
+    /** A measure that keeps the description to a few short lines; the texts take `anywhere` so that it narrows with a panel narrower than that. */
     base: 'items-center gap-1 max-w-80',
   },
   title: {
-    base: 'font-semibold text-text',
+    base: 'font-semibold text-text wrap-anywhere',
     size: { sm: 'text-body', md: 'text-callout' } satisfies Record<EmptyStateSize, string>,
   },
   description: {
-    base: 'text-muted whitespace-pre-line',
+    base: 'text-muted whitespace-pre-line wrap-anywhere',
     size: { sm: 'text-footnote', md: 'text-body' } satisfies Record<EmptyStateSize, string>,
   },
   actions: {

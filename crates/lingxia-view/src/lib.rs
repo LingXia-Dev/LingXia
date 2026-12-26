@@ -12,8 +12,10 @@ pub mod platform;
 pub mod protocol;
 pub mod renderer;
 pub mod scene;
+mod sealed;
 pub mod semantics;
 pub mod session;
+pub mod svg;
 pub mod text;
 pub mod theme;
 pub mod webgpu;
@@ -32,7 +34,10 @@ pub use scene::cost::FrameCost;
 pub use scene::display::{ChromeEdge, DisplayList};
 pub use scene::node::Frame;
 pub use scene::slider::SliderSnapshot;
-pub use scene::webview::{WebViewFailure, WebViewInbound, WebViewMount, WebViewNode};
+pub use scene::webview::{
+    WebViewCommand, WebViewFailure, WebViewInbound, WebViewMount, WebViewNode, WebViewReport,
+    WebViewStatus,
+};
 #[cfg(feature = "hot-swap")]
 pub use session::Swapped;
 pub use session::ViewSession;

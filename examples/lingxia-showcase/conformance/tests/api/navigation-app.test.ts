@@ -36,9 +36,7 @@ test('hop to the bundled chat lxapp and back', {
   const lifecycle = () => app.logic.eval(() => {
     const state = (globalThis as unknown as { showcaseAppState?: typeof appState }).showcaseAppState;
     if (!state) throw new Error('App state missing');
-    // The counts only: the last launch options are not JSON.
-    const { lastShow: _lastShow, ...counts } = state.lifecycle;
-    return counts;
+    return state.lifecycle;
   });
 
   const currentApp = async (): Promise<string> => (await manager.current()).appId;

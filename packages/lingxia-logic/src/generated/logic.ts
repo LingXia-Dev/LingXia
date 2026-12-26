@@ -133,9 +133,9 @@ export type MessageOut<M> = [M] extends [never] ? unknown : M extends { out: inf
 export type GoOptions = {
     /**
      * Return to the page's topmost open instance: the pages above it close as `back(n)` closes
-     * them (`onUnload`, results canceled), and `params` become its params and reach the `onShow`
-     * that reveals it. Already on top: params show it again, none do nothing. With none open,
-     * the page opens as the other options say. The instance keeps its opener.
+     * them (`onUnload`, results canceled), and `params` become its params and reach its
+     * `onParams`, also when it is on top already. With none open, the page opens as the other
+     * options say. The instance keeps its opener.
      */
     reuse?: boolean;
     /** Replace the current page instead of pushing; the new page inherits its opener and pending result. With `reuse`, only when no instance is open. */
@@ -175,7 +175,7 @@ export type TabTarget<N = TabName> = {
     app?: never;
     url?: never;
     declared?: never;
-    /** The tab page's params from now on, handed to its `onShow` for this switch; a tab not created yet also loads with them. */
+    /** The tab page's params from now on: its `onParams` hears them, or its `onLoad` on the first visit. */
     params?: TabParams<N>;
 };
 
@@ -297,7 +297,7 @@ export interface NavApi {
    */
   go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
   /**
-   * Switch tabs; `params` become the tab's params and reach this switch's `onShow`.
+   * Switch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.
    * @throws {E_NOT_FOUND} An undeclared tab.
    */
   go<T extends TabName>(target: TabTarget<T>): Promise<void>;
@@ -340,7 +340,7 @@ export interface NavApi {
    * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
    * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} `key` names a live tab.
+   * @throws {E_INVALID_STATE} `key` names a live tab. On `opened`: this app is not open; `reason` is `'appClosed'`.
    */
   open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
   /**
@@ -968,25 +968,34 @@ export type AnySurface = PageSurface | DeclaredSurface | AppSurface | TabSurface
  */
 export type AppAppearanceApi = Live<ResolvedAppearance>;
 
-/** What `defineApp({...})` takes: the lxapp's lifecycle hooks. */
+/**
+ * What `defineApp({...})` takes: the lxapp's lifecycle hooks. What is asked for opens by
+ * itself. `onOpen` hears it first and may answer something else. `onShow` and `onHide`
+ * only say whether a person can see the lxapp, strictly in turn.
+ */
 export type AppConfig = {
     /**
-     * Runs once when the lxapp starts, before its first page. A returned page or tab is the
-     * first page (signed out → onboarding), and the cold `link` then skips `onOpen`. Decide
-     * locally: with a cold link's `onOpen` it holds the launch screen at most 1.5 s, after which
-     * the start page opens and a late target is navigated to.
+     * Runs once when the lxapp starts, before any page loads. It may pick the start page, which
+     * shows when nothing asked for opens; what is asked goes to `onOpen`. Decide locally: with
+     * `onOpen` it holds the launch screen at most 1.5 s. After that, or when it throws, the first
+     * page of `lxapp.json` shows, and a late start page opens over it.
      */
-    onLaunch?: (launch: LaunchInfo) => NavTarget | void | Promise<NavTarget | void>;
+    onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
-     * An App Link from outside: cold, when `onLaunch` returned nothing, before the first page
-     * (its target is the first page); warm, before `onShow`. Turn its untrusted strings into a
-     * target here; returning nothing opens the start page cold and stays where the app is warm.
+     * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
+     * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
+     * `'handled'` to open nothing. If it throws, nothing asked for opens. A page that needs a
+     * sign-in: check it here, and return the target, as `lx.nav.go` has no stack before the first
+     * page.
+     *
+     * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
+     * after 1.5 s, and a late answer is then followed.
      */
-    onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
-    /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => unknown;
-    /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => unknown;
+    onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
+    /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */
+    onShow?: (event: AppShowEvent) => unknown;
+    /** A person can no longer see it. Save here: there may be no second one before it ends. */
+    onHide?: (event: AppHideEvent) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
     onScreenshot?: () => unknown;
     /**
@@ -1050,6 +1059,12 @@ export type AppDownloadResult = {
     size: number;
 };
 
+/** Why the lxapp can no longer be seen, as `App` `onHide` receives it. */
+export type AppHideEvent = {
+    /** It was closed, another lxapp took the front, or the whole app went to the background. */
+    reason: 'close' | 'switchAway' | 'background';
+};
+
 /**
  * `lx.app.language` — the language this lxapp renders in, as a BCP-47 tag:
  * the product's language narrowed to the `languages` its lxapp.json lists
@@ -1060,18 +1075,6 @@ export type AppDownloadResult = {
  */
 export type AppLanguageApi = Live<string>;
 
-/** What `App` `onShow` and `onHide` receive: who moved and why. */
-export type AppLifecycleEventArgs = {
-    /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
-    source: 'host' | 'lxapp';
-    /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
-    /** The name of the page a link or switch-back lands on. */
-    page?: string;
-    /** That page's params. */
-    params?: PageParams;
-};
-
 /** A target that opens an inbound App Link URL. */
 export type AppLinkTarget = {
     /** An `https://` URL that is also an inbound App Link. */
@@ -1080,6 +1083,12 @@ export type AppLinkTarget = {
     tab?: never;
     app?: never;
     route?: never;
+};
+
+/** Why the lxapp can be seen now, as `App` `onShow` receives it. */
+export type AppShowEvent = {
+    /** It was opened, another lxapp gave back the front, or the whole app came to the foreground. */
+    reason: 'open' | 'switchBack' | 'foreground';
 };
 
 /**
@@ -2220,7 +2229,7 @@ export type HostOs = 'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unkn
  * lxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,
  * `{ appLink }`. One destination per target; a mix is a parameter error.
  * An lxapp already open, such as docked as an aside, comes back where it
- * is, and `page` and `params` reach its App `onShow` (`reason: 'switchBack'`).
+ * is, and the page opens there: see `App` `onOpen`.
  */
 export type HostTarget = PageTarget | (TabTarget & { params?: never }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget;
 
@@ -2257,12 +2266,6 @@ export type LanguagePreferenceApi = Live<LanguagePreference> & {
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app or a control surface.
      */
     set(preference: LanguagePreference): Promise<void>;
-};
-
-/** What `App` `onLaunch` receives. */
-export type LaunchInfo = {
-    /** The App Link the lxapp was started from, or `null`. */
-    link: OpenLink | null;
 };
 
 /** Options for `lx.audio.loadSound`. */
@@ -2353,6 +2356,8 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `audioNotLoaded` with `E_INVALID_STATE`
  * - `sourceInvalid` with `E_INVALID_ARG`
  * - `sourceNotGranted` with `E_PERMISSION_DENIED`
+ * - `sourceIsDownload` with `E_NOT_SUPPORTED`
+ * - `sourceOpensApp` with `E_NOT_SUPPORTED`
  * - `videoFormatUnsupported` with `E_NOT_SUPPORTED`
  * - `videoDecodeFailed` with `E_INVALID_DATA`
  * - `videoDecoderMissing` with `E_NOT_SUPPORTED`
@@ -2381,7 +2386,7 @@ export type LxAppReleaseType = 'release' | 'draft';
  * - `handleForgotten` with `E_NOT_FOUND`
  * - `pickerOpen` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen';
+export type LxErrorReason = 'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'appNotInstalled' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'imageTooLarge' | 'imageFormatUnsupported' | 'imageDecodeFailed' | 'webviewCrashed' | 'webviewUnsupported' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable' | 'pageNotFound' | 'hostRunRequired' | 'accessRevoked' | 'fileReadOnly' | 'fileTooLarge' | 'handleForgotten' | 'pickerOpen';
 
 /** The reasons each code may carry, for `LxReasonOf<C>`. */
 export type LxReasonByCode = {
@@ -2404,7 +2409,7 @@ export type LxReasonByCode = {
     /** The reasons an error with this code may carry. */
     E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'appNotInstalled' | 'elementNotFound' | 'staleTarget' | 'pageNotFound' | 'handleForgotten';
     /** The reasons an error with this code may carry. */
-    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
+    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'sourceIsDownload' | 'sourceOpensApp' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'imageFormatUnsupported' | 'webviewUnsupported';
     /** The reasons an error with this code may carry. */
     E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted' | 'accessRevoked' | 'fileReadOnly';
     /** The reasons an error with this code may carry. */
@@ -2572,6 +2577,12 @@ export type NotificationSchedule = {
     delayMs: number;
 };
 
+/**
+ * What `App` `onOpen` returns: nothing, a target in place of the page asked for (`reuse`
+ * as in `lx.nav.go`), or `'handled'`.
+ */
+export type OpenAnswer = NavTarget | (PageTarget & { reuse: true }) | 'handled' | void;
+
 /** Where `lx.control.workspace.open` shows another lxapp. */
 export type OpenAppOptions = {
     /** `main` takes the primary content area; `aside` a companion region beside it. */
@@ -2638,7 +2649,7 @@ export type OpenFileOptions = {
     type?: string;
 };
 
-/** An inbound App Link, as `App.onOpen` receives it. */
+/** An inbound App Link. */
 export type OpenLink = {
     /** The link exactly as the OS delivered it. Untrusted. */
     url: string;
@@ -2684,6 +2695,19 @@ export type OpenPageShared = {
     interaction?: SurfaceInteraction;
     /** Caller-owned identity, for `lx.nav.surface(key)` later. */
     key?: string;
+};
+
+/**
+ * What `App` `onOpen` hears. Bringing the lxapp up with neither page, params nor link
+ * asks for nothing.
+ */
+export type OpenRequest = {
+    /** The App Link it came by, or `null`. */
+    link: OpenLink | null;
+    /** The page that opens when `onOpen` answers nothing; `null` when none was named. */
+    page: string | null;
+    /** That page's params, or a link's query; `{}` without any. From outside, they are untrusted. */
+    params: PageParams;
 };
 
 /** Where `lx.nav.open({ url }, options)` opens the browser. */
@@ -3737,7 +3761,7 @@ export type UnhandledFailureSource = {
 } | {
     /** A page hook or page timer threw or rejected. */
     kind: 'hook';
-    /** `onLoad`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
+    /** `onLoad`, `onParams`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
     hook: string;
 } | {
     /** An App hook, a store callback, module code, or a promise nothing awaited or caught. */

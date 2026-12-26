@@ -35,6 +35,8 @@ await notes.unmount();
 - `mount(page, { visible: false })` is a preloaded tab: only `setup` runs, and
   the first `show()` runs `onLoad`, `onShow`, `onReady`. `focused: false` opens
   it in an unfocused window; `setFocused` changes it.
+- `await notes.giveParams({ id: '2' })` plays a tab switch, a `reuse` or a
+  notification with params: `onParams` runs.
 - A hook or page timer that fails unhandled lands in `notes.failures` and makes
   `unmount` reject; pass `unhandled: 'allow'` to assert them.
 - `liveValue(initial)` is a `Live` to give `createLxMock`; its `set` plays the

@@ -1,5 +1,6 @@
 import {
   cx,
+  errorText,
   useId,
   useLocal,
   useWebView,
@@ -10,7 +11,9 @@ import {
   type WebViewLoadEvent,
   type WebViewMessageEvent,
 } from '@lingxia/view';
+import { Button } from '../Button/Button';
 import type { DialogClosedBy } from '../Dialog/Dialog';
+import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { webViewRecipe as r } from './WebView.recipe';
 import { dataOf } from '../internal/data';
@@ -57,11 +60,13 @@ export type WebViewProps = WebViewExpansion & {
   onMessage?: (message: WebViewMessageEvent) => void;
   /** Runs when the host blocks an off-origin or disallowed navigation. */
   onBlocked?: (event: WebViewBlockedEvent) => void;
-  /** Runs when loading fails or a queued message is dropped. */
+  /** Runs when loading fails or a queued message is dropped. A failed load also shows in the frame; see `failure`. */
   onError?: (event: WebViewErrorEvent) => void;
+  /** Shown over the empty box of a document that failed, in place of the reason and its "Try again"; `null` leaves the box empty. */
+  failure?: Child;
   /** Classes for the inline frame, such as its height or aspect ratio. */
   className?: string;
-  /** On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. */
+  /** On the inline `<webview>`; the expand button takes `<id>-expand`, the expanded dialog `<id>-sheet`, and the words of a failure `<id>-failure`. */
   'data-testid'?: string;
 };
 
@@ -84,6 +89,7 @@ export function WebView({
   onMessage,
   onBlocked,
   onError,
+  failure,
   className,
   'data-testid': testId, ...attributes
 }: WebViewProps) {
@@ -98,6 +104,15 @@ export function WebView({
   };
   const expandable = expand !== 'none';
   const panelMode = expand === 'full' ? 'full' : 'sheet';
+  // The box of a failed document is empty, so the frame that shows it says why.
+  const emptyBox = session.status === 'failed' && (failure !== undefined ? failure : (
+    <view role="alert" data-testid={testId && `${testId}-failure`} className={r.failure.base}>
+      <text className={r.failureText.base}>{errorText(session.error)}</text>
+      {session.error.recoverable && (
+        <Button label={liuliText('@liuli.tryAgain')} size="sm" clickAction={() => session.reload()} data-testid={testId && `${testId}-retry`} />
+      )}
+    </view>
+  ));
 
   return (
     <view className={cx(r.root.base, className)}>
@@ -112,6 +127,7 @@ export function WebView({
         data-testid={testId} {...dataOf(attributes)}
         className={r.webview.base}
       />
+      {!shown && emptyBox}
       {expandable && !shown && (
         <button
           aria-label={expandLabel}
@@ -142,12 +158,15 @@ export function WebView({
               <Glyph name="close" className={r.closeIcon.base} />
             </button>
           </view>
-          <webview
-            webView={session}
-            aria-label={label}
-            data-testid={testId && `${testId}-expanded`}
-            className={r.stage.base}
-          />
+          <view className={r.stage.base}>
+            <webview
+              webView={session}
+              aria-label={label}
+              data-testid={testId && `${testId}-expanded`}
+              className={r.webview.base}
+            />
+            {emptyBox}
+          </view>
           {actions !== undefined && <view className={r.footer.base}>{actions}</view>}
         </dialog>
       )}

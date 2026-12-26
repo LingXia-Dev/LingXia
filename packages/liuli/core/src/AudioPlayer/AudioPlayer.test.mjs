@@ -55,7 +55,7 @@ test('VoiceMessage: one line named by its label, with the time and no scrubber',
 
 test('Failed: says so, with Retry', async () => {
   const screen = await renderExample('AudioPlayer/AudioPlayer', 'Failed');
-  assert.ok(textOf(screen.getByTestId('failed-error')).includes('This audio cannot play right now'));
+  assert.ok(textOf(screen.getByTestId('failed-failure')).includes('This audio cannot play right now'));
   assert.ok(screen.getByTestId('failed-retry'));
 });
 

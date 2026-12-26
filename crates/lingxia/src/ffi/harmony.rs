@@ -5,8 +5,9 @@ use lingxia_platform::harmony::camera;
 #[cfg(feature = "webview")]
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
-    CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
-    PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
+    CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventResult, LxAppUiEventType,
+    OrientationConfig, PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind,
+    SceneId,
 };
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::Object;
@@ -360,13 +361,44 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
     crate::browser::classify_navigation_json(&request_json)
 }
 
-/// Offer a navigation URL from a native (non-managed) Web component to the
-/// URL-callback registry. `true` means a channel consumed it and the native
-/// side must cancel the navigation.
+/// See [`lxapp::url_surface_loads`].
 #[cfg(feature = "webview")]
 #[napi]
-pub fn url_callback_dispatch(url: String) -> bool {
-    lingxia_webview::url_callback::dispatch(&url)
+pub fn url_surface_loads(
+    surface_id: String,
+    url: String,
+    main_frame: bool,
+    new_window: bool,
+) -> bool {
+    lxapp::url_surface_loads(&surface_id, &url, main_frame, new_window)
+}
+
+/// See [`lxapp::url_surface_person_acted`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
+    lxapp::url_surface_person_acted(&surface_id, by_engine);
+}
+
+/// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_dialog_title(surface_id: String, frame_url: String) -> String {
+    lxapp::url_surface_dialog_title(&surface_id, &frame_url).unwrap_or_default()
+}
+
+/// See [`lxapp::url_surface_dialog_closed`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_dialog_closed(surface_id: String) {
+    lxapp::url_surface_dialog_closed(&surface_id);
+}
+
+/// See [`lxapp::url_surface_crashed`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_crashed(surface_id: String) {
+    lxapp::url_surface_crashed(&surface_id);
 }
 
 #[cfg(feature = "webview")]
@@ -401,7 +433,7 @@ pub fn open_standalone_browser_tab(
     session_id: i64,
     url: String,
     ephemeral_web_data: bool,
-    url_callback: bool,
+    surface_id: String,
 ) -> Option<String> {
     if session_id <= 0 {
         return None;
@@ -412,7 +444,7 @@ pub fn open_standalone_browser_tab(
         &url,
         None,
         ephemeral_web_data,
-        url_callback,
+        &surface_id,
     )
     .ok()
 }
@@ -693,6 +725,7 @@ pub fn on_lxapp_opened(appid: String, path: String, session_id: i64) -> String {
         target: PageTarget::Path(path),
         query: None,
         surface: PresentationKind::Window,
+        start_only: false,
     })
     .ok()
     .and_then(|created| lxapp_instance.get_page_by_instance_id(&created.page_instance_id))
@@ -901,8 +934,10 @@ pub fn on_lxapp_event(appid: String, event_type: UiEventType, data: String) -> b
     };
 
     lxapp::try_get(&appid)
-        .map(|lxapp| lxapp.on_lxapp_event(ui_event_type, data))
-        .unwrap_or(false)
+        // False for `BackgroundHost` too: Back left unhandled is what sends the app there.
+        .is_some_and(|lxapp| {
+            lxapp.on_lxapp_event_result(ui_event_type, data) == LxAppUiEventResult::Handled
+        })
 }
 
 /// Handle AppLink URL by processing the path without host
@@ -1188,6 +1223,18 @@ pub fn on_webview_page_end(
 
 #[cfg(feature = "webview")]
 #[napi]
+pub fn on_webview_loading_ended(webtag: String, native_view_token: String) {
+    webview_harmony::on_loading_ended(&webtag, &native_view_token);
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_webview_person_acted(webtag: String, native_view_token: String, by_engine: bool) {
+    webview_harmony::on_person_acted(&webtag, &native_view_token, by_engine);
+}
+
+#[cfg(feature = "webview")]
+#[napi]
 pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bool {
     webview_harmony::on_render_exited(&webtag, &native_view_token)
 }
@@ -1233,6 +1280,7 @@ pub fn on_navigation_policy(
     url: String,
     has_user_gesture: bool,
     is_main_frame: bool,
+    sends_form: bool,
 ) -> bool {
     webview_harmony::check_navigation_policy(
         &webtag,
@@ -1240,6 +1288,7 @@ pub fn on_navigation_policy(
         &url,
         has_user_gesture,
         is_main_frame,
+        sends_form,
     )
 }
 
@@ -1257,6 +1306,18 @@ pub fn on_web_fullscreen_changed(
     fullscreen: bool,
 ) -> bool {
     webview_harmony::on_web_fullscreen_changed(&webtag, &native_view_token, fullscreen)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn admit_js_dialog(webtag: String, native_view_token: String, frame_url: String) -> String {
+    webview_harmony::admit_js_dialog(&webtag, &native_view_token, &frame_url)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
+    webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
 }
 
 #[cfg(feature = "webview")]
@@ -1516,40 +1577,21 @@ pub fn video_player_destroy(component_id: String) -> bool {
 /// Called from LingxiaBaseAbility.onForeground
 #[napi]
 pub fn on_app_show(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, true);
 }
 
 /// Notify that app entered background
 /// Called from LingxiaBaseAbility.onBackground
 #[napi]
 pub fn on_app_hide(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, false);
 }
 
 /// Notify that user captured a screenshot
 #[napi]
 pub fn on_user_capture_screen(lxappid: String) {
     if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

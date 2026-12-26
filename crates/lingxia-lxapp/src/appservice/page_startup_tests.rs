@@ -349,6 +349,8 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
         covers_window: false,
         url_callback: false,
         ephemeral_web_data: false,
+        #[cfg(feature = "webview")]
+        _document: None,
     };
     {
         let state = f.app.state.lock().unwrap();
@@ -854,7 +856,7 @@ impl Desktop {
 
     fn cover(&self) -> String {
         let (request, chrome) = (self.request("cover"), crate::WindowChrome::Full);
-        let opened = self.home.app.open_lxapp_owned_page_surface(request, chrome);
+        let opened = self.home.app.open_host_page_surface(request, chrome);
         opened.unwrap().id
     }
 
@@ -903,25 +905,13 @@ fn page_startup_what_a_cover_of_home_opens_shows_over_another_lxapp() {
     desktop.other.app.set_active_main();
     let cover = desktop.cover();
     let confirm = desktop.float("confirm");
-    let login = desktop
-        .home
-        .app
-        .open_url_callback_surface(
-            "https://app.example.com/callback",
-            crate::PageSurfaceRequest::new(
-                format!("login-{}", desktop.home.app.appid),
-                crate::PageSurfaceTarget::Url("https://login.example.com/".into()),
-            )
-            .role(lingxia_surface::Role::Float),
-        )
-        .unwrap();
-    let ids = [&draft, &cover, &confirm, &login.surface().id];
-    assert_eq!(desktop.shows(&ids), [false, true, true, true]);
+    let ids = [&draft, &cover, &confirm];
+    assert_eq!(desktop.shows(&ids), [false, true, true]);
     desktop.close(&[&cover]);
-    let ids = [&draft, &confirm, &login.surface().id];
-    assert_eq!(desktop.shows(&ids), [false, false, false]);
+    let ids = [&draft, &confirm];
+    assert_eq!(desktop.shows(&ids), [false, false]);
     desktop.home.app.set_active_main();
-    assert_eq!(desktop.shows(&ids), [true, true, true]);
+    assert_eq!(desktop.shows(&ids), [true, true]);
     desktop.close(&[&draft, &confirm]);
 }
 
@@ -973,7 +963,7 @@ fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
 
     let cover = f
         .app
-        .open_lxapp_owned_page_surface(request("cover"), WindowChrome::Full)
+        .open_host_page_surface(request("cover"), WindowChrome::Full)
         .unwrap();
     assert_eq!(cover.chrome, WindowChrome::Full);
     assert!(strip(&cover.id, HostClass::Desktop), "over the title bar");

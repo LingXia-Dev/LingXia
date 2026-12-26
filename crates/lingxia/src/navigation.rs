@@ -58,9 +58,8 @@ pub fn open(target: NavigationTarget, source: NavigationSource) -> crate::Result
 /// reintroduce them.
 ///
 /// Schema-checked parameters become the page query, so the page reads them
-/// exactly as it reads any other launch query. The scene is the ordinary one:
-/// an internal route is not an App Link and does not pretend to be
-/// `scene === 8003`.
+/// exactly as it reads any other launch query. App `onOpen` hears it
+/// without a `link`: an internal route is not an App Link.
 ///
 /// ```no_run
 /// use lingxia::navigation::{NavigationRoutes, RouteParam, lxapp_page_route};
@@ -118,8 +117,8 @@ async fn open_lxapp_page(
     let _ = lxapp::ensure_lxapp(appid, release_type).map_err(|error| error.to_string())?;
     let options = lxapp::LxAppStartupOptions::for_page(page, Some(query))?;
     // Already docked in an aside: an app target opens in main, which an lxapp
-    // holding the aside cannot take. Bring the aside back where it is and hand
-    // its Logic the page and query (App `onShow`, `switchBack`) instead.
+    // holding the aside cannot take. Bring the aside back where it is and ask
+    // it for the page there.
     if let Some(app) = lxapp::try_get(appid)
         && let Some(panel_id) = app.open_panel_id()
     {

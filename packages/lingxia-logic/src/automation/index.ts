@@ -545,18 +545,47 @@ export interface PluginDriver {
   /** End every open native plugin page, whoever opened it; answers how many were open. */
   closeAllNative(): number;
   /**
-   * Show `url` in a sheet over home, as a host shows a web sign-in; resolves with the first
-   * navigation to `options.callbackUrl`, query included.
-   * @throws {E_ABORT} The sheet was dismissed before the callback.
+   * Show a document at `url` in a sheet over home, as a host shows a web sign-in, and return its
+   * handle at once.
+   * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
+   * @throws {E_INVALID_STATE} Home is not open.
    * @throws {E_NOT_SUPPORTED} The host has no WebView.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
    */
-  openUrlCallback(url: string | URL, options: PluginUrlCallbackOptions): Promise<string>;
+  openWebDocument(url: string | URL, options: WebDocumentOptions): WebDocument;
+  /**
+   * Grant the native plugin page in front a document at `url`, as a host's route does for a page
+   * that shows the sign-in itself: hand `source` to its `<webview>`.
+   * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
+   * @throws {E_INVALID_STATE} No native plugin page is open.
+   * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
+   */
+  grantWebDocument(url: string | URL, options: WebDocumentOptions): GrantedWebDocument;
 }
 
-/** Where {@link PluginDriver.openUrlCallback} waits for the sign-in to come back. */
-export interface PluginUrlCallbackOptions {
-  /** The redirect the sign-in ends on; the first navigation to it settles the call. */
+/** A web document {@link PluginDriver.openWebDocument} shows over home. */
+export interface WebDocument {
+  /**
+   * The first navigation to `callbackUrl`, query included. Every read is the same promise.
+   * @throws {E_ABORT} It ended first: the person dismissed the sheet, the page took the
+   * `<webview>` away or left, or `close()`.
+   * @throws {E_INVALID_STATE} The process that rendered it died.
+   */
+  readonly result: Promise<string>;
+  /** End the document; nothing if it has ended. */
+  close(): void;
+}
+
+/** A web document {@link PluginDriver.grantWebDocument} gave the plugin page in front. */
+export interface GrantedWebDocument extends WebDocument {
+  /** The `src` of the page's `<webview>`; no other page may show it. */
+  readonly source: string;
+}
+
+/** Where a {@link WebDocument} ends. */
+export interface WebDocumentOptions {
+  /** The redirect the sign-in ends on; the first navigation to it settles `result`. */
   callbackUrl: string | URL;
 }
 
@@ -3347,7 +3376,7 @@ export interface LxAppManager {
    */
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
-   * Inject an App Link (`lxdev host applink`). Warm `onShow`, `scene === 8003`.
+   * Inject an App Link (`lxdev host applink`). App `onOpen` gets it as `link`.
    * Host must match `appLinks.hosts`. Resolves when accepted, not when
    * navigation finishes.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.

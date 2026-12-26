@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
+use std::time::Instant;
 use tokio::sync::watch;
 
 #[cfg(target_os = "android")]
@@ -44,6 +45,7 @@ pub(crate) struct WebViewInner {
     webtag: WebTag,
 }
 
+use crate::js_dialog::DialogGate;
 use crate::traits::{
     AsyncSchemeHandler, ClickOptions, ContextualSchemeRequest, DownloadHandler, DownloadRequest,
     FileChooserRequest, FileChooserResponse, FillOptions, NativeWebViewId, NavigationHandler,
@@ -419,10 +421,27 @@ pub fn headless_creation() -> impl Drop {
     Reset
 }
 
-/// Whether [`headless_creation`] holds this thread's creates.
-#[cfg(all(feature = "test-support", target_os = "windows"))]
+#[cfg(feature = "test-support")]
+static HEADLESS_PROCESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// As [`headless_creation`] on every thread and for good: for a test whose runtime makes its
+/// pages on threads of its own. Apple holds creates in every test anyway.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub fn headless_process() {
+    HEADLESS_PROCESS.store(true, Ordering::SeqCst);
+}
+
+/// Whether [`headless_creation`] or [`headless_process`] holds this thread's creates.
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+#[cfg(feature = "test-support")]
 pub(crate) fn creation_is_headless() -> bool {
-    HEADLESS.get()
+    HEADLESS.get() || HEADLESS_PROCESS.load(Ordering::SeqCst)
 }
 
 #[cfg(not(any(
@@ -442,7 +461,7 @@ impl WebViewInner {
     ) {
         let _webtag = WebTag::new(appid, path, session_id);
         #[cfg(feature = "test-support")]
-        if HEADLESS.get() {
+        if creation_is_headless() {
             return;
         }
         sender.fail(
@@ -450,6 +469,8 @@ impl WebViewInner {
             unsupported_webview_error("webview creation"),
         );
     }
+
+    pub(crate) fn dismiss_js_dialogs(&self) {}
 }
 
 #[cfg(not(any(
@@ -575,6 +596,9 @@ pub(crate) enum SecurityProfile {
     BrowserTab,
     /// A third-party document shown inside an lxapp page.
     Embedded,
+    /// A third-party document native code opened inside an lxapp page. The page only gives it a
+    /// place: it neither names it nor hears from it.
+    WebDocument,
 }
 
 /// Native console hooks are safe only for fixed-origin lxapp pages. Other
@@ -875,6 +899,13 @@ impl WebViewCreateOptions {
         }
     }
 
+    fn web_document() -> Self {
+        Self {
+            profile: SecurityProfile::WebDocument,
+            ..Self::embedded()
+        }
+    }
+
     /// Register a scheme handler for a custom URL scheme.
     ///
     /// The handler is async by design.
@@ -1006,7 +1037,7 @@ impl WebViewCreateOptions {
         }
         if rules.requires_navigation_handler && self.navigation_handler.is_none() {
             return Err(WebViewError::InvalidCreateOptions(
-                "an embedded document needs a navigation handler; use WebViewBuilder::embedded(webtag).on_navigation(...).create()".to_string(),
+                "a document inside a page needs a navigation handler; add .on_navigation(...) before .create()".to_string(),
             ));
         }
         if self.scheme_handlers.contains_key(APPLE_INTERNAL_SCHEME) {
@@ -1052,6 +1083,8 @@ impl WebViewCreateOptions {
 ///   `WebViewBuilder::browser_tab(tag).on_new_window(...).on_download(...).create()`
 /// - Third-party document inside an lxapp page:
 ///   `WebViewBuilder::embedded(tag).on_navigation(...).create()`
+/// - Document native code owns inside an lxapp page:
+///   `WebViewBuilder::web_document(tag).on_navigation(...).create()`
 pub struct WebViewBuilder;
 
 #[must_use = "call .create() to start WebView creation"]
@@ -1073,6 +1106,17 @@ pub struct BrowserTabWebViewBuilder {
 /// and no default `lx` scheme. Its data is discarded with the view.
 #[must_use = "call .create() to start WebView creation"]
 pub struct EmbeddedWebViewBuilder {
+    webtag: WebTag,
+    options: WebViewCreateOptions,
+}
+
+/// Builder for a third-party document native code opened inside an lxapp page.
+///
+/// An [`EmbeddedWebViewBuilder`] document without the mailbox to the page. It shows its
+/// `alert`, `confirm` and `prompt` under its own host name, is denied every permission, and no
+/// log holds a URL it loads. Its data is discarded with the view.
+#[must_use = "call .create() to start WebView creation"]
+pub struct WebDocumentWebViewBuilder {
     webtag: WebTag,
     options: WebViewCreateOptions,
 }
@@ -1102,6 +1146,15 @@ impl WebViewBuilder {
         EmbeddedWebViewBuilder {
             webtag,
             options: WebViewCreateOptions::embedded(),
+        }
+    }
+
+    /// Start a builder for a document native code owns inside an lxapp page.
+    #[must_use = "call .create() to start WebView creation"]
+    pub fn web_document(webtag: WebTag) -> WebDocumentWebViewBuilder {
+        WebDocumentWebViewBuilder {
+            webtag,
+            options: WebViewCreateOptions::web_document(),
         }
     }
 }
@@ -1366,6 +1419,52 @@ impl EmbeddedWebViewBuilder {
     }
 }
 
+impl WebDocumentWebViewBuilder {
+    /// Bind a `WebViewDelegate` during creation.
+    pub fn delegate(mut self, delegate: Arc<dyn WebViewDelegate>) -> Self {
+        self.options = self.options.delegate(delegate);
+        self
+    }
+
+    /// Decide every navigation. Required: creation fails without it.
+    pub fn on_navigation<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&NavigationRequest) -> NavigationPolicy + Send + Sync + 'static,
+    {
+        self.options = self.options.on_navigation(handler);
+        self
+    }
+
+    /// Decide what `target="_blank"` and `window.open()` do. Without a
+    /// handler the URL loads in place, through the navigation handler.
+    pub fn on_new_window<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str) -> NewWindowPolicy + Send + Sync + 'static,
+    {
+        self.options = self.options.on_new_window(handler);
+        self
+    }
+
+    /// Learn the URL of a response that would have downloaded. It is
+    /// cancelled whether or not a handler is registered.
+    ///
+    /// The callback runs on the platform callback thread; keep it fast.
+    pub fn on_download_blocked<F>(mut self, handler: F) -> Self
+    where
+        F: Fn(&str) + Send + Sync + 'static,
+    {
+        self.options = self
+            .options
+            .on_download(move |request| handler(&request.url));
+        self
+    }
+
+    /// Create the WebView session. A `webtag` still in use fails the creation.
+    pub fn create(self) -> WebViewSession {
+        create_webview_session(self.webtag, self.options)
+    }
+}
+
 /// Pending callbacks extracted from internal option normalization.
 /// Stored between session creation and `register_webview` installation.
 pub(crate) struct PendingCallbacks {
@@ -1411,6 +1510,8 @@ pub struct WebView {
     fullscreen_handler: RwLock<Option<FullscreenHandler>>,
     permission_origin_handler: RwLock<Option<PermissionOriginHandler>>,
     message_ingress: Arc<WebMessageIngress>,
+    dialogs: Mutex<DialogGate>,
+    acts: Mutex<crate::activation::EngineActivation>,
 }
 
 #[cfg_attr(
@@ -1484,6 +1585,8 @@ impl WebView {
             fullscreen_handler: RwLock::new(None),
             permission_origin_handler: RwLock::new(None),
             message_ingress: Arc::new(WebMessageIngress::default()),
+            dialogs: Mutex::default(),
+            acts: Mutex::default(),
         }
     }
 
@@ -1787,14 +1890,48 @@ impl WebView {
         }
     }
 
-    /// Call the navigation handler. Returns `Allow` if no handler is registered.
-    ///
-    /// A URL matching an open [`crate::url_callback`] channel is delivered to
-    /// that channel and cancelled before any per-webview handler runs.
-    pub fn handle_navigation(&self, request: &NavigationRequest) -> NavigationPolicy {
-        if crate::url_callback::dispatch(&request.url) {
-            return NavigationPolicy::Cancel;
+    /// `url` as a log line of this view may hold it.
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    pub(crate) fn loggable_url<'a>(&self, url: &'a str) -> std::borrow::Cow<'a, str> {
+        if self.effective_options.rules().logs_urls {
+            url.into()
+        } else {
+            crate::js_dialog::url_without_address(url).into()
         }
+    }
+
+    /// Whether an `alert`, `confirm` or `prompt` opening now shows. When it does, the caller
+    /// owes one [`Self::js_dialog_closed`]; otherwise it answers Cancel.
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
+    pub(crate) fn admit_js_dialog(&self) -> bool {
+        self.effective_options.rules().js_dialogs
+            && lock_or_recover(&self.dialogs, "js_dialogs").admit(Instant::now())
+    }
+
+    #[cfg_attr(target_os = "windows", allow(dead_code))]
+    pub(crate) fn js_dialog_closed(&self) {
+        lock_or_recover(&self.dialogs, "js_dialogs").closed(Instant::now());
+    }
+
+    /// The view's top-level document was replaced.
+    pub(crate) fn document_committed(&self) {
+        if !self.effective_options.rules().mutes_dialogs_for_good {
+            lock_or_recover(&self.dialogs, "js_dialogs").new_document();
+        }
+    }
+
+    /// Answers a dialog on screen as Cancel, and every later one unseen.
+    pub fn end_js_dialogs(&self) {
+        if !self.effective_options.rules().js_dialogs {
+            return;
+        }
+        // Before the platform clears its own: one admitted earlier is among those it clears.
+        lock_or_recover(&self.dialogs, "js_dialogs").end();
+        self.inner.dismiss_js_dialogs();
+    }
+
+    /// Call the navigation handler. Returns `Allow` if no handler is registered.
+    pub fn handle_navigation(&self, request: &NavigationRequest) -> NavigationPolicy {
         if let Ok(guard) = self.navigation_handler.read()
             && let Some(handler) = guard.as_ref()
         {
@@ -1812,13 +1949,7 @@ impl WebView {
     }
 
     /// Call the new-window handler. Returns `Cancel` if no handler is registered.
-    ///
-    /// A URL matching an open [`crate::url_callback`] channel is delivered to
-    /// that channel and cancelled before any per-webview handler runs.
     pub fn handle_new_window(&self, url: &str) -> NewWindowPolicy {
-        if crate::url_callback::dispatch(url) {
-            return NewWindowPolicy::Cancel;
-        }
         if let Ok(guard) = self.new_window_handler.read()
             && let Some(handler) = guard.as_ref()
         {
@@ -1867,7 +1998,12 @@ impl WebView {
         C: FnOnce(FileChooserResponse) + Send + 'static,
     {
         let Some(future) = self.make_file_chooser_future(request) else {
-            return false;
+            if !self.effective_options.rules().denies_permissions {
+                return false;
+            }
+            // Left unanswered, ArkWeb opens a picker of its own.
+            completion(FileChooserResponse::Cancel);
+            return true;
         };
         std::thread::spawn(move || {
             completion(block_on_scheme_future(future));
@@ -2254,6 +2390,14 @@ impl WebView {
         self.inner.go_back()
     }
 
+    pub fn stop_loading(&self) -> Result<(), WebViewError> {
+        self.inner.stop_loading()
+    }
+
+    pub fn forget_history(&self) -> Result<(), WebViewError> {
+        self.inner.forget_history()
+    }
+
     pub fn go_forward(&self) -> Result<(), WebViewError> {
         self.inner.go_forward()
     }
@@ -2429,6 +2573,14 @@ impl WebViewController for WebView {
 
     fn go_back(&self) -> Result<(), WebViewError> {
         self.inner.go_back()
+    }
+
+    fn stop_loading(&self) -> Result<(), WebViewError> {
+        self.inner.stop_loading()
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        self.inner.forget_history()
     }
 
     fn go_forward(&self) -> Result<(), WebViewError> {
@@ -3448,6 +3600,17 @@ pub(crate) fn find_webview_by_native_view_id(
     find_webview(webtag).filter(|webview| webview.native_view_id() == native_view_id)
 }
 
+/// The person acted in this view: the host saw it, or has only the engine's word (`by_engine`).
+pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_engine: bool) {
+    let Some(webview) = find_webview_by_native_view_id(webtag, native_view_id) else {
+        return;
+    };
+    let new = lock_or_recover(&webview.acts, "acts").is_new_act(by_engine, Instant::now());
+    if new && let Some(delegate) = webview.get_delegate() {
+        delegate.on_person_acted();
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub(crate) fn first_browser_webview() -> Option<Arc<WebView>> {
     WEBVIEW_INSTANCES
@@ -3504,6 +3667,7 @@ pub(crate) fn destroy_webview_if_matches(webtag: &WebTag, expected: &Arc<WebView
     // remove-to-close window and become in-flight. Closing an already detached
     // expected instance is harmless and still rejects its late native callbacks.
     expected.close_message_ingress();
+    expected.end_js_dialogs();
     let removed = if let Some(instances) = WEBVIEW_INSTANCES.get()
         && let Ok(mut webviews) = instances.lock()
     {
@@ -3540,6 +3704,7 @@ pub(crate) fn destroy_current_webview(webtag: &WebTag) {
     // future callbacks are rejected immediately.
     if let Some(webview) = find_webview(webtag) {
         webview.close_message_ingress();
+        webview.end_js_dialogs();
     }
     // Drain active navigations as Cancelled(WebViewDestroyed) while the
     // delegate can still observe them, then drop the normalizer.
@@ -3650,6 +3815,10 @@ mod tests {
         assert_eq!(
             name(serde_json::to_value(SecurityProfile::Embedded).unwrap()).as_deref(),
             Some("embedded")
+        );
+        assert_eq!(
+            name(serde_json::to_value(SecurityProfile::WebDocument).unwrap()).as_deref(),
+            Some("web_document")
         );
         assert_eq!(
             name(serde_json::to_value(super::WebViewDataMode::ProfileDefault).unwrap()).as_deref(),
@@ -3776,6 +3945,24 @@ mod tests {
         let new_window = callbacks.new_window_handler.unwrap();
         assert_eq!(
             new_window("https://example.com/"),
+            NewWindowPolicy::LoadInSelf
+        );
+    }
+
+    // The profile rules pin what it permits; its data must not outlive it either.
+    #[test]
+    fn a_web_document_keeps_no_data_and_opens_new_windows_in_place() {
+        let builder = super::WebViewBuilder::web_document(WebTag::new("app", "pages/a", None))
+            .on_navigation(|_| NavigationPolicy::Allow);
+        let (options, callbacks) = builder.options.normalize().unwrap();
+        assert_eq!(options.profile, SecurityProfile::WebDocument);
+        assert_eq!(options.data_mode, super::WebViewDataMode::Ephemeral);
+        assert!(options.surface_owned);
+        assert!(!options.has_file_chooser_handler);
+        assert!(callbacks.embed_message_handler.is_none());
+        assert!(callbacks.permission_origin_handler.is_none());
+        assert_eq!(
+            callbacks.new_window_handler.unwrap()("https://example.com/"),
             NewWindowPolicy::LoadInSelf
         );
     }

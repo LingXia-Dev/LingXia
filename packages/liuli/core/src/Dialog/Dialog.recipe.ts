@@ -16,9 +16,9 @@ export const dialogParts = {
   body: 'scroll',
   content: 'view',
   footer: 'view',
-  failed: 'view',
-  failedIcon: 'vector',
-  failedText: 'text',
+  failure: 'view',
+  failureIcon: 'vector',
+  failureText: 'text',
 } as const;
 
 /**
@@ -49,6 +49,8 @@ export const dialogRecipe = {
   /** At the bottom, the handle that says the sheet moves; decoration, as the sheet itself is the adjustable. */
   grabber: {
     base: 'self-center w-9 h-1 rounded-full bg-text/20 contrast-more:bg-line-strong',
+    /** With no header between them, the description comes as near as under a title. */
+    described: '-mb-2',
   },
   /** The picture above the title: it undoes the panel's padding to reach three edges, and takes the top corners. */
   media: {
@@ -64,11 +66,13 @@ export const dialogRecipe = {
     base: 'flex-row items-start gap-3',
 
     sheet: 'min-h-8',
+    /** A sheet's description, nearer the title than the panel's gap. */
+    described: '-mb-2',
     /** No title drawn: the close button and any header action keep to the end. */
     bare: 'justify-end',
   },
   title: {
-    base: 'grow basis-0 text-title font-semibold tracking-tight text-text',
+    base: 'grow basis-0 min-w-0 text-title font-semibold tracking-tight text-text break-words',
     sheet: 'pt-1',
   },
   /** One small control beside the title, on the close button's line. */
@@ -83,9 +87,11 @@ export const dialogRecipe = {
   closeIcon: {
     base: 'size-5',
   },
+  /** The body's first lines: it scrolls with the content, so the buttons stay in reach however long it is. */
   description: {
-    base: 'text-body text-muted whitespace-pre-line',
-    sheet: '-mt-2',
+    base: 'text-body text-muted whitespace-pre-line break-words',
+    /** With the body's gap, the panel's gap. */
+    above: 'mb-1',
   },
   body: {
     base: 'shrink min-h-0 gap-3 -mx-5 px-5',
@@ -99,6 +105,8 @@ export const dialogRecipe = {
    */
   content: {
     base: 'grow shrink basis-0 min-h-0 grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]',
+    /** A long description scrolls above it rather than closing it up. */
+    described: 'min-h-1/3',
   },
   footer: {
     base: 'gap-2',
@@ -107,16 +115,16 @@ export const dialogRecipe = {
     stacked: 'flex-col',
   },
   /**
-   * An AlertDialog's failed action, in the body above the buttons: the words in the body color, which
-   * reads on every surface, marked by the danger glyph.
+   * An AlertDialog's failed action, right above the buttons and never scrolled away: the words in the body
+   * color, which reads on every surface, marked by the danger glyph.
    */
-  failed: {
+  failure: {
     base: 'flex-row items-start gap-2',
   },
-  failedIcon: {
+  failureIcon: {
     base: 'size-5 shrink-0 text-danger',
   },
-  failedText: {
-    base: 'flex-1 text-body text-text',
+  failureText: {
+    base: 'flex-1 min-w-0 text-body text-text break-words',
   },
 } as const;

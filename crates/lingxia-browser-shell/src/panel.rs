@@ -43,6 +43,7 @@ async fn do_open_panel_lxapp(
     let _ = lxapp::open_lxapp(
         appid,
         LxAppStartupOptions::new(path)
+            .start_only()
             .set_release_type(channel)
             .set_open_mode(LxAppOpenMode::Panel)
             .set_panel_id(panel_id.to_string()),

@@ -88,6 +88,8 @@ public final class GpuPage extends FrameLayout {
     /** Whoever shows this page lifts it above its bars while a dialog is open. */
     public void setTopLayerListener(Listener<Boolean> listener) { topLayerListener = listener; }
     public boolean hasTopLayer() { return topLayer; }
+    /** Its topmost dialog or light-dismiss popover closes, and takes the back. */
+    public boolean closeRequest() { return content.closeRequest(); }
     private Listener<Boolean> videoFullscreenListener;
     private boolean videoFullscreen;
     /** Whoever shows this page gives it the whole window while a player is full screen. */

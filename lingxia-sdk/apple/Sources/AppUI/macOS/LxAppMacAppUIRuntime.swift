@@ -1296,7 +1296,8 @@ final class LxAppMacAppUIRuntime: NSObject {
                         presentation: .panel,
                         panelId: surfaceID,
                         userInfo: ["appUISurfaceId": .string(surfaceID)]
-                    )
+                    ),
+                    startOnly: true
                 )
             } catch is CancellationError {
                 return
@@ -1387,7 +1388,8 @@ final class LxAppMacAppUIRuntime: NSObject {
                     path: path,
                     presentation: presentation,
                     panelId: panelID
-                )
+                ),
+                startOnly: true
             )
         case .page, .url, .native:
             throw LxAppUIError.unsupported("surface \(surface.id) is not lxapp content")

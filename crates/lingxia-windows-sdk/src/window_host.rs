@@ -1,6 +1,7 @@
 //! Windows host-window implementation owned by the Windows SDK layer.
 
 mod cover;
+mod document_strip;
 mod first_window;
 #[cfg(feature = "runtime")]
 pub(crate) use first_window::reveal as reveal_initial_home_window;
@@ -900,8 +901,15 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         close_button: bool,
         dismiss_on_outside: bool,
         modal: bool,
+        document_of: Option<&str>,
     ) -> StdResult<()> {
-        configure_webview_surface_interaction(webtag, close_button, dismiss_on_outside, modal)
+        configure_webview_surface_interaction(
+            webtag,
+            close_button,
+            dismiss_on_outside,
+            modal,
+            document_of,
+        )
     }
 
     fn resize_host_window_content(
@@ -1928,11 +1936,13 @@ struct FloatingOverlay {
 /// tracks z-order/minimize, not screen position.
 static FLOATING_OVERLAYS: OnceLock<Mutex<HashMap<isize, Vec<FloatingOverlay>>>> = OnceLock::new();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct SurfaceInteractionState {
     close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
+    /// The lxapp the web document in it was opened over, when native code owns that.
+    document_of: Option<String>,
 }
 
 static SURFACE_INTERACTIONS: OnceLock<Mutex<HashMap<String, SurfaceInteractionState>>> =
@@ -2079,6 +2089,7 @@ pub fn configure_webview_surface_interaction(
     close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
+    document_of: Option<&str>,
 ) -> StdResult<()> {
     log::debug!(
         "configure surface interaction: webtag={} close_button={} dismiss_on_outside={} modal={}",
@@ -2098,8 +2109,9 @@ pub fn configure_webview_surface_interaction(
         close_button,
         dismiss_on_outside,
         modal,
+        document_of: document_of.map(str::to_string),
     };
-    if surface_interaction(&key) == Some(interaction) {
+    if surface_interaction(&key).as_ref() == Some(&interaction) {
         return Ok(());
     }
 
@@ -2113,6 +2125,11 @@ pub fn configure_webview_surface_interaction(
     // Its ground is what these make of it.
     if let Some(owner) = floating_overlay_owner(&key) {
         sync_window_layout(owner);
+    }
+    // It was laid out before this, without the strip.
+    if document_strip_height(&key).is_some() {
+        sync_window_layout(hwnd);
+        invalidate_window(hwnd);
     }
 
     if !close_button {
@@ -2149,11 +2166,23 @@ fn surface_interaction(webtag_key: &str) -> Option<SurfaceInteractionState> {
     SURFACE_INTERACTIONS
         .get()
         .and_then(|interactions| interactions.lock().ok())
-        .and_then(|interactions| interactions.get(webtag_key).copied())
+        .and_then(|interactions| interactions.get(webtag_key).cloned())
 }
 
 fn dismisses_on_outside(webtag_key: &str) -> bool {
     surface_interaction(webtag_key).is_some_and(|state| state.dismiss_on_outside)
+}
+
+/// The lxapp the web document in this float was opened over, when native code owns that.
+fn document_of(webtag_key: &str) -> Option<String> {
+    surface_interaction(webtag_key)?.document_of
+}
+
+/// How high the strip above that document is, which its close button lies in.
+fn document_strip_height(webtag_key: &str) -> Option<i32> {
+    surface_interaction(webtag_key)
+        .filter(|state| state.close_button && state.document_of.is_some())
+        .map(|_| crate::dpi::px(document_strip::HEIGHT))
 }
 
 /// Whether nothing under the ground of this float is reached.
@@ -2706,8 +2735,11 @@ fn segment_distance(p: (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 fn surface_close_size() -> i32 {
     crate::dpi::px(32)
 }
-fn surface_close_margin() -> i32 {
-    crate::dpi::px(12)
+fn surface_close_margin(webtag_key: Option<&str>) -> i32 {
+    match webtag_key.and_then(document_strip_height) {
+        Some(strip) => document_strip::button_margin(strip, surface_close_size()),
+        None => crate::dpi::px(12),
+    }
 }
 
 fn show_surface_close_button(surface: HWND, webtag_key: String) {
@@ -2773,6 +2805,7 @@ fn sync_surface_close_button(surface: HWND, button: HWND) {
     if unsafe { WindowsAndMessaging::GetWindowRect(surface, &mut rect) }.is_err() {
         return;
     }
+    let margin = surface_close_margin(window_webtag_key(surface).as_deref());
     let shows = if is_window_visible(surface) {
         WindowsAndMessaging::SWP_SHOWWINDOW
     } else {
@@ -2782,8 +2815,8 @@ fn sync_surface_close_button(surface: HWND, button: HWND) {
         let _ = WindowsAndMessaging::SetWindowPos(
             button,
             Some(cover::top_for(cover::host_of(surface))),
-            rect.right - surface_close_margin() - surface_close_size(),
-            rect.top + surface_close_margin(),
+            rect.right - margin - surface_close_size(),
+            rect.top + margin,
             surface_close_size(),
             surface_close_size(),
             WindowsAndMessaging::SWP_NOACTIVATE | shows,
@@ -3509,6 +3542,11 @@ fn content_rect_for_window(hwnd: HWND, webtag_key: &str) -> RECT {
                 bottom: 768,
             };
         }
+    }
+    if let Some(strip) = document_strip_height(webtag_key)
+        && window_webtag_key(hwnd).as_deref() == Some(webtag_key)
+    {
+        return document_strip::document_rect(client, strip);
     }
     let Some(renderer) = windows_chrome_renderer() else {
         return client;
@@ -4530,8 +4568,24 @@ fn paint_transparent_tabbar_overlay(hwnd: HWND) {
     }
 }
 
+/// Paints the open bar of `host` again where it is.
+#[cfg(feature = "shell-chrome")]
+fn repaint_transparent_tabbar_overlay(host: HWND) {
+    let window = TRANSPARENT_TABBAR_OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|overlays| Some(overlays.get(&hwnd_handle(host))?.window));
+    if let (Some(window), Some(webtag_key)) = (window, active_webtag_key_for_window(host)) {
+        let _scale = crate::dpi::enter_window_message(host);
+        let layout = current_window_layout(&webtag_key);
+        upload_transparent_tabbar_overlay(hwnd_from_handle(window), &layout);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
+    let _painting = transparent_tabbar_overlay_entry(hwnd)
+        .map(|(host, _)| crate::shell::painting(host, repaint_transparent_tabbar_overlay));
     let mut client = RECT::default();
     unsafe {
         if WindowsAndMessaging::GetClientRect(hwnd, &mut client).is_err() {
@@ -5056,6 +5110,9 @@ fn upload_sidebar_tabbar_popup(hwnd: HWND, content: &SidebarPopupContent, width:
     if width <= 0 || height <= 0 {
         return;
     }
+    let _painting = sidebar_tabbar_popup_for_window(hwnd).map(|popup| {
+        crate::shell::painting(hwnd_from_handle(popup.owner), repaint_sidebar_tabbar_popup)
+    });
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
@@ -6135,6 +6192,20 @@ fn paint_sidebar_tabbar_popup(hwnd: HWND) {
     upload_sidebar_tabbar_popup(hwnd, &popup.content, width, height);
 }
 
+/// Paints the open popup of `owner` again where it is.
+#[cfg(feature = "shell-chrome")]
+fn repaint_sidebar_tabbar_popup(owner: HWND) {
+    if let Some(popup) = sidebar_tabbar_popup_for_owner(owner) {
+        let _scale = crate::dpi::enter_window_message(owner);
+        let (width, height) = (
+            popup.rect.right - popup.rect.left,
+            popup.rect.bottom - popup.rect.top,
+        );
+        let window = hwnd_from_handle(popup.window);
+        upload_sidebar_tabbar_popup(window, &popup.content, width, height);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn sidebar_tabbar_popup_for_owner(owner: HWND) -> Option<SidebarTabbarPopup> {
     SIDEBAR_TABBAR_POPUPS
@@ -6700,6 +6771,8 @@ fn paint_window_chrome(hwnd: HWND) {
     unsafe {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
+    #[cfg(feature = "shell-chrome")]
+    let _painting = crate::shell::painting(hwnd, invalidate_window);
     let interaction = chrome_interaction(hwnd);
     let state = WindowsChromeState {
         hwnd,
@@ -12429,7 +12502,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 LRESULT(0)
             }
             WindowsAndMessaging::WM_NCHITTEST => {
-                if cover::is_cover(hwnd) {
+                // The strip above a document is no edge to resize the float by.
+                if cover::is_cover(hwnd)
+                    || window_webtag_key(hwnd)
+                        .is_some_and(|key| document_strip_height(&key).is_some())
+                {
                     return LRESULT(WindowsAndMessaging::HTCLIENT as isize);
                 }
                 if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
@@ -14177,6 +14254,74 @@ mod tests {
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(owner);
         }
+    }
+
+    /// Neither the mouse nor a new list makes an open popup paint again: its icon does.
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn a_popup_shown_before_its_icon_is_drawn_paints_again_once_it_is() {
+        use super::*;
+        let icon = std::env::temp_dir().join(format!("lx-popup-{}.svg", std::process::id()));
+        std::fs::write(
+            &icon,
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>{}"#,
+                crate::svg_icon::HOLDABLE
+            ),
+        )
+        .unwrap();
+        let mut bar = crate::shell::bottom_tabbar(true, false);
+        bar.items[0].icon_path = icon.to_string_lossy().into_owned();
+        let owner = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_TOOLWINDOW | WindowsAndMessaging::WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP | WindowsAndMessaging::WS_VISIBLE,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let place = RECT {
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 60,
+        };
+        let content = SidebarPopupContent::Tabbar(Box::new(bar));
+        let held = crate::svg_icon::hold();
+        show_sidebar_popup(owner, place, place, content, true);
+        drop(held);
+        let asked = std::time::Instant::now();
+        let mut message = WindowsAndMessaging::MSG::default();
+        let mut painted = false;
+        while !painted && asked.elapsed() < std::time::Duration::from_secs(20) {
+            painted = unsafe {
+                WindowsAndMessaging::PeekMessageW(
+                    &mut message,
+                    Some(owner),
+                    WM_LINGXIA_RUN_CALLBACK,
+                    WM_LINGXIA_RUN_CALLBACK,
+                    WindowsAndMessaging::PM_REMOVE,
+                )
+            }
+            .as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(painted, "nobody told the popup");
+        run_posted_window_callback(message.wParam);
+        maybe_destroy_sidebar_tabbar_popup(owner);
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(owner);
+        }
+        let _ = std::fs::remove_file(icon);
     }
 
     /// The app brings its window to the front for what it opens, also where that brought the

@@ -49,25 +49,24 @@ export function type<T>(): Declared<T> {
 }
 
 /** Lifecycle hook names a page's `setup` may return. */
-export type PageHookName = 'onLoad' | 'onShow' | 'onReady' | 'onHide' | 'onUnload' | 'onRefresh';
+export type PageHookName = 'onLoad' | 'onParams' | 'onShow' | 'onReady' | 'onHide' | 'onUnload' | 'onRefresh';
 
 type Hook = () => void | Promise<void>;
-
-/** What `onShow` receives. */
-export interface ShowOptions<Params> {
-  /**
-   * The params this showing arrived with: an open, a tab switch or a reuse that carried params
-   * (also when the page was already on screen); absent on every other show.
-   */
-  readonly params?: Params;
-}
 
 /** What `setup` returns: lifecycle hooks under their names, and `actions`. */
 export interface PageSetup<Params, Actions> {
   /** Runs once with the params the page was opened with. */
   onLoad?: (params: Params) => void | Promise<void>;
+  /**
+   * Runs each time params are given to the open page, by a tab switch or a `reuse` with `params`.
+   * Also when they are the ones it has: the person may have moved on inside the page since. A
+   * notification or link reaches it only on a tab, or with the params the page already has; with
+   * others it opens a new page on top. `page.params` is new by then. It may come before or after
+   * `onShow`.
+   */
+  onParams?: (params: Params) => void | Promise<void>;
   /** Runs each time the page comes on screen. */
-  onShow?: (options: ShowOptions<Params>) => void | Promise<void>;
+  onShow?: Hook;
   /** Runs once, after the View first rendered. */
   onReady?: Hook;
   /** Runs each time the page leaves the screen but stays alive. */
@@ -81,8 +80,9 @@ export interface PageSetup<Params, Actions> {
 }
 
 type ExactSetup<R> = {
-  [K in keyof R]: K extends PageHookName | 'actions'
-    ? R[K]
+  [K in keyof R]: K extends 'onShow' | 'onHide'
+    ? R[K] extends () => unknown ? R[K] : { 'LingXia type error': `${K} gets nothing; onParams gets the params given to an open page` }
+    : K extends PageHookName | 'actions' ? R[K]
     : Lowercase<K & string> extends Lowercase<PageHookName>
       ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook` }
       : { 'LingXia type error': `'${K & string}' is not a lifecycle hook; put View-callable functions under actions` };
@@ -157,7 +157,7 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * @throws {E_INVALID_STATE} While `setup` runs; or the page unloaded first: `reason` `'pageUnloaded'`.
    */
   flush(): Promise<void>;
-  /** This instance's params: what it opened with, replaced by each showing that carries params. */
+  /** This instance's params: what it opened with, until `onParams` hears of others. */
   readonly params: Params;
   /** This page's name in `lxapp.json`. */
   readonly name: string;
@@ -483,7 +483,7 @@ export function definePage<
   A = unknown,
 >(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
   /** Runs once per instance, before `onLoad`, and returns its hooks and `actions`. */
-  setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>);
+  setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => ExactSetup<R> & PageSetup<Params, SetupActions> & R & SyncSetup<R>);
   /** Builds the actions once per instance (`page => ({ … })`), or gives a plain object of action functions when they need no `page`. Not with `setup`. */
   actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>;
 } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors, Data, Follow>;
@@ -519,8 +519,8 @@ const APP_HOOKS: readonly string[] = ['onLaunch', 'onOpen', 'onShow', 'onHide', 
  *
  * export default defineApp({
  *   onLaunch() {},
- *   onOpen(link) {
- *     return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;
+ *   onOpen({ page }) {
+ *     return page === 'checkout' && !session.get().userId ? { page: 'sign-in' } : undefined;
  *   },
  * });
  * ```

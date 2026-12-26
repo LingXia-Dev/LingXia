@@ -596,7 +596,9 @@ impl DisplayList {
                 } => {
                     trace_texture(player, bounds, *fit);
                     // Nothing shows until the player's first frame gives its size.
-                    if let Some(size) = crate::renderer::gpu::video::frame_size(player) {
+                    if let Some(size) = crate::renderer::gpu::video::frame_size(player)
+                        .filter(|_| !crate::renderer::gpu::video::is_empty_web_box(player))
+                    {
                         let (rect, transform, clip) =
                             crate::renderer::paint_common::texel_image_geometry(
                                 size, *bounds, *radius, *fit, *position, self.scale,

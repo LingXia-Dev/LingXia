@@ -472,5 +472,6 @@ fn logic_call_surface_carries_no_engine_types_but_the_hidden_constructor() {
     }
     assert!(exposed.is_empty(), "rong types on the facade: {exposed:#?}");
     let call = std::fs::read_to_string(format!("{root}/appservice/logic_call.rs")).unwrap();
+    let call = call.replace("\r\n", "\n");
     assert!(call.contains("#[doc(hidden)]\n    pub fn hold("));
 }

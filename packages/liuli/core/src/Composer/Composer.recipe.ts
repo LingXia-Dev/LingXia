@@ -41,7 +41,7 @@ export const composerRecipe = {
   },
   /** A pasted block in its preview, as it was pasted. */
   pastedText: {
-    base: 'text-body text-text whitespace-pre-wrap select-text',
+    base: 'text-body text-text whitespace-pre-wrap break-words select-text',
   },
   start: {
     base: 'col-start-1 flex-row items-center',

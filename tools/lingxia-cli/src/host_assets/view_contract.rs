@@ -10,10 +10,23 @@ const FIX: &str = "build the lxapp and the app with the same LingXia version: li
                    the packages of the LingXia commit the app is pinned to, or pin the app to the \
                    commit those packages come from (`lingxia pin <commit>`)";
 
+/// What a command may do to learn which crates the host builds with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HostCrates {
+    /// Resolve them as the build is about to, `Cargo.lock` included.
+    Resolve,
+    /// Read them from `Cargo.lock` as it stands; a host that cannot be read is said, not refused.
+    AsLocked,
+}
+
 /// Fails when a bundle's compiled GPU pages need another View contract than the one the host
 /// at `native_dir` compiles. A host without a native crate links a prebuilt SDK whose contract
 /// the CLI cannot read; it is said, not refused.
-pub(super) fn ensure_host_renders(native_dir: &Path, bundles: &[&Path]) -> Result<()> {
+pub(super) fn ensure_host_renders(
+    native_dir: &Path,
+    bundles: &[&Path],
+    crates: HostCrates,
+) -> Result<()> {
     let needs: Vec<(String, ViewWire)> = bundles
         .iter()
         .filter_map(|dist| Some((app_id(dist), view_requirement(dist)?)))
@@ -28,7 +41,17 @@ pub(super) fn ensure_host_renders(native_dir: &Path, bundles: &[&Path]) -> Resul
         );
         return Ok(());
     }
-    let hosts = host_contracts(native_dir)?;
+    let hosts = match host_contracts(native_dir, crates) {
+        Ok(hosts) => hosts,
+        Err(error) if crates == HostCrates::AsLocked => {
+            eprintln!(
+                "note: the View contract of {} is not checked against its GPU lxapps until it is built: {error:#}",
+                native_dir.display()
+            );
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
     if hosts.is_empty() {
         bail!(
             "{} compiles no GPU View (no lingxia-view crate), so it cannot render {}'s GPU pages",
@@ -57,21 +80,21 @@ fn app_id(dist: &Path) -> String {
 
 /// The View contract of each `lingxia-view` the host crate's build resolves, with its source: the
 /// pinned checkout, a local override or the registry, as cargo itself would build it.
-fn host_contracts(native_dir: &Path) -> Result<Vec<(ViewWire, PathBuf)>> {
+fn host_contracts(native_dir: &Path, crates: HostCrates) -> Result<Vec<(ViewWire, PathBuf)>> {
     let mut command = Command::new("cargo");
+    command.args(["metadata", "--color", "never", "--format-version", "1"]);
+    if crates == HostCrates::AsLocked {
+        command.arg("--locked");
+    }
     command
-        .args([
-            "metadata",
-            "--color",
-            "never",
-            "--format-version",
-            "1",
-            "--manifest-path",
-        ])
+        .arg("--manifest-path")
         .arg(native_dir.join("Cargo.toml"))
         .current_dir(native_dir);
     crate::pin::overrides::apply(&mut command, native_dir)?;
     let output = command.output().context("run cargo metadata")?;
+    if !output.status.success() && crates == HostCrates::AsLocked {
+        bail!("{}", crate::lxapp::first_error(&output.stderr));
+    }
     if !output.status.success() {
         bail!(
             "cargo metadata for {} failed, so its View contract is unknown: {}",
@@ -177,7 +200,8 @@ mod tests {
     fn a_bundle_for_another_contract_is_refused_with_the_runtime_words_and_the_fix() {
         let host = host("1d539de62207d5a5");
         let bundle = bundle("9065d127f73a48dd");
-        let error = ensure_host_renders(&host.path().join("native"), &[bundle.path()])
+        let native = host.path().join("native");
+        let error = ensure_host_renders(&native, &[bundle.path()], HostCrates::Resolve)
             .unwrap_err()
             .to_string();
         assert!(
@@ -191,12 +215,45 @@ mod tests {
             "{error}"
         );
         assert!(error.contains("`lingxia pin <commit>`"), "{error}");
+        // The build above wrote the lock file `check` reads.
+        let checked =
+            ensure_host_renders(&native, &[bundle.path()], HostCrates::AsLocked).unwrap_err();
+        assert_eq!(checked.to_string(), error);
+    }
+
+    #[test]
+    fn a_check_leaves_the_lock_file_to_the_build() {
+        let host = host("1d539de62207d5a5");
+        let bundle = bundle("9065d127f73a48dd");
+        let native = host.path().join("native");
+        let lock = native.join("Cargo.lock");
+        let check = || ensure_host_renders(&native, &[bundle.path()], HostCrates::AsLocked);
+        // Never built: nothing to read, so nothing is refused and nothing is written.
+        check().unwrap();
+        assert!(!lock.exists());
+
+        // Locked for another version of the host: the same.
+        host_contracts(&native, HostCrates::Resolve).unwrap();
+        let manifest = std::fs::read_to_string(native.join("Cargo.toml")).unwrap();
+        std::fs::write(
+            native.join("Cargo.toml"),
+            manifest.replace("0.1.0", "0.2.0"),
+        )
+        .unwrap();
+        let before = std::fs::read(&lock).unwrap();
+        check().unwrap();
+        assert_eq!(std::fs::read(&lock).unwrap(), before);
     }
 
     #[test]
     fn a_bundle_for_the_host_contract_passes() {
         let host = host("1d539de62207d5a5");
         let bundle = bundle("1d539de62207d5a5");
-        ensure_host_renders(&host.path().join("native"), &[bundle.path()]).unwrap();
+        ensure_host_renders(
+            &host.path().join("native"),
+            &[bundle.path()],
+            HostCrates::Resolve,
+        )
+        .unwrap();
     }
 }
