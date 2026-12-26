@@ -191,7 +191,8 @@ internal object LxAppSurface {
         if (content == CONTENT_URL && !isSupportedUrl(url, urlCallback)) return false
         if (content != CONTENT_PAGE && content != CONTENT_URL) return false
         val activity = LxApp.getCurrentActivity() ?: return false
-        if (activity.paneOf(appId) == null) {
+        // Home owns what the host opens over any lxapp, as a sign-in's cover: it need not be on screen.
+        if (activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
             LxLog.w(TAG, "present: active appId=${activity.getAppId()} does not match $appId", appId = appId)
             return false
         }
