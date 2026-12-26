@@ -361,8 +361,8 @@ A unary route (`async fn`, plain `fn` or `sync`) may take
 `mut state: lingxia::PageState<MyState>` (`MyState: Default + Send + 'static`):
 one value per page instance, and calls on the same page for the same `T`
 serialize; a `sync` route fails instead of waiting while an async call holds it.
-Call such routes through `page.native` in `setup(page)` or `actions`; module-level
-`native` fails. The build bundles the Logic client, so `page.native` needs no
+Call such routes, and those that take a `PageVisit`, through `page.native` in `setup(page)`
+or `actions`; module-level `native` does not have them. The build bundles the Logic client, so `page.native` needs no
 import. Removing the page drops the state, cancels its in-flight calls
 (`HostCancel`) and closes its channels; so does a throwing `setup`.
 
