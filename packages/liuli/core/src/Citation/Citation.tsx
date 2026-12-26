@@ -1,6 +1,5 @@
 import { createContext, cx, useContext, useId, type Child } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
-import { LayerContext } from '../internal/layer';
 import { citationRecipe as r } from './Citation.recipe';
 import { dataOf } from '../internal/data';
 
@@ -62,13 +61,11 @@ export function CitationGroup({ sources, children, onOpen, label = liuliText('@l
         </view>
       )}
       {cited.map(({ source, cardId }) => (
-        <LayerContext.Provider key={source.id} value="overlay">
-          <popover id={cardId} mode="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-panel-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
-            <text className={r.cardTitle.base}>{source.title}</text>
-            {source.site !== undefined && <text className={r.cardSite.base}>{source.site}</text>}
-            {source.excerpt !== undefined && <text className={r.cardExcerpt.base}>{source.excerpt}</text>}
-          </popover>
-        </LayerContext.Provider>
+        <popover key={source.id} id={cardId} mode="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-panel-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
+          <text className={r.cardTitle.base}>{source.title}</text>
+          {source.site !== undefined && <text className={r.cardSite.base}>{source.site}</text>}
+          {source.excerpt !== undefined && <text className={r.cardExcerpt.base}>{source.excerpt}</text>}
+        </popover>
       ))}
     </view>
   );

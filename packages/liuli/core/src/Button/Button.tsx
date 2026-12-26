@@ -12,7 +12,6 @@ import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
 import { dataOf } from '../internal/data';
 import { buttonRecipe as r } from './Button.recipe';
 import { HoverHint } from '../internal/HoverHint';
-import { LayerContext } from '../internal/layer';
 import { SharedRowContext, useSeat } from '../internal/footer';
 
 // On a solid fill the spinner's ring is the fill's own on-color, faint.
@@ -133,7 +132,6 @@ export function Button({
   const row = useContext(SharedRowContext);
   const isSeated = row?.shares === true && width === undefined && !isIconOnly && group === null;
   const shares = isSeated && row?.stacked !== true;
-  const layer = useContext(LayerContext);
   const trigger = useTrigger();
   const variant = ownVariant ?? group?.variant ?? 'secondary';
   const size = ownSize ?? group?.size ?? 'md';
@@ -177,7 +175,7 @@ export function Button({
   };
   const place = group?.orientation === 'vertical' && !isIconOnly ? 'start' : 'center';
   const classes = cx(
-    r.root.base, r.root.justify[place], !edge && r.root.fit, r.root.variant[variant], variant === 'secondary' && layer === 'overlay' && r.root.overlay, r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
+    r.root.base, r.root.justify[place], !edge && r.root.fit, r.root.variant[variant], r.root.disabled[variant], isIconOnly ? r.root.square[size] : r.root.size[size],
     flush && r.root.flush[flush], group?.attached && (group.orientation === 'vertical' ? r.root.attachedVertical : r.root.attached), group?.fieldEdge && r.root.fieldEdge, width && r.root.width[width], shares && r.root.share, edge && r.root.edge[edge][isIconOnly ? 'square' : (edge === 'end' ? endIcon : startIcon) ? 'icon' : 'label'][size], className,
   );
   const content = (

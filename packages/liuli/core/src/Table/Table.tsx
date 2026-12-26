@@ -1,4 +1,4 @@
-import { cx, errorText, isLxError, List, useElement, useContext, useEnv, useLocal, useAbortSignal, useRef, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
+import { cx, errorText, isLxError, List, useElement, useEnv, useLocal, useAbortSignal, useRef, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { checkboxRecipe } from '../Checkbox/Checkbox.recipe';
@@ -11,7 +11,6 @@ import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { SpinnerMark } from '../internal/spinner';
 import { useDensity, type Density } from '../density';
-import { LayerContext } from '../internal/layer';
 import { tableRecipe as r } from './Table.recipe';
 import { commitChoice } from '../internal/commitChoice';
 import { dataOf } from '../internal/data';
@@ -386,7 +385,6 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const onRowClick = bind ? (key: string) => commitChoice(bind, key, ownChange) : ownChange;
   const screenDensity = useDensity();
   const density = ownDensity ?? screenDensity;
-  const layer = useContext(LayerContext);
   // At accessibility text sizes a record's figure goes under its name, so a name never breaks inside a word.
   const isLarge = useLargeText();
   const box = useElement();
@@ -432,8 +430,8 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   // Held: the lead cell at the start, and the first column at its resting place beside it, opaque.
   // Held after the lead cell, at its measured width, so the first column does not move at all.
   const pin = isScroll ? { select: cx(r.pin.base, r.pin.select), first: cx(r.pin.base, r.pin.first[hasLead ? 'afterSelect' : 'full']), at: hasLead && selectDrawn !== undefined ? { insetInlineStart: selectDrawn } : undefined } : undefined;
-  const firstHeld = pin && cx(pin.first, r.pin.layer[layer]);
-  const selectHeld = pin && cx(pin.select, r.pin.layer[layer]);
+  const firstHeld = pin && cx(pin.first, r.pin.rest);
+  const selectHeld = pin && cx(pin.select, r.pin.rest);
   // The key comes from the first column given, shown or not, so hiding a column keeps every row's key.
   const keyOf = (row: TableRow, index: number) => String(row[keyField] ?? index);
   const sides = hasLead ? r.inset.afterSelect : r.inset.full;
@@ -549,7 +547,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   // Without its own scroll the heading holds to the scroll around the table, if there is one.
   const isSticky = maxHeight === undefined;
   // The line under the headings: the headings' own, or the one around the bar, the summaries and them.
-  const edge = cx(r.header.line, r.header.layer[layer], isSticky && r.header.sticky);
+  const edge = cx(r.header.line, isSticky && r.header.sticky);
 
   // Over the headings: the checked rows' count and actions while any are checked, and the Columns menu.
   const hideable = allColumns.filter(column => column.hideable);
@@ -657,7 +655,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     expand: (key: string) => newest.current.expand(key),
   }).current;
   const look: RowLook = {
-    isStacked, tracks, pin: pin && { ...pin, layer: r.pin.layer[layer] }, density, isSplit, isMulti, hasLead, hasDisclosure, isTree, isPressable: onRowClick !== undefined, pointer, testId,
+    isStacked, tracks, pin, density, isSplit, isMulti, hasLead, hasDisclosure, isTree, isPressable: onRowClick !== undefined, pointer, testId,
     detailWidth: isScroll ? boxWidth - 2 : undefined,
   };
   const { onReorder, status: reorderStatus } = useReorder(rows.length, isReorderable ? ownReorder : undefined);
@@ -801,7 +799,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
 
   return (
-    <view ref={box} role="grid" aria-label={label} aria-busy={loading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
+    <view ref={box} role="grid" aria-label={label} aria-busy={loading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       {/* Stacked, every field is beside its own heading or needs none. */}
       {isScroll
         ? <>{toolbar}<scroll className={r.scroll.base}><view style={{ width: scrollWidth }} className={r.scroll.content}>{hasSummary ? <view className={edge}>{header}{summaries}</view> : header}{content}</view></scroll></>
@@ -874,8 +872,8 @@ function ColumnEdge({ header, width, min, max, onResize, testId }: {
 interface RowLook {
   isStacked: boolean;
   tracks: { gridTemplateColumns: string };
-  /** Scrolling sideways: the held first column's resting background, and whether a lead cell is held before it. */
-  pin?: { select: string; first: string; at?: { insetInlineStart: number }; layer: string };
+  /** Scrolling sideways: how the first column and the lead cell before it are held. */
+  pin?: { select: string; first: string; at?: { insetInlineStart: number } };
   density: Density;
   isSplit: boolean;
   isMulti: boolean;
@@ -915,7 +913,7 @@ function TableRowView({ row, rowKey: key, columns, look, selected, isChecked, it
 }) {
   const { isStacked, tracks, pin, density, isSplit, isMulti, hasLead, hasDisclosure, isTree, isPressable, pointer, testId, detailWidth } = look;
   // Held cells are opaque, so the columns scrolling under them do not show through.
-  const heldTint = selected || isChecked ? r.pin.selected : pin?.layer;
+  const heldTint = selected || isChecked ? r.pin.selected : r.pin.rest;
   const firstHeld = pin && cx(pin.first, heldTint);
   const lead = columns[0];
   const figure = [...columns].reverse().find(column => column !== lead && column.align === 'end');
@@ -1008,7 +1006,7 @@ function TableRowView({ row, rowKey: key, columns, look, selected, isChecked, it
   return (
     <view key={key} className={r.rowgroup.base}>
       {own}
-      <view role="row" style={detailWidth === undefined ? undefined : { width: detailWidth }} className={cx(r.selectable.base, detailWidth !== undefined && cx(r.detail.held, pin?.layer))}>
+      <view role="row" style={detailWidth === undefined ? undefined : { width: detailWidth }} className={cx(r.selectable.base, detailWidth !== undefined && cx(r.detail.held, pin && r.pin.rest))}>
         {hasLead && <view className={r.select.base}>{hasDisclosure && <view className={r.disclosure.slot} />}{isMulti && <view className={checkboxRecipe.box.size.sm} />}</view>}
         <view role="gridcell" data-testid={rowId && `${rowId}-detail`} className={cx(r.detail.base, sides, r.selectable.rest)}>
           {detail}

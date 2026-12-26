@@ -1,7 +1,6 @@
 import { createContext, cx, useContext, useLocal, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
-import { LayerContext } from '../internal/layer';
 import { detailsRecipe as r } from './Details.recipe';
 import { dataOf } from '../internal/data';
 
@@ -107,10 +106,9 @@ export function DetailsGroup({ children, exclusive = false, defaultValue, value,
     else if (value === undefined) own.set(next);
     onChange?.(next);
   };
-  const layer = useContext(LayerContext);
   return (
     <Group.Provider value={{ open: current, exclusive, set }}>
-      <view role={label === undefined ? undefined : 'group'} aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.group.base, r.group.layer[layer], className)}>{children}</view>
+      <view role={label === undefined ? undefined : 'group'} aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.group.base, className)}>{children}</view>
     </Group.Provider>
   );
 }

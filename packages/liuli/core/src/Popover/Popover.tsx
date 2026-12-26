@@ -1,7 +1,6 @@
 import { cx, useId, type Child, type Editor, type ElementHandle } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
-import { LayerContext } from '../internal/layer';
 import { wired } from '../internal/trigger';
 import { popoverRecipe as r } from './Popover.recipe';
 import { dataOf } from '../internal/data';
@@ -136,36 +135,34 @@ export function Popover({
     <>
       {anchor === undefined
         && wired({ wiring: onInterest ? { interestFor: id, popoverTarget: id } : { popoverTarget: id }, className: onInterest ? r.trigger.hint : undefined, 'data-testid': testId, ...dataOf(attributes), children })}
-      <LayerContext.Provider value="overlay">
-        <popover
-          id={id}
-          mode={onInterest ? 'hint' : undefined}
-          openDelayMs={openDelayMs}
-          closeDelayMs={closeDelayMs}
-          role="dialog"
-          aria-label={label ?? title}
-          aria-modal={modal || undefined}
-          autoFocus={initialFocus !== false || modal ? undefined : false}
-          open={open}
-          onOpenChange={next => { if (next && initialFocus) initialFocus.focus(); onOpenChange?.(next); }}
-          anchor={anchor}
-          data-testid={testId && `${testId}-panel`}
-          // With no trigger the panel is all there is to mark.
-          {...(anchor === undefined ? {} : dataOf(attributes))}
-          style={{ positionArea: areas[placement][alignment] }}
-          className={cx(r.panel.base, r.panel.openOn[openOn], r.panel.offset[placement], !onInterest && r.panel.motion[placement], panelClassName)}
-        >
-          {hasCloseButton ? (
-            <view className={r.header.base}>
-              {title !== undefined ? <text role="heading" aria-level={2} className={cx(r.title.base, r.title.beside)}>{title}</text> : <view className={r.title.beside} />}
-              {/* It toggles the panel as its trigger does, so it closes a panel the trigger or the app opened. */}
-              {wired({ wiring: { popoverTarget: id }, 'data-testid': testId && `${testId}-close`,
-                children: <IconButton label={liuliText('@liuli.close')} icon="close" size="sm" variant="ghost" className={r.close.base} /> })}
-            </view>
-          ) : title !== undefined && <text role="heading" aria-level={2} className={r.title.base}>{title}</text>}
-          {content}
-        </popover>
-      </LayerContext.Provider>
+      <popover
+        id={id}
+        mode={onInterest ? 'hint' : undefined}
+        openDelayMs={openDelayMs}
+        closeDelayMs={closeDelayMs}
+        role="dialog"
+        aria-label={label ?? title}
+        aria-modal={modal || undefined}
+        autoFocus={initialFocus !== false || modal ? undefined : false}
+        open={open}
+        onOpenChange={next => { if (next && initialFocus) initialFocus.focus(); onOpenChange?.(next); }}
+        anchor={anchor}
+        data-testid={testId && `${testId}-panel`}
+        // With no trigger the panel is all there is to mark.
+        {...(anchor === undefined ? {} : dataOf(attributes))}
+        style={{ positionArea: areas[placement][alignment] }}
+        className={cx(r.panel.base, r.panel.openOn[openOn], r.panel.offset[placement], !onInterest && r.panel.motion[placement], panelClassName)}
+      >
+        {hasCloseButton ? (
+          <view className={r.header.base}>
+            {title !== undefined ? <text role="heading" aria-level={2} className={cx(r.title.base, r.title.beside)}>{title}</text> : <view className={r.title.beside} />}
+            {/* It toggles the panel as its trigger does, so it closes a panel the trigger or the app opened. */}
+            {wired({ wiring: { popoverTarget: id }, 'data-testid': testId && `${testId}-close`,
+              children: <IconButton label={liuliText('@liuli.close')} icon="close" size="sm" variant="ghost" className={r.close.base} /> })}
+          </view>
+        ) : title !== undefined && <text role="heading" aria-level={2} className={r.title.base}>{title}</text>}
+        {content}
+      </popover>
     </>
   );
 }

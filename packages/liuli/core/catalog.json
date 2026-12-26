@@ -2566,7 +2566,6 @@
           "on-accent-solid",
           "on-danger-solid",
           "surface",
-          "surface-overlay",
           "text",
           "text-muted"
         ]
@@ -8394,7 +8393,6 @@
           "focus",
           "line",
           "surface",
-          "surface-overlay",
           "text",
           "text-muted"
         ]
@@ -12001,7 +11999,6 @@
           "on-accent-solid",
           "on-danger-solid",
           "surface",
-          "surface-overlay",
           "text",
           "text-faint",
           "text-muted"
@@ -23590,7 +23587,6 @@
           "line",
           "line-strong",
           "surface",
-          "surface-overlay",
           "surface-sunken",
           "text",
           "text-faint",
@@ -26596,7 +26592,6 @@
           "focus",
           "line-strong",
           "surface",
-          "surface-overlay",
           "text",
           "text-faint",
           "text-muted"

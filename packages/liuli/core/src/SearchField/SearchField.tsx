@@ -5,7 +5,6 @@ import type { FieldInfo, FieldSize } from '../Field/Field';
 import { TextInput } from '../TextInput/TextInput';
 import { Button } from '../Button/Button';
 import { Field } from '../Field/Field';
-import { LayerContext } from '../internal/layer';
 import { DateInput } from '../DateInput/DateInput';
 import { Icon } from '../Icon/Icon';
 import { IconButton } from '../IconButton/IconButton';
@@ -364,7 +363,6 @@ function Filtered(props: FilteredProps) {
       </Field>
       {/* A manual popover takes no focus, so the text keeps the keys while the matches show. */}
       <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onOpenChange={open => { if (!open) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
-        <LayerContext.Provider value="overlay">
         <view id={listId} role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
           {offered.map((row, index) => (
             <button
@@ -384,7 +382,6 @@ function Filtered(props: FilteredProps) {
             </button>
           ))}
         </view>
-        </LayerContext.Provider>
       </popover>
       <Popover
         anchor={boxId}

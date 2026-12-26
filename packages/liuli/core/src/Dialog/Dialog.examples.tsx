@@ -2,7 +2,6 @@ import { List, useLocal, useView, type ScrollEdgeEvent, type View } from '@lingx
 import { Said, unused } from '../example';
 import { Button } from '../Button/Button';
 import { Footer } from '../internal/footer';
-import { LayerContext } from '../internal/layer';
 import { TextArea } from '../TextArea/TextArea';
 import { TextInput } from '../TextInput/TextInput';
 import { Switch } from '../Switch/Switch';
@@ -428,12 +427,10 @@ export function Specimen() {
   return (
     <view className="p-2.5 gap-2 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_--alpha(var(--color-shadow)/10%),0_6px_14px_--alpha(var(--color-shadow)/18%)]">
       <text className="text-footnote font-semibold text-text">Delete note?</text>
-      <LayerContext.Provider value="overlay">
-        <view className="flex-row justify-end gap-1.5">
-          <Button label="Keep" size="sm" onClick={unused} />
-          <Button label="Delete" variant="destructive" size="sm" onClick={unused} />
-        </view>
-      </LayerContext.Provider>
+      <view className="flex-row justify-end gap-1.5">
+        <Button label="Keep" size="sm" onClick={unused} />
+        <Button label="Delete" variant="destructive" size="sm" onClick={unused} />
+      </view>
     </view>
   );
 }

@@ -5,7 +5,6 @@ import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
 import { TextInput } from '../TextInput/TextInput';
 import { Glyph } from '../internal/Glyph';
 import type { IconRef } from '../Icon/Icon';
-import { LayerContext } from '../internal/layer';
 import { SpinnerMark } from '../internal/spinner';
 import { comboboxRecipe as r } from './Combobox.recipe';
 import { dataOf } from '../internal/data';
@@ -168,29 +167,27 @@ function ComboboxPanel({
   const shown = matches.slice(0, maxShown);
   const first = shown.find(option => !option.disabled);
   return (
-    <LayerContext.Provider value="overlay">
-      <view className={r.list.box}>
-        <TextInput
-          label={searchLabel}
-          labelHidden
-          startIcon="search"
-          enterKeyHint="search"
-          size={size}
-          placeholder={searchPlaceholder}
-          value={query.value}
-          onChange={text => { query.set(text); onQueryChange?.(text); }}
-          // Return takes the first match, so a choice needs no pointer and no arrow keys.
-          onSubmit={() => { if (first) onSelect(first.value); }}
-          data-testid={testId && `${testId}-search`}
-        />
-        <scroll className={listClass}>
-          {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={onSelect} />}
-          {loading && <SpinnerMark className={r.spinner.base} />}
-          {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
-          {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
-        </scroll>
-      </view>
-    </LayerContext.Provider>
+    <view className={r.list.box}>
+      <TextInput
+        label={searchLabel}
+        labelHidden
+        startIcon="search"
+        enterKeyHint="search"
+        size={size}
+        placeholder={searchPlaceholder}
+        value={query.value}
+        onChange={text => { query.set(text); onQueryChange?.(text); }}
+        // Return takes the first match, so a choice needs no pointer and no arrow keys.
+        onSubmit={() => { if (first) onSelect(first.value); }}
+        data-testid={testId && `${testId}-search`}
+      />
+      <scroll className={listClass}>
+        {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={onSelect} />}
+        {loading && <SpinnerMark className={r.spinner.base} />}
+        {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
+        {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
+      </scroll>
+    </view>
   );
 }
 
@@ -309,14 +306,12 @@ function ComboboxTypeahead({
         className={r.popover.typeahead}
         style={box.box ? { width: box.box.width + boxEdges } : undefined}
       >
-        <LayerContext.Provider value="overlay">
-          <scroll className={r.list.popover}>
-            {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={choose} listId={listId} active={active.value} />}
-            {loading && <SpinnerMark className={r.spinner.base} />}
-            {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
-            {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
-          </scroll>
-        </LayerContext.Provider>
+        <scroll className={r.list.popover}>
+          {!loading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onSelect={choose} listId={listId} active={active.value} />}
+          {loading && <SpinnerMark className={r.spinner.base} />}
+          {!loading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
+          {!loading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
+        </scroll>
       </popover>
     </>
   );

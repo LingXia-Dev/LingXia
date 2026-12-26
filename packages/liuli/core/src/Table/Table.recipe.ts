@@ -1,4 +1,3 @@
-import type { Layer } from '../internal/layer';
 import type { Density } from '../density';
 import type { TableAlign } from './Table';
 
@@ -53,18 +52,18 @@ export const tableParts = {
  */
 export const tableRecipe = {
   root: {
-    base: 'self-stretch overflow-hidden rounded-container border border-line',
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    base: 'self-stretch overflow-hidden rounded-container border border-line bg-surface',
   },
   header: {
     base: 'grid items-center gap-x-3',
-    /** The hairline under the headings, on the headings or on the line that holds them and the checkbox for all. */
-    line: 'border-b border-line self-stretch',
+    /**
+     * The hairline under the headings, on the headings or on the line that holds them and the checkbox for all.
+     * The rows pass under a heading that stays, so it carries the table's surface.
+     */
+    line: 'border-b border-line bg-surface self-stretch',
     grow: 'grow shrink min-w-0',
     select: 'flex-row items-stretch',
     density: { comfortable: 'min-h-control-md', compact: 'min-h-control-sm' } satisfies Record<Density, string>,
-    // The rows pass under a heading that stays, so it carries the table's surface.
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
     sticky: 'sticky top-0 z-10',
   },
   /** The row's sides: its own inset, or, after a row's checkbox, the gap a column keeps from the next. */
@@ -191,7 +190,7 @@ export const tableRecipe = {
     // Stretched to the row's height, so a taller cell scrolling under it does not show above or below, its content
     // centered as the grid centers the others. After the checkbox cell, held at that cell's measured width.
     first: { full: 'start-0 -ms-4 ps-4 self-stretch justify-center', afterSelect: '-ms-3 ps-3 self-stretch justify-center' },
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    rest: 'bg-surface',
     selected: 'bg-accent-soft',
   },
   cell: {

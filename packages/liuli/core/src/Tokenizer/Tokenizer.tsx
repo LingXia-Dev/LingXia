@@ -4,7 +4,6 @@ import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { Token } from '../Token/Token';
 import { ClearButton } from '../internal/ClearButton';
-import { LayerContext } from '../internal/layer';
 import { SpinnerMark } from '../internal/spinner';
 import { tokenizerRecipe as r } from './Tokenizer.recipe';
 import { dataOf } from '../internal/data';
@@ -212,30 +211,28 @@ export function Tokenizer(props: TokenizerProps) {
             className={r.popover.base}
             style={box.box ? { width: box.box.width + boxEdges } : undefined}
           >
-            <LayerContext.Provider value="overlay">
-              <scroll className={r.list.base}>
-                {loading ? <SpinnerMark className={r.spinner.base} /> : (
-                  <view id={listId} role="listbox" aria-label={label} className={r.list.box}>
-                    {rows.map((row, index) => {
-                      const isCreate = canCreate && index === rows.length - 1;
-                      return (
-                        <button
-                          key={isCreate ? '\u0000create' : row}
-                          id={`${listId}-${index}`}
-                          role="option"
-                          aria-selected={false}
-                          onClick={() => { take(row); editor.focus(); }}
-                          data-testid={testId && (isCreate ? `${testId}-create` : `${testId}-suggestion-${row}`)}
-                          className={cx(r.option.base, r.option.size[size], index === active.value && r.option.active)}
-                        >
-                          <text className={cx(r.optionLabel.base, isCreate && r.optionLabel.create)}>{isCreate ? liuliText('@liuli.tokenizer.create', { name: row }) : row}</text>
-                        </button>
-                      );
-                    })}
-                  </view>
-                )}
-              </scroll>
-            </LayerContext.Provider>
+            <scroll className={r.list.base}>
+              {loading ? <SpinnerMark className={r.spinner.base} /> : (
+                <view id={listId} role="listbox" aria-label={label} className={r.list.box}>
+                  {rows.map((row, index) => {
+                    const isCreate = canCreate && index === rows.length - 1;
+                    return (
+                      <button
+                        key={isCreate ? '\u0000create' : row}
+                        id={`${listId}-${index}`}
+                        role="option"
+                        aria-selected={false}
+                        onClick={() => { take(row); editor.focus(); }}
+                        data-testid={testId && (isCreate ? `${testId}-create` : `${testId}-suggestion-${row}`)}
+                        className={cx(r.option.base, r.option.size[size], index === active.value && r.option.active)}
+                      >
+                        <text className={cx(r.optionLabel.base, isCreate && r.optionLabel.create)}>{isCreate ? liuliText('@liuli.tokenizer.create', { name: row }) : row}</text>
+                      </button>
+                    );
+                  })}
+                </view>
+              )}
+            </scroll>
           </popover>
         )}
         </>

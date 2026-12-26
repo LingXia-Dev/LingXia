@@ -1,9 +1,8 @@
-import { cx, useContext, type Child } from '@lingxia/view';
+import { cx, type Child } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import type { ToggleButtonSize } from '../ToggleButton/ToggleButton';
 import { toggleButtonRecipe as r } from '../ToggleButton/ToggleButton.recipe';
 import { Glyph, glyphGrowth, useTextGrowth } from './Glyph';
-import { LayerContext } from './layer';
 
 const glyphSides = { sm: 16, md: 18, lg: 20 } satisfies Record<ToggleButtonSize, number>;
 const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ToggleButtonSize, number>;
@@ -14,7 +13,6 @@ const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ToggleButtonSize
  */
 export function useToggleFace(look: { label: string; size: ToggleButtonSize; variant?: 'secondary' | 'ghost'; isOn: boolean; icon?: IconRef; pressedIcon?: IconRef; labelHidden?: boolean }) {
   const { label, size, variant = 'secondary', isOn, icon, pressedIcon, labelHidden } = look;
-  const layer = useContext(LayerContext);
   const glyph = useTextGrowth(glyphSides[size], glyphGrowth);
   const side = labelHidden && glyph ? squareSides[size] + glyph.width - glyphSides[size] : undefined;
   const shown = isOn && pressedIcon !== undefined ? pressedIcon : icon;
@@ -25,7 +23,7 @@ export function useToggleFace(look: { label: string; size: ToggleButtonSize; var
     </>
   );
   return {
-    className: cx(r.root.base, variant === 'ghost' ? r.root.ghost[isOn ? 'on' : 'off'] : isOn ? r.root.on : cx(r.root.off, layer === 'overlay' && r.root.overlay), labelHidden ? r.root.square[size] : r.root.size[size]),
+    className: cx(r.root.base, variant === 'ghost' ? r.root.ghost[isOn ? 'on' : 'off'] : isOn ? r.root.on : r.root.off, labelHidden ? r.root.square[size] : r.root.size[size]),
     style: side === undefined ? undefined : { width: side, height: side },
     content,
   };

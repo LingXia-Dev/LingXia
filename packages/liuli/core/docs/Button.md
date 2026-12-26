@@ -249,7 +249,7 @@ export function ToPage() {
 
 - `className`: Merged last, so its classes win over the Button's own.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--shadow-control-solid`, `--radius-control`.
-- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 
