@@ -54,6 +54,123 @@ pub(crate) struct WindowSurfaceController {
     /// The last plan presented to the platform skin `(sequence, plan_with_zero_seq)`,
     /// so unchanged commits skip redundant `present_layout` calls without out-of-order clobber.
     last_presented_plan: std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
+    /// The sequence of the last plan whose main the lxapps and observers were told of.
+    followed_plan: std::sync::Mutex<u64>,
+    /// Surfaces in the graph whose content the platform does not have yet. Locked under `manager`.
+    opening: std::sync::Mutex<OpeningSurfaces>,
+    front: std::sync::Mutex<Front>,
+    /// Held while lxapps are told, so that they hear of changes in order.
+    telling_front: std::sync::Mutex<()>,
+}
+
+/// The lxapp whose main is in front of a desktop window.
+#[derive(Default)]
+struct Front {
+    /// `None` until the window has a main in front.
+    main: Option<FrontMain>,
+    /// It came to the front where nobody saw it, and hears of it when it can be seen.
+    shown_later: bool,
+    /// A float that only its page closes lies over the whole window.
+    covered: bool,
+    /// The host's window is minimized, hidden or on another desktop.
+    out_of_sight: bool,
+    untold: std::collections::VecDeque<FrontNews>,
+}
+
+/// `app` is `None` for a browser tab or a native main.
+struct FrontMain {
+    app: Option<String>,
+}
+
+enum FrontNews {
+    Left(String),
+    Entered(String),
+    /// The window went out of sight with this lxapp in front, or came back.
+    WindowSeen(String, bool),
+}
+
+/// The lxapps somebody looks at from outside the window; `None` is all of them.
+static LOOKED_AT: std::sync::Mutex<Vec<Option<String>>> = std::sync::Mutex::new(Vec::new());
+
+#[doc(hidden)]
+#[must_use]
+pub struct SomeoneLooksOn(Option<String>);
+
+/// An automation run counts as someone looking at every lxapp, and an open asked for from a
+/// terminal at that one: while this lives it hears `onShow` as it comes in front, though nobody
+/// sees the window.
+#[doc(hidden)]
+pub fn someone_looks_on(appid: Option<&str>) -> SomeoneLooksOn {
+    let appid = appid.map(str::to_string);
+    LOOKED_AT.lock().unwrap().push(appid.clone());
+    SomeoneLooksOn(appid)
+}
+
+impl Drop for SomeoneLooksOn {
+    fn drop(&mut self) {
+        let mut looked_at = LOOKED_AT.lock().unwrap();
+        if let Some(at) = looked_at.iter().position(|it| *it == self.0) {
+            looked_at.swap_remove(at);
+        }
+    }
+}
+
+fn is_looked_at(appid: &str) -> bool {
+    let looked_at = LOOKED_AT.lock().unwrap();
+    looked_at
+        .iter()
+        .any(|it| it.as_deref().is_none_or(|it| it == appid))
+}
+
+fn has_main_of(graph: &lingxia_surface::SurfaceGraph, app_id: &str) -> bool {
+    graph.surfaces().iter().any(|surface| {
+        surface.role == lingxia_surface::Role::Main && surface.content.app_id() == Some(app_id)
+    })
+}
+
+impl Front {
+    fn app(&self) -> Option<&String> {
+        self.main.as_ref()?.app.as_ref()
+    }
+
+    /// Nobody sees `app` when it is in front.
+    fn hides(&self, app: Option<&str>) -> bool {
+        self.covered || self.out_of_sight && !app.is_some_and(is_looked_at)
+    }
+
+    /// Queues the entrance that waited for the window to be seen.
+    fn show_if_seen(&mut self) {
+        if self.shown_later && !self.hides(self.app().map(String::as_str)) {
+            self.shown_later = false;
+            let app = self.app().cloned();
+            self.untold.extend(app.map(FrontNews::Entered));
+        }
+    }
+}
+
+#[derive(Default)]
+struct OpeningSurfaces {
+    count: usize,
+    /// A commit came meanwhile and waits for them.
+    held: bool,
+}
+
+/// Holds this window's commits from before a surface enters the graph until the platform has its
+/// content: a skin skips a surface it does not know, and never gets an unchanged plan again.
+struct Opening<'a>(&'a WindowSurfaceController);
+
+impl Drop for Opening<'_> {
+    fn drop(&mut self) {
+        let due = {
+            let _manager = self.0.manager.lock().unwrap();
+            let mut opening = self.0.opening.lock().unwrap();
+            opening.count -= 1;
+            opening.count == 0 && std::mem::take(&mut opening.held)
+        };
+        if due {
+            self.0.commit();
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -141,6 +258,12 @@ fn collapsed_lxapp_transition(
     }
 }
 
+/// A desktop's window, and not a phone the Runner shows on one.
+fn is_desktop_window(platform: &Platform) -> bool {
+    platform.capabilities().presentation.host_drives_switcher
+        && host_class::host_class() == host_class::HostClass::Desktop
+}
+
 /// The lxapp the main `id` shows; `None` for a browser or native main.
 fn lxapp_shown_by_main(window: &lingxia_surface::SurfaceManager, id: &str) -> Option<String> {
     let surface = window
@@ -209,6 +332,10 @@ pub(crate) fn window_controller(
                 active_main_publication_blocked: std::sync::Mutex::new(false),
                 collapsed_lxapp_child: std::sync::Mutex::new(None),
                 last_presented_plan: std::sync::Mutex::new(None),
+                followed_plan: std::sync::Mutex::new(0),
+                opening: Default::default(),
+                front: Default::default(),
+                telling_front: Default::default(),
             })
         })
         .clone()
@@ -359,17 +486,25 @@ impl WindowSurfaceController {
     fn commit(&self) -> bool {
         let (plan, needs_present) = {
             let mut manager = self.manager.lock().unwrap();
-            let preview = manager.presentation_plan();
-            let unchanged = self
-                .last_presented_plan
-                .lock()
-                .unwrap()
-                .as_ref()
-                .is_some_and(|(_, last)| *last == preview);
-            if unchanged {
-                (preview, false)
-            } else {
-                (manager.commit_plan(), true)
+            {
+                let mut opening = self.opening.lock().unwrap();
+                if opening.count > 0 {
+                    opening.held = true;
+                    return true;
+                }
+            }
+            // Asked each time: the Runner turns from a desktop into a phone and back.
+            manager.set_floats_follow_lxapps(
+                host_class::host_class() == host_class::HostClass::Desktop,
+            );
+            let mut preview = manager.presentation_plan();
+            let presented = self.last_presented_plan.lock().unwrap();
+            match presented.as_ref() {
+                Some((seq, last)) if *last == preview => {
+                    preview.sequence = *seq;
+                    (preview, false)
+                }
+                _ => (manager.commit_plan(), true),
             }
         };
         if needs_present {
@@ -389,10 +524,17 @@ impl WindowSurfaceController {
                 *last = Some((seq, presented));
             }
         }
+        // One overtaken on its way to the screen would tell of a main that is no longer in front.
+        let mut followed = self.followed_plan.lock().unwrap();
+        if !plan.supersedes(*followed) {
+            return true;
+        }
+        *followed = plan.sequence;
         self.publish_collapsed_lxapp_visibility(&plan);
         if *self.active_main_publication_blocked.lock().unwrap() {
             return true;
         }
+        self.follow_front(&plan);
         let current = plan.active_main_id.clone();
         let previous = {
             let mut published = self.last_published_active_main.lock().unwrap();
@@ -401,6 +543,7 @@ impl WindowSurfaceController {
             }
             std::mem::replace(&mut *published, current.clone())
         };
+        drop(followed);
         // On a desktop the active main is what the user sees: whatever moved
         // it (a reopen, a close's successor, the switcher), its lxapp is current.
         if self
@@ -425,6 +568,105 @@ impl WindowSurfaceController {
             let _ = observer(previous, current.as_deref());
         }
         true
+    }
+
+    /// Tells the lxapps that a desktop window's main changed, whoever changed it.
+    fn follow_front(&self, plan: &lingxia_surface::LayoutPresentationPlan) {
+        let Some(main) = plan
+            .active_main_id
+            .as_deref()
+            .filter(|_| is_desktop_window(&self.platform))
+        else {
+            return;
+        };
+        {
+            let manager = self.manager.lock().unwrap();
+            let graph = manager.graph();
+            let app = lxapp_shown_by_main(&manager, main);
+            let mut front = self.front.lock().unwrap();
+            front.covered = plan.floats.iter().any(|float| {
+                float.visible
+                    && float.modal
+                    && !float.close_button
+                    && float.dismiss == lingxia_surface::FloatDismiss::Manual
+                    && graph
+                        .get(&float.id)
+                        .is_some_and(|it| it.owner == lingxia_surface::SurfaceOwner::Host)
+            });
+            if front.main.is_none() || front.app() != app.as_ref() {
+                // One that closed or moved into the side panel was not left behind.
+                let left = front.app().cloned().filter(|app| has_main_of(graph, app));
+                front.untold.extend(left.map(FrontNews::Left));
+                front.main = Some(FrontMain { app });
+                front.shown_later = true;
+            }
+            front.show_if_seen();
+        }
+        self.tell_front_soon();
+    }
+
+    /// The host's window came into sight or left it. `false` when it has no main in front, so
+    /// that nobody was told.
+    fn window_seen(&self, seen: bool) -> bool {
+        {
+            let mut front = self.front.lock().unwrap();
+            let changed = std::mem::replace(&mut front.out_of_sight, !seen) == seen;
+            if front.main.is_none() {
+                return false;
+            }
+            if changed && !front.shown_later {
+                let app = front.app().cloned();
+                front
+                    .untold
+                    .extend(app.map(|app| FrontNews::WindowSeen(app, seen)));
+            }
+            front.show_if_seen();
+        }
+        self.tell_front_soon();
+        true
+    }
+
+    /// Nobody can see `app` come in front now: [`Self::tell_front`] tells it when somebody can.
+    fn hides_entrance_of(&self, app: &str) -> bool {
+        let front = self.front.lock().unwrap();
+        let is_there = !front.shown_later && front.app().is_some_and(|it| it == app);
+        // The first main of a start is told at once.
+        front.main.is_some() && !is_there && front.hides(Some(app))
+    }
+
+    /// Off the caller's path: a commit and a host's report both come on the UI thread.
+    fn tell_front_soon(&self) {
+        if self.front.lock().unwrap().untold.is_empty() {
+            return;
+        }
+        let (window_id, platform) = (self.window_id.clone(), self.platform.clone());
+        std::mem::drop(crate::executor::spawn(async move {
+            window_controller(&window_id, &platform).tell_front();
+        }));
+    }
+
+    fn tell_front(&self) {
+        let _in_order = self.telling_front.lock().unwrap();
+        loop {
+            let next = self.front.lock().unwrap().untold.pop_front();
+            match next {
+                None => return,
+                Some(FrontNews::Left(app)) => {
+                    if let Some(app) = try_get(&app) {
+                        app.leave_front();
+                    }
+                }
+                Some(FrontNews::Entered(app)) => {
+                    if let Some(app) = try_get(&app) {
+                        app.enter_front();
+                    }
+                }
+                Some(FrontNews::WindowSeen(app, seen)) => {
+                    let _ = crate::lxapp::notify_lxapp_host_visibility(&app, seen);
+                    crate::lxapp::notify_current_page_host_visibility(&app, seen);
+                }
+            }
+        }
     }
 
     /// Collapsing hides the lxapp aside without detaching its WebView, so the
@@ -463,6 +705,13 @@ impl WindowSurfaceController {
                 notify_current_page_host_visibility(&app_id, visible);
             }
         }));
+    }
+
+    /// Take before [`Self::open_node`]; drop once the platform has the surface's content.
+    fn opening(&self) -> Opening<'_> {
+        let _manager = self.manager.lock().unwrap();
+        self.opening.lock().unwrap().count += 1;
+        Opening(self)
     }
 
     /// Mirror an opened surface into the core graph and read back the arbitrated
@@ -518,6 +767,19 @@ impl WindowSurfaceController {
             role: present_role,
             evicted,
             overlay: outcome.overlay,
+        }
+    }
+
+    /// The lxapp's window `id`, which no graph holds, is on screen or no longer is.
+    fn set_own_window(&self, id: &str, app_id: Option<&str>) {
+        let plan_changed = {
+            let mut manager = self.manager.lock().unwrap();
+            let before = manager.presentation_plan();
+            manager.set_own_window(id, app_id);
+            before != manager.presentation_plan()
+        };
+        if plan_changed {
+            self.commit();
         }
     }
 
@@ -1230,13 +1492,23 @@ impl WindowSurfaceController {
 
     /// Focus a surface (any role) and commit. Drives aside-slot tab switches:
     /// the plan's `activeChild` follows the graph focus, so the skin reconciler
-    /// swaps the slot's visible child. Returns `false` for an unknown id.
+    /// swaps the slot's visible child. A float comes to lie over the others.
+    /// Returns `false` for an unknown id.
     fn focus_surface(&self, surface_id: &str) -> bool {
-        let focused = self.manager.lock().unwrap().set_focus(surface_id);
-        if focused {
+        let (known, changed) = {
+            let mut manager = self.manager.lock().unwrap();
+            match manager.graph().role_of(surface_id) {
+                Some(lingxia_surface::Role::Float) => (true, manager.raise_float(surface_id)),
+                _ => {
+                    let focused = manager.set_focus(surface_id);
+                    (focused, focused)
+                }
+            }
+        };
+        if changed {
             self.commit();
         }
-        focused
+        known
     }
 
     fn slot_collapsed(&self, kind: lingxia_surface::SlotKind) -> bool {
@@ -1935,6 +2207,14 @@ pub(crate) struct SurfaceRecord {
     pub ephemeral_web_data: bool,
 }
 
+impl SurfaceRecord {
+    /// A float over the host's whole window covers its title bar; a phone's screen has none.
+    pub(crate) fn keeps_drag_strip(&self, host: host_class::HostClass) -> bool {
+        self.chrome == WindowChrome::Full
+            && (self.kind == SurfaceKind::Window || host == host_class::HostClass::Desktop)
+    }
+}
+
 impl LxApp {
     pub fn open_surface(
         &self,
@@ -1952,6 +2232,11 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
+        // On a float `Full` is the runtime's own: it covers the host's window.
+        let chrome = match request.kind {
+            SurfaceKind::Window => chrome,
+            SurfaceKind::Overlay => WindowChrome::default(),
+        };
         self.open_surface_with_web_data(request, chrome, false, false, None, false)
     }
 
@@ -1997,8 +2282,9 @@ impl LxApp {
     pub(crate) fn open_lxapp_owned_page_surface(
         &self,
         request: PageSurfaceRequest,
+        chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
-        self.open_surface_with_web_data(request, WindowChrome::default(), false, false, None, true)
+        self.open_surface_with_web_data(request, chrome, false, false, None, true)
     }
 
     fn open_surface_with_web_data(
@@ -2099,7 +2385,20 @@ impl LxApp {
         // replacement). Closed natively after the new surface is presented so
         // the platform never leaks the victim's window/pane.
         let mut evicted: Vec<String> = Vec::new();
+        let opening = controller.opening();
         if self.state.lock().is_ok() {
+            // Only the host opens a page on the lxapp's behalf. What an lxapp opens is
+            // caller-scoped: the calling page's when there is one (closes with it).
+            let owner = match &owner_pid {
+                _ if lxapp_owned => lingxia_surface::SurfaceOwner::Host,
+                Some(page) => lingxia_surface::SurfaceOwner::Page {
+                    app_id: self.appid.clone(),
+                    page_instance_id: page.clone(),
+                },
+                None => lingxia_surface::SurfaceOwner::Lxapp {
+                    app_id: self.appid.clone(),
+                },
+            };
             // Mirror into the Adaptive Surface Layout core (authoritative model).
             let node = self.build_surface_node(
                 &id,
@@ -2107,7 +2406,7 @@ impl LxApp {
                 request.position,
                 &path,
                 &page_path,
-                owner_pid.as_deref(),
+                owner,
                 request.role,
                 !url_callback && browser_tab_id.is_none(),
                 interaction,
@@ -2126,6 +2425,7 @@ impl LxApp {
             if !page_instance_id.is_empty() {
                 let _ = dispose_page_instance_by_id(&page_instance_id, CloseReason::Programmatic);
             }
+            drop(opening);
             controller.commit();
             return Ok(PageSurface {
                 id: resolved_id,
@@ -2156,6 +2456,8 @@ impl LxApp {
             );
         }
 
+        self.republish_full_chrome(chrome, &page_instance_id);
+
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
@@ -2185,6 +2487,7 @@ impl LxApp {
             }
             return Err(err);
         }
+        drop(opening);
 
         // Now that the replacement is up, close the surfaces the core evicted.
         // The graph is window-global, so a victim may belong to the host or
@@ -2219,6 +2522,25 @@ impl LxApp {
             presentation: surface_presentation(present_kind, present_role, overlay).to_string(),
             chrome,
         })
+    }
+
+    /// The isolated page can finish mounting before its surface record is inserted. Its
+    /// mount-time chrome publication then sees no full-chrome owner and publishes a zero
+    /// inset. Publish once more after the record becomes authoritative; whichever task runs
+    /// last now sees the record.
+    fn republish_full_chrome(&self, chrome: WindowChrome, page_instance_id: &str) {
+        if chrome == WindowChrome::Full
+            && let Some(page) = self.get_page_by_instance_id_str(page_instance_id)
+        {
+            let revision = self.next_page_chrome_revision();
+            let app = self.clone_arc();
+            std::mem::drop(crate::executor::spawn(async move {
+                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
+                    warn!("Failed to publish window Page Chrome snapshot: {}", err)
+                        .with_appid(app.appid.clone());
+                }
+            }));
+        }
     }
 
     /// Present a bare standalone window surface. Unlike
@@ -2310,25 +2632,12 @@ impl LxApp {
             );
         }
 
-        // The isolated page can finish mounting before its surface record is
-        // inserted. Its mount-time chrome publication then sees no full-chrome
-        // owner and publishes a zero inset. Publish once more after the record
-        // becomes authoritative; whichever task runs last now sees the record.
-        if chrome == WindowChrome::Full
-            && let Some(page) = self.get_page_by_instance_id_str(&page_instance_id)
-        {
-            let revision = self.next_page_chrome_revision();
-            let app = self.clone_arc();
-            std::mem::drop(crate::executor::spawn(async move {
-                if let Err(err) = app.publish_realized_page_chrome(&page, revision).await {
-                    warn!("Failed to publish window Page Chrome snapshot: {}", err)
-                        .with_appid(app.appid.clone());
-                }
-            }));
-        }
+        self.republish_full_chrome(chrome, &page_instance_id);
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        controller.set_own_window(&id, Some(&self.appid));
 
         // Present directly with the authoritative window mapping; do NOT consult
-        // the graph (no open_node / present_params_for_role / commit).
+        // the graph (no open_node / present_params_for_role).
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
@@ -2354,6 +2663,7 @@ impl LxApp {
             });
         if let Err(err) = present_result {
             // Remove only our bookkeeping; there is no graph node to close.
+            controller.set_own_window(&id, None);
             if let Ok(state) = self.state.lock() {
                 state.surfaces.lock().unwrap().remove(&id);
             }
@@ -2516,7 +2826,9 @@ impl LxApp {
         if controller.contains(id) {
             controller.show_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.platform.show_surface(&platform_owner_appid, id)
+            self.platform.show_surface(&platform_owner_appid, id)?;
+            controller.set_own_window(id, Some(&platform_owner_appid));
+            Ok(())
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -2536,7 +2848,9 @@ impl LxApp {
         if controller.contains(id) {
             controller.hide_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.platform.hide_surface(&platform_owner_appid, id)
+            self.platform.hide_surface(&platform_owner_appid, id)?;
+            controller.set_own_window(id, None);
+            Ok(())
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -3144,6 +3458,66 @@ impl LxApp {
         })
     }
 
+    pub(crate) fn has_desktop_window(&self) -> bool {
+        is_desktop_window(&self.platform)
+    }
+
+    /// A desktop host's window came into sight or left it: minimized, hidden, on another desktop
+    /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
+    /// this one where it is not a main.
+    pub fn host_window_seen(&self, seen: bool) {
+        let told = self.has_desktop_window()
+            && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen);
+        if !told || !self.is_desktop_main() {
+            let _ = crate::lxapp::notify_lxapp_host_visibility(&self.appid, seen);
+        }
+    }
+
+    /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,
+    /// home among them, with no open that claims a region.
+    pub(crate) fn is_desktop_main(&self) -> bool {
+        self.has_desktop_window()
+            && match self.current_open_region() {
+                Some(region) => region == LxAppOpenRegion::Main,
+                None => {
+                    self.is_opened()
+                        && has_main_of(
+                            window_controller(PRIMARY_WINDOW, &self.platform)
+                                .manager
+                                .lock()
+                                .unwrap()
+                                .graph(),
+                            &self.appid,
+                        )
+                }
+            }
+    }
+
+    /// This lxapp is a main of a desktop window with another main in front.
+    pub(crate) fn is_behind_another_main(&self) -> bool {
+        self.is_desktop_main()
+            && self
+                .desktop_active_main_appid()
+                .is_some_and(|front| front.as_deref() != Some(&self.appid))
+    }
+
+    /// This lxapp is a main of a desktop window and comes in front, or is about to, where nobody
+    /// can see it.
+    pub(crate) fn enters_unseen(&self) -> bool {
+        self.is_desktop_main()
+            && window_controller(PRIMARY_WINDOW, &self.platform).hides_entrance_of(&self.appid)
+    }
+
+    /// This lxapp is a main of a desktop window that is minimized, hidden or on another desktop.
+    pub(crate) fn is_in_window_out_of_sight(&self) -> bool {
+        self.is_desktop_main()
+            && window_controller(PRIMARY_WINDOW, &self.platform)
+                .front
+                .lock()
+                .unwrap()
+                .out_of_sight
+    }
+
     pub fn surface_switcher_snapshot(&self) -> lingxia_surface::SurfaceSwitcherSnapshot {
         window_controller(PRIMARY_WINDOW, &self.platform).switcher_snapshot()
     }
@@ -3444,6 +3818,16 @@ impl LxApp {
             .perform_surface_menu_intent_deferred(intent)
     }
 
+    /// The floats of the last plan the platform got.
+    #[cfg(test)]
+    pub(crate) fn presented_floats(&self) -> Vec<String> {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let last = controller.last_presented_plan.lock().unwrap();
+        last.iter()
+            .flat_map(|(_, plan)| plan.floats.iter().map(|float| float.id.clone()))
+            .collect()
+    }
+
     #[doc(hidden)]
     pub fn commit_shell_surface_layout(&self) -> bool {
         window_controller(PRIMARY_WINDOW, &self.platform).commit()
@@ -3539,10 +3923,12 @@ impl LxApp {
             .flatten()
     }
 
-    /// Height of the drag strip a `chrome: 'full'` window keeps above `page`.
+    /// Height of the drag strip a `chrome: 'full'` window, or a float over a desktop host's
+    /// whole window, keeps above `page`.
     /// The runtime owns that strip, so the page can lay out beneath it without
     /// being able to remove it.
     pub fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
+        let host = host_class::host_class();
         let instance_id = page.instance_id_string();
         let Ok(state) = self.state.lock() else {
             return 0.0;
@@ -3554,7 +3940,7 @@ impl LxApp {
         surfaces
             .values()
             .any(|record| {
-                record.chrome == WindowChrome::Full
+                record.keeps_drag_strip(host)
                     && record.content_page_instance_id.as_deref() == Some(instance_id.as_str())
             })
             .then(full_chrome_drag_strip_height)
@@ -3571,9 +3957,9 @@ impl LxApp {
             .flatten()
     }
 
-    /// Focus a surface in the window graph (aside-slot tab switch). The commit
-    /// pushes a plan whose slot `activeChild` follows the focus, and the skin
-    /// reconciler swaps the visible child. Returns `false` for an unknown id.
+    /// Focus a surface in the window graph: an aside-slot tab switch, or a press on
+    /// a float. The commit pushes a plan whose slot `activeChild` and order of the
+    /// floats follow it. Returns `false` for an unknown id.
     pub fn focus_shell_surface(&self, surface_id: &str) -> bool {
         let surface_id = surface_id.trim();
         if surface_id.is_empty() {
@@ -3829,14 +4215,14 @@ impl LxApp {
         position: SurfacePosition,
         path_or_url: &str,
         page_path: &Option<String>,
-        owner_page_instance_id: Option<&str>,
+        owner: lingxia_surface::SurfaceOwner,
         role: lingxia_surface::Role,
         reuse_by_url: bool,
         interaction: lingxia_surface::SurfaceInteraction,
     ) -> lingxia_surface::Surface {
         use lingxia_surface::{
             Edge as LxEdge, FloatSpec, Placement, Role as LxRole, Surface as LxSurface,
-            SurfaceContent as LxContent, SurfaceOwner as LxOwner, SurfaceState as LxState,
+            SurfaceContent as LxContent, SurfaceState as LxState,
         };
         // Edge only matters for a docked aside; a float popup is unanchored.
         let edge = if role == LxRole::Aside {
@@ -3858,17 +4244,6 @@ impl LxApp {
             SurfaceContentKind::Url => LxContent::Browser {
                 initial_url: path_or_url.to_string(),
                 reuse_by_url,
-            },
-        };
-        // A surface opened dynamically by an lxapp is caller-scoped: owned by the
-        // calling page when there is one (closes with the page), else by the
-        // lxapp. Host-declared surfaces are created elsewhere, not here.
-        let owner = match owner_page_instance_id {
-            Some(pid) => LxOwner::Page {
-                page_instance_id: pid.to_string(),
-            },
-            None => LxOwner::Lxapp {
-                app_id: self.appid.clone(),
             },
         };
         LxSurface {

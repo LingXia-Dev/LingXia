@@ -392,10 +392,25 @@ mod store {
     impl TestStore {
         #[doc(hidden)]
         pub fn __new(install_routes: fn()) -> Self {
+            Self::on(|phone| phone, install_routes)
+        }
+
+        /// As [`test_store!`](crate::test_store), with the apps on a desktop.
+        #[doc(hidden)]
+        pub fn __desktop(install_routes: fn()) -> Self {
+            use lingxia_platform::traits::capabilities::HostCapabilities;
+            let desktop = lingxia_platform::Platform::desktop().capabilities();
+            Self::on(|phone| phone.with_capabilities(desktop), install_routes)
+        }
+
+        fn on(
+            machine: impl FnOnce(lingxia_platform::Platform) -> lingxia_platform::Platform,
+            install_routes: fn(),
+        ) -> Self {
             static LOGIC: std::sync::Once = std::sync::Once::new();
             LOGIC.call_once(lingxia_logic::register_logic_runtime);
             install_routes();
-            let store = Self(lxapp::host::testing::TestStore::new().expect("test store"));
+            let store = Self(lxapp::host::testing::TestStore::new(machine).expect("test store"));
             // As at init: each registered addon gets its launcher once the runtime is up.
             crate::host_addon::run_install_logic_launchers();
             store
@@ -458,6 +473,21 @@ mod store {
         /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
         pub fn start_logic(&self, appid: &str) -> crate::Result<()> {
             self.0.start_logic(appid).map(|_| ())
+        }
+
+        /// Whether `appid`'s current page counts as shown; `None` without a page.
+        pub fn page_shown(&self, appid: &str) -> Option<bool> {
+            self.0.page_shown(appid)
+        }
+
+        /// Finishes the load of `appid`'s current page, whose hooks its Logic hears from then on.
+        pub async fn load_page(&self, appid: &str) -> crate::Result<()> {
+            self.0.load_page(appid).await
+        }
+
+        /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
+        pub fn cover(&self, appid: &str, page: &str) -> crate::Result<String> {
+            self.0.cover(appid, page)
         }
 
         /// Moves `appid` to opening, as an open does once it holds the presentation lock.

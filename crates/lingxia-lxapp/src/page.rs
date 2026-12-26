@@ -76,9 +76,16 @@ pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
 }
 
-/// Asked once, at home's first render, whether the launch face should stay up for a cover
-/// page a provider is about to open (a sign-in page on a host that requires one).
+/// Asked once, at home's first render (on macOS before the first window shows), whether the
+/// launch should stay hidden for a cover page a provider is about to open (a sign-in page on a
+/// host that requires one).
 static LAUNCH_REVEAL_GATE: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+/// Covers asked for and not opened yet, which a first window waits for as it does for the gate.
+static COVERS_OPENING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The desktop's first window is out of sight until the launch is revealed.
+static LAUNCH_WINDOW_HELD: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct LaunchReveal {
@@ -86,11 +93,29 @@ struct LaunchReveal {
     holding: bool,
     /// Page instance of the cover; its first render lifts the face instead of home's.
     cover: Option<String>,
+    /// Page instance of a cover opened before the first window was about to show.
+    early_cover: Option<String>,
     /// Home page instances that rendered while the face stayed up.
     rendered: std::collections::HashSet<String>,
 }
 
 impl LaunchReveal {
+    /// The first window is about to show; true when it stays out of sight for a cover.
+    fn hold_window(&mut self, cover_opening: bool, gate: impl FnOnce() -> bool) -> bool {
+        if !self.gate_asked {
+            self.gate_asked = true;
+            let early = self.early_cover.take();
+            self.holding = match early.as_deref() {
+                Some(cover) => !self.rendered.contains(cover),
+                None => cover_opening || gate(),
+            };
+            if self.holding {
+                self.cover = early;
+            }
+        }
+        self.holding
+    }
+
     /// A home page rendered; true when the face should lift now.
     fn rendered(&mut self, page_instance_id: &str, gate: impl FnOnce() -> bool) -> bool {
         self.rendered.insert(page_instance_id.to_string());
@@ -110,6 +135,9 @@ impl LaunchReveal {
     }
 
     fn release_cover(&mut self, page_instance_id: &str) -> bool {
+        if self.early_cover.as_deref() == Some(page_instance_id) {
+            self.early_cover = None;
+        }
         if self.cover.as_deref() != Some(page_instance_id) {
             return false;
         }
@@ -123,6 +151,7 @@ impl LaunchReveal {
         self.gate_asked = true;
         self.holding = false;
         self.cover = None;
+        self.early_cover = None;
         !self.rendered.is_empty()
     }
 }
@@ -140,8 +169,11 @@ fn with_launch_reveal(update: impl FnOnce(&mut LaunchReveal) -> bool) {
 }
 
 /// Register the provider's hold decision. Returning true keeps the launch face up past home's
-/// first render until a cover page renders, [`release_launch_hold`] runs, or the platform
-/// timeout lifts it.
+/// first render, and on macOS the first window out of sight, until a cover page renders,
+/// [`release_launch_hold`] runs, or the platform timeout ends it.
+///
+/// The gate answers at once from what it knows, on macOS on the main thread, and calls nothing of
+/// the launch: [`release_launch_hold`] in it never returns.
 pub fn set_launch_reveal_gate(gate: fn() -> bool) {
     let _ = LAUNCH_REVEAL_GATE.set(gate);
 }
@@ -154,14 +186,74 @@ pub fn release_launch_hold() {
     }
 }
 
+/// Asked by a desktop shell as its first window is about to show: true when a provider is about
+/// to cover it. The shell then keeps the window out of sight until `lift_launch_face`, no longer
+/// than a timeout of its own.
+#[doc(hidden)]
+pub fn hold_launch_window() -> bool {
+    if HOME_FIRST_READY.load(Ordering::Relaxed) {
+        return false;
+    }
+    let mut guard = LAUNCH_REVEAL.lock().unwrap_or_else(|e| e.into_inner());
+    let held = guard
+        .get_or_insert_with(LaunchReveal::default)
+        .hold_window(COVERS_OPENING.load(Ordering::Relaxed) > 0, || {
+            LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
+        });
+    LAUNCH_WINDOW_HELD.store(held, Ordering::Relaxed);
+    held
+}
+
+/// A cover being opened. Dropped without [`Self::opened`], it no longer holds the first window.
+pub(crate) struct OpeningCover {
+    opened: bool,
+}
+
+impl OpeningCover {
+    pub(crate) fn begin() -> Self {
+        COVERS_OPENING.fetch_add(1, Ordering::Relaxed);
+        Self { opened: false }
+    }
+
+    pub(crate) fn opened(mut self) {
+        self.opened = true;
+    }
+}
+
+impl Drop for OpeningCover {
+    fn drop(&mut self) {
+        let held = {
+            // Not while the first window decides: it would wait for a cover that has failed.
+            let _deciding = LAUNCH_REVEAL.lock().unwrap_or_else(|e| e.into_inner());
+            COVERS_OPENING.fetch_sub(1, Ordering::Relaxed);
+            LAUNCH_WINDOW_HELD.load(Ordering::Relaxed)
+        };
+        if !self.opened && held {
+            release_launch_hold();
+        }
+    }
+}
+
+/// Whether something hides the launch that a cover's first render would end: a launch face, or
+/// a first window out of sight.
+fn launch_is_hidden() -> bool {
+    lingxia_host_config::splash_visible_for().is_some()
+        || LAUNCH_WINDOW_HELD.load(Ordering::Relaxed)
+}
+
 /// A native cover page is being presented; its first render lifts the launch face.
 pub(crate) fn bind_launch_cover(page_instance_id: &str) {
-    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
-        || lingxia_host_config::splash_visible_for().is_none()
-    {
+    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed) {
         return;
     }
-    with_launch_reveal(|state| state.bind_cover(page_instance_id));
+    with_launch_reveal(|state| {
+        // Decided under the lock: the first window may be asking right now whether to wait.
+        if launch_is_hidden() {
+            return state.bind_cover(page_instance_id);
+        }
+        state.early_cover = Some(page_instance_id.to_string());
+        false
+    });
 }
 
 /// The cover ended before it rendered; fall back to home's own first render.
@@ -179,8 +271,8 @@ fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
     }
     with_launch_reveal(|state| {
         state.rendered(page_instance_id, || {
-            // Desktop has no launch face: this signal shows the first window, which must not
-            // wait on a page that renders inside it.
+            // Without a launch face this signal shows the first window, which must not wait on
+            // a page that renders inside it; macOS asked before showing it.
             lingxia_host_config::splash_visible_for().is_some()
                 && LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
         })
@@ -1788,7 +1880,7 @@ impl PageInstance {
         }
     }
 
-    #[cfg(all(test, feature = "js-appservice"))]
+    #[cfg(any(all(test, feature = "js-appservice"), feature = "testing"))]
     pub(crate) fn complete_test_document_load(&self) {
         self.notify_render_started_inner();
         self.notify_render_finished_after_scripts();
@@ -3922,6 +4014,44 @@ mod tests {
         let mut held = LaunchReveal::default();
         assert!(!held.rendered("home-1", || true));
         assert!(held.release_hold());
+    }
+
+    #[test]
+    fn a_first_window_kept_out_of_sight_shows_with_the_cover_or_with_home() {
+        let mut gated = LaunchReveal::default();
+        assert!(gated.hold_window(false, || true));
+        assert!(!gated.rendered("home-1", || panic!("asked twice")));
+        assert!(!gated.bind_cover("cover"));
+        assert!(gated.rendered("cover", || unreachable!()));
+
+        let mut asked_for = LaunchReveal::default();
+        assert!(asked_for.hold_window(true, || false));
+        assert!(!asked_for.rendered("home-1", || unreachable!()));
+        assert!(asked_for.release_hold());
+
+        let mut free = LaunchReveal::default();
+        assert!(!free.hold_window(false, || false));
+        assert!(free.rendered("home-1", || panic!("asked twice")));
+    }
+
+    #[test]
+    fn a_first_window_waits_for_a_cover_that_opened_before_it() {
+        let early = || LaunchReveal {
+            early_cover: Some("cover".to_string()),
+            ..LaunchReveal::default()
+        };
+        let mut reveal = early();
+        assert!(reveal.hold_window(false, || false));
+        assert!(!reveal.rendered("home-1", || unreachable!()));
+        assert!(reveal.rendered("cover", || unreachable!()));
+
+        let mut ended = early();
+        assert!(!ended.release_cover("cover"));
+        assert!(!ended.hold_window(false, || false));
+
+        let mut released = early();
+        assert!(!released.release_hold());
+        assert!(!released.hold_window(false, || true));
     }
 
     fn test_page_state() -> PageState {

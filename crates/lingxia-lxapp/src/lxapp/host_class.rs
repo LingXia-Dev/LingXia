@@ -108,12 +108,43 @@ pub fn set_pad(pad: bool) {
     PAD.store(pad, Ordering::Relaxed);
 }
 
+/// Holds the process's one override, which tests read and write, as `class` until dropped.
+#[cfg(test)]
+pub(crate) fn simulate(class: HostClass) -> Simulated {
+    let alone = OVERRIDDEN.lock().unwrap_or_else(|e| e.into_inner());
+    let simulated = Simulated(alone);
+    simulated.becomes(class);
+    simulated
+}
+
+#[cfg(test)]
+static OVERRIDDEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub(crate) struct Simulated(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+#[cfg(test)]
+impl Simulated {
+    /// Without [`set_host_class`]'s reload, which reaches the pages of other tests.
+    pub(crate) fn becomes(&self, class: HostClass) {
+        let class = match class {
+            HostClass::Mobile => MOBILE,
+            HostClass::Desktop => DESKTOP,
+        };
+        OVERRIDE.store(class, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+impl Drop for Simulated {
+    fn drop(&mut self) {
+        OVERRIDE.store(UNSET, Ordering::Relaxed);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Both tests write the process's one override.
-    static OVERRIDDEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     #[test]
     fn override_replaces_the_build_target_both_ways() {

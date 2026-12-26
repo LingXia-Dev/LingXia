@@ -143,6 +143,10 @@ final class MacTitlebarActionStrip: NSView {
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hasShown = false
+    private var hasComeUp = false
+    /// How long the first window waits out of sight for a cover, as long as a phone's launch
+    /// face at most.
+    private static let coverTimeout: TimeInterval = 6
 
     // MARK: - Layout Constants
 
@@ -474,6 +478,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     // MARK: - Show / Hide
 
     public func show() {
+        willComeUp()
         // The launch comes forward unless it was scripted; a later show never pulls a
         // dev-driven app over the user's front app.
         let forward = hasShown
@@ -496,8 +501,35 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Something of the app is opened in the window: only the first one makes it come up as at the
+    /// launch, a later one goes by `ActOutside.bringsForward`.
+    func showForOpen() {
+        if hasShown { orderFrontForOpen() } else { show() }
+    }
+
     public func hide() {
+        // The user's act was to close it.
+        _ = Self.actOutside.take()
         window?.orderOut(nil)
+    }
+
+    /// Every way the window comes on screen starts here: the first waits for a cover on its way.
+    private func willComeUp() {
+        guard !hasComeUp else { return }
+        hasComeUp = true
+        if holdLaunchWindow() { keepOutOfSightForCover() }
+    }
+
+    private func keepOutOfSightForCover() {
+        (window as? LxAppWindow)?.keepOutOfSight()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverTimeout) { [weak self] in
+            (self?.window as? LxAppWindow)?.comeIntoSight(coverDrawn: false)
+        }
+    }
+
+    /// The cover the first window waited for has drawn, or none comes.
+    func launchRevealed() {
+        (window as? LxAppWindow)?.comeIntoSight(coverDrawn: true)
     }
 
     // MARK: - Window Creation
@@ -1836,14 +1868,46 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         browserCoordinator.graphMainsDidChange()
     }
 
+    /// The app asks to be in front, wherever the user put its window.
+    func comeForward() {
+        guard Self.actOutside.take() || comesForward else { return }
+        raise()
+    }
+
+    /// The app opened something in the window, which stays where the user put it. `main` is the
+    /// lxapp it opened as the main, which may be there already.
+    func orderFrontForOpen(main: String? = nil, float: Bool = false) {
+        guard Self.actOutside.bringsForward(
+            putAway: isPutAway,
+            appActive: NSApp.isActive,
+            driven: DevSession.attached,
+            opened: main,
+            shown: main != nil && main == attachedMainAppId,
+            float: float
+        ) else { return }
+        raise()
+    }
+
+    /// A float opened over the window. Over one that stays put away it waits, see
+    /// `LxAppSurface.hostCameBack`.
+    func orderFrontForFloat() {
+        if hasShown { orderFrontForOpen(float: true) }
+    }
+
+    private var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
+
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a
     /// background app's self-activation; nothing stronger exists.
-    func orderShellFront() {
-        guard comesForward else { return }
+    private func raise() {
+        willComeUp()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
+
+    /// The user's last act on the app outside its windows.
+    static var actOutside = ActOutside()
 
     /// Whether this app may put itself over others: it is in front already (the user clicked
     /// it), or no dev session drives it.
@@ -1853,8 +1917,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// Orders the window front only while this app is active: an inactive app's window would
     /// rise over other apps' background windows (a `--background` dev session over the user's).
+    /// What the user asked for outside the app's windows comes in front.
     func orderFrontIfActive() {
+        if Self.actOutside.take() { return raise() }
         guard NSApp.isActive else { return }
+        willComeUp()
         window?.makeKeyAndOrderFront(nil)
     }
 
@@ -2063,6 +2130,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private func attachLxAppToMain(_ viewController: macOSLxAppViewController) {
         detachCurrentLxApp()
         currentViewController = viewController
+        Self.actOutside.mounts(viewController.appId, appActive: NSApp.isActive)
         navigationToolbar?.forceHide(false)
 
         let container = workspaceManager.contentContainer
@@ -2337,6 +2405,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     private func applyChromeStyle(_ style: LxAppChromeStyle) {
         contentPanelView?.layer?.cornerRadius = style.cornerRadius
+        LxAppSurface.relayoutFloats()
         updateContentPanelFullscreenAppearance(style: style)
     }
 
@@ -2383,6 +2452,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
         window?.contentView?.layoutSubtreeIfNeeded()
     }
+
+    /// What `setTopAccessory` takes from the top of the window; 0 without one.
+    var topAccessoryHeight: CGFloat { topAccessoryHeightConstraint?.constant ?? 0 }
 
     func setDeviceCompactProjectionEnabled(_ enabled: Bool) {
         guard deviceCompactProjectionEnabled != enabled else { return }

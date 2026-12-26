@@ -248,6 +248,23 @@ public final class LxAppHostView: LxAppPlatformView {
         if reportsPageShow { lingxia.onPageShow(appId, path) }
     }
 
+    #if os(macOS)
+    /// Runs `then` once the mounted page has something to show.
+    func whenPageDraws(_ then: @escaping @MainActor () -> Void) {
+        if let page = gpuView as? GpuPageView { return page.reveal(orBlank: false, then: then) }
+        guard let webView, webView.isLoading || webView.url == nil else { return then() }
+        let events = events
+        Task { @MainActor in
+            for await event in events {
+                switch event {
+                case .didFinishLoading, .didFail: return then()
+                default: continue
+                }
+            }
+        }
+    }
+    #endif
+
     /// Host the page instance's WebView or GPU view; false while neither exists yet.
     private func attachPage(
         _ pageInstanceId: String,

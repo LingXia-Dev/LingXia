@@ -293,6 +293,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             // land the user on a visible product that can say why.
             #if os(macOS)
             NSApp.activate(ignoringOtherApps: true)
+            LxAppShell.actOutside.mark()
             #endif
             _ = onNotificationActivated(token)
         }

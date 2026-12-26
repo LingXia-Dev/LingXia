@@ -98,6 +98,12 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
     }
 
     app.set_status(LxAppSessionStatus::Closed);
+    app.open_settled();
+    // Its Logic stays for a while and does not launch again, so the next open has to tell it all.
+    app.open_shown.store(false, Ordering::SeqCst);
+    app.held_shows().clear();
+    app.launched_before_open
+        .store(app.logic_launched(), Ordering::SeqCst);
     release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
@@ -169,6 +175,7 @@ impl LxAppDelegate for LxApp {
     fn on_lxapp_opened(self: Arc<Self>, path: String, session_id: u64) -> String {
         let current_session = self.session_id();
         if session_id != current_session || self.session.is_cancelled() {
+            self.open_settled();
             return String::new();
         }
 
@@ -194,12 +201,20 @@ impl LxAppDelegate for LxApp {
 
         let resolved_path = resolved.internal_path();
         let was_already_opened = self.is_opened();
+        let options_untold = std::mem::take(&mut self.state.lock().unwrap().options_untold);
+        // A host can ask for the page an open just made once more while it mounts it.
+        let nothing_new = was_already_opened
+            && (self.is_shown() || self.holds_show())
+            && !options_untold
+            && previous_appid == self.appid
+            && resolved.query.as_deref().is_none_or(str::is_empty)
+            && self.peek_current_page_path().as_deref() == Some(resolved_path.as_str());
         self.mark_shown();
         // Logic launched with no page already ran onLaunch: this open's query or link
         // reaches it through onShow, as a reopen's does.
         let replay_launch_options = was_already_opened
             || self
-                .windowless_launch
+                .launched_before_open
                 .swap(false, std::sync::atomic::Ordering::SeqCst);
 
         // An aside opens beside the main and a sheet over it: neither hides
@@ -233,7 +248,12 @@ impl LxAppDelegate for LxApp {
         }
 
         if !was_already_opened {
-            let page = self.get_or_create_page(&resolved_path);
+            // An open gave its page the params already, and a host reports the bare path. Without
+            // one the page may be left from before a close, with the params of then.
+            let page = options_untold
+                .then(|| self.get_page(&resolved_path))
+                .flatten()
+                .unwrap_or_else(|| self.get_or_create_page(&resolved_path));
             if let Some(query) = resolved.query.clone() {
                 page.set_query(query);
             }
@@ -336,9 +356,11 @@ impl LxAppDelegate for LxApp {
                 .unwrap_or_else(|_| serde_json::Value::String("unknown".to_string())),
             );
         }
-        let args_str = serde_json::to_string(&args).ok();
-        let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
-        self.consume_app_link_scene();
+        if !nothing_new {
+            let args_str = serde_json::to_string(&args).ok();
+            let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
+            self.consume_app_link_scene();
+        }
         self.trigger_home_update_check_once();
 
         if self.has_pending_restart_request()

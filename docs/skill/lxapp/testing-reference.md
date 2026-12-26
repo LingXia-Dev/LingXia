@@ -9,7 +9,8 @@ are on the `@lingxia/test` declarations.
   `type` inserts at a focused field's selection (replacing it) and at the end
   of an unfocused one. `press` takes navigation keys (Tab, arrows, Home/End,
   Enter/Space, Escape, PageUp/PageDown) and a select's type-ahead letter; a
-  character key in a field is `E_NOT_SUPPORTED`, so type it.
+  character key in a field is `E_NOT_SUPPORTED`, so type it. An Escape the page
+  has no use for closes the float around it, as the real key does.
 - GPU pages: `dblclick()` selects the word at the centre of selectable text or
   an editor (a long press on touch); `blur()` takes focus only from an editor
   that holds it; `selection()` reads a focused editor's `[start, end]` or a selectable text's selected range.

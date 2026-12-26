@@ -1991,6 +1991,37 @@ impl PageBridge {
         self.send_json_for_context(transport, work_id, outbound, &msg)
     }
 
+    /// Answers what waits for an answer: the page has no service to take `message`.
+    pub(crate) fn refuse<T: ViewTransport>(
+        &self,
+        transport: &T,
+        message: AppServiceCommand,
+    ) -> Result<(), lingxia_error::Error> {
+        use AppServiceCommand::{ChOpen, Req, StateSnapshot};
+        let error = RpcError::new(code::ABORT, Some("page service not loaded".to_string()));
+        match message {
+            Req {
+                work_id,
+                outbound,
+                id,
+                ..
+            }
+            | StateSnapshot {
+                work_id,
+                outbound,
+                id,
+                ..
+            } => self.send_res_err_for_context(transport, work_id, outbound.as_ref(), id, error),
+            ChOpen {
+                work_id,
+                outbound,
+                id,
+                ..
+            } => self.send_ch_ack_err_for_context(transport, work_id, outbound.as_ref(), id, error),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn send_res_err_for_context<T: ViewTransport>(
         &self,
         transport: &T,

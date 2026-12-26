@@ -764,6 +764,9 @@ impl SurfaceGraph {
                         dismiss: spec.dismiss,
                         modal: spec.modal,
                         close_button: spec.close_button,
+                        visible: true,
+                        min_size: crate::FloatSize::MIN,
+                        default_size: crate::FloatSize::DEFAULT,
                     }
                 })
                 .collect(),

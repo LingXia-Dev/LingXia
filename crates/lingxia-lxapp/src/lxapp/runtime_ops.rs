@@ -529,6 +529,9 @@ fn notify_selected_page_host_visibility(
         return Ok(false);
     }
     let page = select(&app)?;
+    if app.holds_page_show(&page, visible) {
+        return Ok(true);
+    }
     page.dispatch_lifecycle_event(if visible {
         crate::lifecycle::PageLifecycleEvent::OnShow
     } else {

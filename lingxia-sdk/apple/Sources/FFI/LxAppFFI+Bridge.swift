@@ -274,6 +274,15 @@ extension LxApp {
         }
     }
 
+    /// Brings the app in front, its window back from the Dock or shown again after a close.
+    nonisolated static func bringAppForward() {
+        dispatchOnMain {
+            #if os(macOS)
+            LxAppActiveHost.activeShell?.comeForward()
+            #endif
+        }
+    }
+
     /// Adaptive Surface Layout: the shared core derived a new window layout.
     nonisolated static func presentLayout(window_id: RustStr, layout_json: RustStr) -> Bool {
         let windowIdString = window_id.toString()
@@ -1389,9 +1398,17 @@ extension LxApp {
         #if os(iOS)
         MainActor.assumeIsolated { LaunchLink.receive(url) }
         #else
-        let _ = onApplinkReceived(url.absoluteString)
+        deliverAppLink(url) { onApplinkReceived($0) }
         #endif
     }
+
+    #if os(macOS)
+    /// `deliver` answers with more than 0 for a link the app takes.
+    static func deliverAppLink(_ url: URL, deliver: (String) -> Int32) {
+        guard deliver(url.absoluteString) > 0 else { return }
+        LxAppShell.actOutside.mark()
+    }
+    #endif
 
     nonisolated static func isPushEnabled() -> Bool {
         #if os(iOS)

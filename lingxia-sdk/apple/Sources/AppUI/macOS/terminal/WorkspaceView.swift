@@ -827,13 +827,11 @@ final class LingXiaTerminalWorkspaceView: NSView {
     }
 
     private func containsEventInWorkspace(_ event: NSEvent) -> Bool {
-        guard let window else { return false }
-        let screenPoint: NSPoint
-        if let eventWindow = event.window {
-            screenPoint = eventWindow.convertToScreen(NSRect(origin: event.locationInWindow, size: .zero)).origin
-        } else {
-            screenPoint = NSEvent.mouseLocation
-        }
+        // A press in a float over the terminal is not one on the terminal.
+        guard let window, event.window == nil || event.window === window else { return false }
+        let screenPoint = event.window == nil
+            ? NSEvent.mouseLocation
+            : window.convertPoint(toScreen: event.locationInWindow)
         let rectInWindow = convert(bounds, to: nil)
         let rectInScreen = window.convertToScreen(rectInWindow)
         return rectInScreen.contains(screenPoint)

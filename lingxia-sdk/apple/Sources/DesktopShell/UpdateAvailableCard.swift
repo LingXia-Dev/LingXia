@@ -11,7 +11,7 @@ import AppKit
 final class UpdateAvailableCard: NSObject {
     private static var current: UpdateAvailableCard?
 
-    private let panel: NSPanel
+    private let panel: UpdateCardPanel
     private let info: UpdateReadyInfo
     private let onRestart: () -> Void
     private let onLater: () -> Void
@@ -47,7 +47,7 @@ final class UpdateAvailableCard: NSObject {
         self.info = info
         self.onRestart = onRestart
         self.onLater = onLater
-        self.panel = NSPanel(
+        self.panel = UpdateCardPanel(
             contentRect: NSRect(x: 0, y: 0, width: Style.width, height: 200),
             styleMask: [.titled, .fullSizeContentView],
             backing: .buffered, defer: true)
@@ -307,6 +307,15 @@ struct UpdateReadyInfo {
         self.version = version
         self.releaseNotes = notes
         self.openStore = openStore
+    }
+}
+
+/// Out of reach under a cover, as the window it lies over is.
+final class UpdateCardPanel: NSPanel {
+    override var canBecomeKey: Bool { !isOutOfReach }
+
+    override func accessibilityChildren() -> [Any]? {
+        isOutOfReach ? [] : super.accessibilityChildren()
     }
 }
 #endif

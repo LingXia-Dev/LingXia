@@ -185,6 +185,7 @@ class macOSLxApp: ObservableObject {
     /// Also called when a window changes which lxapps it shows.
     @MainActor
     static func syncFocus() {
+        if NSApp.isActive { LxAppShell.actOutside.seen() }
         let focused = keyWindowAppIds
         guard focused != focusedAppIds else { return }
         for appId in focusedAppIds.subtracting(focused) {
@@ -196,13 +197,19 @@ class macOSLxApp: ObservableObject {
         focusedAppIds = focused
     }
 
-    /// The menu bar item and panels stay on screen whatever the app does, so they don't
-    /// count: only windows that can be main do.
+    /// The menu bar item and panels stay on screen whatever the app does, so they don't count.
+    /// A shell window under a cover does, though it cannot be main then.
+    @MainActor
+    static func showsContent(_ window: NSWindow) -> Bool {
+        (window is LxAppWindow || window.canBecomeMain) && !(window is NSPanel)
+    }
+
+    /// Seen itself or through a float that covers it.
     @MainActor
     private static var contentWindowOnScreen: Bool {
         !NSApp.isHidden && NSApp.windows.contains { window in
-            window.canBecomeMain && !(window is NSPanel) && window.isVisible && !window.isMiniaturized
-                && window.occlusionState.contains(.visible)
+            showsContent(window) && window.isVisible && !window.isMiniaturized
+                && ([window] + (window.childWindows ?? [])).contains { $0.occlusionState.contains(.visible) }
         }
     }
 

@@ -31,6 +31,9 @@ public enum GpuOverlays {
         return true
     }
 
+    /// `window` went for good without `close()`, which posts no notification.
+    @MainActor static func closed(_ window: NSWindow) { tracker.closed(window) }
+
     /// The shell window, or with none (a custom host) the window showing the host's pages.
     @MainActor private static func isShell(_ window: NSWindow) -> Bool {
         if let shell = macOSLxApp.activeShell() { return shell.window === window }
@@ -113,6 +116,10 @@ final class GpuPresentationTracker: NSObject {
 
     @objc private func closing(_ note: Notification) {
         guard let window = note.object as? NSWindow, !(window is GpuOverlayWindow) else { return }
+        closed(window)
+    }
+
+    func closed(_ window: NSWindow) {
         seen.remove(window.windowNumber)
         gpuOverlayWindowClosed(UInt64(max(window.windowNumber, 0)))
     }
@@ -122,8 +129,12 @@ final class GpuPresentationTracker: NSObject {
 final class GpuOverlayWindow: NSWindow {
     /// Key only while a dialog holds focus, so a toast never takes the keyboard.
     var focusable = false
-    override var canBecomeKey: Bool { focusable }
+    override var canBecomeKey: Bool { focusable && !isOutOfReach }
     override var canBecomeMain: Bool { false }
+
+    override func accessibilityChildren() -> [Any]? {
+        isOutOfReach ? [] : super.accessibilityChildren()
+    }
 }
 
 @MainActor

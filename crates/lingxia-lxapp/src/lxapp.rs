@@ -198,7 +198,7 @@ pub use surface::{
     browser_main_surface_id, browser_main_tab_id, next_surface_context_revision,
     register_surface_active_main_observer, register_surface_close_observer,
     register_surface_context_observer, register_surface_context_snapshot,
-    register_surface_visibility_observer,
+    register_surface_visibility_observer, someone_looks_on,
 };
 pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
 #[cfg(feature = "webview")]
@@ -1470,6 +1470,9 @@ pub(crate) struct LxAppState {
     /// Startup options for the app
     pub(crate) startup_options: LxAppStartupOptions,
 
+    /// An open left `startup_options`, a link among them, that no App `onShow` has carried yet.
+    pub(crate) options_untold: bool,
+
     /// Shell region currently owned by this live lxapp presentation. This is
     /// claimed atomically before platform presentation starts and released only
     /// by a real close; hide/show keeps the claim.
@@ -1504,6 +1507,7 @@ impl LxAppState {
             page_chrome_revision: 0,
             page_chrome_layouts: HashMap::new(),
             startup_options: LxAppStartupOptions::default(),
+            options_untold: false,
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
             more_actions: LxAppMoreActionState::default(),
@@ -1618,6 +1622,12 @@ pub struct LxApp {
     shown: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
+    /// An open is under way and sends the `onShow` with its page and params itself.
+    show_due: AtomicBool,
+    /// The `onShow` of opens nobody could see yet: see `LxApp::notify_app_service`.
+    held_shows: Mutex<Vec<String>>,
+    /// The host reported the page before the lxapp heard its own `onShow`, which brings the page's.
+    page_show_due: AtomicBool,
     /// Host-window input focus, held back while a native modal picker is open.
     host_focus: page_instance_host::HostFocus,
     /// When the current foreground's first show went out.
@@ -1651,8 +1661,9 @@ pub struct LxApp {
     pub(crate) windowless_start: AtomicU64,
     /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
     pub(crate) destroy_deferred: AtomicBool,
-    /// Logic launched with no page; the first open delivers its launch options through `onShow`.
-    pub(crate) windowless_launch: AtomicBool,
+    /// Logic ran `onLaunch` before the next open: started without a page, or kept after a close.
+    /// That open tells its page, params and link through `onShow`.
+    pub(crate) launched_before_open: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
@@ -2937,7 +2948,10 @@ impl LxApp {
         self.lxapp_states.clear();
         crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.launched_before_open.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
+        self.open_settled();
+        self.held_shows().clear();
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
         if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
@@ -2997,6 +3011,9 @@ impl LxApp {
             pending_restart_request: AtomicBool::new(false),
             shown: AtomicBool::new(true),
             open_shown: AtomicBool::new(false),
+            show_due: AtomicBool::new(false),
+            held_shows: Mutex::new(Vec::new()),
+            page_show_due: AtomicBool::new(false),
             host_focus: page_instance_host::HostFocus::new(),
             foreground_since: Mutex::new(None),
             foreground_revealed: AtomicBool::new(false),
@@ -3012,7 +3029,7 @@ impl LxApp {
             held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
-            windowless_launch: AtomicBool::new(false),
+            launched_before_open: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             relaunch_epoch: AtomicU64::new(0),
             launch_gate: Default::default(),
@@ -4457,10 +4474,37 @@ impl LxApp {
         Ok(base)
     }
 
-    /// End the active flow owned by `plugin_id` (if any), popping its stack pages or closing its surface.
+    /// The flow of `plugin_id` the user sees. A page the host opened lies over the page stack,
+    /// however new the plugin's own flow there is; of two with a surface the newest is in front.
+    /// A native page that is not up yet covers nothing.
+    pub fn front_plugin_flow(&self, plugin_id: &str) -> Option<u64> {
+        let active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|flow| flow.plugin_id == plugin_id)
+            .map(|flow| {
+                let on_stack = matches!(flow.carrier, PluginFlowCarrier::Stack { .. });
+                (flow.flow_id, on_stack)
+            });
+        #[cfg(feature = "js-appservice")]
+        let native = self.native_plugin_flow(plugin_id);
+        #[cfg(not(feature = "js-appservice"))]
+        let native: Option<(u64, bool)> = None;
+        match (active, native) {
+            (Some((active, false)), Some((native, true))) => Some(active.max(native)),
+            (Some(_), Some((native, true))) | (None, Some((native, _))) => Some(native),
+            (active, _) => active.map(|(active, _)| active),
+        }
+    }
+
+    /// End flow `flow_id` of `plugin_id`, popping its stack pages or closing its surface; nothing
+    /// when it ended already, so a late close never reaches the flow beneath.
     pub fn close_plugin_flow(
         &self,
         plugin_id: &str,
+        flow_id: u64,
         resolution: PluginFlowResolution,
     ) -> Result<bool, lingxia_error::Error> {
         let taken = {
@@ -4470,7 +4514,7 @@ impl LxApp {
                 .unwrap_or_else(|e| e.into_inner());
             if active
                 .as_ref()
-                .is_some_and(|f| f.plugin_id == plugin_id && !f.opening)
+                .is_some_and(|f| f.flow_id == flow_id && !f.opening)
             {
                 active.take()
             } else {
@@ -4479,7 +4523,9 @@ impl LxApp {
         };
         let Some(mut flow) = taken else {
             #[cfg(feature = "js-appservice")]
-            self.close_native_plugin_flow(plugin_id, resolution);
+            self.end_native_plugin_flow(plugin_id, flow_id, resolution);
+            #[cfg(not(feature = "js-appservice"))]
+            let _ = plugin_id;
             return Ok(false);
         };
         if let Some(tx) = flow.settle_tx.take() {
@@ -4912,10 +4958,14 @@ impl LxApp {
 
     /// Run `App` hooks for a fresh Logic context on a retained surface. No
     /// native open callback follows, so replay the show a cold open sends. An
-    /// open still in flight sends its own; replaying then would double it.
+    /// open still in flight sends its own; replaying then would double it. An
+    /// app that is open out of sight keeps its open show as told: what brings it
+    /// back is a return, which its page hears too.
     fn relaunch_logic(&self) -> Result<(), lingxia_error::Error> {
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
-        self.open_shown.store(false, Ordering::SeqCst);
+        if !self.is_opened() || self.is_shown() {
+            self.open_shown.store(false, Ordering::SeqCst);
+        }
         self.launch_settled.send_replace(false);
         self.launch_gate.reset();
         self.ensure_app_launch_dispatched()?;
@@ -5310,7 +5360,10 @@ impl LxApp {
         // Already showing this lxapp, and the link did not name a page: keep
         // the current page and let Logic route from query (`App.onShow`).
         if !claimed && options.path.is_empty() && options.page.is_none() {
-            return self.reenter_from_link(options);
+            self.show_due.store(true, Ordering::SeqCst);
+            return self.reenter_from_link(options).inspect_err(|_| {
+                self.open_settled();
+            });
         }
         let began_opening =
             self.cas_status(LxAppSessionStatus::Closed, LxAppSessionStatus::Opening);
@@ -5322,8 +5375,10 @@ impl LxApp {
             self.session.revive();
         }
         let asked_by_opener = options.opener.is_some();
+        self.show_due.store(true, Ordering::SeqCst);
         let result = self.open_claimed(options, began_opening);
         if result.is_err() {
+            self.open_settled();
             if began_opening
                 && self.cas_status(LxAppSessionStatus::Opening, LxAppSessionStatus::Closed)
             {
@@ -5369,6 +5424,7 @@ impl LxApp {
             state.startup_options.query = options.query;
             state.startup_options.scene = options.scene;
             state.startup_options.link_url = options.link_url;
+            state.options_untold = true;
             if options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet {
                 // A sheet opened again takes the presentation this call asked for.
                 state.startup_options.sheet = options.sheet;
@@ -5509,7 +5565,8 @@ impl LxApp {
     /// routes from a switchBack's query does not move. A host that re-enters the revealed lxapp
     /// itself sends one more: whichever comes second joins the first.
     pub(crate) fn show_revealed(&self) {
-        if self.current_open_region().is_none() {
+        let open = self.current_open_region().is_some() || self.is_desktop_main();
+        if !open || self.is_behind_another_main() {
             return;
         }
         let mut map = serde_json::Map::new();
@@ -5535,12 +5592,11 @@ impl LxApp {
     }
 
     fn emit_app_show(&self, already_open: bool) {
-        let options = self
-            .state
-            .lock()
-            .unwrap_or_else(|err| err.into_inner())
-            .startup_options
-            .clone();
+        let options = {
+            let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            state.options_untold = false;
+            state.startup_options.clone()
+        };
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
             self.name_shown_page(map);
@@ -5608,7 +5664,11 @@ impl LxApp {
             startup_options.query = query;
         }
 
-        self.state.lock().unwrap().startup_options = startup_options.clone();
+        {
+            let mut state = self.state.lock().unwrap();
+            state.startup_options = startup_options.clone();
+            state.options_untold = true;
+        }
 
         // Ensure the target app's JS worker is created and mapped before creating pages.
         // View-only lxapps (`logic: false`) skip this path.
@@ -5640,6 +5700,7 @@ impl LxApp {
                 let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
                 state.startup_options.path = startup_options.path.clone();
                 state.startup_options.query = startup_options.query.clone();
+                state.options_untold = true;
             }
         }
 
@@ -6572,6 +6633,44 @@ mod delayed_destroy_tests {
             assert!(Arc::ptr_eq(&app, &recalled));
         }
         manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn a_first_page_keeps_the_params_of_its_open_when_the_host_reports_it() {
+        use crate::delegate::LxAppDelegate;
+        let _host = crate::headless_views();
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let path = "pages/home/index";
+        let with_query = "pages/home/index?id=9";
+        for (opened, reported, id) in [
+            (true, path, serde_json::json!("8")),
+            (true, with_query, serde_json::json!("9")),
+            // The host shows it again by itself: these are the params of an open before the close.
+            (false, path, serde_json::Value::Null),
+        ] {
+            let appid = format!("app.lingxia.open-params.{}", Uuid::new_v4());
+            register_synthetic_lxapp(appid.clone());
+            let app = manager
+                .ensure_lxapp(appid.clone(), Channel::Release)
+                .unwrap();
+            let page = crate::page::PageInstance::new_headless(appid.clone(), path.into(), &app);
+            page.set_query("id=8".into());
+            {
+                let mut state = app.state.lock().unwrap();
+                state.options_untold = opened;
+                let mut pages = state.pages_by_id.lock().unwrap();
+                pages.insert(page.instance_id_string(), page.clone());
+            }
+            app.clone()
+                .on_lxapp_opened(reported.into(), app.session_id());
+            assert_eq!(
+                page.automation_state().query["id"],
+                id,
+                "{opened}, {reported}"
+            );
+            manager.retire_lxapp(&appid).unwrap();
+        }
     }
 
     #[test]
@@ -7535,6 +7634,42 @@ mod manifest_reload_tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("no reply to {id}: {:?}", endpoint.1.lock().unwrap());
+    }
+
+    /// Its View would wait for ever.
+    #[cfg(feature = "js-appservice")]
+    #[tokio::test]
+    async fn a_call_to_a_page_that_has_no_service_is_refused() {
+        let (temp, app, page) = gpu_factory_fixture_with_logic(true);
+        std::fs::write(temp.path().join("logic.js"), "").unwrap();
+        app.ensure_app_service_running().unwrap();
+        let concrete = Arc::new(FactoryEndpoint::default());
+        let endpoint: Arc<dyn crate::GpuPageView> = concrete.clone();
+        page.attach_gpu_view(endpoint.clone()).unwrap();
+        let generation = page.bridge().bind_gpu(&page, &endpoint).unwrap();
+        let send = |event| page.gpu_view_event(&endpoint, generation, event).unwrap();
+        send(crate::GpuViewEvent::Connected);
+        send(crate::GpuViewEvent::ChannelOpen {
+            id: "channel".into(),
+            topic: "feed".into(),
+            params: None,
+        });
+        send(crate::GpuViewEvent::Call {
+            id: "call".into(),
+            method: "save".into(),
+            params: None,
+            sent_us: 0,
+        });
+        let (_, reply) = gpu_reply(&concrete, "call").await;
+        assert!(reply.contains("E_ABORT"), "{reply}");
+        // Asked first, so answered by now.
+        let heard = concrete.1.lock().unwrap();
+        let refused =
+            |message: &str| message.starts_with("ChannelAck") && message.contains("E_ABORT");
+        assert!(
+            heard.iter().any(|(_, message)| refused(message)),
+            "{heard:?}"
+        );
     }
 
     #[tokio::test]
@@ -8794,6 +8929,7 @@ mod manifest_reload_tests {
         let popped = app
             .close_plugin_flow(
                 "com.example.pay",
+                flow_id,
                 PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into()),
             )
             .expect("close flow");
@@ -8916,6 +9052,7 @@ mod manifest_reload_tests {
         let popped = app
             .close_plugin_flow(
                 "com.example.account",
+                app.front_plugin_flow("com.example.account").unwrap(),
                 PluginFlowResolution::Closed(r#"{"ok":true}"#.into()),
             )
             .unwrap();
@@ -8943,6 +9080,50 @@ mod manifest_reload_tests {
         assert!(rx3.is_empty());
         app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResolution::Canceled);
         assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // The host opens a page over the plugin's own flow: close ends the page in front.
+        let account = "com.example.account";
+        app.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let home = PageInstance::new_headless(app.appid.clone(), "pages/home/index".into(), &app);
+        {
+            let state = app.state.lock().unwrap();
+            let id = home.instance_id_string();
+            state.pages_by_id.lock().unwrap().insert(id.clone(), home);
+            state.page_stack.lock().unwrap().push_back(id);
+        }
+        let (own, mut own_rx) = app.begin_plugin_flow(account).expect("begin own flow");
+        app.prepare_plugin_flow_turn(own).unwrap();
+        app.mark_plugin_flow_opened(own);
+        let (over, over_rx) = app.begin_native_plugin_flow(account, false).unwrap();
+        assert_eq!(app.front_plugin_flow(account), Some(own), "not up yet");
+        app.attach_native_plugin_surface(over, "native:4", "page-4");
+        let front = app.front_plugin_flow(account).unwrap();
+        assert_eq!(front, over);
+        let signed_in = PluginFlowResolution::Closed(r#""signed in""#.into());
+        app.close_plugin_flow(account, front, signed_in.clone())
+            .unwrap();
+        assert_eq!(over_rx.blocking_recv().unwrap(), signed_in);
+
+        // The same close once more, or one the user's dismissal overtook, spares the flow beneath.
+        app.close_plugin_flow(account, front, signed_in.clone())
+            .unwrap();
+        assert!(own_rx.try_recv().is_err());
+        assert_eq!(app.front_plugin_flow(account), Some(own));
+        app.close_plugin_flow(account, own, signed_in.clone())
+            .unwrap();
+        assert_eq!(own_rx.blocking_recv().unwrap(), signed_in);
+        assert_eq!(app.front_plugin_flow(account), None);
+
+        // The plugin's own page opens later, on the stack: it lies under what the host has open.
+        let (over, _over_rx) = app.begin_native_plugin_flow(account, true).unwrap();
+        app.attach_native_plugin_surface(over, "native:5", "page-5");
+        let (own, _own_rx) = app.begin_plugin_flow(account).expect("begin own flow");
+        assert_eq!(app.front_plugin_flow(account), Some(over), "opening");
+        app.prepare_plugin_flow_turn(own).unwrap();
+        app.mark_plugin_flow_opened(own);
+        assert_eq!(app.front_plugin_flow(account), Some(over), "on the stack");
+        app.attach_plugin_flow_surface(own, "float".into());
+        assert_eq!(app.front_plugin_flow(account), Some(own), "a float");
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
     }

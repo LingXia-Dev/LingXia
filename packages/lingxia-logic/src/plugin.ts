@@ -139,8 +139,9 @@ export interface PluginFlowApi {
   ): Promise<PluginFlowResult<Result>>;
 
   /**
-   * Pops all pages of this plugin's active flow from the host stack and settles the `open()`
-   * promise: `ok` with `result` when given, `canceled` without.
+   * Ends this plugin's flow in front, closing all its pages, and settles what opened it: `ok`
+   * with `result` when given, `canceled` without. A page the host opened over the plugin's own
+   * flow is in front of it.
    * @throws {E_INVALID_ARG} `result` is not JSON-serializable.
    */
   close<Result = JsonValue>(result?: Result & JsonData<Result>): Promise<void>;

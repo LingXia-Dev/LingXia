@@ -461,6 +461,10 @@ mod bridge {
         fn gpu_pages_uncover(token: i64);
         #[swift_bridge(swift_name = "GpuPages.revealed")]
         fn gpu_pages_revealed(token: i64, hold: bool);
+        // `key` (a DOM name) as the page's window takes it when nothing in it did; whether it
+        // did anything.
+        #[swift_bridge(swift_name = "GpuPages.windowKey")]
+        fn gpu_pages_window_key(token: i64, key: &str) -> bool;
         #[swift_bridge(swift_name = "GpuPages.topLayer")]
         fn gpu_pages_top_layer(token: i64, modal: bool);
         #[swift_bridge(swift_name = "GpuPages.videoFullscreen")]
@@ -1782,6 +1786,10 @@ mod live {
             let mut reply = Some(reply);
             with_page(token, |page| {
                 let Some(reply) = reply.take() else { return };
+                if request["op"] == "windowKey" {
+                    let key = request["key"].as_str().unwrap_or_default();
+                    return reply(Ok(super::bridge::gpu_pages_window_key(token, key).into()));
+                }
                 if request["op"] != "screenshot" {
                     return reply(page.host().automation_request(&request));
                 }

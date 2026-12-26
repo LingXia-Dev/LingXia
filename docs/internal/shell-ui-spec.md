@@ -528,6 +528,17 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   current URL read-only when there is room. "Open in main browser" promotes the
   current URL tab only.
 - A float an aside lxapp opens anchors to that aside's region, not the main.
+- On a desktop host a float an lxapp opens hides when that lxapp leaves the screen and returns
+  with it, as it was. The lxapp is on screen in the main, in an open aside, in a window of its
+  own, or while a page of it that the host opened lies under the float. The host's own floats
+  stay whatever is in front. A touch host shows every open float.
+- Whatever an app opens, a float included, brings a window that is minimized, closed or hidden back
+  when it answers a press on the tray, a banner or a link, or when the app is the active one. Else
+  the window stays put away, and a float waits as one whose lxapp left the screen, and shows with
+  the window.
+- The layout lists the floats lowest first, as they were opened. A press raises a float over the
+  others, for its return with the lxapp too; one that lies under a modal float, or is modal,
+  stays where it is.
 
 ### 5.6 Keys and Back
 
@@ -542,6 +553,8 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   aside page when it returns and back to the main when it goes.
 - Escape in a maximized aside's page, or in the shell, returns the aside to its
   dock; it never collapses it.
+- Escape that neither the page, a text field nor a dialog of the page took closes the front
+  float a tap outside would close. One with `dismiss: 'none'` stays. A held key closes one.
 - System Back and edge-swipe Back on a touch host act on the topmost region: an
   overlaid slot is dismissed whole (§9.2) before the main's stack pops.
 

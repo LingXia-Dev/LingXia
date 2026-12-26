@@ -357,6 +357,8 @@ does not join the stack; `await lx.openExternal(url)` hands a URL to the system 
 handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
 `{ reason }`); the floated page reaches its opener
 through `page.opener` and its surface through `surface`.
+A press beside a float closes it and does not reach the page. To let people work beside it, pass
+`interaction: { dismiss: 'none', closeButton: true }`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
 so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,
 `size`, `position`, …) need a `placement`; without one, `open` refuses them rather than pushing.

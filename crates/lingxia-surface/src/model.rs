@@ -38,9 +38,24 @@ pub enum Edge {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "scope", rename_all = "camelCase")]
 pub enum SurfaceOwner {
-    Page { page_instance_id: String },
-    Lxapp { app_id: String },
+    Page {
+        app_id: String,
+        page_instance_id: String,
+    },
+    Lxapp {
+        app_id: String,
+    },
+    /// The host's own, also where a page of an lxapp is what it shows.
     Host,
+}
+
+impl SurfaceOwner {
+    pub fn app_id(&self) -> Option<&str> {
+        match self {
+            Self::Page { app_id, .. } | Self::Lxapp { app_id } => Some(app_id),
+            Self::Host => None,
+        }
+    }
 }
 
 /// Placement hint (input). Authoritative layout is the `LayoutTree` (output).

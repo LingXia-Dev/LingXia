@@ -269,6 +269,9 @@ mod bridge {
         #[swift_bridge(swift_name = "splashMarkLaunchFace")]
         fn splash_mark_launch_face(dark: bool);
 
+        #[swift_bridge(swift_name = "holdLaunchWindow")]
+        fn hold_launch_window() -> bool;
+
         #[swift_bridge(swift_name = "themeRole")]
         fn theme_role(appid: &str, role: &str, dark: bool) -> String;
 
@@ -1291,6 +1294,12 @@ fn present_settings_destination_resolution(
 /// resolved. Runs before runtime initialization on iOS.
 pub fn splash_mark_launch_face(dark: bool) {
     crate::splash::mark_launch_face(dark)
+}
+
+/// Whether the first window stays out of sight for a cover a provider is about to open. Asked on
+/// macOS with the runtime up, before the window shows.
+pub fn hold_launch_window() -> bool {
+    lxapp::hold_launch_window()
 }
 
 /// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
@@ -3031,6 +3040,9 @@ pub fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool {
 /// Called from Swift when UIApplication receives willEnterForeground notification
 pub fn on_app_show(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
+        if cfg!(target_os = "macos") {
+            return lxapp.host_window_seen(true);
+        }
         let args = lxapp::AppServiceEventArgs {
             source: lxapp::AppServiceEventSource::Host,
             reason: lxapp::AppServiceEventReason::Foreground,
@@ -3044,6 +3056,9 @@ pub fn on_app_show(lxappid: &str) {
 /// Called from Swift when UIApplication receives didEnterBackground notification
 pub fn on_app_hide(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
+        if cfg!(target_os = "macos") {
+            return lxapp.host_window_seen(false);
+        }
         let args = lxapp::AppServiceEventArgs {
             source: lxapp::AppServiceEventSource::Host,
             reason: lxapp::AppServiceEventReason::Background,

@@ -376,6 +376,7 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                                     // Surface was dismissed while its isolated page was mounting.
                                     let _ = lxapp.close_plugin_flow(
                                         &plugin_id,
+                                        flow_id,
                                         PluginFlowResolution::Canceled,
                                     );
                                 }
@@ -407,9 +408,14 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
             let resolution = serialize_close_result(&ctx, result.0)?;
             let lxapp = close_scope.lxapp().clone();
             let plugin_id = close_scope.plugin_id().to_string();
+            // Settled now: by its turn another flow may be in front.
+            let flow_id = lxapp.front_plugin_flow(&plugin_id);
             router::queued_unique(&ctx, "plugin-close", move || async move {
+                let Some(flow_id) = flow_id else {
+                    return Ok(());
+                };
                 let popped = lxapp
-                    .close_plugin_flow(&plugin_id, resolution)
+                    .close_plugin_flow(&plugin_id, flow_id, resolution)
                     .map_err(js_error)?;
                 if popped {
                     router::wait_top_ready(&lxapp).await?;

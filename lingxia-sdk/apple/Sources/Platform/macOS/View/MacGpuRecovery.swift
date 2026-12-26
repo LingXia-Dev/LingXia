@@ -78,6 +78,8 @@ extension GpuPageView {
         ] + (error.map { [$0.widthAnchor.constraint(lessThanOrEqualToConstant: 480)] } ?? []))
         recoveryPanel = panel
         recoveryCovers = covers
+        // Who waits past the core's own limit hears of a failure only here.
+        if covers, !revealsBlank { revealed(blank: false) }
         recolorRecovery()
         layoutRecovery()
         NSAccessibility.post(element: panel, notification: .layoutChanged)

@@ -60,6 +60,10 @@ final class LoadingContentView: NSView {
     /// move content between containers must not carry the spinner along.
     var contentSubviews: [NSView] { subviews.filter { $0 !== spinner } }
 
+    override func accessibilityChildren() -> [Any]? {
+        isHeldByModalFloat ? [] : super.accessibilityChildren()
+    }
+
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         guard subview !== spinner, !spinner.isHidden else { return }

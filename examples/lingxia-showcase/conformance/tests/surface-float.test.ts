@@ -59,6 +59,44 @@ test('a float outlives its opener navigating away and stays above a page dialog'
   }
 });
 
+// A hidden or closed float leaves nothing in front: the next dialog lies over the page, on the
+// screen and within reach, also when the app never had the keyboard.
+test('a modal float keeps presses from the page, and a dialog shows once it is hidden or closed', {
+  id: 'SURFACE-FLOAT-DIALOG-001', covers: ['lx.nav.go', 'lx.ui.confirm'],
+  start: { page: 'surface' },
+  requires: { input: ['touch', 'mouse'] },
+}, async (t) => {
+  const app = t.app;
+  const home = await app.page({ name: 'surface' });
+  const under = home.view.testId('surface-increment');
+  const key = `surface-float-dialog-${Date.now()}`;
+  const close = () => app.logic.eval(async ({ lx }, key) => {
+    const surface = lx.nav.surface(key);
+    if (surface?.kind === 'page') await surface.close();
+  }, key);
+  const asks = async () => {
+    await app.logic.eval(({ lx }) => { void lx.ui.confirm('Delete?', { message: 'It cannot come back.' }); });
+    await app.feedback.view.testId('lx-modal-cancel').click();
+    await expect(app.feedback.view.testId('lx-modal')).toHaveCount(0);
+  };
+  try {
+    await app.logic.eval(async ({ lx }, key) => {
+      await lx.nav.open({ page: 'motion-target' }, { placement: 'float', key, interaction: { modal: true } }).opened;
+    }, key);
+    await t.reject(() => under.click({ timeout: 1_000 }), { message: /covered/ });
+    await app.logic.eval(({ lx }, key) => {
+      const surface = lx.nav.surface(key);
+      if (surface?.kind === 'page') surface.hide();
+    }, key);
+    await asks();
+  } finally {
+    await close();
+  }
+  await asks();
+  await under.click();
+  await expect(home.view.testId('surface-counter')).toHaveText('1');
+});
+
 /** RGBA rows of an 8-bit, non-interlaced RGB or RGBA PNG. */
 async function decodePng(base64: string): Promise<{ width: number; height: number; at(x: number, y: number): number[] }> {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

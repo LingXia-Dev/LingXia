@@ -55,6 +55,14 @@ pub enum SlotKind {
 }
 
 impl SurfaceContent {
+    /// The lxapp whose page this is.
+    pub fn app_id(&self) -> Option<&str> {
+        match self {
+            Self::Lxapp { app_id, .. } | Self::Page { app_id, .. } => Some(app_id),
+            Self::Browser { .. } | Self::Native { .. } => None,
+        }
+    }
+
     pub fn slot_kind(&self) -> SlotKind {
         match self {
             Self::Lxapp { .. } | Self::Page { .. } | Self::Browser { .. } => SlotKind::Panel,

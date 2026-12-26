@@ -256,6 +256,8 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
     override func doCommand(by selector: Selector) {
+        // A web page inside this one hands up what it has no use for, an Escape among it.
+        if window?.firstResponder !== self { return super.doCommand(by: selector) }
         guard let editor = ime.editor else { return }
         let length = editor.length
         let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
@@ -273,7 +275,10 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
                 editor.submit()
             }
         case #selector(cancelOperation(_:)):
+            let composing = editor.marked != nil
             ime.clear(blur: true)
+            // Nothing in the field to cancel: Escape goes on, as from any other focus.
+            if !composing { window?.closeFrontFloat() }
         case #selector(moveLeft(_:)), #selector(moveRight(_:)):
             let left = selector == #selector(moveLeft(_:))
             let range = editor.selection

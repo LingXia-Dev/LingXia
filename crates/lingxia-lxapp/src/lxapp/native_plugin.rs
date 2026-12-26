@@ -9,6 +9,7 @@ use super::{
     LxApp, NEXT_PLUGIN_FLOW_ID, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
     PluginFlowResolution, SurfaceKind, SurfacePosition,
 };
+use lingxia_platform::traits::ui::WindowChrome;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -27,8 +28,9 @@ pub enum NativePagePresentation {
     Cover,
     /// A bottom sheet the user can dismiss, which cancels the flow.
     Sheet { height_ratio: f64 },
-    /// A full-height panel on the window's left edge, `width` points wide; dismissing it
-    /// cancels the flow. For desktop windows.
+    /// A full-height panel on the left edge of the whole window, `width` points wide, at least
+    /// 240. A press beside it, or Escape the page does not use, dismisses it, which cancels the
+    /// flow. For desktop windows.
     Drawer { width: f64 },
 }
 
@@ -111,8 +113,14 @@ pub async fn open_home_plugin_page(
 ) -> Result<NativePluginPage, lingxia_error::Error> {
     let home_id = lingxia_host_config::home_app_id()
         .ok_or_else(|| lingxia_error::Error::not_supported("the host has no home lxapp"))?;
+    let opening = (request.presentation == NativePagePresentation::Cover)
+        .then(crate::page::OpeningCover::begin);
     let app = wait_for_home(home_id).await?;
-    app.open_native_plugin_page(request).await
+    let page = app.open_native_plugin_page(request).await?;
+    if let Some(opening) = opening {
+        opening.opened();
+    }
+    Ok(page)
 }
 
 /// End the open native page of `plugin_id` on home, as its opener dropping it would: the flow
@@ -212,6 +220,7 @@ impl LxApp {
         let surface_id = format!("native-plugin:{plugin_id}:{flow_id}");
         let surface_request =
             native_surface_request(surface_id.clone(), base_path, query, request.presentation);
+        let chrome = native_chrome(request.presentation);
 
         let (mounted_tx, mounted_rx) = oneshot::channel();
         let job_app = self.clone();
@@ -219,7 +228,7 @@ impl LxApp {
             self.run_in_logic(Box::new(move |ctx: rong::JSContext| {
                 std::mem::drop(rong::spawn_local(async move {
                     let mounted = job_app
-                        .mount_native_plugin_surface(&ctx, flow_id, surface_request)
+                        .mount_native_plugin_surface(&ctx, flow_id, surface_request, chrome)
                         .await;
                     let _ = mounted_tx.send(mounted);
                 }));
@@ -301,8 +310,9 @@ impl LxApp {
         ctx: &rong::JSContext,
         flow_id: u64,
         request: PageSurfaceRequest,
+        chrome: WindowChrome,
     ) -> Result<String, lingxia_error::Error> {
-        let opened = self.open_lxapp_owned_page_surface(request)?;
+        let opened = self.open_lxapp_owned_page_surface(request, chrome)?;
         let surface_id = opened.id.clone();
         let failed = |message: String| {
             let _ = self.close_surface(&surface_id, "failed");
@@ -429,12 +439,16 @@ impl LxApp {
         }
     }
 
-    /// `lx.plugin.close(result)` from a plugin with no `lx.plugin.open` flow of its own.
-    pub(crate) fn close_native_plugin_flow(
-        &self,
-        plugin_id: &str,
-        resolution: PluginFlowResolution,
-    ) -> bool {
+    /// The native flow of `plugin_id` and whether its page is up.
+    pub(super) fn native_plugin_flow(&self, plugin_id: &str) -> Option<(u64, bool)> {
+        self.native_plugin_flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .map(|flow| (flow.flow_id, flow.surface_id.is_some()))
+    }
+
+    fn close_native_plugin_flow(&self, plugin_id: &str, resolution: PluginFlowResolution) -> bool {
         let taken = self
             .native_plugin_flows
             .lock()
@@ -492,6 +506,14 @@ fn list_or_none(names: &[String]) -> String {
         "none".to_string()
     } else {
         names.join(", ")
+    }
+}
+
+/// `Full` lies over a desktop host's sidebar and title bar too, which stay usable under a sheet.
+fn native_chrome(presentation: NativePagePresentation) -> WindowChrome {
+    match presentation {
+        NativePagePresentation::Cover | NativePagePresentation::Drawer { .. } => WindowChrome::Full,
+        NativePagePresentation::Sheet { .. } => WindowChrome::System,
     }
 }
 

@@ -153,6 +153,7 @@ final class LxAppMacTrayController: NSObject {
 
     @objc private func jsMenuItemClicked(_ sender: NSMenuItem) {
         let appId = activatorSurface[defaultActivatorID ?? ""] ?? ""
+        LxAppShell.actOutside.mark()
         _ = onAppEvent(AppEvent.trayMenuClick, "\(appId):\(sender.tag)")
     }
 
@@ -292,6 +293,7 @@ final class LxAppMacTrayController: NSObject {
         // Left-click: when JS intercepts (lx.control.tray.onClick registered) deliver only
         // to JS; otherwise run the configured surface action.
         if clickIntercepted {
+            LxAppShell.actOutside.mark()
             _ = onAppEvent(AppEvent.trayClick, activatorSurface[actionID] ?? "")
         } else {
             onActivate(actionID)

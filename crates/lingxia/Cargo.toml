@@ -180,6 +180,10 @@ required-features = ["testing", "standard"]
 name = "logic_launcher_scope"
 required-features = ["testing", "standard"]
 
+[[test]]
+name = "app_visibility"
+required-features = ["testing", "standard"]
+
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.
 lingxia-platform = { workspace = true, features = ["fake"] }

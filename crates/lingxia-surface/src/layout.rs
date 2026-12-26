@@ -295,6 +295,31 @@ pub struct PlanFloat {
     pub modal: bool,
     /// Whether the popup renders the standard circular close control.
     pub close_button: bool,
+    /// False while the card of the lxapp it belongs to is not on screen: the popup hides, keeps
+    /// its page, and comes back with the card. A float that is gone is absent instead.
+    pub visible: bool,
+    /// A desktop popup is no smaller, except in a smaller window.
+    pub min_size: FloatSize,
+    /// The size of a desktop popup whose opener names none.
+    pub default_size: FloatSize,
+}
+
+/// A float's size in logical px.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct FloatSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+impl FloatSize {
+    pub const MIN: Self = Self {
+        width: 240.0,
+        height: 160.0,
+    };
+    pub const DEFAULT: Self = Self {
+        width: 360.0,
+        height: 420.0,
+    };
 }
 
 /// The stable, complete render contract a skin binds. Unlike the pure-core
@@ -338,8 +363,8 @@ pub struct LayoutPresentationPlan {
     /// in open order for responsive shells.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unified_aside_slot: Option<PlanUnifiedAsideSlot>,
-    /// Floats currently open: popups above the layout (never in the tree),
-    /// each carrying its render-relevant `FloatSpec` semantics.
+    /// Floats currently open: popups above the layout (never in the tree), the lowest
+    /// first, each carrying its render-relevant `FloatSpec` semantics.
     pub floats: Vec<PlanFloat>,
     /// The full authoritative layout tree (ids only).
     #[serde(skip_serializing_if = "Option::is_none")]

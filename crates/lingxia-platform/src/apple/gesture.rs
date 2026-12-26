@@ -326,19 +326,19 @@ mod mac {
                     let mut window = resolve_window(app, number)
                         .ok_or_else(|| "no NSWindow available for gesture input".to_string())?;
                     // An overlay a dialog made key is not the app's window: its parent is.
-                    while number.is_none() {
-                        let parent: *mut AnyObject = msg_send![window, parentWindow];
-                        if parent.is_null() {
-                            break;
-                        }
-                        window = parent;
+                    if number.is_none() {
+                        window = host_window(window);
                     }
                     (window, None)
                 }
-                GestureTarget::Page { view, .. } => {
+                GestureTarget::Page {
+                    app_id,
+                    webtag,
+                    view,
+                } => {
                     let view = match view {
                         Some(ptr) if *ptr != 0 => *ptr as *mut AnyObject,
-                        _ => find_gpu_page_view(app)?,
+                        _ => shown_gpu_page(app, app_id, webtag)?,
                     };
                     let window: *mut AnyObject = msg_send![view, window];
                     if window.is_null() {
@@ -394,32 +394,46 @@ mod mac {
         }
     }
 
-    /// The front-most visible GPU page view of the key window.
-    unsafe fn find_gpu_page_view(app: *mut AnyObject) -> Result<*mut AnyObject, String> {
-        unsafe fn walk(view: *mut AnyObject, found: &mut Option<*mut AnyObject>) {
+    /// The shown GPU view of the page `webtag`, in whichever window holds it: a float's page has
+    /// a child window of its own, over the page that opened it.
+    unsafe fn shown_gpu_page(
+        app: *mut AnyObject,
+        app_id: &str,
+        webtag: &str,
+    ) -> Result<*mut AnyObject, String> {
+        unsafe fn walk(
+            view: *mut AnyObject,
+            app_id: &objc2_foundation::NSString,
+            webtag: &objc2_foundation::NSString,
+        ) -> Option<*mut AnyObject> {
             unsafe {
-                let class: *const AnyObject = msg_send![view, className];
-                let name = objc2_foundation::NSString::from_raw(class);
-                let hidden: bool = msg_send![view, isHiddenOrHasHiddenAncestor];
-                if !hidden && name.ends_with("GpuPageView") {
-                    *found = Some(view);
+                if objc_class(view).ends_with("GpuPageView")
+                    && msg_send![view, automationShows: app_id, webtag: webtag]
+                {
+                    return Some(view);
                 }
                 let subviews: *mut AnyObject = msg_send![view, subviews];
                 let count: usize = msg_send![subviews, count];
-                for index in 0..count {
-                    let child: *mut AnyObject = msg_send![subviews, objectAtIndex: index];
-                    walk(child, found);
-                }
+                (0..count).find_map(|index| {
+                    walk(msg_send![subviews, objectAtIndex: index], app_id, webtag)
+                })
             }
         }
+        let app_id = objc2_foundation::NSString::from_str(app_id);
+        let webtag_ns = objc2_foundation::NSString::from_str(webtag);
         unsafe {
-            let window = resolve_page_window(app).ok_or("no NSWindow available")?;
-            let content: *mut AnyObject = msg_send![window, contentView];
-            let mut found = None;
-            if !content.is_null() {
-                walk(content, &mut found);
-            }
-            found.ok_or_else(|| "no visible GPU page view in the key window".to_string())
+            let windows: *mut AnyObject = msg_send![app, windows];
+            let count: usize = msg_send![windows, count];
+            (0..count)
+                .find_map(|index| {
+                    let window: *mut AnyObject = msg_send![windows, objectAtIndex: index];
+                    let content: *mut AnyObject = msg_send![window, contentView];
+                    if content.is_null() {
+                        return None;
+                    }
+                    walk(content, &app_id, &webtag_ns)
+                })
+                .ok_or_else(|| format!("the GPU page {webtag} is not on screen"))
         }
     }
 
@@ -510,6 +524,44 @@ mod mac {
         }
     }
 
+    /// The window that holds the child window `window`, a float or an overlay; `window` itself
+    /// when it is no child.
+    unsafe fn host_window(mut window: *mut AnyObject) -> *mut AnyObject {
+        loop {
+            let parent: *mut AnyObject = unsafe { msg_send![window, parentWindow] };
+            if parent.is_null() {
+                return window;
+            }
+            window = parent;
+        }
+    }
+
+    /// `window`'s point under the screen point `screen`: in AppKit window coordinates, and in
+    /// its content view from the top left.
+    unsafe fn point_from_screen(
+        window: *mut AnyObject,
+        screen: objc2_foundation::NSPoint,
+    ) -> Result<(objc2_foundation::NSPoint, Point), String> {
+        use objc2_foundation::{NSPoint, NSRect};
+        unsafe {
+            let content: *mut AnyObject = msg_send![window, contentView];
+            if content.is_null() {
+                return Err("NSWindow has no contentView".into());
+            }
+            let location: NSPoint = msg_send![window, convertPointFromScreen: screen];
+            let point: NSPoint =
+                msg_send![content, convertPoint: location, fromView: std::ptr::null::<AnyObject>()];
+            let flipped: bool = msg_send![content, isFlipped];
+            let bounds: NSRect = msg_send![content, bounds];
+            let top = if flipped {
+                point.y
+            } else {
+                bounds.size.height - point.y
+            };
+            Ok((location, (point.x, top)))
+        }
+    }
+
     fn is_web_view(view: *mut AnyObject) -> bool {
         match objc2::runtime::AnyClass::get(c"WKWebView") {
             Some(class) => unsafe { msg_send![view, isKindOfClass: class] },
@@ -537,18 +589,32 @@ mod mac {
             if children.is_null() {
                 return Vec::new();
             }
+            // Front to back, as the screen shows them. `childWindows` keeps the order they were
+            // added in, and `orderedIndex` leaves panels out, which floats are.
+            let numbers: *mut AnyObject =
+                msg_send![objc2::class!(NSWindow), windowNumbersWithOptions: 0usize];
+            let listed: usize = if numbers.is_null() {
+                0
+            } else {
+                msg_send![numbers, count]
+            };
+            let order: Vec<isize> = (0..listed)
+                .map(|index| {
+                    let number: *mut AnyObject = msg_send![numbers, objectAtIndex: index];
+                    msg_send![number, integerValue]
+                })
+                .collect();
             let count: usize = msg_send![children, count];
-            let mut visible: Vec<(isize, *mut AnyObject)> = (0..count)
+            let mut visible: Vec<(usize, *mut AnyObject)> = (0..count)
                 .filter_map(|index| {
                     let child: *mut AnyObject = msg_send![children, objectAtIndex: index];
                     let shown: bool = msg_send![child, isVisible];
-                    let order: isize = msg_send![child, orderedIndex];
-                    shown.then_some((order, child))
+                    let number: isize = msg_send![child, windowNumber];
+                    let place = order.iter().position(|listed| *listed == number);
+                    shown.then_some((place.unwrap_or(usize::MAX), child))
                 })
                 .collect();
-            // `childWindows` keeps the order they were added in; the window list's order is
-            // what the screen shows, 0 the front-most.
-            visible.sort_by_key(|(order, _)| *order);
+            visible.sort_by_key(|(place, _)| *place);
             visible.into_iter().map(|(_, child)| child).collect()
         }
     }
@@ -637,7 +703,8 @@ mod mac {
                     };
                     let local = Some([local.x, y]);
                     let app_id = objc_text(msg_send![view, automationAppId]);
-                    if overlay || objc_class(receiving).ends_with("GpuOverlayWindow") {
+                    // A float's page is in a child window too: only the feedback layer's has its class.
+                    if objc_class(receiving).ends_with("GpuOverlayWindow") {
                         return (
                             Receiver::Feedback {
                                 app_id: (!app_id.is_empty()).then_some(app_id),
@@ -695,9 +762,19 @@ mod mac {
     ) -> Result<crate::traits::gesture::InputReceiver, Error> {
         on_main(move || {
             let (number, origin, _, scale) = resolve(&target)?;
-            let point = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
-            let (window, content) = content_view_of(number)?;
-            let location = content_point_to_window_point(content, point.0, point.1)?;
+            let mut point = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
+            let (mut window, content) = content_view_of(number)?;
+            let mut location = content_point_to_window_point(content, point.0, point.1)?;
+            // A float's page: another float may lie over it, and the answer is a point of the
+            // app's window.
+            if let GestureTarget::Page { .. } = target {
+                unsafe {
+                    let screen: objc2_foundation::NSPoint =
+                        msg_send![window, convertPointToScreen: location];
+                    window = host_window(window);
+                    (location, point) = point_from_screen(window, screen)?;
+                }
+            }
             let (receiver, local_point) = unsafe { receiver_at(window, location) };
             Ok(crate::traits::gesture::InputReceiver {
                 window_point: [point.0, point.1],
@@ -716,29 +793,21 @@ mod mac {
         use objc2_foundation::{NSPoint, NSRect};
         on_main(move || unsafe {
             let (number, _, _, _) = resolve(&target)?;
-            let (window, content) = content_view_of(number)?;
+            let (window, _) = content_view_of(number)?;
             let layer = child_windows_front_first(window)
                 .into_iter()
                 .find(|child| objc_class(*child).ends_with("GpuOverlayWindow"));
-            let layer = layer.ok_or_else(|| "no feedback layer shows over this window".to_string())?;
+            let layer =
+                layer.ok_or_else(|| "no feedback layer shows over this window".to_string())?;
             let frame: NSRect = msg_send![layer, frame];
             let top_left = NSPoint {
                 x: frame.origin.x,
                 y: frame.origin.y + frame.size.height,
             };
-            let in_window: NSPoint = msg_send![window, convertPointFromScreen: top_left];
-            let point: NSPoint =
-                msg_send![content, convertPoint: in_window, fromView: std::ptr::null::<AnyObject>()];
-            let flipped: bool = msg_send![content, isFlipped];
-            let bounds: NSRect = msg_send![content, bounds];
-            let top = if flipped {
-                point.y
-            } else {
-                bounds.size.height - point.y
-            };
+            let (_, origin) = point_from_screen(window, top_left)?;
             Ok(crate::traits::gesture::WindowFrame {
                 window_id: number.to_string(),
-                origin: [point.x, top],
+                origin: [origin.0, origin.1],
                 scale: [1.0, 1.0],
             })
         })
@@ -1074,10 +1143,10 @@ mod mac {
                 GestureTarget::Page {
                     view: Some(ptr), ..
                 } if *ptr != 0 => *ptr as *mut AnyObject,
-                GestureTarget::Page { .. } => {
+                GestureTarget::Page { app_id, webtag, .. } => {
                     let app: *mut AnyObject =
                         msg_send![objc2::class!(NSApplication), sharedApplication];
-                    find_gpu_page_view(app)?
+                    shown_gpu_page(app, app_id, webtag)?
                 }
                 GestureTarget::Window { .. } => {
                     return Err(

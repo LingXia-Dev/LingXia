@@ -92,6 +92,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         // be hidden to the tray or sitting behind another app — pull the app to the
         // foreground so the click reliably brings it forward.
         NSApp.activate(ignoringOtherApps: true)
+        LxAppShell.actOutside.mark()
         self?.performActivator(id: actionID)
     }
     private var independentPanelWindows: [String: NSPanel] = [:]
@@ -645,7 +646,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 managedEdgeOverrides[id] = previousEdge
                 return false
             }
-            shell.show()
+            shell.showForOpen()
             guard registerHostAside(
                 primaryAppId,
                 id,
@@ -1098,7 +1099,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         if switcher?.activeSurfaceId == surface.id, openedSurfaceIDs.contains(surface.id) {
-            shell.show()
+            shell.showForOpen()
             visibleSurfaceIDs.insert(surface.id)
             if surface.content.isNativeTerminal {
                 openTerminalMainSurface(surface)
@@ -1113,7 +1114,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             return
         }
 
-        shell.show()
+        shell.showForOpen()
         switch surface.content.kind {
         case .lxapp:
             if !openedSurfaceIDs.contains(surface.id) {
@@ -1332,7 +1333,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         if openedSurfaceIDs.contains(surface.id) {
-            shell.show()
+            shell.showForOpen()
             // The panel is already registered. Re-enter the graph through the
             // commit path so the layout plan places/shows it at the core edge.
             registerHostAsideForSurface(surface)
@@ -1416,7 +1417,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         logTerminal(
             "runtime.openTerminal surface=\(id) position=\(position.rawValue) reused=\(reused) defaultHeight=\(String(format: "%.1f", defaultHeight)) windowFrameBefore=\(lxTerminalRuntimeFormatRect(shell.hostWindow?.frame ?? .zero))"
         )
-        shell.show()
+        shell.showForOpen()
         let workspace = terminalWorkspaces[id]
             ?? LingXiaTerminalWorkspaceView(surfaceID: id)
         terminalWorkspaces[id] = workspace
@@ -1516,10 +1517,10 @@ final class LxAppMacAppUIRuntime: NSObject {
                     installIndependentPanelOutsideClickMonitorsIfNeeded()
                 }
             } else {
-                shell.show()
+                shell.showForOpen()
             }
         case .aside:
-            shell.show()
+            shell.showForOpen()
             shell.showPanel(id: id)
         }
     }
@@ -1851,6 +1852,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         handlingAppActivation = true
         defer { handlingAppActivation = false }
         if !appActivationActivators.isEmpty {
+            LxAppShell.actOutside.mark()
             for activator in appActivationActivators {
                 performActivator(id: activator.id)
             }

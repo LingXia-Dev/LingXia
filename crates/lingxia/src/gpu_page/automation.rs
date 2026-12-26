@@ -25,6 +25,8 @@ const WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 /// 5 s action budget, so a slow caller needs an explicit timeout.
 const SOFTWARE_WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(12);
 const WEB_NOT_READY: &str = "webview not drawn:";
+/// Ends the page's answer to a key it does not use.
+const NO_EFFECT: &str = "had no effect";
 
 fn is_software_gpu() -> bool {
     #[cfg(target_os = "windows")]
@@ -82,6 +84,60 @@ impl<T: ?Sized + Automated> GpuAutomation<T> {
             );
             drop(native);
             rx.await.map_err(|_| INACTIVE.to_owned())?
+        })
+    }
+
+    fn act_in_page(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
+        let action = match action {
+            GpuAction::Click { force } => json!({"kind": "click", "force": force}),
+            GpuAction::Fill { text, force } => {
+                json!({"kind": "fill", "text": text, "force": force})
+            }
+            GpuAction::Type { text } => json!({"kind": "type", "text": text}),
+            GpuAction::ScrollIntoView => json!({"kind": "scroll"}),
+            GpuAction::Press { key } => json!({"kind": "press", "key": key}),
+            GpuAction::SelectOption { value } => json!({"kind": "select", "value": value}),
+            GpuAction::DoubleClick => json!({"kind": "dblclick"}),
+            GpuAction::Blur => json!({"kind": "blur"}),
+            GpuAction::Action { name } => json!({"kind": "action", "name": name}),
+        };
+        let reply =
+            self.request(json!({"op": "act", "css": css, "index": index, "action": action}));
+        let native = self.native.clone();
+        let css = css.to_owned();
+        Box::pin(async move {
+            // The act names a call; it has happened once the worker applied it and the frame
+            // settled. A drop (`E_ACT_DROPPED`) is an error the locator retries on.
+            let Some(call) = reply.await?["call"].as_u64() else {
+                return Ok(());
+            };
+            let poll = GpuAutomation { native };
+            let settle = act_settle();
+            let deadline = std::time::Instant::now() + settle;
+            loop {
+                let answer = tokio::time::timeout_at(
+                    deadline.into(),
+                    poll.request(json!({"op": "result", "call": call})),
+                )
+                .await;
+                match act_progress(answer) {
+                    ActProgress::Done => return Ok(()),
+                    ActProgress::Disposed => {
+                        // The act's handler navigated away and the dispatching page went.
+                        log::info!("act on {css} counted done: its page was disposed");
+                        return Ok(());
+                    }
+                    ActProgress::Failed(error) => return Err(error),
+                    ActProgress::Pending => {}
+                }
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!(
+                        "E_TIMEOUT: the act on {css} did not settle within {}ms",
+                        settle.as_millis()
+                    ));
+                }
+                tokio::time::sleep(ACT_POLL).await;
+            }
         })
     }
 }
@@ -164,56 +220,25 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
     }
 
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
-        let action = match action {
-            GpuAction::Click { force } => json!({"kind": "click", "force": force}),
-            GpuAction::Fill { text, force } => {
-                json!({"kind": "fill", "text": text, "force": force})
-            }
-            GpuAction::Type { text } => json!({"kind": "type", "text": text}),
-            GpuAction::ScrollIntoView => json!({"kind": "scroll"}),
-            GpuAction::Press { key } => json!({"kind": "press", "key": key}),
-            GpuAction::SelectOption { value } => json!({"kind": "select", "value": value}),
-            GpuAction::DoubleClick => json!({"kind": "dblclick"}),
-            GpuAction::Blur => json!({"kind": "blur"}),
-            GpuAction::Action { name } => json!({"kind": "action", "name": name}),
+        let key = match &action {
+            GpuAction::Press { key } if css.is_empty() => Some(key.clone()),
+            _ => None,
         };
-        let reply =
-            self.request(json!({"op": "act", "css": css, "index": index, "action": action}));
+        let done = self.act_in_page(css, index, action);
         let native = self.native.clone();
-        let css = css.to_owned();
         Box::pin(async move {
-            // The act names a call; it has happened once the worker applied it and the frame
-            // settled. A drop (`E_ACT_DROPPED`) is an error the locator retries on.
-            let Some(call) = reply.await?["call"].as_u64() else {
+            let Err(error) = done.await else {
                 return Ok(());
             };
-            let poll = GpuAutomation { native };
-            let settle = act_settle();
-            let deadline = std::time::Instant::now() + settle;
-            loop {
-                let answer = tokio::time::timeout_at(
-                    deadline.into(),
-                    poll.request(json!({"op": "result", "call": call})),
-                )
-                .await;
-                match act_progress(answer) {
-                    ActProgress::Done => return Ok(()),
-                    ActProgress::Disposed => {
-                        // The act's handler navigated away and the dispatching page went.
-                        log::info!("act on {css} counted done: its page was disposed");
-                        return Ok(());
-                    }
-                    ActProgress::Failed(error) => return Err(error),
-                    ActProgress::Pending => {}
-                }
-                if std::time::Instant::now() >= deadline {
-                    return Err(format!(
-                        "E_TIMEOUT: the act on {css} did not settle within {}ms",
-                        settle.as_millis()
-                    ));
-                }
-                tokio::time::sleep(ACT_POLL).await;
+            // As from a keyboard: what the page does not use goes on to its window.
+            if let Some(key) = key.filter(|_| error.ends_with(NO_EFFECT))
+                && let Ok(Value::Bool(true)) = (GpuAutomation { native })
+                    .request(json!({"op": "windowKey", "key": key}))
+                    .await
+            {
+                return Ok(());
             }
+            Err(error)
         })
     }
 

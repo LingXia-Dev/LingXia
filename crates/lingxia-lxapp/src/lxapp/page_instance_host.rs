@@ -1491,31 +1491,127 @@ impl LxApp {
     }
 
     /// `reveal`: the show a closing main sends the lxapp it leaves in front.
+    ///
+    /// A desktop main that comes in front where nobody can see it hears of it once it can be
+    /// seen, with what it was opened with.
     pub(crate) fn notify_app_service(
         &self,
         event: AppServiceEvent,
         payload_json: Option<String>,
         reveal: bool,
     ) -> Result<(), lingxia_error::Error> {
+        if !matches!(event, AppServiceEvent::OnShow) || !self.is_desktop_main() {
+            return self.tell_app_service(event, payload_json, reveal);
+        }
+        let by_host = event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+        if by_host && self.is_behind_another_main() {
+            return Ok(());
+        }
+        let by_open = !by_host && !reveal;
+        let shows = {
+            // Locked while looking, so that a window seen meanwhile finds what is held.
+            let mut held = self.held_shows();
+            if self.enters_unseen() {
+                if by_open {
+                    *held = join_shows(std::mem::take(&mut *held), payload_json);
+                    self.open_settled();
+                    self.mark_hidden();
+                }
+                return Ok(());
+            }
+            std::mem::take(&mut *held)
+        };
+        if shows.is_empty() {
+            return self.tell_app_service(event, payload_json, reveal);
+        }
+        let shows = match by_open {
+            true => join_shows(shows, payload_json),
+            false => shows,
+        };
+        for show in shows {
+            self.tell_app_service(AppServiceEvent::OnShow, Some(show), false)?;
+        }
+        if !by_open {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn held_shows(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.held_shows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// It was opened and has yet to hear of it, because nobody could see it.
+    pub(crate) fn holds_show(&self) -> bool {
+        !self.held_shows().is_empty()
+    }
+
+    fn tell_app_service(
+        &self,
+        event: AppServiceEvent,
+        payload_json: Option<String>,
+        reveal: bool,
+    ) -> Result<(), lingxia_error::Error> {
         let mut payload_json = payload_json;
+        let mut returns = false;
         match event {
-            AppServiceEvent::OnHide => self.mark_hidden(),
+            AppServiceEvent::OnHide => {
+                let closes =
+                    event_field(payload_json.as_deref(), "reason").as_deref() == Some("close");
+                // Whoever switches a desktop's main says so, and the host reports the page it
+                // took down as well.
+                if !closes && !self.is_shown() && self.has_desktop_window() {
+                    return Ok(());
+                }
+                // On a desktop the page hides before its lxapp and shows after it, whoever
+                // switches: see `holds_page_show`.
+                if !closes && self.is_desktop_main() {
+                    crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+                }
+                self.mark_hidden();
+            }
             AppServiceEvent::OnShow => {
+                // A host can report a page as shown behind a browser tab or in a minimized window.
+                let by_host =
+                    event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+                if by_host && (self.is_behind_another_main() || self.is_in_window_out_of_sight()) {
+                    return Ok(());
+                }
+                let opened = self.open_shown.load(Ordering::SeqCst);
                 match self.foreground_show(payload_json.as_deref(), reveal) {
-                    ForegroundShow::Drop => return Ok(()),
+                    ForegroundShow::Drop => {
+                        self.tell_due_page_show();
+                        return Ok(());
+                    }
                     ForegroundShow::Repeat => payload_json = payload_json.map(mark_repeat),
-                    ForegroundShow::New => {}
+                    ForegroundShow::New => returns = opened && !by_host && self.is_desktop_main(),
                 }
                 self.recover_terminated_renderers();
             }
             _ => {}
         }
-        if !self.logic_enabled() || self.status() == LxAppSessionStatus::Restarting {
-            return Ok(());
+        let quiet = !self.logic_enabled() || self.status() == LxAppSessionStatus::Restarting;
+        let told = if quiet {
+            Ok(())
+        } else {
+            self.executor
+                .call_app_service_event(self.clone_arc(), event, payload_json)
+        };
+        // Its page stayed mounted behind the other main, so the host has no show of it to report.
+        if returns {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        } else if matches!(event, AppServiceEvent::OnShow) {
+            self.tell_due_page_show();
         }
-        self.executor
-            .call_app_service_event(self.clone_arc(), event, payload_json)
+        told
     }
+
+    fn tell_due_page_show(&self) {
+        if self.page_show_due.swap(false, Ordering::SeqCst) {
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
+        }
+    }
+
     /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
     /// a back by that many does (their results settle canceled); `url`'s params become its
     /// params and reach the `onShow` that reveals it. `false` when no instance is on the stack:
@@ -1832,11 +1928,7 @@ impl LxApp {
                 .and_then(|value| value.as_str())
                 .map(str::to_owned)
         };
-        let link = args
-            .as_ref()
-            .and_then(|args| args.get("scene"))
-            .and_then(|scene| scene.as_u64())
-            == Some(APP_LINK_SCENE);
+        let link = payload.is_some_and(is_link);
         let opened = self.open_shown.load(Ordering::SeqCst);
         let shown = opened && self.shown.load(Ordering::SeqCst);
         let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
@@ -1861,9 +1953,56 @@ impl LxApp {
         }
         if field("source").as_deref() != Some("host") {
             self.open_shown.store(true, Ordering::SeqCst);
+            if !reveal {
+                self.open_settled();
+            }
         }
         self.shown.store(true, Ordering::SeqCst);
         verdict
+    }
+
+    /// Another main took this lxapp's place in front of a desktop window.
+    pub(crate) fn leave_front(&self) {
+        let args = crate::lifecycle::AppServiceEventArgs {
+            source: crate::lifecycle::AppServiceEventSource::Lxapp,
+            reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
+        }
+        .to_json_string();
+        let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
+        crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
+    }
+
+    /// Keeps the show of a desktop main's page for after the lxapp's own: an author sets state in
+    /// the App's `onShow` and reads it in the page's, and a host reports the page as soon as it
+    /// is up. [`Self::notify_app_service`] tells it.
+    pub(crate) fn holds_page_show(&self, page: &PageInstance, visible: bool) -> bool {
+        let in_front = self
+            .current_page()
+            .is_ok_and(|current| current.instance_id() == page.instance_id());
+        if !in_front {
+            return false;
+        }
+        let held = visible
+            && (self.open_shown.load(Ordering::SeqCst) || self.holds_show())
+            && !self.is_shown()
+            && self.is_desktop_main();
+        self.page_show_due.store(held, Ordering::SeqCst);
+        // Shown in the meantime: whoever takes the mark tells the page.
+        held && !(self.is_shown() && self.page_show_due.swap(false, Ordering::SeqCst))
+    }
+
+    /// This lxapp's main came to the front of a desktop window that can be seen.
+    pub(crate) fn enter_front(&self) {
+        // The one entrance an open causes is told by that open.
+        if !self.open_settled() && self.is_opened() {
+            self.show_revealed();
+        }
+    }
+
+    /// The open under way told its show, ended without one, or caused its entrance: from here on
+    /// a switch is told as any other. Returns whether one was under way.
+    pub(crate) fn open_settled(&self) -> bool {
+        self.show_due.swap(false, Ordering::SeqCst)
     }
 
     fn foreground_age(&self) -> Duration {
@@ -1872,6 +2011,35 @@ impl LxApp {
             .unwrap_or_else(|e| e.into_inner())
             .map_or(Duration::MAX, |since| since.elapsed())
     }
+}
+
+fn event_field(payload: Option<&str>, name: &str) -> Option<String> {
+    let args = serde_json::from_str::<serde_json::Value>(payload?).ok()?;
+    args.get(name)?.as_str().map(str::to_owned)
+}
+
+/// The shows to tell once an lxapp can be seen: every link, and of the other opens the last. The
+/// first one told is the session's first where that was still held.
+fn join_shows(held: Vec<String>, next: Option<String>) -> Vec<String> {
+    let is_open =
+        |show: &String| event_field(Some(show.as_str()), "reason").as_deref() == Some("open");
+    let first_open = held.iter().any(is_open);
+    let mut shows: Vec<String> = held.into_iter().filter(|show| is_link(show)).collect();
+    shows.extend(next);
+    if first_open
+        && !shows.iter().any(is_open)
+        && let Some(first) = shows.first_mut()
+        && let Ok(serde_json::Value::Object(mut args)) = serde_json::from_str(first)
+    {
+        args.insert("reason".into(), "open".into());
+        *first = serde_json::Value::Object(args).to_string();
+    }
+    shows
+}
+
+fn is_link(show: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(show)
+        .is_ok_and(|args| args["scene"].as_u64() == Some(APP_LINK_SCENE))
 }
 
 /// Marks a reopen's show as part of a show already sent.

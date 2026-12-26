@@ -95,14 +95,25 @@ flowchart LR
   (10 pages) fails before mutating query/opener state; `redirectTo` cannot target a
   tab page; public View navigation routes require configured page names and reject raw paths.
 - **Native-opened plugin pages**: a provider opens a page of a plugin that *home* declares with
-  `open_home_plugin_page`, as a `Cover` (whole window, not user-dismissable), a `Sheet`, or a
-  `Drawer` (left edge, fixed width, a tap outside closes it; for desktop windows). The
+  `open_home_plugin_page`, as a `Cover` (the host's whole window, sidebar and title bar included, not
+  user-dismissable), a `Sheet`, or a `Drawer` (a panel of fixed width at the left edge of the whole
+  window, the rest of it dimmed; a press beside the panel or Escape closes it; for desktop windows).
+  The dimmed ground comes at once, the panel with its page's first frame, or after 1 s with a
+  small system spinner that goes when the page has drawn. A float
+  opened over either is laid out over the window too. On macOS nothing under them is reached by
+  pointer, keyboard or VoiceOver: the host window (`LxAppWindow.cover`) cannot become key and hands
+  the keyboard on. A launch waits for a `Cover`, never for a `Drawer`. The
   page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
   instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. One
-  native flow per plugin id; `lx.plugin.close(result)` from a plugin with no `lx.plugin.open`
-  flow ends it, and its surface closing by any path cancels it. The newest mounted flow's page
+  native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
+  this one, once mounted, unless its `lx.plugin.open` flow is newer and has a surface of its own
+  (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page
   is in front of every lxapp, so dev page commands without a page target it; a test run ends
   every flow before each spec.
+- **Floats of an lxapp**: the plan keeps every open float and says with `visible` whether it shows
+  (`SurfaceManager::place_floats`); one the plan drops is closed. A hidden float keeps its page and
+  what is typed there. `on_low_memory` unloads the pages of hidden surfaces; no desktop calls it, and
+  one that did would close hidden floats.
 
 - **Logic without a page**: a host addon's `LogicLauncher` (private link symbol, handed only to
   registered addons) ensures the session, starts its worker and `App.onLaunch` under the

@@ -68,7 +68,9 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | --- | --- | --- | --- |
 | First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
 | Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `lxapp` | `switchBack` |
-| Another lxapp opened as the main | `onHide` | `lxapp` | `switchAway` |
+| Opened again after it was closed, its Logic still alive | `onShow` with `page`/`params`, no `onLaunch` | `lxapp` | `open` |
+| Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `lxapp` | `switchAway` / `switchBack` |
+| Mobile: another lxapp opened over it | `onHide` | `lxapp` | `switchAway` |
 | Closed | `onHide` | `lxapp` | `close` |
 | Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `host` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — | — |
@@ -76,6 +78,12 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 - **One `onShow` per foreground.** A link that brings the app forward reaches `onOpen` and
   then a single `onShow`; with `onOpen` defined, a link arriving just after another show
   brought the app forward reaches `onOpen` alone.
+
+- **Desktop: an lxapp opened behind a minimized window or a host's cover gets `onShow` when it
+  can be seen.** Opened by `lxdev` or in a test it gets it at once. `onLaunch` never waits.
+
+- **Desktop: the App's hooks go around its page's.** On every switch, minimize and return
+  App `onShow` starts before the page's, and the page's `onHide` before the App's.
 
 - **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
   opens beside the main, which gets no `onHide`. Collapsing a docked aside is
@@ -93,16 +101,17 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   most 1.5 s, then the start page opens and a late target is navigated to.
 - **AppLink arrives once.** Route it in `App.onOpen(link)` and return a
   target: cold, before the first page when `onLaunch` returned none (its
-  target is the first page); warm, before `onShow` (`reason: 'switchBack'`).
+  target is the first page); warm, before `onShow` (`reason: 'switchBack'`,
+  or `'open'` after a close).
   `onLaunch` sees it as `{ link }`; `onShow` does not.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
   - A dev or code reload, or a device switch in the Runner, keeps the window
     but starts fresh Logic: `onLaunch`, then `onShow` (`open`) if the lxapp is
-    on screen. A hidden lxapp gets its `onShow` on the next real show. Open
-    pages replay `onLoad` → `onShow` → `onReady`. A closed lxapp cannot be
-    reloaded this way; open it again.
+    on screen. A hidden lxapp gets its `onShow` on the next real show, with the
+    `reason` of that show. Open pages replay `onLoad` → `onShow` → `onReady`. A
+    closed lxapp cannot be reloaded this way; open it again.
 
 ## Cold open
 

@@ -1327,11 +1327,17 @@ async fn handle_service_message(
                             }
                         } else {
                             info!(
-                                "[Worker {}] Dropping bridge message: page service not loaded",
+                                "[Worker {}] Refusing bridge message: page service not loaded",
                                 worker_id
                             )
                             .with_appid(lxapp.appid.clone())
                             .with_path(path);
+                            // A View connects once its service is there, so none is on its way.
+                            if let Some(page) = page_instance_id
+                                .and_then(|id| lxapp.get_page_by_instance_id_str(&id))
+                            {
+                                let _ = page.bridge().refuse(&page, *message);
+                            }
                         }
                     }
                     PageSvcSource::Native { name, args } => {

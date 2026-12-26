@@ -158,6 +158,8 @@ pub use control_session::{
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use apple::apply_staged_macos_update;
+#[cfg(target_os = "macos")]
+pub use apple::bring_app_forward;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;

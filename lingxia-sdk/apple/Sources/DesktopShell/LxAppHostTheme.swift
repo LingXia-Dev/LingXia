@@ -158,6 +158,10 @@ final class LxAppHostThemeLayerView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func accessibilityChildren() -> [Any]? {
+        isHeldByModalFloat ? [] : super.accessibilityChildren()
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateThemeColor()

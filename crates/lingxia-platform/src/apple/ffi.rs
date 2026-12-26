@@ -304,6 +304,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.requestLxappMainActivation")]
         fn request_lxapp_main_activation(appid: &str);
 
+        #[swift_bridge(swift_name = "LxApp.bringAppForward")]
+        fn bring_app_forward();
+
         #[swift_bridge(swift_name = "LxApp.destroyManagedSurface")]
         fn destroy_managed_surface(id: &str, role: &str) -> bool;
 
@@ -474,7 +477,7 @@ mod bridge {
 
 // Re-export the bridge functions for use in other modules
 // `notify_app_update_ready` is macOS (callout/card) and iOS (store alert).
-// `reveal_in_file_manager` / control-session indicator stay macOS-only.
+// `reveal_in_file_manager` / control-session indicator / `bring_app_forward` stay macOS-only.
 #[cfg(target_os = "macos")]
 pub use bridge::autostart_is_supported;
 pub use bridge::get_capsule_rect;
@@ -496,14 +499,14 @@ pub use bridge::{
     share, show_splash_campaign, show_surface, take_opened_url_tab_id, update_navbar_ui,
     update_orientation_ui, update_tabbar_ui, update_tabbar_ui_async,
 };
+#[cfg(target_os = "macos")]
+pub use bridge::{bring_app_forward, reveal_in_file_manager, set_control_session_indicator};
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};
 #[cfg(not(any(test, feature = "fake")))]
 pub(crate) use bridge::{native_extension_call, native_extension_cancel};
 #[cfg(target_os = "ios")]
 pub(crate) use bridge::{request_location_access, request_photo_add_access};
-#[cfg(target_os = "macos")]
-pub use bridge::{reveal_in_file_manager, set_control_session_indicator};
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[allow(unused_imports)]
