@@ -18,6 +18,8 @@ use std::time::Duration;
 
 const HOME: &str = "com.example.restart-home";
 const ACCOUNT: &str = "com.example.account";
+/// Declared by home, and not on the device when home opens.
+const LATE: &str = "com.example.late";
 
 /// As a host does at start.
 fn __lingxia_install_routes() {
@@ -201,6 +203,7 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
             "pages": [{ "name": "home", "path": "pages/home/index.js" }],
             "plugins": {
                 "account": { "lxPluginId": ACCOUNT, "version": "^1.0.0" },
+                "late": { "lxPluginId": LATE, "version": "^1.0.0" },
             },
         });
         write(
@@ -211,6 +214,17 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
                 (
                     "logic.js",
                     r#"__registerApp({}); __registerPage("pages/home/index.js", { data: {} });"#,
+                ),
+            ],
+        );
+        write(
+            &root.join("late"),
+            &[
+                ("lxplugin.json", &plugin(LATE)),
+                ("pages/signin/index.js", "export {};"),
+                (
+                    "logic.js",
+                    r#"__registerPage("lxplugin/com.example.late/pages/signin/index.js", { data: {} });"#,
                 ),
             ],
         );
@@ -443,6 +457,15 @@ async fn what_never_opened_is_an_error_and_no_cancel() {
     dismisses(&app).await;
     assert_eq!(ends(&mut page).await, PluginPageResult::Canceled);
     assert!(app.runtime_surface_info().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_that_is_not_there_yet_is_installed_first() {
+    let app = home().await;
+    lxapp::register_dev_plugin_source(HOME, LATE, sources().join("late"));
+    let page = opens(PluginPageRequest::new(LATE)).await.unwrap();
+    assert_eq!(app.runtime_surface_info().len(), 1);
+    drop(page);
 }
 
 /// Whether it is given up before its page is on screen or after, and by whom: nothing stays, and

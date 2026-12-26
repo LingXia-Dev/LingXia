@@ -165,12 +165,14 @@ impl PluginPage {
 /// Opens a page of a plugin the home lxapp declares, over whatever is in front, and answers once
 /// the page is there. One page per plugin at a time.
 ///
-/// It waits 15 s for the home lxapp to have a page, so it may be called during launch. Dropping the
-/// future, as a time limit does, closes a page that is on its way.
+/// It waits for what it needs, so it may be called during launch: 15 s for the home lxapp to have a
+/// page, and for the plugin's download when the device does not have it yet. Dropping the future,
+/// as a time limit does, closes a page that is on its way.
 ///
 /// An error means that the page never opened. Worth another try:
 ///
 /// - `E_INVALID_STATE`: the home lxapp was not there in time, or a page of this plugin is open
+/// - `E_NETWORK`: the plugin could not be downloaded
 /// - `E_INTERNAL`: the page or its View could not be made
 ///
 /// `E_ABORT` is a [`Canceled`](PluginPageResult::Canceled) that came early: the page was closed
@@ -259,19 +261,20 @@ impl LxApp {
         placement: PluginPagePlacement,
     ) -> Result<PluginPage, lingxia_error::Error> {
         let plugin_id = request.plugin_id.trim().to_string();
-        if !self.is_plugin_id_declared(&plugin_id) {
-            let declared: Vec<String> = self
-                .config()
-                .plugins
-                .values()
-                .map(|decl| decl.lx_plugin_id.clone())
-                .collect();
+        let plugins = self.config().plugins.clone();
+        let Some(decl) = plugins.values().find(|it| it.lx_plugin_id == plugin_id) else {
+            let declared: Vec<String> = plugins.into_values().map(|it| it.lx_plugin_id).collect();
             return Err(lingxia_error::Error::not_found(format!(
                 "home lxapp '{}' declares no plugin '{plugin_id}' (declared: {})",
                 self.appid,
                 list_or_none(&declared)
             )));
-        }
+        };
+        // Boxed: the install's state is large.
+        Box::pin(crate::plugin::ensure_plugin_installed_for_lxapp(
+            &self, &plugin_id, decl,
+        ))
+        .await?;
         let rel_path = self.native_plugin_page_path(&plugin_id, request.page.as_deref())?;
         let base_path = crate::plugin::build_plugin_page_path(&plugin_id, &rel_path);
         let query = request.query;

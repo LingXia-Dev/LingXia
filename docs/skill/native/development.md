@@ -470,7 +470,7 @@ match sign_in.wait().await {
 }
 ```
 
-- An error of `open` means the page never opened. Try again after `E_INVALID_STATE`
+- An error of `open` means the page never opened. Try again after `E_INVALID_STATE`, `E_NETWORK`
   or `E_INTERNAL`. `E_ABORT` is a cancel while it opened; other codes stay.
 - `Canceled` means it was open and ended without a value. A View that fails once the page is open
   shows its own "try again" and ends nothing.
