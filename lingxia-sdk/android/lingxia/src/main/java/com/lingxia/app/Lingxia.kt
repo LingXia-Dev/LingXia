@@ -316,16 +316,22 @@ object Lingxia {
      */
     @JvmStatic
     @JvmName("localizedString")
-    internal fun localizedString(context: Context, @StringRes id: Int): String {
-        val locale = localeForDisplayLanguage(getDisplayLanguage())
+    internal fun localizedString(context: Context, @StringRes id: Int, vararg args: Any): String {
+        val resources = localizedContext(context).resources
+        // Without arguments the text is no format: a '%' in it stands for itself.
+        return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+
+    /** [context] in the product display language, for platform formatters that take one. */
+    internal fun localizedContext(context: Context): Context {
         val config = Configuration(context.resources.configuration)
-        config.setLocale(locale)
-        return context.createConfigurationContext(config).getString(id)
+        config.setLocale(displayLocale())
+        return context.createConfigurationContext(config)
     }
 
     // The host has narrowed it to a product language; resource lookup picks the nearest values-*.
-    private fun localeForDisplayLanguage(tag: String): Locale =
-        Locale.forLanguageTag(tag.replace('_', '-'))
+    internal fun displayLocale(): Locale =
+        Locale.forLanguageTag(getDisplayLanguage().replace('_', '-'))
 
     /** The user's preferred languages, `,`-joined, most preferred first. */
     private fun getPreferredLanguages(): String {

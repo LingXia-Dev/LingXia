@@ -298,8 +298,8 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val earShown = !shown && slot?.active != null && (slot?.collapsed == true || slot?.visible == false)
         ear.visibility = if (earShown) View.VISIBLE else View.GONE
         if (earShown) {
-            ear.contentDescription = String.format(
-                Lingxia.localizedString(activity, R.string.lx_aside_show_content), title.orEmpty())
+            ear.contentDescription = Lingxia.localizedString(
+                activity, R.string.lx_aside_show_content, title.orEmpty())
             // The app's accent: the handle reads as the app's own control.
             ear.color = activity.mainPane.tabBar?.config?.selectedColor ?: palette.title
             ear.fill = palette.surface
