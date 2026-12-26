@@ -474,7 +474,9 @@ enum LxAppSurface {
                 // The system passes a press on clear pixels to the window beneath unless this is set.
                 if modal || dismissOnOutside { popup.ignoresMouseEvents = false }
                 popup.pressed = { _ = focusSurface(appId, id) }
-                popup.dismiss = dismissOnOutside ? { _ = close(id: id, appId: appId, reason: "user") } : nil
+                let closeForUser: () -> Void = { _ = close(id: id, appId: appId, reason: "user") }
+                popup.dismiss = dismissOnOutside ? closeForUser : nil
+                popup.closeDocument = urlCallback ? closeForUser : nil
             }
             place(window, over: context, floatLayout)
         }

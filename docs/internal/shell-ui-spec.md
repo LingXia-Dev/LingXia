@@ -562,7 +562,8 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - Escape in a maximized aside's page, or in the shell, returns the aside to its
   dock; it never collapses it.
 - Escape that neither the page, a text field nor a dialog of the page took closes the front
-  float a tap outside would close. One with `dismiss: 'none'` stays. A held key closes one.
+  float a tap outside would close. One with `dismiss: 'none'` stays, but for the window of a web
+  document native code owns, which it closes. A held key closes one.
 - System Back and edge-swipe Back on a touch host act on the topmost region: an
   overlaid slot is dismissed whole (§9.2) before the main's stack pops.
 

@@ -215,7 +215,7 @@ pub fn grant(
 ///
 /// Its cookies are those of a granted document. A link that wants a new window opens in the system
 /// browser, and one to another app opens that app. The person closing the window, or `app`, ends
-/// the document.
+/// the document. An Escape the document had no use for closes the window too.
 ///
 /// Every address it shows itself is `https`, as the first. It downloads nothing and takes no files,
 /// though Windows, and iOS before 18.4, let nobody refuse their file picker. Camera and microphone,

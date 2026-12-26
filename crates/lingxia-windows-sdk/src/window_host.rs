@@ -900,8 +900,15 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
         close_button: bool,
         dismiss_on_outside: bool,
         modal: bool,
+        document_of: Option<&str>,
     ) -> StdResult<()> {
-        configure_webview_surface_interaction(webtag, close_button, dismiss_on_outside, modal)
+        configure_webview_surface_interaction(
+            webtag,
+            close_button,
+            dismiss_on_outside,
+            modal,
+            document_of,
+        )
     }
 
     fn resize_host_window_content(
@@ -1928,11 +1935,13 @@ struct FloatingOverlay {
 /// tracks z-order/minimize, not screen position.
 static FLOATING_OVERLAYS: OnceLock<Mutex<HashMap<isize, Vec<FloatingOverlay>>>> = OnceLock::new();
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct SurfaceInteractionState {
     close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
+    /// The lxapp the web document in it was opened over, when native code owns that.
+    document_of: Option<String>,
 }
 
 static SURFACE_INTERACTIONS: OnceLock<Mutex<HashMap<String, SurfaceInteractionState>>> =
@@ -2079,6 +2088,7 @@ pub fn configure_webview_surface_interaction(
     close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
+    document_of: Option<&str>,
 ) -> StdResult<()> {
     log::debug!(
         "configure surface interaction: webtag={} close_button={} dismiss_on_outside={} modal={}",
@@ -2098,8 +2108,9 @@ pub fn configure_webview_surface_interaction(
         close_button,
         dismiss_on_outside,
         modal,
+        document_of: document_of.map(str::to_string),
     };
-    if surface_interaction(&key) == Some(interaction) {
+    if surface_interaction(&key).as_ref() == Some(&interaction) {
         return Ok(());
     }
 
@@ -2149,11 +2160,16 @@ fn surface_interaction(webtag_key: &str) -> Option<SurfaceInteractionState> {
     SURFACE_INTERACTIONS
         .get()
         .and_then(|interactions| interactions.lock().ok())
-        .and_then(|interactions| interactions.get(webtag_key).copied())
+        .and_then(|interactions| interactions.get(webtag_key).cloned())
 }
 
 fn dismisses_on_outside(webtag_key: &str) -> bool {
     surface_interaction(webtag_key).is_some_and(|state| state.dismiss_on_outside)
+}
+
+/// The lxapp the web document in this float was opened over, when native code owns that.
+fn document_of(webtag_key: &str) -> Option<String> {
+    surface_interaction(webtag_key)?.document_of
 }
 
 /// Whether nothing under the ground of this float is reached.
