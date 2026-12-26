@@ -530,8 +530,8 @@ jobs:
       - run: ./actionlint -color
 
   fmt:
-    needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' }}
+    # Beside `changes` and never skipped: the macOS and Windows jobs wait for it, and a skipped
+    # job would skip everything after it.
     name: Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -547,6 +547,8 @@ jobs:
           components: rustfmt
 
       - name: Check formatting
+        # A focused run is an iteration aid and may be unformatted.
+        if: ${{ (inputs.focus || 'auto') == 'auto' }}
         run: cargo fmt --all -- --check
 
   # Resolve/build the release lingxia + lxdev binaries ONCE per OS and share them
@@ -582,7 +584,8 @@ jobs:
             target/debug/.lingxia-cli-fingerprint
 
   build-cli-macos:
-    needs: changes
+    # Few macOS machines, each job takes one: none starts before the quick checks are green.
+    needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true') }}
     name: Build CLI (macos)
     runs-on: macos-latest
@@ -611,7 +614,7 @@ jobs:
             target/debug/.lingxia-cli-fingerprint
 
   build-cli-windows:
-    needs: changes
+    needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.automation_windows == 'true' }}
     name: Build CLI (windows)
     runs-on: windows-latest
@@ -824,7 +827,7 @@ jobs:
   # Windows-only code is both type-checked and linted; together with the macOS
   # job this gives clippy coverage of every host's code paths.
   rust-windows-target:
-    needs: changes
+    needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: Windows Target / ${{ matrix.suite }}
     runs-on: windows-latest
@@ -1012,7 +1015,7 @@ jobs:
           cargo build --example advanced_host -p lingxia-windows-sdk --no-default-features --features runtime
 
   cli:
-    needs: changes
+    needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.cli_build == 'true' }}
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
@@ -1087,7 +1090,7 @@ jobs:
   # Workspace-wide lint lives on macOS: runtime crates have no plain-linux-gnu
   # host backend. Android / Windows backends are covered by the *-target jobs.
   rust-clippy:
-    needs: changes
+    needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: Clippy
     runs-on: macos-latest
@@ -1178,7 +1181,8 @@ jobs:
 
   runner:
     needs: [changes, build-cli-macos, view-unit-tests]
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.runner == 'true' }}
+    # Not `!failure()` alone: a CLI build that got no machine is `cancelled`.
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
     runs-on: macos-latest
     timeout-minutes: 45
@@ -1441,7 +1445,7 @@ jobs:
 
   build-windows-showcase:
     needs: [changes, fmt, workflow-lint, build-cli-windows]
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_windows == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.build-cli-windows.result == 'success' && needs.changes.outputs.automation_windows == 'true' }}
     name: Build Windows Showcase
     runs-on: windows-latest
     timeout-minutes: 90
@@ -1584,7 +1588,7 @@ jobs:
   showcase-automation:
     needs: [changes, fmt, workflow-lint, build-cli-macos, view-unit-tests]
     name: automation-macos-showcase
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.automation_macos == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.automation_macos == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -1703,7 +1707,7 @@ jobs:
   ios:
     needs: [changes, build-cli-macos, view-corpus]
     name: example-ios
-    if: ${{ !failure() && !cancelled() && needs.changes.outputs.ios == 'true' }}
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' }}
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
