@@ -275,24 +275,27 @@ object LxApp {
         closeWithSession(appId, sessionId)
     }
 
-    /** Runtime bridge entry (JNI): present the page instance [webtag] names. */
+    /**
+     * Runtime bridge entry (JNI): present the page instance [webtag] names. Without an activity
+     * there is nothing to do yet: the runtime has already made it the app's current page, and
+     * that is the page a new activity shows first.
+     */
     @JvmStatic
     fun navigate(appId: String, webtag: String, animationTypeInt: Int): Boolean {
         val animationType = AnimationType.fromInt(animationTypeInt)
         Log.d(TAG, "navigate called for appId: $appId, page: $webtag, type: $animationType")
         val activity = getCurrentActivity()
-        return if (activity != null) {
+        if (activity != null) {
             // The pane is looked up on the UI thread: a close of the app in front, queued just
             // before, is what puts this app back in the main pane.
             activity.runOnUiThread {
                 activity.paneOf(appId)?.navigate(webtag, animationType)
                     ?: Log.w(TAG, "No pane shows appId: $appId")
             }
-            true
         } else {
-            Log.w(TAG, "No matching activity for appId: $appId")
-            false
+            Log.d(TAG, "No activity yet; the next one shows appId: $appId, page: $webtag")
         }
+        return true
     }
 
     /** Runtime signal (JNI): the home page finished its first render. */
