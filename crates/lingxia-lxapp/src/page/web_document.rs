@@ -71,9 +71,10 @@ pub struct WebDocumentRequest {
 impl WebDocumentRequest {
     /// `start_url` is `https`; `http` only to this machine or in a dev session.
     ///
-    /// `callback_url` may have any scheme. A navigation matches it whatever its query, fragment and
-    /// trailing `/`, from the page itself or a frame inside it, so check the `state` it carries. The
-    /// site must arrive there by a link, a redirect or a script; a form post is not delivered.
+    /// `callback_url` may have any scheme; one of the app's own is the safest, since no web server
+    /// ever sees it. A navigation matches it whatever its query, fragment and trailing `/`, from
+    /// the page itself or a frame inside it, so check the `state` it carries. The site must arrive
+    /// there by a link, a redirect or a script; a form post is not delivered.
     pub fn new(start_url: impl Into<String>, callback_url: impl Into<String>) -> Self {
         Self {
             start_url: start_url.into(),

@@ -433,6 +433,8 @@ return (
   action's result or error says how it ended. The page gets no URL, title or message.
 - `reload()` and `goBack()` resolve at once; watch `status` and `loading`.
 - One source is one `<webview>`, once. Moving it takes the same `useWebView()` handle.
+- The safest callback has a scheme of your app's own (`my-app://signed-in`): no web server ever
+  sees it.
 - Read the callback with `Url::parse(&callback)?.query_pairs()`: it may end in the `#…` of
   the page before.
 - Check `state`: any frame of the document can reach the callback. The site must get
