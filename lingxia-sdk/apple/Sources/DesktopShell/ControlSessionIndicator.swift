@@ -162,22 +162,24 @@ private final class ControlSessionCapsule: NSView {
         dot.layer?.backgroundColor = themeCGColor(ControlSessionIndicator.Style.tint)
         dot.translatesAutoresizingMaskIntoConstraints = false
 
-        let title = NSTextField(labelWithString: L10n.string("lx_control_session_active"))
+        let title = NSTextField(labelWithString: "")
+        title.followLanguage { $0.stringValue = L10n.string("lx_control_session_active") }
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         title.textColor = .white
         title.lineBreakMode = .byTruncatingTail
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         title.translatesAutoresizingMaskIntoConstraints = false
 
-        let stopTitle = L10n.string("lx_control_session_stop")
-        let stop = NSButton(title: stopTitle, target: self, action: #selector(stopClicked))
+        let stop = NSButton(title: "", target: self, action: #selector(stopClicked))
         stop.isBordered = false
-        stop.attributedTitle = NSAttributedString(
-            string: stopTitle,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-                .foregroundColor: ControlSessionIndicator.Style.tint,
-            ])
+        stop.followLanguage {
+            $0.attributedTitle = NSAttributedString(
+                string: L10n.string("lx_control_session_stop"),
+                attributes: [
+                    .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                    .foregroundColor: ControlSessionIndicator.Style.tint,
+                ])
+        }
         stop.setContentCompressionResistancePriority(.required, for: .horizontal)
         stop.translatesAutoresizingMaskIntoConstraints = false
 
@@ -203,7 +205,7 @@ private final class ControlSessionCapsule: NSView {
 
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel(title.stringValue)
+        followLanguage { $0.setAccessibilityLabel(L10n.string("lx_control_session_active")) }
     }
 
     override func resetCursorRects() {

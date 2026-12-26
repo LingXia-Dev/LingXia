@@ -13,8 +13,11 @@ extension Locale {
 /// Host apps building native chrome get a curated surface via `L10n.AppMenu`
 /// instead. Usage: L10n.string("lx_ui_back") or "lx_ui_back".localized
 public enum L10n {
+    /// Where the language comes from; a test answers it itself.
+    nonisolated(unsafe) static var askLanguage: () -> String = { Lingxia.displayLanguage }
+
     private static var localizedBundle: Bundle {
-        let locale = Lingxia.displayLanguage.replacingOccurrences(of: "_", with: "-")
+        let locale = askLanguage().replacingOccurrences(of: "_", with: "-")
         // The host has narrowed it to a product language; the bundle picks the nearest .lproj.
         let localization = Bundle.preferredLocalizations(
             from: Bundle.lingxiaResources.localizations,

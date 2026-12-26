@@ -1148,8 +1148,7 @@ class SidebarView: NSView {
         hideButton.wantsLayer = true
         hideButton.layer?.cornerRadius = 6
         hideButton.layer?.backgroundColor = NSColor.clear.cgColor
-        hideButton.toolTip = L10n.string("lx_sidebar_collapse")
-        hideButton.setAccessibilityLabel(L10n.string("lx_sidebar_collapse"))
+        hideButton.followName("lx_sidebar_collapse", toolTip: true)
         hideButton.target = self
         hideButton.action = #selector(hideButtonClicked)
         headerView.addSubview(hideButton)
@@ -1164,8 +1163,10 @@ class SidebarView: NSView {
         // Rail item metrics: it reads as the first rail tile, not a header button.
         railExpandButton.layer?.cornerRadius = 8
         railExpandButton.layer?.backgroundColor = NSColor.clear.cgColor
-        railExpandButton.setAccessibilityLabel(L10n.string("lx_sidebar_expand"))
-        updateRailExpandTooltip()
+        railExpandButton.followLanguage { [weak self] in
+            $0.setAccessibleName(L10n.string("lx_sidebar_expand"))
+            self?.updateRailExpandTooltip()
+        }
         railExpandButton.contentTintColor = LxAppHostTheme.mutedForeground
         railExpandButton.image = LxIcon.image(
             named: "icon_sidebar_expand",
@@ -1639,7 +1640,7 @@ class SidebarView: NSView {
                 roundRaster: !isTemplate
             )
             button.action = #selector(railSidebarActionClicked(_:))
-            button.setAccessibilityLabel(item.label)
+            button.setAccessibleName(item.label)
             button.setAccessibilityValue(item.distinctValue)
             button.isEnabled = !item.disabled
             railFooterStack.addArrangedSubview(button)
@@ -1667,7 +1668,7 @@ class SidebarView: NSView {
         btn.layer?.backgroundColor = NSColor.clear.cgColor
         // No `toolTip`: the hover panel below is the label, and the system
         // tooltip would arrive later and repeat it.
-        btn.setAccessibilityLabel(tooltip)
+        btn.setAccessibleName(tooltip)
         btn.target = self
         btn.identifier = NSUserInterfaceItemIdentifier(key)
         // Every icon-only switcher names itself on hover; the app-group rows
@@ -2094,7 +2095,7 @@ class SidebarView: NSView {
                 button.image = TabBarHelper.appTileIcon(image, size: 16)
             }
             button.toolTip = item.label
-            button.setAccessibilityLabel(item.label)
+            button.setAccessibleName(item.label)
             button.isEnabled = !item.disabled
             headerActionIdentities[ObjectIdentifier(button)] = SidebarActionIdentity(
                 generation: item.generation,
@@ -2735,7 +2736,8 @@ class SidebarView: NSView {
         icon.imageScaling = .scaleProportionallyDown
         browserRootHeader.addSubview(icon)
 
-        let label = NSTextField(labelWithString: L10n.string("lx_browser_label").uppercased())
+        let label = NSTextField(labelWithString: "")
+        label.followLanguage { $0.stringValue = L10n.string("lx_browser_label").uppercased() }
         label.translatesAutoresizingMaskIntoConstraints = false
         label.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         label.textColor = LxAppHostTheme.foreground
@@ -2930,10 +2932,9 @@ class SidebarView: NSView {
         addButton.image = LxIcon.image(
             named: "icon_browser_plus", size: CGSize(width: 16, height: 16))
             ?? NSImage(systemSymbolName: "plus", accessibilityDescription: nil)
-        addButton.toolTip = L10n.string("lx_browser_new_tab")
         addButton.setAccessibilityElement(true)
         addButton.setAccessibilityRole(.button)
-        addButton.setAccessibilityLabel(L10n.string("lx_browser_new_tab"))
+        addButton.followName("lx_browser_new_tab", toolTip: true)
         addButton.isBordered = false
         addButton.bezelStyle = .regularSquare
         addButton.imagePosition = .imageOnly

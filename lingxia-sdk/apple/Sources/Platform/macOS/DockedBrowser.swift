@@ -522,6 +522,9 @@ final class DockedBrowser: NSObject {
         configureToolButton(backButton, iconName: "icon_back", action: #selector(backClicked))
         configureToolButton(forwardButton, iconName: "icon_forward", action: #selector(forwardClicked))
         configureToolButton(refreshButton, iconName: "icon_browser_refresh", action: #selector(refreshClicked))
+        backButton.followName("lx_common_back")
+        forwardButton.followName("lx_common_forward")
+        refreshButton.followName("lx_common_refresh")
         toolbar.addSubview(backButton)
         toolbar.addSubview(forwardButton)
         toolbar.addSubview(refreshButton)
@@ -532,8 +535,7 @@ final class DockedBrowser: NSObject {
         closeAsideButton.image = LxIcon.image(
             named: "icon_close_x", size: CGSize(width: 14, height: 14))
         closeAsideButton.contentTintColor = LxAppHostTheme.mutedForeground
-        closeAsideButton.toolTip = L10n.string("lx_common_close")
-        closeAsideButton.setAccessibilityLabel(L10n.string("lx_common_close"))
+        closeAsideButton.followName("lx_common_close", toolTip: true)
         closeAsideButton.target = self
         closeAsideButton.action = #selector(closeAsideClicked)
         // Collapse, maximize and close live on the slot strip above; the
@@ -549,6 +551,7 @@ final class DockedBrowser: NSObject {
         maximizeButton.action = #selector(maximizeClicked)
         maximizeButton.isHidden = true
         applyMaximizeState()
+        maximizeButton.onLanguageChange { [weak self] _ in self?.applyMaximizeState() }
         toolbar.addSubview(maximizeButton)
 
         // Title tab strip in the SAME bar. Tabs sit adjacent, leading-packed:
@@ -687,6 +690,7 @@ final class DockedBrowser: NSObject {
         icon.contentTintColor = LxAppHostTheme.mutedForeground
 
         let close = tab.closeButton
+        close.followName("lx_common_close")
         close.translatesAutoresizingMaskIntoConstraints = false
         close.isBordered = false
         close.imagePosition = .imageOnly
@@ -801,7 +805,7 @@ final class DockedBrowser: NSObject {
         maximizeButton.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
         maximizeButton.toolTip = label
-        maximizeButton.setAccessibilityLabel(label)
+        maximizeButton.setAccessibleName(label)
     }
 
     @objc private func maximizeClicked() { onToggleMaximize?() }

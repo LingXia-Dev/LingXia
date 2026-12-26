@@ -647,7 +647,7 @@ enum LxAppSurface {
         button.translatesAutoresizingMaskIntoConstraints = false
         button.identifier = NSUserInterfaceItemIdentifier("LingXiaSurfaceCloseButton")
         // Never drawn: the name a screen reader says.
-        button.title = L10n.string("lx_common_close")
+        button.followLanguage { $0.title = L10n.string("lx_common_close") }
         overlay.addSubview(button, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
             button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -margin),
@@ -926,10 +926,9 @@ enum LxAppSurface {
         button.wantsLayer = true
         button.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
         button.layer?.cornerRadius = 14
-        button.image = NSImage(
-            systemSymbolName: "chevron.left",
-            accessibilityDescription: "Back"
-        )
+        button.followLanguage {
+            $0.image = NSImage(systemSymbolName: "chevron.left", accessibilityDescription: L10n.string("lx_common_back"))
+        }
         button.contentTintColor = .white
         button.imageScaling = .scaleProportionallyDown
         content.addSubview(button)

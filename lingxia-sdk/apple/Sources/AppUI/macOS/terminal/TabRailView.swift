@@ -374,7 +374,7 @@ private final class LingXiaTerminalTabChromeView: NSView {
         layer?.masksToBounds = false
         setContentHuggingPriority(.defaultLow, for: .horizontal)
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        toolTip = L10n.string("lx_terminal_rename_hint")
+        followLanguage { $0.toolTip = L10n.string("lx_terminal_rename_hint") }
 
         closeButton.target = self
         closeButton.action = #selector(closeTab)
@@ -652,7 +652,7 @@ private final class LingXiaTerminalAddTabButton: LingXiaTerminalRailIconButton {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         applySymbol(systemName: "plus", fallbackTitle: "+")
-        toolTip = L10n.string("lx_terminal_new_tab")
+        followName("lx_terminal_new_tab", toolTip: true)
     }
 
     required init?(coder: NSCoder) {
@@ -666,7 +666,7 @@ private final class LingXiaTerminalZoomButton: LingXiaTerminalRailIconButton {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        setZoomed(false)
+        followLanguage { $0.setZoomed($0.zoomed) }
     }
 
     required init?(coder: NSCoder) {

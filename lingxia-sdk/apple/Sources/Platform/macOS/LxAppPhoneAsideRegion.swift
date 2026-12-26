@@ -85,9 +85,8 @@ final class LxAppPhoneAsideRegion {
         collapseButton.bezelStyle = .regularSquare
         collapseButton.isBordered = false
         collapseButton.image = Self.icon("icon_aside_collapse", Self.controlIconSize)
-        collapseButton.setAccessibilityLabel(L10n.string("lx_aside_collapse"))
+        collapseButton.followName("lx_aside_collapse", toolTip: true)
         collapseButton.contentTintColor = .secondaryLabelColor
-        collapseButton.toolTip = L10n.string("lx_aside_collapse")
         collapseButton.target = self
         collapseButton.action = #selector(collapseClicked)
         collapseButton.translatesAutoresizingMaskIntoConstraints = false
@@ -204,8 +203,10 @@ final class LxAppPhoneAsideRegion {
         tongue.isHidden = !tongueShown
         if tongueShown {
             let title = (slot?.active ?? slot?.children.last).map(titleOf) ?? ""
-            tongue.setAccessibilityLabel(L10n.string("lx_aside_show_content", title))
-            tongue.toolTip = tongue.accessibilityLabel()
+            tongue.followLanguage {
+                $0.setAccessibilityLabel(L10n.string("lx_aside_show_content", title))
+                $0.toolTip = $0.accessibilityLabel()
+            }
             tongue.accent = accentColor
             tongue.count = slot?.children.filter { hosts($0) }.count ?? 0
             let width = tongue.count > 1 ? Self.tongueHitWidthCounted : Self.tongueHitWidth
@@ -306,7 +307,7 @@ final class LxAppPhoneAsideRegion {
         close.bezelStyle = .regularSquare
         close.isBordered = false
         close.image = Self.icon("icon_close_x", Self.closeIconSize)
-        close.setAccessibilityLabel(L10n.string("lx_common_close"))
+        close.followName("lx_common_close")
         close.contentTintColor = .secondaryLabelColor
         close.alphaValue = selected ? 1 : 0.65
         close.onClick = { [weak self] in self?.close(id: id) }

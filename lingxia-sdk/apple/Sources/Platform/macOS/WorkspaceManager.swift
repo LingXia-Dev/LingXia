@@ -328,7 +328,7 @@ final class CollapsedAsideHandleView: NSView {
         ))
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        applyLabel()
+        followLanguage { $0.applyLabel() }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }

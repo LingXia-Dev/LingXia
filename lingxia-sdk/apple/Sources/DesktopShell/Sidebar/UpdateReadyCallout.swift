@@ -78,7 +78,8 @@ final class UpdateReadyCallout: NSView {
             subtitleKey = "lx_update_click_to_install"
         }
 
-        let title = NSTextField(labelWithString: L10n.string(titleKey, appName))
+        let title = NSTextField(labelWithString: "")
+        title.followLanguage { $0.stringValue = L10n.string(titleKey, appName) }
         title.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
         title.textColor = .white
         title.lineBreakMode = .byWordWrapping
@@ -86,7 +87,8 @@ final class UpdateReadyCallout: NSView {
         title.preferredMaxLayoutWidth = Style.maxWidth - 2 * Style.horizontalPadding
         title.translatesAutoresizingMaskIntoConstraints = false
 
-        let subtitle = NSTextField(labelWithString: L10n.string(subtitleKey))
+        let subtitle = NSTextField(labelWithString: "")
+        subtitle.followLanguage { $0.stringValue = L10n.string(subtitleKey) }
         subtitle.font = NSFont.systemFont(ofSize: 11, weight: .regular)
         subtitle.textColor = NSColor.white.withAlphaComponent(0.85)
         subtitle.translatesAutoresizingMaskIntoConstraints = false
@@ -107,7 +109,7 @@ final class UpdateReadyCallout: NSView {
             subtitle.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Style.verticalPadding),
         ])
 
-        toolTip = subtitle.stringValue
+        followLanguage { $0.toolTip = L10n.string(subtitleKey) }
     }
 
     override func updateTrackingAreas() {

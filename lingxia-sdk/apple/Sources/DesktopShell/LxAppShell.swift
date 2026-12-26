@@ -93,6 +93,7 @@ final class MacTitlebarActionStrip: NSView {
             button.imagePosition = .imageOnly
             button.imageScaling = .scaleProportionallyDown
             button.toolTip = item.label
+            button.setAccessibleName(item.label)
             button.identifier = NSUserInterfaceItemIdentifier(item.id)
             button.target = self
             button.action = #selector(actionClicked(_:))
@@ -255,6 +256,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     internal let workspaceManager = WorkspaceManager()
     nonisolated(unsafe) private var sidebarRefreshObserver: NSObjectProtocol?
     nonisolated(unsafe) private var lxAppRegistryObserver: NSObjectProtocol?
+    private var browserMainRows: (ids: [String], active: String?) = ([], nil)
     nonisolated(unsafe) private var tabBarStateObserver: NSObjectProtocol?
     nonisolated(unsafe) private var automationWindowMutationObserver: NSObjectProtocol?
     nonisolated(unsafe) private var appTerminationObserver: NSObjectProtocol?
@@ -1139,6 +1141,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
                 LxAppLayoutReconciler.refreshVisibleSlotTabs()
             }
         }
+        onLanguageChange { $0.relabelSidebar() }
         tabBarStateObserver = NotificationCenter.default.addObserver(
             forName: .tabBarStateChanged,
             object: nil,
@@ -1854,8 +1857,17 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         sidebarView?.setMainOrder(order)
     }
 
+    /// The rows are built from finished texts: hand them over again in the language now in effect.
+    private func relabelSidebar() {
+        applyRuntimeSidebarActions()
+        updateBrowserMainRows(browserMainRows.ids, activeTabId: browserMainRows.active)
+        sidebarView?.reloadLxAppPresentation()
+        browserCoordinator.refreshPageSaveButtons()
+    }
+
     /// The sidebar's browser rows: the graph's main browser tabs, in graph order.
     func updateBrowserMainRows(_ tabIds: [String], activeTabId: String?) {
+        browserMainRows = (tabIds, activeTabId)
         let rows = tabIds.map { id in
             let row = browserCoordinator.sidebarRow(id: id)
             return (id: id, title: row.title, url: row.url, favicon: row.favicon)
@@ -2199,9 +2211,9 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         sidebarRevealButton.bezelStyle = .regularSquare
         sidebarRevealButton.imagePosition = .imageOnly
         sidebarRevealButton.imageScaling = .scaleProportionallyDown
-        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: L10n.string("lx_sidebar_expand"))
+        sidebarRevealButton.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
         sidebarRevealButton.contentTintColor = LxAppHostTheme.mutedForeground
-        sidebarRevealButton.toolTip = L10n.string("lx_sidebar_expand")
+        sidebarRevealButton.followName("lx_sidebar_expand", toolTip: true)
         sidebarRevealButton.target = self
         sidebarRevealButton.action = #selector(sidebarRevealButtonClicked)
         sidebarRevealButton.isHidden = true

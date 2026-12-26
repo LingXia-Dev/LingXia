@@ -105,7 +105,7 @@ final class BrowserTabCoordinator: NSObject {
 
     // UI
     private var browserView: NSView?
-    private let toolbar = LxAppHostThemeLayerView(role: .surfaceBackground)
+    let toolbar = LxAppHostThemeLayerView(role: .surfaceBackground)
     private let backButton = NSButton()
     private let forwardButton = NSButton()
     private let refreshButton = NSButton()
@@ -1083,7 +1083,7 @@ final class BrowserTabCoordinator: NSObject {
             ? LxAppHostTheme.accent
             : LxAppHostTheme.mutedForeground
         pinButton.toolTip = L10n.string(pinned ? "lx_browser_unpin" : "lx_browser_pin_to_sidebar")
-        pinButton.setAccessibilityLabel(pinButton.toolTip ?? "")
+        pinButton.setAccessibleName(pinButton.toolTip ?? "")
     }
 
     /// Draws the actions the web UI set for the active tab while it shows `url`.
@@ -1115,7 +1115,7 @@ final class BrowserTabCoordinator: NSObject {
                 ? LxAppHostTheme.accent
                 : LxAppHostTheme.mutedForeground
             button.toolTip = action.label
-            button.setAccessibilityLabel(action.label)
+            button.setAccessibleName(action.label)
             button.tag = index
             button.target = self
             button.action = #selector(addressActionClicked(_:))
@@ -1309,7 +1309,7 @@ final class BrowserTabCoordinator: NSObject {
 
     // MARK: - Browser View Setup
 
-    private func setupBrowserViewIfNeeded() {
+    func setupBrowserViewIfNeeded() {
         guard browserView == nil else { return }
 
         // Browser keyboard shortcuts (⌘D bookmark, ⌘Y history, ⇧⌘C copy link). Swallowed
@@ -1362,6 +1362,9 @@ final class BrowserTabCoordinator: NSObject {
 
         configureButton(refreshButton, iconName: "icon_browser_refresh", action: #selector(refreshClicked))
         toolbar.addSubview(refreshButton)
+        backButton.followName("lx_common_back")
+        forwardButton.followName("lx_common_forward")
+        refreshButton.followName("lx_common_refresh")
 
         addressBarContainer.translatesAutoresizingMaskIntoConstraints = false
         addressBarContainer.layer?.cornerRadius = 6
@@ -1369,7 +1372,7 @@ final class BrowserTabCoordinator: NSObject {
 
         addressField.translatesAutoresizingMaskIntoConstraints = false
         addressField.font = NSFont.systemFont(ofSize: 13)
-        addressField.placeholderString = L10n.string("lx_browser_address_placeholder")
+        addressField.followLanguage { $0.placeholderString = L10n.string("lx_browser_address_placeholder") }
         addressField.isBordered = false
         addressField.drawsBackground = false
         addressField.focusRingType = .none
@@ -1396,18 +1399,17 @@ final class BrowserTabCoordinator: NSObject {
         pinButton.target = self
         pinButton.action = #selector(pinClicked)
         pinButton.toolTip = L10n.string("lx_browser_pin_to_sidebar")
+        pinButton.setAccessibleName(pinButton.toolTip ?? "")
         pinButton.isHidden = true
         addressBarContainer.addSubview(pinButton)
 
         configureButton(bookmarksButton, iconName: "icon_bookmarks", action: #selector(bookmarksClicked))
-        bookmarksButton.toolTip = L10n.string("lx_browser_bookmarks")
-        bookmarksButton.setAccessibilityLabel(bookmarksButton.toolTip ?? "")
+        bookmarksButton.followName("lx_browser_bookmarks", toolTip: true)
         toolbar.addSubview(bookmarksButton)
         bookmarksButton.isHidden = !pageActionsVisible || !showsBookmarksManager
 
         configureButton(menuButton, iconName: "icon_page_menu", action: #selector(menuClicked))
-        menuButton.toolTip = L10n.string("lx_browser_page_menu")
-        menuButton.setAccessibilityLabel(menuButton.toolTip ?? "")
+        menuButton.followName("lx_browser_page_menu", toolTip: true)
         toolbar.addSubview(menuButton)
         menuButton.isHidden = !pageActionsVisible
 
