@@ -27,6 +27,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Subcommand};
 use lingxia_control_protocol::dev_session::broker::SessionContent;
 use lingxia_control_protocol::dev_session::capabilities::{MOCK, SCENARIO_FUNCTION};
+use lingxia_control_protocol::methods;
 use lingxia_control_protocol::methods::session::companion as companion_method;
 use lingxia_control_protocol::methods::session::network as method;
 use lingxia_control_protocol::mock::{self, MockMode, companion as mock_protocol};
@@ -42,6 +43,13 @@ use std::time::Duration;
 /// Where named scenarios live, relative to a project directory.
 pub const SCENARIO_DIR: &str = "tests/scenarios";
 
+/// The same under `use --watch`, which takes no `--restart`.
+const WATCH_RELOAD_HINT: &str =
+    "pages already loaded keep their data; `lxdev app restart` reloads them";
+
+/// What `lxapp.restart` takes for the lxapp in front.
+const CURRENT_APP: &str = "current";
+
 /// How often `--watch` looks at the file.
 const WATCH_INTERVAL: Duration = Duration::from_millis(300);
 
@@ -51,7 +59,7 @@ pub(crate) const IDLE_HINT: &str = "no request reached this scenario yet — the
 
 /// The hint after every change: it applies to later calls only.
 pub(crate) const RELOAD_HINT: &str =
-    "pages already loaded keep their data; `lxdev app restart` reloads them";
+    "pages already loaded keep their data; `--restart` here or `lxdev app restart` reloads them";
 
 /// `lxdev mock --help`.
 pub(crate) const LONG_ABOUT: &str = "\
@@ -89,6 +97,9 @@ enum MockCommand {
         /// (orders.submit) targets
         #[arg(value_name = "TARGET")]
         targets: Vec<String>,
+        /// Then restart the lxapp, so its pages load through the change
+        #[arg(long)]
+        restart: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
@@ -99,6 +110,9 @@ enum MockCommand {
         /// (orders.submit) targets
         #[arg(value_name = "TARGET")]
         targets: Vec<String>,
+        /// Then restart the lxapp, so its pages load through the change
+        #[arg(long)]
+        restart: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
@@ -119,12 +133,18 @@ enum MockCommand {
         /// cross-end change blocks new Logic requests until mock clear.
         #[arg(long)]
         watch: bool,
+        /// Then restart that lxapp, so its pages load through the change
+        #[arg(long, conflicts_with = "watch")]
+        restart: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
     },
     /// Drop the scenario state (the selection stays)
     Clear {
+        /// Then restart the lxapp, so its pages load through the change
+        #[arg(long)]
+        restart: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
@@ -138,6 +158,9 @@ enum MockCommand {
     /// Restore the startup selection, no scenario, fresh
     /// handler state
     Reset {
+        /// Then restart the lxapp, so its pages load through the change
+        #[arg(long)]
+        restart: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
@@ -1313,8 +1336,34 @@ pub(crate) fn function_layer(owners: &[mock_protocol::OwnerStatus]) -> String {
     }
 }
 
-fn hint() {
-    eprintln!("{} {RELOAD_HINT}", "hint".cyan().bold());
+/// Restart `appid` after a change that applied, noting it in `result`.
+fn restart_app(session: &dyn Session, appid: &str, result: &mut Value) -> Result<()> {
+    let restarted = session
+        .host(methods::lxapp::RESTART, Some(json!({ "appid": appid })))
+        .map_err(|err| CommandError {
+            code: "restart_failed".into(),
+            message: format!("the mock change applied, but the lxapp did not restart: {err:#}"),
+            data: Some(json!({ "applied": result })),
+        })?;
+    // The answer names the lxapp `current` stood for.
+    result["restarted"] = json!(restarted["appid"].as_str().unwrap_or(appid));
+    Ok(())
+}
+
+/// What became of the pages already loaded.
+fn print_reload(result: &Value, watching: bool) {
+    match result["restarted"].as_str() {
+        Some(appid) => println!("restarted {appid}"),
+        None => eprintln!(
+            "{} {}",
+            "hint".cyan().bold(),
+            if watching {
+                WATCH_RELOAD_HINT
+            } else {
+                RELOAD_HINT
+            }
+        ),
+    }
 }
 
 fn run_select(
@@ -1322,18 +1371,22 @@ fn run_select(
     info: &SessionInfo,
     mode: MockMode,
     targets: &[String],
+    restart: bool,
     json: bool,
 ) -> Result<()> {
     let content_root = match &info.content {
         Some(SessionContent::Host { path } | SessionContent::LxApp { path }) => PathBuf::from(path),
         _ => PathBuf::from(&info.project_root),
     };
-    let result = select(session, mode, targets, &content_root)?;
+    let mut result = select(session, mode, targets, &content_root)?;
+    if restart {
+        restart_app(session, CURRENT_APP, &mut result)?;
+    }
     network::print(&result, json, |result| {
         for line in select_lines(result) {
             println!("{line}");
         }
-        hint();
+        print_reload(result, false);
     })
 }
 
@@ -1370,16 +1423,21 @@ pub fn execute(info: Option<&SessionInfo>, options: MockOptions) -> Result<()> {
                 network::print_recording(&status);
             })
         }
-        MockCommand::All { targets, json } => {
-            run_select(&session, info, MockMode::All, &targets, json)
-        }
-        MockCommand::None { targets, json } => {
-            run_select(&session, info, MockMode::None, &targets, json)
-        }
+        MockCommand::All {
+            targets,
+            restart,
+            json,
+        } => run_select(&session, info, MockMode::All, &targets, restart, json),
+        MockCommand::None {
+            targets,
+            restart,
+            json,
+        } => run_select(&session, info, MockMode::None, &targets, restart, json),
         MockCommand::Use {
             scenario,
             appid,
             watch: watching,
+            restart,
             json,
         } => {
             let target = resolve(&scenario, &roots, &cwd)?;
@@ -1396,12 +1454,18 @@ pub fn execute(info: Option<&SessionInfo>, options: MockOptions) -> Result<()> {
                 Err(err) => return Err(err),
             };
             if !status.is_null() {
-                let status = if json {
-                    status
-                } else {
-                    self::status(&session)?
-                };
-                let value = json!({ "source": target.source, "variant": target.variant, "path": target.path, "status": status });
+                let mut value = json!({ "source": target.source, "variant": target.variant, "path": target.path, "status": status });
+                if restart {
+                    // The lxapp this command installed for, whatever happened since.
+                    let appid = value["status"]["target"]["appid"]
+                        .as_str()
+                        .unwrap_or(CURRENT_APP)
+                        .to_string();
+                    restart_app(&session, &appid, &mut value)?;
+                }
+                if !json {
+                    value["status"] = self::status(&session)?;
+                }
                 network::print(&value, json, |value| {
                     print_status(&value["status"]);
                     network::print_warning(&value["status"]);
@@ -1411,7 +1475,7 @@ pub fn execute(info: Option<&SessionInfo>, options: MockOptions) -> Result<()> {
                          session",
                         "warning".yellow().bold()
                     );
-                    hint();
+                    print_reload(value, watching);
                 })?;
             }
             if watching {
@@ -1454,25 +1518,37 @@ pub fn execute(info: Option<&SessionInfo>, options: MockOptions) -> Result<()> {
             }
             Ok(())
         }
-        MockCommand::Clear { json } => {
-            let result = clear(&session)?;
+        MockCommand::Clear { restart, json } => {
+            let mut result = clear(&session)?;
+            if restart {
+                restart_app(&session, CURRENT_APP, &mut result)?;
+            }
             network::print(&result, json, |result| {
-                if result["cleared"] == true {
-                    println!("scenario cleared; the selection answers again");
-                    hint();
-                } else {
-                    println!("no scenario was active");
+                let cleared = result["cleared"] == true;
+                println!(
+                    "{}",
+                    if cleared {
+                        "scenario cleared; the selection answers again"
+                    } else {
+                        "no scenario was active"
+                    }
+                );
+                if cleared || restart {
+                    print_reload(result, false);
                 }
             })
         }
-        MockCommand::Reset { json } => {
-            let result = reset(&session)?;
+        MockCommand::Reset { restart, json } => {
+            let mut result = reset(&session)?;
+            if restart {
+                restart_app(&session, CURRENT_APP, &mut result)?;
+            }
             network::print(&result, json, |result| {
                 println!("startup selection restored: no scenario, fresh handler state");
                 for line in selection_lines(&result["status"]) {
                     println!("{line}");
                 }
-                hint();
+                print_reload(result, false);
             })
         }
     }
@@ -1843,6 +1919,7 @@ mod tests {
         status: Value,
         mock_status: Value,
         mock_status_fails: bool,
+        restart_fails: bool,
         mock_set_answer: Value,
         /// Functions the companion's project defines.
         functions: u64,
@@ -1859,6 +1936,7 @@ mod tests {
                 clear_error: None,
                 capabilities_error: None,
                 mock_status_fails: false,
+                restart_fails: false,
                 mock_set_answer: json!({ "mocked": 7, "total": 12 }),
                 functions: 12,
                 status: json!({ "active": true, "scenario": { "rules": [] } }),
@@ -1906,6 +1984,15 @@ mod tests {
                     bail!("host refused");
                 }
                 return Ok(json!({ "mode": params["mode"], "entries": [] }));
+            }
+            if method == methods::lxapp::RESTART {
+                self.log
+                    .borrow_mut()
+                    .push(format!("host {method} {}", params["appid"]));
+                if self.restart_fails {
+                    bail!("no lxapp is open");
+                }
+                return Ok(json!({ "ok": true, "appid": "app" }));
             }
             self.log.borrow_mut().push(format!("host {method}"));
             if method == method::STATUS {
@@ -2537,6 +2624,39 @@ mod tests {
         ] {
             assert_eq!(selection_lines(&mock), [expected], "{mock}");
         }
+    }
+
+    #[test]
+    fn a_restart_names_its_app_and_its_failure_keeps_the_change() {
+        let mut session = Fake::new(None);
+        let mut result = json!({ "http": { "mode": "all" } });
+        restart_app(&session, CURRENT_APP, &mut result).unwrap();
+        assert_eq!(session.log(), ["host lxapp.restart \"current\""]);
+        assert_eq!(result["restarted"], "app");
+
+        session.restart_fails = true;
+        let mut result = json!({ "http": { "mode": "all" } });
+        let err = failure(restart_app(&session, CURRENT_APP, &mut result).map(|()| Value::Null));
+        assert_eq!(err.code, "restart_failed");
+        assert!(
+            err.message.starts_with("the mock change applied, but"),
+            "{}",
+            err.message
+        );
+        assert_eq!(err.data.unwrap()["applied"], result);
+        assert!(result.get("restarted").is_none());
+    }
+
+    #[test]
+    fn restart_and_watch_exclude_each_other() {
+        #[derive(clap::Parser)]
+        struct Cli {
+            #[command(flatten)]
+            mock: MockOptions,
+        }
+        let parse = |args: &[&str]| <Cli as clap::Parser>::try_parse_from(args).map(|cli| cli.mock);
+        assert!(parse(&["mock", "use", "wifi", "--restart"]).is_ok());
+        assert!(parse(&["mock", "use", "wifi", "--restart", "--watch"]).is_err());
     }
 
     #[test]

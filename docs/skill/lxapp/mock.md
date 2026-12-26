@@ -122,7 +122,7 @@ export default defineMocks({
 Function name (`orders.submit`, switched by the companion).
 
 - A change applies to later calls: pages already loaded keep their data;
-  `lxdev app restart` reloads them.
+  `--restart` on the same command (or `lxdev app restart`) reloads them.
 - `lingxia dev` and `lxdev mock` print the effective selection and which layer
   set it; `lxdev network status` names who answered each call (route, rule,
   mock or real).
