@@ -38,12 +38,11 @@ capability:
   refused as a whole — by `lxdev mock use` and by `t.scenario.use()` —
   before anything is installed, with a message naming the rules and the
   reason (no companion, or a companion without the capability).
-- Without `mock`, the HTTP half of a mock selection applies and one line
+- Without `mock`, the HTTP half of a whole selection applies and one line
   says the Function half was not switched
   (`functions: not switched — this dev session has no companion` /
   `… — the companion does not switch mocks (no 'mock' capability)`).
-  Nothing is partially claimed: a command that named a Function target
-  exits 1.
+  A command that named a Function target switches nothing and exits 1.
 
 ## Transport
 
@@ -237,8 +236,13 @@ The same as LingXia's HTTP half (the mock selection type in
 for a whole entry; not allowed with `default`). `default` drops the owner's
 entries, so the owners below decide — down to the companion's configured
 selection. Unknown names reject the whole call, applying nothing: code
-`invalid_targets`, `data` `{ "unknown": ["orders.submitt"] }`. The call may
-take seconds (the companion may rebuild to switch handlers).
+`invalid_targets`, `data` `{ "unknown": ["orders.submitt"] }`. Any other error
+answer also means the selection is as it was. The call may take seconds (the
+companion may rebuild to switch handlers).
+
+`lxdev mock all|none` sends this before it switches HTTP: a refusal leaves
+both halves as they were, and an answer that never comes is reported as an
+unknown Function state with HTTP unchanged.
 
 Result: `{ "mocked": 7, "total": 12 }` — Functions whose mock handler
 answers now, and Functions the project defines.

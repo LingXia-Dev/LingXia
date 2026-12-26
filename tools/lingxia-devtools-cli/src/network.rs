@@ -539,6 +539,7 @@ pub(crate) fn print_status(status: &Value) {
     if status["mock"]["apps"]
         .as_array()
         .is_some_and(|apps| !apps.is_empty())
+        || crate::mock::blocked_without_handlers(&status["mock"]).is_some()
     {
         for line in crate::mock::selection_lines(&status["mock"]) {
             println!("{line}");

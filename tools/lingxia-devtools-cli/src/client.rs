@@ -172,7 +172,8 @@ fn connect(ws_url: &str) -> Result<WebSocket<MaybeTlsStream<DevSocket>>> {
     stream.set_nodelay(true)?;
     match tungstenite::client_tls(request, DevSocket::new(stream)) {
         Ok((websocket, _)) => Ok(websocket),
-        Err(HandshakeError::Failure(error)) => Err(error.into()),
+        // Not as a `tungstenite::Error`: that one means a request may be out.
+        Err(HandshakeError::Failure(error)) => bail!("the websocket handshake failed: {error}"),
         Err(HandshakeError::Interrupted(_)) => bail!("the websocket handshake was interrupted"),
     }
 }

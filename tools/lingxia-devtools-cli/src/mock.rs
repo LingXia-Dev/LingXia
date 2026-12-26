@@ -84,9 +84,9 @@ enum MockCommand {
         json: bool,
     },
     /// Answer with mocks: everything, or only these targets
-    /// ('GET **/path' or a Function name like orders.submit)
     All {
-        /// HTTP targets ('METHOD url-glob') or Function names
+        /// HTTP ('GET **/path'), native ('native notes.*') or Function
+        /// (orders.submit) targets
         #[arg(value_name = "TARGET")]
         targets: Vec<String>,
         /// Print JSON output
@@ -95,7 +95,8 @@ enum MockCommand {
     },
     /// Answer with the real backend: everything, or only these targets
     None {
-        /// HTTP targets ('METHOD url-glob') or Function names
+        /// HTTP ('GET **/path'), native ('native notes.*') or Function
+        /// (orders.submit) targets
         #[arg(value_name = "TARGET")]
         targets: Vec<String>,
         /// Print JSON output
@@ -367,6 +368,10 @@ pub(crate) fn resolve(arg: &str, roots: &[PathBuf], cwd: &Path) -> Result<Target
 
 // ------------------------------- the session -------------------------------
 
+/// Code of a [`CallError`] the dev server did not answer: the request may
+/// still have reached its receiver.
+const TRANSPORT: &str = "transport";
+
 /// A failed request, as the dev server answered it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CallError {
@@ -424,7 +429,7 @@ impl Session for Live {
                     data: command.data.clone(),
                 },
                 None => CallError {
-                    code: "transport".into(),
+                    code: TRANSPORT.into(),
                     message: format!("{err:#}"),
                     data: None,
                 },
@@ -724,51 +729,35 @@ pub(crate) fn watch(
 
 // ------------------------------ the selection ------------------------------
 
-/// Whether the session's companion switches mocks, and if not, why (the
-/// text after `functions: not switched — `).
-pub(crate) fn mock_support(session: &dyn Session) -> Result<(), String> {
-    match session.companion(companion_method::CAPABILITIES, None) {
-        Ok(caps) => {
-            let declared = caps["capabilities"]
-                .as_array()
-                .is_some_and(|list| list.iter().any(|cap| cap == MOCK));
-            if declared {
-                Ok(())
-            } else if caps["companion"] == true {
-                Err("the companion does not switch mocks (no 'mock' capability)".into())
-            } else {
-                Err("this dev session has no companion".into())
-            }
-        }
-        Err(err) => Err(err.message),
-    }
+/// Why the session's companion does not switch mocks; `None` when it does.
+fn mock_gap(session: &dyn Session) -> Result<Option<String>, CallError> {
+    let caps = session.companion(companion_method::CAPABILITIES, None)?;
+    let declared = caps["capabilities"]
+        .as_array()
+        .is_some_and(|list| list.iter().any(|cap| cap == MOCK));
+    Ok(if declared {
+        None
+    } else if caps["companion"] == true {
+        Some("the companion does not switch mocks (no 'mock' capability)".into())
+    } else {
+        Some("this dev session has no companion".into())
+    })
 }
 
-/// The Function half of `all` / `none`: one line, and whether it applied.
+/// A Function switch the companion did not confirm.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct FunctionHalf {
-    pub line: String,
-    pub applied: bool,
-    pub result: Value,
-}
-
-fn not_switched(reason: &str) -> FunctionHalf {
-    FunctionHalf {
-        line: format!("functions: not switched — {reason}"),
-        applied: false,
-        result: json!({ "applied": false, "reason": reason }),
-    }
+struct FunctionFailure {
+    message: String,
+    /// It may still have applied: no answer came, or one that does not say.
+    unknown: bool,
 }
 
 /// Switch the companion's Functions: every one, or `names`.
-pub(crate) fn function_half(
+fn switch_functions(
     session: &dyn Session,
     mode: MockMode,
     names: &[String],
-) -> FunctionHalf {
-    if let Err(reason) = mock_support(session) {
-        return not_switched(&reason);
-    }
+) -> Result<mock_protocol::SetResult, FunctionFailure> {
     let params = mock_protocol::SetParams {
         owner: mock::DEV_OWNER.into(),
         mode: match mode {
@@ -778,28 +767,26 @@ pub(crate) fn function_half(
         targets: (!names.is_empty()).then(|| names.to_vec()),
     };
     let params = serde_json::to_value(params).unwrap_or_default();
-    match session.companion(companion_method::MOCK_SET, Some(params)) {
-        Ok(result) => match serde_json::from_value::<mock_protocol::SetResult>(result.clone()) {
-            Ok(set) => FunctionHalf {
-                line: format!("functions: {}/{} mocked", set.mocked, set.total),
-                applied: true,
-                result,
-            },
-            Err(err) => not_switched(&format!("the companion answered {result}: {err}")),
-        },
-        Err(err) if err.code == mock_protocol::INVALID_TARGETS => {
-            let unknown = err
-                .data
-                .as_ref()
-                .and_then(|data| {
-                    serde_json::from_value::<mock_protocol::InvalidTargets>(data.clone()).ok()
-                })
-                .map(|invalid| invalid.unknown.join(", "))
-                .unwrap_or(err.message);
-            not_switched(&format!("unknown Function {unknown}"))
-        }
-        Err(err) => not_switched(&err.message),
+    let result = session
+        .companion(companion_method::MOCK_SET, Some(params))
+        .map_err(|err| FunctionFailure {
+            unknown: matches!(err.code.as_str(), companion_method::TIMEOUT | TRANSPORT),
+            message: unknown_functions(&err)
+                .map_or(err.message, |names| format!("unknown Function {names}")),
+        })?;
+    serde_json::from_value(result.clone()).map_err(|err| FunctionFailure {
+        message: format!("the companion answered {result}: {err}"),
+        unknown: true,
+    })
+}
+
+/// The names an `invalid_targets` refusal lists.
+fn unknown_functions(err: &CallError) -> Option<String> {
+    if err.code != mock_protocol::INVALID_TARGETS {
+        return None;
     }
+    let invalid: mock_protocol::InvalidTargets = serde_json::from_value(err.data.clone()?).ok()?;
+    Some(invalid.unknown.join(", "))
 }
 
 /// Split targets into the host's (HTTP and native) and Function names; an invalid one
@@ -818,12 +805,11 @@ pub(crate) fn split_targets(targets: &[String]) -> Result<(Vec<String>, Vec<Stri
     Ok((http, functions))
 }
 
-/// `lxdev mock all|none [TARGET…]`: the HTTP half through the host, the
-/// Function half through the companion, one line each. A missing
-/// mocks/index.ts and a rejected Function target both fail before
-/// anything switches. A whole selection (`all` / `none`
-/// with no targets) still switches HTTP when the companion has no `mock`
-/// capability, and says so.
+/// `lxdev mock all|none [TARGET…]`: the Function half through the companion,
+/// then the HTTP half through the host. `Ok` means everything asked for
+/// applied. Without a companion that switches mocks a whole selection (no
+/// targets) is HTTP's alone, and the result says so; any other failure of the
+/// Function half leaves HTTP as it was.
 pub(crate) fn select(
     session: &dyn Session,
     mode: MockMode,
@@ -833,41 +819,175 @@ pub(crate) fn select(
     let _lock = session.mutation_lock()?;
     let (http, functions) = split_targets(targets)?;
     let whole = targets.is_empty();
-    let mut out = json!({ "scope": "session" });
     let switches_http = whole || !http.is_empty();
     // Refuse before either half changes.
+    let gap = if whole || !functions.is_empty() {
+        mock_gap(session).map_err(|err| {
+            anyhow!(
+                "nothing switched: cannot tell whether the companion switches mocks: {}",
+                err.message
+            )
+        })?
+    } else {
+        None
+    };
+    if let (Some(reason), false) = (&gap, functions.is_empty()) {
+        bail!("nothing switched: {reason}");
+    }
     if switches_http && mode == MockMode::All {
         let status = session.host(method::MOCK_STATUS, None)?;
-        if status["apps"].as_array().is_none_or(Vec::is_empty) {
+        if status["apps"].as_array().is_none_or(Vec::is_empty)
+            && !(whole && gap.is_none() && has_functions(session)?)
+        {
             bail!(
                 "no mocks/index.ts in {}; nothing can answer with mocks",
                 content_root.display()
             );
         }
     }
-    if !functions.is_empty() {
-        let half = function_half(session, mode, &functions);
-        out["functions"] = half.result.clone();
-        out["functionsLine"] = json!(half.line);
-        out["functionsRequired"] = json!(true);
-        if !half.applied {
-            return Ok(out);
+    let mut out = json!({ "scope": "session" });
+    if let Some(reason) = gap {
+        out["functions"] = json!({ "applied": false, "reason": reason });
+    } else if whole || !functions.is_empty() {
+        match switch_functions(session, mode, &functions) {
+            Ok(set) => {
+                out["functions"] =
+                    json!({ "applied": true, "mocked": set.mocked, "total": set.total });
+            }
+            Err(failure) => return Err(functions_failed(&failure).into()),
         }
     }
     if switches_http {
-        out["http"] = session.host(
+        match session.host(
             method::MOCK_SET,
             Some(json!({ "owner": mock::DEV_OWNER, "mode": mode, "targets": http })),
-        )?;
-        out["status"] = session.host(method::MOCK_STATUS, None)?;
-    }
-    if whole {
-        let half = function_half(session, mode, &[]);
-        out["functions"] = half.result.clone();
-        out["functionsLine"] = json!(half.line);
-        out["functionsRequired"] = json!(false);
+        ) {
+            Ok(set) => out["http"] = set,
+            Err(err) if out["functions"]["applied"] == true => {
+                return Err(http_failed(&out["functions"], &err).into());
+            }
+            Err(err) => return Err(err),
+        }
+        // Both halves applied; a status that cannot be read takes nothing back.
+        match session.host(method::MOCK_STATUS, None) {
+            Ok(status) => out["status"] = status,
+            Err(err) => out["statusError"] = json!(format!("{err:#}")),
+        }
     }
     Ok(out)
+}
+
+/// Whether the companion's project defines any Function.
+fn has_functions(session: &dyn Session) -> Result<bool> {
+    let status = session
+        .companion(companion_method::MOCK_STATUS, Some(json!({})))
+        .map_err(|err| {
+            anyhow!(
+                "nothing switched: cannot read the companion's mocks: {}",
+                err.message
+            )
+        })?;
+    Ok(status["total"].as_u64().unwrap_or(0) > 0)
+}
+
+fn functions_failed(failure: &FunctionFailure) -> CommandError {
+    let (code, message, state) = if failure.unknown {
+        (
+            "function_state_unknown",
+            format!(
+                "whether the Functions switched is unknown: {}. HTTP was not switched; \
+                 `lxdev mock` shows what answers now",
+                failure.message
+            ),
+            "unknown",
+        )
+    } else {
+        (
+            "nothing_switched",
+            format!("nothing switched: {}", failure.message),
+            "failed",
+        )
+    };
+    CommandError {
+        code: code.into(),
+        message,
+        data: Some(json!({
+            "scope": "session",
+            "phases": {
+                "functions": { "state": state, "message": failure.message },
+                "http": { "state": "unchanged" },
+            },
+        })),
+    }
+}
+
+/// HTTP failed after the Functions switched.
+fn http_failed(functions: &Value, err: &anyhow::Error) -> CommandError {
+    // No answer, or a connection lost after the request went out: it may have applied.
+    let unknown = err.is::<client::CommandTimeout>()
+        || err.downcast_ref::<CommandError>().is_some_and(|command| {
+            matches!(
+                command.code.as_str(),
+                companion_method::TIMEOUT | "runtime_disconnected" | "app_in_background"
+            )
+        })
+        || err.chain().any(|cause| cause.is::<tungstenite::Error>());
+    let message = format!("{err:#}");
+    CommandError {
+        code: "partial_select".into(),
+        message: format!(
+            "the Functions switched ({}); {}: {message}. Run the command again, or `lxdev mock \
+             reset` for the startup selection",
+            function_text(functions),
+            if unknown {
+                "whether HTTP did is unknown"
+            } else {
+                "HTTP did not"
+            }
+        ),
+        data: Some(json!({
+            "scope": "session",
+            "phases": {
+                "functions": { "state": "applied", "result": functions },
+                "http": {
+                    "state": if unknown { "unknown" } else { "failed" },
+                    "message": message,
+                },
+            },
+        })),
+    }
+}
+
+/// `7/12 mocked`, or `not switched — <why>`.
+fn function_text(functions: &Value) -> String {
+    if functions["applied"] == true {
+        format!("{}/{} mocked", functions["mocked"], functions["total"])
+    } else {
+        format!(
+            "not switched — {}",
+            functions["reason"].as_str().unwrap_or("?")
+        )
+    }
+}
+
+/// What `lxdev mock all|none` prints: each half it switched, or why not.
+fn select_lines(result: &Value) -> Vec<String> {
+    let mut lines = Vec::new();
+    if result["status"].is_object() {
+        lines.extend(selection_lines(&result["status"]));
+    } else if let Some(error) = result["statusError"].as_str() {
+        lines.push(format!(
+            "mock: {} — applied; the status cannot be read: {error}",
+            result["http"]["mode"].as_str().unwrap_or("?")
+        ));
+    }
+    if result["functions"].is_object() {
+        lines.push(format!(
+            "functions: {}",
+            function_text(&result["functions"])
+        ));
+    }
+    lines
 }
 
 /// `lxdev mock reset`: restore the startup selection on both halves,
@@ -948,8 +1068,34 @@ pub(crate) fn reset(session: &dyn Session) -> Result<Value> {
     Ok(json!({ "scope": "session", "phases": phases, "status": status }))
 }
 
+/// The line for `all` with no handlers loaded: Functions may answer with
+/// mocks, but HTTP calls fail. `None` otherwise.
+pub(crate) fn blocked_without_handlers(mock: &Value) -> Option<String> {
+    if mock["apps"].as_array().is_some_and(|apps| !apps.is_empty()) {
+        return None;
+    }
+    let live = mock["live"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .find(|entry| entry["targets"].is_null())
+        .map(|entry| &entry["mode"]);
+    let whole = if mock["run"].is_string() {
+        &mock["run"]
+    } else {
+        live.unwrap_or(&mock["baseline"])
+    };
+    (whole == "all").then(|| {
+        "mock: all (no mocks/index.ts loaded, so the HTTP calls it covers fail)".to_string()
+    })
+}
+
 /// `mock: <selection> · N handlers` per app (`<appid>: …` with several).
 pub(crate) fn selection_lines(mock: &Value) -> Vec<String> {
+    if let Some(line) = blocked_without_handlers(mock) {
+        return vec![line];
+    }
     let apps = mock["apps"].as_array().cloned().unwrap_or_default();
     if apps.is_empty() {
         return vec!["mock: none (no mocks/ loaded)".to_string()];
@@ -1094,10 +1240,12 @@ pub(crate) fn status_lines(status: &Value, functions: Option<&str>) -> Vec<Strin
     lines
 }
 
-/// The companion's `functions: 7/12 mocked (orders.submit 3×)`, or why
-/// its Functions are not switched; `None` without the capability.
+/// The companion's `functions: 7/12 mocked (orders.submit 3×) — live (…)`;
+/// `None` when it does not switch mocks or does not answer.
 fn functions_line(session: &dyn Session) -> Option<String> {
-    mock_support(session).ok()?;
+    if mock_gap(session).ok()?.is_some() {
+        return None;
+    }
     let status = session
         .companion(companion_method::MOCK_STATUS, Some(json!({})))
         .ok()?;
@@ -1169,13 +1317,6 @@ fn hint() {
     eprintln!("{} {RELOAD_HINT}", "hint".cyan().bold());
 }
 
-/// Whether `lxdev mock all|none` changed anything: the HTTP half was set,
-/// or the companion applied the Function half. Only then do already loaded
-/// pages hold stale data.
-pub(crate) fn select_changed(result: &Value) -> bool {
-    result.get("http").is_some() || result["functions"]["applied"] == true
-}
-
 fn run_select(
     session: &dyn Session,
     info: &SessionInfo,
@@ -1188,33 +1329,12 @@ fn run_select(
         _ => PathBuf::from(&info.project_root),
     };
     let result = select(session, mode, targets, &content_root)?;
-    let refused = result["functionsRequired"] == true && result["functions"]["applied"] == false;
-    if refused && !json {
-        // Nothing switched: the reason is the whole answer.
-        let line = result["functionsLine"].as_str().unwrap_or_default();
-        bail!(
-            "nothing switched: {}",
-            line.strip_prefix("functions: not switched — ")
-                .unwrap_or(line)
-        );
-    }
     network::print(&result, json, |result| {
-        if result.get("status").is_some() {
-            for line in selection_lines(&result["status"]) {
-                println!("{line}");
-            }
-        }
-        if let Some(line) = result["functionsLine"].as_str() {
+        for line in select_lines(result) {
             println!("{line}");
         }
-        if select_changed(result) {
-            hint();
-        }
-    })?;
-    if refused {
-        bail!("nothing switched: the Function targets were refused");
-    }
-    Ok(())
+        hint();
+    })
 }
 
 // -------------------------------- command --------------------------------
@@ -1719,8 +1839,13 @@ mod tests {
         target_appid: Option<&'static str>,
         companion_error: Option<CallError>,
         clear_error: Option<CallError>,
+        capabilities_error: Option<CallError>,
         status: Value,
         mock_status: Value,
+        mock_status_fails: bool,
+        mock_set_answer: Value,
+        /// Functions the companion's project defines.
+        functions: u64,
     }
 
     impl Fake {
@@ -1732,6 +1857,10 @@ mod tests {
                 target_appid: Some("app"),
                 companion_error: None,
                 clear_error: None,
+                capabilities_error: None,
+                mock_status_fails: false,
+                mock_set_answer: json!({ "mocked": 7, "total": 12 }),
+                functions: 12,
                 status: json!({ "active": true, "scenario": { "rules": [] } }),
                 mock_status: json!({ "apps": [{
                     "appid": "app", "handlers": 2,
@@ -1773,6 +1902,9 @@ mod tests {
                 self.log
                     .borrow_mut()
                     .push(format!("host {method} {}", params["targets"]));
+                if self.host_fails {
+                    bail!("host refused");
+                }
                 return Ok(json!({ "mode": params["mode"], "entries": [] }));
             }
             self.log.borrow_mut().push(format!("host {method}"));
@@ -1780,6 +1912,9 @@ mod tests {
                 return Ok(self.status.clone());
             }
             if method == method::MOCK_STATUS {
+                if self.mock_status_fails {
+                    bail!("no status");
+                }
                 return Ok(self.mock_status.clone());
             }
             Ok(json!({ "cleared": true }))
@@ -1787,6 +1922,9 @@ mod tests {
 
         fn companion(&self, method: &str, params: Option<Value>) -> Result<Value, CallError> {
             if method == companion_method::CAPABILITIES {
+                if let Some(err) = &self.capabilities_error {
+                    return Err(err.clone());
+                }
                 return Ok(json!({
                     "companion": self.companion.is_some(),
                     "capabilities": self.companion.clone().unwrap_or_default(),
@@ -1805,7 +1943,7 @@ mod tests {
                 if let Some(err) = &self.companion_error {
                     return Err(err.clone());
                 }
-                return Ok(json!({ "mocked": 7, "total": 12 }));
+                return Ok(self.mock_set_answer.clone());
             }
             self.log
                 .borrow_mut()
@@ -1819,6 +1957,9 @@ mod tests {
                 && let Some(err) = &self.clear_error
             {
                 return Err(err.clone());
+            }
+            if method == companion_method::MOCK_STATUS {
+                return Ok(json!({ "mocked": 0, "total": self.functions, "owners": [] }));
             }
             if method == companion_method::MOCK_RESET {
                 return Ok(json!({ "reset": false, "reason": "handlers rebuild" }));
@@ -2107,148 +2248,295 @@ mod tests {
         );
     }
 
+    fn failure(result: Result<Value>) -> CommandError {
+        let err = result.unwrap_err();
+        let command = err.downcast_ref::<CommandError>().expect("a coded error");
+        CommandError {
+            code: command.code.clone(),
+            message: command.message.clone(),
+            data: command.data.clone(),
+        }
+    }
+
+    const ROOT: &str = "/p/app";
+    const SET_ALL_FUNCTIONS: &str = "companion session.companion.mock.set \"all\" null";
+    const HTTP_SET: &str = "host session.network.mock.set []";
+    const HTTP_STATUS: &str = "host session.network.mock.status";
+
     #[test]
-    fn all_and_none_switch_both_halves_and_claim_nothing_unapplied() {
-        let root = Path::new("/p/app");
-        // No mocks loaded: nothing can answer with mocks.
-        let mut empty = Fake::new(None);
-        empty.mock_status = json!({ "apps": [] });
-        let err = select(&empty, MockMode::All, &[], root)
-            .unwrap_err()
-            .to_string();
+    fn a_whole_selection_switches_functions_first_and_then_http() {
+        let root = Path::new(ROOT);
+        let session = Fake::new(Some(vec![MOCK]));
+        let result = select(&session, MockMode::All, &[], root).unwrap();
         assert_eq!(
-            err,
-            "no mocks/index.ts in /p/app; nothing can answer with mocks"
+            session.log(),
+            [HTTP_STATUS, SET_ALL_FUNCTIONS, HTTP_SET, HTTP_STATUS]
         );
-        // `none` needs no mocks.
-        select(&empty, MockMode::None, &[], root).unwrap();
-
-        // Whole: both halves; without a companion the Function half says why.
-        let plain = Fake::new(None);
-        let result = select(&plain, MockMode::All, &[], root).unwrap();
         assert_eq!(
-            result["functionsLine"],
-            "functions: not switched — this dev session has no companion"
+            result["functions"],
+            json!({ "applied": true, "mocked": 7, "total": 12 })
         );
-        assert_eq!(result["functionsRequired"], false);
         assert_eq!(
-            selection_lines(&result["status"]),
-            ["mock: all — from mocks/config.json · 2 handlers"]
+            select_lines(&result),
+            [
+                "mock: all — from mocks/config.json · 2 handlers",
+                "functions: 7/12 mocked"
+            ]
         );
 
-        // Mixed targets: HTTP to the host, names to the companion.
-        let capable = Fake::new(Some(vec![MOCK]));
-        let result = select(
-            &capable,
-            MockMode::None,
-            &["GET **/qoe/*".into(), "orders.submit".into()],
-            root,
-        )
-        .unwrap();
-        assert_eq!(result["functionsLine"], "functions: 7/12 mocked");
+        // Without a companion, or one that does not switch mocks, HTTP is all there is.
+        for (companion, reason) in [
+            (None, "this dev session has no companion"),
+            (
+                Some(vec![SCENARIO_FUNCTION]),
+                "the companion does not switch mocks (no 'mock' capability)",
+            ),
+        ] {
+            let plain = Fake::new(companion);
+            let result = select(&plain, MockMode::All, &[], root).unwrap();
+            assert_eq!(plain.log(), [HTTP_STATUS, HTTP_SET, HTTP_STATUS]);
+            assert_eq!(
+                select_lines(&result)[1],
+                format!("functions: not switched — {reason}")
+            );
+        }
+
+        // Both applied; only the status cannot be read.
+        let mut blind = Fake::new(Some(vec![MOCK]));
+        blind.mock_status_fails = true;
+        let result = select(&blind, MockMode::None, &[], root).unwrap();
         assert_eq!(
-            capable.log(),
+            select_lines(&result),
+            [
+                "mock: none — applied; the status cannot be read: no status",
+                "functions: 7/12 mocked"
+            ]
+        );
+    }
+
+    #[test]
+    fn targets_switch_only_the_half_they_name() {
+        let root = Path::new(ROOT);
+        let mixed = Fake::new(Some(vec![MOCK]));
+        let targets = ["GET **/qoe/*".to_string(), "orders.submit".to_string()];
+        select(&mixed, MockMode::None, &targets, root).unwrap();
+        assert_eq!(
+            mixed.log(),
             [
                 "companion session.companion.mock.set \"none\" [\"orders.submit\"]",
                 "host session.network.mock.set [\"GET **/qoe/*\"]",
-                "host session.network.mock.status",
+                HTTP_STATUS,
             ]
         );
-        // Only Function names: the host is not touched.
-        let capable = Fake::new(Some(vec![MOCK]));
-        select(&capable, MockMode::All, &["orders.submit".into()], root).unwrap();
+
+        let functions = Fake::new(Some(vec![MOCK]));
+        let result = select(&functions, MockMode::All, &targets[1..], root).unwrap();
         assert_eq!(
-            capable.log(),
+            functions.log(),
             ["companion session.companion.mock.set \"all\" [\"orders.submit\"]"]
         );
+        assert_eq!(select_lines(&result), ["functions: 7/12 mocked"]);
 
-        // A switch that applied is a change; the reload hint follows it.
-        assert!(select_changed(&result));
+        // HTTP targets never ask about the companion.
+        let mut http = Fake::new(Some(vec![MOCK]));
+        http.capabilities_error = Some(call_error(TRANSPORT));
+        let result = select(&http, MockMode::None, &targets[..1], root).unwrap();
+        assert!(result.get("functions").is_none());
+    }
 
-        // Only a Function the companion refuses: nothing changed, no hint.
-        let mut refusing = Fake::new(Some(vec![MOCK]));
-        refusing.companion_error = Some(CallError {
-            code: mock_protocol::INVALID_TARGETS.into(),
-            message: "unknown".into(),
-            data: Some(json!({ "unknown": ["nope.fn"] })),
-        });
-        let result = select(&refusing, MockMode::All, &["nope.fn".into()], root).unwrap();
-        assert_eq!(
-            result["functionsLine"],
-            "functions: not switched — unknown Function nope.fn"
-        );
-        assert!(!select_changed(&result));
+    fn call_error(code: &str) -> CallError {
+        CallError {
+            code: code.into(),
+            message: format!("{code} happened"),
+            data: None,
+        }
+    }
 
-        // A named Function that is not applied is reported as such.
-        let scenario_only = Fake::new(Some(vec![SCENARIO_FUNCTION]));
-        let result = select(
-            &scenario_only,
-            MockMode::All,
-            &["orders.submit".into()],
-            root,
-        )
-        .unwrap();
-        assert_eq!(
-            result["functionsLine"],
-            "functions: not switched — the companion does not switch mocks (no 'mock' capability)"
-        );
-        assert_eq!(
+    #[test]
+    fn a_failed_function_half_leaves_http_as_it_was() {
+        let root = Path::new(ROOT);
+        let targets = ["GET **/qoe/*".to_string(), "orders.submitt".to_string()];
+        let no_http = |session: &Fake| {
+            let log = session.log();
+            assert!(
+                !log.iter().any(|line| line.contains("network.mock.set")),
+                "{log:?}"
+            );
+        };
+        // Refused: the companion kept its selection.
+        for (error, message) in [
             (
-                result["functionsRequired"].clone(),
-                result["functions"]["applied"].clone()
+                CallError {
+                    data: Some(json!({ "unknown": ["orders.submitt"] })),
+                    ..call_error(mock_protocol::INVALID_TARGETS)
+                },
+                "nothing switched: unknown Function orders.submitt",
             ),
-            (json!(true), json!(false))
-        );
-        let mut unknown = Fake::new(Some(vec![MOCK]));
-        unknown.companion_error = Some(CallError {
-            code: mock_protocol::INVALID_TARGETS.into(),
-            message: "unknown".into(),
-            data: Some(json!({ "unknown": ["orders.submitt"] })),
-        });
-        let result = select(&unknown, MockMode::All, &["orders.submitt".into()], root).unwrap();
-        assert_eq!(
-            result["functionsLine"],
-            "functions: not switched — unknown Function orders.submitt"
-        );
+            (
+                call_error("build_failed"),
+                "nothing switched: build_failed happened",
+            ),
+        ] {
+            let mut session = Fake::new(Some(vec![MOCK]));
+            session.companion_error = Some(error);
+            for targets in [&targets[..], &[][..]] {
+                let err = failure(select(&session, MockMode::All, targets, root));
+                assert_eq!(
+                    (err.code.as_str(), &*err.message),
+                    ("nothing_switched", message)
+                );
+                no_http(&session);
+            }
+        }
+        // Not answered, or not understood: it may have switched.
+        for error in [
+            Some(call_error(companion_method::TIMEOUT)),
+            Some(call_error(TRANSPORT)),
+            None,
+        ] {
+            let mut session = Fake::new(Some(vec![MOCK]));
+            session.companion_error = error;
+            session.mock_set_answer = json!({ "ok": true });
+            let err = failure(select(&session, MockMode::All, &[], root));
+            assert_eq!(err.code, "function_state_unknown");
+            let phases = &err.data.unwrap()["phases"];
+            assert_eq!(phases["functions"]["state"], "unknown");
+            assert_eq!(phases["http"]["state"], "unchanged");
+            no_http(&session);
+        }
+        // Nobody to switch the Function it names, or no telling whether there is.
+        let mut deaf = Fake::new(Some(vec![MOCK]));
+        deaf.capabilities_error = Some(call_error(TRANSPORT));
+        for (session, targets, reason) in [
+            (
+                Fake::new(Some(vec![SCENARIO_FUNCTION])),
+                &targets[..],
+                "the companion does not switch mocks (no 'mock' capability)",
+            ),
+            (
+                deaf,
+                &[][..],
+                "cannot tell whether the companion switches mocks: transport happened",
+            ),
+        ] {
+            let err = select(&session, MockMode::None, targets, root).unwrap_err();
+            assert_eq!(err.to_string(), format!("nothing switched: {reason}"));
+            assert!(session.log().is_empty(), "{:?}", session.log());
+        }
+    }
 
-        // Mixed targets: a refused Function is not applied, and neither is HTTP.
-        let mut mixed = Fake::new(Some(vec![MOCK]));
-        mixed.companion_error = Some(CallError {
-            code: mock_protocol::INVALID_TARGETS.into(),
-            message: "unknown".into(),
-            data: Some(json!({ "unknown": ["orders.submitt"] })),
-        });
-        let result = select(
-            &mixed,
-            MockMode::All,
-            &["GET **/qoe/*".into(), "orders.submitt".into()],
-            root,
-        )
-        .unwrap();
-        assert_eq!(result["functionsRequired"], true);
-        assert_eq!(result["functions"]["applied"], false);
-        assert!(result.get("http").is_none());
+    #[test]
+    fn http_failing_after_the_functions_is_a_partial_switch() {
+        let mut session = Fake::new(Some(vec![MOCK]));
+        session.host_fails = true;
+        let err = failure(select(&session, MockMode::None, &[], Path::new(ROOT)));
+        assert_eq!(err.code, "partial_select");
         assert!(
-            mixed
-                .log()
-                .iter()
-                .all(|line| !line.contains("session.network.mock.set")),
-            "{:?}",
-            mixed.log()
+            err.message
+                .contains("the Functions switched (7/12 mocked); HTTP did not: host refused"),
+            "{}",
+            err.message
         );
+        let phases = &err.data.unwrap()["phases"];
+        assert_eq!(phases["functions"]["state"], "applied");
+        assert_eq!(phases["http"]["state"], "failed");
+        // It is not undone: the command can be run again.
+        assert_eq!(
+            session.log(),
+            [
+                "companion session.companion.mock.set \"none\" null",
+                HTTP_SET
+            ]
+        );
+    }
 
-        // No mocks/index.ts: `all` fails before the companion switches.
-        let mut bare = Fake::new(Some(vec![MOCK]));
-        bare.mock_status = json!({ "apps": [] });
-        let err = select(
-            &bare,
-            MockMode::All,
-            &["GET **/qoe/*".into(), "orders.submit".into()],
-            root,
-        )
-        .unwrap_err();
-        assert!(err.to_string().contains("no mocks/index.ts"), "{err}");
-        assert_eq!(bare.log(), ["host session.network.mock.status"]);
+    #[test]
+    fn http_without_an_answer_is_unknown_not_failed() {
+        let functions = json!({ "applied": true, "mocked": 7, "total": 12 });
+        let state = |err: anyhow::Error| {
+            http_failed(&functions, &err).data.unwrap()["phases"]["http"]["state"].clone()
+        };
+        let coded = |code: &str| CommandError {
+            code: code.into(),
+            message: String::new(),
+            data: None,
+        };
+        let lost: Result<()> = Err(tungstenite::Error::ConnectionClosed).context("reading");
+        for err in [
+            client::CommandTimeout {
+                handler: "h".into(),
+                waited: Duration::ZERO,
+            }
+            .into(),
+            coded(companion_method::TIMEOUT).into(),
+            coded("runtime_disconnected").into(),
+            lost.unwrap_err(),
+        ] {
+            assert_eq!(state(err), "unknown");
+        }
+        assert_eq!(state(coded("invalid_params").into()), "failed");
+        assert_eq!(state(anyhow!("cannot connect")), "failed");
+    }
+
+    #[test]
+    fn all_needs_something_that_can_answer() {
+        let root = Path::new(ROOT);
+        let bare = |companion, total| {
+            let mut session = Fake::new(companion);
+            session.mock_status =
+                json!({ "apps": [], "baseline": null, "live": [{ "mode": "all" }] });
+            session.functions = total;
+            session
+        };
+        let http = ["GET **/qoe/*".to_string()];
+        for (session, targets) in [
+            (bare(None, 0), &[][..]),
+            (bare(Some(vec![MOCK]), 0), &[][..]),
+            (bare(Some(vec![MOCK]), 12), &http[..]),
+        ] {
+            let err = select(&session, MockMode::All, targets, root).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "no mocks/index.ts in /p/app; nothing can answer with mocks"
+            );
+            assert!(!session.log().iter().any(|line| line.contains("mock.set")));
+        }
+        // `none` needs no mocks.
+        select(&bare(None, 0), MockMode::None, &[], root).unwrap();
+
+        // Functions alone: they switch, and the HTTP line says calls fail.
+        let functions = bare(Some(vec![MOCK]), 12);
+        let result = select(&functions, MockMode::All, &[], root).unwrap();
+        assert_eq!(
+            select_lines(&result),
+            [
+                "mock: all (no mocks/index.ts loaded, so the HTTP calls it covers fail)",
+                "functions: 7/12 mocked"
+            ]
+        );
+    }
+
+    #[test]
+    fn without_handlers_the_last_whole_value_decides_the_line() {
+        for (mock, expected) in [
+            (json!({ "apps": [] }), "mock: none (no mocks/ loaded)"),
+            (
+                json!({ "apps": [], "baseline": "all", "live": [] }),
+                "mock: all (no mocks/index.ts loaded, so the HTTP calls it covers fail)",
+            ),
+            (
+                json!({ "apps": [], "baseline": "all", "live": [
+                    { "mode": "none" }, { "mode": "all", "targets": ["GET **/a"] }
+                ] }),
+                "mock: none (no mocks/ loaded)",
+            ),
+            (
+                json!({ "apps": [], "baseline": "all", "live": [], "run": "none" }),
+                "mock: none (no mocks/ loaded)",
+            ),
+        ] {
+            assert_eq!(selection_lines(&mock), [expected], "{mock}");
+        }
     }
 
     #[test]

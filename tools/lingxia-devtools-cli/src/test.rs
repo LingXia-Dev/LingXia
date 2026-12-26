@@ -1853,6 +1853,9 @@ fn run_mock_line(ws_url: &str) -> Option<String> {
 }
 
 fn run_mock_text(status: &serde_json::Value) -> Option<String> {
+    if let Some(line) = crate::mock::blocked_without_handlers(status) {
+        return Some(line);
+    }
     let apps = status["apps"].as_array()?;
     let parts: Vec<String> = apps
         .iter()
@@ -6031,6 +6034,10 @@ mod legacy_report_tests {
             )
         );
         assert_eq!(super::run_mock_text(&json!({ "apps": [] })), None);
+        assert_eq!(
+            super::run_mock_text(&json!({ "apps": [], "baseline": "all", "live": [] })).as_deref(),
+            Some("mock: all (no mocks/index.ts loaded, so the HTTP calls it covers fail)")
+        );
     }
 }
 

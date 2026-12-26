@@ -553,7 +553,8 @@ impl Mocks {
     /// one line (`selection`), which a test run also sees unless it was
     /// started with `--mock`; its handlers and their hits since the handler
     /// state started over (`fresh`), unhandled calls and handler errors; the
-    /// session's baseline and live entries.
+    /// session's baseline and live entries, and the whole value of a run
+    /// started with `--mock`.
     pub(crate) fn status(&self) -> Value {
         let baseline = self.baseline();
         let live = self.selection.entries(&MockOwner::Dev);
@@ -601,6 +602,7 @@ impl Mocks {
             "apps": apps,
             "baseline": baseline,
             "live": live.iter().map(MockEntry::to_json).collect::<Vec<_>>(),
+            "run": run,
         })
     }
 

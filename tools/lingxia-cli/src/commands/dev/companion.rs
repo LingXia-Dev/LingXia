@@ -88,7 +88,7 @@ impl CompanionLink {
             Err(_) => {
                 lock(&self.pending).remove(&id);
                 Err(control_error(
-                    "request_timeout",
+                    lingxia_control_protocol::methods::session::companion::TIMEOUT,
                     format!(
                         "the companion did not answer {method} within {}s",
                         timeout.as_secs()

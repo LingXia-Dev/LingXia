@@ -197,6 +197,8 @@ pub mod methods {
             pub const UNSUPPORTED: &str = "companion_unsupported";
             /// The transport refused the request before dispatch; prior rules are unchanged.
             pub const NOT_SENT: &str = "companion_not_sent";
+            /// The companion did not answer in time; it may still apply the request.
+            pub const TIMEOUT: &str = "request_timeout";
         }
 
         /// Mocks, network scenarios and recordings for a running lxapp's
