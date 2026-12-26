@@ -191,8 +191,8 @@ pub struct TestOptions {
     locale: String,
 
     /// Mocks for this run: `all` or `none` over the session's selection.
-    /// Without it the run sees the session's current one, `lxdev mock`
-    /// changes included
+    /// Default: lxdev.json's `test.mock`, else the session's current one,
+    /// `lxdev mock` changes included
     #[arg(long, value_name = "all|none", value_parser = ["all", "none"], help_heading = "Execution")]
     mock: Option<String>,
 
@@ -3264,6 +3264,9 @@ fn rerun_flags(options: &TestOptions, secrets: &RunSecrets) -> String {
             shell_quote(&module.to_string_lossy())
         ));
     }
+    if let Some(mode) = &options.mock {
+        flags.push_str(&format!(" --mock {mode}"));
+    }
     flags.push_str(&secrets.rerun_flags(shell_quote));
     flags.push_str(&options.state.rerun_flags(shell_quote));
     flags
@@ -4881,6 +4884,8 @@ mod lifecycle_tests {
             "60",
             "--openapi",
             "/contract.yaml",
+            "--mock",
+            "none",
             "--profile",
             "auth",
             "--profile-save=always",
@@ -4903,7 +4908,7 @@ mod lifecycle_tests {
         assert_eq!(
             command,
             "lxdev test /project/tests/all.test.ts --timeout-secs 60 \
-             --openapi /contract.yaml --arg 'platform=<platform>' \
+             --openapi /contract.yaml --mock none --arg 'platform=<platform>' \
              --secret-arg 'token=<token>' --profile auth --profile-save=always \
              --id HOME-001"
         );

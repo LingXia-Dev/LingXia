@@ -85,6 +85,7 @@ test("the lxdev.json schema describes test presets", () => {
       outputRoot: "test-results",
       openapi: ["api.yaml"],
       tags: "unit",
+      mock: "all",
       presets: { ci: ["--tag", "unit,routed", "--profile", "empty"], nightly: [] },
     },
   };
@@ -97,6 +98,7 @@ test("the lxdev.json schema describes test presets", () => {
     { test: { entry: ["tests/"] } },
     { test: { tags: [1] } },
     { test: { outputRoot: "" } },
+    { test: { mock: "on" } },
   ]) {
     assert.notDeepEqual(issues(bad, lxdevSchema), [], JSON.stringify(bad));
   }

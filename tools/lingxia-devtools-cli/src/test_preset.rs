@@ -23,7 +23,15 @@ use std::path::{Path, PathBuf};
 
 pub const PRESET_FILE: &str = "lxdev.json";
 const FILE_KEYS: [&str; 2] = ["$schema", "test"];
-const TEST_KEYS: [&str; 6] = ["presets", "entry", "setup", "outputRoot", "openapi", "tags"];
+const TEST_KEYS: [&str; 7] = [
+    "presets",
+    "entry",
+    "setup",
+    "outputRoot",
+    "openapi",
+    "tags",
+    "mock",
+];
 
 /// Flags a preset may not contain, and why.
 const FORBIDDEN: [(&str, &str); 3] = [
@@ -42,7 +50,7 @@ const FORBIDDEN: [(&str, &str); 3] = [
 pub struct Presets {
     pub path: PathBuf,
     pub presets: BTreeMap<String, Vec<String>>,
-    /// `test.entry|setup|outputRoot|openapi|tags`: `(flag, values)`, with `None`
+    /// `test.entry|setup|outputRoot|openapi|tags|mock`: `(flag, values)`, with `None`
     /// for the entry.
     pub defaults: Vec<(Option<&'static str>, Vec<String>)>,
 }
@@ -254,6 +262,7 @@ pub fn parse(text: &str, path: &Path) -> Result<Presets> {
                 ("outputRoot", Some("--output-root"), false),
                 ("openapi", Some("--openapi"), true),
                 ("tags", Some("--tag"), true),
+                ("mock", Some("--mock"), false),
             ] {
                 let values = match (test.get(key), many) {
                     (None, _) => continue,
@@ -279,6 +288,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Presets> {
                         crate::test_contract::parse_tag_expr(tag)
                             .map_err(|err| at(format!("test.tags: {err}")))?;
                     }
+                }
+                if key == "mock" && !matches!(values[0].as_str(), "all" | "none") {
+                    return Err(at("test.mock must be \"all\" or \"none\"".into()));
                 }
                 defaults.push((flag, values));
             }
@@ -1131,6 +1143,28 @@ mod tests {
     }
 
     #[test]
+    fn the_files_mock_selection_is_the_default_for_runs_alone() {
+        let dir =
+            project(r#"{ "test": { "mock": "all", "presets": { "live": ["--mock", "none"] } } }"#);
+        let expanded = |argv: &[&str]| expand(os(argv), dir.path()).unwrap();
+        assert_eq!(
+            expanded(&["lxdev", "test", "--grep", "x"]),
+            os(&["lxdev", "test", "--mock", "all", "--grep", "x"])
+        );
+        assert_eq!(
+            expanded(&["lxdev", "test", "--mock=none"]),
+            os(&["lxdev", "test", "--mock=none"])
+        );
+        let live = expanded(&["lxdev", "test", "--preset", "live"]);
+        assert!(!live.contains(&OsString::from("all")), "{live:?}");
+        // Listing runs nothing.
+        assert_eq!(
+            expanded(&["lxdev", "test", "list"]),
+            os(&["lxdev", "test", "list"])
+        );
+    }
+
+    #[test]
     fn file_defaults_come_first_and_give_way_to_what_is_given() {
         let dir = project(
             r#"{ "test": {
@@ -1227,6 +1261,10 @@ mod tests {
                 "test.entry must be a string",
             ),
             (r#"{ "test": { "tags": ["unit,"] } }"#, "test.tags"),
+            (
+                r#"{ "test": { "mock": "on" } }"#,
+                "test.mock must be \"all\" or \"none\"",
+            ),
             (
                 r#"{ "test": { "openapi": [1] } }"#,
                 "test.openapi must be a list",

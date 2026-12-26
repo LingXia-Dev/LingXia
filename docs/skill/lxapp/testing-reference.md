@@ -242,8 +242,9 @@ The command line wins over the file, the file over the environment;
 
 ## Presets
 
-`lxdev.json` in the project root holds `test.entry`, `test.setup` and named
-`test.presets` (argument lists); its `$schema` is
+`lxdev.json` in the project root holds `test.entry`, `test.setup`, `test.mock`
+(`all` / `none`, the default `--mock`) and named `test.presets` (argument
+lists); its `$schema` is
 `./node_modules/@lingxia/test/schemas/lxdev.schema.json`.
 
 ```bash

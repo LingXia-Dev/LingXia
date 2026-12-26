@@ -130,7 +130,9 @@ Function name (`orders.submit`, switched by the companion).
 ## In tests
 
 - A test answers from the session's selection as it stands, `lxdev mock`
-  changes included. To run a whole suite against mocks: `lxdev test --mock all`.
+  changes included. To run a whole suite against mocks: `lxdev test --mock all`,
+  or `test.mock: "all"` in `lxdev.json`. Functions follow when the companion
+  switches mocks.
 - Each test starts with fresh handler state. A test adds a scenario with
   `t.scenario.use`: [Scenarios in tests](./testing.md#scenarios-in-tests).
 - With `lxdev test --openapi`, a handler's answer is checked like a routed
