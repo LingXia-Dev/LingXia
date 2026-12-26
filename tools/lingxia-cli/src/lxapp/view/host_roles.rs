@@ -103,7 +103,7 @@ mod tests {
         assert!(
             error.starts_with(&format!(
                 "{}:2:19: --lx-shell paints nothing",
-                Path::new("pages/home/index.css").display()
+                Path::new("pages").join("home").join("index.css").display()
             )),
             "{error}"
         );
