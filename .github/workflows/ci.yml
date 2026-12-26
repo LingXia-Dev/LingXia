@@ -136,7 +136,10 @@ jobs:
               - 'crates/lingxia-control-runtime/**'
               - 'crates/lingxia-logic/**'
               - 'crates/lingxia-lxapp/**'
+              - 'crates/lingxia-platform/**'
+              - 'crates/lingxia-service/**'
               - 'crates/lingxia-settings/**'
+              - 'crates/lingxia-surface/**'
               - 'crates/lingxia-transfer/**'
               - 'crates/lingxia-update/**'
               - 'crates/lingxia-webview/**'
@@ -145,6 +148,7 @@ jobs:
               - 'scripts/ci/authority-escape-gate.sh'
               - 'scripts/ci/control-security-gates.sh'
               - 'scripts/ci/test-control-security-gates.sh'
+              - 'scripts/ci/test-programs.mjs'
               - '.github/workflows/ci.yml'
             webview_harmony:
               - 'crates/lingxia-webview/src/harmony/**'
@@ -941,6 +945,11 @@ jobs:
           bash scripts/ci/cargo-test-required.sh -p lingxia-platform --lib windows::update
           if ($LASTEXITCODE -ne 0) { throw 'Windows update helper tests failed' }
           ./scripts/ci/windows-package-smoke.ps1
+
+      - name: Test the runtime against the fake platform
+        if: matrix.suite == 'runtime'
+        shell: bash
+        run: node scripts/ci/test-programs.mjs lingxia
 
       - name: Test Windows media metadata mappings
         if: matrix.suite == 'runtime'
