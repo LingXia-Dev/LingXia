@@ -1439,7 +1439,7 @@ fn show_presented_host(webtag: &WebTag, host: HWND) -> StdResult<()> {
 /// the foreground in a dev session: a test run must not keep pulling the window over the user's
 /// (and flashing its taskbar button when Windows refuses).
 fn show_host_window(host: HWND) {
-    let forward = shown_window_comes_forward();
+    let forward = shown_window_comes_forward(host);
     let activate = if forward && cover::front_of(host) == host {
         WindowsAndMessaging::SET_WINDOW_POS_FLAGS(0)
     } else {
@@ -1483,13 +1483,16 @@ pub(crate) fn launch_comes_forward() -> bool {
 /// Set once the launch has shown a window.
 static LAUNCH_SHOWN: AtomicBool = AtomicBool::new(false);
 
-/// Whether a window shown to be used may take the foreground: the first by
-/// [`launch_comes_forward`], any later one by [`comes_forward`].
-fn shown_window_comes_forward() -> bool {
-    if LAUNCH_SHOWN.swap(true, Ordering::AcqRel) {
-        comes_forward()
-    } else {
+/// Whether `window`, which shows something now, may take the foreground: the first of the launch
+/// by [`launch_comes_forward`], one that comes on screen by [`comes_forward`]. One that is there
+/// already by [`workspace::follows_the_user`]: only what asks for the front brings that.
+fn shown_window_comes_forward(window: HWND) -> bool {
+    if !LAUNCH_SHOWN.swap(true, Ordering::AcqRel) {
         launch_comes_forward()
+    } else if is_window_visible(window) {
+        workspace::follows_the_user(take_act_outside(), app_has_foreground())
+    } else {
+        comes_forward()
     }
 }
 
@@ -7258,6 +7261,9 @@ pub(crate) fn come_forward_if_free() {
 /// [`workspace::open_comes_forward`]. Whether it does.
 #[cfg(feature = "components")]
 pub(crate) fn come_forward_for_open(window: isize) -> bool {
+    if is_to_come(window) {
+        return false;
+    }
     let forward = take_act_outside()
         || workspace::open_comes_forward(
             is_put_away(hwnd_from_handle(window)),
@@ -7275,15 +7281,31 @@ pub(crate) fn has_main_on_screen(appid: &str) -> bool {
         .is_some_and(|key| key.split_once(':').is_some_and(|(main, _)| main == appid))
 }
 
-/// The app opened `appid`. Where the main window shows it already no layout changes, which would
-/// bring the window up: see [`workspace::follows_the_user`].
+/// The app opened something in the main area: what is `newly_shown` there brings the window in
+/// front, what it shows already by [`workspace::follows_the_user`].
 #[cfg(feature = "components")]
-pub(crate) fn come_forward_for_reopen(appid: &str) {
-    if has_main_on_screen(appid)
-        && let Some(window) = primary_host_window_handle()
+pub(crate) fn come_forward_for_main(newly_shown: bool) {
+    let Some(window) = primary_host_window_handle() else {
+        return;
+    };
+    if newly_shown {
+        come_forward_for_open(window);
+    } else if !is_to_come(window)
         && workspace::follows_the_user(take_act_outside(), app_has_foreground())
     {
         restore_and_focus_host_window(window);
+    }
+}
+
+/// The first window of a start comes up by itself, with its content.
+#[cfg(feature = "components")]
+fn is_to_come(window: isize) -> bool {
+    #[cfg(feature = "runtime")]
+    return first_window::is_to_come(hwnd_from_handle(window));
+    #[cfg(not(feature = "runtime"))]
+    {
+        let _ = window;
+        false
     }
 }
 
@@ -10914,7 +10936,7 @@ fn show_webview_window_replacing(
 fn show_replaced_host(webtag: &WebTag, host: HWND, activate: bool) -> StdResult<()> {
     first_window::show_host(webtag, host, || {
         let answers = take_act_outside();
-        let activate = activate && shown_window_comes_forward();
+        let activate = activate && shown_window_comes_forward(host);
         if !answers && (is_window_visible(host) && !activate || stays_away(host)) {
             return Ok(());
         }
@@ -11929,9 +11951,9 @@ fn release_fullscreen_drill(webtag_key: &str) {
 }
 
 fn show_native_view(view: WindowsWebViewNativeView, title: &str, activate: bool) -> StdResult<()> {
-    let activate = activate && shown_window_comes_forward();
-    let title = to_wide(title);
     let hwnd = hwnd_from_handle(view.window);
+    let activate = activate && shown_window_comes_forward(hwnd);
+    let title = to_wide(title);
     unsafe {
         let _ = WindowsAndMessaging::SetWindowTextW(hwnd, PCWSTR(title.as_ptr()));
         let mut flags = WindowsAndMessaging::SWP_NOMOVE | WindowsAndMessaging::SWP_NOSIZE;

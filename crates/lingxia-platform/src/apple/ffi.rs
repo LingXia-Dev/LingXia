@@ -306,7 +306,7 @@ mod bridge {
         // One-shot intent: the next layout publication may replace a browser
         // tab that covers this lxapp's main (mirrors the Windows handler).
         #[swift_bridge(swift_name = "LxApp.requestLxappMainActivation")]
-        fn request_lxapp_main_activation(appid: &str);
+        fn request_lxapp_main_activation(appid: &str, newly_shown: bool);
 
         #[swift_bridge(swift_name = "LxApp.bringAppForward")]
         fn bring_app_forward();

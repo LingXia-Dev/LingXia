@@ -600,7 +600,7 @@ impl NativeHost for Platform {
     }
 
     // The plan alone drives presentation here; there is no cover to replace.
-    fn request_lxapp_main_activation(&self, _appid: &str) {}
+    fn request_lxapp_main_activation(&self, _appid: &str, _newly_shown: bool) {}
 
     // Not called: region moves here are never `Shell`.
     fn move_app_region(

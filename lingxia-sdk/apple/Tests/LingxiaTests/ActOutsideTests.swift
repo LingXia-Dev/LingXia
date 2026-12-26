@@ -35,15 +35,6 @@ final class ActOutsideTests: XCTestCase {
         }
     }
 
-    func testAFloatDoesNotTakeAnLxappsTurnToComeForward() {
-        var act = ActOutside()
-        act.mounts("a", appActive: true)
-        act.mounts("b", appActive: false)
-        XCTAssertFalse(act.bringsForward(putAway: false, appActive: false, driven: false, float: true, now: 100))
-        XCTAssertTrue(
-            act.bringsForward(putAway: false, appActive: false, driven: false, opened: "b", shown: true, now: 100))
-    }
-
     /// The window is up: the open needs no press to come in front, and must not leave it behind.
     func testAnOpenWithTheWindowUpUsesThePressToo() {
         var act = ActOutside()
@@ -52,37 +43,18 @@ final class ActOutsideTests: XCTestCase {
         XCTAssertFalse(act.take(now: 101))
     }
 
-    func testAnLxappThatOpensItselfAgainStaysBehindAnotherProgram() {
+    func testAMainThatIsNothingNewStaysBehindAnotherProgram() {
         var act = ActOutside()
-        act.mounts("a", appActive: true)
-        func opensAgain(active: Bool = false) -> Bool {
-            act.bringsForward(putAway: false, appActive: active, driven: false, opened: "a", shown: true, now: 100)
+        func opens(nothingNew: Bool, active: Bool = false) -> Bool {
+            act.bringsForward(
+                putAway: false, appActive: active, driven: false, nothingNew: nothingNew, now: 100)
         }
-        XCTAssertFalse(opensAgain())
+        XCTAssertTrue(opens(nothingNew: false))
+        XCTAssertFalse(opens(nothingNew: true))
         act.mark(now: 99)
-        XCTAssertTrue(opensAgain(), "the tray was pressed")
-        XCTAssertFalse(opensAgain())
-        XCTAssertTrue(opensAgain(active: true))
-    }
-
-    /// Its page is there before the open asks to come in front.
-    func testAnLxappNewToTheWindowComesForwardOnce() {
-        var act = ActOutside()
-        func opens(_ appId: String, shown: Bool = true) -> Bool {
-            act.bringsForward(putAway: false, appActive: false, driven: false, opened: appId, shown: shown, now: 100)
-        }
-        act.mounts("a", appActive: true)
-        act.mounts("b", appActive: false)
-        XCTAssertTrue(opens("b"))
-        act.mounts("b", appActive: false)
-        XCTAssertFalse(opens("b"), "a restart brings back what was there")
-        act.mounts("a", appActive: false)
-        act.seen()
-        XCTAssertFalse(opens("a"), "the user was back since")
-        // One that is in the window already is mounted after it asked.
-        XCTAssertTrue(opens("b", shown: false))
-        act.mounts("b", appActive: false)
-        XCTAssertFalse(opens("b"))
+        XCTAssertTrue(opens(nothingNew: true), "the tray was pressed")
+        XCTAssertFalse(opens(nothingNew: true))
+        XCTAssertTrue(opens(nothingNew: true, active: true))
     }
 
     @MainActor

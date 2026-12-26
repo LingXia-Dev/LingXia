@@ -123,13 +123,23 @@ impl WindowsShell for SdkShell {
         None
     }
 
-    fn activate_main(&self, appid: &str) {
+    fn activate_main(&self, appid: &str, newly_shown: bool) {
         #[cfg(feature = "shell-chrome")]
         if self.chrome() {
-            crate::shell::request_lxapp_main_activation(appid);
+            crate::shell::request_lxapp_main_activation(appid, newly_shown);
             return;
         }
-        crate::window_host::come_forward_for_reopen(appid);
+        let _ = appid;
+        crate::window_host::come_forward_for_main(newly_shown);
+    }
+
+    fn main_shown(&self, appid: &str) {
+        #[cfg(feature = "shell-chrome")]
+        if self.chrome() {
+            crate::shell::lxapp_main_shown(appid);
+        }
+        #[cfg(not(feature = "shell-chrome"))]
+        let _ = appid;
     }
 
     fn present_layout(&self, plan: &LayoutPresentationPlan) {
@@ -302,7 +312,7 @@ impl WindowsSwitcher for SdkShell {
     }
 
     fn app_hidden(&self, appid: &str) {
-        if crate::shell::take_lxapp_main_activation(appid) {
+        if crate::shell::take_lxapp_main_activation(appid).is_some() {
             log::debug!("dropped lxapp main activation for hidden {appid}");
         }
     }

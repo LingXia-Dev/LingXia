@@ -266,12 +266,13 @@ extension LxApp {
     /// The main-queue hop precedes the activation's own layout commit, so the
     /// reconciler observes the flag before deciding whether a covering
     /// browser tab may be replaced.
-    nonisolated static func requestLxappMainActivation(appid: RustStr) {
+    nonisolated static func requestLxappMainActivation(appid: RustStr, newly_shown: Bool) {
         let appId = appid.toString()
         guard !appId.isEmpty else { return }
         dispatchOnMain {
             #if os(macOS)
-            LxAppLayoutReconciler.requestLxappMainActivation(appId: appId, raiseHost: true)
+            LxAppLayoutReconciler.requestLxappMainActivation(
+                appId: appId, raiseHost: true, newlyShown: newly_shown)
             #endif
         }
     }

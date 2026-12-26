@@ -3210,8 +3210,19 @@ impl LxApp {
     /// publication above, this one-shot intent may replace a browser that is
     /// physically covering an already-active lxapp graph node.
     pub fn activate_main(&self) {
-        self.platform.request_lxapp_main_activation(&self.appid);
+        self.activate_main_as(!self.is_active_main());
+    }
+
+    /// [`Self::activate_main`] behind an open, which made this the active main already.
+    pub(crate) fn activate_main_as(&self, newly_shown: bool) {
+        self.platform
+            .request_lxapp_main_activation(&self.appid, newly_shown);
         self.set_active_main_in_graph();
+    }
+
+    /// Whether a desktop window's main area shows this lxapp.
+    pub(crate) fn is_active_main(&self) -> bool {
+        self.desktop_active_main_appid().flatten().as_ref() == Some(&self.appid)
     }
 
     /// Whether `id` names a surface the host declared: a `lingxia.yaml` panel
@@ -3421,7 +3432,8 @@ impl LxApp {
             manager.push_lxapp_stack(self.appid.clone());
         }
 
-        self.platform.request_lxapp_main_activation(&self.appid);
+        self.platform
+            .request_lxapp_main_activation(&self.appid, true);
         if !controller.promote_aside_to_main(
             &surface_id,
             &self.listing_name(),
@@ -3508,7 +3520,8 @@ impl LxApp {
             }
         }
         if let Some(successor) = successor {
-            self.platform.request_lxapp_main_activation(&successor);
+            self.platform
+                .request_lxapp_main_activation(&successor, false);
         }
         Ok(())
     }

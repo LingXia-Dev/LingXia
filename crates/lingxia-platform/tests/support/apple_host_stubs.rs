@@ -56,7 +56,7 @@ host_stub!(show_splash_campaign(image_path: RustStr, duration_ms: u32));
 host_stub!(update_tabbar_ui(appid: RustStr));
 host_stub!(present_layout(window_id: RustStr, layout_json: RustStr));
 host_stub!(close_surface(id: RustStr, appid: RustStr, reason: RustStr) -> bool);
-host_stub!(request_lxapp_main_activation(appid: RustStr));
+host_stub!(request_lxapp_main_activation(appid: RustStr, newly_shown: bool));
 host_stub!(bring_app_forward());
 host_stub!(navigate(appid: RustStr, webtag: RustStr, animation_type: i32));
 host_stub!(

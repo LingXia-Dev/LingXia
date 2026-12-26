@@ -186,7 +186,7 @@ pub trait Presenter: Send + Sync + 'static {
         webtag: String,
         animation_type: AnimationType,
     ) -> Result<(), Error>;
-    fn request_lxapp_main_activation(&self, appid: &str);
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool);
     fn lxapp_region_moves(&self) -> LxAppRegionMoves;
     fn move_app_region(&self, appid: &str, to: Region) -> Result<(), Error>;
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error>;
@@ -224,8 +224,8 @@ impl<P: NativeHost + NativeSurfaces + NativeLaunchFace> Presenter for P {
     ) -> Result<(), Error> {
         NativeHost::navigate(self, appid, webtag, animation_type)
     }
-    fn request_lxapp_main_activation(&self, appid: &str) {
-        NativeHost::request_lxapp_main_activation(self, appid)
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool) {
+        NativeHost::request_lxapp_main_activation(self, appid, newly_shown)
     }
     fn lxapp_region_moves(&self) -> LxAppRegionMoves {
         NativeHost::lxapp_region_moves(self)

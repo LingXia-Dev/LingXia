@@ -85,8 +85,10 @@ pub fn open_lxapp_in_region(
 ) -> Result<Arc<LxApp>, lingxia_error::Error> {
     match region {
         LxAppOpenRegion::Main => {
+            let shown =
+                super::runtime_registry::try_get(appid).is_some_and(|app| app.is_active_main());
             let app = open_lxapp(appid, options)?;
-            app.activate_main();
+            app.activate_main_as(!shown);
             Ok(app)
         }
         LxAppOpenRegion::Aside => {

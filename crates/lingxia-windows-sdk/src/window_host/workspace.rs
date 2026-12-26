@@ -44,9 +44,10 @@ pub(super) fn open_comes_forward(put_away: bool, app_in_front: bool, driven: boo
     !stays_away(put_away, app_in_front) && (app_in_front || !driven)
 }
 
-/// Whether the window comes in front for an open that leaves its main area as it is: a float, a
-/// cover, or the lxapp it shows already. Only as the answer to the user, or in the app the user is
-/// in: what the app opens by itself never takes the keyboard from another program.
+/// Whether the window comes in front for what leaves its main area as it is, a float, a cover or
+/// the lxapp it shows already, and for what is shown there without asking for the front. Only as
+/// the answer to the user, or in the app the user is in: what the app opens by itself never takes
+/// the keyboard from another program.
 pub(super) fn follows_the_user(answers: bool, app_in_front: bool) -> bool {
     answers || app_in_front
 }

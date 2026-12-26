@@ -410,7 +410,11 @@ pub trait NativeHost: Send + Sync + 'static {
     /// request to put this lxapp in front. Most skins reconcile directly from
     /// the layout plan; Windows uses the intent to replace a browser cover
     /// without treating unrelated resize/aside publications as activations.
-    fn request_lxapp_main_activation(&self, appid: &str);
+    ///
+    /// `newly_shown`: this open brings the lxapp into the main area, and the window comes in front
+    /// for it. For an lxapp that was there, or that another one left the area to, it stays behind
+    /// another program, unless the user asked by a press outside the window.
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool);
 
     /// Whether and how this host moves a live lxapp between main and the side
     /// panel without restarting it.

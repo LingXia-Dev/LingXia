@@ -5553,7 +5553,8 @@ impl LxApp {
                 sheet: stored.sheet,
             })?;
         } else {
-            self.platform.request_lxapp_main_activation(&self.appid);
+            self.platform
+                .request_lxapp_main_activation(&self.appid, false);
             self.tell_reopened();
         }
         Ok(())

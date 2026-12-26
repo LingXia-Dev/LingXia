@@ -332,9 +332,9 @@ impl NativeHost for Platform {
         Ok(())
     }
 
-    fn request_lxapp_main_activation(&self, appid: &str) {
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool) {
         if let Some(shell) = super::shell::shell() {
-            shell.activate_main(appid);
+            shell.activate_main(appid, newly_shown);
         }
     }
 

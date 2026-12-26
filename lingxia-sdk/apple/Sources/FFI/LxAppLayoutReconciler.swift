@@ -48,16 +48,17 @@ enum LxAppLayoutReconciler {
     /// sidebar highlight follows it even when the active main did not change.
     private static var requestedLxappMainActivation: String?
 
-    /// `raiseHost` is true only for the runtime's explicit `lx.nav.go({ app }, { placement })`;
-    /// a sidebar click already runs in the foreground, and an lxapp restart or
+    /// `raiseHost` is true only for an open the runtime asks for, such as
+    /// `lx.control.workspace.open`; a sidebar click already runs in the foreground, and an lxapp restart or
     /// self-close must never pull this host over another app.
-    static func requestLxappMainActivation(appId: String, raiseHost: Bool) {
+    static func requestLxappMainActivation(appId: String, raiseHost: Bool, newlyShown: Bool = false) {
         requestedLxappMainActivation = appId
         guard let shell = LxAppActiveHost.activeShell else { return }
         if raiseHost {
             // Not a click in this process's foreground window: order the host
-            // front before the layout commit, unless the user put it away.
-            shell.orderFrontForOpen(main: appId)
+            // front before the layout commit, for what is new there and unless
+            // the user put it away.
+            shell.orderFrontForOpen(nothingNew: !newlyShown)
         }
         // The sidebar highlight is not in the surface graph. Selecting here
         // covers a reopen whose active main did not change, so no later plan
