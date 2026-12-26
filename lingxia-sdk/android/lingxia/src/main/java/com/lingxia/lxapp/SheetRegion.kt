@@ -60,7 +60,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         }
     }
 
-    private val overlay = FrameLayout(activity).apply {
+    private val overlay = CoverLayout(activity).apply {
         visibility = View.GONE
         elevation = dp(16f).toFloat()
     }
@@ -201,6 +201,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         )
         activePane = pane
 
+        overlay.covers = true
         overlay.visibility = View.VISIBLE
         overlay.bringToFront()
         layoutSheet()
@@ -282,6 +283,7 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         }
         // Slide out from wherever it is (a drag may have moved it), then let the pane go.
         exitingPane = pane
+        overlay.covers = false
         backdrop.isClickable = false
         val height = sheetCard.height.coerceAtLeast(1)
         val remaining = (height - sheetCard.translationY).coerceAtLeast(0f)

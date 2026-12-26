@@ -40,6 +40,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
+import com.lingxia.lxapp.CoverLayout
 import com.lingxia.lxapp.LxApp
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.R
@@ -182,7 +183,7 @@ internal class MediaPreviewFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = FrameLayout(context).apply {
+        val root = CoverLayout(context).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
             visibility = View.VISIBLE

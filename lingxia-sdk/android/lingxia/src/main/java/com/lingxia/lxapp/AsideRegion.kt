@@ -115,12 +115,14 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         .getFloat(PREF_RATIO, DEFAULT_RATIO)
     private val divider = DividerView(activity)
     private val paneHost = FrameLayout(activity)
-    val view = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
+    /** A cover while it lies over the main; docked, it leaves the main in reach. */
+    private val view = CoverLayout(activity).apply {
         visibility = View.GONE
-        isClickable = true
-        addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
-        addView(paneHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
+            addView(paneHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
     /** The tongue a collapsed slot leaves at the edge; a tap or a pull brings the slot back. */
     private val ear = TongueView(activity).apply {
@@ -261,6 +263,8 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val status = LxAppActivity.getStatusBarHeight(activity)
         val shown = showing()
         val over = overlay
+        view.covers = over
+        view.isClickable = !over
         view.visibility = if (shown) View.VISIBLE else View.GONE
         (view.layoutParams as FrameLayout.LayoutParams).apply {
             width = if (over) ViewGroup.LayoutParams.MATCH_PARENT else dockedWidth()
@@ -307,7 +311,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)
             ear.count = slot?.children?.count(::hosts) ?: 0
         }
-        listOf(view, divider, ear).forEach { host.bringChildToFront(it) }
+        listOf(view, divider, ear).forEach { it.bringToFront() }
         activity.onAsideLayoutChanged()
         placeEar()
     }

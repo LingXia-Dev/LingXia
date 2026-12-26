@@ -1654,7 +1654,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
     }
 
-    private final class UiSurface extends SurfaceView {
+    private final class UiSurface extends SurfaceView implements com.lingxia.lxapp.FocusReturn {
         private final GpuHighlight.Highlight pressedOverlay = new GpuHighlight.Highlight();
         private final GpuHighlight.Highlight focusOverlay = new GpuHighlight.Highlight();
         private final int slop;
@@ -2091,9 +2091,15 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(focused, direction, previouslyFocusedRect);
             if (destroyed) return;
-            if (!focused) { nativeFocusLeft(host); if (ime != null) ime.clear(true); }
-            else if (!isInTouchMode() && (ime == null || !ime.hasFocus()))
+            if (!focused) { nativeFocusLeft(host); if (ime != null) ime.leave(); }
+            else if (!isInTouchMode() && (ime == null || !ime.isActive()))
                 nativeFocusEntered(host, direction == View.FOCUS_BACKWARD || direction == View.FOCUS_UP);
+        }
+        @Override public void returnFocus() {
+            if (destroyed) return;
+            // First, so that focus without touch goes to this editor and not to the next control.
+            if (active && hasFrame()) ime.comeBack(GpuView.this.frame().generation());
+            requestFocus();
         }
         @Override public boolean dispatchHoverEvent(MotionEvent event) {
             android.view.accessibility.AccessibilityManager manager = (android.view.accessibility.AccessibilityManager)getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);

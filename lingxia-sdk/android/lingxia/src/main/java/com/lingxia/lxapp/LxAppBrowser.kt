@@ -371,7 +371,7 @@ internal object LxAppBrowser {
         val density = activity.resources.displayMetrics.density
         palette = currentPalette()
 
-        val container = FrameLayout(activity).apply {
+        val container = CoverLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
