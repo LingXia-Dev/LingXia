@@ -11,7 +11,7 @@ use std::sync::Arc;
 pub enum MenuAction {
     Cut,
     Copy,
-    /// Always offered in an editor; the platform reads its clipboard only on click.
+    /// Offered in every editor that takes edits; the platform reads its clipboard only on click.
     Paste,
     SelectAll,
     Undo,
@@ -133,19 +133,17 @@ impl MenuState {
             }
             Some(_) => {}
         }
+        let editable = !input.attributes.read_only;
         let mut actions = Vec::new();
-        if selected && !input.secure {
-            actions.extend([MenuAction::Cut, MenuAction::Copy]);
-        }
-        actions.push(MenuAction::Paste);
-        if !edit.text.is_empty() {
-            actions.push(MenuAction::SelectAll);
-        }
-        if edit.can_undo {
-            actions.push(MenuAction::Undo);
-        }
-        if edit.can_redo {
-            actions.push(MenuAction::Redo);
+        let mut offer = |offered: bool, action| actions.extend(offered.then_some(action));
+        offer(selected && !input.secure && editable, MenuAction::Cut);
+        offer(selected && !input.secure, MenuAction::Copy);
+        offer(editable, MenuAction::Paste);
+        offer(!edit.text.is_empty(), MenuAction::SelectAll);
+        offer(edit.can_undo && editable, MenuAction::Undo);
+        offer(edit.can_redo && editable, MenuAction::Redo);
+        if actions.is_empty() {
+            return None;
         }
         Some(TextMenu {
             target: MenuTarget::Editor {
