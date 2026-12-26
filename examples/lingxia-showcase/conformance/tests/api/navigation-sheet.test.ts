@@ -25,15 +25,23 @@ async function supportsSheets(t: Fixture): Promise<boolean> {
   return t.app.logic.eval(({ lx }) => lx.supports('nav.appSheet'));
 }
 
-/** Open `app` from the showcase's Logic and keep its handle; the reasons it closed with land in a log. */
+/** Open `app` from the showcase's Logic and keep its handle; the reasons it closed with land in a log.
+ *  The first WebView of a run can take over 10 s on a slow machine. One that takes longer than 25 s
+ *  fails, and closes once it opens, so it does not cover the tests after. */
 function open(t: Fixture, app: string, options: Record<string, unknown>, page?: string): Promise<Opened> {
-  return t.app.logic.eval(async ({ lx }, app, options, page, log) => {
+  return t.app.logic.eval({ timeout: 30_000 }, async ({ lx }, app, options, page, log) => {
     const g = globalThis as Record<string, unknown>;
     const reasons = (g[log] ??= {}) as Record<string, string[]>;
     const started = Date.now();
     const target = page ? { app, page } : { app };
     const sheet = lx.nav.open(target, options as { placement: 'sheet' });
-    await sheet.opened;
+    let late: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([sheet.opened, new Promise<never>((_, reject) => {
+      late = setTimeout(() => {
+        void sheet.opened.then(() => sheet.close()).catch(() => undefined);
+        reject(new Error(`${app} did not open in 25 s`));
+      }, 25_000);
+    })]).finally(() => { if (late !== undefined) clearTimeout(late); });
     const ms = Date.now() - started;
     void sheet.closed.then((event) => { (reasons[app] ??= []).push(event.reason); });
     (g[`${log}:${app}`] as unknown) = sheet;
