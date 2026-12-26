@@ -979,7 +979,7 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
                 lparam,
                 system: false,
             };
-            if ime.settles_first(vk, held.ctrl, again) {
+            if ime.settles_first(vk, held.command(), again) {
                 return Some(LRESULT(0));
             }
             // An editor's `keys`, then the page's key commands, before the editor edits.
@@ -991,7 +991,7 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
                 page.input.borrow_mut().swallow_char = true;
                 return Some(LRESULT(0));
             }
-            match crate::ime::key(host, vk, held.shift, held.ctrl) {
+            match crate::ime::key(host, vk, held) {
                 crate::ime::KeyUse::Taken => {
                     page.input.borrow_mut().swallow_char = true;
                     return Some(LRESULT(0));

@@ -3,11 +3,12 @@
 //! composition into the session's input protocol. The core may call in from any thread;
 //! window and IMM work runs on the page's thread.
 use crate::WindowsAdapter;
+use crate::keys::Held;
 use crate::view::Typed;
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::ReturnKey;
 use lingxia_view::platform::{EditOutcome, Hold};
-use lingxia_view::session::host::{CaretState, FrameSnapshot, ViewHost, WeakViewHost};
+use lingxia_view::session::host::{CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost};
 use lingxia_view::text::caret::{Act, CaretKey, Motion, Toward, Unit, motions};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -723,17 +724,22 @@ pub(crate) fn character(host: &Host, unit: u16) -> bool {
     }
 }
 
-/// Page thread: a key press, by virtual key.
-pub(crate) fn key(host: &Host, vk: u16, shift: bool, ctrl: bool) -> KeyUse {
+/// What an editor makes of a key press.
+#[derive(Clone, Debug, PartialEq)]
+enum Pressed {
+    Caret(Vec<Motion>),
+    Menu(MenuAction),
+    /// Leave it to `WM_CHAR`.
+    Character,
+    Page,
+}
+
+fn pressed(vk: u16, held: Held) -> Pressed {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         VIRTUAL_KEY, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
         VK_SPACE, VK_UP,
     };
-    let ime = &host.adapter().ime;
-    if !ime.connected() {
-        return KeyUse::Page;
-    }
-    let taken = |done: bool| if done { KeyUse::Taken } else { KeyUse::Page };
+    let ctrl = held.command();
     let caret = match VIRTUAL_KEY(vk) {
         VK_LEFT => Some(CaretKey::Left),
         VK_RIGHT => Some(CaretKey::Right),
@@ -746,47 +752,42 @@ pub(crate) fn key(host: &Host, vk: u16, shift: bool, ctrl: bool) -> KeyUse {
         _ => None,
     };
     if let Some(key) = caret {
-        return taken(edit(host, |m| Some(m.go(&motions(key, shift, ctrl)))));
+        return Pressed::Caret(motions(key, held.shift, ctrl));
     }
     if ctrl {
-        return match vk {
-            0x41 => taken(edit(host, |m| Some(m.select_all()))),
-            0x43 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Copy,
-            )),
-            0x58 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Cut,
-            )),
-            0x56 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Paste,
-            )),
-            0x5A if shift => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Redo,
-            )),
-            0x5A => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Undo,
-            )),
-            0x59 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Redo,
-            )),
-            _ => KeyUse::Page,
-        };
+        return Pressed::Menu(match vk {
+            0x41 => MenuAction::SelectAll,
+            0x43 => MenuAction::Copy,
+            0x58 => MenuAction::Cut,
+            0x56 => MenuAction::Paste,
+            0x5A if held.shift => MenuAction::Redo,
+            0x5A => MenuAction::Undo,
+            0x59 => MenuAction::Redo,
+            _ => return Pressed::Page,
+        });
     }
-    match vk {
-        v if v == VK_BACK.0 || v == VK_RETURN.0 || v == VK_SPACE.0 => KeyUse::Character,
-        _ => KeyUse::Page,
+    match VIRTUAL_KEY(vk) {
+        VK_BACK | VK_RETURN | VK_SPACE => Pressed::Character,
+        _ => Pressed::Page,
     }
 }
 
+/// Page thread: a key press, by virtual key.
+pub(crate) fn key(host: &Host, vk: u16, held: Held) -> KeyUse {
+    if !host.adapter().ime.connected() {
+        return KeyUse::Page;
+    }
+    let done = match pressed(vk, held) {
+        Pressed::Caret(motions) => edit(host, |m| Some(m.go(&motions))),
+        Pressed::Menu(action) => menu_action(host, action),
+        Pressed::Character => return KeyUse::Character,
+        Pressed::Page => false,
+    };
+    if done { KeyUse::Taken } else { KeyUse::Page }
+}
+
 /// An editor menu or shortcut action; false when no editor is connected.
-pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::MenuAction) -> bool {
-    use lingxia_view::session::host::MenuAction;
+pub(crate) fn menu_action(host: &Host, action: MenuAction) -> bool {
     let ime = &host.adapter().ime;
     let Some((selected, secure)) = ime.mirror(|m| (m.selected(), m.secure)) else {
         return false;
@@ -998,7 +999,7 @@ mod os {
 
 #[cfg(test)]
 mod tests {
-    use super::{CaretKey, Mirror, Typed, motions};
+    use super::{CaretKey, Held, MenuAction, Mirror, Pressed, Typed, motions, pressed};
     use serde_json::json;
 
     fn mirror(text: &str, at: u32) -> Mirror {
@@ -1075,6 +1076,31 @@ mod tests {
             ops(m.replace_all("x")),
             ["finishComposition", "selectAll", "replace"]
         );
+    }
+
+    #[test]
+    fn altgr_types_its_letter_and_ctrl_commands() {
+        let ctrl = Held {
+            ctrl: true,
+            ..Held::default()
+        };
+        let altgr = Held { alt: true, ..ctrl };
+        for (key, action) in [
+            (0x41, MenuAction::SelectAll),
+            (0x43, MenuAction::Copy),
+            (0x58, MenuAction::Cut),
+            (0x56, MenuAction::Paste),
+            (0x5A, MenuAction::Undo),
+            (0x59, MenuAction::Redo),
+        ] {
+            assert_eq!(pressed(key, ctrl), Pressed::Menu(action));
+            assert_eq!(pressed(key, altgr), Pressed::Page, "its character follows");
+        }
+        let shifted = Held {
+            shift: true,
+            ..ctrl
+        };
+        assert_eq!(pressed(0x5A, shifted), Pressed::Menu(MenuAction::Redo));
     }
 
     #[test]
