@@ -545,6 +545,8 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   only the host's own cover and drawer take the whole window. Its ground comes at once, dimmed
   when modal; the float comes with its first content, or after 1 s with a spinner, from the edge it lies at
   (centred: it fades in).
+- On macOS a float that touches no side of what it lies over has a soft shadow and a hairline, the
+  theme's line on an overlay. One that touches a side has neither. Windows gives it the system's.
 - A press on the ground closes a float that a tap outside closes, and does nothing else. A press on the
   sidebar never closes one. Under a modal float the card gets no press, no key and no screen
   reader; the sidebar and the window's buttons work.

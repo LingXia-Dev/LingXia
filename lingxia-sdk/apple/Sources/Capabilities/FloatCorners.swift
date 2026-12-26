@@ -7,11 +7,16 @@ import QuartzCore
 struct FloatCorners: Equatable {
     let window: CACornerMask
     let card: CACornerMask
+    /// From the card to the nearest side of its region; 0 where it touches one.
+    let room: CGFloat
 
     /// Frames in one coordinate space, y up. `clip` is the rounded shape, nil when there is none.
     init(region: CGRect, card: CGRect, clip: CGRect?) {
         window = clip.map { Self.shared(region, $0) } ?? []
         self.card = CACornerMask.all.subtracting(Self.shared(card, region))
+        let nearest = min(
+            card.minX - region.minX, region.maxX - card.maxX, card.minY - region.minY, region.maxY - card.maxY)
+        room = nearest < 1 ? 0 : nearest
     }
 
     private static func shared(_ a: CGRect, _ b: CGRect) -> CACornerMask {

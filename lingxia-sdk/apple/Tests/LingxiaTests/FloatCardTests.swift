@@ -27,7 +27,7 @@ final class FloatCardTests: XCTestCase {
     }
 
     private func brightness(_ card: FloatCard) throws -> CGFloat {
-        let ground = try XCTUnwrap(card.layer?.backgroundColor)
+        let ground = try XCTUnwrap(card.subviews.first?.layer?.backgroundColor)
         return try XCTUnwrap(NSColor(cgColor: ground)?.usingColorSpace(.sRGB)).brightnessComponent
     }
 
@@ -39,6 +39,44 @@ final class FloatCardTests: XCTestCase {
         LxAppAppearanceRegistry.set(appId: "float-card", dark: false)
         card.updateGround()
         XCTAssertGreaterThan(try brightness(card), 0.8)
+    }
+
+    /// `room` points from the nearest side of a wide region.
+    private func lie(_ card: FloatCard, room: CGFloat) {
+        let region = NSRect(x: 0, y: 0, width: 2000, height: 2000)
+        card.setFrameOrigin(NSPoint(x: room, y: 900))
+        card.take(FloatCorners(region: region, card: card.frame, clip: nil))
+    }
+
+    func testACardThatStandsFreeHasAShadowRoundItAndALine() throws {
+        let card = card("float-card")
+        lie(card, room: 300)
+        let layer = try XCTUnwrap(card.layer), page = try XCTUnwrap(card.subviews.first?.layer)
+        XCTAssertGreaterThan(layer.shadowOpacity, 0)
+        XCTAssertFalse(layer.masksToBounds, "it would cut the shadow")
+        XCTAssertEqual(layer.shadowPath?.boundingBox, card.bounds)
+        XCTAssertGreaterThan(page.borderWidth, 0)
+        XCTAssertTrue(page.masksToBounds)
+
+        card.setFrameSize(NSSize(width: 500, height: 320))
+        lie(card, room: 300)
+        XCTAssertEqual(layer.shadowPath?.boundingBox, CGRect(x: 0, y: 0, width: 500, height: 320))
+    }
+
+    func testTheShadowEndsBeforeTheWindowDoes() throws {
+        let card = card("float-card"), layer = try XCTUnwrap(card.layer)
+        for room: CGFloat in [4, 20, 60, 300] {
+            lie(card, room: room)
+            XCTAssertLessThanOrEqual(2 * layer.shadowRadius - layer.shadowOffset.height, room)
+        }
+    }
+
+    func testACardThatTouchesItsRegionHasNoEdge() {
+        let card = card("float-card")
+        lie(card, room: 300)
+        lie(card, room: 0)
+        XCTAssertEqual(card.layer?.shadowOpacity, 0)
+        XCTAssertEqual(card.subviews.first?.layer?.borderWidth, 0)
     }
 
     func testASlowWebPageLeavesTheSpinnerOnTheGroundUntilItDraws() {

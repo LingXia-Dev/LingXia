@@ -587,7 +587,7 @@ enum LxAppSurface {
             // attach its own compositing layers after presentation; placing the
             // button in the window overlay prevents those layers from covering
             // part of the circle.
-            let card = contentHost.superview as? FloatCard
+            let card = floatLayout?.card
             addCloseButton(
                 to: windowContent, anchoredTo: card ?? contentHost, margin: card?.closeButtonMargin ?? 12,
                 id: id, appId: appId)
@@ -1712,7 +1712,7 @@ enum LxAppSurface {
         }
         var cardFrame = surfaceFrame.offsetBy(dx: -context.frame.minX, dy: -context.frame.minY)
         // Beside the window, not hidden: a hidden page draws nothing.
-        if entry.awaitsPage { cardFrame.origin.x = -cardFrame.width }
+        if entry.awaitsPage { cardFrame.origin.x = -cardFrame.width - FloatCard.shadowReach }
         layout.card?.frame = cardFrame
         roundCorners(of: window.contentView, card: layout.card, in: context, cardFrame: surfaceFrame)
         follow(entry, anchor: context.anchorView)
@@ -1846,7 +1846,7 @@ enum LxAppSurface {
     /// aside panel, or the Runner phone's screen.
     private static func roundCorners(
         of content: NSView?,
-        card: NSView?,
+        card: FloatCard?,
         in context: SurfaceContext,
         cardFrame: NSRect
     ) {
@@ -1858,7 +1858,7 @@ enum LxAppSurface {
         content?.layer?.cornerRadius = clip?.layer?.cornerRadius ?? 0
         content?.layer?.maskedCorners = corners.window
         content?.layer?.masksToBounds = !corners.window.isEmpty
-        card?.layer?.maskedCorners = corners.card
+        card?.take(corners)
     }
 
     /// The nearest view at or above `view` that clips to rounded corners.
