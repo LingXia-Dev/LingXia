@@ -295,7 +295,10 @@ pub(crate) fn covers(page: isize) -> bool {
 
 /// The page window went away: its panel's windows went with it.
 pub(crate) fn forget(page: isize) {
-    if let Some(panel) = PANELS.with(|panels| panels.borrow_mut().remove(&page)) {
+    let panel = crate::in_callback(&PANELS, "panel of a closing page", |panels| {
+        panels.borrow_mut().remove(&page)
+    });
+    if let Some(panel) = panel.flatten() {
         // SAFETY: fonts this thread made.
         let _ = unsafe { DeleteObject(HGDIOBJ(panel.font.0)) };
         if !panel.detail_font.is_invalid() {
@@ -460,13 +463,14 @@ pub(crate) fn layout(page: isize) {
 fn page_of_panel(window: HWND) -> Option<isize> {
     // SAFETY: reads a window's parent.
     let page = unsafe { GetParent(window) }.ok()?.0 as isize;
-    PANELS.with(|panels| {
+    crate::in_callback(&PANELS, "panel of a failed page", |panels| {
         panels
             .borrow()
             .get(&page)
             .filter(|panel| panel.window == window.0 as isize)
             .map(|_| page)
     })
+    .flatten()
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -586,12 +590,13 @@ fn detail_colors(hwnd: HWND, dc: HDC) -> LRESULT {
     unsafe {
         SetTextColor(dc, COLORREF(muted));
         SetBkColor(dc, COLORREF(background));
-        let brush = BRUSHES.with(|brushes| {
+        let brush = crate::in_callback(&BRUSHES, "colours of a failed page's panel", |brushes| {
             *brushes
                 .borrow_mut()
                 .entry(background)
                 .or_insert_with(|| CreateSolidBrush(COLORREF(background)).0 as isize)
-        });
+        })
+        .unwrap_or_default();
         LRESULT(HBRUSH(brush as *mut _).0 as isize)
     }
 }

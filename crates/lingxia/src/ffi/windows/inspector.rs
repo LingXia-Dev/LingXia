@@ -13,7 +13,7 @@ use lingxia_view_windows::lingxia_view::session::host::Failure;
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view_windows::lingxia_view::session::logic::{ToLogic, ToView};
 use lingxia_view_windows::lingxia_view::session::state::{StateSignal, StateWrite};
-use lingxia_view_windows::{Dispatcher, Page, Pull, Scheme, Shell};
+use lingxia_view_windows::{Dispatcher, Page, Pull, Scheme, Shell, in_callback};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicIsize, Ordering};
@@ -425,8 +425,9 @@ fn cleanup_inspector() {
         return;
     }
     // Dropped outside the borrow: tearing the page down can send this window messages.
-    let page = LIVE_PAGE.with(|slot| slot.borrow_mut().take());
-    drop(page);
+    drop(in_callback(&LIVE_PAGE, "Inspector window's end", |slot| {
+        slot.borrow_mut().take()
+    }));
     if let Some((_, session)) = ACTIVE_SESSION
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -437,6 +438,15 @@ fn cleanup_inspector() {
     *ACTIVE_DISPATCHER.lock().unwrap_or_else(|p| p.into_inner()) = None;
     ACTIVE_HWND.store(0, Ordering::Release);
     OPENING.store(false, Ordering::Release);
+}
+
+/// The Inspector's page, for `wnd_proc`.
+fn with_live_page(work: impl FnOnce(&Page)) {
+    in_callback(&LIVE_PAGE, "Inspector window", |slot| {
+        if let Some(page) = slot.borrow().as_ref() {
+            work(page);
+        }
+    });
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -466,11 +476,7 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_MOVE => {
             save_normal_window_rect(hwnd);
-            LIVE_PAGE.with(|slot| {
-                if let Some(page) = slot.borrow().as_ref() {
-                    page.parent_position_changed();
-                }
-            });
+            with_live_page(Page::parent_position_changed);
             LRESULT(0)
         }
         WM_SIZE => {
@@ -478,25 +484,19 @@ unsafe extern "system" fn wnd_proc(
             let height = ((lparam.0 >> 16) & 0xFFFF) as u16 as i32;
             save_normal_window_rect(hwnd);
             if width > 0 && height > 0 {
-                LIVE_PAGE.with(|slot| {
-                    if let Some(page) = slot.borrow().as_ref() {
-                        lingxia_view_windows::sync_composition_size(
-                            page.hwnd(),
-                            width as u32,
-                            height as u32,
-                        );
-                        page.set_bounds(0, 0, width, height, [0; 4]);
-                    }
+                with_live_page(|page| {
+                    lingxia_view_windows::sync_composition_size(
+                        page.hwnd(),
+                        width as u32,
+                        height as u32,
+                    );
+                    page.set_bounds(0, 0, width, height, [0; 4]);
                 });
             }
             LRESULT(0)
         }
         WM_SETFOCUS => {
-            LIVE_PAGE.with(|slot| {
-                if let Some(page) = slot.borrow().as_ref() {
-                    page.focus();
-                }
-            });
+            with_live_page(Page::focus);
             LRESULT(0)
         }
         WM_CLOSE => {

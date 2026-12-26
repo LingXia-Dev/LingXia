@@ -2,6 +2,7 @@
 //! the page column holds its own last frame until the page presents in the new scheme
 //! (300 ms at most), then fades it over 200 ms; under reduced motion it goes at once. All of
 //! it runs on the page's thread, which pumps messages.
+use crate::in_callback;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -105,13 +106,14 @@ pub(crate) fn close_all() {
 }
 
 fn close_where(goes: impl Fn(&Picture) -> bool) {
-    let pictures: Vec<isize> = PICTURES.with(|p| {
+    let pictures: Vec<isize> = in_callback(&PICTURES, "picture of a closing page", |p| {
         p.borrow()
             .iter()
             .filter(|(_, picture)| goes(picture))
             .map(|(window, _)| *window)
             .collect()
-    });
+    })
+    .unwrap_or_default();
     for picture in pictures {
         // SAFETY: this thread's window; `WM_DESTROY` takes it out of `PICTURES`.
         let _ = unsafe { DestroyWindow(HWND(picture as *mut _)) };
@@ -241,7 +243,7 @@ fn blend(alpha: u8) -> BLENDFUNCTION {
 
 fn end(picture: HWND, timed_out: bool) {
     let key = picture.0 as isize;
-    let began = PICTURES.with(|p| {
+    let began = in_callback(&PICTURES, "scheme fade", |p| {
         let mut pictures = p.borrow_mut();
         let entry = pictures.get_mut(&key)?;
         if entry.fading.is_some() {
@@ -250,7 +252,9 @@ fn end(picture: HWND, timed_out: bool) {
         entry.fading = Some(Instant::now());
         Some(entry.began)
     });
-    let Some(began) = began else { return };
+    let Some(began) = began.flatten() else {
+        return;
+    };
     log::debug!(
         target: "lingxia_view",
         "scheme fade: {} after {} ms",
@@ -280,7 +284,10 @@ fn fade_alpha(elapsed: Duration) -> Option<u8> {
 
 fn step(picture: HWND) {
     let key = picture.0 as isize;
-    let Some(since) = PICTURES.with(|p| p.borrow().get(&key).and_then(|entry| entry.fading)) else {
+    let since = in_callback(&PICTURES, "scheme fade", |p| {
+        p.borrow().get(&key).and_then(|entry| entry.fading)
+    });
+    let Some(since) = since.flatten() else {
         return;
     };
     let Some(alpha) = fade_alpha(since.elapsed()) else {
@@ -314,7 +321,9 @@ unsafe extern "system" fn proc(
         WM_TIMER if wparam.0 == TIMEOUT_TIMER => end(hwnd, true),
         WM_TIMER if wparam.0 == FADE_TIMER => step(hwnd),
         WM_DESTROY => {
-            PICTURES.with(|p| p.borrow_mut().remove(&(hwnd.0 as isize)));
+            in_callback(&PICTURES, "scheme fade's end", |p| {
+                p.borrow_mut().remove(&(hwnd.0 as isize))
+            });
         }
         // SAFETY: the default handling for this window's message.
         _ => return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
@@ -421,8 +430,8 @@ mod tests {
         static LATE: Late = const { Late(Cell::new(0)) };
     }
 
-    /// The host may destroy a page's window and the page never close: a picture left then takes
-    /// its last message once `PICTURES` is gone, which aborts the process.
+    /// The host may destroy a page's window and the page never close: a picture left then would
+    /// take its last message once `PICTURES` is gone.
     #[test]
     fn no_picture_outlives_the_message_loop() {
         std::thread::spawn(|| {
@@ -432,8 +441,25 @@ mod tests {
             LATE.with(|late| late.0.set(picture));
             crate::quit_message_loop();
             crate::run_message_loop();
+            // SAFETY: a query on a handle that may be gone.
+            assert!(!unsafe { IsWindow(Some(HWND(picture as *mut _))) }.as_bool());
         })
         .join()
         .unwrap();
+    }
+
+    /// A window that goes once the thread's data did is answered without it, and the app runs on.
+    #[test]
+    fn a_picture_that_goes_after_its_threads_data_ends_nothing() {
+        let picture = std::thread::spawn(|| {
+            LATE.with(|late| late.0.set(0));
+            let (_, picture) = page_with_picture();
+            LATE.with(|late| late.0.set(picture));
+            picture
+        })
+        .join()
+        .unwrap();
+        // SAFETY: a query on a handle that may be gone.
+        assert!(!unsafe { IsWindow(Some(HWND(picture as *mut _))) }.as_bool());
     }
 }
