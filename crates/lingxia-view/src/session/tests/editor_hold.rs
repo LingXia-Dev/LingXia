@@ -70,12 +70,22 @@ fn input_behind_a_key_goes_on_once_the_editor_its_handler_made_is_connected() {
             (Hold::End, Some(second.clone()))
         ]
     );
-    assert!(bench.key(Key::Backspace));
+    // A keyboard's own Backspace, which no key event brings.
+    let (identity, token) = bench.focus("b1");
+    let back = serde_json::json!({"op":"move","unit":"character","toward":"back","act":"delete"});
+    bench.ask(serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":[back]}));
+    bench.settle();
     assert_eq!(
         focused_at(&bench)[2..],
-        [(Hold::Begin, Some(second)), (Hold::End, Some(first))],
+        [
+            (Hold::Begin, Some(second)),
+            (Hold::End, Some(first.clone()))
+        ],
         "the joined block has the caret again"
     );
+    assert!(bench.key(Key::Activate));
+    assert!(bench.key(Key::Backspace));
+    assert_eq!(focused_at(&bench)[7..], [(Hold::End, Some(first))]);
 }
 
 #[test]

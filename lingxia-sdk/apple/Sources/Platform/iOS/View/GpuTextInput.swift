@@ -281,7 +281,8 @@ final class GpuTextInputView: UIView, UITextInput {
 
     // MARK: UIKeyInput
 
-    var hasText: Bool { (page?.ime.editor?.length ?? 0) > 0 }
+    /// A keyboard is silent about its delete key without text, and the page may want it there.
+    var hasText: Bool { page?.ime.editor != nil }
 
     func insertText(_ text: String) {
         if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in self?.insertText(text) }) { return }
@@ -305,8 +306,8 @@ final class GpuTextInputView: UIView, UITextInput {
         guard let editor = page?.ime.editor else { return }
         if editor.marked != nil {
             editor.replace("", composing: false)
-        } else if let range = editor.deletionRange(forward: false) {
-            editor.delete(range)
+        } else {
+            editor.deleteKey(forward: false)
         }
     }
 

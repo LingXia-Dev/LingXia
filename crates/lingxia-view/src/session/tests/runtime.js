@@ -5912,6 +5912,22 @@ ${compose(hook, seen)}`;}
     const entry = bindings.get(binding);
     if (entry && typeof value === "string") entry.cell.echo = value;
   }
+  var boundEditors = /* @__PURE__ */ new WeakMap();
+  function editorChange(binding, heard) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const change = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      editorEcho(binding, value);
+      return heard?.(value);
+    };
+    boundEditors.set(change, binding);
+    return change;
+  }
+  function editorLeft(change, value) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const binding = boundEditors.get(change);
+    if (!binding) return void 0;
+    const { cell } = bindings.get(binding);
+    const left = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
+    return cell.echo === void 0 && left !== value && typeof left === "string" ? left : void 0;
+  }
   function editorText(binding) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const { cell } = bindings.get(binding);
     const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
@@ -15774,7 +15790,7 @@ ${compose(hook, seen)}`;}
       if (props[event] !== void 0 && typeof props[event] !== "function") throw Error(`${code}: ${event}`);
       const binding = props.bind, heard = props[event];
       props.value = binding.value;
-      props[event] = heard ? (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      props[event] = tag === "input" || tag === "textarea" ? editorChange(binding, heard) : heard ? (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         editorEcho(binding, value);
         heard(value);
       } : (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return editorEcho(binding, value)};
@@ -18432,7 +18448,9 @@ ${site}` : ""}`);
         if (entry.isolated) report(message);
         else failHandler(message);
       });
-      return cancel?.state.prevented ? "prevented" : true;
+      if (cancel) return cancel.state.prevented ? "prevented" : true;
+      const left = entry.kind === "text" ? editorLeft(entry.callback, value) : void 0;
+      return left === void 0 ? true : `=${left}`;
     } catch (thrown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure(entry.site, error);

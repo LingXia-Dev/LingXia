@@ -138,9 +138,9 @@ export interface Screen {
   /** Types `text` at the end of a text field's value: one `onChange` per character. */
   type(element: TestElement, text: string): void;
   /**
-   * A key: on a text field, one its `keys` lists, at `selection` (default: the end); unless its handler
-   * calls `preventDefault()`, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks
-   * it. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
+   * A key: on a text field, one its `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler
+   * calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it. Backspace
+   * deletes, and its handler hears it only with the caret at the start and nothing selected. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
    * flips a checkbox or switch.
    */
   press(element: TestElement, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
@@ -160,7 +160,7 @@ export interface Screen {
   blur(element: TestElement, options?: { visible?: boolean; relatedId?: string }): void;
   /** The person moves the caret to `start`, or selects `start..end`: `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(element: TestElement, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
-  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onChange`. */
+  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. */
   paste(element: TestElement, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
   /** Files dragged from the desktop and dropped: `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;

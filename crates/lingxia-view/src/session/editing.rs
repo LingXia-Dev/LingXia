@@ -307,7 +307,7 @@ impl ViewSession {
                 }
             };
             if let Some(handle) = inputs.handler(&identity, false)
-                && !self.text_event(self.generation, handle, &input)?
+                && !self.input_heard(&mut inputs, &identity, handle, &input)?
             {
                 return Err("VIEW_INPUT: unavailable input callback".into());
             }
@@ -389,17 +389,33 @@ impl ViewSession {
         if submit {
             edits.push(crate::text::input::Edit::FinishComposition);
         }
-        let committed = self.apply_edits(&mut inputs, identity, &edits)?;
+        // A keyboard may end its composition with the key; at the start there is none.
+        let deletes = edits.split_last().is_some_and(|(last, before)| {
+            use crate::text::input::Edit::FinishComposition;
+            last.deletes_back() && before.iter().all(|edit| matches!(edit, FinishComposition))
+        });
+        let at_start = deletes && inputs.at_start(identity);
+        self.key_heard = at_start && self.hear_backspace(identity)?;
+        let committed = if self.key_heard {
+            None
+        } else {
+            self.apply_edits(&mut inputs, identity, &edits)?
+        };
         // Typing into an editor scrolled out of view brings it back, as native fields do.
         if !edits.is_empty() && !inputs.visible(identity) {
             self.reveal_input = true;
         }
-        let mut rebuild = self.input_rebuild;
-        if let (Some(text), Some(handle)) = (committed, inputs.handler(identity, false)) {
-            if !self.text_event(self.generation, handle, &text)? {
-                return Err("VIEW_INPUT: unavailable input callback".into());
+        let mut rebuild = self.input_rebuild || self.key_heard;
+        match (committed, inputs.handler(identity, false)) {
+            (Some(text), Some(handle)) => {
+                if !self.input_heard(&mut inputs, identity, handle, &text)? {
+                    return Err("VIEW_INPUT: unavailable input callback".into());
+                }
+                rebuild = true;
             }
-            rebuild = true;
+            // A composition that ended without a new text shows what the page answered to it.
+            (None, _) => inputs.answered(identity, &self.inputs, None, &mut self.renderer),
+            _ => {}
         }
         // `enterKeyHint` next/previous moves to the adjacent editor instead of submitting;
         // the last editor in that direction submits.
@@ -414,7 +430,7 @@ impl ViewSession {
             inputs.commit(identity, &mut self.renderer)?;
         }
         for (handle, text) in inputs.take_committed() {
-            self.text_event(self.generation, handle, &text)?;
+            self.input_heard(&mut inputs, identity, handle, &text)?;
             rebuild = true;
         }
         if let Some(next) = moved_to {
@@ -443,6 +459,37 @@ impl ViewSession {
         self.input_dirty = true;
         self.input_rebuild = rebuild;
         Ok(Some(reply))
+    }
+
+    /// The page hears editor `identity`'s input `text`, and the editor shows what `onChange` left
+    /// in a bound cell. `inputs` are those after the input; false when no callback ran.
+    fn input_heard(
+        &mut self,
+        inputs: &mut crate::interaction::input_state::Inputs,
+        identity: &str,
+        handle: u64,
+        text: &str,
+    ) -> Result<bool, String> {
+        let Some(left) = self.text_answer(self.generation, handle, text)? else {
+            return Ok(false);
+        };
+        inputs.answered(identity, &self.inputs, left, &mut self.renderer);
+        Ok(true)
+    }
+
+    /// Whether the platform sent the next request before it learned that the core changed the text.
+    pub(crate) fn set_host_behind(&mut self, behind: bool) {
+        self.inputs.host_behind = behind;
+    }
+
+    /// Goes up whenever the core itself changes the focused editor's text.
+    pub(crate) fn text_changes(&self) -> u64 {
+        self.inputs.text_changes
+    }
+
+    /// Whether an editor's `keys` heard the last input request as a key.
+    pub(crate) fn take_key_heard(&mut self) -> bool {
+        std::mem::take(&mut self.key_heard)
     }
 
     /// Edits in order, a caret key among them read on the layout the ones before it leave.
@@ -539,7 +586,8 @@ impl ViewSession {
             return Ok(None);
         }
         if text.len() > crate::text::input::MAX_TEXT_BYTES {
-            return Err("VIEW_INPUT: paste exceeds the editor's text limit".into());
+            log::error!(target: "lingxia_view", "editor {identity} left out a paste of {} bytes", text.len());
+            return self.edit_input(token, identity, &[], false);
         }
         let Some((handle, multiline, secure, [start, end])) = self.inputs.paste_target(identity)
         else {

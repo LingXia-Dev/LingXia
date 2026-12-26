@@ -12,7 +12,7 @@ import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
 import { hapticTurn, resetHaptic } from './haptic.js';
 import { pickerNode, pickerAnchor, hasPicker, resetPicker } from './picker.js';
-import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView } from './hooks.js';
+import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView, editorLeft } from './hooks.js';
 import { keysOf } from './keys.js';
 import { finishTopLayer, resetTopLayer, copyLayer, forgetGone } from './toplayer.js';
 import { resetSnaps } from './snap.js';
@@ -342,7 +342,10 @@ export function dispatch(handle, value, timeStamp, detail) {
       if (entry.isolated) report(message); else failHandler(message);
     });
     // The host inserts the pasted text, or edits with the key, unless the handler prevented it.
-    return cancel?.state.prevented ? 'prevented' : true;
+    if (cancel) return cancel.state.prevented ? 'prevented' : true;
+    // The text a bound editor is to show instead of the one it reported; marked, since it may be empty.
+    const left = entry.kind === 'text' ? editorLeft(entry.callback, value) : undefined;
+    return left === undefined ? true : `=${left}`;
   } catch (thrown) {
     const error = sited(thrown);
     reportHandlerFailure(entry.site, error);

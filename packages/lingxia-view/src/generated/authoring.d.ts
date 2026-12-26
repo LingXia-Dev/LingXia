@@ -336,7 +336,9 @@ export interface Local<T> {
 /**
  * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
  * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
- * control writes that value back.
+ * control writes that value back. With `bind`, the field shows what `onChange` leaves in the cell, so
+ * setting the cell back refuses the typing. With `value`, a text field keeps the typing until `value`
+ * changes, since a value from Logic may come later; to refuse it, use `bind`.
  */
 export type BindingProps<T> =
   | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
@@ -834,10 +836,11 @@ export interface PointerLeaveEvent extends TimeStamped {}
 /**
  * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
  * go to the page. As in the DOM, the editor then handles the key unless the handler calls
- * `event.preventDefault()`, and it does just what it does unlisted: the caret moves, Backspace deletes, Enter submits
+ * `event.preventDefault()`, and it does just what it does unlisted: the caret moves, Enter submits
  * or breaks the line, Tab moves focus, a chord runs its `useKeyCommand`. What is typed behind a listed key waits for the
  * frame its handler makes and goes to the field that has focus then, one the handler just built included. A held key
- * repeats; an input method that is composing keeps every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
+ * repeats; an input method that is composing keeps every key. `Backspace` comes only with the caret at the
+ * start and nothing selected; elsewhere the field deletes. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
  * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
  * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.

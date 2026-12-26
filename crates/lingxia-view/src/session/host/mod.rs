@@ -506,6 +506,9 @@ struct Main<F> {
     inputs_in_flight: u32,
     /// How many input-method requests went to the worker.
     requests_sent: u64,
+    /// The session's `text_changes` as of the newest reply, and of the last one the platform took.
+    text_changes: u64,
+    told_changes: u64,
     /// The newest input request serial the platform has a reply for.
     replied_input: u64,
     /// Bumped per queued input: a frame started before the latest one misses it.
@@ -860,6 +863,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     wake_missed: false,
                     inputs_in_flight: 0,
                     requests_sent: 0,
+                    text_changes: 0,
+                    told_changes: 0,
                     replied_input: 0,
                     input_seq: 0,
                     next_prepared: None,
@@ -2863,6 +2868,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.styled_hover = None;
             main.styled_focus = (None, false);
             main.replied_input = 0;
+            (main.text_changes, main.told_changes) = (0, 0);
             main.interest.reset();
             main.autoclose.reset();
             main.webviews.reset();

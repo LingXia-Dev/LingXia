@@ -36,6 +36,16 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         var core = ""
         /// A password, current or new, and not a username.
         var secret = false
+        /// Backspace with nothing before the caret, which changes no text here.
+        var backspaceAtStart: (() -> Void)?
+        override func deleteBackward() {
+            if markedTextRange == nil, let range = selectedTextRange, range.isEmpty,
+               offset(from: beginningOfDocument, to: range.start) == 0 {
+                backspaceAtStart?()
+            } else {
+                super.deleteBackward()
+            }
+        }
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     }
 
@@ -160,6 +170,7 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         field.isAccessibilityElement = false
         field.accessibilityElementsHidden = true
         field.addTarget(self, action: #selector(changed(_:)), for: .editingChanged)
+        field.backspaceAtStart = { [weak page] in page?.textInput.deleteBackward() }
         page.addSubview(field)
         fields[identity] = field
         return field

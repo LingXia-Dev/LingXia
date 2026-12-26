@@ -126,6 +126,20 @@ impl Mirror {
         self.moved = false;
     }
 
+    /// The core answered an edit batch. True when that changed what is known here: the caret behind
+    /// a caret key, or a text the page set in place of the typed one.
+    pub(crate) fn answered(&mut self, reply: &Value) -> bool {
+        self.in_flight = self.in_flight.saturating_sub(1);
+        let state = &reply["state"];
+        let ours = reply["token"].as_u64() == Some(self.token) && state.is_object();
+        if self.in_flight > 0 || !ours {
+            return false;
+        }
+        let (moved, typed) = (self.moved, std::mem::take(&mut self.text));
+        self.take_state(state);
+        moved || self.text != typed
+    }
+
     pub(crate) fn caret(&self) -> CaretState {
         let (start, end) = self
             .composition

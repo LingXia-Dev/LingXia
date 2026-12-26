@@ -107,17 +107,17 @@ final class GpuEditorMirror {
     var canRedo: Bool { settled && redoable }
 
     /// The core answered revision `acknowledged`; true when the platform must resync
-    /// its view of the text (after undo or redo).
+    /// its view of the text (after undo or redo, or when the page left another text).
     func acknowledge(_ acknowledged: UInt64, state: GpuFrameEditorState?) -> Bool {
         guard !closed, pending.contains(where: { $0.revision == acknowledged }) else { return false }
         for entry in pending where entry.revision <= acknowledged { pendingBytes -= entry.bytes }
         pending.removeAll { $0.revision <= acknowledged }
         guard acknowledged == revision, queued.isEmpty else { return false }
-        let resync = awaitingCore
+        let (awaited, typed) = (awaitingCore, text)
         awaitingCore = false
         guard let state, install(state) else { return false }
         notify()
-        return resync
+        return awaited || text != typed
     }
 
     /// A presented frame's state, taken only when nothing was edited since `captured`.
@@ -282,32 +282,32 @@ final class GpuEditorMirror {
         return true
     }
 
-    /// Delete `range` as a key would, ending any composition.
+    /// Backspace or forward delete. What is selected goes, or the character beside the caret,
+    /// counted from there: the core may have changed the text since, so no offset of this one holds.
+    /// A Backspace with nothing to delete here still goes to the core, which hands it to an editor's
+    /// `keys` when there is nothing in its own text either.
     @discardableResult
-    func delete(_ range: NSRange) -> Bool {
-        let (start, end) = (range.location, range.location + range.length)
-        guard range.length > 0, Self.boundary(utf16, start), Self.boundary(utf16, end) else { return false }
-        let edits: [Edit] = [.selection(anchor: UInt32(start), focus: UInt32(end)),
-                             .replace(text: "", cursor: 1, composing: false)]
-        guard reserve(composeStart >= 0 ? [.finishComposition] + edits : edits) else { return false }
-        text = utf16.replacingCharacters(in: range, with: "")
-        anchor = start
-        focus = start
+    func deleteKey(forward: Bool) -> Bool {
+        if anchor != focus { return replace("", composing: false, key: true) }
+        let range = characterBesideCaret(forward: forward)
+        guard range != nil || (!forward && marked == nil) else { return false }
+        let points = UInt32(range.map { utf16.substring(with: $0).unicodeScalars.count } ?? 1)
+        let edit = Edit.deleteSurrounding(before: forward ? 0 : points, after: forward ? points : 0, codePoints: true)
+        guard reserve(composeStart >= 0 ? [.finishComposition, edit] : [edit]) else { return false }
+        if let range {
+            text = utf16.replacingCharacters(in: range, with: "")
+            anchor = range.location
+            focus = anchor
+        }
         composeStart = -1
         composeEnd = -1
         changed()
         return true
     }
 
-    /// The composed character before (`forward` false) or after the caret, or the selection.
-    func deletionRange(forward: Bool) -> NSRange? {
-        if anchor != focus { return selection }
-        if forward {
-            guard focus < length else { return nil }
-            return utf16.rangeOfComposedCharacterSequence(at: focus)
-        }
-        guard focus > 0 else { return nil }
-        return utf16.rangeOfComposedCharacterSequence(at: focus - 1)
+    private func characterBesideCaret(forward: Bool) -> NSRange? {
+        guard forward ? focus < length : focus > 0 else { return nil }
+        return utf16.rangeOfComposedCharacterSequence(at: forward ? focus : focus - 1)
     }
 
     @discardableResult

@@ -654,7 +654,7 @@ impl ViewInteraction {
             .and_then(|input| input.edit.as_ref())
             .is_some_and(|edit| edit.composition.is_some());
         // Backspace is the page's only at the start: elsewhere the editor deletes a whole
-        // character and repeats while held, which a handler cannot.
+        // character and repeats while held, which a handler cannot. The worker looks again.
         let at_start = editor
             .input
             .as_ref()
@@ -738,6 +738,14 @@ impl ViewInteraction {
                         Some("next" | "previous")
                     )
             })
+    }
+
+    /// Whether editor `identity` lists Backspace in its `keys`.
+    pub(crate) fn hears_backspace(&self, identity: &str) -> bool {
+        self.frame
+            .as_ref()
+            .and_then(|frame| frame.nodes[frame.index_of(identity)?].key_map.as_ref())
+            .is_some_and(|(_, keys)| keys.contains(&Key::Backspace))
     }
 
     /// A keyboard focus waits for the frame that shows its target.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, describe, prepare, discard, dispatch, useLocal, reset } from '../src/internal.js';
+import { h, describe, prepare, discard, dispatch, useLocal, useEditor, reset } from '../src/internal.js';
 import { decode, rendered } from './support/wire.mjs';
 import { compileUtilities } from '../compiler/tailwind.mjs';
 import { configureClasses } from '../src/style/classes.js';
@@ -44,10 +44,39 @@ test('beside bind, onChange hears each change after the cell took it, and may re
   };
   assert.equal(dispatch(rendered(render).props.onInput, 'Hi'), true);
   assert.deepEqual(heard, [['Hi', 'Hi']]);
-  assert.equal(dispatch(rendered(render).props.onInput, '# Title'), true);
+  assert.equal(dispatch(rendered(render).props.onInput, '# Title'), '=Title', 'the host shows the rewritten text');
   assert.equal(rendered(render).props.inputValue, 'Title');
   assert.throws(() => describe(() => h('input', { bind: useLocal(''), onChange: 'x' }), {}), /VIEW_INPUT/);
   assert.throws(() => describe(() => h('input', { value: '', onInput() {} }), {}), /VIEW_PROP: onInput is not a property of <input>/);
+});
+
+test('a bound editor hears what onChange left in the cell, letter by letter in one turn', () => {
+  reset();
+  const render = () => { const code = useLocal('1'); return h('input', { bind: code, onChange: text => { if (/\D/.test(text)) code.set('1'); else if (!text) code.set(''); } }); };
+  const handle = rendered(render).props.onInput;
+  assert.equal(dispatch(handle, '1a'), '=1');
+  assert.equal(dispatch(handle, '12'), true, 'taken as typed');
+  assert.equal(dispatch(handle, '12b'), '=1');
+  assert.equal(dispatch(handle, ''), true, 'set to the very text typed');
+  reset();
+  const clear = () => { const code = useLocal(''); return h('textarea', { bind: code, onChange: () => code.set('') }); };
+  assert.equal(dispatch(rendered(clear).props.onInput, 'a'), '=', 'an empty cell is an answer too');
+});
+
+test('an editor with a value, a picker and a page edit are not answered with the cell', () => {
+  reset();
+  const value = () => { const text = useLocal(''); return h('input', { value: text.value, onChange: () => 'returned' }); };
+  assert.equal(dispatch(rendered(value).props.onInput, 'a'), true);
+  reset();
+  const start = () => h('input', { defaultValue: '', onChange: () => 'returned' });
+  assert.equal(dispatch(rendered(start).props.onInput, 'a'), true);
+  reset();
+  const page = () => {
+    const text = useLocal(''), editor = useEditor();
+    return h('textarea', { bind: text, ref: editor, onChange: typed => { if (typed.endsWith(':)')) editor.replaceRange(typed.length - 2, typed.length, '\u{1f642}'); } });
+  };
+  assert.equal(dispatch(rendered(page).props.onInput, 'a:)'), true, 'replaceRange arrives as an edit of its own');
+  assert.equal(rendered(page).props.inputValue, 'a\u{1f642}');
 });
 
 test('input callbacks survive discarded candidates and disabled inputs register none', () => {

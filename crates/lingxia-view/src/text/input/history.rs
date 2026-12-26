@@ -75,6 +75,29 @@ impl History {
         self.trim();
     }
 
+    /// The selection the newest step started from, if it started from `text`.
+    pub fn before(&self, text: &str) -> Option<[usize; 2]> {
+        let step = self.undo.back()?;
+        (*step.before.text == *text).then_some(step.before.selection)
+    }
+
+    /// The step that ends at `text` ends at `point` instead.
+    pub fn end_at(&mut self, text: &str, point: Point) {
+        let Some(step) = self
+            .undo
+            .back_mut()
+            .filter(|step| *step.after.text == *text)
+        else {
+            return;
+        };
+        step.after = point;
+        if step.after.text == step.before.text {
+            self.undo.pop_back();
+            self.boundary();
+        }
+        self.trim();
+    }
+
     pub fn undo(&mut self) -> Option<Point> {
         self.boundary();
         if let Some(before) = self.pending.take() {

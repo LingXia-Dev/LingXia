@@ -7735,6 +7735,8 @@ mod context_menu;
 mod editor_hold;
 #[path = "editor_keys.rs"]
 mod editor_keys;
+#[path = "editor_refusal.rs"]
+mod editor_refusal;
 #[path = "failed_first_frame.rs"]
 mod failed_first_frame;
 #[path = "failed_page.rs"]

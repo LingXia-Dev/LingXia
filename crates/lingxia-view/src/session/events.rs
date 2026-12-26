@@ -338,15 +338,26 @@ impl ViewSession {
         handle: u64,
         text: &str,
     ) -> Result<bool, String> {
+        Ok(self.text_answer(generation, handle, text)?.is_some())
+    }
+
+    /// [`Self::text_event`], with what a bound editor's `onChange` left in the cell when that
+    /// is not `text`; `None` when no callback ran.
+    pub(super) fn text_answer(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        text: &str,
+    ) -> Result<Option<Option<String>>, String> {
         if !self.presented_commit(generation) || handle == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         if text.len() > crate::text::input::MAX_TEXT_BYTES {
             return Err("VIEW_INPUT: text too long".into());
         }
         // An unbound select takes the choice itself; its callback hears only a change.
         let took = match self.uncontrolled.choose(handle, text) {
-            uncontrolled::Proposal::Unchanged => return Ok(false),
+            uncontrolled::Proposal::Unchanged => return Ok(None),
             uncontrolled::Proposal::Changed(_) => {
                 self.input_dirty = true;
                 true
@@ -354,8 +365,8 @@ impl ViewSession {
             uncontrolled::Proposal::Bound => false,
         };
         let encoded = serde_json::to_string(text).map_err(|e| e.to_string())?;
-        self.dispatch_payload(handle, &encoded)
-            .map(|ran| ran || took)
+        let answer = self.dispatch_payload(handle, &encoded)?;
+        Ok(answer.or(took.then_some(None)))
     }
 
     /// Collects the `onLayout` elements whose content size differs from the one last reported.
@@ -609,15 +620,19 @@ impl ViewSession {
             None if self.presented_commit(generation) && handle != 0 => handle,
             _ => return Ok(KeyRun::default()),
         };
-        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
-        let payload =
-            serde_json::json!({ "key": key.editor_name(), "selection": [start, end] }).to_string();
-        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
-        let time = self.event_time();
-        self.send_loudness()?;
-        let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
-        self.take_handler_failure()?;
-        if outcome != 1 || self.inputs.focused() != Some(identity) {
+        // The frame that offered Backspace may be older than the text: the field tries first.
+        let own = key == Key::Backspace
+            && self.inputs.focused() == Some(identity)
+            && !self.inputs.at_start(identity);
+        let outcome = if own {
+            1
+        } else {
+            self.hear_key(handle, identity, key)?
+        };
+        if outcome != 1
+            || self.inputs.focused() != Some(identity)
+            || (key == Key::Backspace && !own)
+        {
             return Ok(KeyRun {
                 ran: outcome != 0,
                 left: false,
@@ -660,6 +675,36 @@ impl ViewSession {
             }
         }
         Ok(KeyRun { ran: true, left })
+    }
+
+    /// Calls the `keys` handler of editor `identity` with `key` and the selection it arrives at;
+    /// the answer is [`Self::dispatch_cancelable`]'s.
+    fn hear_key(&mut self, handle: u64, identity: &str, key: Key) -> Result<i32, String> {
+        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
+        let payload =
+            serde_json::json!({ "key": key.editor_name(), "selection": [start, end] }).to_string();
+        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let time = self.event_time();
+        self.send_loudness()?;
+        let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
+        self.take_handler_failure()?;
+        Ok(outcome)
+    }
+
+    /// A deletion found nothing before the caret of editor `identity`: its `keys` hear it as
+    /// Backspace, if they list it. Whether a handler ran.
+    pub(super) fn hear_backspace(&mut self, identity: &str) -> Result<bool, String> {
+        let handle = self
+            .retained
+            .as_ref()
+            .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
+            .and_then(|node| node.key_map.as_ref())
+            .filter(|(_, keys)| keys.contains(&Key::Backspace))
+            .map(|(handle, _)| *handle);
+        let Some(handle) = handle else {
+            return Ok(false);
+        };
+        Ok(self.hear_key(handle, identity, Key::Backspace)? != 0)
     }
 
     /// Scrolls the text of editor `identity` under a caret that stays; false when it has no room
@@ -888,17 +933,29 @@ impl ViewSession {
             ),
         };
         self.dispatch_payload(handle, &encoded)
-            .map(|ran| ran || took)
+            .map(|answer| answer.is_some() || took)
     }
 
     /// Runs `handle` with a JSON payload, as [`Self::dispatch_handle`] runs a press: the
     /// runtime hears whether failures are loud, and a handler that threw is reported.
-    fn dispatch_payload(&mut self, handle: u64, encoded: &str) -> Result<bool, String> {
+    fn dispatch_payload(
+        &mut self,
+        handle: u64,
+        encoded: &str,
+    ) -> Result<Option<Option<String>>, String> {
         self.send_loudness()?;
         let result = self.dispatch_call(handle, Some(encoded), None, None)?;
-        let ran = self.dispatch_ran(result)?;
+        let answer = if result.is_string() {
+            let left: String = result
+                .to_rust()
+                .map_err(|e| crate::engine::js_error(&self.context, e))?;
+            // The runtime puts a mark before it, so that an empty text is an answer too.
+            Some(left.strip_prefix('=').map(str::to_owned))
+        } else {
+            self.dispatch_ran(result)?.then_some(None)
+        };
         self.take_handler_failure()?;
-        Ok(ran)
+        Ok(answer)
     }
 }
 

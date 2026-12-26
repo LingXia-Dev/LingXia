@@ -65,20 +65,12 @@ fn send(edits: Vec<Value>, submit: bool) {
     });
 }
 
-/// Main thread: the core answered an edit batch; behind a caret key it says where the caret is.
+/// Main thread: the core answered an edit batch.
 fn answered(reply: Option<String>) {
-    let settled = mirror(|m| {
-        m.in_flight = m.in_flight.saturating_sub(1);
-        if m.in_flight > 0 || !m.moved {
-            return None;
-        }
-        let reply: Value = serde_json::from_str(&reply?).ok()?;
-        if reply["token"].as_u64() != Some(m.token) || !reply["state"].is_object() {
-            return None;
-        }
-        m.take_state(&reply["state"]);
-        Some((m.page, m.caret()))
-    });
+    let reply: Value = reply
+        .and_then(|reply| serde_json::from_str(&reply).ok())
+        .unwrap_or_default();
+    let settled = mirror(|m| m.answered(&reply).then(|| (m.page, m.caret())));
     if let Some(Some((page, caret))) = settled {
         pages::with(page, |host| host.caret(true, Some(caret)));
         os::update();

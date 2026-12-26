@@ -1739,7 +1739,7 @@ test('keys: Backspace at the start turns a heading back into text, then joins th
   assert.equal(source.getState().history.length, 1);
   const field = () => byLabel(screen, 'Edit paragraph');
   assert.equal(field().props.inputValue, 'world', 'the field stays open on the same text');
-  screen.key(field(), 'Backspace');
+  screen.key(field(), 'Backspace', { selection: { start: 0, end: 0 } });
   await settle();
   const blocks = source.getState().doc.blocks;
   assert.deepEqual(blocks.map(x => x.id), ['a']);
@@ -1874,7 +1874,7 @@ test('keys: in a list Tab nests an item and Shift+Tab brings it back; Backspace 
   screen.key(byLabel(screen, 'Edit item 1'), 'Backspace');
   await settle();
   assert.deepEqual(blocks().map(x => x.type), ['paragraph', 'paragraph'], 'the first item left the list as text');
-  screen.key(byLabel(screen, 'Edit paragraph'), 'Backspace');
+  screen.key(byLabel(screen, 'Edit paragraph'), 'Backspace', { selection: { start: 0, end: 0 } });
   await settle();
   assert.deepEqual(blocks().map(x => plainText(x.runs)), ['IntroOneTwo']);
   assert.deepEqual(selected(byLabel(screen, 'Edit paragraph')), [5, 5]);
@@ -1887,7 +1887,7 @@ test('keys: a quote turns back into text with Backspace at its start', async () 
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit quote q'));
   await settle();
-  screen.key(byLabel(screen, 'Quote text'), 'Backspace');
+  screen.key(byLabel(screen, 'Quote text'), 'Backspace', { selection: { start: 0, end: 0 } });
   await settle();
   const blocks = source.getState().doc.blocks;
   assert.deepEqual(blocks.map(x => [x.type, plainText(x.runs)]), [['paragraph', 'Said once']]);

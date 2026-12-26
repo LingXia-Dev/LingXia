@@ -340,9 +340,9 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         let shift = (pressing ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true
         switch selector {
         case #selector(deleteBackward(_:)), #selector(deleteBackwardByDecomposingPreviousCharacter(_:)):
-            if let range = editor.deletionRange(forward: false) { editor.delete(range) }
+            editor.deleteKey(forward: false)
         case #selector(deleteForward(_:)):
-            if let range = editor.deletionRange(forward: true) { editor.delete(range) }
+            editor.deleteKey(forward: true)
         case #selector(insertNewline(_:)), #selector(insertLineBreak(_:)):
             if editor.returnInsertsNewline || (editor.multiline && shift) {
                 editor.replace("\n", composing: false, key: true)

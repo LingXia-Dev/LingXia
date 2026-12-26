@@ -273,20 +273,27 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     @Override public boolean deleteSurroundingText(int before,int after) { return delete(before,after,false); }
     @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) { return delete(before,after,true); }
+    /** What is selected goes, or what is beside the caret, counted from there: the core may have changed the text since. */
     private boolean deleteKey(KeyEvent event) {
+        if (anchor != focus) return replace("",1,false,true);
         // Use the device's TextView deletion rules, without giving it the authoritative buffer.
         android.text.SpannableStringBuilder candidate=new android.text.SpannableStringBuilder(text);
         android.text.Selection.setSelection(candidate,anchor,focus);
         boolean deleted=event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL
             ? DELETE_KEYS.forwardDelete(targetView,candidate,event.getKeyCode(),event)
             : DELETE_KEYS.backspace(targetView,candidate,event.getKeyCode(),event);
-        if (!deleted) return true;
+        if (!deleted) {
+            // Nothing to delete here; the core hands it to an editor's `keys` when its own text has nothing either.
+            if (event.getKeyCode() != KeyEvent.KEYCODE_DEL || composeStart >= 0) return true;
+            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(1,0,true))) return false;
+            changed(); return true;
+        }
         int start=android.text.Selection.getSelectionEnd(candidate), end=start+text.length()-candidate.length();
         if (!boundary(text,start) || !boundary(text,end) || end < start
             || !candidate.toString().equals(text.substring(0,start)+text.substring(end))) return false;
-        JSONObject selection=GpuFrame.InputEdit.selection(start,end);
-        JSONObject replacement=GpuFrame.InputEdit.replace("",1,false);
-        if (!(composeStart >= 0 ? reserve(GpuFrame.InputEdit.finishComposition(),selection,replacement) : reserve(selection,replacement))) return false;
+        if (start > focus || end < focus) return false;
+        JSONObject deletion=GpuFrame.InputEdit.deleteSurrounding(text.codePointCount(start,focus),text.codePointCount(focus,end),true);
+        if (!(composeStart >= 0 ? reserve(GpuFrame.InputEdit.finishComposition(),deletion) : reserve(deletion))) return false;
         text=candidate.toString(); anchor=focus=start; composeStart=composeEnd=-1;
         changed(); return true;
     }

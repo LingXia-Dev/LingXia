@@ -173,9 +173,6 @@ pub(crate) fn parses(request: &str) -> bool {
 impl ViewSession {
     /// Returns JSON null for an expired connection or stale focus request.
     pub fn input_request(&mut self, request: &str) -> Result<String, String> {
-        if request.len() > MAX_PASTE_REQUEST_BYTES {
-            return Err("VIEW_INPUT: request budget exceeded".into());
-        }
         let size = request.len();
         let request: Request =
             serde_json::from_str(request).map_err(|_| "VIEW_INPUT: invalid host request")?;
@@ -260,6 +257,11 @@ impl ViewSession {
                 omitted,
             } => {
                 use crate::session::files;
+                if size > MAX_PASTE_REQUEST_BYTES {
+                    log::error!(target: "lingxia_view", "editor {identity} left out a paste of {size} bytes");
+                    let reply = self.edit_input(token, &identity, &[], false)?;
+                    return serde_json::to_string(&reply).map_err(|e| e.to_string());
+                }
                 let omitted = omitted.unwrap_or_default();
                 let files = files.unwrap_or_default();
                 files::check(&files)?;

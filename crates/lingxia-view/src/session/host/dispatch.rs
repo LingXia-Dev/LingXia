@@ -1286,13 +1286,13 @@ impl<A: PlatformAdapter> Inner<A> {
         reply: Box<dyn FnOnce(Option<String>) + Send>,
     ) {
         let page = self.lifecycle.page();
-        let number = {
+        let (number, told) = {
             let mut main = self.main();
             main.inputs_in_flight += 1;
             main.requests_sent += 1;
-            main.requests_sent
+            (main.requests_sent, main.told_changes)
         };
-        let submits = self.hold_submit(&request);
+        let holds = self.hold_request(&request);
         self.work(
             Guard::Page(page),
             move |inner, session| {
@@ -1300,7 +1300,19 @@ impl<A: PlatformAdapter> Inner<A> {
                 let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
                 let edit = parsed["op"] == "edit";
                 let fill = parsed["op"] == "fill";
+                session.set_host_behind(told != session.text_changes());
                 let result = session.input_request(&request);
+                let shows = if session.take_key_heard() || parsed["submit"] == true {
+                    Shows::Next
+                } else {
+                    Shows::Nowhere
+                };
+                // The other replies say nothing of the text.
+                let tells = matches!(
+                    parsed["op"].as_str(),
+                    Some("edit" | "focus" | "paste" | "query")
+                );
+                let tells = tells.then(|| session.text_changes());
                 if result.is_err() && edit {
                     // Reject later queued edits against the failed mirror before they run.
                     let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
@@ -1317,24 +1329,25 @@ impl<A: PlatformAdapter> Inner<A> {
                 } else {
                     None
                 };
-                Ok((result, update, session.wants_reveal(), session.input_serial()))
+                let (reveal, serial) = (session.wants_reveal(), session.input_serial());
+                Ok((result, update, reveal, serial, shows, tells))
             },
             move |inner, result| {
                 inner.main().inputs_in_flight -= 1;
                 let Some(result) = result else {
-                    if submits {
+                    if holds {
                         inner.handler_ran(Shows::Nowhere);
                     }
                     return;
                 };
-                let (value, update, error, reveal, serial) = match result {
-                    Ok((Ok(value), update, reveal, serial)) => {
-                        (Some(value), update, None, reveal, Some(serial))
+                let (value, update, error, reveal, serial, shows, tells) = match result {
+                    Ok((Ok(value), update, reveal, serial, shows, tells)) => {
+                        (Some(value), update, None, reveal, Some(serial), shows, tells)
                     }
-                    Ok((Err(error), update, reveal, serial)) => {
-                        (None, update, Some(error), reveal, Some(serial))
+                    Ok((Err(error), update, reveal, serial, shows, _)) => {
+                        (None, update, Some(error), reveal, Some(serial), shows, None)
                     }
-                    Err(error) => (None, None, Some(error), false, None),
+                    Err(error) => (None, None, Some(error), false, None, Shows::Next, None),
                 };
                 if let Some(serial) = serial
                     && inner.lifecycle.is_current_page(page)
@@ -1357,10 +1370,18 @@ impl<A: PlatformAdapter> Inner<A> {
                     inner.fail(error);
                 }
                 if !inner.main().disposed && inner.lifecycle.is_current_page(page) {
+                    {
+                        let mut main = inner.main();
+                        main.text_changes = tells.unwrap_or(main.text_changes);
+                        // The platform keeps its own text while something newer is on its way.
+                        if number == main.requests_sent {
+                            main.told_changes = main.text_changes;
+                        }
+                    }
                     reply(value);
                 }
-                if submits {
-                    inner.handler_ran(Shows::Next);
+                if holds {
+                    inner.handler_ran(shows);
                 }
             },
         );

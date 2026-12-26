@@ -222,6 +222,17 @@ same handler included: the runtime marks its `selectionRequest` with a fourth
 drops the mark, so a value from elsewhere still starts a new history; a
 controlled editor's value always comes back through `onChange`, so it keeps it.
 
+A bound editor is answered in the turn of its input: `dispatch` returns the text
+`onChange` left in the cell when the page set another, and `Editor::answered` puts
+it in place of the input before the platform's reply is made. The text from before
+the input restores the history from before it; any other one ends the input's own
+step. An open composition is never broken off: the answer waits in `owed`. The
+platform learns of it with the reply it takes, the one to its newest request, so
+until then its offsets count in its own text. The editor keeps that text beside its
+own (`host`) and carries a range over to the same characters. Any other wrong offset
+is logged and its request dropped, as is a text too long for the editor. A platform
+sends its delete keys as a count beside the caret, never as offsets.
+
 Caret keys are one table in the core (`text/caret.rs`), read on the layout the
 editor is drawn with; an adapter only names its keys (`move`: unit, direction,
 move/extend/delete) and never works out a word or a line itself. Only the core
@@ -233,7 +244,9 @@ result is shown and its editor reconciled, the platform keeps typed input as it
 came (`InputMethod::hold_input`): while the handler runs and its frame is built,
 at most two seconds for a frame that never comes, one waiting repeat per held key,
 gone with the page or when it leaves the screen. Typing and keys nobody
-takes never enter it. A listed key let pass is finished in three places in this order: the
+takes never enter it. A platform sends its Backspace as a deletion even at the start
+of the text, and the worker, which alone knows the text by then, gives a listed one
+to `keys` when nothing stands before the caret. A listed key let pass is finished in three places in this order: the
 editor (session), the View (command, overlay, scroll, focus), the platform
 (`editor_key_left`).
 

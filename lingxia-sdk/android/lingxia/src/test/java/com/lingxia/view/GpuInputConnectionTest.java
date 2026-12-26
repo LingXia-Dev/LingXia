@@ -71,7 +71,10 @@ public class GpuInputConnectionTest {
             String text="L"+emoji+"R"; Client c=new Client(text,text.length()-1,text.length()-1);
             assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
             assertEquals(emoji,"LR",c.text()); assertEquals(1,c.connection.focus());
-            assertEquals(2,c.batches.get(0).length());
+            JSONArray batch=c.batches.get(0);
+            assertEquals("no offset",1,batch.length());
+            assertEquals(emoji.codePointCount(0,emoji.length()),batch.getJSONObject(0).getInt("before"));
+            assertTrue(batch.getJSONObject(0).getBoolean("codePoints"));
         }
     }
     @Test public void deletionUsesSelectionInsteadOfCompositionAndReservesAtomically() throws Exception {
@@ -79,22 +82,42 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertEquals("compose ",c.text()); assertEquals(-1,c.connection.composeStart());
         JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(3,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
+        assertEquals("the core has its own selection",2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
+        assertEquals("replace",batch.getJSONObject(1).getString("op"));
         c=new Client("keep",4,4); c.connection.beginBatchEdit();
-        for(int i=0;i<63;i++) assertTrue(c.connection.setSelection(4,4));
+        for(int i=0;i<64;i++) assertTrue(c.connection.setSelection(4,4));
         assertFalse(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertEquals("keep",c.text()); assertEquals(4,c.connection.focus());
-        c.connection.endBatchEdit(); assertEquals(63,c.batches.get(0).length());
+        c.connection.endBatchEdit(); assertEquals(64,c.batches.get(0).length());
     }
     @Test @Config(sdk=31) @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     public void forwardDeleteUsesPlatformGlyphBoundary() throws Exception {
         Client c=new Client("a😀b",1,1);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_FORWARD_DEL)));
         assertEquals("ab",c.text()); assertEquals(1,c.connection.focus());
+        JSONArray batch=c.batches.get(0);
+        assertEquals(1,batch.length()); assertEquals(0,batch.getJSONObject(0).getInt("before")); assertEquals(1,batch.getJSONObject(0).getInt("after"));
+    }
+    @Test public void backspaceGoesToTheCoreWithNothingLeftToDelete() throws Exception {
+        Client c=new Client("a",0,0);
+        assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
+        assertTrue(c.connection.deleteSurroundingText(1,0));
+        assertEquals(2,c.batches.size());
+        for (JSONArray batch:c.batches) {
+            assertEquals(1,batch.length());
+            assertEquals("deleteSurrounding",batch.getJSONObject(0).getString("op"));
+            assertEquals(1,batch.getJSONObject(0).getInt("before"));
+        }
+        assertEquals("a",c.text()); assertTrue(c.connection.commitText("b",1)); assertEquals("ba",c.text());
+        c=new Client("a",1,1);
+        assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_FORWARD_DEL)));
+        assertTrue("only Backspace",c.batches.isEmpty());
+        c=new Client("n",0,0); c.connection.setComposingRegion(0,1);
+        assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
+        assertEquals("a composition keeps its keys",1,c.batches.size());
     }
     @Test public void edgeNoopsPreserveImeDeletionUnits() throws Exception {
-        Client c=new Client("a",0,0); assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL))); assertTrue(c.batches.isEmpty());
-        c=new Client("a👍🏽",5,5); assertTrue(c.connection.deleteSurroundingTextInCodePoints(1,0)); assertEquals("a👍",c.text());
+        Client c=new Client("a👍🏽",5,5); assertTrue(c.connection.deleteSurroundingTextInCodePoints(1,0)); assertEquals("a👍",c.text());
     }
     @Test public void touchSelectionReservesCompositionAndSelectionTogether() throws Exception {
         Client c=new Client("a\ud83d\ude00b",4,4); c.connection.beginBatchEdit();

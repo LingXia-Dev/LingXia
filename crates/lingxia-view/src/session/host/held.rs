@@ -67,22 +67,30 @@ impl<A: PlatformAdapter> Inner<A> {
         self.settle_input();
     }
 
-    /// Return in an editor whose `onSubmit` or next field may take the focus holds what follows,
-    /// from an on-screen keyboard too. Whether it does; [`Self::handler_ran`] then ends it.
-    pub(super) fn hold_submit(self: &Arc<Self>, request: &str) -> bool {
-        // Most requests are a letter: read here only what may be a Return.
-        if !request.contains("\"submit\":true") {
+    /// A key of an on-screen keyboard whose handler may take the focus holds what follows too:
+    /// Return in an editor with `onSubmit` or a next field, a deletion in one that lists
+    /// Backspace. Whether it does; [`Self::handler_ran`] then ends it.
+    pub(super) fn hold_request(self: &Arc<Self>, request: &str) -> bool {
+        // Most requests are a letter: read here only what may be one of the two.
+        let deletes = request.contains("\"delete");
+        if !deletes && !request.contains("\"submit\":true") {
             return false;
         }
         let request: serde_json::Value = serde_json::from_str(request).unwrap_or_default();
-        let submits = request["submit"] == true
-            && request["identity"]
-                .as_str()
-                .is_some_and(|identity| self.main().interaction.submits(identity));
-        if submits {
+        let Some(identity) = request["identity"].as_str() else {
+            return false;
+        };
+        let holds = {
+            let main = self.main();
+            (request["submit"] == true && main.interaction.submits(identity))
+                || (deletes
+                    && request["op"] == "edit"
+                    && main.interaction.hears_backspace(identity))
+        };
+        if holds {
             self.await_handler();
         }
-        submits
+        holds
     }
 
     /// Whether an editor has the focus in the shown frame.

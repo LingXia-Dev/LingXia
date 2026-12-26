@@ -7,6 +7,7 @@ final class GpuHeldInputTests: XCTestCase {
     private final class Host: GpuImeHost {
         var sent: [[String: Any]] = []
         var replies: [(GpuFrameInputReply?) -> Void] = []
+        var invalidated = 0
 
         func imeRequest(_ message: GpuFrameInputRequestMessage, reply: @escaping (GpuFrameInputReply?) -> Void) {
             let data = try! JSONEncoder().encode(message)
@@ -17,7 +18,7 @@ final class GpuHeldInputTests: XCTestCase {
         func imeNode(_ identity: String) -> GpuFrameNode? { nil }
         func imeConnected(_ editor: GpuEditorMirror) {}
         func imeDisconnected(hide: Bool) {}
-        func imeInvalidated() {}
+        func imeInvalidated() { invalidated += 1 }
         func imeCaret(eligible: Bool, editor: GpuEditorMirror?) {}
         func imeHideKeyboard() {}
 
@@ -63,6 +64,59 @@ final class GpuHeldInputTests: XCTestCase {
         ime.presented(try node("a", token: 1), ticket: ime.capture())
         type("x", ime)
         XCTAssertEqual(host.edits, ["a: x"])
+    }
+
+    func testTextThePageLeftReplacesTheTypedAndIsReadAnew() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "12"), ticket: ime.capture())
+        type("x", ime)
+        host.replies[0](try reply(1, "12", 2))
+        XCTAssertEqual(ime.editor?.text, "12")
+        XCTAssertEqual(ime.editor?.focus, 2)
+        XCTAssertEqual(host.invalidated, 1)
+        type("3", ime)
+        host.replies[1](try reply(1, "123", 3))
+        XCTAssertEqual(host.invalidated, 1, "what was typed stands")
+    }
+
+    func testBackspaceGoesToTheCoreWithNothingLeftToDelete() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "x"), ticket: ime.capture())
+        for _ in 0..<2 { XCTAssertEqual(ime.editor?.deleteKey(forward: false), true) }
+        XCTAssertEqual(host.edits.last, "a: deleteSurrounding")
+        XCTAssertEqual(host.edits.count, 2)
+        XCTAssertEqual(ime.editor?.text, "")
+        XCTAssertFalse(ime.waits, "letters go on")
+        XCTAssertEqual(ime.editor?.replace("n", cursor: 0, composing: true), true)
+        XCTAssertEqual(ime.editor?.deleteKey(forward: false), false, "a composition keeps its keys")
+    }
+
+    func testADeletionIsCountedFromTheCaretAndASelectionGoesAsItIs() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        let family = "\u{1F468}\u{200D}\u{1F469}"
+        ime.presented(try node("a", token: 1, text: "ab\(family)"), ticket: ime.capture())
+        let last = { () -> [[String: Any]] in host.sent.last?["edits"] as? [[String: Any]] ?? [] }
+        ime.editor?.deleteKey(forward: false)
+        XCTAssertEqual(last().map { $0["op"] as? String }, ["deleteSurrounding"], "no offset")
+        XCTAssertEqual(last()[0]["before"] as? Int, 3)
+        XCTAssertEqual(last()[0]["codePoints"] as? Bool, true)
+        ime.editor?.setSelection(0, 0)
+        ime.editor?.deleteKey(forward: true)
+        XCTAssertEqual(last().map { $0["op"] as? String }, ["deleteSurrounding"])
+        XCTAssertEqual(last()[0]["before"] as? Int, 0)
+        XCTAssertEqual(last()[0]["after"] as? Int, 1)
+        XCTAssertEqual(ime.editor?.text, "b")
+        for forward in [false, true] {
+            ime.editor?.replace("cd", composing: false)
+            ime.editor?.setSelection(0, 2)
+            ime.editor?.deleteKey(forward: forward)
+            XCTAssertEqual(last().map { $0["op"] as? String }, ["replace"])
+            XCTAssertEqual(last()[0]["text"] as? String, "")
+            XCTAssertEqual(ime.editor?.text, "b")
+        }
     }
 
     func testTypingBehindATakenKeyGoesInOrderToTheEditorTheResultFocuses() throws {

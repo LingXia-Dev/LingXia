@@ -176,11 +176,20 @@ impl Renderer {
     ) -> Result<crate::text::input::Change, String> {
         let (next, change) = editor
             .batch_applied(edits, &mut self.fonts, &mut self.text)
-            .map_err(|e| format!("VIEW_INPUT: {e:?}"))?;
+            .map_err(crate::text::input::Error::message)?;
         if let Some(next) = next {
             *editor = std::sync::Arc::new(next);
         }
         Ok(change)
+    }
+
+    pub(crate) fn answered_text(
+        &mut self,
+        editor: &crate::text::input::Editor,
+        before: &crate::text::input::Editor,
+        left: Option<String>,
+    ) -> Option<crate::text::input::Editor> {
+        editor.answered(before, left, &mut self.fonts, &mut self.text)
     }
 
     /// Editor `identity` of `records` alone, its lines broken at `width`: what its next frame

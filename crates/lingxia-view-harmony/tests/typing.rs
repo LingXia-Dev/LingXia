@@ -138,3 +138,34 @@ fn a_key_the_page_let_pass_does_what_the_system_does_with_it() {
     assert_eq!(typed(shifted, false), [json!("submit")]);
     assert!(typed(press(Key::Escape), true).is_empty());
 }
+
+#[test]
+fn a_text_the_page_left_replaces_the_typed_once_nothing_else_is_out() {
+    let reply = |text: &str| {
+        let at = text.len();
+        json!({"token": 1, "state": {"text": text, "selection": [at, at]}})
+    };
+    let mut field = mirror(1, "12");
+    for letter in ["a", "b"] {
+        ops(take(&mut field, Typed::Insert(letter.into())));
+        field.in_flight += 1;
+    }
+    assert!(!field.answered(&reply("12")), "another letter is out");
+    assert_eq!(field.text.len(), 4);
+    assert!(field.answered(&reply("12")));
+    assert_eq!((field.text.len(), field.focus), (2, 2));
+    ops(take(&mut field, Typed::Insert("3".into())));
+    field.in_flight += 1;
+    assert!(!field.answered(&reply("123")), "what was typed stands");
+}
+
+#[test]
+fn a_backspace_at_the_start_still_goes_to_the_core() {
+    let mut field = mirror(1, "");
+    let before = 1;
+    let asked = ops(take(&mut field, Typed::Delete { before, after: 0 }));
+    assert_eq!(
+        asked,
+        [json!({"op": "deleteSurrounding", "before": 1, "after": 0, "codePoints": false})]
+    );
+}

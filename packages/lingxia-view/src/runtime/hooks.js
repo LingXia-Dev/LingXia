@@ -113,6 +113,27 @@ export function editorEcho(binding, value) {
   if (entry && typeof value === 'string') entry.cell.echo = value;
 }
 
+const boundEditors = new WeakMap();
+
+/** The `onChange` of an editor bound to `binding`: the cell takes the text, then the page hears it. */
+export function editorChange(binding, heard) {
+  const change = value => { editorEcho(binding, value); return heard?.(value); };
+  boundEditors.set(change, binding);
+  return change;
+}
+
+/**
+ * The text `onChange` left in the cell of a bound editor that reported `value`, when it set another;
+ * undefined otherwise. A `replaceRange` is not one: it goes to the editor as an edit of its own.
+ */
+export function editorLeft(change, value) {
+  const binding = boundEditors.get(change);
+  if (!binding) return undefined;
+  const { cell } = bindings.get(binding);
+  const left = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
+  return cell.echo === undefined && left !== value && typeof left === 'string' ? left : undefined;
+}
+
 /**
  * The text an editor's `bind` or `defaultValue` cell holds now, and whether it is still the editor's
  * own: unchanged in this handler, or the editor's echo. `writes` counts the cell's `set()`s.
