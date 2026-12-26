@@ -1,0 +1,58 @@
+(version 1)
+; What a CI job may touch on a Mac that is also somebody's work machine. ROOT is the runner's
+; folder, HOMES the folder all user homes are in, OWN_HOME and OWN_TEMP the home and temporary folder
+; of the runner's own user. The listener is started under this, so every process of a job inherits
+; it. What is not named here is left to that user's rights, which are nobody else's.
+(allow default)
+
+; Nobody's files: keys, logins, other checkouts.
+(deny file-read* file-write* (subpath (param "HOMES")) (subpath "/Volumes") (subpath "/private/tmp"))
+; The runner lists every folder above its own; ROOT is therefore not inside a home folder.
+(allow file-read* (path-ancestors (param "ROOT")))
+(allow file-read* (subpath (param "ROOT")))
+(allow file-write*
+  (subpath (string-append (param "ROOT") "/work"))
+  (subpath (string-append (param "ROOT") "/target"))
+  (subpath (string-append (param "ROOT") "/tmp"))
+  (subpath (string-append (param "ROOT") "/app/_diag")))
+; The temporary folders of all users.
+(deny file-read-data file-write* (subpath "/private/var/folders"))
+(allow file-read* file-write* (subpath (param "OWN_HOME")) (subpath (param "OWN_TEMP")))
+(allow file-read-data file-write* (subpath (param "OWN_HOME")) (subpath (param "OWN_TEMP")))
+; What the next login of that user would run or trust, outside the sandbox.
+(deny file-write*
+  (subpath (string-append (param "OWN_HOME") "/.ssh"))
+  (subpath (string-append (param "OWN_HOME") "/Library/LaunchAgents"))
+  (regex (string-append "^" (regex-quote (param "OWN_HOME")) "/\\.(z|bash|profile|login)[^/]*$")))
+
+; No Keychain, no window, no clipboard, no screen.
+(deny mach-lookup
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.securityd.xpc")
+  (global-name "com.apple.secd")
+  (global-name-prefix "com.apple.windowserver")
+  (global-name-prefix "com.apple.pasteboard")
+  (global-name-prefix "com.apple.tccd"))
+
+; No way to have something outside the sandbox do the work.
+(deny job-creation)
+(deny mach-lookup
+  (global-name-prefix "com.apple.CoreSimulator")
+  (global-name "com.apple.xpc.smd")
+  (global-name-prefix "com.apple.backgroundtaskmanagement"))
+(deny lsopen)
+(deny appleevent-send)
+(deny signal)
+(allow signal (target same-sandbox))
+
+; Outward only HTTPS: nothing this Mac serves to itself (dev sessions, adb, ssh), nothing of the
+; home network. By port, because a rule for "localhost" does not see ::ffff:127.0.0.1 and a profile
+; cannot name a network. After a bare `(deny network-outbound)` the rule for "localhost" is without
+; effect on port 443 (macOS 15).
+(deny network-outbound (remote ip "*:*") (remote unix-socket))
+(allow network-outbound (remote tcp "*:443"))
+(deny network-outbound (remote ip "localhost:*"))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+; And nothing served: a job could answer in place of a service that is not running just then.
+(deny network-bind (local ip "*:*"))
+(deny network-inbound (local ip "*:*"))

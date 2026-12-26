@@ -84,6 +84,7 @@ jobs:
       rust_test: ${{ steps.compute.outputs.rust_test }}
       control_security: ${{ steps.compute.outputs.control_security }}
       release_tooling: ${{ steps.filter.outputs.release_tooling }}
+      dependencies: ${{ steps.filter.outputs.dependencies }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v4
@@ -283,6 +284,11 @@ jobs:
               - '.github/actions/**'
               - 'scripts/ci/**'
               - 'scripts/lib/**'
+            # New versions of other people's packages: never first on our own Mac.
+            dependencies:
+              - '**/package-lock.json'
+              - '**/Cargo.lock'
+              - '**/Package.resolved'
             release_tooling:
               - 'scripts/release/**'
               - 'scripts/ci/check-release-notes.mjs'
@@ -528,6 +534,7 @@ jobs:
           echo "${SHA256}  actionlint.tar.gz" | sha256sum -c -
           tar xzf actionlint.tar.gz actionlint
       - run: ./actionlint -color
+      - run: bash scripts/ci/test-mac-runner.sh
 
   fmt:
     # Beside `changes` and never skipped: the macOS and Windows jobs wait for it, and a skipped
@@ -583,19 +590,48 @@ jobs:
             target/debug/lxdev
             target/debug/.lingxia-cli-fingerprint
 
-  build-cli-macos:
-    # Few macOS machines, each job takes one: none starts before the quick checks are green.
+  # Whether our own Mac works for this run (README, "Our own Mac"). It then takes the CLI, for which
+  # nearly everything on macOS waits, and later jobs as it is idle. While it is not up, and for every
+  # fork, the answer is GitHub's machine. Only the step is conditional: a skipped job would skip
+  # everything after it.
+  mac-first:
     needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true') }}
-    name: Build CLI (macos)
-    runs-on: macos-latest
-    timeout-minutes: 30
+    name: Our Mac or GitHub's
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # What our Mac is doing.
+      actions: read
+    outputs:
+      mac_job: ${{ steps.mac.outputs.mac_job }}
     steps:
       - uses: actions/checkout@v5
+      - id: mac
+        if: ${{ needs.changes.outputs.dependencies != 'true' }}
+        continue-on-error: true
+        env:
+          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/pick.sh build-cli-macos >> "$GITHUB_OUTPUT"
+
+  build-cli-macos:
+    # Few macOS machines, each job takes one: none starts before the quick checks are green.
+    # mac-first has the condition: without it this job is skipped too.
+    needs: [changes, fmt, workflow-lint, mac-first]
+    name: Build CLI (macos)
+    runs-on: ${{ github.run_attempt == 1 && needs.mac-first.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    # Our Mac may wait ten minutes for a build there.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/mac-machine
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           shared-key: macos-cli-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -603,7 +639,7 @@ jobs:
       - uses: ./.github/actions/resolve-cli
         with:
           fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: cli-bins-${{ runner.os }}-${{ runner.arch }}
           retention-days: 1
@@ -612,6 +648,26 @@ jobs:
             target/debug/lingxia
             target/debug/lxdev
             target/debug/.lingxia-cli-fingerprint
+
+  # GitHub keeps a job for our Mac queued for 24 hours when the Mac goes away before it starts.
+  # Not needed by ci-success: these jobs end the run themselves. `!failure()`, because a plain
+  # condition skips the watch, though not its job, when any job before it was skipped.
+  mac-watch-cli:
+    needs: mac-first
+    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-first.outputs.mac_job != '' }}
+    name: Our Mac takes the CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Cancel this run.
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          JOB_NAME: Build CLI (macos)
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/watch.sh
 
   build-cli-windows:
     needs: [changes, fmt, workflow-lint]
@@ -1180,7 +1236,7 @@ jobs:
           bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu renderer:: -- --ignored --test-threads=1
 
   runner:
-    needs: [changes, build-cli-macos, view-unit-tests]
+    needs: [changes, mac-first, build-cli-macos, view-unit-tests]
     # Not `!failure()` alone: a CLI build that got no machine is `cancelled`.
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
@@ -1248,7 +1304,8 @@ jobs:
       # (same-repo only); a no-op on forks, so the runner still builds without it.
       - uses: ./.github/actions/cloud-provider-env
         with:
-          github-token: ${{ secrets.LINGXIA_CLOUD_CLIENT_TOKEN }}
+          # Not into a build with what our Mac made: code from another pull request may have changed it.
+          github-token: ${{ needs.mac-first.outputs.mac_job == '' && secrets.LINGXIA_CLOUD_CLIENT_TOKEN || '' }}
           repository: ${{ secrets.LINGXIA_CLOUD_CLIENT_REPOSITORY }}
           ref: ${{ secrets.LINGXIA_CLOUD_CLIENT_REF }}
 
@@ -1271,7 +1328,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac-first, build-cli-macos]
     name: example-macos
     if: ${{ needs.changes.outputs.macos == 'true' }}
     runs-on: macos-latest
@@ -1305,7 +1362,8 @@ jobs:
       # (same-repo only); a no-op on forks, so the showcase still builds without it.
       - uses: ./.github/actions/cloud-provider-env
         with:
-          github-token: ${{ secrets.LINGXIA_CLOUD_CLIENT_TOKEN }}
+          # Not into a build with what our Mac made: code from another pull request may have changed it.
+          github-token: ${{ needs.mac-first.outputs.mac_job == '' && secrets.LINGXIA_CLOUD_CLIENT_TOKEN || '' }}
           repository: ${{ secrets.LINGXIA_CLOUD_CLIENT_REPOSITORY }}
           ref: ${{ secrets.LINGXIA_CLOUD_CLIENT_REF }}
       - name: Build macOS example app
@@ -1704,18 +1762,39 @@ jobs:
             examples/lingxia-showcase/conformance/test-results/**
           if-no-files-found: warn
 
-  ios:
-    needs: [changes, build-cli-macos, view-corpus]
-    name: example-ios
-    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' }}
-    runs-on: macos-latest
-    timeout-minutes: 75
+  mac-ios:
+    needs: [changes, mac-first, build-cli-macos, view-corpus]
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' && needs.mac-first.outputs.mac_job != '' }}
+    name: Our Mac or GitHub's for iOS
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # What our Mac is doing.
+      actions: read
+    outputs:
+      mac_job: ${{ steps.mac.outputs.mac_job }}
     steps:
       - uses: actions/checkout@v5
+      - id: mac
+        continue-on-error: true
+        env:
+          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/pick.sh ios >> "$GITHUB_OUTPUT"
+
+  ios:
+    needs: [changes, build-cli-macos, view-corpus, mac-ios]
+    name: example-ios
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' }}
+    runs-on: ${{ github.run_attempt == 1 && needs.mac-ios.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # Pin Xcode 26.0 (Swift 6.2): the iOS media SDK needs 6.2 inference the
       # default Xcode 16 lacks, but latest-stable drifted to 26.5 whose stricter
       # sending-checks reject it. 26.0 is below the 26.3 dev toolchain (builds clean).
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: ./.github/actions/mac-machine
         with:
           xcode-version: "26.0"
       - name: Show active Xcode/Swift
@@ -1724,7 +1803,8 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           # Host deps come from the shared cache; the aarch64-apple-ios
           # artifacts are rebuilt each run.
@@ -1742,11 +1822,28 @@ jobs:
         working-directory: examples/lingxia-showcase
         run: ../../target/debug/lingxia build --platform ios
       - name: Upload iOS app
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: example-ios-app
           path: target/lingxia/ios/*.app
           if-no-files-found: error
+
+  mac-watch-ios:
+    needs: mac-ios
+    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-ios.outputs.mac_job != '' }}
+    name: Our Mac takes the iOS example
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Cancel this run.
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          JOB_NAME: example-ios
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/watch.sh
 
   android:
     needs: [changes, build-cli-linux]
@@ -1899,16 +1996,38 @@ jobs:
       - name: Leave Robolectric's Android jars out of the cache
         run: rm -rf ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
 
-  sdk-apple:
-    needs: [changes, build-cli-macos]
-    if: ${{ needs.changes.outputs.sdk_apple == 'true' }}
-    name: Apple SDK Source Package
-    runs-on: macos-latest
-    timeout-minutes: 45
+  mac-next:
+    needs: [changes, mac-first, build-cli-macos]
+    if: ${{ needs.changes.outputs.sdk_apple == 'true' && needs.mac-first.outputs.mac_job != '' }}
+    name: Our Mac or GitHub's for the Apple SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # What our Mac is doing.
+      actions: read
+    outputs:
+      mac_job: ${{ steps.mac.outputs.mac_job }}
     steps:
       - uses: actions/checkout@v5
+      - id: mac
+        continue-on-error: true
+        env:
+          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/pick.sh sdk-apple >> "$GITHUB_OUTPUT"
 
-      - uses: maxim-lobanov/setup-xcode@v1
+  sdk-apple:
+    needs: [changes, build-cli-macos, mac-next]
+    # mac-next is skipped when our Mac has no part in the run.
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.sdk_apple == 'true' }}
+    name: Apple SDK Source Package
+    runs-on: ${{ github.run_attempt == 1 && needs.mac-next.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: ./.github/actions/mac-machine
         with:
           xcode-version: "26.0"
 
@@ -1917,7 +2036,8 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-apple-ios
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           shared-key: macos
           save-if: false
@@ -1936,6 +2056,23 @@ jobs:
 
       - name: Test linkable Apple admission and Settings contracts
         run: bash scripts/ci/control-security-gates.sh apple
+
+  mac-watch-next:
+    needs: mac-next
+    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-next.outputs.mac_job != '' }}
+    name: Our Mac takes the Apple SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Cancel this run.
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          JOB_NAME: Apple SDK Source Package
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/watch.sh
 
   harmony-native:
     needs: [changes, build-cli-linux]
@@ -2416,6 +2553,10 @@ jobs:
       - changes
       - workflow-lint
       - fmt
+      # A choice that fails skips its job, which must not pass for "not needed".
+      - mac-first
+      - mac-next
+      - mac-ios
       - build-cli-linux
       - build-cli-macos
       - build-cli-windows
