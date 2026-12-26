@@ -158,6 +158,9 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
             lingxia_view_android::install_sentinel(&app_dir.join("no_backup"));
         }
         gpu_page::initialize(env)?;
+        lxapp::add_display_language_effective_listener(Box::new(|_| {
+            lingxia_platform::display_language_changed();
+        }));
         #[cfg(feature = "standard")]
         overlay::initialize(env)?;
         let cache_dir_str: String = cache_dir.try_to_string(env)?;

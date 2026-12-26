@@ -40,3 +40,8 @@ document:
   page: "PDF page preview"
   share: "Share PDF"
   share_failed: "Failed to share document"
+
+# What the person reads in the system's settings of the app.
+notification:
+  channel: "Notifications"
+  channel_silent: "Silent notifications"

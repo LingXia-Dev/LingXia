@@ -29,3 +29,7 @@ document:
   page: "PDF 页面预览"
   share: "分享 PDF"
   share_failed: "分享文档失败"
+
+notification:
+  channel: "通知"
+  channel_silent: "静默通知"

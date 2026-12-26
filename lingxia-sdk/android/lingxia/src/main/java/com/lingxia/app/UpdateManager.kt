@@ -55,7 +55,6 @@ internal object UpdateManager {
     private const val UPDATE_CACHE_DIR = "lingxia-updates"
     private const val INSTALL_RESULT_ACTION = "com.lingxia.lxapp.INSTALL_RESULT"
     private const val SESSION_WRITE_NAME = "base.apk"
-    private const val NOTIFICATION_CHANNEL_ID = "lingxia_update"
     // Stable per-process ID; reusing replaces any previous confirm notification.
     private const val NOTIFICATION_ID_INSTALL_CONFIRM = 0x4C58_5550 // "LXUP"
     private const val UPDATE_PREFS = "lingxia_update"
@@ -1178,7 +1177,7 @@ internal object UpdateManager {
     private fun postInstallConfirmNotification(ctx: Context, confirm: Intent) {
         val appCtx = ctx.applicationContext
         try {
-            ensureNotificationChannel(appCtx)
+            NotificationChannels.ensure(appCtx, NotificationChannels.UPDATE)
             val pendingFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             } else {
@@ -1191,7 +1190,7 @@ internal object UpdateManager {
                 pendingFlags
             )
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                android.app.Notification.Builder(appCtx, NOTIFICATION_CHANNEL_ID)
+                android.app.Notification.Builder(appCtx, NotificationChannels.UPDATE)
             } else {
                 @Suppress("DEPRECATION")
                 android.app.Notification.Builder(appCtx)
@@ -1214,19 +1213,6 @@ internal object UpdateManager {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to post install confirm notification: ${e.message}")
         }
-    }
-
-    private fun ensureNotificationChannel(appCtx: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE)
-            as? android.app.NotificationManager ?: return
-        // A channel that exists takes the new name and keeps what the person set.
-        val channel = android.app.NotificationChannel(
-            NOTIFICATION_CHANNEL_ID,
-            Lingxia.localizedString(appCtx, R.string.lx_update_notification_channel),
-            android.app.NotificationManager.IMPORTANCE_HIGH
-        )
-        nm.createNotificationChannel(channel)
     }
 
     private fun showInstallErrorToast(context: Context, message: String) {
