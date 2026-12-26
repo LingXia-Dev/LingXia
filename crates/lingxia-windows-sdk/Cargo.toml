@@ -89,6 +89,7 @@ terminal-runtime = [
     "shell-chrome",
     "dep:lingxia-terminal",
     "dep:lingxia-terminal-config",
+    "lingxia-view/gpu",
     "lingxia/terminal-runtime",
 ]
 webview-input = ["host-api", "lingxia?/webview-input"]

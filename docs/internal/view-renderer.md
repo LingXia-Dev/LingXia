@@ -679,6 +679,10 @@ supports is a no-op for it.
   host events, the player interface, recovery kinds, or WebView mounts must also update
   `lingxia-view-windows` and the Windows FFI bridge (`cargo check -p lingxia-view-windows`).
 
+A texture whose pixels do not start with a clear pass (an upload, a copy, a resolve, anything a
+page makes) goes through `renderer::gpu::create_texture`, the terminal's included. Intel's
+Direct3D 12 drivers show stale colours in its transparent blocks otherwise.
+
 ## Hidden pages and returns
 
 A hidden GPU page is frozen: no frames, input or semantics.

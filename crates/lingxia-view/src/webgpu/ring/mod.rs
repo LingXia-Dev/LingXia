@@ -67,6 +67,12 @@ pub trait RingMemory: Send + Sync + 'static {
         desc: &SlotDesc,
     ) -> Result<(wgpu::Texture, Self::PageBinding), RingError>;
 
+    /// Whether the page texture `wrap_page` made with `binding` is the slot's memory, not a
+    /// texture of wgpu's own.
+    fn foreign(&self, _binding: &Self::PageBinding) -> bool {
+        true
+    }
+
     /// The slot as a sampled texture of the UI device, imported once per slot. Render thread.
     fn wrap_ui(
         &self,
@@ -491,6 +497,15 @@ impl Ring {
             .map(|(texture, _)| texture.clone())
             .ok_or(RingError::Lost)?;
         Ok((index, texture))
+    }
+
+    /// Whether wgpu did not make the page texture of slot `index`.
+    pub fn foreign(&self, index: usize) -> bool {
+        self.lock()
+            .slots
+            .get(index)
+            .and_then(|entry| entry.page.as_ref())
+            .is_some_and(|(_, binding)| self.memory.foreign(binding))
     }
 
     /// The task drew slot `index`: once the page queue has done its work, the slot is finished.

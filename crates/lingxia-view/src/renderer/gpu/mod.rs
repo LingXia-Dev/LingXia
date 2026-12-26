@@ -14,6 +14,7 @@ pub(crate) mod text;
 pub(crate) mod timing;
 pub use super::video;
 pub(crate) mod video_quad;
+mod zeroed;
 
 pub use wgpu;
 
@@ -27,6 +28,8 @@ use std::{
     },
     time::Instant,
 };
+pub(crate) use zeroed::create_page_texture;
+pub use zeroed::create_texture;
 
 static SOFTWARE_ADAPTER: AtomicBool = AtomicBool::new(false);
 

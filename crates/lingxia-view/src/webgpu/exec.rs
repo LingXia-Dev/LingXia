@@ -419,7 +419,15 @@ pub struct Exec {
     /// Buffers holding a COPY_DST the page did not ask for (resolve targets under `ticks`):
     /// writes into them are checked against what the page declared.
     undeclared_copy_dst: std::collections::HashSet<u32>,
+    /// Textures wgpu did not make, and their views: it loses the device when it has to clear one
+    /// that a pass discarded, so a discard clears them here.
+    foreign: std::collections::HashSet<u32>,
+    /// By open pass, its encoder and the foreign targets it discards, to clear when it ends.
+    discarded: std::collections::HashMap<u32, (u32, Vec<Discarded>)>,
 }
+
+/// A color target's view and depth slice.
+type Discarded = (wgpu::TextureView, Option<u32>);
 
 type Res<T> = Result<T, GpuError>;
 
@@ -464,6 +472,8 @@ impl Exec {
             ticks,
             frames: Default::default(),
             undeclared_copy_dst: Default::default(),
+            foreign: Default::default(),
+            discarded: Default::default(),
         }
     }
 
@@ -886,7 +896,12 @@ impl Exec {
                             .opt()
                             .map(|value| view_dimension(value.name())),
                     };
-                    Ok(Obj::Texture(self.device.create_texture(&desc)))
+                    let (made, foreign) =
+                        crate::renderer::gpu::create_page_texture(&self.device, &desc);
+                    if foreign {
+                        self.foreign.insert(*texture);
+                    }
+                    Ok(Obj::Texture(made))
                 });
                 self.insert(*texture, made)
             }
@@ -922,6 +937,9 @@ impl Exec {
                     };
                     Ok(Obj::View(texture.create_view(&desc)))
                 })();
+                if self.foreign.contains(texture) {
+                    self.foreign.insert(*view);
+                }
                 self.insert(*view, made)
             }
             C::CreateSampler {
@@ -1175,6 +1193,8 @@ impl Exec {
                 if let Some(obj) = self.objects.remove(object) {
                     drop(obj);
                 }
+                self.discarded.remove(object);
+                self.foreign.remove(object);
                 Ok(())
             }
             C::MapAsync {
@@ -1281,7 +1301,7 @@ impl Exec {
                 encoder,
                 descriptor,
             } => {
-                let made = self.begin_render_pass(*encoder, descriptor);
+                let made = self.begin_render_pass(*pass, *encoder, descriptor);
                 self.insert(*pass, made)
             }
             C::BeginComputePass {
@@ -1699,6 +1719,7 @@ impl Exec {
                     }
                     None => return Err(GpuError::validation("end on an ended pass")),
                 }
+                self.clear_discarded(*pass);
                 Ok(())
             }
             C::FinishBundle {
@@ -1871,43 +1892,6 @@ impl Exec {
                     format,
                 );
                 let row = size.width * format.block_copy_size(None).unwrap_or(4);
-                #[cfg(target_os = "windows")]
-                if texture.dimension() == wgpu::TextureDimension::D2
-                    && texture.sample_count() == 1
-                    && texture
-                        .usage()
-                        .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
-                    && copy.origin.x == 0
-                    && copy.origin.y == 0
-                    && size.width == (texture.width() >> copy.mip_level).max(1)
-                    && size.height == (texture.height() >> copy.mip_level).max(1)
-                {
-                    // Intel D3D12 placed render-target textures can inherit stale CCS fast-clear
-                    // metadata from recycled heap memory; a zero clear before CopyTextureRegion
-                    // resets the compression surface so all-zero tiles stay transparent.
-                    let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                        dimension: Some(wgpu::TextureViewDimension::D2),
-                        base_mip_level: copy.mip_level,
-                        mip_level_count: Some(1),
-                        base_array_layer: copy.origin.z,
-                        array_layer_count: Some(1),
-                        ..Default::default()
-                    });
-                    let mut encoder = self.device.create_command_encoder(&Default::default());
-                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &view,
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        ..Default::default()
-                    });
-                    self.queue.submit([encoder.finish()]);
-                }
                 self.queue.write_texture(
                     copy,
                     &data,
@@ -2169,8 +2153,9 @@ impl Exec {
         })))
     }
 
-    fn begin_render_pass(&mut self, encoder: u32, d: &Value<'_>) -> Res<Obj> {
+    fn begin_render_pass(&mut self, pass: u32, encoder: u32, d: &Value<'_>) -> Res<Obj> {
         let mut colors = Vec::new();
+        let mut discarded = Vec::new();
         for attachment in d.get("colorAttachments").list() {
             colors.push(match attachment.opt() {
                 Some(a) => {
@@ -2189,13 +2174,14 @@ impl Exec {
                         ),
                         _ => wgpu::LoadOp::Load,
                     };
-                    Some((
-                        view,
-                        resolve,
-                        a.get("depthSlice").opt().map(Value::u32),
-                        load,
-                        store_op(a.get("storeOp").name()),
-                    ))
+                    let slice = a.get("depthSlice").opt().map(Value::u32);
+                    let mut store = store_op(a.get("storeOp").name());
+                    if store == wgpu::StoreOp::Discard && self.foreign.contains(&a.get("view").id())
+                    {
+                        store = wgpu::StoreOp::Store;
+                        discarded.push((view.clone(), slice));
+                    }
+                    Some((view, resolve, slice, load, store))
                 }
                 None => None,
             });
@@ -2273,6 +2259,9 @@ impl Exec {
             ));
         };
         *discards |= discarding;
+        if !discarded.is_empty() {
+            self.discarded.insert(pass, (encoder, discarded));
+        }
         Ok(Obj::RenderPass(Box::new(
             e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label,
@@ -2290,6 +2279,30 @@ impl Exec {
             })
             .forget_lifetime(),
         )))
+    }
+
+    /// Clears to zero what `pass`, just ended, discards.
+    fn clear_discarded(&mut self, pass: u32) {
+        let Some((encoder, targets)) = self.discarded.remove(&pass) else {
+            return;
+        };
+        let Some(Obj::Encoder(encoder, _)) = self.objects.get_mut(&encoder) else {
+            return;
+        };
+        for (view, depth_slice) in &targets {
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: *depth_slice,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+        }
     }
 
     /// The page's live objects, for stats and tests.
@@ -2310,9 +2323,13 @@ impl Exec {
     }
 
     /// Registers a texture made outside the stream (a canvas slot) under `id`.
-    pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture) -> bool {
+    /// `foreign` when wgpu did not make it.
+    pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture, foreign: bool) -> bool {
         if !self.adopt_texture_id(id) {
             return false;
+        }
+        if foreign {
+            self.foreign.insert(id);
         }
         self.frames.uses.insert(id, [id].into());
         self.objects.insert(id, Obj::Texture(texture));
