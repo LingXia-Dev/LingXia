@@ -95,6 +95,9 @@ pub struct TestStore {
 impl TestStore {
     /// `on` makes of the plain fake platform the machine the store's apps run on.
     pub fn new(on: impl FnOnce(Platform) -> Platform) -> lingxia_error::Result<Self> {
+        // A page whose WebView fails is dropped, and a test process has no window to make one in.
+        #[cfg(feature = "webview")]
+        lingxia_webview::headless_process();
         // The install records are process-wide; one store per process holds them.
         static RECORDS: OnceLock<PathBuf> = OnceLock::new();
         let records = RECORDS.get_or_init(|| {

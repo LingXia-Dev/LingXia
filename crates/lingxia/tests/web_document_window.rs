@@ -20,8 +20,6 @@ const PAGE: &str = "pages/home/index";
 const VIEW_PAGE: &str = "pages/home/index.js";
 const SECOND_PAGE: &str = "pages/second/index.js";
 const DONE: &str = "example-app://signed-in?code=c&state=s";
-/// On Windows only a host with a window can make the WebView, and a page without one is dropped.
-const KEEPS_PAGE: bool = !cfg!(windows);
 
 fn __lingxia_install_routes() {}
 
@@ -236,9 +234,6 @@ async fn it_waits_behind_a_browser_tab_for_its_lxapp() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn over_a_cover_of_the_hosts_it_shows_and_closes_with_the_cover() {
-    if !KEEPS_PAGE {
-        return;
-    }
     let window = Window::new();
     // `OTHER` has nothing to do with the cover, which shows a page of home.
     for appid in [HOME, OTHER] {
@@ -274,22 +269,18 @@ async fn a_closed_lxapp_ends_its_sign_in() {
     for by_capsule in [false, true] {
         opens(OTHER);
         window.brings(OTHER);
-        if KEEPS_PAGE {
-            // The page stays loaded over a close.
-            if !by_capsule {
-                store().load_page(OTHER).await.unwrap();
-            }
-            page_hears(OTHER, &["show"]).await;
+        // The page stays loaded over a close.
+        if !by_capsule {
+            store().load_page(OTHER).await.unwrap();
         }
+        page_hears(OTHER, &["show"]).await;
         let sign_in = SignIn::over(OTHER);
         if by_capsule {
             app(OTHER).on_lxapp_event(LxAppUiEventType::CapsuleClick, "close".into());
         }
         closes(OTHER);
         assert!(closed(sign_in.ends().await), "by capsule: {by_capsule}");
-        if KEEPS_PAGE {
-            page_hears(OTHER, &["hide"]).await;
-        }
+        page_hears(OTHER, &["hide"]).await;
     }
 }
 
