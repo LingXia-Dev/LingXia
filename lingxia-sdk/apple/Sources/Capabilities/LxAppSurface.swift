@@ -2117,7 +2117,7 @@ enum LxAppSurface {
         let contentView = UIView()
         /// Where the content goes: all of `contentView`, or what the strip leaves of it.
         let contentHost: UIView
-        private let contentFrame: CGRect
+        private let placement: FloatPlacement
         /// True when the surface fills the whole window. This can be an adaptive
         /// aside/main drill-in or an explicitly full-screen float.
         private let fillsScreen: Bool
@@ -2137,7 +2137,7 @@ enum LxAppSurface {
             id: String,
             appId: String,
             page: LxAppHostView?,
-            contentFrame: CGRect,
+            placement: FloatPlacement,
             fillsScreen: Bool,
             usesDrillInChrome: Bool,
             closeButtonVisible: Bool,
@@ -2148,7 +2148,7 @@ enum LxAppSurface {
             self.id = id
             self.appId = appId
             self.page = page
-            self.contentFrame = contentFrame
+            self.placement = placement
             self.fillsScreen = fillsScreen
             self.usesDrillInChrome = usesDrillInChrome
             self.closeButtonVisible = closeButtonVisible
@@ -2190,7 +2190,7 @@ enum LxAppSurface {
                 view.addGestureRecognizer(edge)
             }
 
-            contentView.frame = contentFrame
+            placeContent()
             contentView.backgroundColor = .systemBackground
             contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
             contentView.layer.masksToBounds = true
@@ -2244,6 +2244,17 @@ enum LxAppSurface {
                     action.heightAnchor.constraint(equalToConstant: 36),
                 ])
             }
+        }
+
+        override func viewWillLayoutSubviews() {
+            super.viewWillLayoutSubviews()
+            placeContent()
+        }
+
+        /// The window follows a turn of the device and the size of its scene; the float follows the window.
+        private func placeContent() {
+            let frame = fillsScreen ? view.bounds : placement.frame(in: view.bounds)
+            if contentView.frame != frame { contentView.frame = frame }
         }
 
         /// The document starts below the strip, and the strip below the status bar and the notch.
@@ -2389,22 +2400,18 @@ enum LxAppSurface {
         if case .page = content {
             hostView = LxAppHostView(controller: LxAppActiveHost.activeController ?? LxAppController())
         }
-        let containerFrame = windowScene.screen.bounds
-        let contentFrame = isFullScreenSurface
-            ? containerFrame
-            : popupFrame(
+        let controller = PopupViewController(
+            id: id,
+            appId: appId,
+            page: hostView,
+            placement: FloatPlacement(
                 width: width,
                 height: height,
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
                 position: position,
-                containerFrame: containerFrame
-            )
-        let controller = PopupViewController(
-            id: id,
-            appId: appId,
-            page: hostView,
-            contentFrame: contentFrame,
+                closesOnlyByPressBeside: dismissOnOutside && !closeButton
+            ),
             fillsScreen: isFullScreenSurface,
             usesDrillInChrome: usesDrillInChrome,
             closeButtonVisible: closeButton,
@@ -2414,7 +2421,6 @@ enum LxAppSurface {
         )
         let window = SurfaceWindow(windowScene: windowScene)
         window.passesBackgroundTouches = !modal && !dismissOnOutside
-        window.frame = containerFrame
         window.windowLevel = .alert + 1
         window.backgroundColor = .clear
         window.rootViewController = controller
@@ -2729,50 +2735,6 @@ enum LxAppSurface {
             child.topAnchor.constraint(equalTo: parent.topAnchor),
             child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
         ])
-    }
-
-    private static func popupFrame(
-        width: Double,
-        height: Double,
-        widthRatio: Double,
-        heightRatio: Double,
-        position: Int32,
-        containerFrame: CGRect
-    ) -> CGRect {
-        let resolvedWidth = finitePositive(width)
-            ?? ratioSize(widthRatio, base: containerFrame.width)
-            ?? containerFrame.width * 0.9
-        let resolvedHeight = finitePositive(height)
-            ?? ratioSize(heightRatio, base: containerFrame.height)
-            ?? containerFrame.height * 0.55
-        let size = CGSize(
-            width: min(max(resolvedWidth, 160), containerFrame.width),
-            height: min(max(resolvedHeight, 160), containerFrame.height)
-        )
-        let origin: CGPoint
-        switch position {
-        case 1:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.maxY - size.height)
-        case 2:
-            origin = CGPoint(x: containerFrame.minX, y: containerFrame.midY - size.height / 2)
-        case 3:
-            origin = CGPoint(x: containerFrame.maxX - size.width, y: containerFrame.midY - size.height / 2)
-        case 4:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.minY)
-        default:
-            origin = CGPoint(x: containerFrame.midX - size.width / 2, y: containerFrame.midY - size.height / 2)
-        }
-        return CGRect(origin: origin, size: size)
-    }
-
-    private static func finitePositive(_ value: Double) -> CGFloat? {
-        guard value.isFinite, value > 0 else { return nil }
-        return CGFloat(value)
-    }
-
-    private static func ratioSize(_ value: Double, base: CGFloat) -> CGFloat? {
-        guard value.isFinite, value > 0 else { return nil }
-        return CGFloat(min(value, 1.0)) * base
     }
 
     private static func closeReason(_ reason: String) -> String {
