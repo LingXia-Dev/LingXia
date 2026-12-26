@@ -3,7 +3,7 @@ import postcss from 'postcss';
 import { createHash, tailwindTheme } from './host.mjs';
 import { tokenSelectorTheme, validateTokens, fontFaces, classRulesAsUtilities } from './stylesheets.mjs';
 import { lowerAnimation, transitionEasing as lowerEasing } from './animation.mjs';
-import { css as cssStyle, keywords, style as styleTable, limits, roles, scales, scaleDefaults } from '../src/generated/contract.js';
+import { css as cssStyle, keywords, style as styleTable, limits, roles, hostRoles, scales, scaleDefaults } from '../src/generated/contract.js';
 import { parseColor as parseCssColor, wireColor } from '../src/style/css-color.js';
 import { parseFontLonghand } from '../src/style/font.js';
 
@@ -225,7 +225,11 @@ export async function appColorClashes(names) {
   });
 }
 
-export const roleTheme = `@theme inline {\n${roles.map(role => `  --color-${role.replace(/^text-/, '')}: role(${role});`).join('\n')}\n}`;
+const colorTheme = names => `@theme inline {\n${names.map(role => `  --color-${role.replace(/^text-/, '')}: role(${role});`).join('\n')}\n}`;
+export const roleTheme = colorTheme(roles);
+// Only so `bg-shell` is refused as a color, by name, rather than as an unknown class. An app's own
+// theme comes after and may take the name.
+const hostRoleTheme = colorTheme(hostRoles);
 
 // Steps stay symbolic: the host's pack decides their values at run time, as for colors.
 const themeName = { type: name => `--text-${name}`, leading: name => `--text-${name}--line-height`, radius: name => name === 'DEFAULT' ? '--radius' : `--radius-${name}`, space: () => '--spacing', duration: name => `--transition-duration-${name}`, ease: name => `--ease-${name}` };
@@ -1206,7 +1210,7 @@ function compilerFor(theme) {
   let compiler = compilers.get(theme);
   if (!compiler) {
     compiler = tailwindTheme()
-      .then(defaults => compile(`${defaults}\n${viewExtensions}\n${theme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`));
+      .then(defaults => compile(`${defaults}\n${viewExtensions}\n${hostRoleTheme}\n${theme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`));
     compiler.catch(() => compilers.delete(theme));
     if (compilers.size >= 8) compilers.delete(compilers.keys().next().value);
     compilers.set(theme, compiler);
@@ -1235,7 +1239,7 @@ function themeStateFor(theme) {
     tokens.walkAtRules('utility', rule => { if (!rule.nodes?.some(node => node.type === 'decl')) { markers.add(rule.params); rule.remove(); } });
     const compiledTheme = markers.size > 3 || converted ? tokens.toString() : theme;
     const defaults = await tailwindTheme();
-    const fullSheet = `${defaults}\n${viewExtensions}\n${compiledTheme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`;
+    const fullSheet = `${defaults}\n${viewExtensions}\n${hostRoleTheme}\n${compiledTheme}\n${roleTheme}\n${scaleTheme}\n@tailwind utilities;`;
     const [compiler, designSystem] = await Promise.all([
       compilerFor(compiledTheme),
       loadDesignSystem(fullSheet),

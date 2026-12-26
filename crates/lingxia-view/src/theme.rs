@@ -1,5 +1,6 @@
 //! The resolved role palette pages paint with; colours never reach the View.
 
+use crate::protocol::{Record, field, tag};
 use lingxia_theme::{Appearance, Color, Prefs, ROLE_COUNT, Role};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -12,6 +13,41 @@ pub struct Palette(
     Arc<BTreeMap<String, [u8; 4]>>,
     bool,
 );
+
+/// The colour a node's text and its `currentColor` paint in. Only [`Palette::ink`] resolves it, so
+/// no text is painted in a chart colour that does not read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Ink {
+    color: String,
+    /// A drawing that names its colour itself matches that colour's lines and fills instead.
+    mark: bool,
+}
+
+impl Ink {
+    pub(crate) fn text(color: impl Into<String>) -> Ink {
+        Ink {
+            color: color.into(),
+            mark: false,
+        }
+    }
+
+    /// `color` as `record` itself names it.
+    pub(crate) fn named(record: &Record, color: &str) -> Ink {
+        Ink {
+            color: color.into(),
+            mark: matches!(record.tag, tag::VECTOR | tag::CANVAS)
+                || record.tag == tag::VIEW && record.string(field::ROLE) == Some("img"),
+        }
+    }
+
+    /// This colour as `record` inherits it: an image hands it to its drawing, never to a text.
+    pub(crate) fn inherited(&self, record: &Record) -> Ink {
+        Ink {
+            color: self.color.clone(),
+            mark: self.mark && matches!(record.tag, tag::VIEW | tag::VECTOR | tag::CANVAS),
+        }
+    }
+}
 
 impl Palette {
     /// A palette of roles alone.
@@ -131,17 +167,32 @@ impl Palette {
     /// A wire colour: `#rrggbb[aa]`, a role or app colour, either with `/NN` alpha percent,
     /// `light-dark(light, dark)` of those, or a `color-mix()` of them blended at paint.
     pub fn resolve(&self, value: &str) -> Result<[u8; 4], String> {
-        self.resolve_color(&parse(value)?)
+        self.resolve_color(&parse(value)?, &|role| role)
     }
 
-    fn resolve_color(&self, color: &Color) -> Result<[u8; 4], String> {
+    /// What `ink` paints: a chart colour as text moves until it reads.
+    pub(crate) fn ink(&self, ink: &Ink) -> Result<[u8; 4], String> {
+        let color = parse(&ink.color)?;
+        if ink.mark {
+            self.resolve_color(&color, &|role| role)
+        } else {
+            self.resolve_color(&color, &Role::as_text)
+        }
+    }
+
+    fn resolve_color(
+        &self,
+        color: &Color,
+        drawn: &dyn Fn(Role) -> Role,
+    ) -> Result<[u8; 4], String> {
         let ([r, g, b, a], percent) = match color {
             Color::Rgba(rgba) => return Ok(rgba.0),
             Color::LightDark(light, dark) => {
-                return self.resolve_color(if self.2 { dark } else { light });
+                return self.resolve_color(if self.2 { dark } else { light }, drawn);
             }
             Color::Mix(mix) => {
-                let (a, b) = (self.resolve_color(&mix.a)?, self.resolve_color(&mix.b)?);
+                let a = self.resolve_color(&mix.a, drawn)?;
+                let b = self.resolve_color(&mix.b, drawn)?;
                 let mixed = lingxia_theme::mix_rgba(
                     mix.space,
                     mix.hue,
@@ -152,7 +203,7 @@ impl Palette {
                 );
                 return Ok(mixed.0);
             }
-            Color::Role(role, percent) => (self.role(*role), *percent),
+            Color::Role(role, percent) => (self.role(drawn(*role)), *percent),
             Color::App(name, percent) => (self.app_or_neutral(name)?, *percent),
             Color::CurrentColor => return Err(CURRENT.into()),
         };

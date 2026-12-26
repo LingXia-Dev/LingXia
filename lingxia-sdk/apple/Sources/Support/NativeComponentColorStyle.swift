@@ -53,7 +53,7 @@ enum NativeComponentColorStyle {
             #if os(iOS)
             return UIColor(red: r, green: g, blue: b, alpha: 1)
             #elseif os(macOS)
-            return NSColor(calibratedRed: r, green: g, blue: b, alpha: 1)
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
             #endif
         }
         let r = CGFloat((value >> 24) & 0xFF) / 255.0
@@ -63,7 +63,7 @@ enum NativeComponentColorStyle {
         #if os(iOS)
         return UIColor(red: r, green: g, blue: b, alpha: a)
         #elseif os(macOS)
-        return NSColor(calibratedRed: r, green: g, blue: b, alpha: a)
+        return NSColor(srgbRed: r, green: g, blue: b, alpha: a)
         #endif
     }
 
@@ -85,7 +85,7 @@ enum NativeComponentColorStyle {
         )
         #elseif os(macOS)
         return NSColor(
-            calibratedRed: CGFloat(max(0, min(255, r))) / 255.0,
+            srgbRed: CGFloat(max(0, min(255, r))) / 255.0,
             green: CGFloat(max(0, min(255, g))) / 255.0,
             blue: CGFloat(max(0, min(255, b))) / 255.0,
             alpha: 1
@@ -112,7 +112,7 @@ enum NativeComponentColorStyle {
         )
         #elseif os(macOS)
         return NSColor(
-            calibratedRed: CGFloat(max(0, min(255, r))) / 255.0,
+            srgbRed: CGFloat(max(0, min(255, r))) / 255.0,
             green: CGFloat(max(0, min(255, g))) / 255.0,
             blue: CGFloat(max(0, min(255, b))) / 255.0,
             alpha: CGFloat(max(0, min(1, a)))

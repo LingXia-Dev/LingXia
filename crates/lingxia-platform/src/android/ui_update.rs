@@ -44,6 +44,21 @@ impl Appearance for Platform {
         });
     }
 
+    fn host_roles_changed(&self) {
+        let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
+            return;
+        };
+        let _ = super::with_env(|env| {
+            env.call_static_method(
+                lxapp_class,
+                jni_str!("hostRolesChanged"),
+                jni_sig!("()V"),
+                &[],
+            )
+            .map(|_| ())
+        });
+    }
+
     fn apply_lxapp_appearance(&self, appid: &str, dark: bool) -> Result<(), Error> {
         let lxapp_class: &JClass = super::get_cached_class(super::CachedClass::LxApp)
             .map_err(|error| Error::internal(error.to_string()))?;

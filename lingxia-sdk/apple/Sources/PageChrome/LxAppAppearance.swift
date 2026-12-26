@@ -146,8 +146,8 @@ enum LxAppAppearanceRegistry {
     }
 
     #if os(iOS)
-    /// Colors for host overlays (capsule sheet, action sheet) in the current
-    /// lxapp's scheme.
+    /// Colors for host overlays (capsule sheet, action sheet), light and dark; the overlay
+    /// takes its scheme from `overlayIsDark()`.
     struct OverlayColors {
         let scrim: UIColor
         let surface: UIColor
@@ -157,26 +157,20 @@ enum LxAppAppearanceRegistry {
         let icon: UIColor
     }
 
-    static func overlayColors() -> OverlayColors {
-        if overlayIsDark() {
-            return OverlayColors(
-                scrim: UIColor.black.withAlphaComponent(0.55),
-                surface: UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1),
-                title: .white,
-                secondary: UIColor(white: 0.63, alpha: 1),
-                separator: UIColor(white: 1, alpha: 0.12),
-                icon: UIColor(white: 0.90, alpha: 1)
-            )
-        }
-        return OverlayColors(
-            scrim: UIColor.black.withAlphaComponent(0.4),
-            surface: .white,
-            title: .black,
-            secondary: UIColor(white: 0.60, alpha: 1),
-            separator: UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1),
-            icon: UIColor(red: 0.20, green: 0.20, blue: 0.20, alpha: 1)
-        )
-    }
+    static let overlayColors = OverlayColors(
+        scrim: HostRole.color(
+            "scrim", light: .black.withAlphaComponent(0.4), dark: .black.withAlphaComponent(0.55)),
+        surface: HostRole.color(
+            "surface-overlay", light: .white, dark: UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)),
+        title: HostRole.color("text", light: .black, dark: .white),
+        secondary: HostRole.color(
+            "text-muted", light: UIColor(white: 0.60, alpha: 1), dark: UIColor(white: 0.63, alpha: 1)),
+        separator: HostRole.color(
+            "line-on-overlay", light: UIColor(red: 0.93, green: 0.93, blue: 0.93, alpha: 1),
+            dark: UIColor(white: 1, alpha: 0.12)),
+        icon: HostRole.color(
+            "text", light: UIColor(white: 0.20, alpha: 1), dark: UIColor(white: 0.90, alpha: 1))
+    )
     #endif
 
     static func register(_ webView: WKWebView, appId: String) {
@@ -194,6 +188,9 @@ enum LxAppAppearanceRegistry {
             apply(dark, to: webView)
         }
         GpuPages.schemeChanged(appId: appId)
+        #if os(macOS)
+        LxAppSurface.schemeChanged(appId: appId)
+        #endif
         NotificationCenter.default.post(name: .navBarStateChanged, object: appId)
         NotificationCenter.default.post(name: .tabBarStateChanged, object: appId)
     }
@@ -220,14 +217,10 @@ enum LxAppAppearanceRegistry {
         webView.scrollView.layer.backgroundColor = background.cgColor
         #else
         webView.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        // Setup pre-paints fixed white (light-first); once a scheme resolves,
-        // the canvas must follow it or dark pages flash white on load/resize.
+        // The ground under the page follows, or a dark page flashes light on load and resize.
         if !webView.drawsTransparentCanvas {
-            let background =
-                dark
-                ? NSColor(srgbRed: 0x1C / 255.0, green: 0x1C / 255.0, blue: 0x1E / 255.0, alpha: 1)
-                : NSColor.white
-            webView.layer?.backgroundColor = background.cgColor
+            webView.layer?.backgroundColor =
+                WebViewManager.opaquePageStyle(appId: webView.appId).color.cgColor
         }
         #endif
     }

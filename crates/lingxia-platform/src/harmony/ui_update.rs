@@ -32,6 +32,10 @@ impl Appearance for Platform {
         };
         let _ = lingxia_messaging::arkts::call_arkts("setHostColorMode", &[mode]);
     }
+
+    fn host_roles_changed(&self) {
+        let _ = lingxia_messaging::arkts::call_arkts("hostRolesChanged", &[]);
+    }
 }
 
 impl NativeLaunchFace for Platform {

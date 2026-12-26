@@ -1,5 +1,6 @@
 //! Computed, inherited text style per record, in author units.
 use crate::protocol::{Record, field, tag};
+use crate::theme::Ink;
 use parley::Alignment;
 
 /// A family as the wire names it: a generic, or declared faces in order before a generic.
@@ -110,7 +111,7 @@ pub(crate) struct TextStyle {
     pub(crate) weight: f32,
     pub(crate) line_height: Option<f32>,
     pub(crate) letter_spacing: f32,
-    pub(crate) color: String,
+    pub(crate) color: Ink,
     pub(crate) align: Alignment,
     pub(crate) word_break: u8,
     pub(crate) overflow_wrap: u8,
@@ -411,33 +412,32 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
         let letter_spacing = record
             .number(field::LETTER_SPACING)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.letter_spacing).unwrap_or(0.0));
+        let inherited = || {
+            parent
+                .as_ref()
+                .map_or_else(|| Ink::text("text"), |p| p.color.inherited(record))
+        };
         let color = match record.string(field::COLOR) {
             // `currentColor` on `color` itself is the inherited colour, as in CSS.
-            Some("currentColor") => parent
-                .as_ref()
-                .map(|p| p.color.clone())
-                .unwrap_or("text".into()),
-            Some(color) => color.to_owned(),
+            Some("currentColor") => inherited(),
+            Some(color) => Ink::named(record, color),
             None => {
                 // A button is unstyled, as HTML's: its ink pairs with a fill it sets, else inherits.
                 if let Some(ink) = (record.tag == tag::BUTTON)
                     .then(|| button_ink(record))
                     .flatten()
                 {
-                    ink
+                    Ink::text(ink)
                 } else if link {
-                    "accent".into()
+                    Ink::text("accent")
                 } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
                     && record.number(field::ENABLED) == Some(0.0)
                 {
                     // A disabled choice takes the disabled ink as a whole, label with indicator;
                     // a disabled group's options inherit it.
-                    "text-faint".into()
+                    Ink::text("text-faint")
                 } else {
-                    parent
-                        .as_ref()
-                        .map(|p| p.color.clone())
-                        .unwrap_or("text".into())
+                    inherited()
                 }
             }
         };

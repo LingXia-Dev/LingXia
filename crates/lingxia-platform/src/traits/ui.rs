@@ -246,6 +246,10 @@ pub trait Appearance: Send + Sync + 'static {
     /// draws from its night mode — the activity theme, the canvas behind a
     /// page — matches. `None` follows the system again.
     fn set_host_color_mode(&self, dark: Option<bool>);
+
+    /// The host's theme or the contrast in effect changed: product chrome on screen reads its
+    /// colours again.
+    fn host_roles_changed(&self) {}
 }
 
 /// What the launch face does once the home page has drawn.

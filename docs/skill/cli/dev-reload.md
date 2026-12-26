@@ -21,10 +21,13 @@ the run ends. Keep files a test generates outside the watched tree.
 Saves under `mocks/` reload that lxapp's mocks only.
 [Mocks](../lxapp/mock.md).
 
-A saved `theme.json` (the lxapp's) or `themes/<id>.json` (the host's) reaches
-the open pages and bars without a rebuild; page state stays. A theme that fails
-its contrast check keeps the last good one, and the terminal lists each failing
-pair.
+A saved `theme.json` (the lxapp's, or a theme it extends) or `themes/<id>.json`
+(the host's) reaches the open pages and bars without a rebuild; page state
+stays. It goes out before any other edit saved with it. Deleting it brings back
+what it stood in front of: the host's theme, else the default. A theme that
+fails its contrast check keeps the last good one, and the terminal lists each
+failing pair; page edits still swap, and an edit that needs a rebuild waits
+until the theme passes. An app that was away takes the theme when it connects.
 
 ## What a save does
 

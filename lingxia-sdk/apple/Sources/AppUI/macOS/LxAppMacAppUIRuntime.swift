@@ -1244,7 +1244,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         let hostView = independentPanelHostViews[surface.id] ?? LxAppHostView(controller: controller)
         independentPanelHostViews[surface.id] = hostView
         if hostView.superview == nil || hostView.window !== panel {
-            let container = LxAppHostThemeLayerView(role: .surfaceBackground)
+            let container = LxAppHostThemeLayerView(role: .pageFloor)
             container.frame = NSRect(origin: .zero, size: panel.contentView?.bounds.size ?? .zero)
             container.layer?.cornerRadius = 10
             container.layer?.masksToBounds = true

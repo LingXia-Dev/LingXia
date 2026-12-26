@@ -2095,7 +2095,7 @@ true
         /// fails `E_NOT_SUPPORTED`. An ordered array is the fallback, and
         /// `handle.placement` says which the host chose.
         type OpenPageOptions = r###"(OpenPageShared & {
-    /** Floating over the page that opened it. */
+    /** Floating over the page that opened it. The page sets the floor of a float itself: `<page className="bg-surface-overlay">`. */
     placement: 'float';
     /** Where the float anchors. */
     position?: SurfaceFloatPosition;

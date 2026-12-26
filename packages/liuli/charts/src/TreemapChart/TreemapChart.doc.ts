@@ -30,7 +30,10 @@ export const doc: ComponentDoc = {
       { keys: 'Tab', effect: 'Moves through the tiles, largest first within each group' },
       { keys: 'Enter or Space', effect: 'Chooses the tile, or lets it go' },
     ],
-    contrast: [{ what: 'tile names', pair: ['text', 'surface'], minimum: '4.5:1' }],
+    contrast: [
+      { what: 'a tile\'s outline', pair: ['chart-1', 'surface'], minimum: '3:1' },
+      { what: 'tile names', pair: ['text', 'surface'], minimum: '4.5:1' },
+    ],
     notes: ['Every tile is read with its share of the whole, even when too small to name itself.', 'The summary names the largest part and its share.'],
   },
   guidance: {

@@ -32,7 +32,7 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
     let theme = project.root.join(crate::theme::THEME_PATH);
     let mut looks = serde_json::Value::Null;
     if theme.exists() {
-        let pack = crate::theme::load(Some(&theme))?;
+        let pack = crate::theme::load_lxapp(Some(&theme))?;
         looks = crate::theme::looks(&pack);
         let output = project.output_dir.join(crate::theme::THEME_PATH);
         std::fs::create_dir_all(output.parent().context("theme output")?)?;

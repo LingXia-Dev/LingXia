@@ -72,7 +72,7 @@ paint, a canvas `fillStyle`, a theme color) takes one grammar: any CSS Color 4/5
 color (`#f00`, `rgb()`, `hsl()`, `oklch()`, `color()`, a named color, `transparent`),
 `light-dark(a, b)`, `color-mix()`, `currentColor` outside gradient stops, plus a theme role
 (`surface`, `accent/12`, `role(accent)`), an app color (`app.brand-band/40`) and the CSS system
-colors, which are roles (`Canvas` is `surface`). A fixed color is the same in both appearances; a
+colors, which are roles (`Canvas` is `canvas`). A fixed color is the same in both appearances; a
 role follows the theme, and `color-mix()` over roles is mixed again whenever the palette changes.
 Relative color syntax (`rgb(from …)`) is valid CSS that the View does not take.
 
@@ -88,6 +88,16 @@ stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they
 `accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme pack resolves roles per
 appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed color (`bg-white dark:bg-gray-900`)
 it picks one per appearance. The roles are listed in [styles](../reference/styles.md#color-roles).
+
+Grounds go from the floor up: a page's floor is `bg-canvas`, which a `<page>` has unless you set one; what
+lies on it is `bg-surface` with `border-line`; `bg-surface-raised` is lifted, `bg-surface-overlay` floats
+over the page. A page presented as a float, sheet or drawer floats itself, so its floor is
+`bg-surface-overlay` and the cards and fields on it are `bg-surface`.
+
+`chart-1` to `chart-8` are at least 3:1 on both grounds, and the ones a theme derives stay apart for red- and
+green-blind readers, except in light high contrast, where two of them can look alike. Color alone is never
+enough: label the series, or dash its line. A theme that writes them chooses them for marks: a `<text>` in a
+series color takes a step of it that reads, by itself.
 
 On `<text>`, `bg-clip-text` draws its background (color or gradient) through the glyphs instead of
 behind the box: `bg-clip-text text-transparent bg-linear-to-r from-accent to-danger`. Each such text costs

@@ -549,23 +549,23 @@ pub(crate) struct Switch {
     pub press_layer: [u8; 4],
 }
 
-/// A filled mark's colour while pressed: a solid role's own pressed shade, else the colour mixed
-/// 14 % toward black, as the theme derives those shades.
+/// The colour of a mark filled with `value` while pressed: a solid role's own pressed shade, else
+/// its `resting` colour mixed 14 % toward black, as the theme derives those shades.
 pub(crate) fn pressed_fill(
     value: &str,
+    resting: [u8; 4],
     palette: &crate::theme::Palette,
-) -> Result<[u8; 4], String> {
-    use lingxia_theme::Role;
-    if let lingxia_theme::Color::Role(role, 100) = crate::theme::parse(value)? {
-        match role {
-            Role::AccentSolid => return Ok(palette.role(Role::AccentSolidPressed)),
-            Role::DangerSolid => return Ok(palette.role(Role::DangerSolidPressed)),
-            _ => {}
+) -> [u8; 4] {
+    use lingxia_theme::{Color, Role};
+    match crate::theme::parse(value) {
+        Ok(Color::Role(Role::AccentSolid, 100)) => palette.role(Role::AccentSolidPressed),
+        Ok(Color::Role(Role::DangerSolid, 100)) => palette.role(Role::DangerSolidPressed),
+        _ => {
+            let [r, g, b, a] = resting;
+            let deep = |c: u8| (f32::from(c) * 0.86).round() as u8;
+            [deep(r), deep(g), deep(b), a]
         }
     }
-    let [r, g, b, a] = palette.resolve(value)?;
-    let deep = |c: u8| (f32::from(c) * 0.86).round() as u8;
-    Ok([deep(r), deep(g), deep(b), a])
 }
 
 /// Draws a switch's track and thumb; the thumb rests `gap` inside the track at either end.
@@ -603,7 +603,7 @@ pub(crate) fn paint_switch(
     } else if switch.checked {
         match track.background.as_deref() {
             None | Some("currentColor") => switch.on_pressed,
-            Some(value) => pressed_fill(value, palette)?,
+            Some(value) => pressed_fill(value, resting, palette),
         }
     } else {
         let deep = |c: u8| (f32::from(c) * 0.86).round() as u8;

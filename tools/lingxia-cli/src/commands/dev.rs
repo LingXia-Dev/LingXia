@@ -38,6 +38,7 @@ mod android;
 pub(crate) mod attach;
 mod forward;
 mod harmony;
+mod host_theme;
 mod ios;
 mod macos;
 mod runner;
@@ -110,6 +111,8 @@ pub struct DevExecuteOptions {
     /// `--mock all|none`: the session's mock baseline, over
     /// `mocks/config.json`.
     pub mock: Option<lingxia_control_protocol::mock::MockMode>,
+    /// `--host-theme <file>`: the session's host theme.
+    pub host_theme: Option<String>,
     /// `--session`: attach a standalone lxapp to a running host dev session.
     pub session: Option<String>,
     /// Open a standalone lxapp automatically on the device (`--no-open` clears it).
@@ -634,6 +637,9 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     if runs_runner {
         launch_key.runner = crate::runner_cache::installed_identity();
     }
+    if let Some(file) = &launch_key.host_theme {
+        host_theme::set(file.into());
+    }
     log_store::set_launch_key(launch_key.clone());
 
     let background_start = options.background && env::var_os(BACKGROUND_CHILD_ENV).is_none();
@@ -941,6 +947,12 @@ fn refuse_invalid_command(
                  `-p <platform>`. A running host session keeps its own."
             ));
         }
+        if options.host_theme.is_some() && !hosts_own_session {
+            return Err(anyhow!(
+                "`--host-theme` sets the theme of a session this command starts, which needs \
+                 `-p <platform>`. A running host session keeps its own."
+            ));
+        }
         if let Some(flag) = host_only_flag(options, runner_requested) {
             return Err(anyhow!(
                 "Standalone lxapp mobile/attach mode does not take {flag}. It builds only this \
@@ -965,6 +977,11 @@ fn refuse_invalid_command(
         if options.headless && !matches!(target, runner::RunnerDevTarget::Web(_)) {
             return Err(anyhow!(
                 "`--headless` is only supported with an explicit http:// or https:// Runner target."
+            ));
+        }
+        if options.host_theme.is_some() && matches!(target, runner::RunnerDevTarget::Web(_)) {
+            return Err(anyhow!(
+                "`--host-theme` themes lxapps and the host around them; a web page has no use for it."
             ));
         }
         return Ok(());
@@ -1025,6 +1042,12 @@ fn launch_key(
         env: Some(env.as_str().to_string()),
         device: options.device.clone(),
         mock: options.mock.map(|mode| mode.as_str().to_string()),
+        host_theme: options
+            .host_theme
+            .as_deref()
+            .map(host_theme::checked)
+            .transpose()?
+            .map(|path| path.display().to_string()),
         headless: options.headless,
         installed: options
             .installed
@@ -2169,6 +2192,7 @@ mod tests {
             fresh: false,
             name: None,
             mock: None,
+            host_theme: None,
             session: None,
             open: true,
             action: None,
@@ -2587,6 +2611,7 @@ mod tests {
             fresh: false,
             name: None,
             mock: None,
+            host_theme: None,
             session: None,
             open: true,
             action: None,
@@ -2626,7 +2651,13 @@ mod tests {
         .unwrap();
         assert_eq!(dev, key);
 
-        let differing = |change: fn(&mut DevExecuteOptions)| {
+        let theme = tempfile::NamedTempFile::new().unwrap();
+        fs::write(
+            theme.path(),
+            r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
+        )
+        .unwrap();
+        let differing = |change: &dyn Fn(&mut DevExecuteOptions)| {
             let mut changed = options();
             change(&mut changed);
             launch_key(&changed, None).unwrap()
@@ -2638,16 +2669,17 @@ mod tests {
             session("x", "android", None),
         ];
         for other in [
-            differing(|o| o.release = true),
-            differing(|o| o.device = Some("redmi".into())),
-            differing(|o| o.env_version = Some("prod".into())),
-            differing(|o| o.mock = Some(lingxia_control_protocol::mock::MockMode::All)),
-            differing(|o| o.headless = true),
-            differing(|o| o.installed = Some(InstalledHost { launch: true })),
-            differing(|o| o.installed = Some(InstalledHost { launch: false })),
-            differing(|o| o.reinstall = true),
-            differing(|o| o.extra_native_features = vec!["camera".into()]),
-            differing(|o| {
+            differing(&|o| o.release = true),
+            differing(&|o| o.device = Some("redmi".into())),
+            differing(&|o| o.env_version = Some("prod".into())),
+            differing(&|o| o.mock = Some(lingxia_control_protocol::mock::MockMode::All)),
+            differing(&|o| o.host_theme = Some(theme.path().display().to_string())),
+            differing(&|o| o.headless = true),
+            differing(&|o| o.installed = Some(InstalledHost { launch: true })),
+            differing(&|o| o.installed = Some(InstalledHost { launch: false })),
+            differing(&|o| o.reinstall = true),
+            differing(&|o| o.extra_native_features = vec!["camera".into()]),
+            differing(&|o| {
                 o.with_provider = vec!["cloud".into()];
                 o.provider_path = Some("/providers/cloud".into());
             }),

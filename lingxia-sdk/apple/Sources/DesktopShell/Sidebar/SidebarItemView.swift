@@ -55,8 +55,12 @@ class SidebarItemView: NSView {
     let appId: String
     var onClick: ((Int) -> Void)?
 
-    init(appId: String, itemIndex: Int) {
+    /// The sidebar, or the panel a rail opens.
+    private let ground: LxAppHostGround
+
+    init(appId: String, itemIndex: Int, ground: LxAppHostGround = .shell) {
         self.appId = appId
+        self.ground = ground
         self.itemIndex = itemIndex
         self.tabIndex = itemIndex
         super.init(frame: .zero)
@@ -271,26 +275,16 @@ class SidebarItemView: NSView {
         accentBar.isHidden = !isSelected
         accentBar.layer?.backgroundColor = themeCGColor(accent)
         if isSelected {
-            // Selected card: accent-soft fill, accent icon and bar.
-            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.selectedTabBackground)
-            selectionBackground.shadow = {
-                let shadow = NSShadow()
-                shadow.shadowBlurRadius = 6
-                shadow.shadowOffset = NSSize(width: 0, height: -1)
-                shadow.shadowColor = NSColor.black.withAlphaComponent(0.35)
-                return shadow
-            }()
+            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.selected, on: ground))
             titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .medium)
             titleLabel.textColor = LxAppHostTheme.foreground
             iconView.contentTintColor = iconIsTemplate ? accent : nil
         } else if isHovered {
-            selectionBackground.shadow = nil
             titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .regular)
-            selectionBackground.layer?.backgroundColor = themeCGColor(NSColor.labelColor.withAlphaComponent(0.06))
+            selectionBackground.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.hovered, on: ground))
             titleLabel.textColor = LxAppHostTheme.foreground
             iconView.contentTintColor = iconIsTemplate ? LxAppHostTheme.mutedForeground : nil
         } else {
-            selectionBackground.shadow = nil
             titleLabel.font = NSFont.systemFont(ofSize: 15, weight: .regular)
             selectionBackground.layer?.backgroundColor = NSColor.clear.cgColor
             titleLabel.textColor = LxAppHostTheme.foreground

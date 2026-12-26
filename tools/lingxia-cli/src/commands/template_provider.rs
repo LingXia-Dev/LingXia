@@ -451,23 +451,23 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
         .map(Some)
 }
 
-/// The host theme of the template `project_root` was created from, checked;
+/// The host theme of the template `project_root` was created from, checked, with its file;
 /// `None` when the project names no template or its template no host theme.
-pub fn project_host_theme(project_root: &Path) -> Result<Option<lingxia_theme::Pack>> {
+pub fn project_host_theme(project_root: &Path) -> Result<Option<(PathBuf, lingxia_theme::Pack)>> {
     match resolve_project(project_root)? {
         Some(template) => host_theme_of(&template),
         None => Ok(None),
     }
 }
 
-fn host_theme_of(template: &InstalledTemplate) -> Result<Option<lingxia_theme::Pack>> {
+fn host_theme_of(template: &InstalledTemplate) -> Result<Option<(PathBuf, lingxia_theme::Pack)>> {
     let Some(theme) = &template.manifest.host.theme else {
         return Ok(None);
     };
     let path = resolve_owned_path(&template.root, theme, "host theme")?;
-    crate::theme::load(Some(&path))
-        .with_context(|| format!("Host theme of template `{}`", template.slug))
-        .map(Some)
+    let pack = crate::theme::load(Some(&path))
+        .with_context(|| format!("Host theme of template `{}`", template.slug))?;
+    Ok(Some((path, pack)))
 }
 
 /// The project's only LingXia file: lifecycles are read from the installed
@@ -1635,7 +1635,7 @@ mod tests {
             root.path(),
             r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
         );
-        let pack = host_theme_of(&installed(root.path())).unwrap().unwrap();
+        let (_, pack) = host_theme_of(&installed(root.path())).unwrap().unwrap();
         assert_eq!(pack.name, "harbor");
 
         let root = tempdir().unwrap();

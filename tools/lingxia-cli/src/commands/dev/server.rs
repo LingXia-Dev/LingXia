@@ -409,12 +409,18 @@ pub(crate) struct DevServerState {
     presented: Mutex<Vec<Presented>>,
     /// Serializes opening presented lxapps, from an attach and a reconnect.
     present_lock: Mutex<()>,
-    /// App ids rebuilt while the runtime could not restart them. A reconnect
-    /// restarts them.
+    /// App ids rebuilt, or their theme saved, while the runtime could not take
+    /// it. A reconnect restarts them.
     stale: Mutex<std::collections::BTreeSet<String>>,
     /// The dist hash of the bundle each lxapp last synced at a restart or page swap; absent
     /// while unknown, which always reloads.
     synced: Mutex<std::collections::BTreeMap<String, String>>,
+    /// What keeps each lxapp's theme from applying, as the terminal already names it.
+    theme_faults: Mutex<std::collections::BTreeMap<String, String>>,
+    /// The host's theme was saved in this session: an app that connects later was built before.
+    host_theme_saved: AtomicBool,
+    /// The app did not take the last host theme.
+    host_theme_owed: AtomicBool,
     /// `--installed`: the app was not built by this session, so a View that cannot render
     /// its GPU lxapps ends the session instead of waiting for a rebuild.
     installed_host: AtomicBool,
@@ -695,6 +701,9 @@ impl DevServerState {
             present_lock: Mutex::new(()),
             stale: Mutex::new(std::collections::BTreeSet::new()),
             synced: Mutex::new(std::collections::BTreeMap::new()),
+            theme_faults: Mutex::new(std::collections::BTreeMap::new()),
+            host_theme_saved: AtomicBool::new(false),
+            host_theme_owed: AtomicBool::new(false),
             installed_host: AtomicBool::new(false),
             installed_refusal: Mutex::new(None),
             pairing: std::sync::OnceLock::new(),
@@ -961,20 +970,31 @@ impl DevServerState {
     /// invalid save keeps the last valid mocks answering. Never rebuilds
     /// or restarts the app.
     /// A saved lxapp `theme.json`: checked, shipped in the build so pages opened later read it,
-    /// then pushed to the open pages and chrome. A failing theme keeps the last good one.
+    /// then pushed to the open pages and chrome. A failing theme keeps the last good one; a
+    /// deleted one gives way to the host's or the default.
     pub(crate) fn reload_theme(&self, app_id: &str, root: &Path) {
-        let pack = match crate::theme::load(Some(&root.join(crate::theme::THEME_PATH))) {
+        let file = root.join(crate::theme::THEME_PATH);
+        let loaded = file
+            .is_file()
+            .then(|| crate::theme::load_lxapp(Some(&file)))
+            .transpose();
+        let pack = match loaded {
             Ok(pack) => pack,
             Err(error) => {
-                eprintln!("  ✗ theme of {app_id}: {error:#}\n  the last good theme stays");
+                let fault = self.theme_fault(app_id, format!("{error:#}"));
+                eprintln!("  ✗ theme of {app_id}: {fault}\n  the last good theme stays");
                 return;
             }
         };
         // GPU pages take the steps from the pack; the tokens serve editors and WebView builds.
         let tokens_changed = match crate::theme::tokens::write_changed(root) {
-            Ok(changed) => changed,
+            Ok(changed) => {
+                self.lock_theme_faults().remove(app_id);
+                changed
+            }
             Err(error) => {
-                eprintln!("  ✗ tokens of {app_id}: {error:#}");
+                let fault = self.theme_fault(app_id, format!("{error:#}"));
+                eprintln!("  ✗ tokens of {app_id}: {fault}");
                 false
             }
         };
@@ -984,21 +1004,30 @@ impl DevServerState {
             .ok()
             .and_then(|text| serde_json::from_str::<lingxia_theme::Pack>(&text).ok());
         let webview_css_changed = tokens_changed
-            || previous_pack.as_ref().is_some_and(|prev| {
-                prev.typography.family != pack.typography.family
-                    || prev.colors.keys().ne(pack.colors.keys())
-            });
-        let shipped = serde_json::to_string(&pack)
-            .map_err(anyhow::Error::from)
-            .and_then(|text| {
-                std::fs::write(&output, text).with_context(|| format!("write {}", output.display()))
-            })
-            .and_then(|()| self.refresh_manifests(app_id));
+            || previous_pack
+                .as_ref()
+                .zip(pack.as_ref())
+                .is_some_and(|(prev, pack)| {
+                    prev.typography.family != pack.typography.family
+                        || prev.colors.keys().ne(pack.colors.keys())
+                });
+        let shipped = match &pack {
+            Some(pack) => serde_json::to_string(pack)
+                .map_err(anyhow::Error::from)
+                .and_then(|text| {
+                    std::fs::write(&output, text)
+                        .with_context(|| format!("write {}", output.display()))
+                }),
+            None if output.exists() => std::fs::remove_file(&output)
+                .with_context(|| format!("remove {}", output.display())),
+            None => Ok(()),
+        }
+        .and_then(|()| self.refresh_manifests(app_id));
         if let Err(error) = shipped {
             eprintln!("  ✗ theme of {app_id} not shipped: {error:#}");
             return;
         }
-        self.push_theme(Some(app_id), &pack, &format!("theme of {app_id}"));
+        self.push_theme(Some(app_id), pack.as_ref(), &format!("theme of {app_id}"));
         if webview_css_changed && let Some(pages) = super::webview_swap::all_pages(root, &build_dir)
         {
             match self.rebuild_webview_pages(app_id, root, false, &pages) {
@@ -1017,9 +1046,47 @@ impl DevServerState {
         }
     }
 
-    /// A saved host `themes/<id>.json`: the product's theme, checked, pushed to every open page
-    /// of an lxapp without its own theme and to the chrome. A failing theme keeps the last good one.
+    fn lock_theme_faults(
+        &self,
+    ) -> std::sync::MutexGuard<'_, std::collections::BTreeMap<String, String>> {
+        self.theme_faults
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// `fault` of `app_id`'s theme in full the first time, and as a reminder while it stays the same.
+    fn theme_fault(&self, app_id: &str, fault: String) -> String {
+        let named = self
+            .lock_theme_faults()
+            .insert(app_id.to_owned(), fault.clone());
+        if named.as_ref() == Some(&fault) {
+            return "still does not pass, as named above".to_owned();
+        }
+        fault
+    }
+
+    /// Whether `app_id` cannot be built for the fault its saved theme was already reported with.
+    pub(crate) fn theme_refused(&self, app_id: &str, root: &Path) -> bool {
+        let Some(named) = self.lock_theme_faults().get(app_id).cloned() else {
+            return false;
+        };
+        // The check the build itself runs: a theme it extends may have been saved since.
+        let refused = crate::theme::tokens::write_changed(root)
+            .is_err_and(|error| format!("{error:#}") == named);
+        if !refused {
+            self.lock_theme_faults().remove(app_id);
+        }
+        refused
+    }
+
+    /// A saved host theme (`themes/<id>.json`, or the `--host-theme` file), checked and pushed to
+    /// every open page of an lxapp without its own theme and to the chrome. A failing theme keeps
+    /// the last good one.
     pub(crate) fn reload_host_theme(&self) {
+        self.host_theme_saved.store(true, Ordering::SeqCst);
+        if let Some(file) = super::host_theme::file() {
+            return self.push_host_theme_file(file);
+        }
         let id = crate::config::LingXiaConfig::load(&self.project_root)
             .ok()
             .and_then(|config| {
@@ -1030,26 +1097,48 @@ impl DevServerState {
                     .map(str::to_owned)
             });
         let pack = match crate::theme::host_theme(&self.project_root, id.as_deref()) {
-            Ok(Some(pack)) => pack,
-            Ok(None) => return,
+            Ok(pack) => pack,
             Err(error) => {
                 eprintln!("  ✗ host theme: {error:#}\n  the last good theme stays");
                 return;
             }
         };
-        self.push_theme(None, &pack, "host theme");
+        self.push_theme(None, pack.as_ref(), "host theme");
     }
 
     /// A standalone lxapp's template names the host its apps run in: the Runner takes that
-    /// host's theme as its own, so pages look as they will there. A host project ships its own.
-    pub(crate) fn push_template_host_theme(&self) {
+    /// host's theme as its own, so pages look as they will there. A host project ships its own,
+    /// so its app only lacks one saved since. `--host-theme` comes before both.
+    pub(crate) fn push_host_theme(&self) {
+        if let Some(file) = super::host_theme::file() {
+            return self.push_host_theme_file(file);
+        }
         if self.project_root.join("lingxia.yaml").is_file() {
+            if self.host_theme_saved.load(Ordering::SeqCst) {
+                self.reload_host_theme();
+            }
             return;
         }
         match crate::commands::template_provider::project_host_theme(&self.project_root) {
-            Ok(Some(pack)) => self.push_theme(None, &pack, "host theme from the template"),
+            Ok(Some((file, pack))) => self.push_theme(
+                None,
+                Some(&pack),
+                &format!("host theme from the template, {},", file.display()),
+            ),
             Ok(None) => {}
             Err(error) => eprintln!("  ✗ host theme from the template: {error:#}"),
+        }
+    }
+
+    fn push_host_theme_file(&self, file: &Path) {
+        match crate::theme::load(Some(file)) {
+            Ok(pack) => {
+                self.push_theme(None, Some(&pack), &format!("host theme {}", file.display()))
+            }
+            Err(error) => eprintln!(
+                "  ✗ host theme {}: {error:#}\n  the last good theme stays",
+                file.display()
+            ),
         }
     }
 
@@ -1069,10 +1158,28 @@ impl DevServerState {
         }
     }
 
-    fn push_theme(&self, app_id: Option<&str>, pack: &lingxia_theme::Pack, what: &str) {
+    /// Pushes a theme, or with no `pack` that its file is gone, and says in one line what came of
+    /// it. What the app does not take is owed until it connects or comes back.
+    fn push_theme(&self, app_id: Option<&str>, pack: Option<&lingxia_theme::Pack>, what: &str) {
+        let took = self.request_theme(app_id, pack, what);
+        match app_id {
+            Some(app_id) if !took => {
+                self.lock_stale().insert(app_id.to_owned());
+            }
+            Some(_) => {}
+            None => self.host_theme_owed.store(!took, Ordering::SeqCst),
+        }
+    }
+
+    fn request_theme(
+        &self,
+        app_id: Option<&str>,
+        pack: Option<&lingxia_theme::Pack>,
+        what: &str,
+    ) -> bool {
         if self.runtime_sender().is_none() {
-            println!("  ✓ {what} checked (runtime not connected yet)");
-            return;
+            println!("  • {what} saved; the app takes it when it connects");
+            return false;
         }
         let params = serde_json::json!({ "appid": app_id, "pack": pack });
         match self.runtime_request(
@@ -1083,11 +1190,26 @@ impl DevServerState {
             Ok(result) => {
                 let pages = result["pages"].as_u64().unwrap_or(0);
                 println!(
-                    "  ✓ {what} applied to {pages} open page{}, no rebuild",
+                    "  ✓ {what} {} {pages} open page{}, no rebuild",
+                    if pack.is_some() {
+                        "applied to"
+                    } else {
+                        "removed from"
+                    },
                     if pages == 1 { "" } else { "s" }
                 );
+                true
             }
-            Err(error) => eprintln!("  ✗ {what} not applied: {error:#}"),
+            Err(error) if error.is::<AppInBackground>() => {
+                println!(
+                    "  • {what}: the app is in the background and takes it when it comes back"
+                );
+                false
+            }
+            Err(error) => {
+                eprintln!("  ✗ {what} not applied: {error:#} (retried when the app reconnects)");
+                false
+            }
         }
     }
 
@@ -2152,8 +2274,9 @@ impl DevServerState {
         self.show(app_id, ATTACH_OPEN_TIMEOUT)
     }
 
-    /// Bring the connected app up to date: restart what was rebuilt while it
-    /// was away, then open each presented lxapp it has not seen. Runs on
+    /// Bring the connected app up to date: push a host theme it missed, restart
+    /// what was rebuilt or themed while it was away, then open each presented
+    /// lxapp it has not seen. Runs on
     /// every connect, and when a test run's pause ends.
     pub(crate) fn catch_up_current(&self) {
         if let Some(runtime_id) = self.current_runtime_id() {
@@ -2165,6 +2288,9 @@ impl DevServerState {
     /// replaces it, that connection's own pass takes over; this one stops
     /// rather than fail against a dead sender and mark builds stale.
     fn catch_up(&self, runtime_id: u64) {
+        if self.host_theme_owed.load(Ordering::SeqCst) {
+            self.push_host_theme();
+        }
         let stale: Vec<String> = self.lock_stale().iter().cloned().collect();
         for app_id in stale {
             if self.current_runtime_id() != Some(runtime_id) {
@@ -3774,7 +3900,7 @@ fn handle_devtool_connection(
     // this thread, which routes the answers.
     let pushing = Arc::clone(state);
     thread::spawn(move || {
-        pushing.push_template_host_theme();
+        pushing.push_host_theme();
         pushing.push_all_mocks();
         pushing.catch_up(runtime_id);
     });
@@ -4629,10 +4755,12 @@ mod tests {
         persist_runtime_events, read_wire_message, resolve_lxapp_dir, route_runtime_message,
         send_wire_message, session_token, wait_for_result,
     };
+    use crate::commands::dev::lxapp_watch::{WatchRoot, is_lxapp_theme, push_themes, release_held};
     use lingxia_control_protocol::dev_session::{
         DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage, DevSessionRole, WatchPauseArgs,
         capabilities,
     };
+    use std::collections::BTreeSet;
     use std::net::{SocketAddr, TcpListener};
     use std::path::PathBuf;
     use std::sync::atomic::AtomicBool;
@@ -5831,7 +5959,7 @@ mod tests {
         );
     }
 
-    /// A runtime that answers every restart it is sent, reporting the apps it restarted.
+    /// A runtime that answers every restart and theme it is sent, reporting each.
     fn restarting_runtime(
         state: &Arc<DevServerState>,
     ) -> (mpsc::Receiver<String>, mpsc::Sender<DevSessionMessage>) {
@@ -5854,11 +5982,13 @@ mod tests {
         let state = state.clone();
         thread::spawn(move || {
             while let Ok(DevSessionMessage::Request(request)) = rx.recv() {
-                let appid = request.params.as_ref().unwrap()["appid"]
-                    .as_str()
-                    .unwrap()
-                    .to_owned();
-                let _ = seen_tx.send(format!("{} {appid}", request.method));
+                let params = request.params.as_ref().unwrap();
+                let appid = params["appid"].as_str().unwrap_or("host");
+                let theme = match params.get("pack") {
+                    Some(pack) => format!(" {}", pack["name"].as_str().unwrap_or("gone")),
+                    None => String::new(),
+                };
+                let _ = seen_tx.send(format!("{} {appid}{theme}", request.method));
                 if let Some(pending) = state.take_pending_result(&request.id) {
                     let _ = pending.send(match refusal {
                         Some(message) => {
@@ -5950,6 +6080,187 @@ mod tests {
 
         build(&state, "demo", &[("pages/index.js", "rebuilt")]);
         assert!(state.reload_rebuilt("demo").is_none());
+    }
+
+    /// A host project's session, `demo`'s sources in it, and what the watcher holds of it.
+    fn themed(project: &std::path::Path) -> (Arc<DevServerState>, WatchRoot) {
+        let state = Arc::new(session(project, "aaaaaa"));
+        publish_host(&state);
+        let root = WatchRoot {
+            app_id: "demo".into(),
+            path: project.join("lxapp"),
+        };
+        (state, root)
+    }
+
+    fn save_theme(root: &WatchRoot, text: &str) {
+        std::fs::write(root.path.join("theme.json"), text).unwrap();
+    }
+
+    /// The name of the theme the session serves with `demo`, if it serves one.
+    fn served_theme(state: &DevServerState) -> Option<String> {
+        let ships =
+            |file: &super::super::lxapp_manifest::DevLxAppManifestFile| file.path == "theme.json";
+        manifest(state, "demo").files.iter().any(ships).then(|| {
+            let text = get(state, "/__lingxia/dev/lxapp/demo/files/theme.json");
+            let pack: serde_json::Value = serde_json::from_slice(&text).unwrap();
+            pack["name"].as_str().unwrap().to_owned()
+        })
+    }
+
+    #[test]
+    fn a_saved_theme_reaches_the_app_alone_beside_another_edit_and_when_it_is_deleted() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        let roots = [root];
+        let push = |mut dirty: BTreeSet<String>| {
+            push_themes(
+                &state,
+                &roots,
+                BTreeSet::from(["demo".to_owned()]),
+                &Default::default(),
+                &mut dirty,
+            );
+            (seen.try_recv().unwrap(), served_theme(&state))
+        };
+
+        save_theme(&roots[0], r#"{"name":"alone","version":1}"#);
+        assert_eq!(
+            push(BTreeSet::new()),
+            ("lxapp.page.theme demo alone".into(), Some("alone".into()))
+        );
+        // A page swap follows, which ships no theme.
+        save_theme(&roots[0], r#"{"name":"beside","version":1}"#);
+        assert_eq!(
+            push(BTreeSet::from(["demo".to_owned()])),
+            ("lxapp.page.theme demo beside".into(), Some("beside".into()))
+        );
+        std::fs::remove_file(roots[0].path.join("theme.json")).unwrap();
+        assert_eq!(
+            push(BTreeSet::new()),
+            ("lxapp.page.theme demo gone".into(), None)
+        );
+        assert!(state.lock_stale().is_empty(), "the app took each of them");
+    }
+
+    #[test]
+    fn a_broken_theme_is_named_once_and_holds_the_rebuild_until_it_passes() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        save_theme(&root, r#"{"name":"good","version":1}"#);
+        state.reload_theme("demo", &root.path);
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo good");
+
+        save_theme(
+            &root,
+            r#"{"name":"bad","version":1,"accent":{"seed":"blue-ish"}}"#,
+        );
+        state.reload_theme("demo", &root.path);
+        assert!(seen.try_recv().is_err(), "the last good theme stays");
+        assert_eq!(served_theme(&state).as_deref(), Some("good"));
+        let named = state.lock_theme_faults()["demo"].clone();
+        assert!(named.contains("theme.json"), "{named}");
+        assert!(state.theme_refused("demo", &root.path));
+        assert_ne!(state.theme_fault("demo", named.clone()), named);
+        // Another fault is news again, and the rebuild's to name if it meets it first.
+        assert_eq!(state.theme_fault("demo", "another".into()), "another");
+        assert!(!state.theme_refused("demo", &root.path));
+
+        state.reload_theme("demo", &root.path);
+        save_theme(&root, r#"{"name":"mended","version":1}"#);
+        let held = [("demo".to_owned(), BTreeSet::from(["lxapp.json".into()]))].into();
+        let mut dirty = BTreeSet::new();
+        let saved = BTreeSet::from(["demo".to_owned()]);
+        let root_path = root.path.clone();
+        push_themes(&state, &[root], saved, &held, &mut dirty);
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo mended");
+        assert!(dirty.contains("demo"), "the held edit is built now");
+        assert!(!state.theme_refused("demo", &root_path));
+    }
+
+    #[test]
+    fn a_page_edit_beside_a_broken_theme_goes_out_without_the_edits_that_wait() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let page = root.path.join("pages/index.tsx");
+        let manifest = root.path.join("lxapp.json");
+        save_theme(&root, "{");
+        state.reload_theme("demo", &root.path);
+
+        let mut held = [("demo".to_owned(), BTreeSet::from([manifest.clone()]))].into();
+        let mut paths = BTreeSet::from([page.clone()]);
+        assert!(!release_held(&state, &root, &mut held, &mut paths));
+        assert_eq!(paths, BTreeSet::from([page.clone()]), "it can still swap");
+
+        save_theme(&root, r#"{"name":"mended","version":1}"#);
+        state.reload_theme("demo", &root.path);
+        assert!(release_held(&state, &root, &mut held, &mut paths));
+        assert_eq!(paths, BTreeSet::from([page, manifest]));
+        assert!(held.is_empty());
+    }
+
+    #[test]
+    fn mending_the_theme_an_lxapp_extends_pushes_it_and_releases_the_held_edit() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        let base = root.path.join("themes/brand.json");
+        std::fs::create_dir_all(base.parent().unwrap()).unwrap();
+        std::fs::write(&base, "{").unwrap();
+        save_theme(&root, r#"{"name":"demo","version":1,"extends":"brand"}"#);
+        state.reload_theme("demo", &root.path);
+        assert!(seen.try_recv().is_err());
+
+        let held = [("demo".to_owned(), BTreeSet::from(["lxapp.json".into()]))].into();
+        let mut dirty = BTreeSet::new();
+        let roots = [root];
+        let mut save_base = |text: &str| {
+            std::fs::write(&base, text).unwrap();
+            assert!(is_lxapp_theme(&roots[0].path, &base));
+            let saved = BTreeSet::from(["demo".to_owned()]);
+            push_themes(&state, &roots, saved, &held, &mut dirty);
+            dirty.contains("demo")
+        };
+        assert!(!save_base("{ "), "still broken, so it still waits");
+        assert!(save_base(r#"{"name":"brand","version":1}"#));
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo demo");
+    }
+
+    #[test]
+    fn a_theme_saved_while_the_app_was_away_reaches_it_on_reconnect() {
+        let project = host_project();
+        let (state, root) = themed(project.path());
+        save_theme(&root, r#"{"name":"away","version":1}"#);
+        state.reload_theme("demo", &root.path);
+        let themes = project.path().join("themes");
+        std::fs::create_dir_all(&themes).unwrap();
+        std::fs::write(
+            themes.join("host.json"),
+            r#"{"name":"product","version":1}"#,
+        )
+        .unwrap();
+        state.reload_host_theme();
+
+        let (seen, tx) = restarting_runtime(&state);
+        state.claim_runtime_sender(tx);
+        state.catch_up_current();
+        // The restart in place hands the open pages the theme their bundle has.
+        assert_eq!(
+            [seen.try_recv().unwrap(), seen.try_recv().unwrap()],
+            ["lxapp.page.theme host product", "lxapp.restart demo"]
+        );
+        assert_eq!(served_theme(&state).as_deref(), Some("away"));
+        // Back from the background with nothing missed.
+        state.catch_up_current();
+        assert!(seen.try_recv().is_err());
+        // An app started again was built before the host's theme was saved.
+        state.push_host_theme();
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host product");
     }
 
     #[test]

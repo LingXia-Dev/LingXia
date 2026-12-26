@@ -8,7 +8,7 @@ export const treemapChartParts = {
 } as const;
 
 /**
- * Tiles tinted in their group's color, a hairline apart, the chosen one firmer and the rest fainter;
+ * Tiles tinted and outlined in their group's color, a hairline apart, the chosen one firmer and the rest fainter;
  * a tile names itself in its top corner once it is large enough, its amount under the name once taller.
  */
 export const treemapChartRecipe = {
@@ -22,7 +22,7 @@ export const treemapChartRecipe = {
     base: 'text-caption font-semibold text-muted truncate',
   },
   tile: {
-    base: 'absolute items-start justify-start rounded-segment px-1.5 py-1 overflow-hidden motion-safe:transition-[background-color] duration-slow ease-standard',
+    base: 'absolute items-start justify-start rounded-segment px-1.5 py-1 overflow-hidden motion-safe:transition-[background-color,border-color] duration-slow ease-standard',
     pressable: 'focus-visible:ring-2 ring-focus',
   },
   name: {

@@ -11,7 +11,7 @@ import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
 import { SurfaceCloseButton } from './surface/SurfaceChrome';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isExternalWindowUrl, isFileUrl, isHttpUrl, isSameOrigin, isSupportedUrl } from './surface/SurfaceUrlPolicy';
-import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, asidePalette, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
+import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Surface';
@@ -1082,7 +1082,7 @@ export struct SurfaceManager {
       }
       .width(this.asideChildShown(surface) ? this.aside.innerWidth : 1)
       .height(this.asideChildShown(surface) ? Math.max(1, this.aside.height - this.aside.contentTop) : 1)
-      .backgroundColor(asidePalette(this.aside.dark).panel)
+      .backgroundColor(this.aside.colors.panel)
       .position({
         x: this.asideChildShown(surface) ? this.aside.innerX : -10000,
         y: this.asideChildShown(surface) ? this.aside.contentTop : -10000

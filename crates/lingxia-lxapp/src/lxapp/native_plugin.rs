@@ -510,14 +510,14 @@ fn list_or_none(names: &[String]) -> String {
 }
 
 /// `Full` lies over a desktop host's sidebar and title bar too, which stay usable under a sheet.
-fn native_chrome(presentation: NativePagePresentation) -> WindowChrome {
+pub(super) fn native_chrome(presentation: NativePagePresentation) -> WindowChrome {
     match presentation {
         NativePagePresentation::Cover | NativePagePresentation::Drawer { .. } => WindowChrome::Full,
         NativePagePresentation::Sheet { .. } => WindowChrome::System,
     }
 }
 
-fn native_surface_request(
+pub(super) fn native_surface_request(
     surface_id: String,
     base_path: String,
     query: Option<String>,

@@ -344,8 +344,9 @@ pub(crate) async fn lxapp_dev_restart(
                     page.instance_id_string() != previous_page_id || load != previous_load;
                 // A page hidden at restart (covered by a tab, window
                 // inactive) is reloaded once its new onLoad lands; its
-                // onReady belongs to the next show.
-                if reload_finished && (state.ready || page.loaded_while_hidden()) {
+                // onReady belongs to the next show. The restart took back
+                // the old onLoad, so this one is new.
+                if page.loaded_while_hidden() || (reload_finished && state.ready) {
                     if let Some(device) = &simulated_device {
                         device_set(lingxia::dev::DeviceChange {
                             id: Some(device.id.clone()),

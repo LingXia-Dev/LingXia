@@ -69,9 +69,8 @@ internal final class LxAppSheetPresentationController: UIPresentationController,
 
     override init(presentedViewController: UIViewController, presenting: UIViewController?) {
         super.init(presentedViewController: presentedViewController, presenting: presenting)
-        dimmingView.backgroundColor = UIColor { traits in
-            UIColor.black.withAlphaComponent(traits.userInterfaceStyle == .dark ? 0.6 : 0.4)
-        }
+        dimmingView.backgroundColor = HostRole.color(
+            "scrim", light: .black.withAlphaComponent(0.4), dark: .black.withAlphaComponent(0.6))
         dimmingView.addGestureRecognizer(
             UITapGestureRecognizer(target: self, action: #selector(dimmingTapped)))
         grabber.onActivate = { [weak self] in self?.toggleExpanded() ?? false }
@@ -316,7 +315,7 @@ private final class LxAppSheetGrabber: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = .tertiaryLabel
+        backgroundColor = HostRole.color("line-strong-on-overlay", .tertiaryLabel)
         layer.cornerRadius = LxAppSheetMetrics.grabberHeight / 2
         isUserInteractionEnabled = false
         accessibilityTraits = .button

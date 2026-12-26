@@ -38,6 +38,8 @@ import { completeWebFileChooserRequest } from '../lxapp/WebFileChooserBridge';
 import { GpuPages } from '../view/GpuPages';
 import { GpuOverlays } from '../view/GpuOverlays';
 import { HostOverlays } from '../lxapp/HostOverlays';
+import { AsideRegionModel } from '../lxapp/AsideRegion';
+import { hostRolesChanged } from '../lxapp/HostRole';
 import { getCurrentLxapp, getLxappSessionId, onCallback, openAsideBrowserTab, openBrowserTab, type CurrentLxApp } from 'liblingxia.so';
 
 const DOMAIN = 0x0000;
@@ -496,6 +498,12 @@ class NativeBridge {
     this.register('applyLxAppAppearance', (appId: string, dark: string): boolean => {
       LxAppBrowserManager.applyAppearance(appId, dark === 'true');
       return LxAppContainer.applyAppearance(appId, dark === 'true');
+    });
+
+    this.register('hostRolesChanged', (): boolean => {
+      hostRolesChanged();
+      AsideRegionModel.hostRolesChanged();
+      return true;
     });
 
     this.register('updateOrientationUI', (appId: string): boolean => {

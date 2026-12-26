@@ -4,9 +4,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Role {
-    /// Window and page floor.
+    /// The floor a page stands on, and the native floor under it.
     Canvas = 0,
-    /// Cards, cells and sheets.
+    /// What lies on the page floor: cards, cells, fields and bars.
     Surface = 1,
     /// Raised cards and panels that stay in the page.
     SurfaceRaised = 2,
@@ -50,15 +50,15 @@ pub enum Role {
     Focus = 21,
     /// Modal backdrop, translucent; a pack without it takes a near-black of its own neutral.
     Scrim = 22,
-    /// First categorical series.
+    /// First categorical series; text in it is moved until it reads.
     Chart1 = 23,
-    /// Second categorical series.
+    /// Second categorical series; text in it is moved until it reads.
     Chart2 = 24,
-    /// Third categorical series.
+    /// Third categorical series; text in it is moved until it reads.
     Chart3 = 25,
-    /// Fourth categorical series.
+    /// Fourth categorical series; text in it is moved until it reads.
     Chart4 = 26,
-    /// Fifth categorical series.
+    /// Fifth categorical series; text in it is moved until it reads.
     Chart5 = 27,
     /// Interactive boundaries: editor borders and control outlines.
     LineStrong = 28,
@@ -122,11 +122,11 @@ pub enum Role {
     Hue7Soft = 57,
     /// Fill behind the eighth hue; text on it uses text.
     Hue8Soft = 58,
-    /// Sixth categorical series.
+    /// Sixth categorical series; text in it is moved until it reads.
     Chart6 = 59,
-    /// Seventh categorical series.
+    /// Seventh categorical series; text in it is moved until it reads.
     Chart7 = 60,
-    /// Eighth categorical series.
+    /// Eighth categorical series; text in it is moved until it reads.
     Chart8 = 61,
     /// Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent.
     AccentSolid = 62,
@@ -158,9 +158,27 @@ pub enum Role {
     DangerOnRaised = 75,
     /// `danger` as drawn inside an overlay: the contrast `danger` has on surface, at least 4.5:1, so destructive text reads there. `under` maps by role, so a `danger` fill there takes it too; destructive fills use `danger-solid`.
     DangerOnOverlay = 76,
+    /// What the product draws around pages: window ground, sidebar, rail and gutters. Set by a host theme; a page cannot name it.
+    Shell = 77,
+    /// `chart-1` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart1Text = 78,
+    /// `chart-2` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart2Text = 79,
+    /// `chart-3` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart3Text = 80,
+    /// `chart-4` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart4Text = 81,
+    /// `chart-5` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart5Text = 82,
+    /// `chart-6` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart6Text = 83,
+    /// `chart-7` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart7Text = 84,
+    /// `chart-8` as the color of text: 4.5:1 on a code block's wash and its line tints.
+    Chart8Text = 85,
 }
 
-pub const ROLE_COUNT: usize = 77;
+pub const ROLE_COUNT: usize = 86;
 
 impl Role {
     pub const ALL: [Role; ROLE_COUNT] = [
@@ -241,6 +259,15 @@ impl Role {
         Role::LineStrongOnOverlay,
         Role::DangerOnRaised,
         Role::DangerOnOverlay,
+        Role::Shell,
+        Role::Chart1Text,
+        Role::Chart2Text,
+        Role::Chart3Text,
+        Role::Chart4Text,
+        Role::Chart5Text,
+        Role::Chart6Text,
+        Role::Chart7Text,
+        Role::Chart8Text,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -322,6 +349,15 @@ impl Role {
             Role::LineStrongOnOverlay => "line-strong-on-overlay",
             Role::DangerOnRaised => "danger-on-raised",
             Role::DangerOnOverlay => "danger-on-overlay",
+            Role::Shell => "shell",
+            Role::Chart1Text => "chart-1-text",
+            Role::Chart2Text => "chart-2-text",
+            Role::Chart3Text => "chart-3-text",
+            Role::Chart4Text => "chart-4-text",
+            Role::Chart5Text => "chart-5-text",
+            Role::Chart6Text => "chart-6-text",
+            Role::Chart7Text => "chart-7-text",
+            Role::Chart8Text => "chart-8-text",
         }
     }
 
@@ -329,16 +365,56 @@ impl Role {
         Role::ALL.into_iter().find(|role| role.name() == name)
     }
 
-    /// Whether a page may name it; an internal role is only ever resolved from another.
+    /// Whether a page may name it: not an internal role, only ever resolved from another, nor a host's.
     pub const fn authorable(self) -> bool {
-        !matches!(
+        !self.host_only()
+            && !matches!(
+                self,
+                Role::LineOnRaised
+                    | Role::LineStrongOnRaised
+                    | Role::LineOnOverlay
+                    | Role::LineStrongOnOverlay
+                    | Role::DangerOnRaised
+                    | Role::DangerOnOverlay
+                    | Role::Chart1Text
+                    | Role::Chart2Text
+                    | Role::Chart3Text
+                    | Role::Chart4Text
+                    | Role::Chart5Text
+                    | Role::Chart6Text
+                    | Role::Chart7Text
+                    | Role::Chart8Text
+            )
+    }
+
+    /// Whether only a host's theme sets it, for what the product draws around pages.
+    pub const fn host_only(self) -> bool {
+        matches!(self, Role::Shell)
+    }
+
+    /// Whether an app's own color is proven on it: a page ground or a soft fill, opaque.
+    pub const fn is_ground(self) -> bool {
+        matches!(
             self,
-            Role::LineOnRaised
-                | Role::LineStrongOnRaised
-                | Role::LineOnOverlay
-                | Role::LineStrongOnOverlay
-                | Role::DangerOnRaised
-                | Role::DangerOnOverlay
+            Role::Canvas
+                | Role::Surface
+                | Role::SurfaceRaised
+                | Role::SurfaceSunken
+                | Role::AccentSoft
+                | Role::DangerSoft
+                | Role::SuccessSoft
+                | Role::WarningSoft
+                | Role::SurfaceOverlay
+                | Role::MediaCanvas
+                | Role::InfoSoft
+                | Role::Hue1Soft
+                | Role::Hue2Soft
+                | Role::Hue3Soft
+                | Role::Hue4Soft
+                | Role::Hue5Soft
+                | Role::Hue6Soft
+                | Role::Hue7Soft
+                | Role::Hue8Soft
         )
     }
 
@@ -351,6 +427,21 @@ impl Role {
             (Role::SurfaceOverlay, Role::Line) => Role::LineOnOverlay,
             (Role::SurfaceOverlay, Role::LineStrong) => Role::LineStrongOnOverlay,
             (Role::SurfaceOverlay, Role::Danger) => Role::DangerOnOverlay,
+            _ => self,
+        }
+    }
+
+    /// The role this one draws as where it colors text: a chart color moves until it reads.
+    pub const fn as_text(self) -> Role {
+        match self {
+            Role::Chart1 => Role::Chart1Text,
+            Role::Chart2 => Role::Chart2Text,
+            Role::Chart3 => Role::Chart3Text,
+            Role::Chart4 => Role::Chart4Text,
+            Role::Chart5 => Role::Chart5Text,
+            Role::Chart6 => Role::Chart6Text,
+            Role::Chart7 => Role::Chart7Text,
+            Role::Chart8 => Role::Chart8Text,
             _ => self,
         }
     }
@@ -402,8 +493,14 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::Text, Role::Surface, 4.5),
     (Role::Text, Role::SurfaceRaised, 4.5),
     (Role::Text, Role::SurfaceSunken, 4.5),
+    (Role::Text, Role::Shell, 4.5),
     (Role::Text, Role::Selection, 4.5),
     (Role::Text, Role::SurfaceOverlay, 4.5),
+    (Role::Text, Role::AccentSoft, 4.5),
+    (Role::Text, Role::DangerSoft, 4.5),
+    (Role::Text, Role::SuccessSoft, 4.5),
+    (Role::Text, Role::WarningSoft, 4.5),
+    (Role::Text, Role::InfoSoft, 4.5),
     (Role::Text, Role::Hue1Soft, 4.5),
     (Role::Text, Role::Hue2Soft, 4.5),
     (Role::Text, Role::Hue3Soft, 4.5),
@@ -414,11 +511,16 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::Text, Role::Hue8Soft, 4.5),
     (Role::TextMuted, Role::Canvas, 4.5),
     (Role::TextMuted, Role::Surface, 4.5),
+    (Role::TextMuted, Role::SurfaceRaised, 4.5),
+    (Role::TextMuted, Role::SurfaceSunken, 4.5),
     (Role::TextMuted, Role::SurfaceOverlay, 4.5),
+    (Role::TextMuted, Role::Shell, 4.5),
     (Role::TextFaint, Role::Surface, 3.0),
     (Role::TextFaint, Role::SurfaceOverlay, 3.0),
     (Role::Accent, Role::Surface, 4.5),
     (Role::Accent, Role::Canvas, 4.5),
+    (Role::Accent, Role::SurfaceRaised, 4.5),
+    (Role::Accent, Role::Shell, 4.5),
     (Role::OnAccent, Role::Accent, 4.5),
     (Role::OnAccentSoft, Role::AccentSoft, 4.5),
     (Role::Danger, Role::Surface, 3.0),
@@ -429,6 +531,7 @@ pub const CONTRAST: &[(Role, Role, f32)] = &[
     (Role::OnWarning, Role::Warning, 4.5),
     (Role::Focus, Role::Surface, 3.0),
     (Role::Focus, Role::Canvas, 3.0),
+    (Role::Focus, Role::Shell, 3.0),
     (Role::Chart1, Role::Surface, 3.0),
     (Role::Chart1, Role::Canvas, 3.0),
     (Role::Chart2, Role::Surface, 3.0),

@@ -50,11 +50,11 @@ const namedFrom = { w: 44, h: 26 };
 const amountFrom = 42;
 const groupHead = 20;
 const gap = 2;
-// A tile's padding down, round its caption lines.
+// A tile's padding and outline down, round its caption lines.
 const tilePadHeight = 10;
 
-/** Until a tile's captions are laid out: about how wide one is, wide script twice as wide as Latin, with the tile's padding. */
-const fits = (text: string, width: number) => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! >= 0x2e80 ? 12 : 6.8), 12) <= width;
+/** Until a tile's captions are laid out: about how wide one is, wide script twice as wide as Latin, with the tile's padding and outline. */
+const fits = (text: string, width: number) => [...text].reduce((sum, char) => sum + (char.codePointAt(0)! >= 0x2e80 ? 12 : 6.8), 14) <= width;
 
 /** A tile's captions as laid out: whether each is cut, and its line's height. */
 interface Laid { truncated: boolean; height: number }
@@ -167,7 +167,9 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       <text key="amount" onLayout={report(`${keys[index]}:amount`)} className={cx(r.amount.base, !isAmount && r.amount.unfit)}>{amount}</text>,
     ];
     const fill: Color = isBack ? `${role}/10` : chosen === index ? `${role}/45` : `${role}/25`;
-    const style = { ...inset, backgroundColor: fill };
+    // A sliver takes no outline: two edges would be wider than the tile.
+    const outline = Math.min(inset.width, inset.height) > 2 ? { borderWidth: 1, borderColor: (isBack ? `${role}/30` : role) as Color } : {};
+    const style = { ...inset, ...outline, backgroundColor: fill };
     const tileId = testId === undefined ? undefined : `${testId}-tile-${keys[index]}`;
     if (!onSelect) return <view key={keys[index]} role="listitem" aria-label={words(index)} data-testid={tileId} className={r.tile.base} style={style}>{body}</view>;
     return (

@@ -60,9 +60,9 @@ const COLOR_TRANSPARENT = Color.Transparent;
  * transparent, so a strip the page does not cover (a pull-to-refresh) shows this, not the
  * ability window's system white.
  */
-function resolveCanvasColor(appId: string, dark: boolean): ResourceColor {
+function resolveCanvasColor(appId: string, dark: boolean, inSheet: boolean): ResourceColor {
   try {
-    const color: string = themeRole(appId, 'canvas', dark);
+    const color: string = themeRole(appId, inSheet ? 'surface-overlay' : 'canvas', dark);
     return color.length > 0 ? color : COLOR_TRANSPARENT;
   } catch (_error) {
     // Runtime not up yet; the page paints over this almost immediately.
@@ -143,6 +143,8 @@ export struct LxAppContainer {
   @Prop closeCallback: string = ''
   /** Kept mounted under another app or out of view: its tab bar is not on screen. */
   @Prop @Watch('onHiddenChanged') hidden: boolean = false
+  /** Shown as a sheet: the floor under its pages is an overlay's. */
+  @Prop inSheet: boolean = false
   /** Set while a sheet's height follows a drag or a settle: the app reads its size once it rests. */
   @Prop @Watch('onSurfaceReportsHeld') holdsSurfaceReports: boolean = false
   @State path: string = ''
@@ -1140,7 +1142,7 @@ export struct LxAppContainer {
           tabbar: this.tabBarState,
           appId: this.appId,
           refreshKey: key,
-          pageCanvasColor: resolveCanvasColor(this.appId, this.appearanceDark),
+          pageCanvasColor: resolveCanvasColor(this.appId, this.appearanceDark, this.inSheet),
           bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
           covered: this.isGpuTopLayer() || this.hidden,
           themeBar: this.currentGpuChrome()?.bar ?? 0,
@@ -1455,7 +1457,7 @@ export struct LxAppContainer {
     // background: the stack inside is transparent, so without a colour here
     // the pull bares the ability window, which is system white in both
     // appearances.
-    .backgroundColor(resolveCanvasColor(this.appId, this.appearanceDark))
+    .backgroundColor(resolveCanvasColor(this.appId, this.appearanceDark, this.inSheet))
     .width('100%')
     .height('100%')
     // No shared navbar padding here: each webview wrapper reserves its own
@@ -2101,7 +2103,7 @@ export struct LxAppContainer {
 
   private handleCapsuleMore(): void {
     hilog.info(DOMAIN, TAG, 'Capsule more button pressed');
-    const shown: boolean = CapsuleMenuManager.show(this.appId, this.appearanceDark);
+    const shown: boolean = CapsuleMenuManager.show(this.appId);
     if (!shown) {
       LxLog.e(TAG, `Failed to show capsule menu for app: ${this.appId}`);
     }
@@ -2548,7 +2550,7 @@ export struct LxAppContainer {
         page: page,
         chromeInsets: this.getGpuChromeInsets(page.webTag),
         pageVisible: this.isGpuPageShown(page.webTag),
-        floor: resolveCanvasColor(this.appId, this.pageAppearanceDark(page.webTag)),
+        floor: resolveCanvasColor(this.appId, this.pageAppearanceDark(page.webTag), this.inSheet),
         appearanceDark: this.pageAppearanceDark(page.webTag),
       })
         .translate(this.getRenderTranslation(page.webTag))

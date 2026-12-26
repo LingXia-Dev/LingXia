@@ -129,8 +129,6 @@ enum LxAppSurface {
         var hadKeyboard = false
         /// A float's card has not come in: beside its window until its page draws.
         var awaitsPage = false
-        /// In the panel of a page that has not drawn yet.
-        var spinner: NSProgressIndicator?
         /// The host view a float is laid out against, and the observers that follow it.
         weak var floatAnchor: NSView?
         weak var floatAnchorWindow: NSWindow?
@@ -193,7 +191,7 @@ enum LxAppSurface {
         /// From the layout, which comes before the float shows.
         var minSize = NSSize.zero
         var defaultSize: NSSize?
-        weak var card: NSView?
+        weak var card: FloatCard?
 
         /// A cover is there at once, with nothing of its host to come in over.
         @MainActor var comesIn: Bool {
@@ -528,14 +526,12 @@ enum LxAppSurface {
                 width: surfaceFrame.width,
                 height: surfaceFrame.height
             )
-            let card = NSView(frame: cardFrame)
-            configureContentChrome(card, kind: kind)
+            let card = FloatCard(appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius)
             windowContent.addSubview(card)
-            contentHost = card
+            contentHost = card.content
             floatLayout?.card = card
             roundCorners(of: windowContent, card: card, in: context, cardFrame: surfaceFrame)
         } else {
-            configureContentChrome(windowContent, kind: kind)
             contentHost = windowContent
         }
 
@@ -589,10 +585,13 @@ enum LxAppSurface {
             navigationDelegate = nil
 
             let comesIn = floatLayout?.comesIn == true
+            let card = floatLayout?.card
             Task { @MainActor in
                 do {
                     try await lxHostView.mount(session, notifyVisibleOnMount: true)
-                    if comesIn { lxHostView.whenPageDraws { pageDrew(id) } }
+                    let isWebPage = card != nil && lxHostView.webView != nil
+                    if isWebPage { card?.showsPage = false }
+                    if comesIn || isWebPage { lxHostView.whenPageDraws { pageDrew(id) } }
                     if let entry = entries[id], entry.isAsleep { tellPage(entry, asleep: true) }
                 } catch {
                     LXLog.error(
@@ -612,6 +611,7 @@ enum LxAppSurface {
             }
             pageInstanceId = ""
             hostView = nil
+            floatLayout?.card?.showsPage = false
             if let opened = openStandaloneBrowserTab(
                 appId,
                 sessionId,
@@ -642,7 +642,7 @@ enum LxAppSurface {
                 loadWebSurfaceURL(url, in: wkWebView)
                 webView = wkWebView
                 navigationDelegate = delegate
-                if floatLayout?.comesIn == true {
+                if kind == kindPopup {
                     DispatchQueue.main.async { whenWebPageDraws(id, wkWebView) }
                 }
             }
@@ -740,7 +740,9 @@ enum LxAppSurface {
         let window = makeWindow(kind: kindPopup, frame: context.frame, chrome: chromeSystem)
         let windowContent = NSView(frame: NSRect(origin: .zero, size: context.frame.size))
         windowContent.wantsLayer = true
-        windowContent.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        let ground = WebViewManager.declaredPageColor(
+            appId: appId, dark: WebViewManager.resolvedDarkAppearance(appId: appId))
+        windowContent.layer?.backgroundColor = (ground ?? .windowBackgroundColor).cgColor
         if let radius = phoneDeviceScreenView()?.layer?.cornerRadius {
             windowContent.layer?.cornerRadius = radius
             windowContent.layer?.masksToBounds = true
@@ -1273,7 +1275,7 @@ enum LxAppSurface {
                 container.addSubview(close, positioned: .above, relativeTo: nil)
             }
             entry.webView = webView
-            if entry.awaitsPage { whenWebPageDraws(id, webView) }
+            if entry.isFloat { whenWebPageDraws(id, webView) }
             return
         }
         guard attempt < 40 else {
@@ -1633,16 +1635,18 @@ enum LxAppSurface {
         // came or went.
         relayout(entry)
         // Before it shows, or its first moment is without the movement.
-        if !returns, let layout = entry.floatLayout, layout.comesIn {
-            come(layout.card?.superview?.subviews.first { $0 is BackdropView }, "opacity", from: 0)
-            if entry.awaitsPage {
+        if !returns, let layout = entry.floatLayout {
+            if layout.comesIn {
+                come(layout.card?.superview?.subviews.first { $0 is BackdropView }, "opacity", from: 0)
+                if !entry.awaitsPage { enter(layout) }
+            }
+            let isWaiting = { (entry: Entry) in entry.awaitsPage || entry.floatLayout?.card?.showsPage == false }
+            if isWaiting(entry) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + pageWait) {
-                    guard let entry = entries[id], entry.awaitsPage else { return }
-                    entry.spinner = entry.floatLayout?.card.map(spin)
+                    guard let entry = entries[id], isWaiting(entry) else { return }
+                    entry.floatLayout?.card?.spin()
                     comeIn(id)
                 }
-            } else {
-                enter(layout)
             }
         }
         // Back with its lxapp, it takes the keyboard only from the host, and where it had it.
@@ -1664,23 +1668,8 @@ enum LxAppSurface {
     }
 
     private static func pageDrew(_ id: String) {
-        entries[id]?.spinner?.removeFromSuperview()
-        entries[id]?.spinner = nil
+        entries[id]?.floatLayout?.card?.pageDrew()
         comeIn(id)
-    }
-
-    private static func spin(in card: NSView) -> NSProgressIndicator {
-        let spinner = NSProgressIndicator()
-        spinner.style = .spinning
-        spinner.controlSize = .small
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(spinner)
-        NSLayoutConstraint.activate([
-            spinner.centerXAnchor.constraint(equalTo: card.centerXAnchor),
-            spinner.centerYAnchor.constraint(equalTo: card.centerYAnchor),
-        ])
-        spinner.startAnimation(nil)
-        return spinner
     }
 
     /// The float's page has a frame, or has had its time.
@@ -1731,6 +1720,13 @@ enum LxAppSurface {
         // It starts a moment after the view is in place, which would show there for a frame.
         animation.fillMode = .backwards
         view?.layer?.add(animation, forKey: "come")
+    }
+
+    /// The scheme of `appId` changed.
+    static func schemeChanged(appId: String) {
+        for entry in entries.values where entry.appId == appId {
+            entry.floatLayout?.card?.updateGround()
+        }
     }
 
     /// Lay every float out again over its lxapp's current host frame, in the host window
@@ -1909,21 +1905,6 @@ enum LxAppSurface {
             across: layout.coversWindow ? layout.card : nil)
         // After the style, which changes how AppKit reads the frame.
         window.setFrame(context.frame, display: window.isVisible)
-    }
-
-    private static func configureContentChrome(_ content: NSView, kind: Int32) {
-        guard kind == kindPopup else { return }
-        content.wantsLayer = true
-        content.layer?.backgroundColor = NSColor.white.cgColor
-        content.layer?.cornerRadius = transientCornerRadius
-        content.layer?.masksToBounds = true
-        content.layer?.borderWidth = 0
-        content.layer?.edgeAntialiasingMask = [
-            .layerLeftEdge,
-            .layerRightEdge,
-            .layerBottomEdge,
-            .layerTopEdge,
-        ]
     }
 
     /// Cuts a float's window to the rounded shape its region lies in: the shell's page card or

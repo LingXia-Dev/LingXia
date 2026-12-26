@@ -1,10 +1,12 @@
 //! Presence values: the paint a node enters from (`starting:`) or leaves toward (`exit:`),
 //! applied over its resolved paint.
 use super::transition::{Resolved, ShadowLayer};
-use crate::protocol::field;
+use crate::protocol::{Record, field};
+use crate::theme::Ink;
 
 /// `base` with the paint fields of a pre-decoded state-style delta applied.
 pub(crate) fn apply(
+    record: &Record,
     base: &Resolved,
     pairs: &[(usize, serde_json::Value)],
     palette: &crate::theme::Palette,
@@ -48,7 +50,10 @@ pub(crate) fn apply(
             }
             // The inherited colour is the one already resolved.
             field::COLOR if value == "currentColor" => {}
-            field::COLOR => resolved.foreground = color(value)?,
+            field::COLOR => {
+                let named = value.as_str().ok_or_else(invalid)?;
+                resolved.foreground = palette.ink(&Ink::named(record, named))?;
+            }
             field::BORDER_COLOR => {
                 if resolved.border.is_some() {
                     resolved.border = Some(color(value)?);

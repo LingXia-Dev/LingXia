@@ -1,19 +1,8 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
-use lingxia_theme::{Rgba, Role, ThemeLooks, looks};
-use std::sync::{Arc, Mutex};
-
-type HostThemeListener = Box<dyn Fn() + Send + Sync>;
-
-static HOST_THEME_LISTENER: Mutex<Option<HostThemeListener>> = Mutex::new(None);
-
-/// Native product chrome reads the host's roles when it paints or its appearance changes;
-/// nothing else tells it a dev session replaced the host's theme.
-pub fn set_host_theme_change_listener(listener: HostThemeListener) {
-    *HOST_THEME_LISTENER
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(listener);
-}
+use lingxia_platform::traits::prelude::*;
+use lingxia_theme::{GroundSteps, Rgba, Role, ThemeLooks, looks, lxapp_pack};
+use std::sync::Arc;
 
 /// Whether the product is in high contrast: the user's `more` override, or the system's
 /// high-contrast setting when contrast preference is `auto`.
@@ -28,6 +17,19 @@ pub fn high_contrast() -> bool {
 /// desktop shells keep their native colours.
 pub fn host_role(role: Role, dark: bool) -> Option<Rgba> {
     Some(host_looks()?.role(role, dark, high_contrast()))
+}
+
+/// What product chrome draws on `ground` itself, in the host's theme: rows and dividers as steps
+/// of it. `None` without a host theme.
+pub fn host_ground(ground: Role, dark: bool) -> Option<GroundSteps> {
+    Some(host_looks()?.on_ground(ground, dark, high_contrast()))
+}
+
+/// The hairline round the page card on the shell in the host's theme, transparent where the two
+/// grounds part without one. `None` without a host theme.
+pub fn host_page_edge(dark: bool) -> Option<Rgba> {
+    let edge = host_looks()?.page_edge(dark, high_contrast());
+    Some(edge.unwrap_or(Rgba([0; 4])))
 }
 
 /// The host theme's looks, cached by the pack's text, which a dev session may replace.
@@ -48,24 +50,24 @@ pub fn app_role(appid: &str, role: Role, dark: bool) -> Rgba {
     looks.role(role, dark, high_contrast())
 }
 
-/// A role as `#rrggbb` for native chrome: `appid`'s theme, or with an empty `appid` the host's
-/// (`None` without a host theme). `None` for an unknown role name.
-pub fn theme_role_hex(appid: &str, role: &str, dark: bool) -> Option<String> {
+/// A role for native chrome: `appid`'s theme, or with an empty `appid`, and for a role
+/// only a host's theme sets, the host's (`None` without a host theme). `None` for an unknown role
+/// name.
+pub fn theme_role(appid: &str, role: &str, dark: bool) -> Option<Rgba> {
     let role = Role::from_name(role)?;
-    let color = if appid.is_empty() {
-        host_role(role, dark)?
+    if appid.is_empty() || role.host_only() {
+        host_role(role, dark)
     } else {
-        app_role(appid, role, dark)
-    };
-    Some(color.hex())
+        Some(app_role(appid, role, dark))
+    }
 }
 
-/// `--lx-<role>` for every role and `--lx-app-<name>` for every app colour of one look, as CSS
-/// declarations.
+/// `--lx-<role>` for every role but the host's own and `--lx-app-<name>` for every app colour of
+/// one look, as CSS declarations.
 fn declarations(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> String {
     let palette = looks.palette(dark, high_contrast);
     let mut out = String::new();
-    for role in Role::ALL {
+    for role in Role::ALL.into_iter().filter(|role| !role.host_only()) {
         out.push_str("--lx-");
         out.push_str(role.name());
         out.push(':');
@@ -89,24 +91,24 @@ pub fn role_stylesheet(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> S
 }
 
 /// Dev sessions: a saved theme (JSON, completed and checked by the CLI) replaces `appid`'s own
-/// theme, or with `None` the host's, in every open page and its chrome without a rebuild.
+/// theme, or with `None` the host's, in every open page and its chrome without a rebuild. No
+/// `pack`: the file is gone, and what it stood in front of applies.
 /// Returns how many pages took it. The lxapp's bundle must already carry the new `theme.json`,
 /// so pages opened later read it too.
-pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    // Past every seeded pack (revision 0), and rising so a View drops an older push.
-    static REVISION: AtomicU64 = AtomicU64::new(0);
-    let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
+pub fn apply_dev_theme(appid: Option<&str>, pack: Option<&str>) -> usize {
     let apps: Vec<Arc<super::LxApp>> = match appid {
-        Some(appid) => super::try_get(appid).into_iter().collect(),
+        Some(appid) => {
+            let app = super::try_get(appid);
+            if let Some(app) = &app {
+                app.state.lock().unwrap().dev_theme_pack =
+                    pack.map(|pack| lxapp_pack(pack.to_owned()));
+            }
+            app.into_iter().collect()
+        }
         None => {
-            lingxia_host_config::set_dev_host_theme_pack(pack.to_owned());
-            if let Some(listener) = HOST_THEME_LISTENER
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .as_ref()
-            {
-                listener();
+            lingxia_host_config::set_dev_host_theme_pack(pack.map(str::to_owned));
+            if let Some(platform) = super::runtime_registry::get_platform() {
+                platform.host_roles_changed();
             }
             super::get_lxapps_manager()
                 .map(|manager| {
@@ -123,35 +125,33 @@ pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> usize {
                 .collect()
         }
     };
-    let mut pages = 0;
-    for app in apps {
-        {
-            let mut state = app.state.lock().unwrap();
-            if appid.is_some() {
-                state.dev_theme_pack = Some(pack.to_owned());
-            }
-            state.theme_looks = None;
-        }
-        app.sync_host_ui();
-        for page in app.live_page_instances() {
-            // A plugin page that bundles its own theme keeps its isolated palette.
-            if page
-                .plugin_id()
-                .is_some_and(|id| app.read_own_plugin_theme_pack(&id).is_some())
-            {
-                continue;
-            }
-            page.push_theme(pack, revision);
-            pages += 1;
-        }
-    }
-    pages
+    apps.iter().map(|app| app.show_theme()).sum()
 }
 
 /// The id of the `<style>` element holding [`role_stylesheet`].
 const ROLE_STYLE_ID: &str = "lx-roles";
 
 impl super::LxApp {
+    /// Dev sessions: hands every open page the theme it renders with now, and the chrome this
+    /// lxapp's. Returns how many pages took this lxapp's; a plugin's page may have its own.
+    pub(crate) fn show_theme(&self) -> usize {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        // Past every seeded pack (revision 0), and rising so a View drops an older push.
+        static REVISION: AtomicU64 = AtomicU64::new(0);
+        let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
+        self.state.lock().unwrap().theme_looks = None;
+        self.sync_host_ui();
+        let mut pages = 0;
+        for page in self.live_page_instances() {
+            page.push_theme(&page.theme_pack_or_default(), revision);
+            let own = page
+                .plugin_id()
+                .is_some_and(|id| self.read_own_plugin_theme_pack(&id).is_some());
+            pages += usize::from(!own);
+        }
+        pages
+    }
+
     /// The looks of the theme this lxapp renders with.
     pub fn theme_looks(&self) -> Arc<ThemeLooks> {
         if let Some(looks) = self.state.lock().unwrap().theme_looks.clone() {
@@ -210,6 +210,7 @@ mod tests {
             "{css}"
         );
         assert_eq!(css.matches("--lx-accent:").count(), 1);
+        assert!(!css.contains("--lx-shell"), "the host's own ground: {css}");
         assert_eq!(css.matches('{').count(), 1);
     }
 

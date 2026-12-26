@@ -1914,6 +1914,14 @@ impl PageSurfaceRequest {
         self.interaction = interaction.into();
         self
     }
+
+    /// Centred over the whole window, as a cover: nothing is left for its page to lie over.
+    fn covers_window(&self) -> bool {
+        let whole = |ratio: Option<f64>| ratio.is_some_and(|ratio| ratio >= 1.0);
+        self.position == SurfacePosition::Center
+            && whole(self.width_ratio)
+            && whole(self.height_ratio)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -2202,7 +2210,9 @@ pub(crate) struct SurfaceRecord {
     pub content: SurfaceContentKind,
     pub target: String,
     pub kind: SurfaceKind,
+    /// As it opened; the window's graph has the role it holds now.
     pub role: lingxia_surface::Role,
+    pub covers_window: bool,
     pub url_callback: bool,
     pub ephemeral_web_data: bool,
 }
@@ -2337,6 +2347,7 @@ impl LxApp {
             .clone()
             .map(PageOwner::Page)
             .unwrap_or_else(|| PageOwner::Scene(SceneId("system".to_string())));
+        let covers_window = request.covers_window();
         let presentation_kind = match request.kind {
             SurfaceKind::Window => PresentationKind::Window,
             SurfaceKind::Overlay => PresentationKind::Overlay,
@@ -2450,11 +2461,13 @@ impl LxApp {
                     target: path.clone(),
                     kind: present_kind,
                     role: present_role,
+                    covers_window,
                     url_callback,
                     ephemeral_web_data,
                 },
             );
         }
+        self.push_surface_floats(&id);
 
         self.republish_full_chrome(chrome, &page_instance_id);
 
@@ -2626,6 +2639,7 @@ impl LxApp {
                     target: path.clone(),
                     kind: SurfaceKind::Window,
                     role: lingxia_surface::Role::Main,
+                    covers_window: false,
                     url_callback: false,
                     ephemeral_web_data: false,
                 },
@@ -2877,7 +2891,48 @@ impl LxApp {
         }
         window_controller(PRIMARY_WINDOW, &self.platform)
             .set_managed_surface_visible(id, visible, role, edge)
-            .await
+            .await?;
+        if role.is_some() {
+            if self.has_surface(id) {
+                self.push_surface_floats(id);
+            } else if let Some(owner) = surface_owner_appid(id)
+                .as_deref()
+                .and_then(crate::lxapp::try_get)
+            {
+                owner.push_surface_floats(id);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a page lies over others, as a sheet, drawer or dialog: by the role its surface has
+    /// in the window now, else by where its lxapp is open.
+    pub(crate) fn page_floats(&self, page_instance_id: &str) -> bool {
+        let hosting = self.state.lock().ok().and_then(|state| {
+            let surfaces = state.surfaces.lock().ok()?;
+            surfaces
+                .iter()
+                .find(|(_, record)| {
+                    record.content_page_instance_id.as_deref() == Some(page_instance_id)
+                })
+                .map(|(id, record)| (id.clone(), record.role, record.covers_window))
+        });
+        let Some((id, opened_as, covers_window)) = hosting else {
+            return self.current_open_region() == Some(LxAppOpenRegion::Sheet);
+        };
+        let role = window_controller(PRIMARY_WINDOW, &self.platform).managed_surface_role(&id);
+        role.unwrap_or(opened_as) == lingxia_surface::Role::Float && !covers_window
+    }
+
+    /// Tell the page surface `id` hosts whether it floats.
+    fn push_surface_floats(&self, id: &str) {
+        let page = self.state.lock().ok().and_then(|state| {
+            let surfaces = state.surfaces.lock().ok()?;
+            surfaces.get(id)?.content_page_instance_id.clone()
+        });
+        if let Some(page) = page.and_then(|id| self.get_page_by_instance_id_str(&id)) {
+            page.push_floats();
+        }
     }
 
     /// Destroy a managed surface by runtime id. The stable root main rejects
@@ -5169,6 +5224,7 @@ mod tests {
             target: "https://example.com/login".to_string(),
             kind: SurfaceKind::Overlay,
             role: lingxia_surface::Role::Aside,
+            covers_window: false,
             url_callback,
             ephemeral_web_data,
         }

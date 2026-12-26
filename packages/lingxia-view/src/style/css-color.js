@@ -1,6 +1,6 @@
 // The one `<color>` grammar: CSS Color 4/5 plus theme roles, `role/NN` and `app.<name>[/NN]`.
 // `parseColor` normalizes authored text; `wireColor` writes what native resolves at paint.
-import { roles } from '../generated/contract.js';
+import { hostRoles, roles } from '../generated/contract.js';
 import { mix, polarSpaces, spaceNames, toRgba8 } from './colorspace.js';
 
 /** The 148 CSS named colors, `name → rrggbb`. */
@@ -37,7 +37,7 @@ export const systemColors = Object.freeze({
 const DEPRECATED_SYSTEM = new Set(['activeborder', 'activecaption', 'appworkspace', 'background', 'buttonhighlight', 'buttonshadow',
   'captiontext', 'inactiveborder', 'inactivecaption', 'inactivecaptiontext', 'infobackground', 'infotext', 'menu', 'menutext',
   'scrollbar', 'threeddarkshadow', 'threedface', 'threedhighlight', 'threedlightshadow', 'threedshadow', 'window', 'windowframe', 'windowtext']);
-const ROLES = new Set(roles);
+const ROLES = new Set(roles), HOST_ROLES = new Set(hostRoles);
 const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ANGLE = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
 const MIX_SPACES = new Set([...spaceNames, 'xyz']);
@@ -137,6 +137,7 @@ function identColor(cursor, token) {
   }
   const role = systemColors[word] ?? (ROLES.has(word) ? word : undefined);
   if (role) return { kind: 'role', role, alpha: alphaSuffix(cursor, token) };
+  if (HOST_ROLES.has(word)) unsupported(`${word} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'`);
   if (NAMED[word]) return hexColor(NAMED[word]);
   if (DEPRECATED_SYSTEM.has(word)) unsupported(`${token.raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'`);
   invalid(`'${token.raw}' is not a color${nearest(word)}`);

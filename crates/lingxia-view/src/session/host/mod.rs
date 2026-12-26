@@ -572,8 +572,9 @@ struct Main<F> {
     activations: u64,
     /// The host chrome last pushed to the adapter.
     chrome: Option<crate::platform::HostChrome>,
-    /// The environment the frame loop last derived `chrome` from; the same one derives it again.
-    chrome_from: Option<FrameEnvironment>,
+    /// The environment the frame loop last derived `chrome` from, and whether the page floated;
+    /// the same two derive it again.
+    chrome_from: Option<(FrameEnvironment, bool)>,
     /// A frame was declined while others still held the presenter's targets; presenting
     /// one frees a target, so the next vsync retries.
     declined: bool,
@@ -3247,8 +3248,12 @@ impl<A: PlatformAdapter> Inner<A> {
         // A panel shown before any frame still wears the page's theme.
         if let Some(environment) = self.adapter.environment() {
             let mut value = environment.value;
-            self.main().host_environment.apply(&mut value);
-            let chrome = crate::platform::HostChrome::from_environment(&value);
+            let floats = {
+                let main = self.main();
+                main.host_environment.apply(&mut value);
+                main.host_environment.floats()
+            };
+            let chrome = crate::platform::HostChrome::from_environment(&value, floats);
             self.main().chrome_from = None;
             if self.main().chrome.replace(chrome) != Some(chrome) {
                 self.adapter.host_chrome(&chrome);

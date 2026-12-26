@@ -4,7 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readSchema, documented, published, raisedError, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
+import { readSchema, pageRoles, documented, published, raisedError, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
 const { build } = await loadDependency('esbuild');
@@ -146,6 +146,7 @@ function styles(schema) {
     '`transition` and `animation` are set only by the motion utilities (`transition-*`, `animate-*`).', '',
     '## By element', ''];
   for (const name of names) out.push(`### \`<${shown(schema, name)}>\``, '', accepted[name].filter(key => !schema.style[key].internal).map(code).join(', '), '');
+  const host = schema.roles.filter(role => role.scope === 'host');
   out.push('## Color roles', '',
     'Any CSS color is accepted where a color is; a theme role, optionally with an alpha percent (`accent/12`), follows',
     'the theme. The utility drops a `text-`',
@@ -155,8 +156,10 @@ function styles(schema) {
     'role-shaped classes and `app.<name>` values beside the roles.', '',
     'A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the',
     'authored ones and the accent seed, unless a pack sets them.', '',
-    table(['Role', 'Set by', 'Minimum contrast', 'Use'], schema.roles.filter(role => !role.internal).map(role => [code(role.name), { authored: 'the pack', fixed: 'fixed', derived: 'derived' }[role.tier],
-      Object.entries(role.on ?? {}).map(([background, ratio]) => `${ratio}:1 on ${code(background)}`).join(', '), role.doc])), '');
+    `${host.map(role => code(role.name)).join(', ')}, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its`,
+    'floor is `canvas`.', '',
+    table(['Role', 'Set by', 'Minimum contrast', 'Use'], pageRoles(schema).map(role => [code(role.name), { authored: 'the pack', fixed: 'fixed', derived: 'derived' }[role.tier],
+      Object.entries(role.on ?? {}).filter(([background]) => !host.some(role => role.name === background)).map(([background, ratio]) => `${ratio}:1 on ${code(background)}`).join(', '), role.doc])), '');
   out.push('### Hover and pressed fills', '',
     'A pressed or hovered fill deepens; where that would make its label hard to read, it lightens instead. A pack decides',
     'the direction once per fill, from its pressed state: a brand fill with dark text in dark appearance brightens on press.',

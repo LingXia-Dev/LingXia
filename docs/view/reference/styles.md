@@ -240,17 +240,20 @@ role-shaped classes and `app.<name>` values beside the roles.
 A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the
 authored ones and the accent seed, unless a pack sets them.
 
+`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its
+floor is `canvas`.
+
 | Role | Set by | Minimum contrast | Use |
 | --- | --- | --- | --- |
-| `canvas` | the pack |  | Window and page floor. |
-| `surface` | the pack |  | Cards, cells and sheets. |
+| `canvas` | the pack |  | The floor a page stands on, and the native floor under it. |
+| `surface` | the pack |  | What lies on the page floor: cards, cells, fields and bars. |
 | `surface-raised` | the pack |  | Raised cards and panels that stay in the page. |
 | `surface-sunken` | the pack |  | Inset fields and grouped backgrounds. |
 | `line` | the pack | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
-| `text` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
-| `text-muted` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-overlay` | Secondary text. |
+| `text` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
+| `text-muted` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
 | `text-faint` | the pack | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
-| `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
+| `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas`, 4.5:1 on `surface-raised` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
 | `on-accent` | derived | 4.5:1 on `accent` | Text and icons on accent. |
 | `accent-soft` | derived |  | Tinted containers and selected rows. |
 | `on-accent-soft` | derived | 4.5:1 on `accent-soft` | Text on accent-soft. |
@@ -265,11 +268,11 @@ authored ones and the accent seed, unless a pack sets them.
 | `warning-soft` | derived |  | Warning containers; text on it uses text. |
 | `focus` | derived | 3:1 on `surface`, 3:1 on `canvas` | Focus ring. |
 | `scrim` | fixed |  | Modal backdrop, translucent; a pack without it takes a near-black of its own neutral. |
-| `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas` | First categorical series. |
-| `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas` | Second categorical series. |
-| `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas` | Third categorical series. |
-| `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fourth categorical series. |
-| `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fifth categorical series. |
+| `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas` | First categorical series; text in it is moved until it reads. |
+| `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas` | Second categorical series; text in it is moved until it reads. |
+| `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas` | Third categorical series; text in it is moved until it reads. |
+| `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fourth categorical series; text in it is moved until it reads. |
+| `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fifth categorical series; text in it is moved until it reads. |
 | `line-strong` | the pack | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
 | `selection` | derived | 3:1 on `surface`, 3:1 on `canvas` | Selected-text background, from the accent's soft tone. |
 | `shadow` | fixed |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
@@ -301,9 +304,9 @@ authored ones and the accent seed, unless a pack sets them.
 | `hue-6-soft` | derived |  | Fill behind the sixth hue; text on it uses text. |
 | `hue-7-soft` | derived |  | Fill behind the seventh hue; text on it uses text. |
 | `hue-8-soft` | derived |  | Fill behind the eighth hue; text on it uses text. |
-| `chart-6` | derived | 3:1 on `surface`, 3:1 on `canvas` | Sixth categorical series. |
-| `chart-7` | derived | 3:1 on `surface`, 3:1 on `canvas` | Seventh categorical series. |
-| `chart-8` | derived | 3:1 on `surface`, 3:1 on `canvas` | Eighth categorical series. |
+| `chart-6` | derived | 3:1 on `surface`, 3:1 on `canvas` | Sixth categorical series; text in it is moved until it reads. |
+| `chart-7` | derived | 3:1 on `surface`, 3:1 on `canvas` | Seventh categorical series; text in it is moved until it reads. |
+| `chart-8` | derived | 3:1 on `surface`, 3:1 on `canvas` | Eighth categorical series; text in it is moved until it reads. |
 | `accent-solid` | derived |  | Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent. |
 | `on-accent-solid` | derived | 4.5:1 on `accent-solid`, 4.5:1 on `accent-solid-hover`, 4.5:1 on `accent-solid-pressed` | Text and icons on accent-solid. |
 | `danger-solid` | derived |  | Fill of a destructive control that is pressed and carries white marks; danger in light, a deeper danger in dark. A danger badge or label keeps danger. |

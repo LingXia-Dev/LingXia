@@ -593,8 +593,9 @@ pub fn reload_web_pages(
 }
 
 /// Dev sessions: a saved theme reaches the open pages and chrome of `appid`, or with `None` of
-/// every lxapp that takes the host's theme, without a rebuild. Returns how many pages took it.
-pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> Result<usize, String> {
+/// every lxapp that takes the host's theme, without a rebuild; no `pack`, its file is gone.
+/// Returns how many pages took it.
+pub fn apply_dev_theme(appid: Option<&str>, pack: Option<&str>) -> Result<usize, String> {
     // Pages opened later read `theme.json` from the bundle, which carries the saved one.
     if let Some(appid) = appid {
         sync_dev_bundle(appid)?;

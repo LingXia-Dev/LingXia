@@ -13,7 +13,7 @@ const items = screen => screen.queryAll(node => node.props.role === 'listitem' &
 test('Groups: one path per group holds its points; each is read by name and numbers; the summary reads the ranges and the lean', async () => {
   const screen = await renderExample('ScatterChart/ScatterChart', 'Groups');
   const groups = paths(screen).filter(path => /^g\d$/.test(path.key));
-  assert.deepEqual(groups.map(path => [path.stroke, dots(path.d)]), [['chart-1/80', 12], ['chart-2/80', 12], ['chart-3/80', 12]]);
+  assert.deepEqual(groups.map(path => [path.stroke, dots(path.d)]), [['chart-1', 12], ['chart-2', 12], ['chart-3', 12]]);
   assert.equal(items(screen).length, 36);
   assert.match(textOf(items(screen)[0]), /^p1: Height \(cm\) \d+, Weight \(kg\) \d+, Rowers$/);
   const summary = screen.queryAll(node => /36 points\. Height \(cm\) from \d+ to \d+, Weight \(kg\) from \d+ to \d+\. Weight \(kg\) tends to rise with Height \(cm\)\./.test(textOf(node)));
@@ -43,12 +43,14 @@ test('Groups: hiding a group in the legend drops its points from the drawing and
 
 test('Bubbles: sizes fall into steps by the square root, the largest city the widest; the income scale is compact', async () => {
   const screen = await renderExample('ScatterChart/ScatterChart', 'Bubbles');
-  const widths = paths(screen).map(path => [path.strokeWidth, dots(path.d)]);
+  const bubbles = paths(screen).filter(path => path.key.startsWith('g'));
+  const widths = bubbles.map(path => [path.strokeWidth, dots(path.d)]);
+  assert.deepEqual(widths.map(([width]) => width), widths.map(([width]) => width).toSorted((a, b) => b - a), 'a smaller bubble lies over a larger one');
   assert.deepEqual(widths.reduce((sum, [, count]) => sum + count, 0), 7);
   assert.equal(Math.max(...widths.map(([width]) => width)), 34);
   // Riverton (1.9M) and Westgate (1.3M, √0.68 of it) share the top step; Hillcrest and Eastfield, under a fifth of its root, the second.
-  assert.equal(dots(paths(screen).find(path => path.strokeWidth === 34).d), 2);
-  assert.equal(dots(paths(screen).find(path => path.strokeWidth === 13).d), 2);
+  assert.equal(dots(bubbles.find(path => path.strokeWidth === 34).d), 2);
+  assert.equal(dots(bubbles.find(path => path.strokeWidth === 13).d), 2);
   assert.ok(screen.queryAll(node => node.tag === 'text' && /^\d+K$/.test(textOf(node))).length >= 2);
   assert.match(textOf(items(screen).find(node => textOf(node).startsWith('Riverton'))), /^Riverton: People per km² 6,100, Median income 68,000, 1,900,000$/);
 });

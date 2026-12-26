@@ -62,7 +62,7 @@ final class UpdateAvailableCard: NSObject {
         panel.standardWindowButton(.closeButton)?.isHidden = true
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
-        panel.backgroundColor = LxAppHostTheme.surfaceBackground
+        panel.backgroundColor = LxAppHostTheme.overlayBackground
 
         root.orientation = .vertical
         root.alignment = .width

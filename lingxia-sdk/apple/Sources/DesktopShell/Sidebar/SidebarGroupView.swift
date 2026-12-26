@@ -229,7 +229,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
     /// Clicking the active group's header toggles collapse; a non-active group's
     /// header switches to it. Switching collapses every other group so the
     /// sidebar matches Windows: only one tabbar is expanded at a time.
-    var isActiveGroup = false { didSet { updateActiveAppearance() } }
+    var isActiveGroup = false { didSet { updateHeaderFill() } }
     /// Fired after a pin/unpin from the context menu so the sidebar
     /// re-renders its pin grid (the store itself lives in Rust).
     var onPinChanged: (() -> Void)?
@@ -241,7 +241,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
     private var headerTrackingArea: NSTrackingArea?
     private var closeButtonTrackingArea: NSTrackingArea?
     private var menuButtonTrackingArea: NSTrackingArea?
-    private var isHeaderHovered = false
+    private var isHeaderHovered = false { didSet { updateHeaderFill() } }
     private var isCloseHovered = false
     private var isRenaming = false
 
@@ -296,16 +296,25 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
     /// The lxapp tab (group header) highlights while its app owns the main —
     /// regardless of page or tabbar item — so a collapsed group still shows
     /// where you are. Distinct from the item accent (two independent levels).
-    private func updateActiveAppearance() {
-        headerView.layer?.backgroundColor = isActiveGroup
-            ? themeCGColor(LxAppHostTheme.selectionBackground)
-            : NSColor.clear.cgColor
+    /// The header stands for the selection unless an open row already does.
+    static func headerStep(active: Bool, showsSelectedRow: Bool, hovered: Bool) -> LxAppHostGroundStep? {
+        if active && !showsSelectedRow { return .selected }
+        return hovered ? .hovered : nil
+    }
+
+    private func updateHeaderFill() {
+        let step = Self.headerStep(
+            active: isActiveGroup,
+            showsSelectedRow: isExpanded && itemViews.contains { $0.isSelected },
+            hovered: isHeaderHovered)
+        headerView.layer?.backgroundColor = step.map { themeCGColor(LxAppHostTheme.step($0, on: .shell)) }
+            ?? NSColor.clear.cgColor
     }
 
     private func applyColors() {
-        updateActiveAppearance()
+        updateHeaderFill()
         attributionLine.layer?.backgroundColor =
-            themeCGColor(LxAppHostTheme.separator.withAlphaComponent(0.5))
+            themeCGColor(LxAppHostTheme.step(.line, on: .shell))
         appNameLabel.textColor = LxAppHostTheme.foreground
         chevronIndicator.contentTintColor = LxAppHostTheme.mutedForeground
         closeButton.contentTintColor = LxAppHostTheme.mutedForeground.withAlphaComponent(0.9)
@@ -711,6 +720,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
         for itemView in itemViews {
             itemView.isSelected = (itemView.tabIndex == pageIndex)
         }
+        updateHeaderFill()
     }
 
     /// Clear all selection highlights
@@ -718,6 +728,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
         for itemView in itemViews {
             itemView.isSelected = false
         }
+        updateHeaderFill()
     }
 
     /// Windows shows only the active lxapp's tabbar. An inactive group is
@@ -772,6 +783,7 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
     /// API sync and state restore pass false so only user intent is stored.
     private func toggleExpanded(persist: Bool = true, animated: Bool = true) {
         isExpanded.toggle()
+        updateHeaderFill()
         if persist {
             LxAppShellPersistence.setGroupCollapsed(!isExpanded, appId: providerAppId)
         }
@@ -814,13 +826,6 @@ class SidebarGroupView: NSView, NSTextFieldDelegate {
             systemSymbolName: isExpanded ? "chevron.down" : "chevron.up",
             accessibilityDescription: nil
         )
-
-        // Round only top corners when expanded (bottom blends into items bg), all corners when collapsed
-        if isExpanded {
-            headerView.layer?.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-        } else {
-            headerView.layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-        }
 
     }
 

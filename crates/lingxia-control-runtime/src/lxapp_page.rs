@@ -500,8 +500,8 @@ fn handle_lxapp_page_command_impl(
         }
         methods::lxapp::THEME => {
             let args: ThemeArgs = parse_args(handler, args)?;
-            let pack = serde_json::to_string(&args.pack).map_err(|error| error.to_string())?;
-            let pages = lingxia::dev::apply_dev_theme(args.appid.as_deref(), &pack)?;
+            let pack = args.pack.map(|pack| pack.to_string());
+            let pages = lingxia::dev::apply_dev_theme(args.appid.as_deref(), pack.as_deref())?;
             Ok(Some(
                 json!({ "ok": true, "action": "theme", "pages": pages }),
             ))
@@ -949,7 +949,10 @@ mod tests {
         assert_eq!(app.appid.as_deref(), Some("a"));
         let host: super::ThemeArgs =
             serde_json::from_value(serde_json::json!({"pack": {"name": "x"}})).unwrap();
-        assert!(host.appid.is_none() && host.pack["name"] == "x");
+        assert!(host.appid.is_none() && host.pack.is_some_and(|pack| pack["name"] == "x"));
+        let gone: super::ThemeArgs =
+            serde_json::from_value(serde_json::json!({"appid": "a", "pack": null})).unwrap();
+        assert!(gone.pack.is_none());
         assert!(serde_json::from_value::<super::ThemeArgs>(serde_json::json!({})).is_err());
     }
 }
@@ -967,8 +970,9 @@ struct ThemeArgs {
     /// The lxapp whose `theme.json` was saved; without it, the host's `themes/` file.
     #[serde(default)]
     appid: Option<String>,
-    /// The completed, checked pack.
-    pack: Value,
+    /// The completed, checked pack; `null` once the file is gone.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pack: Option<Value>,
 }
 
 #[derive(serde::Deserialize)]

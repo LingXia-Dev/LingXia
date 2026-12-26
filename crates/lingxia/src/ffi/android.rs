@@ -279,8 +279,8 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_splashMarkLaunchFace<'a>(
     crate::splash::mark_launch_face(dark)
 }
 
-/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
-/// there is no host theme or the role is unknown.
+/// A theme role as `#rrggbb` or `#aarrggbb`: `appid`'s theme, or the host's for an empty `appid`.
+/// Empty when there is no host theme or the role is unknown.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_themeRole<'a>(
     mut env: EnvUnowned<'a>,
@@ -292,7 +292,8 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_themeRole<'a>(
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         let appid = appid.try_to_string(env)?;
         let role = role.try_to_string(env)?;
-        env.new_string(lxapp::theme::theme_role_hex(&appid, &role, dark).unwrap_or_default())
+        let color = lxapp::theme::theme_role(&appid, &role, dark);
+        env.new_string(color.map(lingxia_theme::Rgba::argb_hex).unwrap_or_default())
     })
     .resolve::<LogErrorAndDefault>()
 }

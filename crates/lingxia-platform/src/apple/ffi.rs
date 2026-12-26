@@ -105,6 +105,10 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.setHostColorMode")]
         fn set_host_color_mode(mode: i32);
 
+        // The host's theme or the contrast changed: product chrome reads its colours again.
+        #[swift_bridge(swift_name = "LxApp.hostRolesChanged")]
+        fn host_roles_changed();
+
         #[swift_bridge(swift_name = "LxAppCapsuleButtons.getCapsuleRect")]
         fn get_capsule_rect(appid: &str, callback_id: u64);
 
@@ -489,9 +493,9 @@ pub use bridge::{
     cancel_preview_media, clear_appearance, clipboard_clear, clipboard_read, clipboard_types,
     clipboard_write, close_browser_tab, close_lxapp, close_surface, destroy_managed_surface,
     device_permission, device_request_permission, exit_app, hide_surface, host_appearance_dark,
-    navigate, notification_cancel, notification_cancel_all, notification_last_error,
-    notification_permission, notification_request_permission, notification_show,
-    on_home_first_ready, open_document_external, open_external, open_lxapp,
+    host_roles_changed, navigate, notification_cancel, notification_cancel_all,
+    notification_last_error, notification_permission, notification_request_permission,
+    notification_show, on_home_first_ready, open_document_external, open_external, open_lxapp,
     open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
     request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,
     set_managed_surface_visible, set_shell_pins, set_sidebar_actions, set_tray_badge,

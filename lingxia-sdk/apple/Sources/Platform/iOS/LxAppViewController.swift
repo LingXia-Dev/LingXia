@@ -259,7 +259,8 @@ final class LxAppViewController: UIViewController, ObservableObject {
         asideRegion = LxAppAsideRegion(owner: self)
     }
 
-    /// The canvas behind the page: the `canvas` role of the lxapp's theme, so a strip the page does
+    /// The canvas behind the page: the `canvas` role of the lxapp's theme, or `surface-overlay` in
+    /// a sheet, so a strip the page does
     /// not cover (pull-to-refresh, a navigation transition) reads as part of the page.
     private func resolvedCanvasColor() -> UIColor {
         // A GPU page names its own floor.
@@ -267,9 +268,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let appId = LxAppCore.currentAppId
         let dark = appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
 
-        if let color = WebViewManager.declaredPageColor(appId: appId, dark: dark) {
-            return color
-        }
+        let declared = isSheetHosted
+            ? WebViewManager.declaredOverlayColor(appId: appId, dark: dark)
+            : WebViewManager.declaredPageColor(appId: appId, dark: dark)
+        if let declared { return declared }
         if let underPage = getCurrentWebView()?.underPageBackgroundColor {
             return underPage
         }

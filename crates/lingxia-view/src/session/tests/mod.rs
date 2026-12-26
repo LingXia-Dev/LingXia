@@ -5,6 +5,7 @@ mod audio;
 mod canvas;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 mod canvas_capture;
+mod chart_text;
 mod checked_style;
 mod decoration;
 mod drag;

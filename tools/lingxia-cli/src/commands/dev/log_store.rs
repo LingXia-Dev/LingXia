@@ -139,6 +139,9 @@ pub struct LaunchKey {
     pub device: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mock: Option<String>,
+    /// The theme file `--host-theme` named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_theme: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub headless: bool,
     /// `launch` for `--installed`, `no-launch` for `--no-launch`.

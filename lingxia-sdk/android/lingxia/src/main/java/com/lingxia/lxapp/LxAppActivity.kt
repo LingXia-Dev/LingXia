@@ -1055,6 +1055,13 @@ class LxAppActivity : AppCompatActivity() {
     fun preserveGpuPageBeforeDisposal(page: GpuPage, release: Runnable) =
         mainPane.preserveGpuPageBeforeDisposal(page, release)
     internal fun applyCanvasBackground() = mainPane.applyCanvasBackground()
+
+    /** Host chrome over the page takes the colors in effect now. */
+    internal fun restyleOverlays() {
+        if (::aside.isInitialized) aside.restyle()
+        sheet?.restyle()
+        com.lingxia.lxapp.chrome.CapsuleMenuBottomSheet.refresh()
+    }
     fun getCapsuleRectJSON(requestingAppId: String): String = mainPane.getCapsuleRectJSON(requestingAppId)
     fun getImmersiveTabBarInsetDp(requestingAppId: String): String = mainPane.getImmersiveTabBarInsetDp(requestingAppId)
 

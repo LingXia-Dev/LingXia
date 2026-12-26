@@ -112,7 +112,7 @@ final class DockedBrowser: NSObject {
     /// can re-bind.
     var onTabsChanged: (() -> Void)?
     private let tabStrip = NSStackView()
-    private let separator = LxAppHostThemeLayerView(role: .separator)
+    private let separator = LxAppHostThemeLayerView(role: .separator, alpha: nil)
     private let webContainer = NSView()
     private var compactProjection = false
     private var compactBrowserBar: CompactBrowserBar?

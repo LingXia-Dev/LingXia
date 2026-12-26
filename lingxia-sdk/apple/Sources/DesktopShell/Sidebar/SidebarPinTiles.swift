@@ -175,8 +175,8 @@ final class SidebarPinTileView: NSView {
     }
 
     private func refreshChrome() {
-        let base: CGFloat = hovered ? 0.14 : 0.07
-        background.layer?.backgroundColor = themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(base))
+        background.layer?.backgroundColor = themeCGColor(
+            LxAppHostTheme.step(hovered ? .pressed : .hovered, on: .shell))
         background.layer?.borderWidth = isFocused ? 1.5 : 0
         background.layer?.borderColor = themeCGColor(LxAppHostTheme.accent)
         activeDot.layer?.backgroundColor = themeCGColor(LxAppHostTheme.accent)
@@ -336,7 +336,7 @@ final class LxappPinTileView: NSView {
         background.translatesAutoresizingMaskIntoConstraints = false
         background.wantsLayer = true
         background.layer?.cornerRadius = SidebarPinTileView.Layout.cornerRadius
-        background.layer?.backgroundColor = themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(0.06))
+        background.layer?.backgroundColor = themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
         addSubview(background)
 
         iconView.imageScaling = .scaleProportionallyDown
@@ -381,7 +381,7 @@ final class LxappPinTileView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         background.layer?.backgroundColor =
-            themeCGColor(LxAppHostTheme.foreground.withAlphaComponent(0.06))
+            themeCGColor(LxAppHostTheme.step(.hovered, on: .shell))
     }
 
     override func mouseDown(with event: NSEvent) {

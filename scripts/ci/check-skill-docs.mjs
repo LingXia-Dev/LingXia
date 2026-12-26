@@ -73,7 +73,8 @@ function packageNames(dirs) {
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const schema = JSON.parse(fs.readFileSync(path.join(repo, 'contracts/view/schema.json'), 'utf8'));
   // A role's Tailwind colour drops a leading `text-`: role `text-muted` is class `text-muted`.
-  const colours = new Set(schema.roles.map((role) => role.name.replace(/^text-(?=.)/, '')));
+  // A page has no class for a role only the host's theme sets.
+  const colours = new Set(schema.roles.filter((role) => role.scope !== 'host').map((role) => role.name.replace(/^text-(?=.)/, '')));
   const typeSteps = new Set(['xs', 'sm', 'base', 'lg', 'xl', ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `${n}xl`)]);
   const parts = new Set();
   const props = new Map();

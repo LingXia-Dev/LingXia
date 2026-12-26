@@ -14,7 +14,7 @@ use super::server::{DevServerState, RestartOutcome};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -439,14 +439,28 @@ fn run_watch(
             Err(err) => eprintln!("⚠ lxapp watch: {}: {err:#}", root.app_id),
         }
     }
-    // The host's `themes/` beside `lingxia.yaml`: a save there pushes the product's theme.
-    let host_themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
-    let host_themes = dunce::canonicalize(&host_themes).unwrap_or(host_themes);
-    if state.project_root.join("lingxia.yaml").is_file()
-        && host_themes.is_dir()
-        && let Err(err) = watcher.watch(&host_themes, RecursiveMode::NonRecursive)
-    {
-        eprintln!("⚠ lxapp watch: {}: {err}", host_themes.display());
+    // The `--host-theme` file, else the host's `themes/` beside `lingxia.yaml`: a save there
+    // pushes the product's theme.
+    let host_themes = match super::host_theme::file() {
+        Some(file) => Some(HostThemes::File(file.to_path_buf())),
+        None if state.project_root.join("lingxia.yaml").is_file() => {
+            let themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
+            Some(HostThemes::Dir(
+                dunce::canonicalize(&themes).unwrap_or(themes),
+            ))
+        }
+        None => None,
+    };
+    for dir in host_themes.iter().flat_map(HostThemes::folders) {
+        // Where an lxapp's watch covers it already, a second one would end the first.
+        if roots.iter().any(|root| root.path == dir)
+            || subtrees.iter().any(|subtree| dir.starts_with(subtree))
+        {
+            continue;
+        }
+        if let Err(err) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
+            eprintln!("⚠ lxapp watch: {}: {err}", dir.display());
+        }
     }
     let mut host_theme_dirty = false;
 
@@ -504,8 +518,11 @@ fn run_watch(
     let mut native_dirty: BTreeSet<String> = BTreeSet::new();
     // Saves under `mocks/` reload the mocks only: no rebuild, no restart.
     let mut mocks_dirty: BTreeSet<String> = BTreeSet::new();
-    // Saves of an lxapp's `theme.json` push the theme only: no rebuild, no restart.
+    // Saves of an lxapp's `theme.json`, or of one it extends, push the theme only: no rebuild,
+    // no restart.
     let mut themes_dirty: BTreeSet<String> = BTreeSet::new();
+    // Edits of each lxapp whose build its theme refuses, until the theme passes.
+    let mut held: BTreeMap<String, BTreeSet<PathBuf>> = BTreeMap::new();
     let mut deferred = false;
     let mut was_paused = false;
     // The session's builds skip the type-check; it runs here, after each edit, beside the app.
@@ -607,8 +624,17 @@ fn run_watch(
                     {
                         continue;
                     }
-                    if is_host_theme(strip_verbatim_prefix(&path), &host_themes) {
-                        host_theme_dirty = true;
+                    let of_host = host_themes
+                        .as_ref()
+                        .is_some_and(|themes| themes.holds(path_in));
+                    let of_lxapps: Vec<String> = roots
+                        .iter()
+                        .filter(|root| is_lxapp_theme(strip_verbatim_prefix(&root.path), path_in))
+                        .map(|root| root.app_id.clone())
+                        .collect();
+                    if of_host || !of_lxapps.is_empty() {
+                        host_theme_dirty |= of_host;
+                        themes_dirty.extend(of_lxapps);
                         continue;
                     }
                     if let Some(app_ids) = native_srcs.callers(&path) {
@@ -670,9 +696,6 @@ fn run_watch(
                         // A plugin playground's Logic bundles mocks/grants.ts: it rebuilds.
                         let rebuild = if in_mocks {
                             mocks_root != root_path && super::mocks::feeds_grants(&mocks_root, path)
-                        } else if is_lxapp_theme(root_path, path) {
-                            themes_dirty.insert(root.app_id.clone());
-                            false
                         } else {
                             true
                         };
@@ -750,22 +773,35 @@ fn run_watch(
                 // changes queued; they rebuild once when the pause ends.
                 if state.watch_paused() {
                     if !deferred {
-                        let waiting: BTreeSet<String> =
-                            dirty.union(&mocks_dirty).cloned().collect();
+                        let waiting: BTreeSet<String> = dirty
+                            .iter()
+                            .chain(&mocks_dirty)
+                            .chain(&themes_dirty)
+                            .cloned()
+                            .collect();
                         // Name what each waits on: an unexpected rebuild is otherwise untraceable.
-                        let waiting: Vec<String> = waiting
+                        let mut waiting: Vec<String> = waiting
                             .into_iter()
                             .map(|app_id| {
                                 let cause = changed
                                     .get(&app_id)
                                     .and_then(|paths| paths.iter().next())
                                     .map(|path| path.display().to_string())
-                                    .unwrap_or_else(|| "edited since its build".to_string());
+                                    .unwrap_or_else(|| {
+                                        if themes_dirty.contains(&app_id) {
+                                            crate::theme::THEME_PATH.to_string()
+                                        } else {
+                                            "edited since its build".to_string()
+                                        }
+                                    });
                                 format!("{} ({cause})", app_id.cyan())
                             })
                             .collect();
+                        if host_theme_dirty {
+                            waiting.push("the host theme".to_string());
+                        }
                         println!(
-                            "  {} watcher paused by a test run — rebuild of {} waits until it ends",
+                            "  {} watcher paused by a test run — reload of {} waits until it ends",
                             "•".cyan(),
                             waiting.join(", ")
                         );
@@ -779,15 +815,13 @@ fn run_watch(
                         state.reload_mocks(&app_id, &super::mocks::root_for(&root.path));
                     }
                 }
-                // A theme that also needs a rebuild ships with it; otherwise it is pushed alone.
-                for app_id in std::mem::take(&mut themes_dirty) {
-                    if dirty.contains(&app_id) {
-                        continue;
-                    }
-                    if let Some(root) = roots.iter().find(|root| root.app_id == app_id) {
-                        state.reload_theme(&app_id, &root.path);
-                    }
-                }
+                push_themes(
+                    &state,
+                    &roots,
+                    std::mem::take(&mut themes_dirty),
+                    &held,
+                    &mut dirty,
+                );
                 if std::mem::take(&mut host_theme_dirty) {
                     state.reload_host_theme();
                 }
@@ -797,7 +831,7 @@ fn run_watch(
                     if stop_flag.load(Ordering::Acquire) {
                         break;
                     }
-                    let paths = changed.remove(&app_id).unwrap_or_default();
+                    let mut paths = changed.remove(&app_id).unwrap_or_default();
                     let waited = first_seen
                         .remove(&app_id)
                         .map(|seen| seen.elapsed())
@@ -823,6 +857,8 @@ fn run_watch(
                         );
                         continue;
                     }
+                    let theme_refused =
+                        root.is_some_and(|root| !release_held(&state, root, &mut held, &mut paths));
                     if let Some(root) = root
                         && reload_web_pages(
                             &state,
@@ -846,6 +882,14 @@ fn run_watch(
                     if let Some(root) = root {
                         type_checks.schedule(&app_id, &root.path);
                     }
+                    if theme_refused {
+                        eprintln!(
+                            "  {} {app_id} not rebuilt: its theme has to pass first",
+                            "✗".red()
+                        );
+                        held.entry(app_id).or_default().extend(paths);
+                        continue;
+                    }
                     if reload_one(&state, &app_id, &options, &paths, waited) == Reload::Deferred {
                         // A run started while it rebuilt: restart once it ends.
                         dirty.insert(app_id);
@@ -867,6 +911,40 @@ fn run_watch(
     }
     drop(watcher);
     Ok(())
+}
+
+/// Pushes each saved theme before its app's other edits go out: a page swap ships no theme. An
+/// app whose build waited for its theme is due again.
+pub(super) fn push_themes(
+    state: &DevServerState,
+    roots: &[WatchRoot],
+    saved: BTreeSet<String>,
+    held: &BTreeMap<String, BTreeSet<PathBuf>>,
+    dirty: &mut BTreeSet<String>,
+) {
+    for app_id in saved {
+        if let Some(root) = roots.iter().find(|root| root.app_id == app_id) {
+            state.reload_theme(&app_id, &root.path);
+            if held.contains_key(&app_id) && !state.theme_refused(&app_id, &root.path) {
+                dirty.insert(app_id);
+            }
+        }
+    }
+}
+
+/// Adds the edits that waited for `root`'s theme to `paths` once it passes. False while it does
+/// not: they stay out of `paths`, so a page edit still swaps, which reads no theme.
+pub(super) fn release_held(
+    state: &DevServerState,
+    root: &WatchRoot,
+    held: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+    paths: &mut BTreeSet<PathBuf>,
+) -> bool {
+    if state.theme_refused(&root.app_id, &root.path) {
+        return false;
+    }
+    paths.extend(held.remove(&root.app_id).unwrap_or_default());
+    true
 }
 
 #[derive(Default)]
@@ -1553,14 +1631,46 @@ fn regenerate_native(app_id: &str, dir: &Path, type_checks: &mut TypeChecks) {
     }
 }
 
-/// The lxapp's own `theme.json`, at its root.
-fn is_lxapp_theme(root: &Path, path: &Path) -> bool {
-    path == root.join(crate::theme::THEME_PATH)
+/// The lxapp's own `theme.json`, at its root, or a theme it extends.
+pub(super) fn is_lxapp_theme(root: &Path, path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "json")
+        && path.starts_with(root)
+        && crate::theme::files(&root.join(crate::theme::THEME_PATH))
+            .iter()
+            .any(|file| file == path)
 }
 
-/// A host theme: a `.json` file directly in the project's `themes/`.
-fn is_host_theme(path: &Path, host_themes: &Path) -> bool {
-    path.parent() == Some(host_themes) && path.extension().is_some_and(|ext| ext == "json")
+/// Where a session's host theme is saved.
+enum HostThemes {
+    /// The `--host-theme` file, and each theme it extends.
+    File(PathBuf),
+    /// The project's `themes/`: any `.json` file directly in it.
+    Dir(PathBuf),
+}
+
+impl HostThemes {
+    fn holds(&self, path: &Path) -> bool {
+        match self {
+            Self::File(file) => crate::theme::files(file)
+                .iter()
+                .any(|own| path == strip_verbatim_prefix(own)),
+            Self::Dir(dir) => {
+                path.parent() == Some(dir) && path.extension().is_some_and(|ext| ext == "json")
+            }
+        }
+    }
+
+    /// The folders to watch: folders, as an editor may save by replacing the file.
+    fn folders(&self) -> Vec<PathBuf> {
+        let folders = match self {
+            // A theme is extended from beside the file and from `themes/` there.
+            Self::File(file) => file.parent().map_or(Vec::new(), |dir| {
+                vec![dir.to_path_buf(), dir.join("themes")]
+            }),
+            Self::Dir(dir) => vec![dir.clone()],
+        };
+        folders.into_iter().filter(|dir| dir.is_dir()).collect()
+    }
 }
 
 fn is_reload_event(kind: EventKind) -> bool {
@@ -1705,13 +1815,26 @@ mod tests {
         let root = Path::new("/p/lxapp");
         assert!(is_lxapp_theme(root, &root.join("theme.json")));
         assert!(!is_lxapp_theme(root, &root.join("pages/theme.json")));
-        let themes = Path::new("/p/themes");
-        assert!(is_host_theme(&themes.join("brand.json"), themes));
-        assert!(!is_host_theme(&themes.join("notes.md"), themes));
-        assert!(!is_host_theme(
-            Path::new("/p/lxapp/themes/brand.json"),
-            themes
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path();
+        write(&app.join("theme.json"), r#"{"extends":"brand"}"#);
+        write(&app.join("themes/brand.json"), r#"{"extends":"missing"}"#);
+        write(&app.join("themes/other.json"), "{}");
+        assert!(is_lxapp_theme(app, &app.join("themes/brand.json")));
+        assert!(is_lxapp_theme(app, &app.join("themes/missing.json")));
+        assert!(!is_lxapp_theme(app, &app.join("themes/other.json")));
+        let themes = HostThemes::Dir("/p/themes".into());
+        assert!(themes.holds(Path::new("/p/themes/brand.json")));
+        assert!(!themes.holds(Path::new("/p/themes/notes.md")));
+        assert!(!themes.holds(Path::new("/p/lxapp/themes/brand.json")));
+        let named = HostThemes::File(app.join("theme.json"));
+        assert!(named.holds(&app.join("theme.json")));
+        assert!(named.holds(&app.join("themes/brand.json")), "it extends it");
+        assert!(!named.holds(&app.join("themes/other.json")));
+        assert!(!named.holds(&app.join("lxapp.json")));
+        assert_eq!(named.folders(), [app.to_path_buf(), app.join("themes")]);
+        let nested = HostThemes::File(app.join("themes/other.json"));
+        assert_eq!(nested.folders(), [app.join("themes")], "only what is there");
     }
 
     #[test]

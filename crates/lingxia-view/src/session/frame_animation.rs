@@ -169,7 +169,7 @@ fn transition_inputs(
         let presence = |id| {
             record
                 .state_style(id)
-                .map(|delta| presence::apply(&target, delta, &palette, [w, h]))
+                .map(|delta| presence::apply(record, &target, delta, &palette, [w, h]))
                 .transpose()
         };
         let (starting, exit) = (

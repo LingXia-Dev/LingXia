@@ -37,10 +37,11 @@ test('Storage: pressing a tile brings it forward and steps the rest back; again 
   const screen = await laidOut('Storage', { width: 320, height: 240 });
   const fill = key => screen.getByTestId(`storage-tile-${key}`).props.background;
   screen.press(screen.getByTestId('storage-tile-Games'));
-  assert.equal(fill('Games'), 'chart-2/45');
-  assert.equal(fill('Photos'), 'chart-1/10');
+  const edge = key => screen.getByTestId(`storage-tile-${key}`).props.borderColor;
+  assert.deepEqual([fill('Games'), edge('Games')], ['chart-2/45', 'chart-2']);
+  assert.deepEqual([fill('Photos'), edge('Photos')], ['chart-1/10', 'chart-1/30']);
   screen.press(screen.getByTestId('storage-tile-Games'));
-  assert.equal(fill('Photos'), 'chart-1/25');
+  assert.deepEqual([fill('Photos'), edge('Photos')], ['chart-1/25', 'chart-1'], 'every tile is outlined in its full color');
 });
 
 test('a group too small to draw its tiles keeps every tile in the list, read with its share', async () => {

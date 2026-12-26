@@ -204,7 +204,7 @@ pub(crate) struct DevOptions {
     /// pairing and no baked address; install it on a device, then run `lingxia dev -p <platform>`.
     #[arg(
         long,
-        conflicts_with_all = ["no_build", "no_launch", "background", "headless", "reinstall"]
+        conflicts_with_all = ["no_build", "no_launch", "background", "headless", "reinstall", "host_theme"]
     )]
     pub build_only: bool,
 
@@ -231,7 +231,7 @@ pub(crate) struct DevOptions {
 
     /// Return once the session is ready and leave it running (scripts, CI).
     /// A ready session of this project started the same way (target,
-    /// --release, --env, --device, --mock, --name) is reused. If a new one
+    /// --release, --env, --device, --mock, --host-theme, --name) is reused. If a new one
     /// fails or is not ready in time, what it started is stopped and the
     /// command fails with the end of its log
     #[arg(long)]
@@ -254,6 +254,11 @@ pub(crate) struct DevOptions {
     /// for this session, from its first request, over mocks/config.json
     #[arg(long, value_name = "all|none", value_parser = ["all", "none"])]
     pub mock: Option<String>,
+
+    /// Run under this host theme, in place of the project's `themes/` or its
+    /// template's; saving the file applies it
+    #[arg(long, value_name = "FILE")]
+    pub host_theme: Option<String>,
 
     #[command(subcommand)]
     pub action: Option<DevAction>,

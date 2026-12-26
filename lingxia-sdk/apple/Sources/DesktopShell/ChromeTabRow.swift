@@ -157,9 +157,9 @@ final class ChromeTabRowView: NSStackView {
             height: max(0, bounds.height - 4)
         )
         let fill: NSColor? = if isActiveTab {
-            LxAppHostTheme.selectionBackground
+            LxAppHostTheme.step(.selected, on: .page)
         } else if isHovered {
-            LxAppHostTheme.foreground.withAlphaComponent(0.06)
+            LxAppHostTheme.step(.hovered, on: .page)
         } else {
             nil
         }

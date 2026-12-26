@@ -441,6 +441,7 @@ fn dispatch(command: Commands) -> Result<()> {
                     .mock
                     .as_deref()
                     .and_then(lingxia_control_protocol::mock::MockMode::parse),
+                host_theme: dev_options.host_theme,
                 session: dev_options.session,
                 open: !dev_options.no_open,
                 action,

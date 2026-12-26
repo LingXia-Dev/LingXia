@@ -124,7 +124,8 @@ takes the same steps.
 Use `<dialog>` and popovers for anything that belongs to the page. `lx.nav.open({ page }, {
 placement: 'float' })` opens another page as a surface of its own, outside the page that opened it: keep it for
 content that must stay on screen across pages, like a mini player. A float or window always sits
-above the page and its top layer, so a page's dialog never covers it.
+above the page and its top layer, so a page's dialog never covers it. The page you open as a float sets its own
+floor, `<page className="bg-surface-overlay">`; without it, it keeps the `bg-canvas` of any page.
 
 ## Sheets
 

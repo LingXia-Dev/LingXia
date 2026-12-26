@@ -56,7 +56,7 @@ platform.
 | **app rail** | A touch host's narrow column that switches between mains |
 | **lxapp tab bar** | The tabs an lxapp declares in `lxapp.json` `tabBar` |
 | **touch tab bar** | The lxapp tab bar on a touch host in `regular`: a floating tab bar or a tab column (§8.3) |
-| **status band** | The system status bar painted as one band in the sidebar colour (§8.4) |
+| **status band** | The system status bar painted as one band in the sidebar colour, the host theme's `shell` (§8.4) |
 | **pin** | A user-saved entry for an lxapp or a website (desktop only) |
 | **sidebar action** | An entry the writer declares in the sidebar header or footer; activating it runs a callback |
 | **home lxapp** | The lxapp `app.controlAppId` names. Its Logic is the Control app: the shell writer and the only caller of the composition APIs |
@@ -897,9 +897,9 @@ the Runner draw.
 ### 8.4 Status band
 
 While a side column (the tab column, the app rail or an expanded sidebar) is
-visible, the status bar is one band in the sidebar colour with one contrasting
-tint, and the column and the content both start below it; an immersive page
-does not bleed under it. A real status bar has one tint, and in `regular` its
+visible, the status bar is one band in the sidebar colour (the host theme's
+`shell`) with one contrasting tint, and the column and the content both start
+below it; an immersive page does not bleed under it. A real status bar has one tint, and in `regular` its
 clock sits over the column, so the navigation-bar colour cannot reach it.
 Without a side column, as in all of `compact`, the active page's navigation-bar
 colour extends under the status bar and an immersive page bleeds behind it.

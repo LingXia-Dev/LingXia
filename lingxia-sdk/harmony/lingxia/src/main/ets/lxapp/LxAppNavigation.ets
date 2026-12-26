@@ -7,6 +7,7 @@ import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
 import { LxAppContainer, RunOnFrame } from './LxAppContainer';
 import { HostOverlays } from './HostOverlays';
+import { HostPalette, appRole } from './HostRole';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
@@ -44,12 +45,26 @@ const SHEET_MIN_SETTLE_MS: number = 120;
 // Material's emphasized decelerate and accelerate curves, as Android uses.
 const SHEET_EASE_DECELERATE: string = 'cubic-bezier(0.05, 0.7, 0.1, 1.0)';
 const SHEET_EASE_ACCELERATE: string = 'cubic-bezier(0.3, 0.0, 0.8, 0.15)';
-const SHEET_SCRIM_LIGHT: string = '#66000000';
-const SHEET_SCRIM_DARK: string = '#99000000';
 const SHEET_SURFACE_LIGHT: string = '#FFFFFFFF';
 const SHEET_SURFACE_DARK: string = '#FF1C1C1E';
-const SHEET_GRABBER_LIGHT: string = '#4D3C3C43';
-const SHEET_GRABBER_DARK: string = '#4DEBEBF5';
+
+interface SheetPalette {
+  scrim: string;
+  grabber: string;
+}
+
+const SHEET_PALETTE: HostPalette<SheetPalette> = new HostPalette<SheetPalette>(
+  { scrim: '#66000000', grabber: '#4D3C3C43' },
+  { scrim: '#99000000', grabber: '#4DEBEBF5' },
+  (role: (name: string) => string): SheetPalette => {
+    return { scrim: role('scrim'), grabber: role('line-strong-on-overlay') };
+  });
+
+/** The card in the page's own overlay colour, so the two are one surface. */
+function sheetSurface(appId: string, dark: boolean): string {
+  const color: string = appRole(appId, 'surface-overlay', dark);
+  return color.length > 0 ? color : (dark ? SHEET_SURFACE_DARK : SHEET_SURFACE_LIGHT);
+}
 
 function rubberBand(distance: number): number {
   return distance / (1 + distance / 120);
@@ -197,6 +212,7 @@ export struct LxAppNavigation {
   private onAvoidAreaChange: ((options: window.AvoidAreaOptions) => void) | null = null
   // The scheme of the lxapp on screen, the sheet's while one is up.
   @StorageProp('lxAppearanceDark') private appearanceDark: boolean = false
+  @StorageProp('lxHostRoles') private hostRoles: number = 0
   private sheetDragStartTop: number = Number.NaN
   // Where the current touch went down, in the card's coordinates; -1 when unknown.
   private sheetTouchDownY: number = -1
@@ -998,7 +1014,7 @@ export struct LxAppNavigation {
       Column()
         .width('100%')
         .height('100%')
-        .backgroundColor(this.appearanceDark ? SHEET_SCRIM_DARK : SHEET_SCRIM_LIGHT)
+        .backgroundColor(SHEET_PALETTE.of(this.appearanceDark, this.hostRoles).scrim)
         .opacity(this.sheetScrimOpacity(index))
         .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
@@ -1019,6 +1035,7 @@ export struct LxAppNavigation {
             closeCallback: 'navigation',
             navigationTrigger: 0,
             hidden: !this.guest(index).visible,
+            inSheet: this.guest(index).sheet,
             holdsSurfaceReports: this.sheetMoving(index)
           })
           .width('100%')
@@ -1030,7 +1047,7 @@ export struct LxAppNavigation {
           .width(SHEET_GRABBER_WIDTH_VP)
           .height(SHEET_GRABBER_HEIGHT_VP)
           .borderRadius(SHEET_GRABBER_HEIGHT_VP / 2)
-          .backgroundColor(this.appearanceDark ? SHEET_GRABBER_DARK : SHEET_GRABBER_LIGHT)
+          .backgroundColor(SHEET_PALETTE.of(this.appearanceDark, this.hostRoles).grabber)
           .margin({ top: SHEET_GRABBER_TOP_VP })
           .hitTestBehavior(HitTestMode.Transparent)
           .visibility(this.guest(index).sheet ? Visibility.Visible : Visibility.None)
@@ -1038,7 +1055,7 @@ export struct LxAppNavigation {
       .width('100%')
       .height(this.slotCardHeight(index))
       .backgroundColor(this.guest(index).sheet
-        ? (this.appearanceDark ? SHEET_SURFACE_DARK : SHEET_SURFACE_LIGHT) : Color.White)
+        ? sheetSurface(this.guest(index).appId, this.appearanceDark) : Color.White)
       .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
       .clip(true)
       .expandSafeArea(

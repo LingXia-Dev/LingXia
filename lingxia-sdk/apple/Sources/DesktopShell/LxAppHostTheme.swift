@@ -2,25 +2,51 @@
 import AppKit
 
 enum LxAppHostThemeRole {
-    case windowBackground
+    case shell
+    case pageFloor
     case surfaceBackground
+    case overlayBackground
     case foreground
     case mutedForeground
     case accent
     case separator
-    case selectionBackground
-    case selectedTabBackground
+}
+
+/// What a row or a divider lies on. It is drawn as a step of that ground, never in a page role,
+/// so it shows on a shell lighter than the page as well as on a darker one.
+enum LxAppHostGround: String {
+    case shell
+    case page = "canvas"
+    case overlay = "surface-overlay"
+}
+
+enum LxAppHostGroundStep: String {
+    case hovered
+    case pressed
+    case selected
+    case line
 }
 
 /// Product chrome colours: the host theme's roles, or AppKit's own colours when the product
 /// ships no theme.
 enum LxAppHostTheme {
-    static var windowBackground: NSColor {
-        adaptive(.windowBackground)
+    /// The ground around pages: window, sidebar, rail and gutters.
+    static var shell: NSColor {
+        adaptive(.shell)
+    }
+
+    /// What lies under a page until it paints.
+    static var pageFloor: NSColor {
+        adaptive(.pageFloor)
     }
 
     static var surfaceBackground: NSColor {
         adaptive(.surfaceBackground)
+    }
+
+    /// Panels floating over the shell and its pages.
+    static var overlayBackground: NSColor {
+        adaptive(.overlayBackground)
     }
 
     static var foreground: NSColor {
@@ -39,14 +65,19 @@ enum LxAppHostTheme {
         adaptive(.separator)
     }
 
-    /// The neutral selected fill (an active lxapp, a browser tab).
-    static var selectionBackground: NSColor {
-        adaptive(.selectionBackground)
+    static func step(_ step: LxAppHostGroundStep, on ground: LxAppHostGround) -> NSColor {
+        NSColor(name: nil) { appearance in
+            NativeComponentColorStyle.parseColor(hostGroundStep(ground.rawValue, step.rawValue, isDark(appearance)).toString())
+                ?? platformDefault(step)
+        }
     }
 
-    /// The selected tab row: the one accented level, so the lxapp's header stays neutral.
-    static var selectedTabBackground: NSColor {
-        adaptive(.selectedTabBackground)
+    /// The hairline round a page card on the shell; clear where the two grounds part without it.
+    static var pageEdge: NSColor {
+        NSColor(name: nil) { appearance in
+            let edge = hostPageEdge(isDark(appearance)).toString()
+            return edge == "none" ? .clear : NativeComponentColorStyle.parseColor(edge) ?? .separatorColor
+        }
     }
 
     /// Chrome resolves these colours into layers when it is built or its appearance changes,
@@ -80,47 +111,48 @@ enum LxAppHostTheme {
         _ role: LxAppHostThemeRole,
         for appearance: NSAppearance
     ) -> NSColor {
-        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        return parseColor(themeRole("", roleName(role), dark).toString()) ?? platformDefault(role)
+        let dark = isDark(appearance)
+        return NativeComponentColorStyle.parseColor(themeRole("", roleName(role), dark).toString())
+            ?? platformDefault(role, dark: dark)
+    }
+
+    private static func isDark(_ appearance: NSAppearance) -> Bool {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
     private static func roleName(_ role: LxAppHostThemeRole) -> String {
         switch role {
-        case .windowBackground: "canvas"
+        case .shell: "shell"
+        case .pageFloor: "canvas"
         case .surfaceBackground: "surface"
+        case .overlayBackground: "surface-overlay"
         case .foreground: "text"
         case .mutedForeground: "text-muted"
         case .accent: "accent"
         case .separator: "line"
-        case .selectionBackground: "surface-raised"
-        case .selectedTabBackground: "accent-soft"
         }
     }
 
-    private static func platformDefault(_ role: LxAppHostThemeRole) -> NSColor {
+    private static func platformDefault(_ role: LxAppHostThemeRole, dark: Bool) -> NSColor {
         switch role {
-        case .windowBackground: .windowBackgroundColor
-        case .surfaceBackground: .controlBackgroundColor
+        case .shell: .windowBackgroundColor
+        case .pageFloor, .surfaceBackground: .controlBackgroundColor
+        // AppKit's lighter ground of the two in either look.
+        case .overlayBackground: dark ? .windowBackgroundColor : .controlBackgroundColor
         case .foreground: .labelColor
         case .mutedForeground: .secondaryLabelColor
         case .accent: .controlAccentColor
         case .separator: .separatorColor
-        case .selectionBackground, .selectedTabBackground: .unemphasizedSelectedContentBackgroundColor
         }
     }
 
-    private static func parseColor(_ value: String) -> NSColor? {
-        guard value.count == 7,
-              value.first == "#",
-              let rgb = UInt32(value.dropFirst(), radix: 16) else {
-            return nil
+    private static func platformDefault(_ step: LxAppHostGroundStep) -> NSColor {
+        switch step {
+        case .hovered: .labelColor.withAlphaComponent(0.06)
+        case .pressed: .labelColor.withAlphaComponent(0.1)
+        case .selected: .unemphasizedSelectedContentBackgroundColor
+        case .line: .separatorColor
         }
-        return NSColor(
-            srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: 1
-        )
     }
 }
 
@@ -143,9 +175,8 @@ final class LxAppHostThemeLayerView: NSView {
     private let role: LxAppHostThemeRole
     private let alpha: CGFloat?
 
-    /// `alpha: nil` keeps the role color's own alpha, so a platform hairline
-    /// (`separatorColor` is a low-alpha tint) stays a hairline instead of being
-    /// forced up to a solid line.
+    /// `alpha: nil` keeps the role color's own alpha, so a translucent hairline (a theme's
+    /// `line`, or the platform's `separatorColor`) is not forced up to a solid line.
     init(role: LxAppHostThemeRole, alpha: CGFloat? = 1) {
         self.role = role
         self.alpha = alpha

@@ -12,8 +12,12 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
   parsed by `parse_color`; a role or `light-dark()` in a pack is refused.
 - `roles` and `scales` in the schema are append-only slot lists. Slot indices are generated into
   Rust and JS; reordering one breaks every shipped bundle.
-- Every pack that ships passes the `lingxia-theme` check. No path renders an unchecked pack: the
-  host refuses one with `VIEW_ENVIRONMENT: theme pack <name>: …`.
+- Every pack that ships passes the `lingxia-theme` check: a build and `lingxia dev` refuse any
+  `Problem` before the pack reaches an app.
+- An installed pack may be older than the pair it misses, and a running host may be handed it again (a
+  dev session whose `theme.json` was deleted), so `installed` logs a `Flaw` once and draws it; only
+  an `Unusable` pack (does not parse, no accent to resolve, a scale out of range) gives way to the
+  default.
 - A theme change never re-runs a View. Palette changes repaint committed records; scale changes
   re-resolve them and relayout.
 - Edges come only from line roles (`line`, `line-strong`). A border, divide, ring or outline
@@ -40,13 +44,43 @@ Each role carries a `tier`, generated into Rust and JS:
 | --- | --- | --- |
 | authored | 12 | surfaces, lines, text, `danger`/`success`/`warning`; what a pack writes with an accent seed |
 | fixed | 6 | `scrim`, `shadow`, `media`, `on-media`, `knob`, `media-canvas`; written or taken from the pack's dark canvas / the default |
-| derived | 52 | accent family incl. `*-solid` and its hover/pressed steps, `focus`, status on/soft/solid/mark, info, `hue-1..8` and their soft forms, `chart-1..8`, `selection`, `surface-overlay` |
+| derived | 53 | accent family incl. `*-solid` and its hover/pressed steps, `focus`, status on/soft/solid/mark, info, `hue-1..8` and their soft forms, `chart-1..8`, `selection`, `surface-overlay`, `shell` |
 
 `resolve` computes every derived role a pack does not write, in OKLCH, so each passes its pairs; a
 derived hue avoids the chart colours and yields to a status colour it would read as. A role a pack
 writes explicitly is used as written and held to the same pairs.
 
+A chart colour is a mark, 3:1. Where one colours text the engine paints its internal `chart-N-text`,
+moved until it reads on a code block's wash and line tints. `Palette::ink` alone resolves a node's
+text colour. A vector, a canvas or a `role="img"` box that names the colour itself keeps the series.
+
 Add a role only when a component needs a colour no existing role carries with a passing pair.
+
+### Grounds
+
+`shell` is what the product draws around pages, `canvas` a page's floor and the native floor under
+it, `surface` what lies on the floor, `surface-overlay` everything that floats. A page shown as a
+sheet, drawer or dialog floats: the core tells its View (`floats`), and the native floor is
+`surface-overlay` there.
+
+`shell` has `scope: "host"` in the schema: a role only a host's theme sets.
+
+- No page can name it. It is absent from `ColorRole`, the classes, `colors.*.on`, `--lx-<role>` and
+  the palette page tests read; the colour grammar and the WebView build refuse it by name and say
+  what to use. It keeps its slot in the resolved palette, for native code.
+- An lxapp's own theme that writes it fails the build (`check_lxapp`); from an installed lxapp it is
+  dropped before the pack is checked (`lxapp_pack`).
+- Unwritten, it is a step under `canvas`, less where a written colour could not hold its pair on
+  the full step. The accent the engine derives is fitted to the shell instead, so the accent of
+  a page and of the shell around it are one colour.
+- `check` reports its pairs only for a pack that wrote it. A pack with its own `canvas` in a look does
+  not take the `shell` of the pack it is completed from, or `extends`, there.
+- Rows and dividers drawn on it are not roles but steps of the ground itself (`ThemeLooks::on_ground`),
+  tinted like it, so a shell may be lighter or darker than the page. A page role on it
+  (`surface-raised`, `line`) vanishes on some hosts' shells. `line` therefore has no pair with `shell`.
+- The hairline round a page card is `line`, and absent where `shell` and `canvas` stand 1.2:1 apart by
+  themselves (`page_edge`): between two such grounds it would read as a third colour. High contrast
+  always draws it.
 
 ## Resolution and proof
 
@@ -55,11 +89,20 @@ Add a role only when a component needs a colour no existing role carries with a 
   here, not a second palette.
 - `check(pack)`: every pair in the schema's `on` lists meets its minimum contrast, in both
   appearances and both contrast levels. Runs in `lingxia build` and `lingxia theme check`, `new`
-  and `tokens` (all through the same pack loader), the crate tests, and the host before it applies a
-  theme update. A missed pair names the nearest passing value of the colour to move: the foreground,
-  or the ground when the foreground is derived.
-- `advise(pack)`: non-failing warnings (status colour reading as a hue or the accent, accent text
-  below 4.5:1 on common surfaces, solid fill below 3:1).
+  and `tokens` (all through the same pack loader) and the crate tests. A missed pair names the nearest
+  passing value of the colour to move: the foreground, or the ground when either is derived. A role
+  the pack writes is not derived any more, so its author is given a value for it. A pack does not
+  write a hover or pressed fill or an internal role; an app colour's `on` takes only opaque grounds
+  (`Role::is_ground`).
+- A pack that does not parse says where: `light.line: #fffff is not a hex color`.
+- Under `extends` the CLI names the file to edit: a value that does not parse is blamed on the file
+  that wrote it, and each missed check ends with the file of every colour in it (`Problem::places`),
+  a derived one with the file of the colour or seed it starts from.
+- `advise(pack)`: non-failing warnings (status colour reading as a hue or the accent, written chart
+  colours a red- or green-blind reader takes for one series, accent text
+  below 4.5:1 on common surfaces, solid fill below 3:1, `canvas` and `surface` that look the same, a
+  dark ladder that steps down, an overlay `text-faint` flattened). `advise_host` adds a `shell` that
+  looks like `canvas`; an lxapp never hears of it.
 
 ## Scales
 
@@ -94,7 +137,7 @@ The environment carries two internal keys, taken out before the View sees the sn
 - `scales`: `{ revision, values }`, one value per slot. Without a push, the built-in scale values.
 
 Precedence: a value the platform's measured environment carries wins;
-else the host theme update (a revision and a pack, checked, then resolved); else the lxapp's
+else the host theme update (a revision and a pack, `installed`, then resolved); else the lxapp's
 pack seeded at session start. Older revisions are ignored.
 
 An appearance or contrast change reaches the View through `ViewHost::environment_changed()` on
@@ -149,8 +192,13 @@ or page config.
 
 Host chrome around a page (navigation bar, tab bar, separator, window floor) takes `surface`,
 `line`, `text`, `text-muted`, `accent` and `canvas` from `theme_for(appid)` in the page's
-appearance, the same way on every host. Product chrome (desktop rows, aside) takes the host pack's
-roles. WebView pages get the same roles as `--lx-<role>`, and the pack's app colours as
+appearance, the same way on every host. Product chrome (the desktop window ground, sidebar, rail,
+gutters, aside) takes the host pack's roles, its ground `shell`, in the host's appearance: a page that pins
+its own look changes the floor, not the shell around it. On phones it is the capsule's menu, a sheet's
+scrim and grabber, the side panel's bar and the browser's bars, in the look of the lxapp under them.
+`Appearance::host_roles_changed` tells a host that its theme or the contrast changed; chrome on
+screen reads its roles again. WebView pages get the roles a page may name as
+`--lx-<role>`, and the pack's app colours as
 `--lx-app-<name>`, from the same resolver before first paint; `@lingxia/webview`'s canvas and
 Tailwind preset read only these variables.
 

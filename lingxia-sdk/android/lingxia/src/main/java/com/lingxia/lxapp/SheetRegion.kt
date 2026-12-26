@@ -316,6 +316,13 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         backdrop.alpha = (1f - sheetCard.translationY / height).coerceIn(0f, 1f)
     }
 
+    /** The sheet on screen takes the colors in effect now. */
+    fun restyle() {
+        if (!isShowing()) return
+        layoutSheet(resize = false)
+        activePane?.applyCanvasBackground()
+    }
+
     /** Colors and corners; with [resize], also the resting height. */
     private fun layoutSheet(resize: Boolean = true) {
         if (resize) {
@@ -328,9 +335,15 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         }
         val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        sheetCard.setBackgroundColor(if (dark) SURFACE_DARK else SURFACE_LIGHT)
-        backdrop.setBackgroundColor(if (dark) SCRIM_DARK else SCRIM_LIGHT)
-        (grabberPill.background as GradientDrawable).setColor(if (dark) GRABBER_DARK else GRABBER_LIGHT)
+        // The page's own overlay color, so the card and the page on it are one surface.
+        sheetCard.setBackgroundColor(
+            activeAppId?.let { NativeApi.themeColor(it, "surface-overlay", dark) }
+                ?: if (dark) SURFACE_DARK else SURFACE_LIGHT)
+        backdrop.setBackgroundColor(
+            NativeApi.themeColor("", "scrim", dark) ?: if (dark) SCRIM_DARK else SCRIM_LIGHT)
+        (grabberPill.background as GradientDrawable).setColor(
+            NativeApi.themeColor("", "line-strong-on-overlay", dark)
+                ?: if (dark) GRABBER_DARK else GRABBER_LIGHT)
         val cornerPx = dp(CORNER_RADIUS_DP).toFloat()
         sheetCard.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {

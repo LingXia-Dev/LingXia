@@ -275,6 +275,12 @@ mod bridge {
         #[swift_bridge(swift_name = "themeRole")]
         fn theme_role(appid: &str, role: &str, dark: bool) -> String;
 
+        #[swift_bridge(swift_name = "hostGroundStep")]
+        fn host_ground_step(ground: &str, step: &str, dark: bool) -> String;
+
+        #[swift_bridge(swift_name = "hostPageEdge")]
+        fn host_page_edge(dark: bool) -> String;
+
         #[swift_bridge(swift_name = "forwardHostLog")]
         fn forward_host_log(
             level: i32,
@@ -1054,10 +1060,6 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.lxappRegistryChanged")]
         fn lxapp_registry_changed();
 
-        // A dev session replaced the host's theme — product chrome re-reads its colours.
-        #[swift_bridge(swift_name = "LxApp.hostThemeChanged")]
-        fn host_theme_changed();
-
         // The page an `awaitPageWebView` call waits for has its WebView
         // (`ready`), or never will (failed, or no longer there).
         #[swift_bridge(swift_name = "LxApp.pageWebViewReady")]
@@ -1198,9 +1200,6 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge:
     lxapp::set_lxapp_registry_change_listener(Box::new(|_appids| {
         self::bridge::lxapp_registry_changed();
     }));
-    lxapp::theme::set_host_theme_change_listener(Box::new(|| {
-        self::bridge::host_theme_changed();
-    }));
     lxapp::set_lxapp_open_blocked_listener(Box::new(show_lxapp_unavailable));
 
     log::info!(
@@ -1302,10 +1301,40 @@ pub fn hold_launch_window() -> bool {
     lxapp::hold_launch_window()
 }
 
-/// A theme role as `#rrggbb`: `appid`'s theme, or the host's for an empty `appid`. Empty when
-/// there is no host theme (the shell keeps native colours) or the role is unknown.
+/// A theme role as `#rrggbb` or `#rrggbbaa`: `appid`'s theme, or the host's for an empty `appid`.
+/// Empty when there is no host theme (the shell keeps native colours) or the role is unknown.
 pub fn theme_role(appid: &str, role: &str, dark: bool) -> String {
-    lxapp::theme::theme_role_hex(appid, role, dark).unwrap_or_default()
+    lxapp::theme::theme_role(appid, role, dark)
+        .map(lingxia_theme::Rgba::hex)
+        .unwrap_or_default()
+}
+
+/// `hovered`, `pressed`, `selected` or `line` as the host's theme draws it on `ground`, as
+/// `#rrggbb`. Empty when there is no host theme.
+pub fn host_ground_step(ground: &str, step: &str, dark: bool) -> String {
+    let Some(steps) = lingxia_theme::Role::from_name(ground)
+        .and_then(|ground| lxapp::theme::host_ground(ground, dark))
+    else {
+        return String::new();
+    };
+    match step {
+        "hovered" => steps.hovered,
+        "pressed" => steps.pressed,
+        "selected" => steps.selected,
+        "line" => steps.line,
+        _ => return String::new(),
+    }
+    .hex()
+}
+
+/// The hairline round the page card as `#rrggbb` or `#rrggbbaa`, `none` where the shell needs
+/// none. Empty when there is no host theme.
+pub fn host_page_edge(dark: bool) -> String {
+    match lxapp::theme::host_page_edge(dark) {
+        Some(edge) if edge.0[3] == 0 => "none".into(),
+        Some(edge) => edge.hex(),
+        None => String::new(),
+    }
 }
 
 pub fn forward_host_log(

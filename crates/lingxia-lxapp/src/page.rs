@@ -437,6 +437,8 @@ pub(crate) struct PageInstanceInner {
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
+    /// Dev sessions: the theme the attached GPU View draws with.
+    dev_theme: Mutex<Option<serde_json::Value>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
     /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
@@ -823,6 +825,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
+            dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -887,6 +890,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
+            dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
             initial_setup_succeeded: AtomicBool::new(false),
             reset_root: AtomicBool::new(false),
@@ -1676,11 +1680,21 @@ impl PageInstance {
     /// on screen, so `onReady` is owed to its next show. A reload of such a
     /// page is complete; waiting for ready would wait for the user.
     pub fn loaded_while_hidden(&self) -> bool {
-        self.inner.state.lock().is_ok_and(|state| {
-            state.entry == EntryPhase::Loaded
-                && state.visibility == Visibility::Hidden
-                && state.render_status == PageRenderStatus::Finished
-        })
+        self.inner
+            .state
+            .lock()
+            .is_ok_and(|state| Self::is_loaded_while_hidden(&state))
+    }
+
+    /// A GPU page presents no frame while hidden: `onLoad` ends its load, and without Logic
+    /// nothing is left to wait for.
+    fn is_loaded_while_hidden(state: &PageState) -> bool {
+        let loaded = state.entry == EntryPhase::Loaded;
+        state.visibility == Visibility::Hidden
+            && match state.renderer {
+                PageRenderer::Gpu => loaded || !state.requires_bridge_ready,
+                _ => loaded && state.render_status == PageRenderStatus::Finished,
+            }
     }
 
     /// `onLoad` reached the current entry.
@@ -1980,6 +1994,18 @@ impl PageInstance {
         });
     }
 
+    /// Whether this page lies over others, as a sheet, drawer or dialog.
+    fn floats(&self) -> bool {
+        self.owning_lxapp().page_floats(&self.instance_id_string())
+    }
+
+    /// Tell the View whether this page floats, which picks its native floor.
+    pub(crate) fn push_floats(&self) {
+        self.push_view_environment(PageViewEnvironment::Floats {
+            floats: self.floats(),
+        });
+    }
+
     /// Hand the View the product's contrast preference.
     pub(crate) fn push_contrast(&self) {
         let update = crate::lxapp::host_contrast_update();
@@ -1995,8 +2021,17 @@ impl PageInstance {
         }
     }
 
-    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles.
+    /// Dev sessions: hand the View a saved theme pack and repaint a WebView page's roles. A View
+    /// that has the pack already is left alone: every push draws the page again.
     pub(crate) fn push_theme(&self, pack: &str, revision: u64) {
+        if self.renderer() == PageRenderer::Gpu
+            && let Ok(new) = serde_json::from_str::<serde_json::Value>(pack)
+        {
+            let old = self.inner.dev_theme.lock().unwrap().replace(new.clone());
+            if old == Some(new) {
+                return;
+            }
+        }
         self.push_view_environment(PageViewEnvironment::Theme {
             pack: pack.to_owned(),
             revision,
@@ -2300,10 +2335,17 @@ impl PageInstance {
         drop(current);
         self.inner.discarded.store(false, Ordering::SeqCst);
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
+        if self.owning_lxapp().dev_bundle_root().is_some() {
+            *self.inner.dev_theme.lock().unwrap() =
+                serde_json::from_str(&self.theme_pack_or_default()).ok();
+        }
         self.push_text_scale_limit();
-        // A new View starts unpinned.
+        // A new View starts unpinned and floats over nothing.
         if self.appearance_pin().is_some() {
             self.push_appearance_pin();
+        }
+        if self.floats() {
+            self.push_floats();
         }
         self.push_contrast();
         self.push_device_region();
@@ -2700,6 +2742,12 @@ impl PageInstance {
             Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
             None => self.owning_lxapp().theme_pack(),
         }
+    }
+
+    pub(crate) fn theme_pack_or_default(&self) -> String {
+        self.gpu_theme_pack().unwrap_or_else(|| {
+            serde_json::to_string(&lingxia_theme::default_pack()).unwrap_or_default()
+        })
     }
 
     /// Returns a reader for this page's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).
@@ -4826,6 +4874,29 @@ mod tests {
             ]
         );
         assert!(state.ready_dispatched);
+    }
+
+    /// Behind another tab a GPU page presents nothing, so a reload may not wait for its frame.
+    #[test]
+    fn a_hidden_gpu_page_has_reloaded_once_its_new_logic_loaded_it() {
+        let reloaded = |renderer, logic| {
+            let mut state = test_page_state();
+            state.renderer = renderer;
+            state.requires_bridge_ready = logic;
+            state.entry = EntryPhase::Loaded;
+            state.event = Some(PageLifecycleEvent::OnHide);
+            state.render_status = PageRenderStatus::Finished;
+            PageInstance::reset_for_cold_restart(&mut state);
+            let at_once = PageInstance::is_loaded_while_hidden(&state);
+            state.render_status = PageRenderStatus::Started;
+            state.bridge_ready = logic;
+            PageInstance::collect_ready_lifecycle_events(&mut state, &mut Vec::new());
+            (at_once, PageInstance::is_loaded_while_hidden(&state))
+        };
+        assert_eq!(reloaded(PageRenderer::Gpu, true), (false, true));
+        assert_eq!(reloaded(PageRenderer::Gpu, false), (true, true));
+        // A document finishes hidden too, and is waited for.
+        assert_eq!(reloaded(PageRenderer::Webview, true), (false, false));
     }
 
     /// Cold restart while a page is on screen but its first entry is still in flight: shown

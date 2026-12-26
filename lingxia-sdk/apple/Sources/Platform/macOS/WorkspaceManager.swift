@@ -160,8 +160,7 @@ private class PanelSlot {
 
     /// Shadow-casting wrapper (masksToBounds = false).
     let shadowWrapper: NSView
-    /// Visual surface: NSVisualEffectView for blur + automatic dark/light handling.
-    let blurView: NSVisualEffectView
+    let card: LxAppPageCard
     /// Content container where the panel's WebView is attached.
     let containerView: LoadingContentView
     /// Drag handle placed as a sibling of shadowWrapper in overlayParent.
@@ -204,45 +203,37 @@ private class PanelSlot {
         shadowWrapper.wantsLayer = true
         shadowWrapper.layer?.masksToBounds = false
 
-        blurView = NSVisualEffectView()
-        blurView.material = .contentBackground
-        blurView.blendingMode = .behindWindow
-        blurView.state = .active
-        blurView.wantsLayer = true
-        blurView.layer?.cornerRadius = cornerRadius
-        blurView.layer?.masksToBounds = true
-        blurView.translatesAutoresizingMaskIntoConstraints = false
+        card = LxAppPageCard(cornerRadius: cornerRadius)
+        card.translatesAutoresizingMaskIntoConstraints = false
 
         // Loading feedback for a cold first open: the panel docks on click,
         // and the container's spinner owns the paper until the content lands.
         containerView = LoadingContentView(frame: .zero)
-        containerView.wantsLayer = true
-        containerView.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         containerView.translatesAutoresizingMaskIntoConstraints = false
 
         resizeHandle = PanelResizeHandle(position: config.position)
         resizeHandle.translatesAutoresizingMaskIntoConstraints = false
 
-        shadowWrapper.addSubview(blurView)
+        shadowWrapper.addSubview(card)
         slotTabStrip.translatesAutoresizingMaskIntoConstraints = false
-        blurView.addSubview(slotTabStrip)
-        blurView.addSubview(containerView)
+        card.content.addSubview(slotTabStrip)
+        card.content.addSubview(containerView)
 
         let stripHeight = slotTabStrip.heightAnchor.constraint(equalToConstant: 0)
         slotStripHeight = stripHeight
         NSLayoutConstraint.activate([
-            blurView.topAnchor.constraint(equalTo: shadowWrapper.topAnchor),
-            blurView.leadingAnchor.constraint(equalTo: shadowWrapper.leadingAnchor),
-            blurView.trailingAnchor.constraint(equalTo: shadowWrapper.trailingAnchor),
-            blurView.bottomAnchor.constraint(equalTo: shadowWrapper.bottomAnchor),
-            slotTabStrip.topAnchor.constraint(equalTo: blurView.topAnchor),
-            slotTabStrip.leadingAnchor.constraint(equalTo: blurView.leadingAnchor),
-            slotTabStrip.trailingAnchor.constraint(equalTo: blurView.trailingAnchor),
+            card.topAnchor.constraint(equalTo: shadowWrapper.topAnchor),
+            card.leadingAnchor.constraint(equalTo: shadowWrapper.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: shadowWrapper.trailingAnchor),
+            card.bottomAnchor.constraint(equalTo: shadowWrapper.bottomAnchor),
+            slotTabStrip.topAnchor.constraint(equalTo: card.content.topAnchor),
+            slotTabStrip.leadingAnchor.constraint(equalTo: card.content.leadingAnchor),
+            slotTabStrip.trailingAnchor.constraint(equalTo: card.content.trailingAnchor),
             stripHeight,
             containerView.topAnchor.constraint(equalTo: slotTabStrip.bottomAnchor),
-            containerView.leadingAnchor.constraint(equalTo: blurView.leadingAnchor),
-            containerView.trailingAnchor.constraint(equalTo: blurView.trailingAnchor),
-            containerView.bottomAnchor.constraint(equalTo: blurView.bottomAnchor),
+            containerView.leadingAnchor.constraint(equalTo: card.content.leadingAnchor),
+            containerView.trailingAnchor.constraint(equalTo: card.content.trailingAnchor),
+            containerView.bottomAnchor.constraint(equalTo: card.content.bottomAnchor),
         ])
     }
 
@@ -270,6 +261,7 @@ private class PanelSlot {
     }
 
     func setFullscreenAppearance(_ fullscreen: Bool) {
+        card.fillsPane = fullscreen
         shadowWrapper.layer?.shadowOpacity = fullscreen ? 0 : 0.15
     }
 }

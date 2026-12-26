@@ -32,6 +32,16 @@ impl Rgba {
         }
     }
 
+    /// `#rrggbb` or `#aarrggbb`, as Android and ArkUI read a colour.
+    pub fn argb_hex(self) -> String {
+        let [r, g, b, a] = self.0;
+        if a == 255 {
+            self.hex()
+        } else {
+            format!("#{a:02x}{r:02x}{g:02x}{b:02x}")
+        }
+    }
+
     /// WCAG 2 relative luminance, ignoring alpha.
     pub fn luminance(self) -> f64 {
         let [r, g, b, _] = self.0.map(|channel| linear(f64::from(channel) / 255.0));
@@ -71,6 +81,38 @@ pub fn distance(a: Rgba, b: Rgba) -> f64 {
     100.0 * squares.sqrt()
 }
 
+/// The cone a color-blind reader lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cone {
+    Red,
+    Green,
+}
+
+impl Rgba {
+    /// The color as a reader without `cone` sees it (Machado 2009, full severity, linear light).
+    pub fn seen_without(self, cone: Cone) -> Rgba {
+        let rows = match cone {
+            Cone::Red => [
+                [0.152286, 1.052583, -0.204868],
+                [0.114503, 0.786281, 0.099216],
+                [-0.003882, -0.048116, 1.051998],
+            ],
+            Cone::Green => [
+                [0.367322, 0.860646, -0.227968],
+                [0.280085, 0.672501, 0.047413],
+                [-0.011820, 0.042940, 0.968881],
+            ],
+        };
+        let [r, g, b, alpha] = self.0;
+        let light = [r, g, b].map(|channel| linear(f64::from(channel) / 255.0));
+        let seen = rows.map(|row| {
+            let sum: f64 = (0..3).map(|i| row[i] * light[i]).sum();
+            sum.clamp(0.0, 1.0)
+        });
+        pack(seen, alpha)
+    }
+}
+
 /// `top` laid over the opaque `under` by its alpha, blended in sRGB as a renderer does.
 pub fn over(top: Rgba, under: Rgba) -> Rgba {
     let alpha = f64::from(top.0[3]) / 255.0;
@@ -84,6 +126,11 @@ pub fn over(top: Rgba, under: Rgba) -> Rgba {
 pub fn contrast(a: Rgba, b: Rgba) -> f64 {
     let (x, y) = (a.luminance(), b.luminance());
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// `ratio` as a message shows it, rounded down: a miss never reads as the ratio it misses.
+pub fn ratio_text(ratio: f64) -> String {
+    format!("{:.2}:1", (ratio * 100.0 + 1e-6).floor() / 100.0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -195,7 +242,9 @@ impl<'de> Deserialize<'de> for Rgba {
             Ok(_) => Err(serde::de::Error::custom(format!(
                 "a theme color is a fixed CSS color such as #365cdd or oklch(0.55 0.2 265), not {text}"
             ))),
-            Err(error) => Err(serde::de::Error::custom(error)),
+            Err(ColorError::Invalid(why) | ColorError::Unsupported(why)) => {
+                Err(serde::de::Error::custom(why))
+            }
         }
     }
 }
@@ -711,6 +760,15 @@ fn levenshtein(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
+/// The one of `names` that `word` was most likely meant to be, when one is close enough.
+pub(crate) fn closest<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    names
+        .map(|name| (name, levenshtein(word, &name.to_ascii_lowercase())))
+        .min_by_key(|(_, score)| *score)
+        .filter(|(_, score)| *score <= (word.len() / 3).max(1))
+        .map(|(name, _)| name)
+}
+
 fn nearest(word: &str) -> String {
     let names = Role::ALL
         .iter()
@@ -718,15 +776,7 @@ fn nearest(word: &str) -> String {
         .map(|role| role.name())
         .chain(NAMED.iter().map(|(name, _)| *name))
         .chain(["transparent", "currentColor"]);
-    let (best, score) = names
-        .map(|name| (name, levenshtein(word, &name.to_ascii_lowercase())))
-        .min_by_key(|(_, score)| *score)
-        .unwrap_or(("", usize::MAX));
-    if score <= (word.len() / 3).max(1) {
-        format!("; did you mean '{best}'?")
-    } else {
-        String::new()
-    }
+    closest(word, names).map_or(String::new(), |best| format!("; did you mean '{best}'?"))
 }
 
 fn kebab(name: &str) -> bool {
@@ -791,6 +841,11 @@ fn ident_value(cursor: &mut Cursor, token: &Token, word: &str, raw: &str) -> Par
         .or_else(|| Role::from_name(word).filter(|role| role.authorable()));
     if let Some(role) = role {
         return Ok(Value::Role(role, alpha_suffix(cursor, token, raw)?));
+    }
+    if Role::from_name(word).is_some_and(Role::host_only) {
+        return unsupported(format!(
+            "{word} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'"
+        ));
     }
     if let Some((_, hex)) = NAMED.iter().find(|(name, _)| *name == word) {
         let [_, r, g, b] = hex.to_be_bytes();
@@ -1484,6 +1539,8 @@ mod tests {
         }
         assert_eq!(Rgba::parse("#0f131a80").unwrap().0, [15, 19, 26, 128]);
         assert_eq!(Rgba::parse("#0f131a80").unwrap().hex(), "#0f131a80");
+        assert_eq!(Rgba::parse("#0f131a80").unwrap().argb_hex(), "#800f131a");
+        assert_eq!(Rgba::parse("#0f131a").unwrap().argb_hex(), "#0f131a");
         assert!(Rgba::parse("#12345").is_none() && Rgba::parse("123456").is_none());
     }
 

@@ -11,6 +11,8 @@ import {
   resolveDependency,
   loadDependency,
   readSchema,
+  groundRoles,
+  pageRoles,
   elementStyle,
   rules,
   documented,
@@ -343,8 +345,9 @@ function validateRoles(roles) {
   for (const role of roles) {
     if (!/^[a-z]+(?:-[a-z0-9]+)*$/.test(role.name) || typeof role.doc !== 'string') throw Error(`schema.json: role ${role.name} needs a kebab-case name and a doc`);
     if (!['authored', 'fixed', 'derived'].includes(role.tier)) throw Error(`schema.json: role ${role.name} needs a tier: authored, fixed or derived`);
-    if (role.internal !== undefined && (role.internal !== true || role.tier !== 'derived' || !surfaceLine(role, names)))
-      throw Error(`schema.json: internal role ${role.name} must be derived and named <role>-on-<surface>, for a role drawn inside surface-<surface>`);
+    if (role.internal !== undefined && (role.internal !== true || role.tier !== 'derived' || !(surfaceLine(role, names) || textOf(role, names))))
+      throw Error(`schema.json: internal role ${role.name} must be derived and named <role>-on-<surface>, for a role drawn inside surface-<surface>, or <role>-text, for one read as text`);
+    if (role.scope !== undefined && (role.scope !== 'host' || role.internal)) throw Error(`schema.json: role ${role.name} takes scope "host" or none, and an internal role takes none`);
     for (const [background, ratio] of Object.entries(role.on ?? {})) {
       const ground = ground_(background);
       if (!ground || ![ground.role, ground.under ?? ground.role].every(name => names.includes(name)) || !(ratio >= 1 && ratio <= 21))
@@ -359,11 +362,17 @@ function surfaceLine(role, names) {
   return found && names.includes(found[1]) && names.includes(`surface-${found[2]}`) && { base: found[1], surface: `surface-${found[2]}` };
 }
 
+/** The role an internal `<base>-text` role stands for where it colors text. */
+function textOf(role, names) {
+  const base = role.name.match(/^(.+)-text$/)?.[1];
+  return names.includes(base) && base;
+}
+
 /** Each surface that hands its contents other roles: surface → { base role → internal role }. */
 function surfaceLines(schema) {
   const names = schema.roles.map(role => role.name);
   const scoped = {};
-  for (const role of schema.roles.filter(role => role.internal)) {
+  for (const role of schema.roles.filter(role => role.internal && surfaceLine(role, names))) {
     const { base, surface } = surfaceLine(role, names);
     (scoped[surface] ??= {})[base] = role.name;
   }
@@ -378,8 +387,8 @@ function ground_(key) {
 
 /** JSON Schema for a theme file, so editors complete role names and flag bad colors. */
 function themeSchema(schema) {
-  // Hover and pressed shades come from their solid fill; a theme does not write them.
-  const roles = schema.roles.filter(role => !/-solid-(hover|pressed)$/.test(role.name));
+  // Hover and pressed shades come from their solid fill, an internal role from the one it stands for; a theme writes neither.
+  const roles = schema.roles.filter(role => !role.internal && !/-solid-(hover|pressed)$/.test(role.name));
   const color = { type: 'string', minLength: 1 };
   const look = {
     type: 'object',
@@ -418,7 +427,7 @@ function themeSchema(schema) {
           properties: {
             ...Object.fromEntries(looks.map(name => [name, color])),
             use: { enum: ['graphic', 'text', 'fill'] },
-            on: { type: 'array', items: { enum: roles.map(role => role.name) } },
+            on: { type: 'array', items: { enum: groundRoles(schema).map(role => role.name) } },
             'on-color': color,
           },
         },
@@ -495,18 +504,40 @@ ${roles.map(role => `            Role::${roleVariant(role.name)} => ${JSON.strin
         Role::ALL.into_iter().find(|role| role.name() == name)
     }
 
-    /// Whether a page may name it; an internal role is only ever resolved from another.
+    /// Whether a page may name it: not an internal role, only ever resolved from another, nor a host's.
     pub const fn authorable(self) -> bool {
-        ${roles.some(role => role.internal) ? `!matches!(
+        !self.host_only()
+            && !matches!(
+                self,
+                ${roles.filter(role => role.internal).map(role => `Role::${roleVariant(role.name)}`).join('\n                    | ')}
+            )
+    }
+
+    /// Whether only a host's theme sets it, for what the product draws around pages.
+    pub const fn host_only(self) -> bool {
+        matches!(self, ${roles.filter(role => role.scope === 'host').map(role => `Role::${roleVariant(role.name)}`).join(' | ')})
+    }
+
+    /// Whether an app's own color is proven on it: a page ground or a soft fill, opaque.
+    pub const fn is_ground(self) -> bool {
+        matches!(
             self,
-            ${roles.filter(role => role.internal).map(role => `Role::${roleVariant(role.name)}`).join('\n                | ')}
-        )` : 'true'}
+            ${groundRoles(schema).map(role => `Role::${roleVariant(role.name)}`).join('\n                | ')}
+        )
     }
 
     /// The role this one draws as inside \`surface\`: a line or \`danger\` keeps its contrast on a lifted surface.
     pub const fn under(self, surface: Role) -> Role {
         match (surface, self) {
 ${Object.entries(surfaceLines(schema)).flatMap(([surface, bases]) => Object.entries(bases).map(([base, internal]) => `            (Role::${roleVariant(surface)}, Role::${roleVariant(base)}) => Role::${roleVariant(internal)},`)).join('\n')}
+            _ => self,
+        }
+    }
+
+    /// The role this one draws as where it colors text: a chart color moves until it reads.
+    pub const fn as_text(self) -> Role {
+        match self {
+${roles.filter(role => role.internal && textOf(role, roles.map(role => role.name))).map(role => `            Role::${roleVariant(textOf(role, roles.map(role => role.name)))} => Role::${roleVariant(role.name)},`).join('\n')}
             _ => self,
         }
     }
@@ -956,7 +987,7 @@ ${Object.entries(schema.environment).filter(([, entry]) => !entry.internal).map(
 }
 
 /** A theme color role; it resolves per appearance, so \`dark:\` is never needed on one. */
-export type ColorRole = ${schema.roles.filter(role => !role.internal).map(role => JSON.stringify(role.name)).join(' | ')};
+export type ColorRole = ${pageRoles(schema).map(role => JSON.stringify(role.name)).join(' | ')};
 /** A color the app's theme names, optionally at an alpha percent (\`'app.trend-up'\`, \`'app.trend-up/40'\`). */
 export type AppColor = \`app.\${string}\`;
 /** A CSS named color; any case is taken. */
@@ -1078,7 +1109,9 @@ export const textProps = ${JSON.stringify(Object.fromEntries(Object.entries(sche
 /** Authoring admission the wire does not carry: where a role goes, and what an element's role allows. */
 export const authoringRules = ${JSON.stringify(rules(schema, common))};
 /** Color roles a page may name, in palette-slot order. */
-export const roles = ${JSON.stringify(schema.roles.filter(role => !role.internal).map(role => role.name))};
+export const roles = ${JSON.stringify(pageRoles(schema).map(role => role.name))};
+/** Color roles only a host's theme sets, for what the product draws around pages. */
+export const hostRoles = ${JSON.stringify(schema.roles.filter(role => role.scope === 'host').map(role => role.name))};
 /** What a lifted surface hands its contents: surface → { role → the role it draws as there }. */
 export const surfaceLines = ${JSON.stringify(surfaceLines(schema))};
 /** Scale slots in wire order: a \`[slot, times, plus]\` reference names one by index. */
@@ -1643,13 +1676,16 @@ async function palette(schema) {
   const differ = looks.filter(appearance => Object.keys(resolved[appearance] ?? {}).join() !== roles.join());
   if (differ.length)
     return { stale: `contracts/view/palette.json: ${differ.join(', ')} roles differ from schema.json; record with LINGXIA_UPDATE_PALETTE=1 cargo test -p lingxia-theme, then generate again` };
+  // Neither a host's role nor a chart color as text is a slot a page could ask for.
+  const hidden = new Set(schema.roles.filter(role => role.scope === 'host' || role.internal && textOf(role, roles)).map(role => role.name));
+  const slots = look => Object.fromEntries(Object.entries(resolved[look]).filter(([name]) => !hidden.has(name)));
   const head = '// Generated from contracts/view/palette.json; do not edit.\n';
   const js = `${head}/** The default theme resolved per look, high contrast included, derived roles too: role → #rrggbbaa. */
 export const defaultPalette = Object.freeze({
-${looks.map(look => `  ${JSON.stringify(look)}: Object.freeze(${JSON.stringify(resolved[look])}),`).join('\n')}
+${looks.map(look => `  ${JSON.stringify(look)}: Object.freeze(${JSON.stringify(slots(look))}),`).join('\n')}
 });
 `;
-  const internal = schema.roles.filter(role => role.internal).map(role => JSON.stringify(role.name));
+  const internal = schema.roles.filter(role => role.internal && !hidden.has(role.name)).map(role => JSON.stringify(role.name));
   const dts = `${head}import type { ColorRole } from './authoring.js';
 /** A palette slot: a role, or a line pair a lifted surface draws its contents with. */
 export type PaletteSlot = ColorRole | ${internal.join(' | ')};
@@ -1703,7 +1739,7 @@ function namedDeclarations(authoring, names) {
  * context types verbatim, the role tables, and the Tailwind preset over `--lx-<role>`.
  */
 function webview(schema, authoring) {
-  const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
+  const roles = pageRoles(schema).map(role => role.name);
   const types = `${header}// The View's canvas and color types, so a draw function typed against either runs in both.
 ${namedDeclarations(authoring, WEBVIEW_CANVAS_TYPES)}`;
   const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
