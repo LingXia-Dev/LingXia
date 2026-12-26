@@ -1895,6 +1895,10 @@ jobs:
           ./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest :lingxia-webview:testDebugUnitTest :lingxia-dialog-operator:testDebugUnitTest
           -PlingxiaViewNative=${{ github.workspace }}/target/debug/liblingxia_view_android.so
 
+      # 880 MB that do not compress would push other caches out of the repository's 10 GB.
+      - name: Leave Robolectric's Android jars out of the cache
+        run: rm -rf ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+
   sdk-apple:
     needs: [changes, build-cli-macos]
     if: ${{ needs.changes.outputs.sdk_apple == 'true' }}
