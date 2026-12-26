@@ -90,7 +90,7 @@ Its `status` says what the box shows, in the words `useAction` and `useRead` use
 | `idle` | no `<webview>` shows the handle | put it on the page |
 | `pending` | empty; the first document of this `src` is on its way | |
 | `done` | a document, also while it goes on to another (`loading`) | |
-| `failed` | empty; the last load failed or the web page's process ended, and `error` is set | `reload()`, `goBack()` or a new `src` |
+| `failed` | empty; the last load failed or the web page's process ended, and `error` is set | `reload()` when `error.recoverable`, `goBack()` or a new `src` |
 | `closed` | empty; a document native code owns is over, whatever ended it: its action says why | a new `src` |
 
 `loading` is true during every top-level load, so a thin progress line can follow it while `done` keeps
@@ -108,7 +108,7 @@ export function render() {
       {web.status === 'failed' && (
         <view role="alert" className="absolute inset-0 items-center justify-center gap-3 p-6">
           <text>{errorText(web.error)}</text>
-          <button onClick={() => web.reload()}><text>Try again</text></button>
+          {web.error.recoverable && <button onClick={() => web.reload()}><text>Try again</text></button>}
           {web.canGoBack && <button onClick={() => web.goBack()}><text>Back</text></button>}
         </view>
       )}
@@ -120,9 +120,10 @@ export function render() {
 `reload()` loads the address that failed, or the document on screen. After a failed load `goBack()`
 shows the document before it, with what the person typed where the web engine keeps it. `reload()`
 never sends a form: after one that failed it goes back to the form, and the page that answered one is
-loaded by its address, which may show something else than the answer did. Offer it after any failure but
-`sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. `goBack()` with `useBackHandler`
-gives Back to the document first: `useBackHandler(() => web.goBack(), { enabled: web.canGoBack })`.
+loaded by its address, which may show something else than the answer did. Offer it when `web.error` is
+`recoverable`: then another try can help. After `sourceOpensApp` it opens that app again. `goBack()` with
+`useBackHandler` gives Back to the document first:
+`useBackHandler(() => web.goBack(), { enabled: web.canGoBack })`.
 
 A `<webview>` cannot sit inside a pressable control (`VIEW_BUTTON`). It moves live with a
 translation; while it fades, is masked or blurred, or scales or rotates as it enters or leaves, it

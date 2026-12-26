@@ -7,7 +7,6 @@ import {
   type Child,
   type WebView as WebSession,
   type WebViewBlockedEvent,
-  type WebViewError,
   type WebViewErrorEvent,
   type WebViewLoadEvent,
   type WebViewMessageEvent,
@@ -71,10 +70,6 @@ export type WebViewProps = WebViewExpansion & {
   'data-testid'?: string;
 };
 
-/** Whether a second time can help: the load may succeed, or the person still wants the other app. */
-const canHelp = (error: WebViewError) =>
-  error.code === 'E_NETWORK' || error.reason === 'webviewCrashed' || error.reason === 'sourceOpensApp';
-
 /**
  * An embedded web document inside a framed container, with optional expansion into a 70% bottom
  * sheet or full-screen dialog that reuses the same live document without reloading.
@@ -113,7 +108,7 @@ export function WebView({
   const emptyBox = session.status === 'failed' && (failure !== undefined ? failure : (
     <view role="alert" data-testid={testId && `${testId}-error`} className={r.failure.base}>
       <text className={r.failureText.base}>{errorText(session.error)}</text>
-      {canHelp(session.error) && (
+      {session.error.recoverable && (
         <Button label={liuliText('@liuli.tryAgain')} size="sm" clickAction={() => session.reload()} data-testid={testId && `${testId}-retry`} />
       )}
     </view>

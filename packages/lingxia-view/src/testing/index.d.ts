@@ -53,12 +53,12 @@ export type TestVideoEvent =
 export type TestWebViewEvent =
   /** What the box shows from now on, as the page reads it from `useWebView()`. A field left out is empty or false; `loading` is true while `pending`. */
   | { type: "state"; status: "pending" | "done" | "closed"; loading?: boolean; host?: string; canGoBack?: boolean; url?: string; title?: string }
-  | { type: "state"; status: "failed"; error: { code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string }; canGoBack?: boolean }
+  | { type: "state"; status: "failed"; error: { code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string; recoverable: boolean }; canGoBack?: boolean }
   | { type: "load"; url: string; title?: string }
   | { type: "message"; data: unknown; origin?: string }
   | { type: "blocked"; url: string }
   | { type: "fullscreenchange"; fullscreen: boolean }
-  | { type: "error"; code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string };
+  | { type: "error"; code: WebViewErrorCode; reason?: WebViewErrorReason; message?: string; recoverable: boolean };
 
 /**
  * An element on the screen. Its fields read the current render, so they follow each action; an

@@ -35,17 +35,11 @@ test('a document that failed says why in the frame that shows it, and tries agai
     url: '', title: '', error,
   }]);
   const retries = () => screen.queryAll(node => node.testId === 'sheet-web-retry').length;
-  fail({ code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload' });
+  fail({ code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload', recoverable: false });
   assert.match(textOf(screen.getByTestId('sheet-web-error')), /no page/);
   assert.equal(retries(), 0, 'the same address answers the same');
-  for (const error of [
-    { code: 'E_NOT_SUPPORTED', reason: 'sourceOpensApp' },
-    { code: 'E_INVALID_STATE', reason: 'webviewCrashed' },
-  ]) {
-    fail(error);
-    assert.equal(retries(), 1, error.reason);
-  }
-  fail({ code: 'E_NETWORK' });
+  fail({ code: 'E_NETWORK', recoverable: true });
+  assert.equal(retries(), 1);
   assert.equal(screen.getByTestId('sheet-web-error').props.role, 'alert');
   assert.match(textOf(screen.getByTestId('sheet-web-error')), /connect/);
 

@@ -15324,6 +15324,7 @@ ${compose(hook, seen)}`;}
       else cell.value = next2;
     }
   }
+  var webViewError = (raw2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.freeze({ ...hostFailure(raw2), recoverable: !!raw2.recoverable })};
   var withoutFragment = (src) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return src.split("#", 1)[0]};
   function commitWebViews(views2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const shown2 = /* @__PURE__ */ new Map();
@@ -15342,7 +15343,7 @@ ${compose(hook, seen)}`;}
   }
   function hearState(name2, { src, status, loading: loading2, host: host4, canGoBack, url, title, error }) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (committed2.get(name2) === void 0 || withoutFragment(src) !== withoutFragment(committed2.get(name2))) return;
-    publish2(name2, { status, loading: loading2, host: host4, canGoBack, url, title, error: error ? hostFailure(error) : null });
+    publish2(name2, { status, loading: loading2, host: host4, canGoBack, url, title, error: error ? webViewError(error) : null });
   }
   function command(name2, op) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     outsideRender("webview command");
@@ -15515,7 +15516,7 @@ ${compose(hook, seen)}`;}
               props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
               break;
             case "error":
-              props.onError?.(Object.freeze({ error: hostFailure(event), timeStamp }));
+              props.onError?.(Object.freeze({ error: webViewError(event), timeStamp }));
               break;
             case "fullscreenchange": {
               const next2 = Boolean(event.fullscreen);

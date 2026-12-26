@@ -176,9 +176,10 @@ export function render() {
   ]);
   assert.equal(screen.getByTestId('web-state').text, 'Guide:hello');
   assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
-  screen.webview(web, { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull' });
+  screen.webview(web, { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', recoverable: false });
   assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
-  screen.webview(web, { type: 'error', code: 'E_NETWORK' });
+  assert.throws(() => screen.webview(web, { type: 'error', code: 'E_NETWORK' }), /recoverable/);
+  screen.webview(web, { type: 'error', code: 'E_NETWORK', recoverable: true });
   assert.equal(screen.getByTestId('web-status').text, 'failed::E_NETWORK');
 
   screen.click(screen.getByRole('button', { name: 'Later' }));
@@ -192,7 +193,7 @@ export function render() {
   return <page>
     <webview data-testid="web" webView={web} src="lx-web-document:one" aria-label="Sign in" />
     <text data-testid="says">{[web.status, web.loading && 'loading', web.host, web.error?.reason].filter(Boolean).join(' ')}</text>
-    {web.status === 'failed' && <button onClick={() => web.reload()}>Again</button>}
+    {web.status === 'failed' && web.error.recoverable && <button onClick={() => web.reload()}>Again</button>}
   </page>;
 }
 `, async screen => {
@@ -203,7 +204,10 @@ export function render() {
   assert.equal(says(), 'done loading id.example');
   screen.requestLeave('back');
   assert.deepEqual(screen.takeWebViewCommands(web()), ['goBack']);
-  screen.webview(web(), { type: 'state', status: 'failed', error: { code: 'E_INVALID_STATE', reason: 'webviewCrashed' } });
+  screen.webview(web(), { type: 'state', status: 'failed', error: { code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload', recoverable: false } });
+  assert.equal(says(), 'failed sourceIsDownload');
+  assert.equal(screen.queryByRole('button', { name: 'Again' }), null);
+  screen.webview(web(), { type: 'state', status: 'failed', error: { code: 'E_INVALID_STATE', reason: 'webviewCrashed', recoverable: true } });
   assert.equal(says(), 'failed webviewCrashed');
   screen.click(screen.getByRole('button', { name: 'Again' }));
   assert.deepEqual(screen.takeWebViewCommands(web()), ['reload']);

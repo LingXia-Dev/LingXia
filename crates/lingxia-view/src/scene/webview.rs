@@ -164,12 +164,26 @@ impl WebViewFailure {
         }
     }
 
+    /// Whether a reload can help while nobody changes anything: the load may succeed now, or the
+    /// person still wants the other app.
+    fn recoverable(self) -> bool {
+        match self {
+            Self::Network | Self::Crashed | Self::OpensApp => true,
+            Self::Source
+            | Self::NotGranted
+            | Self::Download
+            | Self::Unsupported
+            | Self::MessageDropped => false,
+        }
+    }
+
     /// The lifecycle event the page's runtime turns into `onError`.
     pub fn event(self, message: impl Into<String>) -> serde_json::Value {
         let mut event = serde_json::json!({
             "type": "error",
             "code": self.code(),
             "message": message.into(),
+            "recoverable": self.recoverable(),
         });
         if let Some(reason) = self.reason() {
             event["reason"] = reason.into();

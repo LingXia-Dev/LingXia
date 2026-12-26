@@ -169,6 +169,8 @@ const siteOf = url => { try { const { protocol, hostname } = new URL(url); retur
 
 /** What a device sends for a test's `<webview>` event: what the box shows comes before the event that changed it. */
 function webViewEvents(src, event) {
+  const failure = event?.type === 'error' ? event : event?.error;
+  if (failure && typeof failure.recoverable !== 'boolean') throw TypeError('webview: an error says whether it is `recoverable`');
   const state = { type: 'state', src, loading: false, host: '', canGoBack: false, url: '', title: '', error: null };
   switch (event?.type) {
     case 'message': return Object.hasOwn(event, 'json') ? event

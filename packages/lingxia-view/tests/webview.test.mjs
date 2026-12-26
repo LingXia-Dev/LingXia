@@ -68,7 +68,7 @@ test('a <webview> nobody listens to says so on the wire', () => {
 // What the host tells of a document, as `state` events carry it.
 const shown = (src, patch) => ({ type: 'state', src, status: 'done', loading: false, host: '', canGoBack: false, url: '', title: '', error: null, ...patch });
 const tell = (node, event) => dispatch(node.props.onWebEvent, JSON.stringify({ events: [event] }));
-const network = { code: 'E_NETWORK', message: 'no connection' };
+const network = { code: 'E_NETWORK', message: 'no connection', recoverable: true };
 
 // Each event is frozen and stamped; the rest is what the test compares.
 const withoutTime = event => { assert.ok(Object.isFrozen(event)); const { timeStamp, ...rest } = event; assert.equal(typeof timeStamp, 'number'); return rest; };
@@ -109,7 +109,7 @@ test('<webview> fans out load, message, blocked and error events, each to its ow
       { type: 'message', json: JSON.stringify({ boom: true }), origin: 'lxapp' },
       { type: 'message', json: JSON.stringify({ lat: 31.23 }), origin: 'https://maps.example.com' },
       { type: 'blocked', url: 'tel:12345' },
-      { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' },
+      { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest', recoverable: false },
     ],
   })), true);
 
@@ -121,7 +121,7 @@ test('<webview> fans out load, message, blocked and error events, each to its ow
     ['message', { data: { boom: true }, origin: 'lxapp' }],
     ['message', { data: { lat: 31.23 }, origin: 'https://maps.example.com' }],
     ['blocked', { url: 'tel:12345' }],
-    ['error', { error: { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' } }],
+    ['error', { error: { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest', recoverable: false } }],
   ]);
 });
 

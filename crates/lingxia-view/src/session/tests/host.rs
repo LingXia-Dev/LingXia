@@ -8461,7 +8461,7 @@ fn a_page_follows_its_web_view_and_asks_it_to_go_on() {
              h('webview',{webView:web,'aria-label':'Shop',src:'https://shop.example/form',style:{width:120,height:80}}),\
              h('button',{'data-testid':'again',onClick:()=>web.reload().catch(()=>{})},'Again'),\
              h('button',{'data-testid':'back',onClick:()=>web.goBack()},'Back'),\
-             h('text',{'data-testid':'log'},[web.status,web.loading?'loading':'still',web.host,web.canGoBack?'back':'',web.error?.message??''].join('|')));\
+             h('text',{'data-testid':'log'},[web.status,web.loading?'loading':'still',web.host,web.canGoBack?'back':'',web.error?.message??''].join('|')+(web.error?.recoverable?'|again':'')));\
          }",
     );
     let host = platform.host(&worker, &page, false);
@@ -8520,7 +8520,7 @@ fn a_page_follows_its_web_view_and_asks_it_to_go_on() {
     };
     assert_eq!(
         tell(6, WebViewStatus::Failed, &failed),
-        "failed|still|||offline"
+        "failed|still|||offline|again"
     );
     assert!(
         host.webview_at(on_page).is_none(),
@@ -8533,7 +8533,20 @@ fn a_page_follows_its_web_view_and_asks_it_to_go_on() {
         click("again"),
         [("wv-1".to_owned(), WebViewCommand::Reload)]
     );
-    assert_eq!(tell(7, WebViewStatus::Closed, &|_| {}), "closed|still|||");
+    for (sequence, failure, again) in [
+        (7, WebViewFailure::Source, ""),
+        (8, WebViewFailure::NotGranted, ""),
+        (9, WebViewFailure::Download, ""),
+        (10, WebViewFailure::OpensApp, "|again"),
+        (11, WebViewFailure::Crashed, "|again"),
+        (12, WebViewFailure::Unsupported, ""),
+    ] {
+        let told = tell(sequence, WebViewStatus::Failed, &|report| {
+            report.error = Some((failure, "why".into()));
+        });
+        assert_eq!(told, format!("failed|still|||why{again}"), "{failure:?}");
+    }
+    assert_eq!(tell(13, WebViewStatus::Closed, &|_| {}), "closed|still|||");
     assert_eq!(click("again"), [], "nothing is left to load");
 }
 

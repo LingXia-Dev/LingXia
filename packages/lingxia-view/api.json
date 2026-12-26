@@ -9241,7 +9241,7 @@
       "name": "WebView",
       "summary": "A page's embedded web document; narrow on `status`.",
       "description": "A page's embedded web document; narrow on `status`. Pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading.",
-      "text": "( | { readonly status: Exclude<WebViewStatus, \"failed\">; readonly error: null } | { readonly status: \"failed\"; readonly error: WebViewError } ) & { /** A top-level load is under way, the first or a later one. */ readonly loading: boolean; /** Host name of the document on screen, ASCII, no port; `''` for a packaged file and while it is not known. */ readonly host: string; /** The document has an earlier page to go back to. */ readonly canGoBack: boolean; /** Address of the document on screen; `''` while the box is empty, and always for a document native code owns. */ readonly url: string; /** Title of the document on screen; `''` as for `url`. */ readonly title: string; /** Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window. */ readonly fullscreen: boolean; /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. Worth calling after any failure but `sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */ reload(): Promise<void>; /** One page back inside the document; after a failed load, the page before it. Does nothing when `canGoBack` is false. */ goBack(): Promise<void>; /** One `<webview>` at a time; Back or `exitFullscreen()` leaves. */ requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>; }",
+      "text": "( | { readonly status: Exclude<WebViewStatus, \"failed\">; readonly error: null } | { readonly status: \"failed\"; readonly error: WebViewError } ) & { /** A top-level load is under way, the first or a later one. */ readonly loading: boolean; /** Host name of the document on screen, ASCII, no port; `''` for a packaged file and while it is not known. */ readonly host: string; /** The document has an earlier page to go back to. */ readonly canGoBack: boolean; /** Address of the document on screen; `''` while the box is empty, and always for a document native code owns. */ readonly url: string; /** Title of the document on screen; `''` as for `url`. */ readonly title: string; /** Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window. */ readonly fullscreen: boolean; /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. After `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */ reload(): Promise<void>; /** One page back inside the document; after a failed load, the page before it. Does nothing when `canGoBack` is false. */ goBack(): Promise<void>; /** One `<webview>` at a time; Back or `exitFullscreen()` leaves. */ requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>; }",
       "source": "src/generated/authoring.d.ts:612",
       "kind": "type",
       "fields": []
@@ -9271,9 +9271,9 @@
     },
     {
       "name": "WebViewError",
-      "summary": "Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do.",
-      "description": "Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do.",
-      "text": "LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason }",
+      "summary": "Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. `recoverable`: another try, `reload()`, can help.",
+      "description": "Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. `recoverable`: another try, `reload()`, can help.",
+      "text": "LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason; readonly recoverable: boolean }",
       "source": "src/generated/authoring.d.ts:591",
       "kind": "type",
       "fields": []
@@ -9381,8 +9381,8 @@
     },
     {
       "name": "WebViewStatus",
-      "summary": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is empty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it; the box is empty until `src` changes, and the action that owns the document says why.",
-      "description": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the\nfirst document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is\nempty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it;\nthe box is empty until `src` changes, and the action that owns the document says why.",
+      "summary": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is empty, `error` says why. `closed`: a document native code owns is over, whatever ended it; the box is empty until `src` changes, and the action that owns the document says why.",
+      "description": "What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the\nfirst document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is\nempty, `error` says why. `closed`: a document native code owns is over, whatever ended it;\nthe box is empty until `src` changes, and the action that owns the document says why.",
       "text": "\"idle\" | \"pending\" | \"done\" | \"failed\" | \"closed\"",
       "source": "src/generated/authoring.d.ts:610",
       "kind": "type",

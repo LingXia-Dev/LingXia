@@ -48,6 +48,8 @@ function publish(name, state) {
   }
 }
 
+const webViewError = raw => Object.freeze({ ...hostFailure(raw), recoverable: !!raw.recoverable });
+
 const withoutFragment = src => src.split('#', 1)[0];
 
 /** The `<webview>`s of the page now committed: a handle none of them shows is idle again. */
@@ -70,7 +72,7 @@ export function commitWebViews(views) {
 function hearState(name, { src, status, loading, host, canGoBack, url, title, error }) {
   // What the document before had still to say.
   if (committed.get(name) === undefined || withoutFragment(src) !== withoutFragment(committed.get(name))) return;
-  publish(name, { status, loading, host, canGoBack, url, title, error: error ? hostFailure(error) : null });
+  publish(name, { status, loading, host, canGoBack, url, title, error: error ? webViewError(error) : null });
 }
 
 function command(name, op) {
@@ -231,7 +233,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
             props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
             break;
           case 'error':
-            props.onError?.(Object.freeze({ error: hostFailure(event), timeStamp }));
+            props.onError?.(Object.freeze({ error: webViewError(event), timeStamp }));
             break;
           case 'fullscreenchange': {
             const next = Boolean(event.fullscreen);

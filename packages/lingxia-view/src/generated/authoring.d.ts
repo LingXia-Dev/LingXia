@@ -587,8 +587,8 @@ export type ImageErrorReason = "sourceInvalid" | "imageTooLarge" | "imageFormatU
 export interface ImageLoadEvent extends TimeStamped {}
 /** An `<image>`'s picture failed to load: `error` says why. */
 export interface ImageErrorEvent extends TimeStamped { readonly error: ImageError }
-/** Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. */
-export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason };
+/** Why a `<webview>` did not load or stopped: a framework `code` with its `reason`; `message` says what to do. `recoverable`: another try, `reload()`, can help. */
+export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason; readonly recoverable: boolean };
 /** The framework error codes a `<webview>`'s `WebViewError` carries. */
 export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
@@ -604,7 +604,7 @@ export interface WebViewBlockedEvent extends TimeStamped { readonly url: string 
 /**
  * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet, the
  * first document is on its way. `done`: a document is on screen, also while it goes on to another. `failed`: the box is
- * empty, `error` says why, and `reload()` tries again. `closed`: a document native code owns is over, whatever ended it;
+ * empty, `error` says why. `closed`: a document native code owns is over, whatever ended it;
  * the box is empty until `src` changes, and the action that owns the document says why.
  */
 export type WebViewStatus = "idle" | "pending" | "done" | "failed" | "closed";
@@ -625,7 +625,7 @@ export type WebView = (
   readonly title: string;
   /** Shown full screen: the page draws it in an open `<dialog>` holding a `<webview>` of this handle; without one, the bare page fills the window. */
   readonly fullscreen: boolean;
-  /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. Worth calling after any failure but `sourceIsDownload`, whose address has no page; after `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */
+  /** Loads again what failed, or the current page. Never sends a form again: the page that answered one is loaded by its address, which may show something else, and a form that failed is gone back to. After `sourceOpensApp` it opens that app again. Rejects `E_INVALID_STATE` while `idle` or `closed`. */
   reload(): Promise<void>;
   /** One page back inside the document; after a failed load, the page before it. Does nothing when `canGoBack` is false. */
   goBack(): Promise<void>;
