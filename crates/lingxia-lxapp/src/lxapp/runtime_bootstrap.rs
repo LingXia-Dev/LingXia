@@ -271,7 +271,13 @@ fn init_with_native_authority(
             "unknown panic message".to_string()
         };
 
-        error!("RUST PANIC: {} at {}", message, location);
+        error!(
+            "RUST PANIC on thread {}: {message} at {location}\n{}",
+            lingxia_platform::thread_name()
+                .as_deref()
+                .unwrap_or("without a name"),
+            std::backtrace::Backtrace::force_capture()
+        );
     }));
 
     // LingXia bootstrap pre-registers these for static validation. Keep the
