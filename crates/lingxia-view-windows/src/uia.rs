@@ -31,7 +31,7 @@ pub(crate) fn get_object(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<L
     if lparam.0 as i32 != UiaRootObjectId || on_page(hwnd.0 as isize, |_| ()).is_none() {
         return None;
     }
-    let root = ROOTS.with(|roots| {
+    let root = crate::in_callback(&ROOTS, "UI Automation root", |roots| {
         roots
             .borrow_mut()
             .entry(hwnd.0 as isize)
@@ -44,14 +44,17 @@ pub(crate) fn get_object(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Option<L
                 .into()
             })
             .clone()
-    });
+    })?;
     // SAFETY: answers the message being handled with a live provider.
     Some(unsafe { UiaReturnRawElementProvider(hwnd, wparam, lparam, &root) })
 }
 
 /// The page window is going: UIA lets go of its providers.
 pub(crate) fn window_destroyed(hwnd: HWND) {
-    if let Some(root) = ROOTS.with(|roots| roots.borrow_mut().remove(&(hwnd.0 as isize))) {
+    let root = crate::in_callback(&ROOTS, "UI Automation of a closing page", |roots| {
+        roots.borrow_mut().remove(&(hwnd.0 as isize))
+    });
+    if let Some(root) = root.flatten() {
         // SAFETY: plain UIA calls on this thread's window.
         unsafe {
             let _ = UiaReturnRawElementProvider(hwnd, WPARAM(0), LPARAM(0), None);
@@ -81,7 +84,7 @@ fn on_page<T>(hwnd: isize, work: impl FnOnce(&Rc<Page>) -> T) -> Option<T> {
     let mut run = || {
         if let (Some(work), Some(page)) = (
             work.take(),
-            crate::view::page_for(hwnd).filter(|page| page.within_reach()),
+            crate::view::page_in_callback(hwnd, "UI Automation").filter(|page| page.within_reach()),
         ) {
             out = Some(work(&page));
         }
@@ -282,9 +285,11 @@ impl Element {
 
     fn root(&self) -> IRawElementProviderSimple {
         let hwnd = self.hwnd;
-        ROOTS
-            .with(|roots| roots.borrow().get(&hwnd).cloned())
-            .unwrap_or_else(|| self.at(None).into())
+        crate::in_callback(&ROOTS, "UI Automation root", |roots| {
+            roots.borrow().get(&hwnd).cloned()
+        })
+        .flatten()
+        .unwrap_or_else(|| self.at(None).into())
     }
 
     fn node(&self) -> Result<SemanticNode> {

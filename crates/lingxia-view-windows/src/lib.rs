@@ -29,6 +29,7 @@ mod file_drop;
 mod fonts;
 mod ime;
 mod keys;
+mod late;
 mod overlay;
 #[cfg(test)]
 mod page_tests;
@@ -50,6 +51,7 @@ pub use web_input::adopt_web_surfaces;
 
 pub use adapter::WindowsAdapter;
 pub use dispatch::Dispatcher;
+pub use late::in_callback;
 pub use lingxia_view;
 pub use overlay::{Gone, Overlay, Region, active_window, root_window};
 

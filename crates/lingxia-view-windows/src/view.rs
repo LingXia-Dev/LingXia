@@ -182,6 +182,14 @@ pub(crate) fn page_for(hwnd: isize) -> Option<Rc<Page>> {
     PAGES.with(|pages| pages.borrow().get(&hwnd)?.upgrade())
 }
 
+/// [`page_for`] in a call from Windows, which may come as this thread ends.
+pub(crate) fn page_in_callback(hwnd: isize, callback: &'static str) -> Option<Rc<Page>> {
+    crate::in_callback(&PAGES, callback, |pages| {
+        pages.borrow().get(&hwnd)?.upgrade()
+    })
+    .flatten()
+}
+
 /// Whether `hwnd` is a GPU page window, on any thread.
 pub(crate) fn is_page_window(hwnd: isize) -> bool {
     let mut class = [0u16; 32];
@@ -191,7 +199,7 @@ pub(crate) fn is_page_window(hwnd: isize) -> bool {
 }
 
 fn page_of(hwnd: HWND) -> Option<Rc<Page>> {
-    page_for(hwnd.0 as isize)
+    page_in_callback(hwnd.0 as isize, "page window")
 }
 
 /// A visible child of `parent` on this thread.

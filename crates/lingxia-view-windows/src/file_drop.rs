@@ -93,6 +93,10 @@ struct Target {
 }
 
 impl Target {
+    fn page(&self) -> Option<std::rc::Rc<crate::Page>> {
+        crate::view::page_in_callback(self.hwnd, "file drop")
+    }
+
     /// A screen point as the page's device pixels.
     fn at(&self, page: &crate::Page, pt: &POINTL) -> [f32; 2] {
         let mut point = POINT { x: pt.x, y: pt.y };
@@ -104,7 +108,7 @@ impl Target {
 
     /// Moves the drag to `pt`; true when an `onDrop` element there takes files.
     fn drag(&self, pt: &POINTL, effect: *mut DROPEFFECT) -> bool {
-        let Some(page) = crate::view::page_for(self.hwnd) else {
+        let Some(page) = self.page() else {
             set(effect, DROPEFFECT_NONE);
             return false;
         };
@@ -125,7 +129,7 @@ impl Target {
 
     fn leave(&self) {
         self.files.set(false);
-        if let Some(page) = crate::view::page_for(self.hwnd) {
+        if let Some(page) = self.page() {
             page.host().file_drag(None);
         }
     }
@@ -171,7 +175,7 @@ impl IDropTarget_Impl for Target_Impl {
         } else {
             Vec::new()
         };
-        let page = crate::view::page_for(self.hwnd);
+        let page = self.page();
         let (Some(page), false) = (page, paths.is_empty()) else {
             set(effect, DROPEFFECT_NONE);
             self.leave();
