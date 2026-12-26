@@ -942,6 +942,44 @@ fn every_theme_of_the_repository_passes() {
     .unwrap();
 }
 
+/// Each `json` block of the documents is a theme, or a part of one shown with its braces.
+#[test]
+fn every_example_of_the_documents_passes() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut seen = 0;
+    for doc in ["docs/view/guide/theme.md", "docs/skill/lxapp/gpu/theme.md"] {
+        let text = fs::read_to_string(root.join(doc))
+            .unwrap()
+            .replace("\r\n", "\n");
+        for example in text.split("```json\n").skip(1) {
+            let example = example.split("```").next().unwrap();
+            let dir = scratch();
+            write(&dir.path().join("lxapp.json"), r#"{ "appId": "app" }"#);
+            write(
+                &dir.path().join("shared/brand.json"),
+                r##"{ "accent": "#2563eb" }"##,
+            );
+            let host = example.contains("\"shell\"");
+            let folder = if host { "themes" } else { "app" };
+            let file = dir.path().join(folder).join("theme.json");
+            write(&file, example);
+            let made = if host {
+                load(Some(&file))
+            } else {
+                load_lxapp(Some(&file))
+            };
+            if let Err(error) = made {
+                panic!("{doc}:\n{example}\n{error}");
+            }
+            let owner = if host { Owner::Host } else { Owner::Lxapp };
+            let warnings = read(&file, owner).warnings(owner);
+            assert_eq!(warnings, Vec::<String>::new(), "{doc}:\n{example}");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 12, "{seen} examples");
+}
+
 #[test]
 fn an_app_finds_its_theme_where_it_is_written() {
     let dir = scratch();

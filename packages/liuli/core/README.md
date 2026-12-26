@@ -167,18 +167,16 @@ Liuli has no colors of its own: every class names a role of your app's theme
 (`bg-surface`, `text-muted`), and the host resolves the theme for light, dark and high contrast.
 
 ```json
-{ "name": "brand", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }
+{ "accent": "#0f9d58" }
 ```
 
 Save that as `theme.json` at your lxapp's root and the accent, its soft step, their text colors and
-the focus ring follow the seed in both appearances; everything you leave out comes from the built-in
-theme. `lingxia build` refuses a theme that misses a contrast pair, and the theme is fixed for the app:
+the focus ring follow it in both appearances; everything you leave out comes from the default
+theme. `lingxia build` refuses a theme in which something does not read, and the theme is fixed for the app:
 there is no switch at run time.
 
-- A theme may go further and set surfaces, text, lines and status colors, as
-  `../themes/warm.json` does, or any role in `contracts/view/schema.json`; each role it sets is
-  held to that role's contrast pairs.
-- The theme's `type`, `shape.radius` and `space.unit` reach Liuli too: its type sizes and corner radii
+- A theme may go further and set surfaces, text, lines and states, as `../themes/warm.json` does.
+- The theme's `text-size`, `radius` and `spacing` reach Liuli too: its type sizes and corner radii
   are names for steps of those ramps, and control heights are multiples of the spacing step
   (`tokens.css`). An app points a name at another step in its own stylesheet
   (`--radius-control: var(--radius-xl)`); a literal (`44px`) does not follow the theme and gets a

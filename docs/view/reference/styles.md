@@ -237,86 +237,85 @@ dark, `high-contrast-light` and `high-contrast-dark`, derived accent roles inclu
 In TypeScript a role is `ColorRole`, an app color `AppColor` (`app.<name>`), and any color `Color`. A theme's own `colors` add
 role-shaped classes and `app.<name>` values beside the roles.
 
-A theme writes the authored roles. Fixed roles are the same in every theme, and derived roles are computed from the
-authored ones and the accent seed, unless a theme sets them.
+A [theme](../guide/theme.md) chooses some roles, and LingXia computes the others from them.
 
 `shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it.
 A page's floor is `canvas`. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there
 a `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window.
 
-| Role | Set by | Minimum contrast | Use |
+| Role | In a theme | Minimum contrast | Use |
 | --- | --- | --- | --- |
-| `canvas` | the theme |  | The floor of a page that does not float, and the native floor under it. |
-| `surface` | the theme |  | What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color. |
-| `surface-raised` | the theme |  | Raised cards and panels that stay in the page. On `surface-overlay` it has that color. |
-| `surface-sunken` | the theme |  | Inset fields and grouped backgrounds. |
-| `line` | the theme | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
-| `text` | the theme | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
-| `text-muted` | the theme | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
-| `text-faint` | the theme | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
-| `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-overlay` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
-| `on-accent` | derived | 4.5:1 on `accent` | Text and icons on accent. |
-| `accent-soft` | derived |  | Tinted containers and selected rows. |
-| `on-accent-soft` | derived | 4.5:1 on `accent-soft` | Text on accent-soft. |
-| `danger` | the theme | 3:1 on `surface` | Destructive actions and errors. |
-| `on-danger` | derived | 4.5:1 on `danger` | Text and icons on danger. |
-| `danger-soft` | derived |  | Error containers; text on it uses text. |
-| `success` | the theme | 3:1 on `surface`, 3:1 on `surface-overlay` | Success state. |
-| `on-success` | derived | 4.5:1 on `success` | Text and icons on success. |
-| `success-soft` | derived |  | Success containers; text on it uses text. |
-| `warning` | the theme | 3:1 on `surface`, 3:1 on `surface-overlay` | Warning state. |
-| `on-warning` | derived | 4.5:1 on `warning` | Text and icons on warning. |
-| `warning-soft` | derived |  | Warning containers; text on it uses text. |
-| `focus` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Focus ring. |
-| `scrim` | fixed |  | Modal backdrop, translucent; a theme without it takes a near-black of its own neutral. |
-| `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | First categorical series; text in it is moved until it reads. |
-| `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Second categorical series; text in it is moved until it reads. |
-| `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Third categorical series; text in it is moved until it reads. |
-| `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Fourth categorical series; text in it is moved until it reads. |
-| `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Fifth categorical series; text in it is moved until it reads. |
-| `line-strong` | the theme | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
-| `selection` | derived | 3:1 on `surface`, 3:1 on `canvas`, 1.5:1 on `surface-overlay` | Selected-text background, from the accent's soft tone: 3:1 where text leaves room for it, less where text would no longer read on it, never under 1.5:1. |
-| `shadow` | fixed |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
-| `media` | fixed |  | Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral. |
-| `on-media` | fixed | 4.5:1 on `media`, 4.5:1 on `media-canvas` | Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`). |
-| `surface-overlay` | derived |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark. |
-| `knob` | fixed | 3:1 on `accent-solid` | The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid. |
-| `success-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Success as a dot or shape, never text. |
-| `warning-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Warning as a dot or shape, never text. |
-| `danger-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Danger as a dot or shape, never text. |
-| `media-canvas` | fixed |  | The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral. |
-| `info` | derived | 3:1 on `surface`, 3:1 on `surface-overlay` | Information that is neither good nor bad: notices and hints; a fixed blue at the accent's strength, or the accent family when the accent is that blue. |
-| `on-info` | derived | 4.5:1 on `info` | Text and icons on info. |
-| `info-soft` | derived |  | Information containers; text on it uses text. |
-| `info-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Information as a dot or shape, never text. |
-| `hue-1` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-1-soft`, 3:1 on `surface-overlay` | First categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-2` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-2-soft`, 3:1 on `surface-overlay` | Second categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-3` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-3-soft`, 3:1 on `surface-overlay` | Third categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-4` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-4-soft`, 3:1 on `surface-overlay` | Fourth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-5` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-5-soft`, 3:1 on `surface-overlay` | Fifth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-6` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-6-soft`, 3:1 on `surface-overlay` | Sixth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-7` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-7-soft`, 3:1 on `surface-overlay` | Seventh categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-8` | derived | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-8-soft`, 3:1 on `surface-overlay` | Eighth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
-| `hue-1-soft` | derived |  | Fill behind the first hue; text on it uses text. |
-| `hue-2-soft` | derived |  | Fill behind the second hue; text on it uses text. |
-| `hue-3-soft` | derived |  | Fill behind the third hue; text on it uses text. |
-| `hue-4-soft` | derived |  | Fill behind the fourth hue; text on it uses text. |
-| `hue-5-soft` | derived |  | Fill behind the fifth hue; text on it uses text. |
-| `hue-6-soft` | derived |  | Fill behind the sixth hue; text on it uses text. |
-| `hue-7-soft` | derived |  | Fill behind the seventh hue; text on it uses text. |
-| `hue-8-soft` | derived |  | Fill behind the eighth hue; text on it uses text. |
-| `chart-6` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Sixth categorical series; text in it is moved until it reads. |
-| `chart-7` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Seventh categorical series; text in it is moved until it reads. |
-| `chart-8` | derived | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Eighth categorical series; text in it is moved until it reads. |
-| `accent-solid` | derived |  | Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent. |
-| `on-accent-solid` | derived | 4.5:1 on `accent-solid`, 4.5:1 on `accent-solid-hover`, 4.5:1 on `accent-solid-pressed` | Text and icons on accent-solid. |
-| `danger-solid` | derived |  | Fill of a destructive control that is pressed and carries white marks; danger in light, a deeper danger in dark. A danger badge or label keeps danger. |
-| `on-danger-solid` | derived | 4.5:1 on `danger-solid`, 4.5:1 on `danger-solid-hover`, 4.5:1 on `danger-solid-pressed` | Text and icons on danger-solid. |
-| `accent-solid-hover` | derived |  | accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
-| `accent-solid-pressed` | derived |  | accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
-| `danger-solid-hover` | derived |  | danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
-| `danger-solid-pressed` | derived |  | danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
-| `neutral-soft` | derived | 1.3:1 on `surface`, 1.3:1 on `surface-sunken`, 1.3:1 on `surface-raised`, 1.3:1 on `canvas`, 1.3:1 on `surface-overlay` | Translucent fill of the theme's own neutral behind initials and placeholders, dark in light and light in dark, raised in alpha only as far as it shows as an edge on every floor; high contrast keeps the same tint, and a component draws its edge with a line role; text on it uses text. |
+| `canvas` | yours to choose |  | The floor of a page that does not float, and the native floor under it. |
+| `surface` | yours to choose |  | What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color. |
+| `surface-raised` | yours to choose |  | Raised cards and panels that stay in the page. On `surface-overlay` it has that color. |
+| `surface-sunken` | yours to choose |  | Inset fields and grouped backgrounds. |
+| `line` | yours to choose | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
+| `text` | yours to choose | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
+| `text-muted` | yours to choose | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
+| `text-faint` | yours to choose | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
+| `accent` | yours to choose | 4.5:1 on `surface`, 4.5:1 on `canvas`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-overlay` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
+| `on-accent` | computed | 4.5:1 on `accent` | Text and icons on accent. |
+| `accent-soft` | computed, may be written |  | Tinted containers and selected rows. |
+| `on-accent-soft` | computed, may be written | 4.5:1 on `accent-soft` | Text on accent-soft. |
+| `danger` | yours to choose | 3:1 on `surface` | Destructive actions and errors. |
+| `on-danger` | computed | 4.5:1 on `danger` | Text and icons on danger. |
+| `danger-soft` | computed, may be written |  | Error containers; text on it uses text. |
+| `success` | yours to choose | 3:1 on `surface`, 3:1 on `surface-overlay` | Success state. |
+| `on-success` | computed | 4.5:1 on `success` | Text and icons on success. |
+| `success-soft` | computed, may be written |  | Success containers; text on it uses text. |
+| `warning` | yours to choose | 3:1 on `surface`, 3:1 on `surface-overlay` | Warning state. |
+| `on-warning` | computed | 4.5:1 on `warning` | Text and icons on warning. |
+| `warning-soft` | computed, may be written |  | Warning containers; text on it uses text. |
+| `focus` | computed, may be written | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Focus ring. |
+| `scrim` | computed, may be written |  | Modal backdrop, translucent; a theme without it takes a near-black of its own neutral. |
+| `chart-1` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | First categorical series; text in it is moved until it reads. |
+| `chart-2` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Second categorical series; text in it is moved until it reads. |
+| `chart-3` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Third categorical series; text in it is moved until it reads. |
+| `chart-4` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Fourth categorical series; text in it is moved until it reads. |
+| `chart-5` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Fifth categorical series; text in it is moved until it reads. |
+| `line-strong` | yours to choose | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
+| `selection` | computed | 3:1 on `surface`, 3:1 on `canvas`, 1.5:1 on `surface-overlay` | Selected-text background, from the accent's soft tone: 3:1 where text leaves room for it, less where text would no longer read on it, never under 1.5:1. |
+| `shadow` | computed, may be written |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
+| `media` | computed |  | Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral. |
+| `on-media` | computed | 4.5:1 on `media`, 4.5:1 on `media-canvas` | Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`). |
+| `surface-overlay` | computed, may be written |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark. |
+| `knob` | computed | 3:1 on `accent-solid` | The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid. |
+| `success-mark` | computed | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Success as a dot or shape, never text. |
+| `warning-mark` | computed | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Warning as a dot or shape, never text. |
+| `danger-mark` | computed | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Danger as a dot or shape, never text. |
+| `media-canvas` | computed |  | The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral. |
+| `info` | yours to choose | 3:1 on `surface`, 3:1 on `surface-overlay` | Information that is neither good nor bad: notices and hints; a fixed blue at the accent's strength, or the accent family when the accent is that blue. |
+| `on-info` | computed | 4.5:1 on `info` | Text and icons on info. |
+| `info-soft` | computed, may be written |  | Information containers; text on it uses text. |
+| `info-mark` | computed | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `surface-overlay` | Information as a dot or shape, never text. |
+| `hue-1` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-1-soft`, 3:1 on `surface-overlay` | First categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-2` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-2-soft`, 3:1 on `surface-overlay` | Second categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-3` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-3-soft`, 3:1 on `surface-overlay` | Third categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-4` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-4-soft`, 3:1 on `surface-overlay` | Fourth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-5` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-5-soft`, 3:1 on `surface-overlay` | Fifth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-6` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-6-soft`, 3:1 on `surface-overlay` | Sixth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-7` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-7-soft`, 3:1 on `surface-overlay` | Seventh categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-8` | computed, or written in the list `hue` | 3:1 on `surface`, 3:1 on `surface-sunken`, 3:1 on `hue-8-soft`, 3:1 on `surface-overlay` | Eighth categorical hue, for tags, avatars and series past the chart colors: a dot or shape, never text. |
+| `hue-1-soft` | computed |  | Fill behind the first hue; text on it uses text. |
+| `hue-2-soft` | computed |  | Fill behind the second hue; text on it uses text. |
+| `hue-3-soft` | computed |  | Fill behind the third hue; text on it uses text. |
+| `hue-4-soft` | computed |  | Fill behind the fourth hue; text on it uses text. |
+| `hue-5-soft` | computed |  | Fill behind the fifth hue; text on it uses text. |
+| `hue-6-soft` | computed |  | Fill behind the sixth hue; text on it uses text. |
+| `hue-7-soft` | computed |  | Fill behind the seventh hue; text on it uses text. |
+| `hue-8-soft` | computed |  | Fill behind the eighth hue; text on it uses text. |
+| `chart-6` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Sixth categorical series; text in it is moved until it reads. |
+| `chart-7` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Seventh categorical series; text in it is moved until it reads. |
+| `chart-8` | computed, or written in the list `chart` | 3:1 on `surface`, 3:1 on `canvas`, 3:1 on `surface-overlay` | Eighth categorical series; text in it is moved until it reads. |
+| `accent-solid` | computed, may be written |  | Fill of a control that is pressed or switched: primary buttons, checked boxes and radios, switch tracks, a selected day, steppers, floating buttons; the accent in light, a deeper accent in dark, under white marks. A light seed, such as a yellow, stays the fill in both, under dark marks. Accent text, icons, the focus ring and filled labels such as badges keep accent. |
+| `on-accent-solid` | computed | 4.5:1 on `accent-solid`, 4.5:1 on `accent-solid-hover`, 4.5:1 on `accent-solid-pressed` | Text and icons on accent-solid. |
+| `danger-solid` | computed, may be written |  | Fill of a destructive control that is pressed and carries white marks; danger in light, a deeper danger in dark. A danger badge or label keeps danger. |
+| `on-danger-solid` | computed | 4.5:1 on `danger-solid`, 4.5:1 on `danger-solid-hover`, 4.5:1 on `danger-solid-pressed` | Text and icons on danger-solid. |
+| `accent-solid-hover` | computed |  | accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
+| `accent-solid-pressed` | computed |  | accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
+| `danger-solid-hover` | computed |  | danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
+| `danger-solid-pressed` | computed |  | danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
+| `neutral-soft` | computed | 1.3:1 on `surface`, 1.3:1 on `surface-sunken`, 1.3:1 on `surface-raised`, 1.3:1 on `canvas`, 1.3:1 on `surface-overlay` | Translucent fill of the theme's own neutral behind initials and placeholders, dark in light and light in dark, raised in alpha only as far as it shows as an edge on every floor; high contrast keeps the same tint, and a component draws its edge with a line role; text on it uses text. |
 
 ### Hover and pressed fills
 

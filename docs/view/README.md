@@ -84,7 +84,8 @@ rendered by the test suite. Blocks marked `tsx error VIEW_…` show code that is
 | --- | --- |
 | [Pages and components](guide/pages-and-components.md) | page config, `render`, components, props, keys |
 | [Layout](guide/layout.md) | flex, grid, stack, sticky, fixed, insets, keyboard, bleed, size class, units |
-| [Styling](guide/styling.md) | utilities, arbitrary values, variants, themes, `style` |
+| [Styling](guide/styling.md) | utilities, arbitrary values, variants, tokens, `style` |
+| [Theme](guide/theme.md) | `theme.json`: accent, colors, charts, corners, text sizes, a host's theme |
 | [Text](guide/text.md) | whitespace, fonts, numerics, rich text, links, selection |
 | [Images and vectors](guide/images-and-vectors.md) | images, fit, caching, vectors, icons |
 | [Canvas](guide/canvas.md) | `paint`, drawing from handlers, `paintFrame`, the 2D context, colors and fonts |

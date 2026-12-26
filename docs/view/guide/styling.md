@@ -95,10 +95,10 @@ page. On `surface-overlay`, `surface` and `surface-raised` have its color, so gi
 `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the
 whole window. A background the page writes itself is taken as written.
 
-`chart-1` to `chart-8` are at least 3:1 on both grounds, and the ones a theme derives stay apart for red- and
-green-blind readers, except in light high contrast, where two of them can look alike. Color alone is never
-enough: label the series, or dash its line. A theme that writes them chooses them for marks: a `<text>` in a
-series color takes a step of it that reads, by itself.
+`chart-1` to `chart-8` are at least 3:1 on `canvas`, `surface` and `surface-overlay`, and the ones a theme
+derives stay apart for red- and green-blind readers, except in light high contrast, where two of them can
+look alike. Color alone is never enough: label the series, or dash its line. A theme that writes them
+chooses them for marks: a `<text>` in a series color takes a step of it that reads, by itself.
 
 On `<text>`, `bg-clip-text` draws its background (color or gradient) through the glyphs instead of
 behind the box: `bg-clip-text text-transparent bg-linear-to-r from-accent to-danger`. Each such text costs
@@ -119,34 +119,12 @@ The system's increased-contrast setting (`env.highContrast`) resolves the theme'
 A black layer in a shadow token does the same; write `--alpha(var(--color-shadow) / 10%)` to say so explicitly.
 Any other literal color in a layer stays as written.
 
-An lxapp sets its own look with `theme.json` at its root. A theme may name only an accent seed. Surfaces, text,
-lines and the three status colors it leaves out come from the default theme; every other role (text on
-fills, soft fills, marks, hues, chart series, info, the overlay surface) is computed from the theme's own
-colors, so it follows the theme's surfaces and accent. A derived role the theme does set is used as
-written. `lingxia build` proves the theme's contrast pairs and ships it; the host resolves it when a page
-opens:
+The colors, corners, text sizes and timings come from the lxapp's `theme.json`, or the host's theme where it has none;
+one line is enough. [Theme](theme.md) describes the file.
 
-```json
-{ "name": "brand", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }
-```
-
-Colors the app owns, such as a connection type, a data series or a brand band, go in the theme's `colors`
-(at most 32). Each has a light and a dark value, a `use` and the surface roles it sits `on`:
-
-```json
-"colors": {
-  "net-ethernet": { "light": "#1f7a4d", "dark": "#4cc38a", "use": "graphic", "on": ["surface", "surface-sunken"] },
-  "trend-up":     { "light": "#0f7b3f", "dark": "#5bd28a", "use": "text" },
-  "brand-band":   { "light": "#1d4ed8", "dark": "#1e40af", "use": "fill" }
-}
-```
-
-`graphic` holds 3:1 against each surface, `text` 4.5:1, and a `fill` gets a label color `on-<name>` at 4.5:1
-(the palette's own dark or light ink unless `on-color` pins it). High contrast boosts each one unless it writes
-`high-contrast-light` or `high-contrast-dark`. They become role-shaped classes (`bg-brand-band`,
-`text-on-brand-band`, `border-net-ethernet/40`, `from-brand-band`) and `app.<name>` in `style` values. A name may not be a role, start with `on-`, or complete a Tailwind utility (`center` would make
-`bg-center`). Text on a gradient that has an app color among its stops names a stop's pair and is measured
-against every stop in each look. `lingxia theme check` lists every app color's pairs and ratios.
+A color of your own in it (`"brand-band": { "light": "#1d4ed8", "use": "fill" }`) becomes role-shaped classes
+(`bg-brand-band`, `text-on-brand-band`, `border-brand-band/40`, `from-brand-band`) and `app.<name>` in `style` values.
+Text on a gradient that has one among its stops names a stop's pair and is measured against every stop in each look.
 
 ```tsx error VIEW_COLOR
 export function render() {
@@ -166,7 +144,7 @@ a theme change restyles the page without a rebuild:
 | spacing unit | `p-*`, `m-*` (negatives too), `gap-*`, `inset-*`/`top-*`…, `w-*`/`h-*`/`size-*`/`min-*`/`max-*`, `basis-*`, `leading-<n>` | padding, margins, gaps, insets, sizes, flex basis, line height |
 | motion | `duration-fast\|base\|slow`, `ease-standard\|enter\|exit` | transitions |
 
-A step is frozen at the built-in theme's value at build time in translations (`translate-*`), border widths,
+A step is frozen at the default theme's value at build time in translations (`translate-*`), border widths,
 shadows and rings, mask edge positions and slider part sizes. `calc(var(--spacing) * 4 + 1px)` stays a step;
 a value that adds two steps, multiplies or divides by one, or takes `min()`/`max()` over one fails with
 `VIEW_SCALE`. Literals (`p-[13px]`, `text-[15px]`, inline `style`) and your own tokens are fixed.
@@ -176,7 +154,7 @@ Two consequences of the theme deciding:
 - A `text-*` step's line height is the theme's fixed height, not a ratio: a child with a larger literal size
   inherits it, so set its `leading-*` too.
 - `@theme` tokens that redefine a step (`--radius-xl`, `--text-sm`, `--spacing`) are ignored, and the
-  default values are the built-in theme's (`text-sm` 13/18, `rounded-lg` 10); name your own tokens instead.
+  default values are the default theme's (`text-sm` 13/18, `rounded-lg` 10); name your own tokens instead.
 
 `size-[1em]` sizes an element (an icon) to its own font size as the device's text size scales it, growing
 up to 1.5× and no further.
