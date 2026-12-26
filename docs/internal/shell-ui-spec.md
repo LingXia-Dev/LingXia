@@ -1122,7 +1122,9 @@ notifications — are on `lx.host`, never on `lx.control`.
   to the work area. Sizes are hints, clamped by
   admission (§4.3); a non-finite, negative or malformed size fails with
   `E_INVALID_ARG`, while too little room degrades instead of failing.
-- `interaction.closeButton` adds the standard circular close control. A float
+- `interaction.closeButton` adds the standard circular close control. Over a web document native
+  code owns it lies in a strip of its own, 48 high, below the status bar and the notch; the float
+  keeps its size and the document gets the rest. Over anything else it lies on the content. A float
   with `dismiss: 'none'` needs it or its own close path. A modal float blocks
   input to what it covers (§5.5) and restores focus on close.
 - An explicit `placement` changes only the live instance, never the declaration or the

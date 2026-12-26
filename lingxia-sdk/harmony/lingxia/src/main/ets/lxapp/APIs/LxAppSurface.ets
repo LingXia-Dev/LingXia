@@ -10,7 +10,7 @@ import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumen
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
-import { SurfaceCloseButton } from './surface/SurfaceChrome';
+import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './surface/SurfaceChrome';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
@@ -873,6 +873,12 @@ export const SURFACE_TOUCH_AREA_KEY = 'lxSurfaceTouchArea';
 @Component
 export struct SurfaceManager {
   @State @Watch('publishTouchArea') private surfaces: SurfaceRenderState[] = [];
+  @StorageProp('lxHostRoles') private rolesRevision: number = 0;
+  /** Counts the scheme changes, for the strips to follow. */
+  @State private appearanceRevision: number = 0;
+  /** What the status bar and the notch cover of the screen's top. */
+  @State private safeTop: number = 0;
+  private stopSafeTop: () => void = () => {};
   @StorageProp('lxAsideState') @Watch('publishTouchArea') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
@@ -897,10 +903,12 @@ export struct SurfaceManager {
   aboutToAppear() {
     LxAppSurface.setManagerRef(this);
     addWebViewUiCallback(this.webViewUiCallback);
+    this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
   }
 
   aboutToDisappear() {
     LxAppSurface.clearManagerRef(this);
+    this.stopSafeTop();
     removeWebViewUiCallback(this.webViewUiCallback);
     this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
     this.surfaces = [];
@@ -917,6 +925,7 @@ export struct SurfaceManager {
       next.push(surface);
     });
     this.surfaces = next;
+    this.appearanceRevision++;
   }
 
   public present(state: SurfaceLayoutConfig): boolean {
@@ -1118,7 +1127,8 @@ export struct SurfaceManager {
         }
         .width(surface.isVisible ? (surface.widthVp > 0 ? `${surface.widthVp}vp` : '90%') : 1)
         .height(surface.isVisible ? (surface.heightVp > 0 ? `${surface.heightVp}vp` : '60%') : 1)
-        .backgroundColor(surface.content === CONTENT_URL ? Color.White : Color.Transparent)
+        .padding({ top: this.documentTop(surface) })
+        .backgroundColor(this.cardColor(surface))
         .borderRadius(this.getBorderRadius(surface))
         .clip(!this.shouldUseFullscreenWindow(surface))
         .visibility(Visibility.Visible)
@@ -1160,7 +1170,7 @@ export struct SurfaceManager {
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.getBorderRadius(surface),
+        renderBorderRadius: this.contentBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1284,7 +1294,7 @@ export struct SurfaceManager {
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.getBorderRadius(surface),
+        renderBorderRadius: this.contentBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1326,6 +1336,7 @@ export struct SurfaceManager {
   @Builder
   private buildSurfaceCloseButton(surface: SurfaceRenderState): void {
     SurfaceCloseButton({
+      documentTop: this.documentTop(surface),
       surfaceRightVp: this.shouldUseFullscreenWindow(surface)
         ? surface.screenWidthVp
         : surface.leftVp + surface.widthVp,
@@ -1524,6 +1535,31 @@ export struct SurfaceManager {
       bottomLeft: SURFACE_CORNER_RADIUS,
       bottomRight: SURFACE_CORNER_RADIUS
     };
+  }
+
+  /** The content's corners: square where a strip lies above it. */
+  private contentBorderRadius(surface: SurfaceRenderState): BorderRadiuses {
+    const card = this.getBorderRadius(surface);
+    if (!hasDocumentStrip(surface)) {
+      return card;
+    }
+    return { topLeft: 0, topRight: 0, bottomLeft: card.bottomLeft, bottomRight: card.bottomRight };
+  }
+
+  /** 0 without a strip. */
+  private documentTop(surface: SurfaceRenderState): number {
+    if (!hasDocumentStrip(surface)) {
+      return 0;
+    }
+    return documentTopVp(this.shouldUseFullscreenWindow(surface) ? 0 : surface.topVp, this.safeTop);
+  }
+
+  private cardColor(surface: SurfaceRenderState): ResourceColor {
+    if (hasDocumentStrip(surface)) {
+      const dark = FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId);
+      return stripFloor(surface.appId, dark, this.rolesRevision + this.appearanceRevision);
+    }
+    return surface.content === CONTENT_URL ? Color.White : Color.Transparent;
   }
 
   private shouldUseFullscreenWindow(surface: SurfaceRenderState): boolean {

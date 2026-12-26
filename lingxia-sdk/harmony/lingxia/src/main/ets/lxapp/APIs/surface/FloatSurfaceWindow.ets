@@ -24,7 +24,7 @@ import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocu
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
-import { SurfaceCloseButton } from './SurfaceChrome';
+import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './SurfaceChrome';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
@@ -79,7 +79,10 @@ export class FloatSurfaceWindowManager {
   }
 
   public static appearanceDarkForWebTag(webTag: string): boolean {
-    const appId = extractWebTag(webTag)?.appId ?? '';
+    return FloatSurfaceWindowManager.appearanceDarkForApp(extractWebTag(webTag)?.appId ?? '');
+  }
+
+  public static appearanceDarkForApp(appId: string): boolean {
     // No change pushed yet for this app: it draws in the scheme of the lxapp on screen.
     return FloatSurfaceWindowManager.appearanceByApp.get(appId) ?? LxAppContainer.appearanceDarkNow();
   }
@@ -211,6 +214,12 @@ struct LingXiaFloatSurfacePage {
   @State private pageWebTag: string = '';
   @State private layout: SurfaceLayoutConfig | null = null;
   @State private appearanceDark: boolean = false;
+  @StorageProp('lxHostRoles') private rolesRevision: number = 0;
+  /** The scheme of the lxapp a web document was opened over. */
+  @State private stripDark: boolean = false;
+  /** What the status bar and the notch cover of the screen's top. */
+  @State private safeTop: number = 0;
+  private stopSafeTop: () => void = () => {};
   /** A GPU page shown in this float: its XComponent lives here, not in the main window. */
   @State private gpuPage: GpuPageModel | undefined = undefined;
   private gpuCreated = (page: GpuPageModel): void => {
@@ -230,6 +239,7 @@ struct LingXiaFloatSurfacePage {
     // A GPU page has no web view tag; its layout's tag names the app.
     const webTag = this.pageWebTag.length > 0 ? this.pageWebTag : (this.layout?.webTag ?? '');
     if ((extractWebTag(webTag)?.appId ?? '') === appId) this.appearanceDark = dark;
+    if (this.layout?.appId === appId) this.stripDark = dark;
   };
 
   aboutToAppear() {
@@ -237,6 +247,11 @@ struct LingXiaFloatSurfacePage {
     this.layout = FloatSurfaceWindowManager.layoutFor(this.lxFloatKey);
     if (!this.layout) {
       LxLog.e(TAG, `float page has no layout key=${this.lxFloatKey}`);
+    } else {
+      this.stripDark = FloatSurfaceWindowManager.appearanceDarkForApp(this.layout.appId);
+      if (hasDocumentStrip(this.layout)) {
+        this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
+      }
     }
     addWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.addAppearanceHandler(this.appearanceHandler);
@@ -250,6 +265,7 @@ struct LingXiaFloatSurfacePage {
   }
 
   aboutToDisappear() {
+    this.stopSafeTop();
     GpuPages.off(this.gpuCreated);
     removeWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.removeAppearanceHandler(this.appearanceHandler);
@@ -310,6 +326,22 @@ struct LingXiaFloatSurfacePage {
 
   private isFullscreen(): boolean {
     return this.layout?.fullWidth === true && this.layout?.fullHeight === true;
+  }
+
+  /** 0 without a strip. */
+  private documentTop(): number {
+    const layout = this.layout;
+    if (!layout || !hasDocumentStrip(layout)) {
+      return 0;
+    }
+    return documentTopVp(this.isFullscreen() ? 0 : layout.topVp, this.safeTop);
+  }
+
+  private cardColor(): ResourceColor {
+    if (hasDocumentStrip(this.layout!)) {
+      return stripFloor(this.layout!.appId, this.stripDark, this.rolesRevision);
+    }
+    return this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent;
   }
 
   build() {
@@ -441,7 +473,8 @@ struct LingXiaFloatSurfacePage {
         .width(this.isFullscreen() ? '100%' : `${this.layout!.widthVp}vp`)
         .height(this.isFullscreen() ? '100%' : `${this.layout!.heightVp}vp`)
         .position(this.isFullscreen() ? { x: 0, y: 0 } : { x: this.layout!.leftVp, y: this.layout!.topVp })
-        .backgroundColor(this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent)
+        .padding({ top: this.documentTop() })
+        .backgroundColor(this.cardColor())
         .borderRadius(this.isFullscreen() ? 0 : FLOAT_CORNER_RADIUS)
         .clip(!this.isFullscreen())
         if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
@@ -449,6 +482,7 @@ struct LingXiaFloatSurfacePage {
         }
         if (this.layout!.closeButton) {
           SurfaceCloseButton({
+            documentTop: this.documentTop(),
             surfaceRightVp: this.isFullscreen() ? this.layout!.screenWidthVp : this.layout!.leftVp + this.layout!.widthVp,
             surfaceTopVp: this.isFullscreen() ? 0 : this.layout!.topVp,
             onPressed: () => {

@@ -1061,6 +1061,7 @@ class LxAppActivity : AppCompatActivity() {
         if (::aside.isInitialized) aside.restyle()
         sheet?.restyle()
         com.lingxia.lxapp.chrome.CapsuleMenuBottomSheet.refresh()
+        com.lingxia.lxapp.APIs.LxAppSurface.restyleStrips(this)
     }
     fun getCapsuleRectJSON(requestingAppId: String): String = mainPane.getCapsuleRectJSON(requestingAppId)
     fun getImmersiveTabBarInsetDp(requestingAppId: String): String = mainPane.getImmersiveTabBarInsetDp(requestingAppId)

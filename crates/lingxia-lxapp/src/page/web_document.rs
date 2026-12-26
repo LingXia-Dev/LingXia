@@ -94,7 +94,8 @@ impl WebDocumentRequest {
     }
 }
 
-/// Where [`open`] shows a web document.
+/// Where [`open`] shows a web document. A close button lies in a strip above the document, 48 points
+/// high, which the size given here includes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WebDocumentPlacement {
     /// A bottom sheet with a close button.

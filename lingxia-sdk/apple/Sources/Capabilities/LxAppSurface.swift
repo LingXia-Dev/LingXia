@@ -455,7 +455,9 @@ enum LxAppSurface {
                 width: surfaceFrame.width,
                 height: surfaceFrame.height
             )
-            let card = FloatCard(appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius)
+            let card = FloatCard(
+                appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius,
+                strip: urlCallback && closeButton ? DocumentStrip.height : 0)
             windowContent.addSubview(card)
             contentHost = card.content
             floatLayout?.card = card
@@ -585,7 +587,10 @@ enum LxAppSurface {
             // attach its own compositing layers after presentation; placing the
             // button in the window overlay prevents those layers from covering
             // part of the circle.
-            addCloseButton(to: windowContent, anchoredTo: contentHost, id: id, appId: appId)
+            let card = contentHost.superview as? FloatCard
+            addCloseButton(
+                to: windowContent, anchoredTo: card ?? contentHost, margin: card?.closeButtonMargin ?? 12,
+                id: id, appId: appId)
         }
 
         // A popup (kind == kindPopup, non-aside) is a float: created + registered
@@ -633,6 +638,7 @@ enum LxAppSurface {
     private static func addCloseButton(
         to overlay: NSView,
         anchoredTo content: NSView? = nil,
+        margin: CGFloat = 12,
         id: String,
         appId: String
     ) {
@@ -642,10 +648,10 @@ enum LxAppSurface {
         button.identifier = NSUserInterfaceItemIdentifier("LingXiaSurfaceCloseButton")
         overlay.addSubview(button, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
-            button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -12),
-            button.topAnchor.constraint(equalTo: anchor.topAnchor, constant: 12),
-            button.widthAnchor.constraint(equalToConstant: 32),
-            button.heightAnchor.constraint(equalToConstant: 32),
+            button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -margin),
+            button.topAnchor.constraint(equalTo: anchor.topAnchor, constant: margin),
+            button.widthAnchor.constraint(equalToConstant: DocumentStrip.button),
+            button.heightAnchor.constraint(equalToConstant: DocumentStrip.button),
         ])
     }
 
@@ -2109,6 +2115,8 @@ enum LxAppSurface {
         let id: String
         let appId: String
         let contentView = UIView()
+        /// Where the content goes: all of `contentView`, or what the strip leaves of it.
+        let contentHost: UIView
         private let contentFrame: CGRect
         /// True when the surface fills the whole window. This can be an adaptive
         /// aside/main drill-in or an explicitly full-screen float.
@@ -2120,6 +2128,8 @@ enum LxAppSurface {
         private let closeButtonVisible: Bool
         private let dismissOnOutside: Bool
         private let modal: Bool
+        /// The strip above a web document native code owns, which the close button lies in.
+        private let hasStrip: Bool
 
         init(
             id: String,
@@ -2129,7 +2139,8 @@ enum LxAppSurface {
             usesDrillInChrome: Bool,
             closeButtonVisible: Bool,
             dismissOnOutside: Bool,
-            modal: Bool
+            modal: Bool,
+            hasStrip: Bool
         ) {
             self.id = id
             self.appId = appId
@@ -2139,6 +2150,8 @@ enum LxAppSurface {
             self.closeButtonVisible = closeButtonVisible
             self.dismissOnOutside = dismissOnOutside
             self.modal = modal
+            self.hasStrip = hasStrip
+            contentHost = hasStrip ? UIView() : contentView
             super.init(nibName: nil, bundle: nil)
             modalPresentationStyle = .overFullScreen
         }
@@ -2180,6 +2193,7 @@ enum LxAppSurface {
             contentView.layer.masksToBounds = true
             contentView.isUserInteractionEnabled = true
             view.addSubview(contentView)
+            if hasStrip { layOutStrip() }
 
             if closeButtonVisible {
                 let close = UIButton(type: .system)
@@ -2192,8 +2206,13 @@ enum LxAppSurface {
                 close.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
                 view.addSubview(close)
                 NSLayoutConstraint.activate([
-                    close.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
-                    close.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+                    close.trailingAnchor.constraint(
+                        equalTo: contentView.trailingAnchor,
+                        constant: hasStrip ? -DocumentStrip.buttonMargin : -12),
+                    hasStrip
+                        ? close.bottomAnchor.constraint(
+                            equalTo: contentHost.topAnchor, constant: -DocumentStrip.buttonMargin)
+                        : close.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
                     close.widthAnchor.constraint(equalToConstant: 32),
                     close.heightAnchor.constraint(equalToConstant: 32),
                 ])
@@ -2223,6 +2242,40 @@ enum LxAppSurface {
                     action.heightAnchor.constraint(equalToConstant: 36),
                 ])
             }
+        }
+
+        /// The document starts below the strip, and the strip below the status bar and the notch.
+        private func layOutStrip() {
+            contentHost.translatesAutoresizingMaskIntoConstraints = false
+            contentHost.backgroundColor = .systemBackground
+            contentView.addSubview(contentHost)
+            let atTheTop = contentHost.topAnchor.constraint(
+                equalTo: contentView.topAnchor, constant: DocumentStrip.height)
+            atTheTop.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                atTheTop,
+                contentHost.topAnchor.constraint(
+                    greaterThanOrEqualTo: contentView.topAnchor, constant: DocumentStrip.height),
+                contentHost.topAnchor.constraint(
+                    greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: DocumentStrip.height),
+                contentHost.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+                contentHost.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+                contentHost.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            ])
+            updateFloor()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(updateFloor), name: .tabBarStateChanged, object: nil)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+                (controller: PopupViewController, _) in controller.updateFloor()
+            }
+        }
+
+        /// The strip has its lxapp's floor, in the lxapp's scheme, which this window does not carry.
+        @objc private func updateFloor() {
+            let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId) ?? LxAppAppearanceRegistry.hostIsDark()
+            contentView.backgroundColor = HostRole
+                .color("surface-overlay", of: appId, LxAppAppearanceRegistry.overlayColors.surface)
+                .resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
         }
 
         @objc private func closeFullScreen() {
@@ -2341,7 +2394,8 @@ enum LxAppSurface {
             usesDrillInChrome: usesDrillInChrome,
             closeButtonVisible: closeButton,
             dismissOnOutside: dismissOnOutside,
-            modal: modal
+            modal: modal,
+            hasStrip: urlCallback && closeButton
         )
         let window = SurfaceWindow(windowScene: windowScene)
         window.passesBackgroundTouches = !modal && !dismissOnOutside
@@ -2399,7 +2453,7 @@ enum LxAppSurface {
                 urlString: urlString,
                 ephemeralWebData: ephemeralWebData,
                 urlCallback: urlCallback,
-                in: controller.contentView
+                in: controller.contentHost
             ) else { return false }
             browserTabId = opened.browserTabId
             webView = opened.webView
@@ -2419,7 +2473,7 @@ enum LxAppSurface {
             window: window
         )
         if let tabId = browserTabId {
-            attachManagedBrowserTab(id: id, tabId: tabId, to: controller.contentView, attempt: 0)
+            attachManagedBrowserTab(id: id, tabId: tabId, to: controller.contentHost, attempt: 0)
         }
         window.makeKeyAndVisible()
         return true
