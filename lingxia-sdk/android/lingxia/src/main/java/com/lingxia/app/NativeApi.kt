@@ -148,7 +148,20 @@ internal object NativeApi {
 
     /** [themeRole] as a colour; null when it has none. */
     fun themeColor(appId: String, role: String, dark: Boolean): Int? =
-        runCatching { themeRole(appId, role, dark) }.getOrNull()
+        colorOf { themeRole(appId, role, dark) }
+
+    /**
+     * What lies under a page ([shown] is its instance id or webtag, or empty for the page [appId]
+     * shows) or a float (its surface id), as `#RRGGBB`; empty once it is gone.
+     */
+    @JvmStatic
+    external fun floorOf(appId: String, shown: String): String
+
+    /** [floorOf] as a colour; null when there is none. */
+    fun floorColor(appId: String, shown: String): Int? = colorOf { floorOf(appId, shown) }
+
+    private fun colorOf(read: () -> String): Int? =
+        runCatching(read).getOrNull()
             ?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
 

@@ -826,6 +826,11 @@ mod tests {
                     looks.role(Role::Canvas, dark, high_contrast),
                     "{path}: the floor under it, too"
                 );
+                assert_eq!(
+                    app.floor_of(&page.instance_id_string()),
+                    Some(page.theme_role(Role::Canvas)),
+                    "{path}: and what its host lays there"
+                );
                 let bar = app.resolved_navigation_bar_style(path);
                 let capsule = app.resolved_capsule_style(path);
                 assert_eq!(
@@ -1078,6 +1083,15 @@ mod tests {
         let app = crate::lxapp::TestApp(app);
 
         let plugin_path = crate::plugin::build_plugin_page_path(&plugin_id, "pages/entry");
+        // The host asks for the page it shows, whichever page is on top.
+        let entry = app.get_or_create_page(&plugin_path).instance_id_string();
+        let dark = app.appearance_state().resolved.is_dark();
+        let own = app.theme_looks_for_path(&plugin_path);
+        let contrast = super::super::theme::high_contrast();
+        for role in [Role::Text, Role::LineStrong] {
+            let its = own.role(role, dark, contrast);
+            assert_eq!(app.role_of(&entry, role.name()), Some(its));
+        }
         let host_surface = app.theme_looks().role(Role::Surface, false, false);
         let plugin_surface =
             app.theme_looks_for_path(&plugin_path)

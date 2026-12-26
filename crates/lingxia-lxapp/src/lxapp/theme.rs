@@ -62,6 +62,26 @@ pub fn theme_role(appid: &str, role: &str, dark: bool) -> Option<Rgba> {
     }
 }
 
+/// What lies under what a host shows, in the look it has now, until it has drawn and where it
+/// draws nothing: `shown` is a page's instance id or webtag, a float's surface id, or empty for the
+/// page `appid` shows. A float with a web document in it lies on its lxapp's. `None` once that is
+/// gone.
+pub fn floor_of(appid: &str, shown: &str) -> Option<Rgba> {
+    super::try_get(appid)?.floor_of(shown)
+}
+
+/// `role` in the theme and look of what [`floor_of`] answers for, for the edge round it.
+pub fn role_of(appid: &str, shown: &str, role: &str) -> Option<Rgba> {
+    super::try_get(appid)?.role_of(shown, role)
+}
+
+/// What a host shows of an lxapp.
+struct Shown {
+    /// `None` for a web document.
+    page: Option<crate::PageInstance>,
+    floats: bool,
+}
+
 /// `--lx-<role>` for every role but the host's own and `--lx-app-<name>` for every app colour of
 /// one look, as CSS declarations.
 fn declarations(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> String {
@@ -141,6 +161,7 @@ impl super::LxApp {
         let revision = REVISION.fetch_add(1, Ordering::AcqRel) + 1;
         self.state.lock().unwrap().theme_looks = None;
         self.sync_host_ui();
+        self.ask_for_floors();
         let mut pages = 0;
         for page in self.live_page_instances() {
             page.push_theme(&page.theme_pack_or_default(), revision);
@@ -150,6 +171,66 @@ impl super::LxApp {
             pages += usize::from(!own);
         }
         pages
+    }
+
+    /// What [`floor_of`] answers may have moved: hosts ask again for what they show.
+    pub(crate) fn ask_for_floors(&self) {
+        self.platform.host_roles_changed();
+    }
+
+    /// See [`floor_of`].
+    pub(crate) fn floor_of(&self, shown: &str) -> Option<Rgba> {
+        let shown = self.shown(shown)?;
+        let floor = if shown.floats {
+            Role::SurfaceOverlay
+        } else {
+            Role::Canvas
+        };
+        Some(self.role_on(&shown, floor))
+    }
+
+    /// See [`role_of`].
+    pub(crate) fn role_of(&self, shown: &str, role: &str) -> Option<Rgba> {
+        let role = Role::from_name(role).filter(|role| !role.host_only())?;
+        Some(self.role_on(&self.shown(shown)?, role))
+    }
+
+    fn shown(&self, shown: &str) -> Option<Shown> {
+        let on_page = |page: crate::PageInstance| Shown {
+            floats: page.floats(),
+            page: Some(page),
+        };
+        if shown.is_empty() {
+            let page = (self.peek_current_page_path()).and_then(|path| self.get_page(&path));
+            return Some(page.map_or_else(
+                || Shown {
+                    page: None,
+                    floats: self.current_open_region() == Some(super::LxAppOpenRegion::Sheet),
+                },
+                on_page,
+            ));
+        }
+        let tag = lingxia_surface::WebTag::from(shown);
+        let instance = tag.page_instance_id().unwrap_or(shown);
+        self.get_page_by_instance_id_str(instance)
+            .or_else(|| self.surface_page(shown))
+            .map(on_page)
+            .or_else(|| {
+                Some(Shown {
+                    page: None,
+                    floats: self.surface_floats(shown)?,
+                })
+            })
+    }
+
+    fn role_on(&self, shown: &Shown, role: Role) -> Rgba {
+        match &shown.page {
+            Some(page) => page.theme_role(role),
+            None => {
+                let dark = self.appearance_state().resolved.is_dark();
+                self.theme_looks().role(role, dark, high_contrast())
+            }
+        }
     }
 
     /// The looks of the theme this lxapp renders with.

@@ -335,9 +335,9 @@ internal class SheetRegion(private val activity: LxAppActivity) {
         }
         val dark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        // The page's own overlay color, so the card and the page on it are one surface.
+        // The page's own floor, so the card and the page on it are one surface.
         sheetCard.setBackgroundColor(
-            activeAppId?.let { NativeApi.themeColor(it, "surface-overlay", dark) }
+            activeAppId?.let { NativeApi.floorColor(it, activePane?.getCurrentPageWebTag().orEmpty()) }
                 ?: if (dark) SURFACE_DARK else SURFACE_LIGHT)
         backdrop.setBackgroundColor(
             NativeApi.themeColor("", "scrim", dark) ?: if (dark) SCRIM_DARK else SCRIM_LIGHT)

@@ -6,6 +6,7 @@ import { window, display, FrameCallback, componentSnapshot, componentUtils } fro
 import { image } from '@kit.ImageKit';
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
+import { floorColor } from './HostRole';
 import { Lingxia } from '../app/Lingxia';
 import { LxAppSurface } from './APIs/LxAppSurface';
 import {
@@ -56,18 +57,12 @@ const COLOR_BLACK = '#000000';
 const COLOR_TRANSPARENT = Color.Transparent;
 
 /**
- * The canvas behind the page: the `canvas` role of the lxapp's theme. The web stack is
+ * The canvas behind the page: the page's own floor. The web stack is
  * transparent, so a strip the page does not cover (a pull-to-refresh) shows this, not the
  * ability window's system white.
  */
-function resolveCanvasColor(appId: string, dark: boolean, inSheet: boolean): ResourceColor {
-  try {
-    const color: string = themeRole(appId, inSheet ? 'surface-overlay' : 'canvas', dark);
-    return color.length > 0 ? color : COLOR_TRANSPARENT;
-  } catch (_error) {
-    // Runtime not up yet; the page paints over this almost immediately.
-    return COLOR_TRANSPARENT;
-  }
+function resolveCanvasColor(appId: string, webTag: string, dark: boolean, revision: number): ResourceColor {
+  return floorColor(appId, webTag, dark, revision) || COLOR_TRANSPARENT;
 }
 
 /** The pull-to-refresh spinner: the theme's `accent`; empty keeps the system colour. */
@@ -143,8 +138,6 @@ export struct LxAppContainer {
   @Prop closeCallback: string = ''
   /** Kept mounted under another app or out of view: its tab bar is not on screen. */
   @Prop @Watch('onHiddenChanged') hidden: boolean = false
-  /** Shown as a sheet: the floor under its pages is an overlay's. */
-  @Prop inSheet: boolean = false
   /** Set while a sheet's height follows a drag or a settle: the app reads its size once it rests. */
   @Prop @Watch('onSurfaceReportsHeld') holdsSurfaceReports: boolean = false
   @State path: string = ''
@@ -170,6 +163,7 @@ export struct LxAppContainer {
   @State tabBarRefreshKey: number = 0  // Force TabBar refresh when data changes
   @State navbarRefreshKey: number = 0  // Force NavigationBar refresh when data changes
   @State appearanceDark: boolean = false
+  @StorageProp('lxHostRoles') private rolesRevision: number = 0
   /** The page column's picture from before a scheme change, until the page shows the new one.
    *  Kept out of state so the PixelMaps are not wrapped; `schemeFadeShown` redraws it. */
   private schemeFade: SchemeFadePicture[] = []
@@ -1142,7 +1136,7 @@ export struct LxAppContainer {
           tabbar: this.tabBarState,
           appId: this.appId,
           refreshKey: key,
-          pageCanvasColor: resolveCanvasColor(this.appId, this.appearanceDark, this.inSheet),
+          pageCanvasColor: resolveCanvasColor(this.appId, this.currentWebTag, this.appearanceDark, this.rolesRevision),
           bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
           covered: this.isGpuTopLayer() || this.hidden,
           themeBar: this.currentGpuChrome()?.bar ?? 0,
@@ -1457,7 +1451,7 @@ export struct LxAppContainer {
     // background: the stack inside is transparent, so without a colour here
     // the pull bares the ability window, which is system white in both
     // appearances.
-    .backgroundColor(resolveCanvasColor(this.appId, this.appearanceDark, this.inSheet))
+    .backgroundColor(resolveCanvasColor(this.appId, this.currentWebTag, this.appearanceDark, this.rolesRevision))
     .width('100%')
     .height('100%')
     // No shared navbar padding here: each webview wrapper reserves its own
@@ -2550,7 +2544,7 @@ export struct LxAppContainer {
         page: page,
         chromeInsets: this.getGpuChromeInsets(page.webTag),
         pageVisible: this.isGpuPageShown(page.webTag),
-        floor: resolveCanvasColor(this.appId, this.pageAppearanceDark(page.webTag), this.inSheet),
+        floor: resolveCanvasColor(this.appId, page.webTag, this.pageAppearanceDark(page.webTag), this.rolesRevision),
         appearanceDark: this.pageAppearanceDark(page.webTag),
       })
         .translate(this.getRenderTranslation(page.webTag))

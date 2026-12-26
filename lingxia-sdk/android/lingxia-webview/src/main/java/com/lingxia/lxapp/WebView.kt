@@ -31,14 +31,15 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             isForceDarkAllowed = false
         }
-        // Pre-first-paint canvas follows the resolved DayNight theme instead
-        // of stock white, so dark lxapps don't flash on load — except during a
-        // cold start under the launch cover, where the launch background is
-        // what the user is already looking at. A home page that redirects on
-        // boot builds a second WebView while the cover is still up, and this
-        // canvas is what fills the cover's frame until that page paints.
-        WebViews.pageBackground(context)?.let { setBackgroundColor(it) }
     }
+
+    // Before it can be seen, and again wherever it is shown next.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        layFloor()
+    }
+
+    override fun layFloor() = WebViews.layFloor(this, this)
 
     override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
     private var pullClaimedGesture = false

@@ -94,8 +94,8 @@ internal object LxAppSurface {
         val immersive: Boolean,
         /** Hosted as a tab of the activity's side panel, which owns its visibility. */
         val inAside: Boolean = false,
-        /** The card under a [DocumentStrip], in its lxapp's floor colour. */
-        val stripGround: GradientDrawable? = null,
+        /** The card, in the colour of what it holds. */
+        val ground: GradientDrawable? = null,
         var windowSnapshot: ImmersiveWindowUi.Snapshot? = null,
     )
 
@@ -522,7 +522,7 @@ internal object LxAppSurface {
         val ground = GradientDrawable()
         val surface = FrameLayout(activity).apply {
             background = ground.apply {
-                setColor(if (request.hasStrip) stripColor(activity, request.appId) else Color.WHITE)
+                setColor(floorColor(activity, request.appId, request.id))
                 if (seatedSheet) {
                     // A bottom sheet sits on the screen edge (its background
                     // runs under the navigation bar), so only the top corners
@@ -623,7 +623,7 @@ internal object LxAppSurface {
             fullScreen = fillsScreen,
             modal = request.modal,
             immersive = immersive,
-            stripGround = ground.takeIf { request.hasStrip },
+            ground = ground,
         )
         synchronized(stateLock) {
             entries[request.id] = entry
@@ -1203,16 +1203,17 @@ internal object LxAppSurface {
         ) - place[1]
     }
 
-    /** The floor of a float of [appId], in the scheme that lxapp has now. */
-    private fun stripColor(activity: Activity, appId: String): Int {
-        val dark = LxApp.appearanceDarkFor(appId) ?: LxApp.hostAppearanceDark()
-        return NativeApi.themeColor(appId, "surface-overlay", dark) ?: OverlayPalette.of(activity).surface
-    }
+    /**
+     * What the float [id] lies on: seen until its page draws, and below it where a sheet runs under
+     * the navigation bar. The page's own floor, so the two are one surface.
+     */
+    private fun floorColor(activity: Activity, appId: String, id: String): Int =
+        NativeApi.floorColor(appId, id) ?: OverlayPalette.of(activity).surface
 
-    /** Main thread: the theme or the scheme changed under the strips on screen. */
-    fun restyleStrips(activity: Activity) {
+    /** Main thread: the theme or the scheme changed under the floats on screen. */
+    fun restyleFloors(activity: Activity) {
         synchronized(stateLock) { entries.values.toList() }.forEach { entry ->
-            entry.stripGround?.setColor(stripColor(activity, entry.appId))
+            entry.ground?.setColor(floorColor(activity, entry.appId, entry.id))
         }
     }
 

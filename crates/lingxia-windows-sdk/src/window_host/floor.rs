@@ -1,4 +1,4 @@
-//! What a page lies on until it draws: its lxapp's `canvas`, or `surface-overlay` in a float.
+//! What a page lies on until it draws, as the core answers for it.
 
 use super::*;
 use lingxia_theme::Role;
@@ -9,14 +9,6 @@ use windows::Win32::Graphics::Gdi::{
 /// Lets every page's WebView come up on its floor.
 pub fn install() {
     lingxia_webview::platform::windows::set_windows_page_floor_provider(of_page);
-}
-
-fn role(floats: bool) -> Role {
-    if floats {
-        Role::SurfaceOverlay
-    } else {
-        Role::Canvas
-    }
 }
 
 fn floats(webtag_key: &str) -> bool {
@@ -34,8 +26,7 @@ fn rgb(color: lingxia_theme::Rgba) -> u32 {
 
 /// `0xRRGGBB`; `None` for content that is no lxapp's page.
 fn of_page(webtag: &WebTag) -> Option<u32> {
-    let page = lxapp::find_page_by_webtag(&webtag.extract_appid(), webtag.key())?;
-    Some(rgb(page.theme_role(role(floats(webtag.key())))))
+    lxapp::theme::floor_of(&webtag.extract_appid(), webtag.key()).map(rgb)
 }
 
 /// Whose look the card of `webtag` has. The web view of a document native code owns may be a tab
@@ -52,7 +43,7 @@ fn of_content(webtag: &WebTag) -> Option<u32> {
             let dark = lxapp::try_get(&appid).map_or_else(lxapp::host_appearance_dark, |app| {
                 app.appearance_state().resolved.is_dark()
             });
-            rgb(lxapp::theme::app_role(&appid, role(true), dark))
+            rgb(lxapp::theme::app_role(&appid, Role::SurfaceOverlay, dark))
         })
     })
 }

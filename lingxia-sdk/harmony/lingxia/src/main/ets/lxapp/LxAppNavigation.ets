@@ -7,7 +7,7 @@ import { Lingxia } from '../app/Lingxia';
 import { LxApp } from './LxApp';
 import { LxAppContainer, RunOnFrame } from './LxAppContainer';
 import { HostOverlays } from './HostOverlays';
-import { HostPalette, appRole } from './HostRole';
+import { HostPalette, floorColor } from './HostRole';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
@@ -60,9 +60,9 @@ const SHEET_PALETTE: HostPalette<SheetPalette> = new HostPalette<SheetPalette>(
     return { scrim: role('scrim'), grabber: role('line-strong-on-overlay') };
   });
 
-/** The card in the page's own overlay colour, so the two are one surface. */
-function sheetSurface(appId: string, dark: boolean): string {
-  const color: string = appRole(appId, 'surface-overlay', dark);
+/** The card in the page's own floor, so the two are one surface. */
+function sheetSurface(appId: string, dark: boolean, revision: number): string {
+  const color: string = floorColor(appId, '', dark, revision);
   return color.length > 0 ? color : (dark ? SHEET_SURFACE_DARK : SHEET_SURFACE_LIGHT);
 }
 
@@ -1044,7 +1044,6 @@ export struct LxAppNavigation {
             closeCallback: 'navigation',
             navigationTrigger: 0,
             hidden: !this.guest(index).visible,
-            inSheet: this.guest(index).sheet,
             holdsSurfaceReports: this.sheetMoving(index)
           })
           .width('100%')
@@ -1064,7 +1063,7 @@ export struct LxAppNavigation {
       .width('100%')
       .height(this.slotCardHeight(index))
       .backgroundColor(this.guest(index).sheet
-        ? sheetSurface(this.guest(index).appId, this.appearanceDark) : Color.White)
+        ? sheetSurface(this.guest(index).appId, this.appearanceDark, this.hostRoles) : Color.White)
       .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
       .clip(true)
       .expandSafeArea(

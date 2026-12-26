@@ -2049,7 +2049,7 @@ impl PageInstance {
     }
 
     /// Whether this page lies over others, as a sheet, drawer or dialog.
-    fn floats(&self) -> bool {
+    pub(crate) fn floats(&self) -> bool {
         self.owning_lxapp().page_floats(&self.instance_id_string())
     }
 

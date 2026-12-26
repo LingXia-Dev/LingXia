@@ -1,7 +1,7 @@
 #if os(macOS)
 import AppKit
 
-/// A float's card: the ground of its lxapp's floating pages, seen until the page draws, with a
+/// A float's card: the floor of what it holds, seen until that draws, with a
 /// shadow and a hairline that part it from what lies under it.
 final class FloatCard: NSView {
     /// How far the shadow is seen past the card.
@@ -16,11 +16,13 @@ final class FloatCard: NSView {
     private let body = NSView()
     private let strip: CGFloat
     private let appId: String
+    private let surfaceId: String
     private var spinner: NSProgressIndicator?
 
     /// `strip` keeps the top of the card free for the close button of a web document.
-    init(appId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
+    init(appId: String, surfaceId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
         self.appId = appId
+        self.surfaceId = surfaceId
         self.strip = strip
         super.init(frame: frame)
         wantsLayer = true
@@ -45,7 +47,8 @@ final class FloatCard: NSView {
         guard let layer, let shape = body.layer else { return }
         shape.maskedCorners = corners.card
         let stands = corners.room > 0
-        shape.borderWidth = stands ? 1 / (window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2) : 0
+        self.stands = stands
+        updateHairline()
         let near = min(1, corners.room / Self.shadowReach)
         layer.shadowOpacity = stands ? Self.shadowOpacity : 0
         layer.shadowRadius = Self.shadowBlur * near
@@ -54,6 +57,19 @@ final class FloatCard: NSView {
         let radius = min(shape.cornerRadius, bounds.width / 2, bounds.height / 2)
         layer.shadowPath = stands
             ? CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil) : nil
+    }
+
+    private var stands = false
+
+    /// One device pixel, also on another screen.
+    private func updateHairline() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        body.layer?.borderWidth = stands ? 1 / scale : 0
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateHairline()
     }
 
     required init?(coder: NSCoder) {
@@ -95,22 +111,26 @@ final class FloatCard: NSView {
         updateGround()
     }
 
-    /// The colours, in the lxapp's own scheme, which its float's window does not carry.
+    /// The colours, in the look of what the card holds, which its float's window does not carry.
     func updateGround() {
         let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
         guard let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) else { return }
-        let ground = WebViewManager.declaredOverlayColor(appId: appId, dark: dark)
+        let ground = WebViewManager.floor(appId: appId, shown: surfaceId)
             ?? LxAppHostTheme.resolved(.overlayBackground, for: appearance)
         appearance.performAsCurrentDrawingAppearance {
             body.layer?.backgroundColor = ground.cgColor
-            body.layer?.borderColor = (role("line-on-overlay", dark: dark) ?? .separatorColor).cgColor
-            layer?.shadowColor = (role("shadow", dark: dark) ?? .black).cgColor
+            body.layer?.borderColor = (role("line-on-overlay") ?? .separatorColor).cgColor
+            layer?.shadowColor = (role("shadow") ?? .black).cgColor
         }
-        spinner?.appearance = appearance
+        // Against the ground, as a page can have another appearance than its lxapp.
+        if let color = ground.usingColorSpace(.sRGB) {
+            let luminance = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
+            spinner?.appearance = NSAppearance(named: luminance < 0.5 ? .darkAqua : .aqua)
+        }
     }
 
-    private func role(_ name: String, dark: Bool) -> NSColor? {
-        NativeComponentColorStyle.parseColor(themeRole(appId, name, dark).toString())
+    private func role(_ name: String) -> NSColor? {
+        NativeComponentColorStyle.parseColor(roleOf(appId, surfaceId, name).toString())
     }
 }
 #endif

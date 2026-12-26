@@ -1,16 +1,25 @@
-import { themeRole } from 'liblingxia.so';
+import { floorOf, themeRole } from 'liblingxia.so';
 
 const REVISION_KEY = 'lxHostRoles';
 
 /** A role of the host's theme as `#rrggbb` or `#aarrggbb`; empty when the product ships no theme. */
 export function hostRole(role: string, dark: boolean): string {
-  return appRole('', role, dark);
+  try {
+    return themeRole('', role, dark);
+  } catch (_error) {
+    // Runtime not up yet.
+    return '';
+  }
 }
 
-/** [hostRole] of the theme an lxapp renders with. */
-export function appRole(appId: string, role: string, dark: boolean): string {
+/**
+ * What lies under a page (`shown`: its instance id or webtag, or empty for the page the lxapp shows)
+ * or a float (its surface id); empty once it is gone. A builder passes what it follows as `_moved`,
+ * such as the scheme and `@StorageProp('lxHostRoles')`.
+ */
+export function floorColor(appId: string, shown: string, ..._moved: Array<boolean | number>): string {
   try {
-    return themeRole(appId, role, dark);
+    return floorOf(appId, shown);
   } catch (_error) {
     // Runtime not up yet.
     return '';

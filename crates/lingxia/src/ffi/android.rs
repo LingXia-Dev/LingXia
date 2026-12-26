@@ -298,6 +298,24 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_themeRole<'a>(
     .resolve::<LogErrorAndDefault>()
 }
 
+/// What lies under a page (`shown` is its instance id or webtag, empty for the page the lxapp
+/// shows) or a float (its surface id), as `#rrggbb`; empty once it is gone.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_floorOf<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+    shown: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let appid = appid.try_to_string(env)?;
+        let shown = shown.try_to_string(env)?;
+        let color = lxapp::theme::floor_of(&appid, &shown);
+        env.new_string(color.map(lingxia_theme::Rgba::argb_hex).unwrap_or_default())
+    })
+    .resolve::<LogErrorAndDefault>()
+}
+
 /// The configured minimum hold, in milliseconds.
 ///
 /// Read at dismissal rather than at attach: this resolves from `app.json`,

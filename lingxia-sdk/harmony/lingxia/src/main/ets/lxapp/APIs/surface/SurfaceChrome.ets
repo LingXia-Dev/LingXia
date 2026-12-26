@@ -1,7 +1,7 @@
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Lingxia } from '../../../app/Lingxia';
-import { appRole } from '../../HostRole';
+import { floorColor } from '../../HostRole';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 
 /** The strip above a web document native code owns; the close button's touch area too. */
@@ -42,9 +42,9 @@ export function followSafeTop(context: UIContext, tell: (safeTop: number) => voi
   }
 }
 
-/** The floor of a float of the lxapp; `_revision` is the theme's, for a component to follow. */
-export function stripFloor(appId: string, dark: boolean, _revision: number): ResourceColor {
-  return appRole(appId, 'surface-overlay', dark) || (dark ? '#2C2C2E' : '#FFFFFF');
+/** The card of a float: the floor of what it holds; `revision` is the theme's, for a component to follow. */
+export function floatFloor(layout: SurfaceLayoutConfig, dark: boolean, revision: number): ResourceColor {
+  return floorColor(layout.appId, layout.id, dark, revision) || (dark ? '#2C2C2E' : '#FFFFFF');
 }
 
 /** Shared close control for in-tree and sub-window surface presentations. */

@@ -275,6 +275,12 @@ mod bridge {
         #[swift_bridge(swift_name = "themeRole")]
         fn theme_role(appid: &str, role: &str, dark: bool) -> String;
 
+        #[swift_bridge(swift_name = "floorOf")]
+        fn floor_of(appid: &str, shown: &str) -> String;
+
+        #[swift_bridge(swift_name = "roleOf")]
+        fn role_of(appid: &str, shown: &str, role: &str) -> String;
+
         #[swift_bridge(swift_name = "hostGroundStep")]
         fn host_ground_step(ground: &str, step: &str, dark: bool) -> String;
 
@@ -1322,6 +1328,21 @@ pub fn hold_launch_window() -> bool {
 /// Empty when there is no host theme (the shell keeps native colours) or the role is unknown.
 pub fn theme_role(appid: &str, role: &str, dark: bool) -> String {
     lxapp::theme::theme_role(appid, role, dark)
+        .map(lingxia_theme::Rgba::hex)
+        .unwrap_or_default()
+}
+
+/// What lies under a page (`shown` is its instance id or webtag, empty for the page the lxapp
+/// shows) or a float (its surface id), as `#rrggbb`; empty once it is gone.
+pub fn floor_of(appid: &str, shown: &str) -> String {
+    lxapp::theme::floor_of(appid, shown)
+        .map(lingxia_theme::Rgba::hex)
+        .unwrap_or_default()
+}
+
+/// A role in the theme and look of what [`floor_of`] answers for, as `#rrggbb` or `#rrggbbaa`.
+pub fn role_of(appid: &str, shown: &str, role: &str) -> String {
+    lxapp::theme::role_of(appid, shown, role)
         .map(lingxia_theme::Rgba::hex)
         .unwrap_or_default()
 }

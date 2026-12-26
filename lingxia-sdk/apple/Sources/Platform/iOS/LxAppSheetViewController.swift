@@ -50,6 +50,8 @@ internal final class LxAppSheetViewController: UIViewController,
     let contentController: LxAppViewController
 
     private let onDismiss: (String, UInt64, Bool) -> Void
+    /// The instance id of the page it shows; empty for the one its lxapp shows.
+    private var shownPage = ""
     private var dismissedNotified = false
     /// Set as soon as a dismissal starts, before UIKit reports `isBeingDismissed`.
     var isDismissing: Bool { dismissedNotified }
@@ -93,10 +95,12 @@ internal final class LxAppSheetViewController: UIViewController,
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // The page's own overlay color, so the card and the page on it are one surface.
-        view.backgroundColor = HostRole.color(
-            "surface-overlay", of: appId, light: .white,
-            dark: UIColor(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255, alpha: 1))
+        updateFloor()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(updateFloor), name: .tabBarStateChanged, object: nil)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+            (controller: LxAppSheetViewController, _) in controller.updateFloor()
+        }
         view.clipsToBounds = true
 
         addChild(contentController)
@@ -112,13 +116,21 @@ internal final class LxAppSheetViewController: UIViewController,
         contentController.didMove(toParent: self)
     }
 
+    /// The sheet is the floor of the page it shows, seen until that draws.
+    @objc private func updateFloor() {
+        view.backgroundColor = WebViewManager.floor(appId: appId, shown: shownPage)
+            ?? LxAppAppearanceRegistry.overlayColors.surface
+    }
+
     /// Keep the sheet aligned with the presenting host orientation so a sheet never rotates the host.
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         presentingViewController?.supportedInterfaceOrientations ?? .portrait
     }
 
     func open(path: String, pageInstanceId: String?) {
+        shownPage = pageInstanceId ?? ""
         loadViewIfNeeded()
+        updateFloor()
         contentController.openLxApp(
             appId: appId,
             path: path,
@@ -135,6 +147,8 @@ internal final class LxAppSheetViewController: UIViewController,
     }
 
     func handleNavigation(path: String, pageInstanceId: String?, animationType: LxAppAnimation) {
+        shownPage = pageInstanceId ?? ""
+        updateFloor()
         contentController.handleNavigation(
             appId: appId,
             path: path,

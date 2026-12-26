@@ -77,9 +77,11 @@ extension LxApp {
             MainActor.assumeIsolated {
                 #if os(macOS)
                 LxAppHostTheme.reapplyEverywhere()
+                LxAppSurface.updateGrounds()
                 #else
                 HostRole.reapplyEverywhere()
                 #endif
+                LxAppAppearanceRegistry.layFloors()
             }
         }
     }

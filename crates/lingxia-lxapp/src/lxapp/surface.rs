@@ -2969,6 +2969,7 @@ impl LxApp {
             {
                 owner.push_surface_floats(id);
             }
+            self.ask_for_floors();
         }
         Ok(())
     }
@@ -2983,13 +2984,24 @@ impl LxApp {
                 .find(|(_, record)| {
                     record.content_page_instance_id.as_deref() == Some(page_instance_id)
                 })
-                .map(|(id, record)| (id.clone(), record.role, record.covers_window))
+                .map(|(id, _)| id.clone())
         });
-        let Some((id, opened_as, covers_window)) = hosting else {
-            return self.current_open_region() == Some(LxAppOpenRegion::Sheet);
+        hosting
+            .and_then(|id| self.surface_floats(&id))
+            .unwrap_or_else(|| self.current_open_region() == Some(LxAppOpenRegion::Sheet))
+    }
+
+    /// Whether surface `id` lies over others now, and not over the whole window. `None` without
+    /// such a surface.
+    pub(crate) fn surface_floats(&self, id: &str) -> Option<bool> {
+        let (opened_as, covers_window) = {
+            let state = self.state.lock().ok()?;
+            let surfaces = state.surfaces.lock().ok()?;
+            let record = surfaces.get(id)?;
+            (record.role, record.covers_window)
         };
-        let role = window_controller(PRIMARY_WINDOW, &self.platform).managed_surface_role(&id);
-        role.unwrap_or(opened_as) == lingxia_surface::Role::Float && !covers_window
+        let role = window_controller(PRIMARY_WINDOW, &self.platform).managed_surface_role(id);
+        Some(role.unwrap_or(opened_as) == lingxia_surface::Role::Float && !covers_window)
     }
 
     /// The page surface `id` hosts.

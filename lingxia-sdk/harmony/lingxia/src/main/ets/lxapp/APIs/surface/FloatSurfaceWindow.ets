@@ -25,7 +25,7 @@ import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewIn
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { backInSurface } from './SurfaceBack';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
-import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './SurfaceChrome';
+import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './SurfaceChrome';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
@@ -346,10 +346,11 @@ struct LingXiaFloatSurfacePage {
   }
 
   private cardColor(): ResourceColor {
-    if (hasDocumentStrip(this.layout!)) {
-      return stripFloor(this.layout!.appId, this.stripDark, this.rolesRevision);
+    // A web address expects the browser's.
+    if (this.layout!.content === FLOAT_CONTENT_URL && !hasDocumentStrip(this.layout!)) {
+      return Color.White;
     }
-    return this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent;
+    return floatFloor(this.layout!, this.stripDark, this.rolesRevision);
   }
 
   build() {
@@ -463,7 +464,7 @@ struct LingXiaFloatSurfacePage {
             GpuPage({
               page: this.gpuPage,
               pageVisible: true,
-              floor: this.appearanceDark ? Color.Black : Color.White,
+              floor: this.cardColor(),
               appearanceDark: this.appearanceDark
             })
           } else if (this.pageWebTag.length > 0) {

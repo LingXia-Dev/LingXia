@@ -6,12 +6,12 @@ import XCTest
 @MainActor
 final class FloatCardTests: XCTestCase {
     private func card(_ appId: String) -> FloatCard {
-        FloatCard(appId: appId, frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12)
+        FloatCard(appId: appId, surfaceId: "card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12)
     }
 
     func testADocumentStartsUnderTheStripAlsoAfterAResize() {
         let card = FloatCard(
-            appId: "float-card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12,
+            appId: "float-card", surfaceId: "card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12,
             strip: DocumentStrip.height)
         XCTAssertEqual(card.content.frame, NSRect(x: 0, y: 0, width: 300, height: 152))
         card.setFrameSize(NSSize(width: 400, height: 600))
@@ -29,6 +29,33 @@ final class FloatCardTests: XCTestCase {
     private func brightness(_ card: FloatCard) throws -> CGFloat {
         let ground = try XCTUnwrap(card.subviews.first?.layer?.backgroundColor)
         return try XCTUnwrap(NSColor(cgColor: ground)?.usingColorSpace(.sRGB)).brightnessComponent
+    }
+
+    func testTheGroundIsTheFloorOfWhatTheCardHoldsFromItsFirstMoment() throws {
+        let ask = WebViewManager.askFloor
+        defer { WebViewManager.askFloor = ask }
+        var floor = "#ff0000"
+        WebViewManager.askFloor = { appId, shown in
+            XCTAssertEqual([appId, shown], ["float-card", "card"])
+            return floor
+        }
+        let card = card("float-card")
+        func ground() throws -> NSColor {
+            let color = try XCTUnwrap(card.subviews.first?.layer?.backgroundColor)
+            return try XCTUnwrap(NSColor(cgColor: color)?.usingColorSpace(.sRGB))
+        }
+        XCTAssertEqual(try ground().redComponent, 1, accuracy: 0.01)
+        XCTAssertEqual(try ground().blueComponent, 0, accuracy: 0.01)
+        floor = "#0000ff"
+        card.updateGround()
+        XCTAssertEqual(try ground().blueComponent, 1, accuracy: 0.01)
+        card.spin()
+        let spinner = try XCTUnwrap(card.subviews.lazy.compactMap { $0 as? NSProgressIndicator }.first)
+        for (color, look) in [("#2e3544", NSAppearance.Name.darkAqua), ("#ffffff", .aqua)] {
+            floor = color
+            card.updateGround()
+            XCTAssertEqual(spinner.appearance?.name, look, color)
+        }
     }
 
     func testTheGroundIsInTheLxappsSchemeAndFollowsIt() throws {

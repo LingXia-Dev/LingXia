@@ -71,6 +71,12 @@ role a node names (a fill, a gradient, a mark cut out in the ground's colour) un
 surface. Another one, such as `surface-sunken` under a raised thumb, ends it. A component never
 chooses between the two. A move between places repaints the committed records; the View does not run.
 
+What a host shows under a page, before it draws and where it draws nothing (the band under a sheet),
+is the core's answer to `theme::floor_of(appid, shown)`: the floor of that one page, with its own
+theme, pin and place. No host picks a role or a colour for it. It asks again when the scheme, theme,
+contrast or place changes. `role_of` gives the line and shadow of a card in the same look. A WebView
+page gets the same ground, except on macOS, where WebKit always draws a base of its own under it.
+
 `shell` has `scope: "host"` in the schema: a role only a host's theme sets.
 
 - No page can name it. It is absent from `ColorRole`, the classes, `colors.*.on`, `--lx-<role>` and

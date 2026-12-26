@@ -247,8 +247,8 @@ pub trait Appearance: Send + Sync + 'static {
     /// page — matches. `None` follows the system again.
     fn set_host_color_mode(&self, dark: Option<bool>);
 
-    /// The host's theme or the contrast in effect changed: product chrome on screen reads its
-    /// colours again.
+    /// A theme or the contrast in effect changed, or a page moved to another place: product chrome
+    /// and the grounds under pages read their colours again.
     fn host_roles_changed(&self) {}
 }
 

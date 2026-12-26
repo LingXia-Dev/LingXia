@@ -456,7 +456,7 @@ enum LxAppSurface {
                 height: surfaceFrame.height
             )
             let card = FloatCard(
-                appId: appId, frame: cardFrame, cornerRadius: transientCornerRadius,
+                appId: appId, surfaceId: id, frame: cardFrame, cornerRadius: transientCornerRadius,
                 strip: urlCallback && closeButton ? DocumentStrip.height : 0)
             windowContent.addSubview(card)
             contentHost = card.content
@@ -674,8 +674,7 @@ enum LxAppSurface {
         let window = makeWindow(kind: kindPopup, frame: context.frame, chrome: chromeSystem)
         let windowContent = NSView(frame: NSRect(origin: .zero, size: context.frame.size))
         windowContent.wantsLayer = true
-        let ground = WebViewManager.declaredPageColor(
-            appId: appId, dark: WebViewManager.resolvedDarkAppearance(appId: appId))
+        let ground = WebViewManager.floor(appId: appId, shown: pageInstanceId)
         windowContent.layer?.backgroundColor = (ground ?? .windowBackgroundColor).cgColor
         if let radius = phoneDeviceScreenView()?.layer?.cornerRadius {
             windowContent.layer?.cornerRadius = radius
@@ -1664,6 +1663,11 @@ enum LxAppSurface {
         }
     }
 
+    /// The theme or the contrast changed.
+    static func updateGrounds() {
+        for entry in entries.values { entry.floatLayout?.card?.updateGround() }
+    }
+
     /// Lay every float out again over its lxapp's current host frame, in the host window
     /// that now shows that lxapp. The host calls this after a device, posture or
     /// orientation change, which resizes the host window or moves the lxapp to another, and
@@ -2191,7 +2195,12 @@ enum LxAppSurface {
             }
 
             placeContent()
-            contentView.backgroundColor = .systemBackground
+            updateFloor()
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(updateFloor), name: .tabBarStateChanged, object: nil)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
+                (controller: PopupViewController, _) in controller.updateFloor()
+            }
             contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
             contentView.layer.masksToBounds = true
             contentView.isUserInteractionEnabled = true
@@ -2275,20 +2284,17 @@ enum LxAppSurface {
                 contentHost.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
                 contentHost.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             ])
-            updateFloor()
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(updateFloor), name: .tabBarStateChanged, object: nil)
-            registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
-                (controller: PopupViewController, _) in controller.updateFloor()
-            }
         }
 
-        /// The strip has its lxapp's floor, in the lxapp's scheme, which this window does not carry.
+        /// The card is the floor of what it holds, seen until that draws, and in the strip. A web
+        /// address expects the browser's.
         @objc private func updateFloor() {
-            let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId) ?? LxAppAppearanceRegistry.hostIsDark()
-            contentView.backgroundColor = HostRole
-                .color("surface-overlay", of: appId, LxAppAppearanceRegistry.overlayColors.surface)
-                .resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
+            guard page != nil || hasStrip else {
+                contentView.backgroundColor = .systemBackground
+                return
+            }
+            contentView.backgroundColor = WebViewManager.floor(appId: appId, shown: id)
+                ?? LxAppAppearanceRegistry.overlayColors.surface
         }
 
         @objc private func closeFullScreen() {
