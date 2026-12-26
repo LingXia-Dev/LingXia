@@ -221,6 +221,9 @@ lingxia store submit --platform windows
 
 ### Google Play
 
+- Play requires API 36: set `targetSdk` and `compileSdk` under `android` in
+  `lingxia.yaml`, and in `android/app/build.gradle.kts` for a build outside the
+  CLI. A host left at 35 builds without a warning.
 - Upload the app's first bundle in Play Console; the API takes the ones after it.
 - `lingxia account login googleplay --service-account-json <key.json>`: a
   service account invited under Users and permissions, with the right to
