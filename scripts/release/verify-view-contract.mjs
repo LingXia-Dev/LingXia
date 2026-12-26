@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Usage: verify-view-contract.mjs <x.y.z>, from the repository root with the release tags fetched.
+// A host opens only pages of exactly its own View contract, and npm gives an lxapp the newest
+// patch of its line: a patch that changed the contract would close every page across the two.
+
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const SOURCE = "crates/lingxia-view/src/protocol/generated.rs";
+
+function stop(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 26 });
+
+function contract(source, where) {
+  const read = (name) => new RegExp(`pub const ${name}: [^=]+= "?([^";]+)"?;`).exec(source)?.[1];
+  const abi = read("VIEW_ABI");
+  const hash = read("VIEW_CONTRACT");
+  if (!abi || !hash) stop(`${where}: no VIEW_ABI and VIEW_CONTRACT in ${SOURCE}`);
+  return `${abi}/${hash}`;
+}
+
+const version = process.argv[2] ?? "";
+const parsed = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+if (!parsed) stop("Usage: verify-view-contract.mjs <x.y.z>");
+const [, major, minor, patch] = parsed;
+
+const releases = git("tag", "-l", "lingxia-*")
+  .split("\n")
+  .map((tag) => /^lingxia-(?:crates|sdk|view)-v(\d+)\.(\d+)\.(\d+)$/.exec(tag))
+  .filter(Boolean);
+if (releases.length === 0) stop("No release tags here; fetch them (git fetch --tags)");
+
+const [first] = releases
+  .filter((release) => release[1] === major && release[2] === minor)
+  .sort((a, b) => a[3] - b[3]);
+if (!first && patch !== "0") {
+  stop(`${version} is a patch, and no release tag of ${major}.${minor} is here to hold it to; fetch them (git fetch --tags)`);
+}
+if (!first) {
+  console.log(`${version} is the first release of ${major}.${minor}: its View contract is the line's`);
+  process.exit(0);
+}
+
+const released = contract(git("show", `${first[0]}:${SOURCE}`), first[0]);
+const here = contract(readFileSync(SOURCE, "utf8"), "this checkout");
+if (released !== here) {
+  stop(
+    `${version} changes the View contract of ${major}.${minor}: ${released} in ${first[0]}, ${here} here.\n` +
+      `A host of one opens no GPU page built with the other. Release it as ${major}.${Number(minor) + 1}.0, or take the change of contracts/view/ out.`,
+  );
+}
+console.log(`${version} keeps the View contract of ${first[0]}: ${here}`);

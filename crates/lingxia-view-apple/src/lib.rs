@@ -211,6 +211,10 @@ pub trait Shell: Send + Sync + 'static {
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str) {
         let _ = (token, web_id);
     }
+    /// What the page asks of the document in `web_id`.
+    fn command_webview(&self, token: i64, web_id: &str, command: lingxia_view::WebViewCommand) {
+        let _ = (token, web_id, command);
+    }
     /// Tear down all embedded `<webview>` mounts for `token`.
     fn clear_webviews(&self, token: i64) {
         let _ = token;
@@ -313,8 +317,10 @@ impl Page {
         let adapter = self.host.adapter();
         // UIKit and AppKit give up a view's layer only on the main thread.
         let Some(layer) = surface::AppleLayer::of_view(view) else {
-            adapter::log("GPU unavailable; using CPU renderer: the view has no CAMetalLayer");
-            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Unavailable;
+            let error = "the view has no CAMetalLayer".to_owned();
+            adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
+            *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) =
+                surfaces::landed(&adapter.gpu, &Err(error));
             return self.host.surface_changed();
         };
         let existing = adapter.gpu.load(Ordering::Acquire);
@@ -351,27 +357,19 @@ impl Page {
                     }
                     let Some(host) = host.upgrade() else { return };
                     let adapter = host.adapter();
-                    let target = match attached {
+                    // Two attaches in flight from one page: the newer presenter wins.
+                    let target = surfaces::landed(&adapter.gpu, &attached);
+                    match attached {
                         Ok(id) => {
-                            // Two attaches in flight from one page: the newer presenter wins.
-                            let old = adapter.gpu.swap(id, Ordering::AcqRel);
-                            if old != 0 && old != id {
-                                render::run(move || {
-                                    surfaces::suspend(old);
-                                    surfaces::detach(old);
-                                });
-                            }
                             let (record, backend) = surfaces::describe(id).unwrap_or_default();
                             adapter::log(&format!(
                                 "backend={backend} surface={id} attachMs={ms} adapter={record}"
                             ));
-                            Target::Ready
                         }
                         Err(error) => {
                             adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
-                            Target::Unavailable
                         }
-                    };
+                    }
                     *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = target;
                     host.surface_changed();
                 }),
@@ -388,7 +386,11 @@ impl Page {
         if id == 0 {
             return Ok(None);
         }
+        let held = self.host.presents_held();
         match render::run_now_within(Some(READBACK_WAIT), move || {
+            if held {
+                lingxia_view::renderer::surfaces::refresh_held(id)?;
+            }
             lingxia_view::renderer::surfaces::readback(id)
         }) {
             Some(frame) => frame,
@@ -409,7 +411,15 @@ impl Page {
         if id == 0 {
             return reply(Ok(None));
         }
-        render::run_ahead(move || reply(lingxia_view::renderer::surfaces::screenshot_png(id)));
+        let held = self.host.presents_held();
+        render::run_ahead(move || {
+            let refreshed = if held {
+                lingxia_view::renderer::surfaces::refresh_held(id)
+            } else {
+                Ok(())
+            };
+            reply(refreshed.and_then(|()| lingxia_view::renderer::surfaces::screenshot_png(id)));
+        });
     }
 
     /// The view left the window or the app went to the background: nothing presents.

@@ -531,11 +531,13 @@ impl Renderer {
                     }
                     // Taffy supplies border-box known dimensions but content-box
                     // available space. Wrapping must match the painted content box.
-                    // Min-content breaks at every opportunity: the longest word, as CSS
-                    // sizes a shrinking text item's automatic minimum.
+                    // The narrowest width holds the longest word whole: `break-word` cuts it only
+                    // in a box narrower still, while `anywhere` goes down to a letter, as in CSS.
                     let max_width = match available.width {
                         AvailableSpace::Definite(w) => Some(w),
-                        AvailableSpace::MinContent => Some(0.0),
+                        AvailableSpace::MinContent => {
+                            Some(layout.calculate_content_widths().min.ceil() + reserve)
+                        }
                         AvailableSpace::MaxContent => None,
                     };
                     let started = std::time::Instant::now();
@@ -550,9 +552,9 @@ impl Renderer {
                     );
                     self.text_time += started.elapsed();
                     let (width, mut height) = text_extent(layout, limit);
-                    // A single-line control's text clips inside it, as on the web: it never
+                    // An editor's text clips or scrolls inside it, as on the web: it never
                     // holds a shrinking box open, only asks for room when there is some.
-                    let width = if matches!(tag, tag::INPUT | tag::SELECT)
+                    let width = if matches!(tag, tag::INPUT | tag::SELECT | tag::TEXTAREA)
                         && available.width == AvailableSpace::MinContent
                     {
                         0.0

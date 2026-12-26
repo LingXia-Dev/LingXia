@@ -2,6 +2,7 @@ import { cx, useEnv, useId, useLocal } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuItemData, MenuItemVariant } from '../Menu/Menu';
 import { FirstLine } from '../internal/firstLine';
+import { useBodyEdges, useOpenings } from '../internal/footer';
 import { Glyph, useTextGrowth } from '../internal/Glyph';
 import { liuliText } from '../i18n/text';
 import { actionSheetRecipe as r } from './ActionSheet.recipe';
@@ -49,6 +50,7 @@ export function ActionSheet({
   const hasIcons = items.some(item => item.icon !== undefined);
   const blankIcon = useTextGrowth(hasIcons ? 20 : undefined, 1.5);
   const descriptionId = `${useId()}-description`;
+  const edges = useBodyEdges(useOpenings(open));
   // On a phone the sheet sits at its one detent, or leaves by a drag; the next open starts in place.
   const detent = useLocal(0);
   const close = () => {
@@ -70,15 +72,21 @@ export function ActionSheet({
   const content = (
     <>
       {form === 'sheet' && <view aria-hidden className={r.grabber.base} />}
-      {(!labelHidden || description !== undefined) && (
-        <view className={r.header.base}>
-          {!labelHidden && <text role="heading" aria-level={2} className={r.title.base}>{label}</text>}
-          {description !== undefined && <text id={descriptionId} className={r.description.base}>{description}</text>}
+      {!labelHidden && (
+        <view className={cx(r.header.base, description !== undefined && r.header.described)}>
+          <text role="heading" aria-level={2} className={r.title.base}>{label}</text>
         </view>
       )}
-      <view className={r.actions.base}>
-        {items.map((item, index) => row(item.id ?? String(index), item.label, () => { close(); item.onClick(); }, item.variant ?? 'default', item.icon, item.disabled ?? false, item['data-testid']))}
-      </view>
+      {description !== undefined && (
+        <scroll className={cx(r.message.base, form === 'sheet' && r.message.sheet, edges.className)} scrollEdgeAction={edges.scrollEdgeAction}>
+          <text id={descriptionId} className={cx(r.description.base, labelHidden && r.description.first)}>{description}</text>
+        </scroll>
+      )}
+      <scroll className={cx(r.body.base, form === 'sheet' && r.body.sheet)}>
+        <view className={r.actions.base}>
+          {items.map((item, index) => row(item.id ?? String(index), item.label, () => { close(); item.onClick(); }, item.variant ?? 'default', item.icon, item.disabled ?? false, item['data-testid']))}
+        </view>
+      </scroll>
       <view className={r.cancel.base}>
         {row('cancel', cancelLabel, close, 'default', undefined, false, testId && `${testId}-cancel`)}
       </view>

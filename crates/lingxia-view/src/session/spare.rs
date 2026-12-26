@@ -25,6 +25,7 @@ pub(crate) struct Prepared {
     #[cfg(feature = "audio")]
     pub(super) audio: audio::AudioState,
     pub(super) task_window: std::rc::Rc<Cell<bool>>,
+    pub(super) web_commands: webview::Commands,
     #[cfg(feature = "gpu")]
     pub(super) webgpu: webgpu::WebGpuState,
     #[cfg(feature = "gpu")]
@@ -62,6 +63,7 @@ impl Prepared {
         #[cfg(feature = "audio")]
         let audio = audio::Audio::new();
         let task_window = std::rc::Rc::new(Cell::new(false));
+        let web_commands = webview::Commands::default();
         #[cfg(feature = "gpu")]
         let webgpu = webgpu::WebGpu::new(renderer.videos.scope(), &bitmaps);
         #[cfg(feature = "gpu")]
@@ -91,6 +93,7 @@ impl Prepared {
             offscreen2d::install(&context, &bitmaps, &canvas_measure, &offscreen2d_encodes)?;
             task::install(&context, &yield_wanted)?;
             task::install_window(&context, &task_window)?;
+            webview::install(&context, &web_commands)?;
             #[cfg(feature = "gpu")]
             webgpu::install(&context, &webgpu, &webgpu_pending)?;
             video::install(&context, video_scope, video_orientation)?;
@@ -134,6 +137,7 @@ impl Prepared {
             #[cfg(feature = "audio")]
             audio,
             task_window,
+            web_commands,
             #[cfg(feature = "gpu")]
             webgpu,
             #[cfg(feature = "gpu")]

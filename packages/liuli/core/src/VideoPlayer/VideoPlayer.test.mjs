@@ -150,7 +150,7 @@ test('Standard ring: a host pause, an error or a second tap leaves no ring behin
   // The open fails while the play waits.
   report(screen, { paused: true, currentTime: 1.5, error: { code: 'VIDEO_NETWORK', message: 'VIDEO_NETWORK: no picture 15 s after play', recoverable: true } });
   assert.equal(ring(screen), 0, 'an error replaces the ring');
-  assert.ok(screen.getByTestId('standard-controls-error'));
+  assert.ok(screen.getByTestId('standard-controls-failure'));
   // A second tap while the play is unanswered takes it back.
   report(screen, { paused: true, currentTime: 1.5 });
   tapPlay(screen);

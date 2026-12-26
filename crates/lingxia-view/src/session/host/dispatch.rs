@@ -380,6 +380,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         Box::new(move |session| {
                             session.click_control(commit, handle, &identity, point, click)
                         }),
+                        |_, _| {},
                     );
                 }
                 Dispatch::ShowHint { identity } => self.interest_held(identity),
@@ -614,13 +615,24 @@ impl<A: PlatformAdapter> Inner<A> {
                     handle,
                     identity,
                     payload,
-                } => self.activate(
-                    page,
-                    false,
-                    Box::new(move |session| {
-                        session.drag_event(commit, handle, &identity, &payload)
-                    }),
-                ),
+                    settled,
+                } => {
+                    let element = identity.clone();
+                    self.activate_reporting(
+                        page,
+                        false,
+                        String::new(),
+                        false,
+                        Box::new(move |session| {
+                            session.drag_event(commit, handle, &identity, &payload)
+                        }),
+                        move |inner, shows| {
+                            if let Some(index) = settled {
+                                inner.drag_settle_ran(&element, index, shows);
+                            }
+                        },
+                    )
+                }
                 Dispatch::Escape { reason } => {
                     self.activate(page, false, Box::new(move |session| session.escape(reason)))
                 }
@@ -655,12 +667,12 @@ impl<A: PlatformAdapter> Inner<A> {
         announce: bool,
         activation: Activation,
     ) {
-        self.activate_reporting(page, announce, String::new(), false, activation);
+        self.activate_reporting(page, announce, String::new(), false, activation, |_, _| {});
     }
 
     /// Run the page's handler for an event: a frame follows only what it changed.
     pub(super) fn hear(self: &Arc<Self>, page: PageTicket, activation: Activation) {
-        self.activate_reporting(page, false, String::new(), true, activation);
+        self.activate_reporting(page, false, String::new(), true, activation, |_, _| {});
     }
 
     /// Run an activation, or with `event` a handler, then `then` on the main thread with its
@@ -687,7 +699,8 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
-    /// Like `activate`, naming `identity` when the session refuses a superseded click.
+    /// Like `activate`, naming `identity` when the session refuses a superseded click; `then`
+    /// runs on the main thread with where its change shows.
     fn activate_reporting(
         self: &Arc<Self>,
         page: PageTicket,
@@ -695,6 +708,7 @@ impl<A: PlatformAdapter> Inner<A> {
         identity: String,
         event: bool,
         activation: Activation,
+        then: impl FnOnce(&Arc<Self>, Shows) + Send + 'static,
     ) {
         let act = {
             let mut main = self.main();
@@ -733,7 +747,8 @@ impl<A: PlatformAdapter> Inner<A> {
                         *slot = Some(outcome);
                     }
                 }
-                inner.activated(page, announce, result, shows)
+                inner.activated(page, announce, result, shows);
+                then(inner, shows);
             }),
         );
     }

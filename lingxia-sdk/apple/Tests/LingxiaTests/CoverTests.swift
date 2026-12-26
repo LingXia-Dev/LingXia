@@ -185,6 +185,25 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual(host.childWindows, [cover], "only its page ends a cover")
     }
 
+    func testEscapeClosesNativeCodesDocumentAndNotTheCoverUnderIt() throws {
+        let host = makeHost()
+        let cover = makePopup(cover: true), document = makePopup(cover: true)
+        var closed = 0
+        document.closeDocument = {
+            closed += 1
+            host.removeChildWindow(document)
+        }
+        host.addChildWindow(cover, ordered: .above)
+        host.addChildWindow(document, ordered: .above)
+
+        document.keyDown(with: try escape(repeated: true))
+        XCTAssertEqual(closed, 0, "a key held down is one press")
+        document.keyDown(with: try escape())
+        XCTAssertEqual(closed, 1)
+        cover.keyDown(with: try escape())
+        XCTAssertEqual(host.childWindows, [cover])
+    }
+
     func testEscapeInTheHostClosesAFloatThatLeavesTheHostInReach() throws {
         let host = makeHost()
         let float = makePopup(cover: false)

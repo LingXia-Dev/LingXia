@@ -27,6 +27,7 @@ pub(crate) use framework::VIEW_MODULE_HEADER;
 pub(crate) use logic::{
     MocksBundle, build_grants, build_mocks, grants_entry, grants_keys, plugin_exports,
 };
+pub(crate) use native_client::first_error;
 pub use native_client::{NativeClient, NativeClientStatus};
 pub use options::BuildOptions;
 #[cfg(test)]
@@ -82,14 +83,14 @@ pub(crate) fn gpu_dev_inputs(dir: &Path, pages: &[String]) -> Result<serde_json:
 }
 
 pub(crate) use ts_worker::keep_alive as keep_ts_worker_alive;
-pub(crate) use typecheck::TYPESCRIPT_RANGE;
+pub(crate) use typecheck::{TYPESCRIPT_RANGE, ViewProblems, view_problems};
 
 pub(crate) fn skip_typecheck() {
     typecheck::skip();
 }
 
-pub fn check_in_dir(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> {
-    build::check(cwd, host_problems, quiet)
+pub fn check_in_dir(cwd: &Path, host: Option<&Path>, quiet: bool) -> Result<()> {
+    build::check(cwd, host, quiet)
 }
 
 /// `lingxia i18n add`: declare `tag` and start its empty catalogue.
@@ -98,25 +99,51 @@ pub fn add_language(dir: &Path, tag: &str) -> Result<()> {
 }
 
 /// Dev sessions: the project type-check of the lxapp at `dir`, when it has one; `None` when
-/// it does not, else its problems as one report (empty when clean). Catalogue problems are the
-/// report, under their own heading; an `Err` is a check that could not run.
-pub(crate) fn dev_typecheck(dir: &Path) -> Option<Result<String>> {
+/// it does not, else its problems. An `Err` is a check that could not run.
+pub(crate) fn dev_typecheck(dir: &Path) -> Option<Result<DevProblems>> {
     typecheck::applies(dir).then(|| {
         // A saved catalogue changes the message keys pages may name, even before a build lands.
         if let Err(error) = i18n::refresh_types(dir) {
             return match error.downcast::<i18n::CatalogueProblems>() {
-                Ok(problems) => Ok(catalogue_report(&problems.0)),
+                Ok(problems) => Ok(DevProblems::Catalogue(problems.0)),
                 Err(error) => Err(error),
             };
         }
-        typecheck::run(dir).map(|problems| {
-            if problems.is_empty() {
-                String::new()
-            } else {
-                typecheck::report(&problems)
-            }
-        })
+        typecheck::run(dir).map(DevProblems::Types)
     })
+}
+
+/// What a dev session's type-check found: catalogue problems stand alone.
+pub(crate) enum DevProblems {
+    Catalogue(Vec<String>),
+    Types(Vec<String>),
+}
+
+/// The type-check's report, each half empty when it has nothing to say.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct DevReport {
+    /// Without the places the View's own failure has named there.
+    pub terminal: String,
+    /// The View's failures are not shown over the pages, so its words are in the report.
+    pub app: String,
+}
+
+impl DevProblems {
+    pub(crate) fn report(&self, view: &ViewProblems) -> DevReport {
+        match self {
+            Self::Catalogue(lines) => {
+                let report = catalogue_report(lines);
+                DevReport {
+                    terminal: report.clone(),
+                    app: report,
+                }
+            }
+            Self::Types(problems) => DevReport {
+                terminal: typecheck::report(&typecheck::beside_view(problems, view)),
+                app: typecheck::report(&typecheck::in_view_words(problems, view)),
+            },
+        }
+    }
 }
 
 /// Catalogue problems under their own heading, in the shape of the type errors' report.
@@ -221,7 +248,8 @@ mod tests {
             "import { t } from '@lingxia/view';\nt('cart.title'); t('cart.total');",
         )
         .unwrap();
-        let report = dev_typecheck(root).unwrap().unwrap();
+        let problems = dev_typecheck(root).unwrap().unwrap();
+        let report = problems.report(&Default::default()).terminal;
         let mut lines = report.lines();
         assert_eq!(lines.next(), Some("i18n: 1 catalogue problem"));
         assert!(lines.next().unwrap().contains("cart.total"), "{report}");

@@ -709,7 +709,7 @@ function JinshuFileBlockView({ block, ctx }: { block: FileBlock; ctx: BlockRende
         </view>
       </view>
       <view className={r.file.actions}>
-        {effectiveDisplay === 'inline' && <Badge label={jinshuText('@jinshu.view.file.inline')} tone="info" size="sm" />}
+        {effectiveDisplay === 'inline' && <Badge label={jinshuText('@jinshu.view.file.inline')} tone="info" size="sm" className={r.file.inline} />}
         <Button label={jinshuText('@jinshu.view.file.open')} size="sm" variant="tonal" onClick={() => act('open')} />
         <Button label={jinshuText('@jinshu.view.file.download')} size="sm" variant="ghost" onClick={() => act('download')} />
       </view>

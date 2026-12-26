@@ -64,15 +64,21 @@ pub trait Links {
 }
 
 /// Open `request` without waiting, logging a failure. For callers on a UI
-/// thread, which must not wait on the platform.
+/// thread, which must not wait on the platform. The log holds the scheme
+/// only: such an address may carry a token.
 pub fn open_url_detached<P: Links + Send + Sync + 'static>(
     platform: std::sync::Arc<P>,
     request: OpenUrlRequest,
 ) {
-    let url = request.url.clone();
+    let scheme = match request.url.split_once(':') {
+        Some((scheme, _)) => scheme.to_string(),
+        None => String::new(),
+    };
     crate::rt::spawn(async move {
         if let Err(error) = platform.open_url(request).await {
-            log::warn!("opening {url} failed: {error}");
+            // Its message may name the address.
+            let why = error.reason().unwrap_or(error.code());
+            log::warn!("opening a {scheme}: address failed: {why}");
         }
     });
 }

@@ -14,11 +14,12 @@ export const doc: ComponentDoc = {
   recipe: { map: 'webViewRecipe', parts: 'webViewParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The rounded inline frame that clips the embedded document.' },
-    { part: 'webview', required: true, description: 'The inline `<webview>` surface.' },
+    { part: 'webview', required: true, description: 'The `<webview>` surface, inline and expanded.' },
+    { part: 'failure', required: false, description: 'Why the document did not load, over the empty box, with a button that tries again where that can help. The `failure` prop replaces it.' },
     { part: 'expand', required: false, description: 'Media-docked corner button shown when `expand` is `sheet` or `full`, named by `expandLabel`.' },
     { part: 'panel', required: false, description: 'The 70% bottom sheet or full-screen `<dialog>` shown while expanded.' },
     { part: 'header', required: false, description: 'Header row in the expanded sheet or dialog with document title and close button.' },
-    { part: 'stage', required: false, description: 'The expanded `<webview>` sharing the same `useWebView` session.' },
+    { part: 'stage', required: false, description: 'The box of the expanded `<webview>`, which shares the same `useWebView` session.' },
     { part: 'footer', required: false, description: 'Optional action bar below the expanded document, such as an address confirmation button.' },
   ],
   accessibility: {
@@ -41,6 +42,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use `expand="sheet"` for interactive cards like maps or previews where 70% of the screen gives enough room while keeping page context.',
       'Pass `actions` to place native confirmation controls below an expanded map or picker.',
+      'Pass `failure` when a failed document needs its own way on, such as another sign-in method.',
       'Update only the `#hash` of `src` when passing coordinates or state into an already-loaded document without reloading it.',
     ],
     dont: [

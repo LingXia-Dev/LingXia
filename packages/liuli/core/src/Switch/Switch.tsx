@@ -72,7 +72,7 @@ export function Switch(props: SwitchProps) {
   const description = disabled && disabledMessage !== undefined ? disabledMessage : own;
   const id = useId();
   const helpId = `${id}-help`;
-  const failedId = `${id}-failed`;
+  const failureId = `${id}-failure`;
   const value = props.bind ? props.bind.value : props.value;
   const apply = (next: boolean) => { props.bind?.set(next); props.onChange?.(next); };
   // Label-hidden inside an Item, the row draws the failure under its own words.
@@ -83,7 +83,7 @@ export function Switch(props: SwitchProps) {
   const hasInfo = info !== undefined && !labelHidden;
   const semantics = {
     'aria-label': label,
-    'aria-describedby': describedBy(description !== undefined && !labelHidden && helpId, failure !== undefined && failedId),
+    'aria-describedby': describedBy(description !== undefined && !labelHidden && helpId, failure !== undefined && failureId),
     disabled: disabled,
     readOnly: readOnly || undefined,
     // An action's wait is silent, like the platform switches: busy to assistive tech, no spinner, no reflow.
@@ -101,7 +101,7 @@ export function Switch(props: SwitchProps) {
         </view>
       ) : <text className={cx(r.label.base, disabled && r.label.disabled)}>{label}</text>}
       {description !== undefined && <text id={helpId} aria-hidden={hasInfo || undefined} className={r.description.base}>{description}</text>}
-      {changeAction && <StatusRegion id={failedId} status={failure === undefined ? undefined : { type: 'error', message: failure }} className={r.failed.base} />}
+      {changeAction && <StatusRegion id={failureId} status={failure === undefined ? undefined : { type: 'error', message: failure }} className={r.failure.base} />}
     </view>
   );
   const content = labelHidden || hasInfo ? undefined : words;
@@ -121,12 +121,12 @@ export function Switch(props: SwitchProps) {
   return (
     <view className={cx(r.root.base, r.root.variant[variant], r.root.hidden, className)}>
       {failure !== undefined && !inRow && (
-        <view key="mark" role="img" aria-label={failure} data-testid={testId && `${testId}-failed`} className={r.failedMark.base}>
-          <Glyph name="error" side={18} className={r.failedMark.icon} />
+        <view key="mark" role="img" aria-label={failure} data-testid={testId && `${testId}-failure`} className={r.failureMark.base}>
+          <Glyph name="error" side={18} className={r.failureMark.icon} />
         </view>
       )}
       {control}
-      <view key="alert" id={failedId} role="alert" className={r.alert.base}>{failure !== undefined && <text>{failure}</text>}</view>
+      <view key="alert" id={failureId} role="alert" className={r.alert.base}>{failure !== undefined && <text>{failure}</text>}</view>
     </view>
   );
 }

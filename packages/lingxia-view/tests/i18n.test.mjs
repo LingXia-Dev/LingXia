@@ -111,7 +111,9 @@ test('errorText says a failure by its code, in the page language; a cancel says 
   assert.equal(saidOr(null, 'Could not load'), null, 'no error: nothing to say, even with a fallback');
   assert.equal(saidOr(undefined), null);
   assert.equal(saidOr({ code: 'E_INVALID_DATA', reason: 'videoDecodeFailed' }, 'This video cannot play'), 'This video cannot play', 'no specific word: the caller\'s fallback');
-  assert.equal(saidOr({ code: 'E_PERMISSION_DENIED', reason: 'sourceNotGranted' }, 'This video cannot play'), 'This needs your permission. You can allow it in Settings.');
+  // A refused address is no permission a person could give in Settings.
+  assert.equal(said(en, { code: 'E_PERMISSION_DENIED', reason: 'sourceNotGranted' }), "That didn't work. Try again.");
+  assert.equal(saidOr({ code: 'E_PERMISSION_DENIED', reason: 'sourceNotGranted' }, 'This video cannot play'), 'This video cannot play');
   registerCatalogues({ source: 'en-US', formatter, languages: { 'en-US': { '@view.error.timeout': () => 'Still waiting on the server.' } } });
   assert.equal(said(en, { code: 'E_TIMEOUT' }), 'Still waiting on the server.', "an lxapp's catalogue overrides the word");
   assert.throws(() => { reset(); errorText({ code: 'E_IO' }); }, /VIEW_SCOPE: errorText before the page's first frame/);

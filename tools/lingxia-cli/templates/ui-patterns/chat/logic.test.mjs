@@ -15,7 +15,7 @@ test('__PAGE__: a sent message shows at once and the reply follows', async () =>
     assert.equal(mounted.data.typing, false);
     assert.equal(mounted.data.messages.length, before + 2);
     assert.equal(mounted.data.messages.at(-1).mine, false);
-    assert.throws(() => mounted.actions.send({ text: '   ' }), error => error.code === 'E_INVALID_ARGUMENT');
+    assert.throws(() => mounted.actions.send({ text: '   ' }), error => error.code === 'E_INVALID_ARG');
   } finally {
     await mounted.unmount();
   }

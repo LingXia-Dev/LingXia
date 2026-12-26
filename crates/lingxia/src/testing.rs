@@ -11,6 +11,7 @@ use crate::host::{
 };
 use crate::provider::LxAppPermissions;
 use crate::{AppSessionClass, HostAddon, LxApp};
+use lxapp::PageInstance;
 use lxapp::host::testing::TestSession;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -112,6 +113,15 @@ impl TestHost {
         self.session.lxapp()
     }
 
+    /// A GPU View page of the test lxapp, for a route that takes a [`PageVisit`](crate::PageVisit):
+    /// calls through it arrive as calls through `page.native` do.
+    pub fn page(&self) -> TestPage<'_> {
+        TestPage {
+            host: self,
+            page: self.session.page(),
+        }
+    }
+
     /// Calls a route and decodes its result. An unknown route, one this session's class may
     /// not call, and a route's own error all arrive as the error.
     pub async fn call<T: DeserializeOwned>(
@@ -119,8 +129,17 @@ impl TestHost {
         route: &str,
         input: impl Serialize,
     ) -> crate::Result<T> {
+        self.call_from(None, route, input).await
+    }
+
+    async fn call_from<T: DeserializeOwned>(
+        &self,
+        page: Option<&PageInstance>,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<T> {
         let payload = encode(&input)?;
-        let invocation = self.session.invocation();
+        let invocation = self.session.invocation(page);
         let Some(handler) = host::lookup_host_for_caller(route, invocation.caller()) else {
             return match host::dispatch_host_call_sync(route, invocation, payload)? {
                 HostOutput::Json(json) => decode(route, &json),
@@ -163,8 +182,17 @@ impl TestHost {
         route: &str,
         input: impl Serialize,
     ) -> crate::Result<TestChannel<S, R>> {
+        self.channel_from(None, route, input)
+    }
+
+    fn channel_from<S: Serialize, R: DeserializeOwned>(
+        &self,
+        page: Option<&PageInstance>,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<TestChannel<S, R>> {
         let payload = encode(&input)?;
-        let invocation = self.session.invocation();
+        let invocation = self.session.invocation(page);
         let handler =
             host::lookup_channel_for_caller(route, invocation.caller()).ok_or_else(|| {
                 crate::Error::not_found(format!(
@@ -189,8 +217,17 @@ impl TestHost {
         route: &str,
         input: impl Serialize,
     ) -> TestStream<E, R> {
+        self.stream_from(None, route, input)
+    }
+
+    fn stream_from<E: DeserializeOwned, R: DeserializeOwned>(
+        &self,
+        page: Option<&PageInstance>,
+        route: &str,
+        input: impl Serialize,
+    ) -> TestStream<E, R> {
         let route = route.to_string();
-        let invocation = self.session.invocation();
+        let invocation = self.session.invocation(page);
         let (keep, cancel) = oneshot::channel();
         let state = match encode(&input) {
             Err(err) => State::Failed(Some(err)),
@@ -219,6 +256,105 @@ impl TestHost {
             _keep: keep,
             _types: PhantomData,
         }
+    }
+}
+
+/// One visit of a page, from [`TestHost::page`]. Dropping it leaves the page, which ends every web
+/// document it was granted.
+///
+/// ```ignore
+/// let page = host.page();
+/// let mut sign_in = page.stream::<SignInPage, Profile>("account.signIn", ());
+/// let source = sign_in.next().await.unwrap()?.source;
+/// page.web_document(&source).finish("my-app://signed-in?code=c&state=s");
+/// let profile = sign_in.result().await?;
+/// ```
+pub struct TestPage<'a> {
+    host: &'a TestHost,
+    page: PageInstance,
+}
+
+impl TestPage<'_> {
+    /// [`TestHost::call`] from this page.
+    pub async fn call<T: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<T> {
+        self.host.call_from(Some(&self.page), route, input).await
+    }
+
+    /// [`TestHost::call_as`] from this page.
+    pub async fn call_as<T: DeserializeOwned, E: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> Result<T, RouteError<E>> {
+        self.call(route, input)
+            .await
+            .map_err(RouteError::from_error)
+    }
+
+    /// [`TestHost::channel`] from this page.
+    pub fn channel<S: Serialize, R: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> crate::Result<TestChannel<S, R>> {
+        self.host.channel_from(Some(&self.page), route, input)
+    }
+
+    /// [`TestHost::stream`] from this page.
+    pub fn stream<E: DeserializeOwned, R: DeserializeOwned>(
+        &self,
+        route: &str,
+        input: impl Serialize,
+    ) -> TestStream<E, R> {
+        self.host.stream_from(Some(&self.page), route, input)
+    }
+
+    /// The document a route granted this page as `source`, as if a `<webview>` showed it. Panics,
+    /// with the reason, if this page may not show it: never granted here, or already over.
+    #[cfg(feature = "webview")]
+    #[track_caller]
+    pub fn web_document(&self, source: &str) -> TestWebDocument {
+        match lxapp::web_document::TestDocument::show(&self.page, source) {
+            Ok(document) => TestWebDocument(document),
+            Err(refused) => panic!("{refused}"),
+        }
+    }
+}
+
+impl Drop for TestPage<'_> {
+    fn drop(&mut self) {
+        self.page.leave_for_test();
+    }
+}
+
+/// A web document on a page, from [`TestPage::web_document`]: the test plays its outcome.
+#[cfg(feature = "webview")]
+pub struct TestWebDocument(lxapp::web_document::TestDocument);
+
+#[cfg(feature = "webview")]
+impl TestWebDocument {
+    /// The site goes to `callback`, which [`WebDocument::wait`](crate::web_document::WebDocument::wait)
+    /// returns. Panics if it is no address of the request's `callback_url`.
+    #[track_caller]
+    pub fn finish(self, callback: &str) {
+        assert!(
+            self.0.goes_to(callback),
+            "this address is not one the request's `callback_url` ends at"
+        );
+    }
+
+    /// The page takes its `<webview>` away.
+    pub fn close(self) {
+        self.0.close();
+    }
+
+    /// The process that renders it dies.
+    pub fn crash(self) {
+        self.0.crash();
     }
 }
 

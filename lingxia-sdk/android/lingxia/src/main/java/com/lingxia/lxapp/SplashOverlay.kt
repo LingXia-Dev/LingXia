@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
+import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 
 /**
@@ -523,7 +524,7 @@ internal object SplashOverlay {
  * generous tap target, clear of the status bar.
  */
 private class SplashSkipButton(context: Context) : android.widget.TextView(context) {
-    private val skipLabel: String = context.getString(R.string.lx_splash_skip)
+    private val skipLabel: String = Lingxia.localizedString(context, R.string.lx_splash_skip)
 
     var seconds: Int = 0
         set(value) {

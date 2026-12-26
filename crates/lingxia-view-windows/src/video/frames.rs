@@ -3,7 +3,7 @@
 //! own thread draws each frame as it arrives: that call blocks for milliseconds, which the
 //! renderer's thread is spared. Elsewhere, and where sharing is refused, each frame is read back
 //! and uploaded when it is drawn.
-use lingxia_view::renderer::gpu::wgpu;
+use lingxia_view::renderer::gpu::{create_texture, wgpu};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use windows::Graphics::DirectX::Direct3D11::IDirect3DSurface;
@@ -413,10 +413,13 @@ impl CopiedFrames {
             surface: surface(&drawn)?,
             drawn,
             read,
-            texture: renderer.create_texture(&frame_descriptor(
-                size,
-                wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            )),
+            texture: create_texture(
+                renderer,
+                &frame_descriptor(
+                    size,
+                    wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                ),
+            ),
             d3d,
         })
     }

@@ -26,11 +26,12 @@ export const jinshuViewParts = {
 
 /** The document's typography and rhythm, in Liuli's theme roles and scale names. */
 export const jinshuViewRecipe = {
+  /** Every text in it is the document's: a word longer than its line is cut, not run past the edge. */
   root: {
-    base: 'w-full max-w-[65ch] gap-0',
-    wide: 'w-full gap-0',
+    base: 'w-full max-w-[65ch] gap-0 break-words',
+    wide: 'w-full gap-0 break-words',
     /** `scrollable`: the app bounds it; the measure moves to each row, so the scroll spans the width. */
-    scrollable: 'w-full min-h-0 gap-0',
+    scrollable: 'w-full min-h-0 gap-0 break-words',
   },
   /** `scrollable`: the list of blocks and the rows it builds near the screen. */
   rows: {
@@ -146,7 +147,7 @@ export const jinshuViewRecipe = {
   code: {
     root: 'rounded-container border border-line bg-surface-sunken overflow-hidden',
     header: 'flex-row items-center justify-between px-3.5 py-2 border-b border-line bg-surface',
-    lang: 'text-caption font-mono font-medium text-muted',
+    lang: 'min-w-0 text-caption font-mono font-medium text-muted',
     lineText: 'text-footnote font-mono text-text whitespace-pre',
     body: 'self-stretch overflow-x-auto py-3',
     lines: 'relative self-start min-w-full flex-row font-mono text-footnote',
@@ -227,13 +228,16 @@ export const jinshuViewRecipe = {
     row: 'flex-row gap-1 min-w-max',
   },
   file: {
-    card: 'relative flex-row items-center justify-between gap-3 rounded-container border border-line bg-surface p-3.5',
+    /** Where the buttons would leave the name less than a word's room, they go under it. */
+    card: 'relative flex-row flex-wrap items-center justify-between gap-3 rounded-container border border-line bg-surface p-3.5',
     badge: 'px-2 py-1 rounded-segment bg-accent-soft text-caption font-mono font-semibold text-accent shrink-0',
     info: 'grow min-w-0 gap-0.5',
     name: 'text-body font-medium text-text',
     meta: 'text-footnote text-muted',
-    main: 'flex-row items-center gap-3 grow min-w-0',
+    main: 'flex-row items-center gap-3 grow basis-40 min-w-0',
     actions: 'flex-row items-center gap-2 shrink-0',
+    // A badge keeps to the start of its row unless told; here it is centered with the buttons.
+    inline: 'self-center',
   },
   audio: {
     card: 'rounded-container border border-line bg-surface p-4 gap-3 relative overflow-hidden',

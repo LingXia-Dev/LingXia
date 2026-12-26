@@ -31,6 +31,7 @@ import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
+import com.lingxia.app.Lingxia
 import com.lingxia.lxapp.chrome.LxNavBarUtils
 import com.lingxia.lxapp.R
 
@@ -291,9 +292,9 @@ internal class PdfViewerActivity : AppCompatActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
 
-            startActivity(Intent.createChooser(shareIntent, "Share PDF"))
+            startActivity(Intent.createChooser(shareIntent, Lingxia.localizedString(this, R.string.lx_document_share)))
         } catch (error: Exception) {
-            Toast.makeText(this, "Failed to share document", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, Lingxia.localizedString(this, R.string.lx_document_share_failed), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -365,7 +366,7 @@ internal class PdfViewerActivity : AppCompatActivity() {
                 )
                 adjustViewBounds = true
                 scaleType = ImageView.ScaleType.FIT_CENTER
-                contentDescription = "PDF page preview"
+                contentDescription = Lingxia.localizedString(context, R.string.lx_document_page)
                 setBackgroundColor(Color.TRANSPARENT)
             }
             return PageVH(iv)

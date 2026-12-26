@@ -69,7 +69,7 @@ pub fn track_page_call(invocation: &HostInvocationContext) -> (HostCancel, PageC
     let call_id = NEXT_CALL_ID.fetch_add(1, Ordering::Relaxed);
     let mut buckets = buckets();
     // Checked under the bucket lock: removal drops the page first, then clears its bucket.
-    if invocation.page().is_none() {
+    if invocation.page_instance().is_none() {
         drop(buckets);
         let _ = tx.send(());
         return (
@@ -131,7 +131,7 @@ impl<T: Default + Send + 'static> PageState<T> {
         };
         let mut buckets = buckets();
         // A bucket created after its page was removed would never be cleared.
-        if invocation.page().is_none() {
+        if invocation.page_instance().is_none() {
             return Err(lingxia_error::Error::not_found(format!(
                 "page {page_id} has unloaded"
             )));

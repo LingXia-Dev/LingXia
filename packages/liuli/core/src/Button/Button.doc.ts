@@ -26,6 +26,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'disabled', from: 'disabled' },
       { state: 'busy', from: 'loading, or a pending clickAction' },
+      { state: 'expanded', from: 'expanded' },
     ],
     keyboard: [],
     target: { sm: 32, md: 40, lg: 48 },
@@ -53,6 +54,7 @@ export const doc: ComponentDoc = {
       'Use `tonal` for a secondary action inside a card or a row, where an outlined button adds a second edge inside the card\'s.',
       'Write the label as a verb phrase that names the outcome.',
       'Pass a Logic action to clickAction so the button shows progress by itself.',
+      'Give a button that shows and hides something in place `expanded`, and keep its label the same open and closed: the state says the rest.',
       'Confirm destructive actions that cannot be undone with a Dialog.',
       'To make a raw `<button>` (a `popoverTarget` invoker) look like a Button, give it `className={buttonClasses({ variant, size })}`: the options are the contract, the returned classes are not.',
       'At large text, set buttons side by side in a row that wraps (`flex-wrap`): a button keeps its label on one line and wraps it only when it alone is wider than the row.',

@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "هذا التطبيق غير مثبّت."
   },
+  "@view.error.noPage": {
+    "defaultMessage": "لا توجد صفحة لعرضها هنا."
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "يستمر ذلك في تطبيق آخر."
+  },
   "@view.error.limit": {
     "defaultMessage": "لقد بلغت الحد المسموح. حاول مرة أخرى لاحقًا."
   }

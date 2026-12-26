@@ -7,8 +7,11 @@ use super::{
     NavigationCancellationReason, NavigationEvent, NavigationId, WebViewEventObserver,
     WebViewObservedEvent, WebViewStateChange,
 };
+use crate::js_dialog::url_without_address;
 use crate::traits::{DocumentBinding, DocumentGeneration, LoadError, NativeWebViewId};
-use crate::webview::{WebTag, find_webview_delegate_by_native_view_id};
+use crate::webview::{
+    WebTag, find_webview_by_native_view_id, find_webview_delegate_by_native_view_id,
+};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -39,6 +42,8 @@ pub(crate) enum NativeSignal {
         key: Option<NativeKey>,
         result: NativeNavigationResult,
     },
+    /// The engine loads nothing any more, whether or not it reported the load.
+    LoadingEnded,
     LocationChanged {
         url: String,
     },
@@ -68,6 +73,7 @@ pub(crate) enum NativeNavigationResult {
 
 enum Output {
     Nav(NavigationEvent),
+    LoadingEnded,
     State(WebViewStateChange),
     DocumentCommitted {
         generation: DocumentGeneration,
@@ -219,7 +225,8 @@ impl NavigationTracker {
                     }
                     let id = NavigationId::next();
                     log::info!(
-                        "{webtag}: synthesized Started for orphan success finish ({final_url})"
+                        "{webtag}: synthesized Started for orphan success finish ({})",
+                        url_without_address(final_url)
                     );
                     out.push(Output::Nav(NavigationEvent::Started {
                         id,
@@ -233,7 +240,10 @@ impl NavigationTracker {
                         .failing_url
                         .clone()
                         .unwrap_or_else(|| "about:blank".to_string());
-                    log::info!("{webtag}: synthesized Started for orphan failure finish ({url})");
+                    log::info!(
+                        "{webtag}: synthesized Started for orphan failure finish ({})",
+                        url_without_address(&url)
+                    );
                     out.push(Output::Nav(NavigationEvent::Started {
                         id,
                         requested_url: url,
@@ -735,8 +745,20 @@ impl EventNormalizer {
                     }
                     None => state.tracker.suppressed_keyless += 1,
                 }
-                Vec::new()
+                // A redirect policy refused: the attempt it belongs to had started, and ends here.
+                match key.and_then(|key| state.tracker.by_key.remove(&key)) {
+                    Some(id) => {
+                        state.documents.finished(key, false);
+                        state.tracker.retire(id);
+                        vec![Output::Nav(NavigationEvent::Cancelled {
+                            id,
+                            reason: NavigationCancellationReason::Other,
+                        })]
+                    }
+                    None => Vec::new(),
+                }
             }
+            NativeSignal::LoadingEnded => vec![Output::LoadingEnded],
             NativeSignal::DocumentCommitted { key } => {
                 document_committed_outputs(&self.webtag, &mut state, key)
             }
@@ -802,6 +824,11 @@ impl EventNormalizer {
                     observer(WebViewObservedEvent::Navigation(event));
                 }
             }
+            Output::LoadingEnded => {
+                if let Some(delegate) = &delegate {
+                    delegate.on_loading_ended(self.native_view_id);
+                }
+            }
             Output::State(change) => {
                 if let Some(delegate) = &delegate {
                     delegate.on_webview_state_change(change.clone());
@@ -814,6 +841,11 @@ impl EventNormalizer {
                 generation,
                 navigation_id,
             } => {
+                if let Some(webview) =
+                    find_webview_by_native_view_id(&self.webtag, self.native_view_id)
+                {
+                    webview.document_committed();
+                }
                 if let Some(delegate) = &delegate {
                     notify_document_committed(
                         delegate,
@@ -1291,6 +1323,32 @@ mod tests {
             },
         );
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    // WebView2 asks the policy again for each redirect of one navigation.
+    #[test]
+    fn a_refused_redirect_ends_the_load_it_belongs_to() {
+        let webtag = tag("refused-redirect");
+        let events = capture(&webtag);
+        submit(
+            &webtag,
+            NativeSignal::NavigationStarted {
+                key: Some(7),
+                url: "https://a/".into(),
+            },
+        );
+        submit(&webtag, NativeSignal::NavigationSuppressed { key: Some(7) });
+        submit(
+            &webtag,
+            NativeSignal::NavigationFinished {
+                key: Some(7),
+                result: NativeNavigationResult::Cancelled(None),
+            },
+        );
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec!["started:https://a/", "cancelled:Other"]
+        );
     }
 
     #[test]

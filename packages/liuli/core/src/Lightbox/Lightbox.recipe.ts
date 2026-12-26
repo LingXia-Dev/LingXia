@@ -58,6 +58,6 @@ export const lightboxRecipe = {
     base: 'w-full aspect-video rounded-none',
   },
   caption: {
-    base: 'px-5 text-center text-footnote text-on-media',
+    base: 'px-5 text-center text-footnote text-on-media break-words',
   },
 } as const;

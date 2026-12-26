@@ -60,7 +60,6 @@ pub use super::input_protocol::MAX_PASTE_REQUEST_BYTES;
 pub use super::input_protocol::MAX_REQUEST_BYTES as MAX_INPUT_REQUEST_BYTES;
 pub use bridge::BridgeUpdate;
 pub(crate) use frame_stats::SPARK as HUD_SPARK;
-pub use pump::REFUSED_PRESENTS;
 pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
 pub use telemetry::TransitionEvent;
 pub use text_menu::{MenuAction, MenuTarget, TextMenu};
@@ -395,6 +394,18 @@ impl<A: PlatformAdapter> WeakViewHost<A> {
     pub fn upgrade(&self) -> Option<ViewHost<A>> {
         self.inner.upgrade().map(|inner| ViewHost { inner })
     }
+
+    /// Raster thread: runs `draw`, which reports the deferred frame `generation` itself. One
+    /// that panics is reported dropped, or the page would wait for it and never draw again.
+    pub fn draw_deferred(&self, generation: CommitTicket, draw: impl FnOnce(&Self)) {
+        let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
+        if let Err(panic) = drawn {
+            panics::describe(panic);
+            if let Some(host) = self.upgrade() {
+                host.deferred_presented(generation, false);
+            }
+        }
+    }
 }
 
 impl<A: PlatformAdapter> Clone for ViewHost<A> {
@@ -583,8 +594,10 @@ struct Main<F> {
     /// Consecutive declines retried on their own; a presented frame resets it.
     declined_retries: u32,
     /// Consecutive frames the target refused to show. Past [`pump::REFUSED_PRESENTS`] the host
-    /// stops retrying on its own: a suspended surface refuses every frame until it returns.
+    /// tries only now and then: a suspended surface refuses every frame until it returns.
     refused_presents: u32,
+    /// The next try of a refused frame waits out its pause; there is never a second one.
+    refused_waits: bool,
     /// The presenter keeps only its newest frame; nothing is prepared ahead any more.
     single_target: bool,
     /// A pointer is pressed on the page.
@@ -672,6 +685,12 @@ impl<F> Main<F> {
             || self.prepared.is_some()
             || self.next_prepared.is_some()
             || self.deferred.is_some()
+    }
+
+    /// The target refused more than [`pump::REFUSED_PRESENTS`] frames in a row: none follows at
+    /// once now, an animation's neither.
+    fn gave_up(&self) -> bool {
+        self.refused_presents > pump::REFUSED_PRESENTS
     }
 
     /// Forget frames prepared ahead, with the frame they build on: the session builds ahead
@@ -881,6 +900,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     stale_declines: 0,
                     declined_retries: 0,
                     refused_presents: 0,
+                    refused_waits: false,
                     single_target: false,
                     pointer_down: false,
                     recent_builds: std::collections::VecDeque::with_capacity(RECENT_BUILDS),
@@ -1101,6 +1121,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.sync_autoclose();
         self.inner.sync_timers();
         self.inner.sync_clock();
+    }
+
+    /// Whether frames complete without presenting: the window is hidden or covered.
+    pub fn presents_held(&self) -> bool {
+        self.inner.presents_held()
     }
 
     /// The presentation target is gone; nothing presents until it returns.
@@ -2761,6 +2786,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         inner.poll_gpu(poller);
                     }
                     yielded = session.take_yield();
+                    inner.webview_commands(session.take_webview_commands());
                     #[cfg(feature = "audio")]
                     inner.audio_after_job(session);
                     result

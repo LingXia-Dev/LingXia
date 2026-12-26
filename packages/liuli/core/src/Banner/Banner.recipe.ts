@@ -35,10 +35,10 @@ export const bannerRecipe = {
     base: 'grow shrink basis-0 min-w-0 gap-0.5 items-start',
   },
   title: {
-    base: 'text-body font-semibold text-text',
+    base: 'max-w-full text-body font-semibold text-text break-words',
   },
   description: {
-    base: 'text-footnote text-text whitespace-pre-line',
+    base: 'max-w-full text-footnote text-text whitespace-pre-line break-words',
   },
   action: {
     /** The link's own padding moves out, so its text lines up with the description and the bottom

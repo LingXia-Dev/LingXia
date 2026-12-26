@@ -92,12 +92,15 @@ pub enum LogLevel {
     Error,
 }
 
+mod activation;
+pub use activation::EngineActivation;
 mod embed_mailbox;
 mod error_page;
 /// Typed delegate events: correlated navigation lifecycle, observable state
 /// snapshots, and the canonical derived-state folds.
 pub mod events;
 mod input_helper;
+mod js_dialog;
 #[cfg(all(
     feature = "webview-input",
     any(target_os = "macos", target_os = "windows")
@@ -106,7 +109,7 @@ mod page_console;
 pub mod page_script;
 mod profile_rules;
 mod traits;
-/// Process-local URL callback channels for navigation handoff.
+/// The navigation that finishes a web document.
 pub mod url_callback;
 mod webview;
 
@@ -141,6 +144,7 @@ pub use events::{
     NavigationProgress, ObservedWebViewState, WebViewEventObserver, WebViewObservedEvent,
     WebViewStateChange,
 };
+pub use js_dialog::{DialogGate, dialog_title, url_host, url_without_address};
 pub use traits::{
     ClearSiteDataOptions, ClearSiteDataResult, ClickOptions, ContextualSchemeRequest,
     DocumentBinding, DocumentGeneration, DocumentOutboundGate, DownloadRequest, FileChooserFile,
@@ -165,8 +169,9 @@ pub use traits::{
 pub use webview::headless_creation;
 pub use webview::{
     AppPageWebViewBuilder, BrowserTabWebViewBuilder, EmbeddedWebViewBuilder, ProxyActivation,
-    ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebTag, WebView, WebViewBuilder,
-    WebViewCreateStage, WebViewDataMode, WebViewEvent, WebViewEventSubscription, WebViewSession,
+    ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebDocumentWebViewBuilder, WebTag, WebView,
+    WebViewBuilder, WebViewCreateStage, WebViewDataMode, WebViewEvent, WebViewEventSubscription,
+    WebViewSession,
 };
 
 /// Global website-data operations for privacy surfaces: usage counts,
@@ -303,9 +308,10 @@ pub mod platform {
     #[cfg(all(target_os = "linux", target_env = "ohos"))]
     pub mod harmony {
         pub use crate::harmony::{
-            check_navigation_policy, check_new_window_policy, check_web_permission_policy,
-            complete_pending_screenshot_request, notify_webview_state, on_document_commit,
-            on_file_chooser_requested, on_page_begin, on_page_end, on_render_exited,
+            admit_js_dialog, check_navigation_policy, check_new_window_policy,
+            check_web_permission_policy, complete_pending_screenshot_request, notify_webview_state,
+            on_document_commit, on_file_chooser_requested, on_js_dialog_closed, on_loading_ended,
+            on_page_begin, on_page_end, on_person_acted, on_render_exited,
             on_web_fullscreen_changed, schemehandler::register_custom_schemes,
             webview_controller_created, webview_controller_destroyed,
         };

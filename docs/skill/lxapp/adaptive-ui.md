@@ -68,7 +68,7 @@ export function render({ data }: View) {
   class wraps itself in it, since its own body still runs under the opener's scope.
 - `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
   the Control app's first page or a root set with `lx.nav.reset`, only it holds Back; a leave guard alone there lets
-  Back background the app.
+  Back background the app. A page in a float is asked too, before Back closes the float.
 
 ```tsx
 <ListDetail value={data.selectedId} onChange={actions.selectOrder} listLabel={t('orders')}>

@@ -965,6 +965,26 @@ impl LxApp {
         }
     }
 
+    /// The lxapp's window closes. Its pages stay warm, but a return starts at the first page: what
+    /// native code gave the others ends here, as it does by Back. Tab pages wait for a switch back.
+    pub(crate) fn leave_page_stack(&self) -> Result<(), lingxia_error::Error> {
+        let pages = self.get_page_stack_pages();
+        self.clear_page_stack()?;
+        let first = self.config().get_initial_route();
+        let first = self.get_page(&self.resolve_entry_route(&first).internal_path());
+        let returns_to = |page: &PageInstance| {
+            first
+                .as_ref()
+                .is_some_and(|first| first.instance_id() == page.instance_id())
+        };
+        for page in pages {
+            if !returns_to(&page) && !page.is_tabbar_page() {
+                page.end_entry();
+            }
+        }
+        Ok(())
+    }
+
     /// Clear the page navigation stack
     /// This removes all pages from the navigation history
     pub(crate) fn clear_page_stack(&self) -> Result<(), lingxia_error::Error> {

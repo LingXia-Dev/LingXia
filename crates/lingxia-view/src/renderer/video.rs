@@ -2392,6 +2392,20 @@ fn into_view(key: &str, entry: &mut Entry) {
     }
 }
 
+/// Waits for the frames the canvases `display` draws have still on the GPU, a moment at most.
+#[cfg(feature = "gpu")]
+pub(crate) fn finish_canvases(display: &crate::DisplayList) {
+    for key in keys(display) {
+        let ring = match sources().get(key) {
+            Some(Ok(Media::Canvas(ring))) => crate::webgpu::ring::existing(ring),
+            _ => None,
+        };
+        if let Some(ring) = ring {
+            ring.finish(Duration::from_millis(16));
+        }
+    }
+}
+
 fn keys(display: &crate::DisplayList) -> Vec<&str> {
     let mut keys: Vec<&str> = display
         .commands
@@ -2787,16 +2801,23 @@ fn note_layer_frame(key: &str, entry: &mut Entry) {
     entry.frame = Some(Frame::on_layer(size));
 }
 
-/// Player `key` shows on a platform layer under the page.
 /// Whether `key` plays a `<webview>`'s captures rather than a video.
 pub(crate) fn is_web_player(key: &str) -> bool {
     plays_webview(key)
+}
+
+/// Whether `key` is a `<webview>` whose box is empty: its last capture is of a document that left,
+/// or of the engine's own error page.
+#[cfg(feature = "gpu")]
+pub(crate) fn is_empty_web_box(key: &str) -> bool {
+    plays_webview(key) && !crate::scene::webview::is_ready_key(key)
 }
 
 fn plays_webview(key: &str) -> bool {
     matches!(sources().get(key), Some(Ok(Media::WebView(_))))
 }
 
+/// Player `key` shows on a platform layer under the page.
 pub(crate) fn on_layer(key: &str) -> bool {
     players().get(key).is_some_and(is_layer)
 }

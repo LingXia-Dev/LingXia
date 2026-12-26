@@ -2,7 +2,7 @@
 //! reloads just their WebViews; Logic, its `data` and the other pages keep running. Anything
 //! else (Logic, config, a file a GPU page or no page imports) takes the other paths.
 
-use super::gpu_swap::{canonical, feeds_gpu};
+use super::gpu_swap::{canonical, feeds_gpu, logic_inputs};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -10,13 +10,10 @@ use std::path::{Path, PathBuf};
 /// needs more than that. `build` is the session's build of the lxapp at `dir`; its last full
 /// build recorded what each page and the Logic bundle compiled.
 pub(super) fn plan(dir: &Path, build: &Path, changed: &BTreeSet<PathBuf>) -> Option<Vec<String>> {
-    let read = |kind: &str| std::fs::read_to_string(crate::lxapp::session_record(build, kind)).ok();
-    let pages: BTreeMap<String, Vec<String>> = serde_json::from_str(&read("webview")?).ok()?;
-    let logic: Vec<String> = serde_json::from_str(&read("logic")?).ok()?;
-    let logic: BTreeSet<PathBuf> = logic
-        .iter()
-        .map(|file| canonical(Path::new(file)))
-        .collect();
+    let text = std::fs::read_to_string(crate::lxapp::session_record(build, "webview")).ok()?;
+    let pages: BTreeMap<String, Vec<String>> = serde_json::from_str(&text).ok()?;
+    let gpu_record = crate::lxapp::session_inputs_record(build);
+    let logic = logic_inputs(&gpu_record)?;
     let mut feeds: BTreeMap<PathBuf, BTreeSet<&str>> = BTreeMap::new();
     for (page, files) in &pages {
         for file in files {
@@ -26,7 +23,6 @@ pub(super) fn plan(dir: &Path, build: &Path, changed: &BTreeSet<PathBuf>) -> Opt
                 .insert(page.as_str());
         }
     }
-    let gpu_record = crate::lxapp::session_inputs_record(build);
     let mut chosen = BTreeSet::new();
     for path in changed {
         // Editors save atomically: the temp file is gone by now, its rename target is here too.
