@@ -88,6 +88,8 @@ pub const REASONS: &[(&str, &str)] = &[
     ("audioNotLoaded", code::INVALID_STATE),
     ("sourceInvalid", code::INVALID_ARG),
     ("sourceNotGranted", code::PERMISSION_DENIED),
+    ("sourceIsDownload", code::NOT_SUPPORTED),
+    ("sourceOpensApp", code::NOT_SUPPORTED),
     ("videoFormatUnsupported", code::NOT_SUPPORTED),
     ("videoDecodeFailed", code::INVALID_DATA),
     ("videoDecoderMissing", code::NOT_SUPPORTED),

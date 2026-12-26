@@ -21,6 +21,8 @@ test('embedded webview loads packaged HTML, syncs #hash without reload, enforces
   const initialEpochLine = await view.testId('wv-state-epoch').textContent();
   const initialEpoch = /^epoch=([^|]+)\|/.exec(initialEpochLine)?.[1] ?? '';
   expect(initialEpoch.length).toBeGreaterThan(3);
+  const status = view.testId('wv-state-status');
+  await expect(status).toHaveText('status=done|loading=false|host=|error=', { timeout: 5_000 });
 
   // Fragment change updates location.hash in-place without reloading the document.
   await view.testId('wv-btn-hash').click();
@@ -51,13 +53,26 @@ test('embedded webview loads packaged HTML, syncs #hash without reload, enforces
   await view.testId('wv-btn-block').click();
   await expect(view.testId('wv-state-err')).toContainText('blocked=https://intranet/escape|', { timeout: 5_000 });
   await expect(view.testId('wv-state-epoch')).toContainText(`epoch=${initialEpoch}|`, { timeout: 3_000 });
+  // Neither the lost message nor the canceled navigation touches what the box shows.
+  await expect(status).toHaveText('status=done|loading=false|host=|error=');
 
   // Disallowed scheme -> sourceInvalid; ungranted HTTPS host -> sourceNotGranted.
   await view.testId('wv-btn-bad-src').click();
   await expect(view.testId('wv-state-err')).toContainText('err=sourceInvalid', { timeout: 5_000 });
+  await expect(status).toHaveText('status=failed|loading=false|host=|error=E_INVALID_ARG');
 
   await view.testId('wv-btn-ungranted').click();
   await expect(view.testId('wv-state-err')).toContainText('err=sourceNotGranted', { timeout: 5_000 });
+  await expect(status).toHaveText('status=failed|loading=false|host=|error=E_PERMISSION_DENIED');
+
+  // A source that works brings the box back, and `reload()` loads the document anew.
+  await view.testId('wv-btn-reset').click();
+  await expect(status).toHaveText('status=done|loading=false|host=|error=', { timeout: 8_000 });
+  const epoch = async () => /^epoch=([^|]+)\|/.exec(await view.testId('wv-state-epoch').textContent())?.[1] ?? '';
+  const again = await epoch();
+  await view.testId('wv-btn-reload').click();
+  await expect.poll(epoch, { timeout: 8_000 }).not.toBe(again);
+  await expect(status).toHaveText('status=done|loading=false|host=|error=', { timeout: 5_000 });
 });
 
 test('embedded webview composites beneath View overlays, suppresses semantics under modal dialog, and hands off to a 70% dialog sheet without reload', { app: CONFORMANCE_APP_ID, start: { page: 'spec-webview' }, pageHealth: { frameGap: false }, timeout: 90_000 }, async (t) => {

@@ -159,7 +159,7 @@ export function WebViewDemo() {
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-webview-hash" size="sm" onClick={() => hash.set(hash.value === '#part-2' ? '#part-1' : '#part-2')} label={hash.value === '#part-2' ? '#part-1' : '#part-2'} />
         <Readout data-testid="lab-webview-state" state={`title=${web.title} hash=${ackHash.value} taps=${taps.value} sheet=${sheet.value}`}>
-          {`${web.title || 'loading'}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
+          {`${web.status === 'done' ? web.title : web.status}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
         </Readout>
       </view>
       <dialog

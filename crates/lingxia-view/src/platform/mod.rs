@@ -69,6 +69,11 @@ pub trait Presenter {
     fn deferred(&self, _frame: &Self::Frame) -> bool {
         false
     }
+    /// Main thread: false while the window around a visible page is hidden and the host was not
+    /// told: refused frames then wait undrawn.
+    fn on_screen(&self) -> bool {
+        true
+    }
     /// Main thread: drop memory kept only to speed up coming frames; the page is hidden
     /// or the system is short of memory.
     fn release_transient(&self) {}
@@ -272,6 +277,8 @@ pub trait HostEvents {
     fn picture_webviews(&self, _web_ids: &[String], _scale: f32) {}
     /// Main thread: exit web-initiated fullscreen on `web_id`.
     fn exit_webview_fullscreen(&self, _web_id: &str) {}
+    /// Main thread: what the page asks of the document in `web_id`.
+    fn command_webview(&self, _web_id: &str, _command: crate::scene::webview::WebViewCommand) {}
     /// Main thread: tear down all `<webview>` mounts on page reload, park or dispose.
     fn clear_webviews(&self) {}
 }

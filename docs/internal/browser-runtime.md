@@ -38,12 +38,12 @@ flowchart LR
   - Each tab UUID maps 1:1 to a managed WebView under `app.lingxia.browser` with a monotonic
     creation token to discard stale async callbacks and pending-URL coalescing during creation.
   - Existing tabs cannot silently flip ephemeral/persistent `data_mode` or `standalone` status
-    (explicit promote/demote is disallowed for ephemeral or `url_callback` tabs; `url_callback`
-    tabs also block all `file:` navigations including redirects).
+    (explicit promote/demote is disallowed for ephemeral tabs and those of a callback window). A
+    tab that shows a callback window has no navigation policy of its own: the surface answers.
   - **Lock invariant**: never emit tab-changed or tab-closed notifications while holding the
     browser state mutex — listeners synchronously read tabs or re-enter close.
   - **No bridge on tab documents**: browser tabs never install the LingXia bridge. History
-    recording skips ephemeral, standalone, `url_callback`, and load-error documents (tracked via
+    recording skips ephemeral, standalone, callback-window, and load-error documents (tracked via
     explicit error-page flags rather than URL matching).
 - **Page script**: snapshots, refs, actionability and synthesized input run in the document as
   `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs

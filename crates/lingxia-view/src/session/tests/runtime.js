@@ -965,10 +965,10 @@ ${trace2}`);
       if (asking) return;
       asking = true;
       const source3 = backOnly ? backHolders : holders2;
-      const current3 = epoch3, pending4 = [...source3].reverse();
+      const current3 = epoch3, pending5 = [...source3].reverse();
       (async () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         try {
-          for (const holder2 of pending4) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+          for (const holder2 of pending5) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
             if (current3 !== epoch3 || !source3.has(holder2) || !await holder2.ask(reason)) return;
           }
           if (current3 === epoch3) await callHost("navigation.leave", { reason });
@@ -1109,9 +1109,9 @@ ${trace2}`);
 
   // src/generated/wire.js
   var viewAbi = 7;
-  var viewContract = "eea3b7fcc0317854";
+  var viewContract = "7b46c2e5995ce346";
   var tags = { "view": 0, "canvas": 1, "text": 2, "button": 3, "webview": 4, "scroll": 5, "list": 6, "image": 7, "input": 8, "textarea": 9, "checkbox": 10, "switch": 11, "video": 12, "select": 13, "link": 14, "slider": 15, "span": 16, "page": 17, "vector": 18 };
-  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onWheel": 17, "onPinch": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "ariaLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "multiPointer": 47, "fontVariantCaps": 48, "fontStretch": 49, "textLines": 50, "onVisibleChange": 51, "onPaste": 52, "inputFilter": 53, "maxTextScale": 54, "tabIndex": 55, "stateStyles": 56, "canvasDrawing": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "pointerEvents": 85, "inert": 86, "flexWrap": 87, "letterSpacing": 88, "radiusTopLeft": 89, "radiusTopRight": 90, "radiusBottomRight": 91, "radiusBottomLeft": 92, "pointerHold": 93, "backdropBlur": 94, "backdropSaturation": 95, "placeholderColor": 96, "flexBasis": 97, "scrollAxis": 98, "animation": 99, "listItemKeys": 100, "flexDirection": 101, "display": 102, "imageAlt": 103, "imageRetryKey": 104, "onImageLoad": 105, "onImageError": 106, "marginTop": 107, "marginRight": 108, "marginBottom": 109, "marginLeft": 110, "position": 111, "insetTop": 112, "insetRight": 113, "insetBottom": 114, "insetLeft": 115, "zIndex": 116, "overflow": 117, "rowGap": 118, "columnGap": 119, "textTransform": 120, "whiteSpace": 121, "textOverflow": 122, "widthKeyword": 123, "heightKeyword": 124, "borderStyle": 125, "transform": 126, "fontVariantNumeric": 127, "overscroll": 128, "aspectRatio": 129, "maxWidthCh": 130, "gridTemplateColumns": 131, "gridTemplateRows": 132, "gridAutoColumns": 133, "gridAutoRows": 134, "gridAutoFlow": 135, "gridColumn": 136, "gridRow": 137, "justifyItems": 138, "justifySelf": 139, "alignContent": 140, "order": 141, "direction": 142, "marginInlineStart": 143, "marginInlineEnd": 144, "paddingInlineStart": 145, "paddingInlineEnd": 146, "insetInlineStart": 147, "insetInlineEnd": 148, "borderInlineStartWidth": 149, "borderInlineEndWidth": 150, "radiusStartStart": 151, "radiusStartEnd": 152, "radiusEndStart": 153, "radiusEndEnd": 154, "role": 155, "headingLevel": 156, "ariaHidden": 157, "ariaLive": 158, "maxLength": 159, "autoComplete": 160, "enterKeyHint": 161, "autoCapitalize": 162, "spellCheck": 163, "inputMin": 164, "inputMax": 165, "inputStep": 166, "transition": 167, "userSelect": 168, "focusRequest": 169, "ariaPressed": 170, "ariaSelected": 171, "ariaExpanded": 172, "ariaBusy": 173, "selectOptions": 174, "onSelect": 175, "rows": 176, "maxRows": 177, "imagePlaceholder": 178, "imagePosition": 179, "childSlot": 180, "dataAttributes": 181, "backgroundClip": 182, "maskImage": 183, "filterBlur": 184, "anchorTo": 185, "scrollSnap": 186, "snapAlign": 187, "topLayer": 188, "anchorArea": 189, "anchorName": 190, "drag": 191, "onDragEvent": 192, "dragScrim": 193, "elementId": 194, "ariaActions": 195, "snapStop": 196, "snapIndex": 197, "onSnapChange": 198, "videoSrc": 199, "videoPlayer": 200, "videoPoster": 201, "videoPaused": 202, "videoMuted": 203, "videoLoop": 204, "onVideoEvent": 205, "videoSources": 206, "ariaValueNow": 207, "ariaValueMin": 208, "ariaValueMax": 209, "ariaValueText": 210, "ariaInvalid": 211, "ariaRequired": 212, "ariaDescribedBy": 213, "ariaChecked": 214, "trackStyle": 215, "rangeStyle": 216, "secondaryStyle": 217, "thumbStyle": 218, "sliderSecondary": 219, "interestFor": 220, "onPointerEnter": 221, "onPointerLeave": 222, "ring": 223, "hint": 224, "onSliderPress": 225, "closeAfterMs": 226, "touchTarget": 227, "minWidthCh": 228, "widthCh": 229, "displayValue": 230, "sizeText": 231, "alignSafe": 232, "onLayout": 233, "onPointer": 234, "pointerAxis": 235, "onFocus": 236, "onBlur": 237, "readOnly": 238, "keyMap": 239, "onKeyDown": 240, "ariaActiveDescendant": 241, "mixed": 242, "onContextMenu": 243, "onPage": 244, "textDecorationStyle": 245, "textDecorationColor": 246, "sliderOther": 247, "sliderThumb": 248, "webSrc": 249, "webSession": 250, "onWebEvent": 251, "webHandlesDrags": 252, "scrollEdgeAction": 253, "ariaControls": 254, "ariaAutocomplete": 255, "scaleRefs": 256, "minWidthKeyword": 257, "minHeightKeyword": 258, "maxWidthKeyword": 259, "maxHeightKeyword": 260, "defaultValue": 261, "modal": 262, "bleed": 263, "pageTitle": 264, "pickerRequest": 265, "ariaLevel": 266, "ariaCurrent": 267, "keepFocus": 268, "selectionRequest": 269, "onSelectionChange": 270, "ariaSort": 271, "ariaDisabled": 272, "interestDelay": 273, "noAutoFocus": 274, "repeat": 275, "vertical": 276, "trackStart": 277, "disabledDays": 278, "spotlight": 279, "onReorder": 280, "reorderHandle": 281, "onDrop": 282, "onDropOver": 283, "menuTrigger": 284, "listPinnedSpacer": 285, "reorderFixed": 286, "shorthand": 287, "cursor": 288, "cursorActive": 289, "link": 290, "listScroll": 291, "sourceLocation": 292 };
+  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onWheel": 17, "onPinch": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "ariaLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "multiPointer": 47, "fontVariantCaps": 48, "fontStretch": 49, "textLines": 50, "onVisibleChange": 51, "onPaste": 52, "inputFilter": 53, "maxTextScale": 54, "tabIndex": 55, "stateStyles": 56, "canvasDrawing": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "pointerEvents": 85, "inert": 86, "flexWrap": 87, "letterSpacing": 88, "radiusTopLeft": 89, "radiusTopRight": 90, "radiusBottomRight": 91, "radiusBottomLeft": 92, "pointerHold": 93, "backdropBlur": 94, "backdropSaturation": 95, "placeholderColor": 96, "flexBasis": 97, "scrollAxis": 98, "animation": 99, "listItemKeys": 100, "flexDirection": 101, "display": 102, "imageAlt": 103, "imageRetryKey": 104, "onImageLoad": 105, "onImageError": 106, "marginTop": 107, "marginRight": 108, "marginBottom": 109, "marginLeft": 110, "position": 111, "insetTop": 112, "insetRight": 113, "insetBottom": 114, "insetLeft": 115, "zIndex": 116, "overflow": 117, "rowGap": 118, "columnGap": 119, "textTransform": 120, "whiteSpace": 121, "textOverflow": 122, "widthKeyword": 123, "heightKeyword": 124, "borderStyle": 125, "transform": 126, "fontVariantNumeric": 127, "overscroll": 128, "aspectRatio": 129, "maxWidthCh": 130, "gridTemplateColumns": 131, "gridTemplateRows": 132, "gridAutoColumns": 133, "gridAutoRows": 134, "gridAutoFlow": 135, "gridColumn": 136, "gridRow": 137, "justifyItems": 138, "justifySelf": 139, "alignContent": 140, "order": 141, "direction": 142, "marginInlineStart": 143, "marginInlineEnd": 144, "paddingInlineStart": 145, "paddingInlineEnd": 146, "insetInlineStart": 147, "insetInlineEnd": 148, "borderInlineStartWidth": 149, "borderInlineEndWidth": 150, "radiusStartStart": 151, "radiusStartEnd": 152, "radiusEndStart": 153, "radiusEndEnd": 154, "role": 155, "headingLevel": 156, "ariaHidden": 157, "ariaLive": 158, "maxLength": 159, "autoComplete": 160, "enterKeyHint": 161, "autoCapitalize": 162, "spellCheck": 163, "inputMin": 164, "inputMax": 165, "inputStep": 166, "transition": 167, "userSelect": 168, "focusRequest": 169, "ariaPressed": 170, "ariaSelected": 171, "ariaExpanded": 172, "ariaBusy": 173, "selectOptions": 174, "onSelect": 175, "rows": 176, "maxRows": 177, "imagePlaceholder": 178, "imagePosition": 179, "childSlot": 180, "dataAttributes": 181, "backgroundClip": 182, "maskImage": 183, "filterBlur": 184, "anchorTo": 185, "scrollSnap": 186, "snapAlign": 187, "topLayer": 188, "anchorArea": 189, "anchorName": 190, "drag": 191, "onDragEvent": 192, "dragScrim": 193, "elementId": 194, "ariaActions": 195, "snapStop": 196, "snapIndex": 197, "onSnapChange": 198, "videoSrc": 199, "videoPlayer": 200, "videoPoster": 201, "videoPaused": 202, "videoMuted": 203, "videoLoop": 204, "onVideoEvent": 205, "videoSources": 206, "ariaValueNow": 207, "ariaValueMin": 208, "ariaValueMax": 209, "ariaValueText": 210, "ariaInvalid": 211, "ariaRequired": 212, "ariaDescribedBy": 213, "ariaChecked": 214, "trackStyle": 215, "rangeStyle": 216, "secondaryStyle": 217, "thumbStyle": 218, "sliderSecondary": 219, "interestFor": 220, "onPointerEnter": 221, "onPointerLeave": 222, "ring": 223, "hint": 224, "onSliderPress": 225, "closeAfterMs": 226, "touchTarget": 227, "minWidthCh": 228, "widthCh": 229, "displayValue": 230, "sizeText": 231, "alignSafe": 232, "onLayout": 233, "onPointer": 234, "pointerAxis": 235, "onFocus": 236, "onBlur": 237, "readOnly": 238, "keyMap": 239, "onKeyDown": 240, "ariaActiveDescendant": 241, "mixed": 242, "onContextMenu": 243, "onPage": 244, "textDecorationStyle": 245, "textDecorationColor": 246, "sliderOther": 247, "sliderThumb": 248, "webSrc": 249, "webSession": 250, "onWebEvent": 251, "webHandlesDrags": 252, "scrollEdgeAction": 253, "ariaControls": 254, "ariaAutocomplete": 255, "scaleRefs": 256, "minWidthKeyword": 257, "minHeightKeyword": 258, "maxWidthKeyword": 259, "maxHeightKeyword": 260, "defaultValue": 261, "modal": 262, "bleed": 263, "pageTitle": 264, "pickerRequest": 265, "ariaLevel": 266, "ariaCurrent": 267, "keepFocus": 268, "selectionRequest": 269, "onSelectionChange": 270, "ariaSort": 271, "ariaDisabled": 272, "interestDelay": 273, "noAutoFocus": 274, "repeat": 275, "vertical": 276, "trackStart": 277, "disabledDays": 278, "spotlight": 279, "onReorder": 280, "reorderHandle": 281, "onDrop": 282, "onDropOver": 283, "menuTrigger": 284, "listPinnedSpacer": 285, "reorderFixed": 286, "shorthand": 287, "cursor": 288, "cursorActive": 289, "link": 290, "listScroll": 291, "sourceLocation": 292, "webHeard": 293 };
   var state = { "focus": 0, "focusVisible": 1, "pressed": 2, "hover": 3, "starting": 4, "exit": 5, "focusWithin": 6, "groupPressed": 7, "checked": 8, "hasChecked": 9, "sideTop": 10, "sideBottom": 11, "sideStart": 12, "sideEnd": 13 };
   var fieldOptions = { "keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "align": ["start", "center", "end", "stretch", "baseline"], "justify": ["start", "center", "end", "between", "around", "evenly"], "alignSelf": ["start", "center", "end", "stretch", "baseline"], "fontVariantCaps": ["normal", "small-caps", "all-small-caps"], "inputFilter": ["number"], "wordBreak": ["normal", "break-all", "keep-all"], "overflowWrap": ["normal", "break-word", "anywhere"], "textAlign": ["start", "end", "left", "center", "right", "justify"], "textDecorationLine": ["none", "line-through", "underline"], "pointerEvents": ["auto", "none"], "flexWrap": ["nowrap", "wrap", "wrap-reverse"], "scrollAxis": ["horizontal", "vertical"], "flexDirection": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block", "contents"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "textTransform": ["none", "uppercase", "lowercase", "capitalize"], "whiteSpace": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "textOverflow": ["clip", "ellipsis"], "widthKeyword": ["fit-content", "max-content", "min-content"], "heightKeyword": ["fit-content", "max-content", "min-content"], "borderStyle": ["solid", "dashed", "dotted"], "overscroll": ["auto", "contain", "none"], "gridAutoFlow": ["row", "column", "row-dense", "column-dense"], "justifyItems": ["start", "center", "end", "stretch", "baseline"], "justifySelf": ["start", "center", "end", "stretch", "baseline"], "alignContent": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "ariaLive": ["off", "polite", "assertive"], "autoComplete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enterKeyHint": ["enter", "done", "go", "next", "previous", "search", "send"], "autoCapitalize": ["none", "sentences", "words", "characters"], "userSelect": ["none", "text", "all"], "backgroundClip": ["border-box", "text"], "scrollSnap": ["none", "x", "y"], "snapAlign": ["none", "start", "center", "end"], "anchorArea": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "snapStop": ["normal", "always"], "touchTarget": ["auto", "none"], "pointerAxis": ["x", "y", "both", "none"], "textDecorationStyle": ["solid", "dashed", "dotted"], "sliderThumb": ["lower", "upper"], "ariaAutocomplete": ["none", "list"], "minWidthKeyword": ["fit-content", "max-content", "min-content"], "minHeightKeyword": ["fit-content", "max-content", "min-content"], "maxWidthKeyword": ["fit-content", "max-content", "min-content"], "maxHeightKeyword": ["fit-content", "max-content", "min-content"], "bleed": ["all", "top", "bottom", "horizontal"], "ariaCurrent": ["page", "step", "location", "date", "true"], "ariaSort": ["ascending", "descending"], "cursor": ["auto", "default", "pointer", "text", "grab", "grabbing", "crosshair", "col-resize", "row-resize"], "cursorActive": ["auto", "default", "pointer", "text", "grab", "grabbing", "crosshair", "col-resize", "row-resize"] };
 
@@ -1121,7 +1121,7 @@ ${trace2}`);
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "marginInline": { "lower": "margin", "wire": ["marginInlineStart", "marginInlineEnd"] }, "marginBlock": { "lower": "margin", "wire": ["marginTop", "marginBottom"] }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "insetInline": { "lower": "inset", "wire": ["insetInlineStart", "insetInlineEnd"] }, "insetBlock": { "lower": "inset", "wire": ["insetTop", "insetBottom"] }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "cursor": { "lower": "option", "wire": "cursor" }, "pointerEvents": { "lower": "option", "wire": "pointerEvents" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "paddingInline": { "lower": "length", "wire": ["paddingInlineStart", "paddingInlineEnd"] }, "paddingBlock": { "lower": "length", "wire": ["paddingTop", "paddingBottom"] }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "font": { "lower": "font", "wire": ["fontStyle", "fontVariantCaps", "fontWeight", "fontStretch", "fontSize", "lineHeight", "fontFamily"] }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "maxTextScale": { "lower": "text-scale-max", "wire": "maxTextScale" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "font-style", "wire": "fontStyle" }, "fontStretch": { "lower": "font-stretch", "wire": "fontStretch" }, "fontVariantCaps": { "lower": "font-variant-caps", "wire": "fontVariantCaps" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
   var contentsStyle = ["display", "color", "font", "fontSize", "maxTextScale", "fontWeight", "fontFamily", "fontStyle", "fontStretch", "fontVariantCaps", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"];
   var limits = { "nodes": 4096, "depth": 128, "selectOptions": 64, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "transferFiles": 64, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "canvasTextBytes": 65536, "canvasPixelBytes": 16777216, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4, "timerMs": 6e5, "everyMs": 100, "timers": 64, "timerRuns": 1e3 };
-  var admission = { "tags": { "view": { "children": "any", "content": true }, "canvas": { "children": "none", "content": true, "requires": ["ariaLabel"] }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "ariaLabel"] }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "runs" }, "textarea": { "children": "runs" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "video": { "children": "none", "content": true }, "select": { "children": "text" }, "link": { "children": "text", "parent": "text" }, "slider": { "children": "none" }, "span": { "children": "text", "content": true, "parent": ["text", "textarea", "input"] }, "page": { "children": "any", "root": true }, "vector": { "children": "none", "content": true } }, "fields": { "onClick": ["button", "link"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "slider", "select", "link"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["view"], "listAnchor": ["list"], "onWheel": ["view", "vector", "canvas"], "onPinch": ["view", "vector", "canvas"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "select"], "placeholder": ["input", "textarea", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea"], "autoFocus": ["input", "textarea"], "onInput": ["input", "textarea"], "onSubmit": ["input", "textarea"], "checked": ["checkbox", "switch"], "onCheckedChange": ["checkbox", "switch"], "ariaLabel": ["button", "input", "textarea", "checkbox", "switch", "slider", "link", "view", "page", "text", "select", "video", "webview", "list", "canvas"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "multiPointer": ["view", "button", "vector", "canvas"], "textLines": ["text"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea"], "inputFilter": ["input", "textarea"], "canvasDrawing": ["canvas"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "inert": ["view"], "pointerHold": ["view", "button", "vector", "canvas"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["view", "page", "button"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea"], "autoComplete": ["input", "textarea"], "enterKeyHint": ["input", "textarea"], "autoCapitalize": ["input", "textarea"], "spellCheck": ["input", "textarea"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["view"], "scrollSnap": ["scroll", "list"], "topLayer": ["view"], "anchorArea": ["view"], "drag": ["view", "button"], "onDragEvent": ["view", "button"], "dragScrim": ["button"], "elementId": ["view", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "page", "select", "video", "webview", "canvas"], "ariaActions": ["view", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["view", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "page", "select", "video", "webview", "canvas"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "text", "view"], "onPointerEnter": ["view", "button"], "onPointerLeave": ["view", "button"], "hint": ["view"], "onSliderPress": ["slider"], "closeAfterMs": ["view"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["view", "text", "button", "vector", "scroll", "list", "canvas", "image", "input", "textarea", "checkbox", "switch", "slider", "select", "video", "webview"], "onPointer": ["view", "button", "vector", "canvas"], "pointerAxis": ["view", "button", "vector", "canvas"], "onFocus": ["button", "input", "textarea", "link", "select"], "onBlur": ["button", "input", "textarea", "link", "select"], "readOnly": ["input", "textarea", "checkbox", "switch", "button"], "keyMap": ["input", "textarea"], "onKeyDown": ["input", "textarea"], "ariaActiveDescendant": ["input", "textarea"], "mixed": ["checkbox", "button", "view"], "onContextMenu": ["view", "button", "link", "text"], "onPage": ["view"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "scrollEdgeAction": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["view"], "bleed": ["view", "scroll", "list", "image", "video", "webview", "vector", "canvas"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "text", "view"], "keepFocus": ["button"], "selectionRequest": ["input", "textarea"], "onSelectionChange": ["input", "textarea"], "ariaSort": ["text", "button"], "ariaDisabled": ["button", "link"], "interestDelay": ["button", "link", "text", "view"], "noAutoFocus": ["view"], "repeat": ["button"], "vertical": ["slider"], "trackStart": ["switch"], "disabledDays": ["input"], "spotlight": ["button"], "onReorder": ["view", "scroll", "list"], "reorderHandle": ["view"], "onDrop": ["view"], "onDropOver": ["view"], "menuTrigger": ["button", "link"], "listPinnedSpacer": ["list"], "reorderFixed": ["view"], "shorthand": ["span"], "link": ["button"], "listScroll": ["list"] }, "states": { "focus": ["input", "textarea", "select"], "focusVisible": ["view", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "select", "video", "webview"], "pressed": ["button", "checkbox", "switch", "link", "slider"], "checked": ["checkbox", "switch"] } };
+  var admission = { "tags": { "view": { "children": "any", "content": true }, "canvas": { "children": "none", "content": true, "requires": ["ariaLabel"] }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "ariaLabel"] }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "runs" }, "textarea": { "children": "runs" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "video": { "children": "none", "content": true }, "select": { "children": "text" }, "link": { "children": "text", "parent": "text" }, "slider": { "children": "none" }, "span": { "children": "text", "content": true, "parent": ["text", "textarea", "input"] }, "page": { "children": "any", "root": true }, "vector": { "children": "none", "content": true } }, "fields": { "onClick": ["button", "link"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "slider", "select", "link"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["view"], "listAnchor": ["list"], "onWheel": ["view", "vector", "canvas"], "onPinch": ["view", "vector", "canvas"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "select"], "placeholder": ["input", "textarea", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea"], "autoFocus": ["input", "textarea"], "onInput": ["input", "textarea"], "onSubmit": ["input", "textarea"], "checked": ["checkbox", "switch"], "onCheckedChange": ["checkbox", "switch"], "ariaLabel": ["button", "input", "textarea", "checkbox", "switch", "slider", "link", "view", "page", "text", "select", "video", "webview", "list", "canvas"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "multiPointer": ["view", "button", "vector", "canvas"], "textLines": ["text"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea"], "inputFilter": ["input", "textarea"], "canvasDrawing": ["canvas"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "inert": ["view"], "pointerHold": ["view", "button", "vector", "canvas"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["view", "page", "button"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea"], "autoComplete": ["input", "textarea"], "enterKeyHint": ["input", "textarea"], "autoCapitalize": ["input", "textarea"], "spellCheck": ["input", "textarea"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["view"], "scrollSnap": ["scroll", "list"], "topLayer": ["view"], "anchorArea": ["view"], "drag": ["view", "button"], "onDragEvent": ["view", "button"], "dragScrim": ["button"], "elementId": ["view", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "page", "select", "video", "webview", "canvas"], "ariaActions": ["view", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["view", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "page", "select", "video", "webview", "canvas"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "text", "view"], "onPointerEnter": ["view", "button"], "onPointerLeave": ["view", "button"], "hint": ["view"], "onSliderPress": ["slider"], "closeAfterMs": ["view"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["view", "text", "button", "vector", "scroll", "list", "canvas", "image", "input", "textarea", "checkbox", "switch", "slider", "select", "video", "webview"], "onPointer": ["view", "button", "vector", "canvas"], "pointerAxis": ["view", "button", "vector", "canvas"], "onFocus": ["button", "input", "textarea", "link", "select"], "onBlur": ["button", "input", "textarea", "link", "select"], "readOnly": ["input", "textarea", "checkbox", "switch", "button"], "keyMap": ["input", "textarea"], "onKeyDown": ["input", "textarea"], "ariaActiveDescendant": ["input", "textarea"], "mixed": ["checkbox", "button", "view"], "onContextMenu": ["view", "button", "link", "text"], "onPage": ["view"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "scrollEdgeAction": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["view"], "bleed": ["view", "scroll", "list", "image", "video", "webview", "vector", "canvas"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "text", "view"], "keepFocus": ["button"], "selectionRequest": ["input", "textarea"], "onSelectionChange": ["input", "textarea"], "ariaSort": ["text", "button"], "ariaDisabled": ["button", "link"], "interestDelay": ["button", "link", "text", "view"], "noAutoFocus": ["view"], "repeat": ["button"], "vertical": ["slider"], "trackStart": ["switch"], "disabledDays": ["input"], "spotlight": ["button"], "onReorder": ["view", "scroll", "list"], "reorderHandle": ["view"], "onDrop": ["view"], "onDropOver": ["view"], "menuTrigger": ["button", "link"], "listPinnedSpacer": ["list"], "reorderFixed": ["view"], "shorthand": ["span"], "link": ["button"], "listScroll": ["list"], "webHeard": ["webview"] }, "states": { "focus": ["input", "textarea", "select"], "focusVisible": ["view", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "slider", "vector", "select", "video", "webview"], "pressed": ["button", "checkbox", "switch", "link", "slider"], "checked": ["checkbox", "switch"] } };
   var options = { "snap-stop": ["normal", "always"], "aria-current": ["page", "step", "location", "date", "true"], "aria-sort": ["ascending", "descending"], "font-family": ["sans", "serif", "mono", "ui-sans", "ui-serif", "ui-mono", "ui-rounded"], "font-variant-caps": ["normal", "small-caps", "all-small-caps"], "flex-wrap": ["nowrap", "wrap", "wrap-reverse"], "flex-direction": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block", "contents"], "scroll-axis": ["horizontal", "vertical"], "word-break": ["normal", "break-all", "keep-all"], "overflow-wrap": ["normal", "break-word", "anywhere"], "text-decoration-line": ["none", "line-through", "underline"], "text-alignment": ["start", "end", "left", "center", "right", "justify"], "alignment": ["start", "center", "end", "stretch", "baseline"], "justification": ["start", "center", "end", "between", "around", "evenly"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "text-transform": ["none", "uppercase", "lowercase", "capitalize"], "background-clip": ["border-box", "text"], "white-space": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "text-overflow": ["clip", "ellipsis"], "sizing-keyword": ["fit-content", "max-content", "min-content"], "border-style": ["solid", "dashed", "dotted"], "decoration-style": ["solid", "dashed", "dotted"], "slider-thumb": ["lower", "upper"], "overscroll": ["auto", "contain", "none"], "scroll-snap": ["none", "x", "y"], "snap-align": ["none", "start", "center", "end"], "grid-auto-flow": ["row", "column", "row-dense", "column-dense"], "align-content": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "pointer-events": ["auto", "none"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "live-region": ["off", "polite", "assertive"], "input-keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "input-filter": ["number"], "auto-complete-mode": ["none", "list"], "auto-complete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enter-key-hint": ["enter", "done", "go", "next", "previous", "search", "send"], "auto-capitalize": ["none", "sentences", "words", "characters"], "transition-property": ["opacity", "transform", "bg", "fg", "border", "shadow", "layout", "size", "d"], "user-select": ["none", "text", "all"], "touch-target": ["auto", "none"], "pointer-axis": ["x", "y", "both", "none"], "cursor": ["auto", "default", "pointer", "text", "grab", "grabbing", "crosshair", "col-resize", "row-resize"], "bleed": ["all", "top", "bottom", "horizontal"] };
   var hapticKinds = ["selection", "short", "long"];
   var commonProps = ["style", "className", "key", "data-testid", "dir", "children", "translate", "id", "role", "aria-hidden", "aria-live", "aria-pressed", "aria-selected", "aria-expanded", "aria-busy", "aria-invalid", "aria-required", "aria-describedby", "tabIndex", "ref"];
@@ -1903,10 +1903,11 @@ ${trace2}`);
     for (const [key, entry] of record3.closures) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.closures?.set(key, entry);}
     for (const [cell, entry] of record3.canvases) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.canvases.set(cell, entry);}
     for (const cell of record3.refs.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.refs.set(cell, true);}
+    for (const [identity2, view2] of record3.webViews) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.webViews.set(identity2, view2);}
     for (const nested of record3.nested) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;keep(nested);}
   }
   function enter(scope2, contexts2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const frame = { scope: scope2, contexts: contexts2, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), fields: /* @__PURE__ */ new Map(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
+    const frame = { scope: scope2, contexts: contexts2, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), fields: /* @__PURE__ */ new Map(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), refs: /* @__PURE__ */ new Map(), webViews: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
     render.frames.push(frame);
     render.collectors.push(frame.cells);
     return frame;
@@ -1915,6 +1916,10 @@ ${trace2}`);
     render.cellReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.reads.add(cell);
+  }
+  function noteWebView(identity2, view2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    render.candidate.webViews.set(identity2, view2);
+    for (const frame of render.frames) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;frame.webViews.set(identity2, view2);}
   }
   function noteField(target, field2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     target.add(field2);
@@ -1977,6 +1982,7 @@ ${trace2}`);
       closures: frame.closures,
       canvases: frame.canvases,
       refs: frame.refs,
+      webViews: frame.webViews,
       view: viewStamp(render.view),
       env: new Map([...frame.env.has("*") ? ["*"] : frame.env].map((key) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [key, envValue(render.view, key)]})),
       handles: handlesIssued() !== frame.handles,
@@ -4826,14 +4832,14 @@ ${trace2}`);
     actionEpoch++;
     leaveGuards.reset();
     sentTitle = void 0;
-    const pending4 = [...pendingActions.values()];
+    const pending5 = [...pendingActions.values()];
     pendingActions.clear();
     requests = [];
     actions = catalog(/* @__PURE__ */ Object.create(null), false);
     const oldChannels = [...activeChannels.values()];
     activeChannels.clear();
     channels2 = closedChannels;
-    for (const { reject } of pending4) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;reject(bridgeError("E_ABORT", "Page reset"));}
+    for (const { reject } of pending5) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;reject(bridgeError("E_ABORT", "Page reset"));}
     for (const entry of oldChannels) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const error = bridgeError("E_ABORT", "Page reset");
       entry.reject(error);
@@ -5195,23 +5201,23 @@ ${trace2}`);
     if (frame?.v === 2 && ["ch.ack", "ch.data", "ch.close"].includes(frame.kind)) return receiveChannelFrame(frame);
     if (frame?.v !== 2 || !["res", "event"].includes(frame.kind) || typeof frame.id !== "string" || frame.kind === "res" && typeof frame.ok !== "boolean" || frame.kind === "event" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0))
       throw Error(`VIEW_ACTION: response takes { v: 2, kind: 'res'|'event', id: string, ok: boolean | seq: integer >= 0 }; got ${show2(frame)}`);
-    const pending4 = pendingActions.get(frame.id);
-    if (!pending4) return false;
+    const pending5 = pendingActions.get(frame.id);
+    if (!pending5) return false;
     if (frame.kind === "event") {
-      if (!pending4.push) throw Error("VIEW_STREAM: event for unary action");
-      if (frame.seq <= pending4.sequence || pending4.sequence === -1 && frame.seq !== 0)
+      if (!pending5.push) throw Error("VIEW_STREAM: event for unary action");
+      if (frame.seq <= pending5.sequence || pending5.sequence === -1 && frame.seq !== 0)
         throw Error("VIEW_STREAM: invalid sequence");
       const value2 = immutable(frame.payload ?? null);
-      pending4.sequence = frame.seq;
-      pending4.push(value2);
+      pending5.sequence = frame.seq;
+      pending5.push(value2);
       return true;
     }
     const value = frame.ok ? immutable(frame.result ?? null) : failure(frame);
     pendingActions.delete(frame.id);
-    if (frame.ok) pending4.resolve(value);
-    else pending4.reject(value);
+    if (frame.ok) pending5.resolve(value);
+    else pending5.reject(value);
     snapActionSettled(Number(frame.id.slice("ui-action:".length)), frame.ok);
-    return !pending4.quiet;
+    return !pending5.quiet;
   }
   function receiveChannelFrame(frame) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (typeof frame.id !== "string" || frame.kind === "ch.ack" && typeof frame.ok !== "boolean" || frame.kind === "ch.data" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0) || frame.kind === "ch.close" && frame.error !== void 0 && typeof frame.error?.code !== "string")
@@ -5787,7 +5793,7 @@ ${compose(hook, seen)}`;}
   var same3 = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a.value === b.value && a.get === b.get && a.set === b.set && a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable};
   function rollback() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (!saved) return;
-    const { globals, classes, fonts, sourceMap, swap, candidate, pending: pending4, updates, names } = saved;
+    const { globals, classes, fonts, sourceMap, swap, candidate, pending: pending5, updates, names } = saved;
     saved = null;
     const before = new Map(globals);
     for (const key of Reflect.ownKeys(globalThis)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -5811,7 +5817,7 @@ ${compose(hook, seen)}`;}
     restoreComponentNames(names);
     page.swap = swap;
     render.candidate = candidate;
-    page.pending = pending4;
+    page.pending = pending5;
     page.updates.clear();
     for (const [cell, value] of updates) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;page.updates.set(cell, value);}
   }
@@ -6925,8 +6931,8 @@ ${compose(hook, seen)}`;}
   var arity = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
   function pathSegments(d) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     let count = 0;
-    for (const [, command, args] of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      const per = arity[command.toLowerCase()];
+    for (const [, command2, args] of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g)) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const per = arity[command2.toLowerCase()];
       const numbers = args.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)?.length ?? 0;
       count += per ? Math.max(1, Math.floor(numbers / per)) : 1;
     }
@@ -7346,7 +7352,7 @@ ${compose(hook, seen)}`;}
       }
       return Promise.reject(abortReason("The component is no longer mounted"));
     };
-    const command = (op, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const command2 = (op, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
       if (!failure2) return Promise.resolve();
       const [code] = failure2.split(":", 1);
@@ -7358,24 +7364,24 @@ ${compose(hook, seen)}`;}
       return value;
     };
     Object.assign(handle2, {
-      play: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("play") ?? command("play")},
-      pause: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("pause") ?? command("pause")},
-      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command("seek", number3("seek", seconds, 0, 1e7))},
+      play: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("play") ?? command2("play")},
+      pause: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("pause") ?? command2("pause")},
+      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command2("seek", number3("seek", seconds, 0, 1e7))},
       setMuted: (muted) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const left = gone("setMuted");
         if (left) return left;
         if (typeof muted !== "boolean") throw Error("VIEW_VIDEO: setMuted takes a boolean");
-        return command("muted", +muted);
+        return command2("muted", +muted);
       },
-      setVolume: (volume) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setVolume") ?? command("volume", number3("setVolume", volume, 0, 1))},
-      setPlaybackRate: (rate) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setPlaybackRate") ?? command("rate", number3("setPlaybackRate", rate, 0.25, 4))},
+      setVolume: (volume) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setVolume") ?? command2("volume", number3("setVolume", volume, 0, 1))},
+      setPlaybackRate: (rate) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("setPlaybackRate") ?? command2("rate", number3("setPlaybackRate", rate, 0.25, 4))},
       setQuality: (quality) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const left = gone("setQuality");
         if (left) return left;
         if (typeof quality !== "string" || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
-        return command("quality", quality);
+        return command2("quality", quality);
       },
-      retry: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("retry") ?? command("retry")},
+      retry: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("retry") ?? command2("retry")},
       requestFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("requestFullscreen") ?? (setFullscreen(name2), Promise.resolve())},
       exitFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const left = gone("exitFullscreen");
@@ -7807,7 +7813,7 @@ ${compose(hook, seen)}`;}
   }
   function svgPath(source3, emit) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const tokens2 = source3.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|\S/g) ?? [];
-    let at = 0, x = 0, y = 0, sx = 0, sy = 0, command = "", cx2 = null, cy = null, qx = null, qy = null;
+    let at = 0, x = 0, y = 0, sx = 0, sy = 0, command2 = "", cx2 = null, cy = null, qx = null, qy = null;
     const number3 = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const token2 = tokens2[at];
       if (token2 === void 0 || !/^[+-]?(?:\d|\.\d)/.test(token2)) throw SVG_END;
@@ -7830,15 +7836,15 @@ ${compose(hook, seen)}`;}
       while (at < tokens2.length) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const token2 = tokens2[at];
         if (/^[A-Za-z]$/.test(token2)) {
-          command = token2;
+          command2 = token2;
           at++;
-        } else if (!command || /[Zz]/.test(command)) break;
-        else if (command === "M") command = "L";
-        else if (command === "m") command = "l";
-        if (!/[MmLlHhVvCcSsQqTtAaZz]/.test(command)) break;
-        const rel = command === command.toLowerCase();
+        } else if (!command2 || /[Zz]/.test(command2)) break;
+        else if (command2 === "M") command2 = "L";
+        else if (command2 === "m") command2 = "l";
+        if (!/[MmLlHhVvCcSsQqTtAaZz]/.test(command2)) break;
+        const rel = command2 === command2.toLowerCase();
         const ox = rel ? x : 0, oy = rel ? y : 0;
-        const upper = command.toUpperCase();
+        const upper = command2.toUpperCase();
         let control = null, quadControl = null;
         switch (upper) {
           case "M":
@@ -10307,10 +10313,10 @@ ${compose(hook, seen)}`;}
     }
     /** Moves released ids to `#free` once the stream carrying their drop/consume has flushed. */
     commit() {
-      const pending4 = __privateGet(this, _pending);
-      if (!pending4.length) return;
-      for (let i = 0; i < pending4.length; i++) __privateGet(this, _free).push(pending4[i]);
-      pending4.length = 0;
+      const pending5 = __privateGet(this, _pending);
+      if (!pending5.length) return;
+      for (let i = 0; i < pending5.length; i++) __privateGet(this, _free).push(pending5[i]);
+      pending5.length = 0;
     }
     /** Ids handed out and not released. */
     get live() {
@@ -13442,18 +13448,18 @@ ${compose(hook, seen)}`;}
     let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
     let paths = /* @__PURE__ */ new Map();
     let pathCount = 0;
-    const command = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const command2 = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (++commands > limits.canvasOps) throw over2(`VIEW_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
       onCommand?.();
     };
     const replayClip = (clip2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-      command();
+      command2();
       push2(OP2.PATH, clip2.ops.length);
       pushAll(clip2.ops);
       const index = pathCount++;
-      command();
+      command2();
       push2(OP2.SET_TRANSFORM, ...clip2.matrix);
-      command();
+      command2();
       push2(OP2.CLIP_PATH, index, clip2.rule);
     };
     const ensureMatrix = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -13463,7 +13469,7 @@ ${compose(hook, seen)}`;}
         for (let i = 0; i < stack.length; i++) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           const until = stack[i][2];
           while (at < until) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;replayClip(clips[at++]);}
-          command();
+          command2();
           push2(OP2.SAVE);
           nativeDepth++;
         }
@@ -13472,7 +13478,7 @@ ${compose(hook, seen)}`;}
       }
       if (!matrixDirty) return;
       matrixDirty = false;
-      command();
+      command2();
       push2(OP2.SET_TRANSFORM, ...state2.matrix);
     };
     const pushAll = (values) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -13502,7 +13508,7 @@ ${compose(hook, seen)}`;}
     const definePattern = (value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const data = patterns.get(value), known = patternsSent.get(value);
       if (known?.version === data.version) return known.index;
-      command();
+      command2();
       if (data.token === null) push2(OP2.PATTERN, textOf2(data.src), data.repeat, ...data.matrix);
       else {
         const token2 = globalThis.__lingxiaBitmapHoldAgain?.(data.token) ?? 0;
@@ -13519,7 +13525,7 @@ ${compose(hook, seen)}`;}
       const stops = data.stops.map(([offset, color], at) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [offset, at, color]}).sort((a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a[0] - b[0] || a[1] - b[1]});
       const values = [OP2.GRADIENT, data.kind, ...data.geometry, stops.length];
       for (const [offset, , color] of stops) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;values.push(offset, ...color.startsWith("#") ? [1, packed(color)] : [0, style2(color)]);}
-      command();
+      command2();
       pushAll(values);
       const index = definitions++;
       defined.set(value, { index, version: data.version });
@@ -13527,16 +13533,16 @@ ${compose(hook, seen)}`;}
     };
     const ink = (value, colorOp, gradientOp, rgbaOp, patternOp) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const [code, arg] = gradients.has(value) ? [gradientOp, define2(value)] : patterns.has(value) ? [patternOp, definePattern(value)] : value.startsWith("#") ? [rgbaOp, packed(value)] : [colorOp, style2(value)];
-      command();
+      command2();
       push2(code, arg);
     };
     const syncEffects = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (state2.alpha !== sent3.alpha) {
-        command();
+        command2();
         push2(OP2.ALPHA, sent3.alpha = state2.alpha);
       }
       if (state2.composite !== sent3.composite) {
-        command();
+        command2();
         push2(OP2.COMPOSITE, sent3.composite = state2.composite);
       }
       if (state2.shadowColor !== sent3.shadowColor) {
@@ -13544,7 +13550,7 @@ ${compose(hook, seen)}`;}
         sent3.shadowColor = state2.shadowColor;
       }
       if (state2.shadowBlur !== sent3.shadowBlur || state2.shadowX !== sent3.shadowX || state2.shadowY !== sent3.shadowY) {
-        command();
+        command2();
         push2(OP2.SHADOW, sent3.shadowBlur = state2.shadowBlur, sent3.shadowX = state2.shadowX, sent3.shadowY = state2.shadowY);
       }
       if (state2.filter !== sent3.filter) {
@@ -13556,7 +13562,7 @@ ${compose(hook, seen)}`;}
             else values.push(...arg.startsWith("#") ? [1, packed(arg)] : [0, style2(arg)]);
           }
         }
-        command();
+        command2();
         pushAll(values);
         sent3.filter = state2.filter;
       }
@@ -13564,7 +13570,7 @@ ${compose(hook, seen)}`;}
     const definePath = (path2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const data = pathData(path2), known = paths.get(path2);
       if (known?.version === data.version) return known.index;
-      command();
+      command2();
       push2(OP2.PATH, data.ops.length);
       pushAll(data.ops);
       const index = pathCount++;
@@ -13574,29 +13580,29 @@ ${compose(hook, seen)}`;}
     const syncText = () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (state2.font !== sent3.font) {
         const { size, unit, weight, style: slant, angle: angle2, family: family2 } = state2.font;
-        command();
+        command2();
         push2(OP2.FONT, size, unit, weight, slant, angle2, textOf2(family2));
         sent3.font = state2.font;
         relative || (relative = state2.font.relative);
       }
       const style3 = textStyleOf(state2);
       if (style3.join() !== sent3.textStyle) {
-        command();
+        command2();
         push2(OP2.TEXT_STYLE, ...style3);
         sent3.textStyle = style3.join();
         relative || (relative = style3[1] !== 0 || style3[3] !== 0);
       }
       if (state2.align !== sent3.align) {
-        command();
+        command2();
         push2(OP2.TEXT_ALIGN, sent3.align = state2.align);
       }
       if (state2.baseline !== sent3.baseline) {
-        command();
+        command2();
         push2(OP2.TEXT_BASELINE, sent3.baseline = state2.baseline);
       }
       const rtl = state2.direction === 1 ? 1 : 0;
       if (rtl !== sent3.rtl) {
-        command();
+        command2();
         push2(OP2.DIRECTION, sent3.rtl = rtl);
       }
     };
@@ -13607,7 +13613,7 @@ ${compose(hook, seen)}`;}
       if (!shown2.length) return;
       sync(code === OP2.STROKE_TEXT);
       syncText();
-      command();
+      command2();
       push2(code, textOf2(shown2), x, y, ...maxWidth === void 0 ? [0] : [1, maxWidth]);
     };
     const sync = (stroking) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -13627,23 +13633,23 @@ ${compose(hook, seen)}`;}
         sent3.strokeVersion = version(state2.stroke);
       }
       if (state2.width !== sent3.width) {
-        command();
+        command2();
         push2(OP2.LINE_WIDTH, sent3.width = state2.width);
       }
       if (state2.cap !== sent3.cap) {
-        command();
+        command2();
         push2(OP2.LINE_CAP, sent3.cap = state2.cap);
       }
       if (state2.join !== sent3.join) {
-        command();
+        command2();
         push2(OP2.LINE_JOIN, sent3.join = state2.join);
       }
       if (state2.miter !== sent3.miter) {
-        command();
+        command2();
         push2(OP2.MITER_LIMIT, sent3.miter = state2.miter);
       }
       if (state2.dash !== sent3.dash || state2.dashOffset !== sent3.dashOffset) {
-        command();
+        command2();
         push2(OP2.LINE_DASH, state2.dashOffset, state2.dash.length);
         pushAll(state2.dash);
         sent3.dash = state2.dash;
@@ -13657,14 +13663,14 @@ ${compose(hook, seen)}`;}
     const op = (code, ...args) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (all2(args)) {
         ensureMatrix();
-        command();
+        command2();
         push2(code, ...args);
       }
     };
     const sameMatrix = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return a === b || a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5]};
     const path = pathMethods((code, ...args) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       ensureMatrix();
-      command();
+      command2();
       push2(code, ...args);
       if (!sameMatrix(defaultPathMatrix, state2.matrix)) {
         defaultPath.push(OP2.SET_TRANSFORM, ...state2.matrix);
@@ -13690,10 +13696,10 @@ ${compose(hook, seen)}`;}
         throw canvasError(`VIEW_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
       if (code === OP2.SET_TRANSFORM || matrixDirty) {
         matrixDirty = false;
-        command();
+        command2();
         push2(OP2.SET_TRANSFORM, ...next2);
       } else {
-        command();
+        command2();
         push2(code, ...matrix);
       }
       state2.matrix = next2;
@@ -13820,7 +13826,7 @@ ${compose(hook, seen)}`;}
           const from = ((y + row) * image2.width + x) * 4;
           crop.set(image2.data.subarray(from, from + w * 4), row * w * 4);
         }
-        command();
+        command2();
         push2(OP2.PUT_IMAGE, pixels3.length, Math.trunc(dx) + x, Math.trunc(dy) + y, w, h2);
         pixels3.push(crop);
       },
@@ -13974,14 +13980,14 @@ ${compose(hook, seen)}`;}
         const values = marksOf(xy, 2, "lines");
         if (values.length < 4) return;
         sync(true);
-        command();
+        command2();
         push2(OP2.LINES, values.length / 2);
         pushAll(values);
       },
       reset() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         while (nativeDepth) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           nativeDepth--;
-          command();
+          command2();
           push2(OP2.RESTORE);
         }
         depth = 0;
@@ -13991,7 +13997,7 @@ ${compose(hook, seen)}`;}
         clipsDirty = false;
         defaultPath = [];
         defaultPathMatrix = IDENTITY;
-        command();
+        command2();
         push2(OP2.RESET);
         state2 = initial(defaultPaint);
         sent3 = initial(defaultPaint);
@@ -14032,11 +14038,11 @@ ${compose(hook, seen)}`;}
         syncEffects();
         const smoothing = state2.smooth ? 1 + state2.quality : 0;
         if (smoothing !== sent3.smoothing) {
-          command();
+          command2();
           push2(OP2.SMOOTHING, sent3.smoothing = smoothing);
         }
         const form = args.length === 2 ? 0 : args.length === 4 ? 1 : 2;
-        command();
+        command2();
         push2(named8 ? OP2.DRAW_IMAGE : OP2.DRAW_BITMAP, named8 ? textOf2(src) : slot2, form, ...args);
       },
       fillText(value, x, y, maxWidth) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -14076,7 +14082,7 @@ ${compose(hook, seen)}`;}
         stack.push([state2, sent3, clips.length]);
         state2 = { ...state2 };
         sent3 = { ...sent3 };
-        command();
+        command2();
         push2(OP2.SAVE);
       },
       restore() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -14087,7 +14093,7 @@ ${compose(hook, seen)}`;}
         clips.length = savedClips;
         if (nativeDepth > 0) {
           nativeDepth--;
-          command();
+          command2();
           push2(OP2.RESTORE);
           if (prevSent) sent3 = prevSent;
           else {
@@ -14127,7 +14133,7 @@ ${compose(hook, seen)}`;}
         transform(OP2.SET_TRANSFORM, [...IDENTITY]);
       },
       beginPath() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        command();
+        command2();
         push2(OP2.BEGIN_PATH);
         defaultPath = [];
         defaultPathMatrix = IDENTITY;
@@ -14140,10 +14146,10 @@ ${compose(hook, seen)}`;}
         sync(false);
         if (shape) {
           const index = definePath(shape);
-          command();
+          command2();
           push2(OP2.FILL_PATH, index, rule);
         } else {
-          command();
+          command2();
           push2(OP2.FILL, rule);
         }
       },
@@ -14152,10 +14158,10 @@ ${compose(hook, seen)}`;}
         sync(true);
         if (shape) {
           const index = definePath(shape);
-          command();
+          command2();
           push2(OP2.STROKE_PATH, index);
         } else {
-          command();
+          command2();
           push2(OP2.STROKE);
         }
       },
@@ -14165,11 +14171,11 @@ ${compose(hook, seen)}`;}
         ensureMatrix();
         if (shape) {
           const index = definePath(shape);
-          command();
+          command2();
           push2(OP2.CLIP_PATH, index, rule);
           clips.push({ ops: pathData(shape).ops.slice(), matrix: state2.matrix, rule });
         } else {
-          command();
+          command2();
           push2(OP2.CLIP, rule);
           clips.push({ ops: defaultPath.slice(), matrix: IDENTITY, rule });
         }
@@ -14196,7 +14202,7 @@ ${compose(hook, seen)}`;}
         const values = marksOf(xy, 2, "points");
         if (!values.length) return;
         sync(false);
-        command();
+        command2();
         push2(OP2.POINTS, radius, values.length / 2);
         pushAll(values);
       },
@@ -14204,7 +14210,7 @@ ${compose(hook, seen)}`;}
         const values = marksOf(xywh, 4, "rects");
         if (!values.length) return;
         sync(false);
-        command();
+        command2();
         push2(OP2.RECTS, values.length / 4);
         pushAll(values);
       }
@@ -14241,7 +14247,7 @@ ${compose(hook, seen)}`;}
       if (!length4) return null;
       while (nativeDepth) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         nativeDepth--;
-        command();
+        command2();
         push2(OP2.RESTORE);
       }
       const out = Object.freeze({ ops: ops.slice(0, length4), styles: Object.freeze(styles), texts: Object.freeze(texts), pixels: Object.freeze(pixels3), held: Float64Array.from(holds), owned: Object.freeze(owned), commands, marks, textBytes, relative });
@@ -14476,7 +14482,7 @@ ${compose(hook, seen)}`;}
     reported2 = /* @__PURE__ */ new Set();
     publishAnimating();
     resetGpuCanvases();
-    for (const [, pending4] of pictures) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;pending4.reject(Object.assign(Error("VIEW_CANVAS: the page was reset before the picture was ready"), { code: "VIEW_CANVAS" }));}
+    for (const [, pending5] of pictures) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;pending5.reject(Object.assign(Error("VIEW_CANVAS: the page was reset before the picture was ready"), { code: "VIEW_CANVAS" }));}
     pictures.clear();
   }
   var pictures = /* @__PURE__ */ new Map();
@@ -14484,11 +14490,11 @@ ${compose(hook, seen)}`;}
   var nextPicture = 1;
   var PICTURE_TYPES = { png: 0, jpeg: 1 };
   function canvasPicture(token2, path, error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const pending4 = pictures.get(token2);
-    if (!pending4) return;
+    const pending5 = pictures.get(token2);
+    if (!pending5) return;
     pictures.delete(token2);
-    if (typeof path === "string") pending4.resolve(path);
-    else pending4.reject(Object.assign(Error(String(error ?? "VIEW_CANVAS: the picture failed")), { code: "VIEW_CANVAS" }));
+    if (typeof path === "string") pending5.resolve(path);
+    else pending5.reject(Object.assign(Error(String(error ?? "VIEW_CANVAS: the picture failed")), { code: "VIEW_CANVAS" }));
   }
   function toImage(canvas, options3 = {}) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (options3 === null || typeof options3 !== "object") throw thrown("TypeError", "toImage takes { scale?, type?, quality? }");
@@ -14618,7 +14624,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0644\u0645 \u062A\u0646\u062C\u062D \u0627\u0644\u0639\u0645\u0644\u064A\u0629. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0644\u0642\u062F \u0628\u0644\u063A\u062A \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u064B\u0627."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u062A\u0635\u0627\u0644\u0643 \u0648\u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0644\u0627 \u062A\u0648\u062C\u062F \u0635\u0641\u062D\u0629 \u0644\u0639\u0631\u0636\u0647\u0627 \u0647\u0646\u0627."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0639\u062B\u0648\u0631 \u0639\u0644\u0649 \u0647\u0630\u0627."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u064A\u0633\u062A\u0645\u0631 \u0630\u0644\u0643 \u0641\u064A \u062A\u0637\u0628\u064A\u0642 \u0622\u062E\u0631."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u064A\u0644\u0632\u0645 \u0627\u0644\u062D\u0635\u0648\u0644 \u0639\u0644\u0649 \u0625\u0630\u0646\u0643. \u064A\u0645\u0643\u0646\u0643 \u0645\u0646\u062D\u0647 \u0645\u0646 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u064A\u0633\u062A\u063A\u0631\u0642 \u0630\u0644\u0643 \u0648\u0642\u062A\u064B\u0627 \u0637\u0648\u064A\u0644\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u0639\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u062C\u0647\u0627\u0632."},
@@ -14640,7 +14648,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Das hat nicht geklappt. Versuche es noch einmal."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Du hast ein Limit erreicht. Versuche es sp\xE4ter noch einmal."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Keine Verbindung. Pr\xFCfe deine Verbindung und versuche es noch einmal."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Hier gibt es keine Seite zum Anzeigen."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Das wurde nicht gefunden."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Das geht in einer anderen App weiter."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Daf\xFCr ist deine Erlaubnis n\xF6tig. Du kannst sie in den Einstellungen erteilen."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Das dauert zu lange. Versuche es noch einmal."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Auf diesem Ger\xE4t nicht verf\xFCgbar."},
@@ -14662,7 +14672,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "That didn't work. Try again."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "You've reached a limit. Try again later."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Can't connect. Check your connection and try again."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "There's no page to show here."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Couldn't find this."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "This continues in another app."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "This needs your permission. You can allow it in Settings."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "This is taking too long. Try again."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "This isn't available on this device."},
@@ -14684,7 +14696,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "No ha funcionado. Int\xE9ntalo de nuevo."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Has alcanzado un l\xEDmite. Int\xE9ntalo m\xE1s tarde."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "No se puede conectar. Comprueba tu conexi\xF3n e int\xE9ntalo de nuevo."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Aqu\xED no hay ninguna p\xE1gina que mostrar."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "No se encontr\xF3."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Esto contin\xFAa en otra app."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Se necesita tu permiso. Puedes concederlo en Ajustes."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Est\xE1 tardando demasiado. Int\xE9ntalo de nuevo."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "No est\xE1 disponible en este dispositivo."},
@@ -14706,7 +14720,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Cela n'a pas fonctionn\xE9. R\xE9essayez."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Vous avez atteint une limite. R\xE9essayez plus tard."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Connexion impossible. V\xE9rifiez votre connexion et r\xE9essayez."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Il n\u2019y a pas de page \xE0 afficher ici."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Introuvable."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "La suite se passe dans une autre app."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Votre autorisation est n\xE9cessaire. Vous pouvez l'accorder dans les R\xE9glages."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Cela prend trop de temps. R\xE9essayez."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Non disponible sur cet appareil."},
@@ -14728,7 +14744,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u3046\u307E\u304F\u3044\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3002\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u3092\u78BA\u8A8D\u3057\u3066\u3001\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u3053\u3053\u306B\u8868\u793A\u3067\u304D\u308B\u30DA\u30FC\u30B8\u306F\u3042\u308A\u307E\u305B\u3093\u3002"},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u898B\u3064\u304B\u308A\u307E\u305B\u3093\u3067\u3057\u305F\u3002"},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u7D9A\u304D\u306F\u5225\u306E\u30A2\u30D7\u30EA\u3067\u884C\u3044\u307E\u3059\u3002"},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u8A31\u53EF\u304C\u5FC5\u8981\u3067\u3059\u3002\u300C\u8A2D\u5B9A\u300D\u3067\u8A31\u53EF\u3067\u304D\u307E\u3059\u3002"},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u6642\u9593\u304C\u304B\u304B\u308A\u3059\u304E\u3066\u3044\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u3053\u306E\u30C7\u30D0\u30A4\u30B9\u3067\u306F\u3054\u5229\u7528\u3044\u305F\u3060\u3051\u307E\u305B\u3093\u3002"},
@@ -14750,7 +14768,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uC791\uC5C5\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uB098\uC911\uC5D0 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uC5F0\uACB0\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uB124\uD2B8\uC6CC\uD06C\uB97C \uD655\uC778\uD55C \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uC5EC\uAE30\uC5D0 \uD45C\uC2DC\uD560 \uD398\uC774\uC9C0\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uCC3E\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uB2E4\uB978 \uC571\uC5D0\uC11C \uACC4\uC18D\uB429\uB2C8\uB2E4."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uAD8C\uD55C\uC774 \uD544\uC694\uD569\uB2C8\uB2E4. \uC124\uC815\uC5D0\uC11C \uD5C8\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uC2DC\uAC04\uC774 \uB108\uBB34 \uC624\uB798 \uAC78\uB9BD\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\uC774 \uAE30\uAE30\uC5D0\uC11C\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."},
@@ -14772,7 +14792,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "N\xE3o funcionou. Tente novamente."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Voc\xEA atingiu um limite. Tente novamente mais tarde."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "N\xE3o foi poss\xEDvel conectar. Verifique sua conex\xE3o e tente novamente."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "N\xE3o h\xE1 p\xE1gina para mostrar aqui."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "N\xE3o foi poss\xEDvel encontrar isto."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Isto continua em outro app."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\xC9 necess\xE1ria sua permiss\xE3o. Voc\xEA pode conced\xEA-la em Ajustes."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "Est\xE1 demorando demais. Tente novamente."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "N\xE3o dispon\xEDvel neste dispositivo."},
@@ -14794,7 +14816,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u041D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B\u043E\u0441\u044C. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0414\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442 \u043B\u0438\u043C\u0438\u0442. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435."},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u041D\u0435\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0417\u0434\u0435\u0441\u044C \u043D\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \u0434\u043B\u044F \u043F\u043E\u043A\u0430\u0437\u0430."},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043D\u0430\u0439\u0442\u0438."},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0435\u043D\u0438\u0435 \u2014 \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438."},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u0432\u0430\u0448\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435. \u0415\u0433\u043E \u043C\u043E\u0436\u043D\u043E \u0434\u0430\u0442\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445."},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u042D\u0442\u043E \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u041D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435."},
@@ -14816,7 +14840,9 @@ ${compose(hook, seen)}`;}
       "@view.error.failed": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u64CD\u4F5C\u6CA1\u6709\u6210\u529F\uFF0C\u8BF7\u91CD\u8BD5\u3002"},
       "@view.error.limit": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u5DF2\u8FBE\u5230\u4F7F\u7528\u4E0A\u9650\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"},
       "@view.error.network": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002"},
+      "@view.error.noPage": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u8FD9\u91CC\u6CA1\u6709\u53EF\u663E\u793A\u7684\u7F51\u9875\u3002"},
       "@view.error.notFound": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u627E\u4E0D\u5230\u6B64\u5185\u5BB9\u3002"},
+      "@view.error.otherApp": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u5C06\u5728\u5176\u4ED6\u5E94\u7528\u4E2D\u7EE7\u7EED\u3002"},
       "@view.error.permission": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u9700\u8981\u4F60\u7684\u6388\u6743\uFF0C\u53EF\u4EE5\u5728\u201C\u8BBE\u7F6E\u201D\u4E2D\u5F00\u542F\u3002"},
       "@view.error.timeout": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u7B49\u5F85\u65F6\u95F4\u8FC7\u957F\uFF0C\u8BF7\u91CD\u8BD5\u3002"},
       "@view.error.unsupported": (a, f) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return "\u6B64\u8BBE\u5907\u4E0D\u652F\u6301\u8BE5\u529F\u80FD\u3002"},
@@ -15263,11 +15289,13 @@ ${compose(hook, seen)}`;}
   var timeIso = ({ hour, minute, second }) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return `${pad(hour)}:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`};
 
   // src/runtime/webview.js
-  var fields2 = ["url", "title", "error", "fullscreen"];
-  var empty3 = Object.freeze({ url: "", title: "", error: null, fullscreen: false });
+  var idle = Object.freeze({ status: "idle", loading: false, host: "", canGoBack: false, url: "", title: "", error: null, fullscreen: false });
+  var pending3 = Object.freeze({ ...idle, status: "pending", loading: true });
+  var fields2 = Object.keys(idle);
   var sessions = /* @__PURE__ */ new WeakMap();
   var readers2 = /* @__PURE__ */ new Map();
   var latest3 = /* @__PURE__ */ new Map();
+  var committed2 = /* @__PURE__ */ new Map();
   var latestSource = /* @__PURE__ */ new Map();
   var latestLabel = /* @__PURE__ */ new Map();
   var bareSessionMark = Symbol("bare fullscreen webview session");
@@ -15275,20 +15303,14 @@ ${compose(hook, seen)}`;}
   function resetWebViews() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     fullscreenSession = null;
     latest3.clear();
+    committed2.clear();
     latestSource.clear();
     latestLabel.clear();
   }
-  var webSessionName = (handle2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sessions.get(handle2)};
+  var webSessionName = (handle2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return sessions.get(handle2)?.name};
   var same5 = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
-  function updateStatus(name2, patch) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const prev = latest3.get(name2) ?? empty3;
-    const session2 = `name:${name2}`;
-    const next2 = Object.freeze({
-      url: patch.url !== void 0 ? patch.url : prev.url,
-      title: patch.title !== void 0 ? patch.title : prev.title,
-      error: patch.error !== void 0 ? patch.error ? Object.freeze({ ...patch.error }) : null : prev.error,
-      fullscreen: fullscreenSession === session2
-    });
+  function publish2(name2, state2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const next2 = Object.freeze({ ...state2, fullscreen: fullscreenSession === `name:${name2}` });
     latest3.set(name2, next2);
     const named8 = readers2.get(name2);
     for (const reader of named8 ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -15302,6 +15324,37 @@ ${compose(hook, seen)}`;}
       else cell.value = next2;
     }
   }
+  var webViewError = (raw2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.freeze({ ...hostFailure(raw2), recoverable: !!raw2.recoverable })};
+  var withoutFragment = (src) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return src.split("#", 1)[0]};
+  function commitWebViews(views2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    const shown2 = /* @__PURE__ */ new Map();
+    for (const { session: session2, src } of views2.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (session2.startsWith("name:")) shown2.set(session2.slice(5), src);}
+    for (const name2 of [...committed2.keys()]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      if (shown2.has(name2)) continue;
+      committed2.delete(name2);
+      publish2(name2, idle);
+    }
+    for (const [name2, src] of shown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      const before = committed2.get(name2);
+      committed2.set(name2, src);
+      if (before !== void 0 && withoutFragment(before) === withoutFragment(src)) continue;
+      publish2(name2, pending3);
+    }
+  }
+  function hearState(name2, { src, status, loading: loading2, host: host4, canGoBack, url, title, error }) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (committed2.get(name2) === void 0 || withoutFragment(src) !== withoutFragment(committed2.get(name2))) return;
+    publish2(name2, { status, loading: loading2, host: host4, canGoBack, url, title, error: error ? webViewError(error) : null });
+  }
+  function command(name2, op) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    outsideRender("webview command");
+    const { status, canGoBack } = latest3.get(name2) ?? idle;
+    if (op === "reload" && (status === "idle" || status === "closed")) return Promise.reject(bridgeError(
+      "E_INVALID_STATE",
+      status === "idle" ? "reload(): no <webview> on the page shows this handle" : "reload(): this document has ended; give its <webview> a new src"
+    ));
+    if (op === "reload" || canGoBack) globalThis.__lingxiaWebViewCommand?.(`name:${name2}`, op);
+    return Promise.resolve();
+  }
   function setWebFullscreen(session2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (fullscreenSession === session2) return;
     const touched = [fullscreenSession, session2].filter((s) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return s !== null});
@@ -15310,17 +15363,17 @@ ${compose(hook, seen)}`;}
     for (const each of touched) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       if (each.startsWith("name:")) {
         const name2 = each.slice(5);
-        const prev = latest3.get(name2) ?? empty3;
-        const next2 = Object.freeze({ ...prev, fullscreen: fullscreenSession === each });
+        const next2 = Object.freeze({ ...latest3.get(name2) ?? idle, fullscreen: fullscreenSession === each });
         latest3.set(name2, next2);
         for (const reader of readers2.get(name2) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           const { key, cell } = cellOf(reader.binding);
           if (page.locals.get(key) === cell) reader.binding.set(next2);
         }
       }
-      for (const handler of page.committed?.webFullscreenHandlers?.get(each) ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+      for (const { session: shown2, onFullscreenChange } of page.committed?.webViews.values() ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+        if (shown2 !== each || !onFullscreenChange) continue;
         try {
-          handler(Object.freeze({ fullscreen: fullscreenSession === each, timeStamp: Date.now() }));
+          onFullscreenChange(Object.freeze({ fullscreen: fullscreenSession === each, timeStamp: Date.now() }));
         } catch (error) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
           report(sited(error));
         }
@@ -15331,7 +15384,7 @@ ${compose(hook, seen)}`;}
     if (arguments.length) throw Error("VIEW_WEBVIEW: useWebView takes no arguments");
     const key = hookKey("useWebView"), name2 = siteName(key);
     const session2 = `name:${name2}`;
-    const binding = local2(key, latest3.get(name2) ?? empty3, "webview");
+    const binding = local2(key, latest3.get(name2) ?? idle, "webview");
     const { cell } = cellOf(binding);
     let reader = cell.webReader;
     if (!reader) {
@@ -15350,6 +15403,8 @@ ${compose(hook, seen)}`;}
       return field2 === "fullscreen" ? fullscreenSession === session2 : binding.value[field2];
     } });}
     Object.assign(handle2, {
+      reload: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return command(name2, "reload")},
+      goBack: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return command(name2, "back")},
       requestFullscreen: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         outsideRender("webview command");
         setWebFullscreen(session2);
@@ -15362,7 +15417,7 @@ ${compose(hook, seen)}`;}
       }
     });
     Object.freeze(handle2);
-    sessions.set(handle2, name2);
+    sessions.set(handle2, { name: name2, cell });
     return handle2;
   }
   function shownWebInDialog(session2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
@@ -15381,8 +15436,10 @@ ${compose(hook, seen)}`;}
       render.candidate.webFullscreenDrawn = kept2;
     }
   }
+  var drawn2 = (session2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [...render.candidate.webViews.values()].filter((view2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return view2.session === session2})};
+  var sourceOf = (session2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return drawn2(session2).at(-1)?.src ?? latestSource.get(session2)};
   function BareWebFullscreen({ session: session2 }) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const src = render.candidate.webSources?.get(session2) ?? latestSource.get(session2);
+    const src = sourceOf(session2);
     const label2 = latestLabel.get(session2) ?? "Full screen web page";
     if (!src) return null;
     return h("dialog", {
@@ -15421,30 +15478,24 @@ ${compose(hook, seen)}`;}
     return h(BareWebFullscreen, { session: fullscreenSession, key: `lx-web-fullscreen:${fullscreenSession}` });
   }
   function resolveWebView(props, identity2, parent, wire, on) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    var _a2, _b2;
     const bareSession = props[bareSessionMark];
     const name2 = props.webView === void 0 ? void 0 : webSessionName(props.webView);
     if (props.webView !== void 0 && name2 === void 0)
       throw Error("VIEW_WEBVIEW: webView on <webview> takes the handle useWebView() returns");
     const session2 = bareSession ?? (name2 === void 0 ? `el:${identity2}` : `name:${name2}`);
-    const candidateSources = (_a2 = render.candidate).webSources ?? (_a2.webSources = /* @__PURE__ */ new Map());
-    if (props.src !== void 0) {
-      candidateSources.set(session2, props.src);
-      latestSource.set(session2, props.src);
-    }
-    const src = props.src ?? candidateSources.get(session2) ?? latestSource.get(session2);
+    if (props.src !== void 0) latestSource.set(session2, props.src);
+    const src = props.src ?? sourceOf(session2);
     if (src === void 0)
       throw Error("VIEW_WEBVIEW: a <webview> needs src, or a useWebView() handle another <webview> gives one");
     latestLabel.set(session2, props.ariaLabel);
+    if (name2 !== void 0) noteRead(sessions.get(props.webView).cell);
+    const heard = name2 !== void 0 || props.onError !== void 0 || bareSession !== void 0 && drawn2(session2).some((view2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return view2.heard});
+    noteWebView(identity2, { session: session2, src, heard, onFullscreenChange: props.onFullscreenChange });
     wire("webSrc", src);
     wire("webSession", session2);
     if (props.handlesDrags) wire("webHandlesDrags", 1);
+    if (heard) wire("webHeard", 1);
     if (parent.inDialog && bareSession === void 0) shownWebInDialog(session2);
-    if (props.onFullscreenChange !== void 0) {
-      const handlers2 = (_b2 = render.candidate).webFullscreenHandlers ?? (_b2.webFullscreenHandlers = /* @__PURE__ */ new Map());
-      if (!handlers2.has(session2)) handlers2.set(session2, []);
-      handlers2.get(session2).push(props.onFullscreenChange);
-    }
     if (bareSession !== void 0) return;
     on("onWebEvent", (payload2, timeStamp) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { events } = JSON.parse(payload2);
@@ -15452,12 +15503,11 @@ ${compose(hook, seen)}`;}
       for (const event of events) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         try {
           switch (event.type) {
-            case "load":
-              if (name2 !== void 0) updateStatus(name2, { url: event.url, title: event.title, error: null });
-              props.onLoad?.(Object.freeze({ url: event.url, title: event.title, timeStamp }));
+            case "state":
+              if (name2 !== void 0) hearState(name2, event);
               break;
-            case "title":
-              if (name2 !== void 0) updateStatus(name2, { title: event.title });
+            case "load":
+              props.onLoad?.(Object.freeze({ url: event.url, title: event.title, timeStamp }));
               break;
             case "message":
               props.onMessage?.(Object.freeze({ data: JSON.parse(event.json), origin: event.origin, timeStamp }));
@@ -15465,12 +15515,9 @@ ${compose(hook, seen)}`;}
             case "blocked":
               props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
               break;
-            case "error": {
-              const error = hostFailure(event);
-              if (name2 !== void 0) updateStatus(name2, { error });
-              props.onError?.(Object.freeze({ error, timeStamp }));
+            case "error":
+              props.onError?.(Object.freeze({ error: webViewError(event), timeStamp }));
               break;
-            }
             case "fullscreenchange": {
               const next2 = Boolean(event.fullscreen);
               if (next2) setWebFullscreen(session2);
@@ -16119,7 +16166,7 @@ ${compose(hook, seen)}`;}
   var owners = [];
   var judged = /* @__PURE__ */ new Set(["button", "checkbox", "switch", "slider", "input", "textarea", "select", "image", "webview", "link"]);
   var focusing = ["onClick", "onPinch", "onPointer", "onAdjust", "drag", "reorderHandle", "interestFor", "ariaDisabled"];
-  var sourceOf = (location2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [location2, ...owners.slice(-3).reverse()].join(" in ")};
+  var sourceOf2 = (location2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return [location2, ...owners.slice(-3).reverse()].join(" in ")};
   function withOwners(saved2, run) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const outer = owners.splice(0, owners.length, ...saved2);
     try {
@@ -16489,7 +16536,7 @@ ${compose(hook, seen)}`;}
       wire("modal", 1);
     }
     if (location2 !== void 0 && (tag === "text" || judged.has(tag) || focusing.some((name2) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return props[name2] !== void 0}) || result2.wire.some(([key]) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return key === "role"})))
-      wire("sourceLocation", sourceOf(location2));
+      wire("sourceLocation", sourceOf2(location2));
     switch (tag) {
       case "link": {
         label(props.ariaLabel, "VIEW_TEXT");
@@ -17210,7 +17257,7 @@ ${compose(hook, seen)}`;}
   }
 
   // src/runtime/frames.js
-  var pending3 = [];
+  var pending4 = [];
   var waiting3 = /* @__PURE__ */ new Map();
   var nextToken2 = 1;
   var LONGEST_MS = 6e4;
@@ -17219,13 +17266,13 @@ ${compose(hook, seen)}`;}
       return Promise.reject(new RangeError(`VIEW_PROP: measureFrames takes 1\u2013${LONGEST_MS} ms`));
     }
     const token2 = nextToken2++;
-    pending3.push([token2, Math.round(ms)]);
+    pending4.push([token2, Math.round(ms)]);
     mark(MEASURES);
     return new Promise((resolve) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return waiting3.set(token2, resolve)});
   }
   function takeFrameMeasures() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const result2 = pending3;
-    pending3 = [];
+    const result2 = pending4;
+    pending4 = [];
     unmark(MEASURES);
     return JSON.stringify(result2);
   }
@@ -17237,7 +17284,7 @@ ${compose(hook, seen)}`;}
     return true;
   }
   function resetFrameMeasures() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    pending3 = [];
+    pending4 = [];
     waiting3 = /* @__PURE__ */ new Map();
   }
 
@@ -18071,6 +18118,7 @@ ${site}` : ""}`);
       closures: recall2 && /* @__PURE__ */ new Map(),
       closureCounts: /* @__PURE__ */ new Map(),
       canvases: /* @__PURE__ */ new Map(),
+      webViews: /* @__PURE__ */ new Map(),
       components: 0
     };
     try {
@@ -18169,13 +18217,12 @@ ${site}` : ""}`);
       candidate.resources = new Map(base.resources);
       candidate.topLayer = copyLayer(base.topLayer);
       candidate.fullscreenHandlers = base.fullscreenHandlers;
-      candidate.webFullscreenHandlers = base.webFullscreenHandlers;
-      candidate.webSources = base.webSources && new Map(base.webSources);
       candidate.tree = copyTree(base.tree, base === page.committed);
       candidate.memo = new Map(base.memo);
       candidate.closures = new Map(base.closures);
       candidate.canvases = new Map(base.canvases);
       candidate.refs = new Map(base.refs);
+      candidate.webViews = new Map(base.webViews);
       candidate.baseLocals = new Map(base.baseLocals);
       retainCells(candidate.baseLocals);
       const encoding = now();
@@ -18217,6 +18264,7 @@ ${site}` : ""}`);
     const retained = new Set(page.locals.values()), next2 = /* @__PURE__ */ new Map(), definitions = /* @__PURE__ */ new Map();
     commitCanvases(candidate.canvases, retained);
     commitRefs(candidate.refs);
+    commitWebViews(candidate.webViews);
     for (const [cell, resource] of page.resources) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!retained.has(cell)) resource.dispose();}
     for (const cell of retained) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);

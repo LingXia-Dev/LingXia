@@ -553,7 +553,8 @@ it as `env.insets`. One rule on every page and platform:
   the page stays. The most recently mounted enabled handler or leave guard is
   asked first; a handler takes the press there.
   Home is never intercepted. On the home app's first page only a back handler
-  takes Back; a leave guard there does not, and Back backgrounds the app.
+  takes Back; a leave guard there does not, and Back backgrounds the app. The page of a float is
+  asked the same way before the float closes.
 - A page whose config sets no `orientation` does not lock it; the host's
   declared orientation applies.
 

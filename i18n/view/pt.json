@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "Este app não está instalado."
   },
+  "@view.error.noPage": {
+    "defaultMessage": "Não há página para mostrar aqui."
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "Isto continua em outro app."
+  },
   "@view.error.limit": {
     "defaultMessage": "Você atingiu um limite. Tente novamente mais tarde."
   }

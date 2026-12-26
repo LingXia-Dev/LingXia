@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
 test('ExpandableSheet: renders inline <webview> with corner expand button and shares webSession into the 70% sheet', async () => {
@@ -21,7 +22,31 @@ test('ExpandableSheet: renders inline <webview> with corner expand button and sh
   assert.equal(expanded.props.webSession, session);
 
   screen.press(screen.getByTestId('sheet-web-close'));
-  assert.equal(screen.queryAll(node => node.props.testId === 'sheet-web-sheet').length, 0);
+  assert.equal(screen.queryAll(node => node.testId === 'sheet-web-sheet').length, 0);
+});
+
+test('a document that failed says why in the frame that shows it, and tries again', async () => {
+  const screen = await renderExample('WebView/WebView', 'ExpandableSheet');
+  const inline = screen.getByTestId('sheet-web');
+  const errors = () => screen.queryAll(node => node.testId === 'sheet-web-error').length;
+  assert.equal(errors(), 0);
+  const fail = error => screen.webview(screen.getByTestId('sheet-web'), [{
+    type: 'state', src: inline.props.webSrc, status: 'failed', loading: false, host: '', canGoBack: false,
+    url: '', title: '', error,
+  }]);
+  const retries = () => screen.queryAll(node => node.testId === 'sheet-web-retry').length;
+  fail({ code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload', recoverable: false });
+  assert.match(textOf(screen.getByTestId('sheet-web-error')), /no page/);
+  assert.equal(retries(), 0, 'the same address answers the same');
+  fail({ code: 'E_NETWORK', recoverable: true });
+  assert.equal(retries(), 1);
+  assert.equal(screen.getByTestId('sheet-web-error').props.role, 'alert');
+  assert.match(textOf(screen.getByTestId('sheet-web-error')), /connect/);
+
+  screen.press(screen.getByTestId('sheet-web-expand'));
+  const sheet = screen.getByTestId('sheet-web-sheet');
+  assert.equal(errors(), 1, 'the sheet shows it, not the frame behind');
+  assert.ok(textOf(sheet).includes('Try again'));
 });
 
 test('FullScreenWithActions: controlled full-screen expansion renders footer actions and closes on confirm', async () => {
@@ -35,5 +60,5 @@ test('FullScreenWithActions: controlled full-screen expansion renders footer act
   assert.equal(expanded.props.webSession, inline.props.webSession, 'the sheet shows the same live document');
 
   screen.press(screen.getByTestId('confirm'));
-  assert.equal(screen.queryAll(node => node.props.testId === 'full-web-sheet').length, 0);
+  assert.equal(screen.queryAll(node => node.testId === 'full-web-sheet').length, 0);
 });

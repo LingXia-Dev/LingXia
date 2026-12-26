@@ -212,12 +212,14 @@ out small reusable entries.
 ## View bytecode
 
 GPU page modules compiled by QuickJS persist under the OS cache dir at
-`lingxia/view-bytecode`, one `.qbc` file per key. The key hashes the source, the module specifier, the View crate version,
-the QuickJS version and the View ABI, so any engine change is a miss rather than
-a bad load. The header repeats key and length; a renamed or truncated file is
-removed on read. A read refreshes the file's mtime, and trimming drops the
-oldest files beyond 32 MB, never the one just written. On Windows the bootstrap
-names no directory, so bytecode stays in memory for the process.
+`lingxia/view-bytecode`, one `.qbc` file per key. The key hashes the source, the
+module specifier, the View crate version, the QuickJS version and the View ABI,
+so any engine change is a miss rather than a bad load. The header repeats the
+key and a SHA-256 of the content, for the lowered styles beside it as well; a
+renamed, truncated or damaged file is removed on read. This guards against
+damage, not against a program of the same user that writes there on purpose. A
+read refreshes the file's mtime, and trimming drops the oldest files beyond 32
+MB, never the one just written.
 
 ## WebGPU pipelines
 

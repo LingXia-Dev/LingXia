@@ -16,7 +16,7 @@ use crate::traits::{
 use crate::webview::{
     EffectiveWebViewCreateOptions, ProxyActivation, ProxyApplyReport, ProxyConfig, WebTag,
     WebViewCreateSender, WebViewCreateStage, find_webview, find_webview_by_native_view_id,
-    register_webview,
+    person_acted, register_webview,
 };
 use crate::{
     DownloadRequest, LoadDataRequest, LogLevel, NativeWebViewId, UserAgentOverride, WebView,
@@ -1450,6 +1450,18 @@ impl WebViewController for WebViewInner {
         call_arkts("loadUrl", &[&ark_tag, url])
     }
 
+    fn reload(&self) -> Result<(), WebViewError> {
+        call_arkts("reloadWebView", &[&self.ark_webtag_string()])
+    }
+
+    fn go_back(&self) -> Result<(), WebViewError> {
+        call_arkts("webViewBack", &[&self.ark_webtag_string()])
+    }
+
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        call_arkts("forgetWebViewHistory", &[&self.ark_webtag_string()])
+    }
+
     fn load_data(&self, request: LoadDataRequest<'_>) -> Result<(), WebViewError> {
         let history_url = request.history_url.unwrap_or(request.base_url);
         self.load_data_with_history_url(request, history_url)
@@ -2021,6 +2033,12 @@ impl WebViewInner {
         }
     }
 
+    /// Takes the page's open dialogs off the screen, each answered as Cancel.
+    pub(crate) fn dismiss_js_dialogs(&self) {
+        let ark_tag = self.ark_webtag_string();
+        let _ = call_arkts("dismissWebJsDialogs", &[&ark_tag]);
+    }
+
     pub(crate) fn exit_web_fullscreen(&self) {
         let ark_tag = self.ark_webtag_string();
         let _ = call_arkts("exitWebFullscreen", &[&ark_tag]);
@@ -2272,7 +2290,16 @@ pub fn on_document_commit(
         .document_authority
         .document_commit(url, page_epoch)
     {
-        DocumentCommit::Committed(committed) => committed,
+        DocumentCommit::Committed(committed) => {
+            normalizer::submit(
+                &webtag,
+                webview.native_view_id(),
+                NativeSignal::LocationChanged {
+                    url: committed.url.clone(),
+                },
+            );
+            committed
+        }
         DocumentCommit::Restored => {
             normalizer::submit(
                 &webtag,
@@ -2367,6 +2394,25 @@ pub fn on_page_end(webtag_str: &str, native_generation: &str, page_epoch: u64, u
         },
     );
     true
+}
+
+/// The engine's progress reached its end after a load set out.
+pub fn on_loading_ended(webtag_str: &str, native_generation: &str) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_generation) {
+        normalizer::submit(
+            &webtag,
+            webview.native_view_id(),
+            NativeSignal::LoadingEnded,
+        );
+    }
+}
+
+pub fn on_person_acted(webtag_str: &str, native_generation: &str, by_engine: bool) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_generation) {
+        person_acted(&webtag, webview.native_view_id(), by_engine);
+    }
 }
 
 pub fn on_render_exited(webtag_str: &str, native_generation: &str) -> bool {
@@ -2771,18 +2817,21 @@ pub fn check_navigation_policy(
     url: &str,
     has_user_gesture: bool,
     is_main_frame: bool,
+    sends_form: bool,
 ) -> bool {
     let webtag = WebTag::from(webtag_str);
     if let Some(webview) = webview_for_native_generation(&webtag, native_view_token) {
         record_map(&RECENT_NAV_URLS, &webtag, url);
-        let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame);
+        let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame)
+            .sending_form(sends_form);
         return matches!(
             webview.handle_navigation(&request),
             NavigationPolicy::Cancel
         );
     }
 
-    false
+    // The view is gone to the runtime; what its document still asks for loads nowhere.
+    true
 }
 
 /// Evaluate `window.open` / `target="_blank"`. Returns `1` for `LoadInSelf`, `0` for `Cancel`.
@@ -2807,6 +2856,24 @@ pub fn on_web_fullscreen_changed(
         return false;
     };
     webview.handle_fullscreen_change(fullscreen);
+    true
+}
+
+/// The title of a JavaScript dialog that may show; empty answers it as Cancel, unseen.
+pub fn admit_js_dialog(webtag_str: &str, native_view_token: &str, frame_url: &str) -> String {
+    let webtag = WebTag::from(webtag_str);
+    webview_for_native_generation(&webtag, native_view_token)
+        .filter(|webview| webview.admit_js_dialog())
+        .map(|_| crate::js_dialog::dialog_title(frame_url))
+        .unwrap_or_default()
+}
+
+pub fn on_js_dialog_closed(webtag_str: &str, native_view_token: &str) -> bool {
+    let webtag = WebTag::from(webtag_str);
+    let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
+        return false;
+    };
+    webview.js_dialog_closed();
     true
 }
 

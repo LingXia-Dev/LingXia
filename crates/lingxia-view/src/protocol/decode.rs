@@ -728,8 +728,8 @@ fn placed_at(
     placed
 }
 
-/// An id or key cut to what a message can show.
-fn shortened(text: &str) -> String {
+/// An id, a key or a source cut to what a message can show.
+pub(crate) fn shortened(text: &str) -> String {
     let mut cut: String = text.chars().take(48).collect();
     if cut.len() < text.len() {
         cut.push('…');

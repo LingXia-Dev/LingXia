@@ -15,7 +15,7 @@ use crate::traits::{
 };
 use crate::webview::{
     EffectiveWebViewCreateOptions, WebTag, WebViewCreateSender, WebViewCreateStage,
-    WebViewDataMode, find_webview, find_webview_by_native_view_id, register_webview,
+    WebViewDataMode, find_webview, find_webview_by_native_view_id, person_acted, register_webview,
     web_message_utf16_units_within_limit,
 };
 use crate::{
@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::io::Read;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -44,9 +45,10 @@ use windows::{
             WindowsAndMessaging::{self, MSG, WM_APP},
         },
     },
-    core::{BOOL, Interface, PCWSTR, PWSTR, Result as WinResult},
+    core::{BOOL, Interface, PCWSTR, PWSTR, Result as WinResult, w},
 };
 
+mod acts;
 mod browser_emulation;
 mod color_scheme;
 mod composition;
@@ -92,6 +94,7 @@ pub use ui_thread::{is_webview_ui_thread, run_on_webview_ui_thread};
 
 // Private glob re-imports so submodules can reach their siblings (and this
 // prelude) through a single `use super::*;`.
+use acts::Acts;
 use composition::*;
 use environment::*;
 use escape::*;
