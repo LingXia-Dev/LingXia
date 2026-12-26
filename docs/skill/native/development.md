@@ -416,7 +416,12 @@ return (
     <webview webView={web} src={signIn.value.source} aria-label="Sign in" className="grow" />
     {web.status === 'pending' && <text role="status">Loading…</text>}
     {web.status === 'closed' && <text role="status">Signing in…</text>}
-    {web.status === 'failed' && <button onClick={() => web.reload()}><text>Try again</text></button>}
+    {web.status === 'failed' && (
+      <view role="alert">
+        <text>{errorText(web.error)}</text>
+        {web.error.recoverable && <button onClick={() => web.reload()}><text>Try again</text></button>}
+      </view>
+    )}
     {web.canGoBack && <button onClick={() => web.goBack()}><text>Back</text></button>}
     <button onClick={() => signIn.cancel()}><text>Cancel</text></button>
   </view>
