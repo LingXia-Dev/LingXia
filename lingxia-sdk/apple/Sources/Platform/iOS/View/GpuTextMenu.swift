@@ -92,6 +92,7 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
     }
 
     private func runEditorAction(_ action: GpuFrameMenuAction) {
+        if ime.waits, ime.hold({ [weak self] in self?.runEditorAction(action) }) { return }
         guard let editor = ime.editor else { return }
         switch action {
         case .cut, .copy:

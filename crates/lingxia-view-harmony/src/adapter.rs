@@ -835,6 +835,12 @@ impl InputMethod for HarmonyAdapter {
         ime::reset(self.token);
         autofill::reset(self.token);
     }
+    fn hold_input(&self, hold: Hold) {
+        ime::hold(self.token, hold);
+    }
+    fn editor_key_left(&self, _: lingxia_view::interaction::view::Key) {
+        ime::key_left(self.token);
+    }
     fn edit_text(&self, node: usize, text: Option<&str>, start: i32, end: i32) -> EditOutcome {
         let Some(frame) = self.snapshot() else {
             return EditOutcome::NotReady;

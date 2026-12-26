@@ -117,37 +117,128 @@ extension GpuPageView {
         }
     }
 
+    /// What a caret key does, as in the system's own fields.
+    static func caretMoves(_ pressed: UIKey) -> [GpuEditorMirror.Edit]? {
+        let flags = pressed.modifierFlags.intersection([.command, .control, .alternate, .shift])
+        let held = flags.subtracting(.shift)
+        guard held.isEmpty || held == .command || held == .alternate else { return nil }
+        let (word, edge) = (held == .alternate, held == .command)
+        let act = flags.contains(.shift) ? "extend" : "move"
+        let go = { (unit: String, toward: String) in GpuEditorMirror.Edit.move(unit: unit, toward: toward, act: act) }
+        let along = edge ? "lineEdge" : word ? "word" : "character"
+        let down = { (toward: String) -> [GpuEditorMirror.Edit] in
+            // From a paragraph's edge the key goes on to the next one's.
+            word ? [go("character", toward), go("paragraph", toward)] : [go(edge ? "text" : "line", toward)]
+        }
+        switch pressed.keyCode {
+        case .keyboardLeftArrow: return [go(along, "left")]
+        case .keyboardRightArrow: return [go(along, "right")]
+        case .keyboardUpArrow: return down("back")
+        case .keyboardDownArrow: return down("forward")
+        case .keyboardDeleteOrBackspace where !held.isEmpty: return [.move(unit: along, toward: "back", act: "delete")]
+        case .keyboardDeleteForward: return [.move(unit: along, toward: "forward", act: "delete")]
+        default: return nil
+        }
+    }
+
+    private static func types(_ pressed: UIKey) -> Bool {
+        pressed.modifierFlags.isDisjoint(with: [.command, .control]) && GpuKeyRules.types(pressed.characters)
+    }
+
+    private var typing: Bool { textInput.isFirstResponder || credentials.focused != nil }
+
     /// Unhandled presses go on to UIKit (the editor, the responder chain).
     func pressesToPage(_ presses: Set<UIPress>) -> Set<UIPress> {
         guard !gpuPageInputBlocked(token) else { return presses }
         var rest = presses
         for press in presses {
             guard let pressed = press.key else { continue }
-            // An editor keeps its keys unless its `keys` list them or the page binds the chord;
-            // Tab otherwise leaves it for focus traversal.
-            if ime.editor != nil, let code = Self.editorKey(pressed), gpuPageEditorKey(token, code, false) {
-                rest.remove(press)
-                continue
-            }
-            if ime.editor == nil, let chord = Self.chordCode(pressed) ?? Self.arrowChordCode(pressed) ?? Self.returnChordCode(pressed, editing: false) {
-                if gpuPageKey(token, chord, false, false) { rest.remove(press) }
-                continue
-            }
-            guard let key = Self.key(pressed.keyCode, pressed.charactersIgnoringModifiers) else { continue }
-            let plain = pressed.modifierFlags.isDisjoint(with: [.command, .control, .alternate])
-            if ime.editor != nil {
-                guard key == 0 else { continue }
-                ime.clear(blur: true)
-            }
-            // Command or Control with Home or End reaches a grid's ends.
-            let chord = (key == 5 || key == 6)
-                && !pressed.modifierFlags.isDisjoint(with: [.command, .control])
-                && !pressed.modifierFlags.contains(.alternate)
-            if plain || chord, gpuPageKey(token, chord ? key + 10 : key, pressed.modifierFlags.contains(.shift), false) {
-                rest.remove(press)
-            }
+            if !GpuKeyRules.modifies(pressed.keyCode.rawValue) { stopRepeat() }
+            // What UIKit types waits as text, so an input method still composes with it.
+            if Self.types(pressed), typing { continue }
+            guard pressKey(pressed, repeats: false) else { continue }
+            rest.remove(press)
+            if ime.editor != nil, Self.caretMoves(pressed) != nil { repeatKey(pressed) }
         }
         return rest
+    }
+
+    /// At once, or in its turn; true when UIKit has no part in it.
+    private func pressKey(_ pressed: UIKey, repeats: Bool) -> Bool {
+        let waits = ime.waits && ime.hold(key: pressed.keyCode.rawValue, repeats: repeats) { [weak self] in
+            // Another view may have the keyboard by then.
+            if let self, self.holdsKeyboard { _ = self.act(on: pressed, repeats: repeats, ours: true) }
+        }
+        return waits || act(on: pressed, repeats: repeats, ours: false)
+    }
+
+    /// `ours`: UIKit no longer has the key, so what it does with it is done here. A key the page was
+    /// `offered` before is not offered to it again.
+    private func act(on pressed: UIKey, repeats: Bool, ours: Bool, offered: Bool = false) -> Bool {
+        if let editor = ime.editor {
+            // An editor keeps its keys unless its `keys` list them or the page binds the chord;
+            // Tab otherwise leaves it for focus traversal.
+            if !offered, editor.marked == nil, let code = Self.editorKey(pressed), gpuPageEditorKey(token, code, repeats) {
+                ime.offered { [weak self] in
+                    _ = self?.act(on: pressed, repeats: repeats, ours: true, offered: true)
+                }
+                return true
+            }
+            if credentials.focused == nil, editor.marked == nil, let moves = Self.caretMoves(pressed) {
+                editor.move(moves)
+                return true
+            }
+            guard pressed.keyCode == .keyboardTab else { return ours && type(pressed) }
+            ime.clear(blur: true)
+        } else if let chord = Self.chordCode(pressed) ?? Self.arrowChordCode(pressed) ?? Self.returnChordCode(pressed, editing: false) {
+            return gpuPageKey(token, chord, false, false)
+        }
+        guard let key = Self.key(pressed.keyCode, pressed.charactersIgnoringModifiers) else { return false }
+        let plain = pressed.modifierFlags.isDisjoint(with: [.command, .control, .alternate])
+        // Command or Control with Home or End reaches a grid's ends.
+        let chord = (key == 5 || key == 6)
+            && !pressed.modifierFlags.isDisjoint(with: [.command, .control])
+            && !pressed.modifierFlags.contains(.alternate)
+        return (plain || chord)
+            && gpuPageKey(token, chord ? key + 10 : key, pressed.modifierFlags.contains(.shift), repeats)
+    }
+
+    /// What UIKit would have typed.
+    private func type(_ pressed: UIKey) -> Bool {
+        switch pressed.keyCode {
+        case .keyboardReturnOrEnter, .keypadEnter: textInput.insertText("\n")
+        case .keyboardDeleteOrBackspace: textInput.deleteBackward()
+        default:
+            guard Self.types(pressed) else { return false }
+            textInput.insertText(pressed.characters)
+        }
+        return true
+    }
+
+    /// The system's own delay and pace.
+    private func repeatKey(_ pressed: UIKey) {
+        let timer = Timer(fire: Date(timeIntervalSinceNow: 0.4), interval: 0.1, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated {
+                if self.ime.isActive { _ = self.pressKey(pressed, repeats: true) } else { self.stopRepeat() }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        let modified = !pressed.modifierFlags.isDisjoint(with: [.command, .alternate, .shift])
+        keyRepeat = KeyRepeat(key: pressed.keyCode.rawValue, modified: modified, timer: timer)
+    }
+
+    private func stopRepeat() {
+        keyRepeat?.timer.invalidate()
+        keyRepeat = nil
+    }
+
+    func keysUp(_ presses: Set<UIPress>) {
+        for press in presses {
+            guard let code = press.key?.keyCode.rawValue else { continue }
+            ime.keyUp(code)
+            if let held = keyRepeat, GpuKeyRules.ends(repeat: held.key, modified: held.modified, released: code) { stopRepeat() }
+        }
     }
 }
 #endif

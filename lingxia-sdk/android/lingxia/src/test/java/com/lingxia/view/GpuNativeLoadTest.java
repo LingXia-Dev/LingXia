@@ -52,6 +52,8 @@ public class GpuNativeLoadTest {
         public void autofillEnded() { events.add("autofill-ended"); }
         public void imeActivation() { }
         public void imeReset() { }
+        public void imeHold(int state) { }
+        public void imeKeyLeft() { }
         public void inputReply(long callback, String reply) { events.add("reply:" + reply); }
         public void press(int node) { events.add("press"); }
         public void clearPress() { events.add("clear-press"); }

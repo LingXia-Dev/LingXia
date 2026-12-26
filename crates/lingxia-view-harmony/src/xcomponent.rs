@@ -5,6 +5,7 @@ use lingxia_view::interaction::view::{
     Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
 };
 use lingxia_view::platform::Clock;
+use lingxia_view::text::caret::CaretKey;
 use std::ffi::{CString, c_void};
 use std::sync::OnceLock;
 
@@ -364,6 +365,7 @@ unsafe extern "C" fn on_event(event: *mut sys::ArkUI_NodeEvent) {
         sys::NODE_ON_FOCUS => focus::gained(host, token),
         sys::NODE_ON_BLUR => {
             focus::lost(token);
+            crate::ime::left(token);
             host.focus_left()
         }
         sys::NODE_ON_KEY_EVENT if !input.is_null() => key(host, token, input),
@@ -471,6 +473,7 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     let repeat = kind == sys::ARKUI_KEY_EVENT_LONG_PRESS;
     // A remote's OK waits for its release where holding it opens a context menu.
     if kind == sys::ARKUI_KEY_EVENT_UP {
+        crate::ime::key_up(page, code);
         if code == 2016 && host.key(Key::ConfirmUp, false, false) {
             // SAFETY: as above.
             unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
@@ -485,11 +488,13 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     let alt = modifiers & sys::ARKUI_MODIFIER_KEY_ALT != 0;
     // A Ctrl chord: an editor's `keys` or a page key command may take it.
     let chord = (ctrl && !alt).then(|| chord_key(code, shift)).flatten();
-    let Some(view_key) = chord.or_else(|| view_key(code, unicode, shift)) else {
+    let caret = caret_key(code).filter(|_| !alt);
+    let view_key = chord.or_else(|| view_key(code, unicode, shift));
+    if view_key.is_none() && caret.is_none() {
         return;
-    };
+    }
     // Ctrl+Home and Ctrl+End reach a grid's ends; the arrow and Enter chords are the page's.
-    let view_key = match (view_key, ctrl, shift, alt) {
+    let view_key = view_key.map(|key| match (key, ctrl, shift, alt) {
         (Key::Home, true, ..) => Key::ModHome,
         (Key::End, true, ..) => Key::ModEnd,
         (Key::Up, true, true, false) => Key::ModShiftUp,
@@ -499,36 +504,32 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         (Key::Activate, true, false, false) => Key::ModEnter,
         (Key::Activate, true, true, false) => Key::ModShiftEnter,
         (key, ..) => key,
+    });
+    let offered = view_key.and_then(|key| match key {
+        Key::Tab if ctrl || alt => None,
+        Key::Tab if shift => Some(Key::ShiftTab),
+        Key::Activate if shift && !ctrl && !alt => Some(Key::ShiftEnter),
+        Key::Confirm => Some(Key::Activate),
+        Key::Mod(_)
+        | Key::ModShift(_)
+        | Key::ModShiftUp
+        | Key::ModShiftDown
+        | Key::AltUp
+        | Key::AltDown
+        | Key::ModEnter
+        | Key::ModShiftEnter => Some(key),
+        _ if shift || ctrl || alt => None,
+        key => Some(key),
+    });
+    let press = crate::typing::Press {
+        key: view_key,
+        offered,
+        caret,
+        shift,
+        ctrl,
+        repeat,
     };
-    // An open editor takes typing through the input method; Tab still moves focus. A key the
-    // editor's `keys` list, or a chord the page binds, goes to the page first.
-    if crate::ime::editing(page) {
-        let offered = match view_key {
-            Key::Tab if ctrl || alt => None,
-            Key::Tab if shift => Some(Key::ShiftTab),
-            Key::Activate if shift && !ctrl && !alt => Some(Key::ShiftEnter),
-            Key::Confirm => Some(Key::Activate),
-            Key::Mod(_)
-            | Key::ModShift(_)
-            | Key::ModShiftUp
-            | Key::ModShiftDown
-            | Key::AltUp
-            | Key::AltDown
-            | Key::ModEnter
-            | Key::ModShiftEnter => Some(view_key),
-            _ if shift || ctrl || alt => None,
-            key => Some(key),
-        };
-        if offered.is_some_and(|key| host.editor_key_repeating(key, Some(repeat))) {
-            // SAFETY: as above.
-            unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
-            return;
-        }
-        if view_key != Key::Tab {
-            return;
-        }
-    }
-    if host.key(view_key, shift, repeat) {
+    if crate::ime::press(page, code, press) {
         // SAFETY: as above.
         unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
     }
@@ -539,6 +540,20 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
 const DEVICE_KEYS: [i32; 18] = [
     2686, 2687, 2688, 2689, 2690, 2691, 2664, 2665, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
 ];
+
+fn caret_key(code: i32) -> Option<CaretKey> {
+    Some(match code {
+        2012 => CaretKey::Up,
+        2013 => CaretKey::Down,
+        2014 => CaretKey::Left,
+        2015 => CaretKey::Right,
+        2081 => CaretKey::Home,
+        2082 => CaretKey::End,
+        2055 => CaretKey::Backspace,
+        2071 => CaretKey::Delete,
+        _ => return None,
+    })
+}
 
 /// ArkUI key codes to the View's keys. A key event can carry no character, so letters and
 /// digits also map from their codes.

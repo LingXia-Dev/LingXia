@@ -114,6 +114,10 @@ submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `au
 editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
 that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
 
+On HarmonyOS an input whose `autoComplete` is `username`, `current-password` or `new-password` is
+typed into through the system's own box: letters typed right behind an Enter that moves the focus
+stay in that field.
+
 ### After a server error
 
 Refocus the field when the action refuses: await it in the handler, then `focus()` the editor's

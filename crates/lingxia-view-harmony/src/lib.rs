@@ -18,6 +18,7 @@ pub mod imported;
 use lingxia_view::renderer::render_thread as render;
 mod surface;
 mod sys;
+mod typing;
 mod video;
 mod xcomponent;
 

@@ -206,7 +206,17 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         if (start, end) != (editor.anchor, editor.focus) { _ = editor.select(start, end) }
     }
 
+    /// Typing behind a key goes to the field that has the focus afterwards, not to this one.
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
+                   replacementString string: String) -> Bool {
+        guard textField.isFirstResponder else { return true }
+        return !page.ime.hold(text: { [weak page] in
+            if string.isEmpty { page?.textInput.deleteBackward() } else { page?.textInput.insertText(string) }
+        })
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if page.ime.hold({ [weak page] in page?.textInput.insertText("\n") }) { return false }
         guard let field = textField as? Field, let editor = page.ime.editor,
               editor.identity == field.identity else { return false }
         // The page may refuse what was entered: the fields stay until it takes its own away, and
