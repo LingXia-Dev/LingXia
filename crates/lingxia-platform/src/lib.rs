@@ -217,6 +217,9 @@ pub use error::*;
 mod volume;
 pub use volume::{DiskSpace, disk_space, same_volume};
 
+mod thread_name;
+pub use thread_name::thread_name;
+
 pub mod surface_wait;
 
 pub mod i18n;
