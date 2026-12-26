@@ -58,9 +58,8 @@ pub fn open(target: NavigationTarget, source: NavigationSource) -> crate::Result
 /// reintroduce them.
 ///
 /// Schema-checked parameters become the page query, so the page reads them
-/// exactly as it reads any other launch query. The scene is the ordinary one:
-/// an internal route is not an App Link and does not pretend to be
-/// `scene === 8003`.
+/// exactly as it reads any other launch query. App `onOpen` hears it
+/// without a `link`: an internal route is not an App Link.
 ///
 /// ```no_run
 /// use lingxia::navigation::{NavigationRoutes, RouteParam, lxapp_page_route};

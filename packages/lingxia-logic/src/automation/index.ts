@@ -3376,7 +3376,7 @@ export interface LxAppManager {
    */
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
-   * Inject an App Link (`lxdev host applink`). Warm `onShow`, `scene === 8003`.
+   * Inject an App Link (`lxdev host applink`). App `onOpen` gets it as `link`.
    * Host must match `appLinks.hosts`. Resolves when accepted, not when
    * navigation finishes.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.

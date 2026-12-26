@@ -2,7 +2,7 @@
 //! ends up.
 
 use lingxia_platform::fake::Call;
-use lxapp::{LxAppDelegate, LxAppStartupOptions, NavigationType};
+use lxapp::{LxAppDelegate, LxAppStartupOptions, NavigationType, PageOwner, PageTarget};
 use serde_json::json;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -13,19 +13,58 @@ const TABS: &str = "com.example.asked-tabs";
 const FULL: &str = "com.example.asked-full";
 /// Its `onOpen` answers what `params.answer` says; what it hears goes to `heard`.
 const GATE: &str = "com.example.asked-gate";
+/// The same with the tabs `home` and `list`.
+const GATE_TABS: &str = "com.example.asked-gate-tabs";
+/// [`GATE`] with a start page of its `onLaunch`, which takes its time in [`SLOW`].
+const START: &str = "com.example.asked-start";
+const SLOW: &str = "com.example.asked-slow";
+/// [`GATE`] as a main the host configuration declares at `chat`.
+const DECLARED: &str = "com.example.asked-declared";
+/// Its `lxapp.ts` and `sign-in` page are the sign-in gate of the lifecycle guide.
+const GATED: &str = "com.example.asked-gated";
+
+fn gated_logic() -> String {
+    let guide = include_str!("../../../docs/skill/lxapp/lifecycle.md").replace("\r\n", "\n");
+    let (_, recipe) = guide.split_once("- **A gate for the whole lxapp").unwrap();
+    let mut code = recipe.split("```").skip(1).step_by(2);
+    let mut code = || code.next().unwrap().strip_prefix("ts\n").unwrap();
+    let app = code().replace(" as const", "");
+    let app = app.replace("export default defineApp(", "__registerApp(");
+    let done = code();
+    format!(
+        r#"
+    const user = {{}};
+    const session = {{ ready: Promise.resolve(), get: () => user }};
+    {app}
+    __registerDefinedPage("pages/sign-in/index", {{ [Symbol.for("lingxia.page")]: true, data: {{}}, setup(page) {{
+        globalThis.signIn = async () => {{ user.userId = "me"; {done} }};
+        return {{}};
+    }} }});"#
+    )
+}
+
 const GATE_LOGIC: &str = r#"
     globalThis.heard = [];
     const wait = ms => new Promise(done => setTimeout(done, ms));
     __registerApp({
-        onLaunch({ link }) { heard.push("launch" + (link ? ` ${link.url}` : "")); },
+        async onLaunch() {
+            heard.push("launch");
+            if (launchMs) await wait(launchMs);
+            return start;
+        },
         async onOpen({ link, page, params }) {
             heard.push(`asked ${page} ${params.id}` + (link ? ` ${link.url}` : ""));
-            const [answer, late] = (params.answer ?? "").split(" ").reverse();
-            if (late) await wait(2200);
+            const [answer, when] = (params.answer ?? "").split(" ").reverse();
+            if (when) await wait(when === "soon" ? 400 : 2200);
             if (answer === "throws") throw new Error("no");
             return {
                 handled: "handled",
                 list: { page: "list" },
+                home: { page: "home" },
+                note: { page: "note" },
+                reuses: { page: "note", reuse: true },
+                nowhere: { page: "nowhere" },
+                unwritable: { page: "list", params: { id: 10n } },
                 back: { page: "chat", params: { id: "2" }, reuse: true },
             }[answer];
         },
@@ -41,24 +80,36 @@ fn store() -> &'static lingxia::testing::TestStore {
     STORE.get_or_init(|| {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
-        for appid in [HOME, CHAT, TABS, FULL, GATE] {
+        for appid in [
+            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED,
+        ] {
             let dir = packages.path().join(appid);
             std::fs::create_dir_all(&dir).unwrap();
             let mut logic = match appid {
-                GATE => GATE_LOGIC.to_string(),
+                GATE | GATE_TABS | DECLARED => {
+                    format!("const start = null, launchMs = 0;{GATE_LOGIC}")
+                }
+                START | SLOW => {
+                    let ms = if appid == SLOW { 2200 } else { 0 };
+                    let start = "{ page: 'list', params: { id: 'start' } }";
+                    format!("const start = {start}, launchMs = {ms};{GATE_LOGIC}")
+                }
+                GATED => gated_logic(),
                 _ => "__registerApp({});".to_string(),
             };
             let mut pages = Vec::new();
-            for name in ["home", "list", "chat"] {
+            for name in ["home", "list", "chat", "note", "sign-in"] {
                 let path = format!("pages/{name}/index");
-                logic += &format!("__registerPage('{path}', {{ data: {{}} }});");
+                if (appid, name) != (GATED, "sign-in") {
+                    logic += &format!("__registerPage('{path}', {{ data: {{}} }});");
+                }
                 pages.push(json!({ "name": name, "path": path }));
             }
             std::fs::write(dir.join("logic.js"), logic).unwrap();
             let mut manifest = json!({
                 "appId": appid, "version": "1.0.0", "logic": true, "pages": pages,
             });
-            if appid == TABS {
+            if [TABS, GATE_TABS].contains(&appid) {
                 manifest["tabBar"] = json!({ "items": [{ "page": "home" }, { "page": "list" }] });
             }
             std::fs::write(dir.join("lxapp.json"), manifest.to_string()).unwrap();
@@ -89,6 +140,30 @@ fn opens_by(appid: &str, options: LxAppStartupOptions) {
     app.on_lxapp_opened(page, session);
 }
 
+/// A host shows `appid` at `path`: what it was told to show, or by itself, as phones and the Mac
+/// open home, at no page.
+fn host_shows(appid: &str, path: &str) {
+    host_creates(appid, path, false);
+}
+
+fn host_creates(appid: &str, path: &str, start_only: bool) {
+    let shown = lxapp::create_page_instance(lxapp::CreatePageInstanceRequest {
+        owner: PageOwner::Scene(lxapp::SceneId("system".to_string())),
+        appid: appid.to_string(),
+        target: PageTarget::Path(path.to_string()),
+        query: None,
+        surface: lxapp::PresentationKind::Window,
+        start_only,
+    });
+    shown.unwrap();
+}
+
+/// What a tap on a notification asks for.
+fn tap(answer: &str) -> LxAppStartupOptions {
+    let params = json!({ "id": "1", "answer": answer });
+    LxAppStartupOptions::for_page(Some("chat"), Some(&params)).unwrap()
+}
+
 /// The path of the page the host was last told to show of `appid`.
 fn presented(appid: &str) -> String {
     let shows = store().platform().calls_to("show_lxapp");
@@ -107,6 +182,22 @@ fn closes(appid: &str) {
     app(appid).on_lxapp_closed(app(appid).session_id());
 }
 
+/// As an update does. The host shows the lxapp again where it is told to.
+async fn restarts(appid: &str) {
+    let shows = || store().platform().calls_to("show_lxapp").len();
+    let (before, shown) = (app(appid).session_id(), shows());
+    app(appid).restart().unwrap();
+    app(appid).on_lxapp_closed(before);
+    for _ in 0..200 {
+        if shows() > shown {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_ne!(app(appid).session_id(), before);
+    host_shows(appid, &presented(appid));
+}
+
 async fn ends(appid: &str) {
     lxapp::terminate_lxapp(appid).unwrap().await.unwrap();
 }
@@ -119,7 +210,11 @@ async fn alone() -> tokio::sync::MutexGuard<'static, ()> {
 
 /// What [`GATE`]'s hooks heard since the last call.
 async fn heard() -> Vec<String> {
-    let heard = app(GATE).eval_logic("heard.splice(0)".into()).await;
+    heard_by(GATE).await
+}
+
+async fn heard_by(appid: &str) -> Vec<String> {
+    let heard = app(appid).eval_logic("heard.splice(0)".into()).await;
     serde_json::from_value(heard.unwrap()).unwrap()
 }
 
@@ -235,11 +330,13 @@ async fn a_page_asked_of_a_full_stack_takes_the_place_of_the_top_one() {
 async fn on_open_answers_before_the_first_page() {
     let _turn = alone().await;
     opens(HOME, None, json!({}));
-    let cases: [(&str, &[&str], &[&str]); 7] = [
+    let cases: [(&str, &[&str], &[&str]); 9] = [
         ("", &["chat 1"], &["chat 1"]),
         ("list", &["list"], &["list"]),
         ("handled", &["home"], &["home"]),
         ("throws", &["home"], &["home"]),
+        ("unwritable", &["home"], &["home"]),
+        ("nowhere", &["home"], &["home"]),
         // Too late for the first page.
         ("late ", &["home"], &["home", "chat 1"]),
         ("late list", &["home"], &["home", "list"]),
@@ -264,7 +361,7 @@ async fn on_open_answers_before_the_first_page() {
                 false => vec!["launch", "asked chat 1"],
                 true => vec!["asked chat 1"],
             };
-            if answer == "throws" {
+            if ["throws", "unwritable", "nowhere"].contains(&answer) {
                 expected.push("failed onOpen");
             }
             expected.push("show open");
@@ -282,6 +379,71 @@ async fn on_open_answers_before_the_first_page() {
     ends(GATE).await;
 }
 
+/// `onLaunch` picks what shows when nothing asked for opens, and never stands in its way.
+#[tokio::test(flavor = "multi_thread")]
+async fn on_launch_picks_the_start_page_and_nothing_else() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let picked = ["list start"];
+    let late = ["home", "list start"];
+    let cases: [(&str, Option<&str>, &str, &[&str], &[&str]); 9] = [
+        (START, None, "", &picked, &picked),
+        (START, Some("chat"), "", &["chat 1"], &["chat 1"]),
+        (START, Some("chat"), "handled", &picked, &picked),
+        (START, Some("chat"), "throws", &picked, &picked),
+        (
+            START,
+            Some("chat"),
+            "late ",
+            &picked,
+            &["list start", "chat 1"],
+        ),
+        // It picks too late: what was asked goes before it.
+        (SLOW, None, "", &["home"], &late),
+        (SLOW, Some("chat"), "", &["home"], &["home", "chat 1"]),
+        (SLOW, Some("chat"), "handled", &["home"], &late),
+        (SLOW, Some("chat"), "list", &["home"], &["home", "list"]),
+    ];
+    for (appid, page, answer, first, then) in cases {
+        let params = match page {
+            Some(_) => json!({ "id": "1", "answer": answer }),
+            None => json!({}),
+        };
+        opens(appid, page, params);
+        assert_eq!(stack(appid), first, "{appid} {page:?} {answer:?}");
+        if first != then {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+        }
+        stands(appid, then).await;
+        closes(appid);
+        if page.is_none() {
+            // It ran once: opened again, the lxapp starts at its own first page.
+            opens(appid, None, json!({}));
+            stands(appid, &["home"]).await;
+            closes(appid);
+        }
+        ends(appid).await;
+    }
+
+    // Picked before the lxapp has a window, it waits for the first open.
+    for (appid, first) in [(START, &picked[..]), (SLOW, &["home"])] {
+        store().start_logic(appid).unwrap();
+        app(appid).eval_logic("1".into()).await.unwrap();
+        opens(appid, None, json!({}));
+        assert_eq!(stack(appid), first, "{appid}");
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+        stands(appid, if appid == START { &picked } else { &late }).await;
+        ends(appid).await;
+    }
+
+    // A link that names no page starts there too.
+    let link = "https://example.com/reset?id=8";
+    let options = LxAppStartupOptions::new("?id=8").set_link_url(link.into());
+    opens_by(START, options);
+    stands(START, &picked).await;
+    ends(START).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn on_open_answers_what_is_asked_of_an_open_lxapp() {
     let _turn = alone().await;
@@ -293,7 +455,7 @@ async fn on_open_answers_what_is_asked_of_an_open_lxapp() {
     stands(GATE, &before).await;
     heard().await;
 
-    for answer in ["handled", "throws", "late handled"] {
+    for answer in ["handled", "throws", "unwritable", "nowhere", "late handled"] {
         opens(GATE, Some("chat"), json!({ "id": "1", "answer": answer }));
         stands(GATE, &before).await;
     }
@@ -306,6 +468,10 @@ async fn on_open_answers_what_is_asked_of_an_open_lxapp() {
     stands(GATE, &before).await;
     let told = [
         "asked chat 1",
+        "asked chat 1",
+        "failed onOpen",
+        "asked chat 1",
+        "failed onOpen",
         "asked chat 1",
         "failed onOpen",
         "asked chat 1",
@@ -328,6 +494,452 @@ async fn on_open_answers_what_is_asked_of_an_open_lxapp() {
     opens(GATE, Some("chat"), json!({ "id": "1" }));
     stands(GATE, &["home", "chat 2", "chat 1"]).await;
     ends(GATE).await;
+}
+
+/// Phones and the Mac open home by themselves, with its Logic started before or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn home_opened_by_its_host_gets_the_start_page_of_on_launch() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let late = ["home", "list start"];
+    for (appid, started, expected) in [
+        (START, false, &late[..]),
+        (START, true, &["list start"]),
+        (SLOW, false, &late),
+        (SLOW, true, &late),
+    ] {
+        store().make_live(appid).unwrap();
+        if started {
+            store().start_logic(appid).unwrap();
+            app(appid).eval_logic("1".into()).await.unwrap();
+        }
+        host_shows(appid, "");
+        host_shows(appid, "");
+        if appid == SLOW {
+            assert_eq!(stack(appid), ["home"]);
+            tokio::time::sleep(Duration::from_millis(2200)).await;
+        }
+        stands(appid, expected).await;
+        // Its pick is for the first open only.
+        closes(appid);
+        host_shows(appid, "");
+        stands(appid, &["home"]).await;
+        ends(appid).await;
+    }
+}
+
+/// A tap that starts the app: the host opens home meanwhile, before or after it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tap_is_asked_once_whenever_the_host_opens_home() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let cases: [(&str, &[&str], &[&str]); 4] = [
+        ("soon ", &["chat 1"], &["home", "chat 1"]),
+        ("soon list", &["list"], &["home", "list"]),
+        ("soon handled", &["home"], &["home"]),
+        ("late ", &["home", "chat 1"], &["home", "chat 1"]),
+    ];
+    for (answer, alone, with_home) in cases {
+        for host_opens in ["before", "during", "after"] {
+            store().make_live(GATE).unwrap();
+            if host_opens == "before" {
+                host_shows(GATE, "");
+            }
+            let options = tap(answer);
+            let tap = tokio::task::spawn_blocking(|| lxapp::open_lxapp(GATE, options));
+            if host_opens == "during" {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                host_shows(GATE, "");
+            }
+            tap.await.unwrap().unwrap();
+            host_shows(GATE, &presented(GATE));
+            if host_opens == "after" {
+                host_shows(GATE, "");
+            }
+            if answer.starts_with("late") {
+                tokio::time::sleep(Duration::from_millis(2200)).await;
+            }
+            stands(
+                GATE,
+                if host_opens == "after" {
+                    alone
+                } else {
+                    with_home
+                },
+            )
+            .await;
+            let mut asked = heard().await;
+            asked.retain(|what| what.starts_with("asked"));
+            assert_eq!(asked, ["asked chat 1"], "{answer:?} {host_opens}");
+            closes(GATE);
+            ends(GATE).await;
+        }
+    }
+
+    // Nothing goes over the page `onLaunch` picked when the tap opens none.
+    store().start_logic(START).unwrap();
+    app(START).eval_logic("1".into()).await.unwrap();
+    let handled = tokio::task::spawn_blocking(|| lxapp::open_lxapp(START, tap("soon handled")));
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    host_shows(START, "");
+    handled.await.unwrap().unwrap();
+    host_shows(START, &presented(START));
+    stands(START, &["list start"]).await;
+    ends(START).await;
+
+    // What is asked before `onLaunch` picked goes before its page, as in an open that waits.
+    for (answer, then) in [("", "chat 1"), ("handled", "list start")] {
+        store().make_live(SLOW).unwrap();
+        host_shows(SLOW, "");
+        opens_by(SLOW, tap(answer));
+        tokio::time::sleep(Duration::from_millis(2300)).await;
+        stands(SLOW, &["home", then]).await;
+        ends(SLOW).await;
+    }
+
+    // Both at the same moment, with a start page that must not show besides.
+    for _ in 0..20 {
+        store().make_live(START).unwrap();
+        let both = Arc::new(std::sync::Barrier::new(2));
+        let with = both.clone();
+        let tap = tokio::task::spawn_blocking(move || {
+            with.wait();
+            lxapp::open_lxapp(START, tap("")).map(|_| ())
+        });
+        let home = tokio::task::spawn_blocking(move || {
+            both.wait();
+            host_shows(START, "");
+        });
+        tap.await.unwrap().unwrap();
+        home.await.unwrap();
+        host_shows(START, &presented(START));
+        for _ in 0..50 {
+            store().make_views(START).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Home shows at its own first page, or at the picked one if `onLaunch` was done by then.
+        let stack = stack(START);
+        assert!(
+            stack == ["home", "chat 1"] || stack == ["list start", "chat 1"],
+            "{stack:?}"
+        );
+        closes(START);
+        ends(START).await;
+    }
+
+    // Both at the same moment.
+    for _ in 0..20 {
+        store().make_live(GATE).unwrap();
+        let both = Arc::new(std::sync::Barrier::new(2));
+        let with = both.clone();
+        let tap = tokio::task::spawn_blocking(move || {
+            with.wait();
+            lxapp::open_lxapp(GATE, tap(""))
+        });
+        let home = tokio::task::spawn_blocking(move || {
+            both.wait();
+            host_shows(GATE, "");
+        });
+        let began = std::time::Instant::now();
+        tap.await.unwrap().unwrap();
+        assert!(began.elapsed() < Duration::from_millis(1000), "it was lost");
+        home.await.unwrap();
+        host_shows(GATE, &presented(GATE));
+        stands(GATE, &["home", "chat 1"]).await;
+        let mut asked = heard().await;
+        asked.retain(|what| what.starts_with("asked"));
+        assert_eq!(asked, ["asked chat 1"]);
+        closes(GATE);
+        ends(GATE).await;
+    }
+}
+
+/// Host code that opens an lxapp at a page asks for it, whether the lxapp is open or not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_host_code_opens_an_lxapp_at_is_asked_for() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    for (answer, expected) in [("", &["home", "chat 1"][..]), ("handled", &["home"])] {
+        store().make_live(GATE).unwrap();
+        host_shows(GATE, &format!("pages/chat/index?id=1&answer={answer}"));
+        stands(GATE, expected).await;
+        let mut asked = heard().await;
+        asked.retain(|what| what.starts_with("asked"));
+        assert_eq!(asked, ["asked chat 1"]);
+        ends(GATE).await;
+    }
+    // One that names no page only brings it up.
+    opens(GATE, None, json!({}));
+    pushes(GATE, "chat", "?id=2");
+    stands(GATE, &["home", "chat 2"]).await;
+    heard().await;
+    host_shows(GATE, "");
+    stands(GATE, &["home", "chat 2"]).await;
+    let none: [&str; 0] = [];
+    assert_eq!(heard().await, none);
+    ends(GATE).await;
+}
+
+/// The page and params `lingxia.yaml` declares for a main or a popover are where it starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let declared = "pages/chat/index?id=1";
+    let none: [&str; 0] = [];
+    let asked = async |appid| {
+        let mut heard = heard_by(appid).await;
+        heard.retain(|what| what.starts_with("asked"));
+        heard
+    };
+    // On a Mac the layout shows a main as soon as it is registered, before its page is named.
+    for nameless in [true, false] {
+        store().make_live(DECLARED).unwrap();
+        let main = json!({
+            "id": "dashboard",
+            "content": { "kind": "lxapp", "appId": DECLARED, "path": declared },
+            "presentation": { "capabilities": { "close": false, "rename": false } },
+        });
+        let main = serde_json::from_value(main).unwrap();
+        app(HOME).open_host_main(main).unwrap();
+        if nameless {
+            host_shows(DECLARED, "");
+        }
+        host_creates(DECLARED, declared, true);
+        stands(DECLARED, &["chat 1"]).await;
+        assert_eq!(asked(DECLARED).await, none, "{nameless}");
+        // Host code still asks, and a declared open of an open lxapp moves nothing.
+        host_shows(DECLARED, "pages/chat/index?id=2");
+        stands(DECLARED, &["chat 1", "chat 2"]).await;
+        assert_eq!(asked(DECLARED).await, ["asked chat 2"]);
+        pushes(DECLARED, "list", "");
+        host_creates(DECLARED, "pages/home/index", true);
+        stands(DECLARED, &["chat 1", "chat 2", "list"]).await;
+        // Host code may ask for a page below the top; a host that reports one says no params.
+        host_shows(DECLARED, "pages/chat/index");
+        stands(DECLARED, &["chat 1", "chat 2", "list"]).await;
+        assert_eq!(asked(DECLARED).await, none);
+        host_shows(DECLARED, "pages/chat/index?id=2");
+        stands(DECLARED, &["chat 1", "chat 2"]).await;
+        assert_eq!(asked(DECLARED).await, ["asked chat 2"]);
+        closes(DECLARED);
+        host_shows(DECLARED, "");
+        stands(DECLARED, &["chat 1"]).await;
+        assert_eq!(asked(DECLARED).await, none);
+        restarts(DECLARED).await;
+        stands(DECLARED, &["chat 1"]).await;
+        assert_eq!(asked(DECLARED).await, none);
+
+        // A tap that opened no page leaves it there.
+        closes(DECLARED);
+        opens_by(DECLARED, tap("handled"));
+        host_creates(DECLARED, declared, true);
+        stands(DECLARED, &["chat 1"]).await;
+        assert_eq!(asked(DECLARED).await, ["asked chat 1"]);
+
+        // The layout shows the main when the page of a tap is decided and not reported yet.
+        closes(DECLARED);
+        let week = LxAppStartupOptions::for_page(Some("chat"), Some(&json!({ "id": "7" })));
+        lxapp::open_lxapp(DECLARED, week.unwrap()).unwrap();
+        host_creates(DECLARED, declared, true);
+        host_shows(DECLARED, &presented(DECLARED));
+        stands(DECLARED, &["chat 7"]).await;
+        assert_eq!(asked(DECLARED).await, ["asked chat 7"]);
+        app(HOME).close_main_surface("dashboard", "user");
+        ends(DECLARED).await;
+    }
+
+    // A popover is no main: only the open itself says it.
+    for (path, expected) in [
+        (declared, ["chat 1"]),
+        ("pages/home/index?id=1", ["home 1"]),
+    ] {
+        store().make_live(GATE).unwrap();
+        host_creates(GATE, path, true);
+        stands(GATE, &expected).await;
+        // Twice: the restarted one knows its page as well.
+        for _ in 0..2 {
+            restarts(GATE).await;
+            stands(GATE, &expected).await;
+        }
+        assert_eq!(asked(GATE).await, none);
+        ends(GATE).await;
+    }
+    // A gate in `onLaunch` holds there too.
+    store().start_logic(START).unwrap();
+    app(START).eval_logic("1".into()).await.unwrap();
+    host_creates(START, declared, true);
+    stands(START, &["list start"]).await;
+    ends(START).await;
+}
+
+/// The gate as the guide shows it, word by word.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_gate_leads_on_to_what_was_asked_last() {
+    let _turn = alone().await;
+    let chat =
+        |id: &str| LxAppStartupOptions::for_page(Some("chat"), Some(&json!({ "id": id }))).unwrap();
+    let link = || LxAppStartupOptions::new("?code=3").set_link_url("https://example.com/a".into());
+    // The person signs in, once the page of it has loaded.
+    let signs_in = async || {
+        let tap = "globalThis.signIn ? (signIn(), signIn = null, true) : false";
+        for _ in 0..100 {
+            store().make_views(GATED).await.unwrap();
+            if app(GATED).eval_logic(tap.into()).await.unwrap() == json!(true) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("no sign-in page loaded");
+    };
+    opens(HOME, None, json!({}));
+
+    // Nothing asked: the sign-in, then the first page.
+    opens(GATED, None, json!({}));
+    stands(GATED, &["sign-in"]).await;
+    signs_in().await;
+    stands(GATED, &["home"]).await;
+
+    // Closed and opened again with its Logic alive, no hook asks; what is asked for does.
+    let signs_out = "delete user.userId".to_string();
+    app(GATED).eval_logic(signs_out).await.unwrap();
+    closes(GATED);
+    opens(GATED, None, json!({}));
+    stands(GATED, &["home"]).await;
+    for asked in [chat("7"), chat("8"), link()] {
+        opens_by(GATED, asked);
+        stands(GATED, &["home", "sign-in"]).await;
+    }
+    signs_in().await;
+    stands(GATED, &["chat 8"]).await;
+    lxapp::open_lxapp(GATED, chat("9")).unwrap();
+    host_shows(GATED, "");
+    stands(GATED, &["chat 8", "chat 9"]).await;
+    ends(GATED).await;
+
+    // A tap starts it.
+    opens_by(GATED, chat("7"));
+    stands(GATED, &["sign-in"]).await;
+    signs_in().await;
+    stands(GATED, &["chat 7"]).await;
+    ends(GATED).await;
+}
+
+/// `page` is `null` then, and nothing but the link and its params is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_a_page_that_is_none_of_its_own_opens_no_page() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let url = "https://example.com/lxapp/open?path=pages/old/index&id=8";
+    for path in ["pages/old/index", "lxplugin/com.example.pay/pages/pay"] {
+        let link = || LxAppStartupOptions::new(&format!("{path}?id=8")).set_link_url(url.into());
+        let told = [format!("asked null 8 {url}")];
+        opens_by(GATE, link());
+        stands(GATE, &["home"]).await;
+        let mut asked = heard().await;
+        asked.retain(|what| what.starts_with("asked"));
+        assert_eq!(asked, told);
+        pushes(GATE, "chat", "?id=2");
+        stands(GATE, &["home", "chat 2"]).await;
+        opens_by(GATE, link());
+        stands(GATE, &["home", "chat 2"]).await;
+        assert_eq!(heard().await, told);
+        ends(GATE).await;
+        // Nor in one without an `onOpen`.
+        opens_by(CHAT, link());
+        stands(CHAT, &["home"]).await;
+        ends(CHAT).await;
+    }
+}
+
+/// Every request is asked, and an answer older than one followed already opens nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn of_two_requests_the_later_one_wins() {
+    let _turn = alone().await;
+    let chat = |id: &str, answer: &str| {
+        let params = json!({ "id": id, "answer": answer });
+        LxAppStartupOptions::for_page(Some("chat"), Some(&params)).unwrap()
+    };
+    opens(HOME, None, json!({}));
+    for (newer, expected) in [
+        ("", &["home", "chat 2"][..]),
+        ("handled", &["home"]),
+        ("throws", &["home"]),
+    ] {
+        opens(GATE, None, json!({}));
+        opens_by(GATE, chat("1", "late "));
+        opens_by(GATE, chat("2", newer));
+        tokio::time::sleep(Duration::from_millis(2300)).await;
+        stands(GATE, expected).await;
+        ends(GATE).await;
+    }
+    // One that opens nothing by itself leaves the older one its page.
+    opens(GATE, None, json!({}));
+    opens_by(GATE, chat("1", "late "));
+    opens_by(GATE, LxAppStartupOptions::new("?id=3"));
+    tokio::time::sleep(Duration::from_millis(2300)).await;
+    stands(GATE, &["home", "chat 1"]).await;
+
+    // Both come before the host has shown the lxapp again.
+    opens(HOME, None, json!({}));
+    heard().await;
+    let link = "https://example.com/reset?id=8";
+    let options = LxAppStartupOptions::new("?id=8").set_link_url(link.into());
+    lxapp::open_lxapp(GATE, options).unwrap();
+    lxapp::open_lxapp(GATE, chat("4", "")).unwrap();
+    host_shows(GATE, &presented(GATE));
+    stands(GATE, &["home", "chat 1", "chat 4"]).await;
+    let mut asked = heard().await;
+    asked.retain(|what| what.starts_with("asked"));
+    assert_eq!(asked, [&format!("asked null 8 {link}"), "asked chat 4"]);
+
+    // Closed while its `onOpen` thinks, and opened by its icon.
+    opens_by(GATE, chat("5", "late list"));
+    closes(GATE);
+    opens(GATE, None, json!({}));
+    tokio::time::sleep(Duration::from_millis(2300)).await;
+    stands(GATE, &["home"]).await;
+    ends(GATE).await;
+}
+
+/// An answer opens as a page asked for does: never refused for the tabs or a full stack.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_opens_by_the_way_of_a_page_asked_for() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    opens(GATE_TABS, None, json!({}));
+    pushes(GATE_TABS, "chat", "?id=2");
+    stands(GATE_TABS, &["home", "chat 2"]).await;
+    opens(
+        GATE_TABS,
+        Some("chat"),
+        json!({ "id": "1", "answer": "home" }),
+    );
+    stands(GATE_TABS, &["home"]).await;
+    let ids = ["2", "3", "4", "5", "6", "7", "8", "9", "10"];
+    for answer in ["note", "reuses"] {
+        for id in ids {
+            pushes(GATE_TABS, "chat", &format!("?id={id}"));
+        }
+        opens(
+            GATE_TABS,
+            Some("chat"),
+            json!({ "id": "1", "answer": answer }),
+        );
+        let mut expected = vec!["home"];
+        let chats: Vec<_> = ids[..8].iter().map(|id| format!("chat {id}")).collect();
+        expected.extend(chats.iter().map(String::as_str));
+        expected.push("note");
+        stands(GATE_TABS, &expected).await;
+        opens(GATE_TABS, Some("home"), json!({ "answer": "home" }));
+        stands(GATE_TABS, &["home"]).await;
+    }
+    let told = heard_by(GATE_TABS).await;
+    assert!(
+        !told.iter().any(|what| what.starts_with("failed")),
+        "{told:?}"
+    );
+    ends(GATE_TABS).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -494,6 +494,34 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
 }
 
 #[tokio::test]
+async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
+    use AppServiceEventReason::*;
+    let f = Fixture::new();
+    let start = Arc::new(std::sync::Barrier::new(2));
+    let tells = [
+        (AppServiceEvent::OnHide, Background),
+        (AppServiceEvent::OnShow, SwitchBack),
+    ]
+    .map(|(event, reason)| {
+        let (app, start) = (f.old.clone(), start.clone());
+        std::thread::spawn(move || {
+            start.wait();
+            for _ in 0..20_000 {
+                app.appservice_notify(event, Some(reason.to_args()))
+                    .unwrap();
+            }
+        })
+    });
+    for tell in tells {
+        tell.join().unwrap();
+    }
+    let told = told(&f);
+    let twice = told.windows(2).position(|pair| pair[0] == pair[1]);
+    assert_eq!(twice, None, "of {}", told.len());
+    assert!(told.len() > 100, "{}", told.len());
+}
+
+#[tokio::test]
 async fn an_lxapp_a_closing_main_reveals_shows_once_when_its_host_reenters_it_too() {
     use AppServiceEventReason::*;
     for reveal_first in [true, false] {

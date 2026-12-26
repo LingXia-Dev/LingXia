@@ -110,10 +110,13 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
     app.set_status(LxAppSessionStatus::Closed);
     app.open_settled();
     app.held_show().take();
-    app.state
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .asked = None;
+    {
+        let mut state = app.state.lock().unwrap_or_else(|error| error.into_inner());
+        state.asked.clear();
+        state.presents = None;
+        state.named_start = None;
+    }
+    app.launch_gate.drop_requests();
     release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
@@ -178,8 +181,15 @@ impl LxApp {
     }
 }
 
-impl LxAppDelegate for LxApp {
-    fn on_lxapp_opened(self: Arc<Self>, path: String, session_id: u64) -> String {
+impl LxApp {
+    /// See [`LxAppDelegate::on_lxapp_opened`]. `start_only`: the host configuration declares `path`
+    /// as the page the lxapp starts at.
+    pub(crate) fn opened_by_host(
+        self: Arc<Self>,
+        path: String,
+        session_id: u64,
+        start_only: bool,
+    ) -> String {
         let current_session = self.session_id();
         if session_id != current_session || self.session.is_cancelled() {
             self.open_settled();
@@ -190,13 +200,17 @@ impl LxAppDelegate for LxApp {
         let was_already_opened = self.is_opened();
         let current_path = self.peek_current_page_path();
 
+        if start_only && !path.is_empty() {
+            let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            state.named_start = Some(path.clone());
+        }
         let raw_url = if !path.is_empty() {
             path
         } else {
             current_path
                 .clone()
                 .filter(|_| was_already_opened)
-                .unwrap_or_else(|| self.config().get_initial_route())
+                .unwrap_or_else(|| self.start_url())
         };
 
         let resolved = crate::route::resolve_route(&self, &raw_url).unwrap_or_else(|e| {
@@ -212,7 +226,10 @@ impl LxAppDelegate for LxApp {
         });
 
         let mut resolved_path = resolved.internal_path();
-        let page_ready = std::mem::take(&mut self.state.lock().unwrap().first_page_ready);
+        // What the runtime told the host to show; `None` when the host opens by itself.
+        let presented = (self.state.lock().unwrap())
+            .presents
+            .take_if(|first| first.path == resolved_path);
         self.mark_shown();
 
         // An aside opens beside the main and a sheet over it: neither hides
@@ -242,13 +259,29 @@ impl LxAppDelegate for LxApp {
         }
 
         if !was_already_opened {
-            // An open gave its page the params already, and a host reports the bare path. Without
-            // one the page may be left from before a close, with the params of then.
-            let page = page_ready
+            let mut query = resolved.query.clone();
+            let start = self.start_page();
+            if presented.is_none() && !start.0.is_empty() {
+                // At the start page, and asked for the page the host names, if it is another.
+                if resolved_path != start.0 || query.unwrap_or_default() != start.1 {
+                    self.ask_by_host(&raw_url);
+                }
+                let picked = (self.launch_gate.start_page())
+                    .and_then(|target| self.target_page(&target).ok());
+                let (path, params) = picked.unwrap_or(start);
+                resolved_path = path;
+                query = Some(params);
+            }
+            // An open gave its page the params already, whatever the host reports beside the path.
+            // Without one the page may be left from before a close, with the params of then.
+            let opened = (presented.is_some())
                 .then(|| self.get_page(&resolved_path))
-                .flatten()
-                .unwrap_or_else(|| self.get_or_create_page(&resolved_path));
-            if let Some(query) = resolved.query.clone() {
+                .flatten();
+            if let Some(first) = &presented {
+                query = opened.is_none().then(|| first.query.clone());
+            }
+            let page = opened.unwrap_or_else(|| self.get_or_create_page(&resolved_path));
+            if let Some(query) = query {
                 page.set_query(query);
             }
             if page.is_tabbar_page() {
@@ -293,10 +326,16 @@ impl LxAppDelegate for LxApp {
                 .unwrap_or_default();
             let _ = lxapp::metadata::touch_last_open(&self.appid, self.release_type, now);
         } else if let Some(current_path) = current_path {
-            // The host says which page it shows. One that is nowhere on the stack is asked for by
-            // host code, which opened the lxapp at it by itself.
-            if !self.get_page_stack_paths().contains(&resolved_path) {
-                self.ask_by_host(&raw_url);
+            // The host says which page it shows, by its bare path. The runtime chose one before the
+            // host opened the lxapp by itself; one with params, or that is nowhere on the stack, is
+            // asked for by host code.
+            let on_stack = self.get_page_stack_paths().contains(&resolved_path);
+            let bare = resolved.query.as_deref().unwrap_or_default().is_empty();
+            match presented {
+                Some(first) if !first.chosen || on_stack && first.query.is_empty() => {}
+                Some(first) => self.open_asked(Some(first.url())),
+                None if start_only || bare && on_stack => {}
+                None => self.ask_by_host(&raw_url),
             }
             resolved_path = current_path;
         } else {
@@ -343,6 +382,12 @@ impl LxAppDelegate for LxApp {
         lxapp::page_discard::enforce_page_webview_budget();
 
         resolved_path
+    }
+}
+
+impl LxAppDelegate for LxApp {
+    fn on_lxapp_opened(self: Arc<Self>, path: String, session_id: u64) -> String {
+        self.opened_by_host(path, session_id, false)
     }
 
     fn on_lxapp_closed(self: &Arc<Self>, session_id: u64) {

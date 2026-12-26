@@ -201,6 +201,13 @@ impl TestStore {
         }
     }
 
+    /// Makes `appid` live with neither Logic nor a page, as a host has home as it starts.
+    pub fn make_live(&self, appid: &str) -> lingxia_error::Result<()> {
+        self.manager
+            .ensure_lxapp(appid.to_string(), crate::default_channel())
+            .map(|_| ())
+    }
+
     /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
     pub fn start_logic(&self, appid: &str) -> lingxia_error::Result<Arc<LxApp>> {
         let app = self

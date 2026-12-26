@@ -384,6 +384,7 @@ mod bridge {
             session_id: u64,
             surface: i32,
             owner_page_instance_id: &str,
+            start_only: bool,
         ) -> CreatePageInstanceResult;
 
         #[swift_bridge(swift_name = "isLxappRestartClosing")]
@@ -2723,6 +2724,7 @@ pub fn create_page_instance_for_open(
     session_id: u64,
     surface: i32,
     owner_page_instance_id: &str,
+    start_only: bool,
 ) -> self::bridge::CreatePageInstanceResult {
     if session_id == 0 {
         return self::bridge::CreatePageInstanceResult {
@@ -2782,6 +2784,7 @@ pub fn create_page_instance_for_open(
         target: PageTarget::Path(path.to_string()),
         query: None::<PageQueryInput>,
         surface: map_presentation_kind(surface),
+        start_only,
     }) {
         Ok(created) => self::bridge::CreatePageInstanceResult {
             ok: true,

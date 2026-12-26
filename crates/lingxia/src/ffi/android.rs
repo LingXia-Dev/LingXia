@@ -1016,6 +1016,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppOpened<'a>(
             target: PageTarget::Path(path),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1064,6 +1065,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppPageOpened<'a>(
             target: PageTarget::Path(route),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();

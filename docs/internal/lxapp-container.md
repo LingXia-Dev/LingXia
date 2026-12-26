@@ -149,7 +149,7 @@ flowchart LR
 - **Low memory** additionally ends one unleased launcher-started session, then evicts exactly as
   before; a leased launcher-started session goes only when neither found anything.
 - **Open after a windowless launch** sends no second onLaunch; what it asks goes to `onOpen`,
-  whose answer the first page waits for.
+  whose answer the first page waits for, and the start page `onLaunch` picked is used then.
 
 ---
 

@@ -40,15 +40,18 @@ rong::js_api! {
         /// only say whether a person can see the lxapp, strictly in turn.
         type AppConfig = r###"{
     /**
-     * Runs once when the lxapp starts, before its first page. A returned page or tab is the
-     * first page (signed out → onboarding), and `onOpen` is then not asked. Decide locally: with
-     * `onOpen` it holds the launch screen at most 1.5 s, and a late target is navigated to.
+     * Runs once when the lxapp starts, before any page loads. It may pick the start page, which
+     * shows when nothing asked for opens; what is asked goes to `onOpen`. Decide locally: with
+     * `onOpen` it holds the launch screen at most 1.5 s. After that, or when it throws, the first
+     * page of `lxapp.json` shows, and a late start page opens over it.
      */
-    onLaunch?: (launch: LaunchInfo) => NavTarget | void | Promise<NavTarget | void>;
+    onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
-     * A page, params or a link was asked of the lxapp: an App Link, a notification,
-     * `lx.nav.go({ app, page })`. The page asked for waits for the answer. Nothing opens it, a
-     * target opens in its place, `'handled'` opens no more. One that throws opens nothing.
+     * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
+     * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
+     * `'handled'` to open nothing. If it throws, nothing asked for opens. A page that needs a
+     * sign-in: check it here, and return the target, as `lx.nav.go` has no stack before the first
+     * page.
      *
      * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
      * after 1.5 s, and a late answer is then followed.
@@ -178,12 +181,6 @@ rong::js_api! {
         /// page union cannot check it, so it stays a plain string and the
         /// target runtime rejects a name it does not have.
         type ExternalPageName = r###"string"###;
-
-        /// What `App` `onLaunch` receives.
-        type LaunchInfo = r###"{
-    /** The App Link the lxapp was started from, or `null`. */
-    link: OpenLink | null;
-}"###;
 
         /// What `App` `onOpen` hears. Bringing the lxapp up with neither page, params nor link
         /// asks for nothing.

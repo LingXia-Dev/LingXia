@@ -316,7 +316,7 @@ Each entry starts with exactly one content key, which is also its identity:
 | `native` | string | `terminal` (main or aside) or `browser` (main), macOS/Windows. |
 | `role` | `main` \| `aside` \| `float` | Required. `float` = tray popover (needs `tray:`). |
 | `launch` | bool | Open on start; at most one `main`. Omit for a tray-launched app. |
-| `page` | string | Page name from `lxapp.json`, never a path. Omitted → initial page. |
+| `page` | string | Page name from `lxapp.json`, never a path. Omitted → initial page. On a phone a `main` ignores `page` and `query`: return the page from `onLaunch`. |
 | `query` | object | Page parameters: string, number, boolean, or null. |
 | `edge` | `start`\|`end`\|`top`\|`bottom` | Aside side; `start`/`end` follow the display language (`end` is the right in a left-to-right one). Default `end`, terminal `bottom` (`top`/`bottom` only). |
 | `size` | object | Aside size hint, e.g. `{ width: 320 }`. |

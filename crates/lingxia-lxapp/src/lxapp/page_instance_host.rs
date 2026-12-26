@@ -200,6 +200,10 @@ impl LxApp {
         }
     }
 
+    pub(crate) fn has_own_page(&self, target: &crate::route::RouteTarget) -> bool {
+        matches!(target, crate::route::RouteTarget::Normal { path } if self.is_configured_page(path))
+    }
+
     fn is_configured_page(&self, path: &str) -> bool {
         let pages = self.config().page_paths();
         !path.trim_start_matches('/').is_empty() && find_matching_page_path(&pages, path).is_some()
@@ -340,6 +344,19 @@ impl LxApp {
         surface: PresentationKind,
         isolated: bool,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        self.create_page_instance_for_host(owner, target, query, surface, isolated, false)
+    }
+
+    /// `start_only`: see [`CreatePageInstanceRequest`].
+    pub(crate) fn create_page_instance_for_host(
+        &self,
+        owner: PageOwner,
+        target: PageTarget,
+        query: Option<PageQueryInput>,
+        surface: PresentationKind,
+        isolated: bool,
+        start_only: bool,
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
         // A host reacting to this session's close (revealing the "next" app) can still hold
         // it; a page made here would run on no Logic and present nothing.
         if self.session.is_cancelled() {
@@ -347,7 +364,13 @@ impl LxApp {
                 "lxapp session is closed; open the app again",
             ));
         }
-        let target_url = self.build_page_target_url(&target, query.as_ref())?;
+        // No page named is not the start page asked for: an open lxapp stays where it is.
+        let names_none =
+            query.is_none() && matches!(&target, PageTarget::Path(path) if path.trim().is_empty());
+        let target_url = match names_none {
+            true => String::new(),
+            false => self.build_page_target_url(&target, query.as_ref())?,
+        };
         let mut resolved = self.resolve_page_target(&target, query.as_ref())?;
 
         // Keep AppService alive only for logic-enabled apps.
@@ -370,11 +393,8 @@ impl LxApp {
                 page
             }
             false => {
-                let opened_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
-                    self.clone_arc(),
-                    target_url,
-                    self.session.id,
-                );
+                let opened_path =
+                    (self.clone_arc()).opened_by_host(target_url, self.session.id, start_only);
                 if opened_path.is_empty() {
                     return Err(lingxia_error::Error::not_supported(
                         "failed to open page instance for current session",
@@ -1543,6 +1563,7 @@ impl LxApp {
                         *held = join_shows(held.take(), payload_json);
                     }
                     self.open_settled();
+                    self.opening_moved.send_replace(());
                 }
                 return Ok(());
             }
@@ -1940,6 +1961,7 @@ impl LxApp {
         let told = self.told_shown();
         if !by_host {
             self.open_shown.store(true, Ordering::SeqCst);
+            self.opening_moved.send_replace(());
             if !reveal {
                 self.open_settled();
             }

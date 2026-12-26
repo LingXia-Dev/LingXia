@@ -55,9 +55,9 @@ export default defineApp({
 ```
 
 A [`/lxapp/open`](#the-lxapp-namespace) link names a page, which `onOpen` gets as `page` and which
-opens unless it answers something else. When it answers, what a failure and a late answer do, and
-`onLaunch({ link })`: [Lifecycle](../lxapp/lifecycle.md#app-hooks). Never feed a query value
-straight into `lx.nav.go` as a page name.
+opens unless it answers something else. The answers, a failure and a late answer:
+[Lifecycle](../lxapp/lifecycle.md#app-hooks). Never feed a query value straight into `lx.nav.go`
+as a page name.
 
 ## Well-known files
 

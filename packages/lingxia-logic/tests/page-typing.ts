@@ -31,6 +31,16 @@ getApp;
 // @ts-expect-error global App() is gone
 App;
 
+defineApp({ onLaunch: () => ({ tab: 'home' }) });
+defineApp({
+  // @ts-expect-error the start page is one of this lxapp's own
+  onLaunch: () => ({ app: 'other' }),
+});
+defineApp({
+  // @ts-expect-error what is asked goes to onOpen
+  onLaunch(launch) { void launch; },
+});
+
 defineApp({
   async onOpen({ link, page, params }) {
     if (link?.query.id) return { page: 'detail', params: { id: link.query.id } };

@@ -345,7 +345,15 @@ pub fn create_page_instance(
 ) -> Result<CreatedPageInstance, lingxia_error::Error> {
     let app = super::runtime_registry::try_get(&req.appid)
         .ok_or_else(|| lingxia_error::Error::not_found(req.appid.clone()))?;
-    app.create_page_instance(req.owner, req.target, req.query, req.surface)
+    let isolated = matches!(req.owner, PageOwner::Page(_));
+    app.create_page_instance_for_host(
+        req.owner,
+        req.target,
+        req.query,
+        req.surface,
+        isolated,
+        req.start_only,
+    )
 }
 
 pub fn notify_page_instance(

@@ -214,7 +214,7 @@ import { session } from './logic/session';
 
 export default defineApp({
   async onLaunch() {
-    // Once per Logic start. May return the first page.
+    // Once per Logic start. May return the start page.
     const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
     if (!loaded.ok) console.warn('session not restored', loaded.error);
   },

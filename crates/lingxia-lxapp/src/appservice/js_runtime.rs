@@ -346,7 +346,7 @@ async fn handle_app_service_event(
                     worker_id, event, error
                 )
                 .with_appid(appid);
-                None
+                (event == AppServiceEvent::OnOpen).then(|| r#""handled""#.to_string())
             }
         };
     }
@@ -373,59 +373,124 @@ async fn handle_app_service_event(
     None
 }
 
-/// Gives what `onLaunch` or `onOpen` answered to the open that waits for it, else follows it.
-async fn take_answer(
-    ctx: &JSContext,
-    lxapp: &Arc<LxApp>,
-    event: AppServiceEvent,
-    question: Option<String>,
-    answer: Option<String>,
-) {
-    let question: serde_json::Value = question
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default();
-    let answer = Answer::from_json(answer);
-    let gate = question["gate"].as_u64();
-    let taken = match gate {
-        Some(gate) => lxapp.launch_gate.record(gate, &answer),
-        None => Taken::Late {
-            asked: event == AppServiceEvent::OnOpen,
-        },
+/// Runs `onLaunch`, which picks the start page, then `onOpen` for what the open that started Logic
+/// asks. Without an `onOpen` a page asked for opens at once.
+async fn launch(ctx: &JSContext, lxapp: &Arc<LxApp>, worker_id: usize, question: Option<String>) {
+    let run = |event, args| {
+        let appid = lxapp.appid.clone();
+        handle_app_service_event(worker_id, ctx, appid, event, args)
     };
-    if event == AppServiceEvent::OnLaunch {
-        // Its start-up work, and any navigation it awaited, is done.
-        lxapp.launch_settled.send_replace(true);
+    let asks = !question_of(&question)["request"].is_null();
+    let listens = asks && lxapp.has_on_open() == Some(true);
+    let opens = !listens && question_of(&question)["asked"].is_string();
+    if opens {
+        take_answer(ctx, lxapp, &question, Answer::Asked).await;
     }
-    let Taken::Late { asked } = taken else {
-        return;
+    let start = run(AppServiceEvent::OnLaunch, None).await;
+    let start = start.filter(|start| {
+        start != "null" && names_page(ctx, lxapp, start, AppServiceEvent::OnLaunch)
+    });
+    lxapp.launch_gate.launched(start);
+    // Its start-up work, and any navigation it awaited, is done.
+    lxapp.launch_settled.send_replace(true);
+    let answer = match listens {
+        true => Answer::from_json(run(AppServiceEvent::OnOpen, question.clone()).await),
+        false => Answer::Asked,
     };
-    match answer {
-        Answer::Handled => {}
-        Answer::Asked if asked => lxapp.open_asked(question["asked"].as_str().map(str::to_owned)),
-        Answer::Asked => {}
-        Answer::Target(target) => {
-            // Logic that started with no page goes there once the first one shows.
-            let windowless = event == AppServiceEvent::OnLaunch && gate.is_none();
-            if !windowless && !takes_pages(lxapp).await {
-                return;
-            }
-            if let Ok(go) = ctx.global().get::<_, rong::JSFunc>("__lxFollow")
-                && let Ok(target) = JSObject::from_json_string(ctx, &target)
-            {
-                let _ = go.call::<_, JSValue>(None, (target, event.as_str(), windowless));
-            }
-        }
+    if !opens {
+        take_answer(ctx, lxapp, &question, answer).await;
     }
 }
 
-/// [`LxApp::takes_pages`], waited for off this thread, whose runtime keeps no time.
-async fn takes_pages(lxapp: &Arc<LxApp>) -> bool {
-    let (tx, rx) = oneshot::channel();
-    let app = lxapp.clone();
-    std::mem::drop(crate::executor::spawn(async move {
-        let _ = tx.send(app.takes_pages().await);
-    }));
-    rx.await.unwrap_or(false)
+fn question_of(json: &Option<String>) -> serde_json::Value {
+    json.as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or_default()
+}
+
+/// Gives the answer to the open that waits for it, else follows it.
+async fn take_answer(
+    ctx: &JSContext,
+    lxapp: &Arc<LxApp>,
+    question: &Option<String>,
+    mut answer: Answer,
+) {
+    let question = question_of(question);
+    let page = question["asked"].as_str();
+    if let Answer::Target(target) = &answer
+        && answer.is_page()
+        && !names_page(ctx, lxapp, target, AppServiceEvent::OnOpen)
+    {
+        answer = Answer::Handled;
+    }
+    let decides = page.is_some() || answer != Answer::Asked;
+    let taken = match question["number"].as_u64() {
+        Some(number) => lxapp.launch_gate.record(number, &answer, decides),
+        None => Taken::Late,
+    };
+    match (taken, answer) {
+        (Taken::Yes, _) => return,
+        (Taken::Late, Answer::Asked) if !question["request"].is_null() => {
+            if page.is_some() {
+                lxapp.launch_gate.opens_asked();
+            }
+            lxapp.open_asked(page.map(str::to_owned));
+        }
+        (Taken::Late, Answer::Target(target)) => {
+            lxapp.launch_gate.opens_asked();
+            follow(ctx, lxapp, &target, AppServiceEvent::OnOpen).await;
+        }
+        _ => {}
+    }
+    if let Some(start) = lxapp.launch_gate.late_start_page() {
+        follow(ctx, lxapp, &start, AppServiceEvent::OnLaunch).await;
+    }
+}
+
+/// Whether the `{ page | tab }` target `hook` returned names one; `App.onError` hears when not.
+fn names_page(ctx: &JSContext, lxapp: &LxApp, target: &str, hook: AppServiceEvent) -> bool {
+    let page = lxapp.target_page(target);
+    if let Err(reason) = &page {
+        report_failure(ctx, hook, reason);
+    }
+    page.is_ok()
+}
+
+fn report_failure(ctx: &JSContext, hook: AppServiceEvent, error: &str) {
+    let failure = serde_json::json!({
+        "error": format!("App.{} target failed: {error}", hook.as_str()),
+        "source": { "kind": "app", "hook": hook.as_str() },
+    });
+    if let Ok(report) = ctx.global().get::<_, rong::JSFunc>("__LX_REPORT_FAILURE__")
+        && let Ok(failure) = JSObject::from_json_string(ctx, &failure.to_string())
+    {
+        let _ = report.call::<_, JSValue>(None, (failure, JSValue::null(ctx)));
+    }
+}
+
+/// Opens the target of `hook` over what shows. A page goes by the way of one asked for, which is
+/// not refused for the tabs or a full stack.
+async fn follow(ctx: &JSContext, lxapp: &Arc<LxApp>, target: &str, hook: AppServiceEvent) {
+    if Answer::Target(target.to_string()).is_page() {
+        let Ok((path, query)) = lxapp.target_page(target) else {
+            return;
+        };
+        let url = match query.is_empty() {
+            true => path,
+            false => format!("{path}?{query}"),
+        };
+        let reuse = question_of(&Some(target.to_string()))["reuse"] == true;
+        if let Err(error) = lxapp.go_when_open(&url, reuse).await {
+            report_failure(ctx, hook, &error.to_string());
+        }
+        return;
+    }
+    if lxapp.takes_pages().await
+        && let Ok(go) = ctx.global().get::<_, rong::JSFunc>("__lxFollow")
+        && let Ok(target) = JSObject::from_json_string(ctx, target)
+    {
+        let _ = go.call::<_, JSValue>(None, (target, hook.as_str()));
+    }
 }
 
 pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_error::Error> {
@@ -1334,15 +1399,32 @@ async fn handle_service_message(
                     // Don't block the worker message pump on user JS lifecycle handlers.
                     // If an app handler awaits network/IO, blocking here can starve bridge handshake
                     // and other view messages, causing "Handshake timeout" even when transport is OK.
-                    let appid = lxapp.appid.clone();
                     context_lifecycle::spawn(ctx, move |ctx| async move {
-                        let answers =
-                            matches!(event, AppServiceEvent::OnLaunch | AppServiceEvent::OnOpen);
-                        let question = args.clone().filter(|_| answers);
-                        let answer =
-                            handle_app_service_event(worker_id, &ctx, appid, event, args).await;
-                        if answers {
-                            take_answer(&ctx, &lxapp, event, question, answer).await;
+                        match event {
+                            AppServiceEvent::OnLaunch => {
+                                launch(&ctx, &lxapp, worker_id, args).await;
+                            }
+                            AppServiceEvent::OnOpen => {
+                                lxapp.wait_launch_settled().await;
+                                let appid = lxapp.appid.clone();
+                                let question = args.clone();
+                                // An open that asks nothing only waits for `onLaunch`.
+                                let answer = match question_of(&question)["request"].is_null() {
+                                    true => None,
+                                    false => {
+                                        handle_app_service_event(
+                                            worker_id, &ctx, appid, event, args,
+                                        )
+                                        .await
+                                    }
+                                };
+                                let answer = Answer::from_json(answer);
+                                take_answer(&ctx, &lxapp, &question, answer).await;
+                            }
+                            _ => {
+                                let appid = lxapp.appid.clone();
+                                handle_app_service_event(worker_id, &ctx, appid, event, args).await;
+                            }
                         }
                     });
                 }

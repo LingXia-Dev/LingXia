@@ -130,61 +130,46 @@ function registerApp(appConfig) {
     throw new TypeError("App: onError is a function: onError(failure) { … }");
   }
   for (const name of ["onShow", "onHide", "onScreenshot"]) reportingHook(appInstance, name);
-  followAfterFirstShow(appInstance);
-  answerOpens(appInstance);
+  answeringHook(appInstance, "onLaunch", ["page", "tab"], "the start page, { page } or { tab }, or nothing");
+  answeringHook(appInstance, "onOpen", ["page", "tab", "app", "url", "declared"],
+    "a target for lx.nav.go such as { page }, 'handled', or nothing");
 
   new LxAppSvc(appInstance);
   __APP_INSTANCE__ = appInstance;
   return appInstance;
 }
 
-// What an open asks is `{ request, asked, gate }`: hooks read `request`; the host opens the page
-// at `asked` when they answer nothing, and waits for the answer to `gate`.
-function readRequest(wire) {
-  const { request } = typeof wire === "string" ? JSON.parse(wire) : wire;
-  return request && Object.freeze(request);
-}
-
-// `onOpen` answers a target, "handled", or nothing, which opens what was asked. One that fails
-// opens nothing of it. `onLaunch` goes first: with a page of its own `onOpen` is not asked.
-function answerOpens(appInstance) {
-  const { onLaunch, onOpen } = appInstance;
-  const report = (hook) => (error) => failures({ error, source: { kind: "app", hook } }, null);
-  const ask = (request) => Promise.resolve()
-    .then(() => onOpen(request))
-    .then((answer) => answer || null, (error) => {
-      report("onOpen")(error);
-      return "handled";
+// The host gets what `onLaunch` and `onOpen` answer: a target, null for nothing, or "handled",
+// which an `onOpen` that fails answers too: nothing asked for opens then. What an open asks is
+// `{ request, asked, number }`, and the hook reads `request`.
+function answeringHook(appInstance, hook, keys, takes) {
+  const run = appInstance[hook];
+  if (typeof run !== "function") return;
+  const asks = hook === "onOpen";
+  const check = (answer) => {
+    if (answer === undefined || answer === null) return null;
+    if (asks && answer === "handled") return answer;
+    if (typeof answer === "object" && keys.some((key) => typeof answer[key] === "string")) {
+      // Params that JSON cannot hold fail here, not on the way to the host.
+      return JSON.parse(JSON.stringify(answer));
+    }
+    throw new TypeError(`App.${hook} returns ${takes}; got ${JSON.stringify(answer)}`);
+  };
+  appInstance[hook] = (wire) => Promise.resolve()
+    .then(() => (asks ? run(Object.freeze(wire.request)) : run()))
+    .then(check)
+    .catch((error) => {
+      failures({ error, source: { kind: "app", hook } }, null);
+      return asks ? "handled" : null;
     });
-  if (typeof onOpen === "function") appInstance.onOpen = (wire) => ask(readRequest(wire));
-  appInstance.onLaunch = (wire) => {
-    const request = readRequest(wire);
-    return Promise.resolve()
-      .then(() => (onLaunch ? onLaunch(Object.freeze({ link: request ? request.link : null })) : null))
-      .catch(report("onLaunch"))
-      .then((target) => target || (request && typeof onOpen === "function" ? ask(request) : null));
-  };
 }
 
-// The host calls `__lxFollow` with a target it did not open itself; `afterShow` is for one chosen
-// before the lxapp had a page.
-function followAfterFirstShow(appInstance) {
-  let shown;
-  const firstShown = new Promise((resolve) => (shown = resolve));
-  const onShow = appInstance.onShow;
-  appInstance.onShow = function (...args) {
-    shown();
-    return onShow ? onShow(...args) : undefined;
-  };
-  globalThis.__lxFollow = (target, hook, afterShow) => {
-    const { reuse, ...to } = target;
-    const go = () => Promise.resolve()
-      .then(() => (reuse ? lx.nav.go(to, { reuse }) : lx.nav.go(to)))
-      .catch((error) => console.error(`App.${hook} target failed:`, error));
-    if (afterShow) firstShown.then(go);
-    else go();
-  };
-}
+// The host calls this with a target that is no page of this lxapp.
+globalThis.__lxFollow = (target, hook) => {
+  Promise.resolve()
+    .then(() => lx.nav.go(target))
+    .catch((error) => failures({ error, source: { kind: "app", hook } }, null));
+};
 
 const APP_BRAND = Symbol.for("lingxia.app");
 

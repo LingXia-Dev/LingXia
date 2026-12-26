@@ -606,6 +606,11 @@ mod store {
             self.0.open_refused(appid)
         }
 
+        /// Makes `appid` live with neither Logic nor a page, as a host has home as it starts.
+        pub fn make_live(&self, appid: &str) -> crate::Result<()> {
+            self.0.make_live(appid)
+        }
+
         /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
         pub fn start_logic(&self, appid: &str) -> crate::Result<()> {
             self.0.start_logic(appid).map(|_| ())

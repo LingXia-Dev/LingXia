@@ -98,7 +98,9 @@ impl LxAppSvc {
                     .await?
             }
         };
-        Ok(super::js_value_to_json_string(value).unwrap_or_else(|_| "null".into()))
+        super::js_value_to_json_string(value).map_err(|error| {
+            rong::error::HostError::new(rong::error::E_INTERNAL, error.to_string()).into()
+        })
     }
 }
 

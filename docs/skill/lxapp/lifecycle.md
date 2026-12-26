@@ -49,7 +49,7 @@ page instance. They advance independently.
   the previous page stays on screen for up to 500 ms while it is busy, so data
   that comes fast opens straight on the content.
   An `onLaunch` that never settles leaves every `onLoad` waiting. `App.onShow`
-  does not wait for `onLaunch`.
+  may run before `onLaunch` has finished ([Cold open](#cold-open)).
 - **Page hooks of one page run in order, each awaited.** An `async onLoad`
   settles before that page's `onShow` starts. Different pages do not wait on
   each other.
@@ -75,29 +75,60 @@ page instance. They advance independently.
 | Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` | `switchAway` / `switchBack` |
 | Mobile: another lxapp opened over it, or gave the front back | `onHide` / `onShow` | `switchAway` / `switchBack` |
 | Closed | `onHide`; if its Logic stays alive, the page in front gets its own first | `close` |
-| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `background` / `foreground` |
+| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding). | `onHide` / `onShow` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — |
 
 - **Save on every `onHide`.** Closing an lxapp that is already hidden says nothing more, and one
   nobody saw hears neither hook.
+- **A tap that brings the app back** may give `onShow` with `foreground` or `switchBack`, before or
+  after `onOpen`. Do not route by the reason.
 
-- **`onOpen({ link, page, params })` answers before the page opens:**
+- **Every page, link or params asked from outside goes to `onOpen({ link, page, params })` first,**
+  whether the lxapp was open or not. Return nothing to open it, a target to open that instead
+  (`reuse: true` may go with a page), `'handled'` to open nothing. If it throws, nothing asked for
+  opens. Return the target: before the first page there is no stack, so `lx.nav.go` fails in here.
+  `page` is `null` for a link that names no page of the lxapp's own.
 
-  | Returned | What opens |
-  | --- | --- |
-  | Nothing | What was asked |
-  | A `lx.nav.go` target; `reuse: true` may go with a page | That, in its place |
-  | `'handled'` | Nothing more |
-  | It throws or rejects (reported to `onError`) | Nothing asked for |
+  It does not hear: the icon, the tray, a `page` declared in `lingxia.yaml`, a restart, your own
+  `lx.nav.go({ page })`, a tab press, or its own answer. A restart (`lx.app.update.apply()`)
+  forgets what was asked.
 
-  A link that names no page has `page: null`. An lxapp that is not open shows its first page by
-  the answer; after 1.5 s it shows the start page, and a late answer is followed. An open one
-  comes forward as it is and follows the answer when it comes. Bringing it up with neither page
-  nor params (its icon, the tray, `lx.nav.go({ app })`) asks nothing.
+  An open lxapp comes forward as it is and follows the answer when it comes. Of two requests the
+  later one wins: also one answered with `'handled'`, or whose hook failed, cancels an older one
+  that still waits.
+- **A gate for the whole lxapp (consent, sign-in) stands in two places: the first page and
+  `onOpen`.** The first page has to ask by itself: it shows whenever nothing asked for opens, and
+  when the lxapp is opened again with its Logic alive no App hook runs. While nobody is signed in,
+  it shows the button to the sign-in and nothing private. `onLaunch` may return the page that asks,
+  to show it at once.
+
+  ```ts
+  const gate = () => (session.get().userId ? undefined : ({ page: 'sign-in' } as const));
+
+  export default defineApp({
+    async onLaunch() { await session.ready; return gate(); },
+    onOpen({ page, params }) {
+      // A product link of the sign-in's own (reset password) has `page: null`: answer it here, first.
+      if (page === 'sign-in' || !gate()) return;
+      // A request without a page leaves the one that waits.
+      return { page: 'sign-in', params: page ? { next: page, nextParams: params } : undefined, reuse: true };
+    },
+  });
+  ```
+
+  The sign-in page declares `params: type<{ next?: string | null; nextParams?: PageParams }>()`;
+  `reuse` keeps it one page when a second request comes. When it is done, it goes on:
+
+  ```ts
+  const { next, nextParams } = page.params;
+  if (next && lx.nav.isPage(next)) await lx.nav.reset({ page: next, params: nextParams });
+  else await lx.nav.reset({ page: 'home' });
+  ```
+
 - **A page asked of an open lxapp** goes back to that page wherever it stands in the stack when
-  its params are the same, else it opens on top (in place of the top page when ten are stacked);
-  a tab is switched to. Params or a link without a page need an `onOpen`; without one nothing
-  reads them.
+  its params are the same, else it opens on top; a tab is switched to. Unlike `lx.nav.go` it is
+  never refused: with ten pages stacked it takes the place of the top one. Params or a link
+  without a page need an `onOpen`; without one nothing reads them.
 
 - **Desktop: an lxapp opened as a main behind a minimized window or a host's cover gets `onShow`
   when it can be seen.** Opened by `lxdev` or in a test it gets it at once. `onLaunch` and `onOpen`
@@ -116,9 +147,9 @@ page instance. They advance independently.
   kept; the previous main gets `onHide` (`switchAway`). Desktop only: mobile
   hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
   the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
-- **`onLaunch` may pick the first page.** Return a page or tab target (local
-  decisions only), and `onOpen` is not asked. The two share the 1.5 s; a late
-  target is navigated to. A link is also in `onLaunch({ link })`.
+- **`onLaunch` may pick the start page,** which shows when nothing asked for
+  opens: return a page or tab target (local decisions only). Closed and opened again with its
+  Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
@@ -131,12 +162,17 @@ page instance. They advance independently.
 ## Cold open
 
 1. The previous main, if any: `App.onHide` (`switchAway`).
-2. `App.onLaunch()`, then `App.onOpen` for what was asked.
+2. `App.onLaunch()`, then `App.onOpen` if something is asked. Together they hold the first page
+   for at most 1.5 s.
 3. `App.onShow` (`open`).
 4. First page: `onLoad(params)` → `onShow` → `onReady`.
 
-Step 4's `onLoad` waits for `onLaunch` to settle; step 3 waits at most 1.5 s. Other tab pages may be preloaded
-but get no hook until first selected.
+In time, their page is the first one, and Back leaves the lxapp. Later, the start page shows,
+`onShow` runs, and the page opens over it when the answer comes. The host's home lxapp is not
+held: its start page may show at once and theirs opens over it. So `App.onShow` may run before
+either has finished; a page's `onLoad` never runs before `onLaunch` has.
+
+Other tab pages may be preloaded but get no hook until first selected.
 
 ## Navigation
 
@@ -150,7 +186,7 @@ but get no hook until first selected.
 | `go({ tab })`, later visits | `onShow` only, `data` kept | Same |
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
 | Page asked of an open lxapp, its params as they are there | `onShow` only, `data` kept; nothing when on top | Each page above it: `onUnload` |
-| The same with other params | New instance: `onLoad` → `onShow` → `onReady` | `onHide`, `data` kept |
+| The same with other params | New instance: `onLoad` → `onShow` → `onReady`. A tab is switched to: as `go({ tab })` | `onHide`, `data` kept |
 | Host background / foreground | `onShow` | `onHide` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 

@@ -1,23 +1,21 @@
 //! What an open asks of an lxapp: `App.onOpen` hears it before the page it names opens.
 
+use super::launch::Answer;
 use super::{LxApp, LxAppSessionStatus, PAGE_STACK_MAX, PageTarget};
 use crate::lifecycle::AppServiceEvent;
-use crate::nav_queue::Admission;
 use crate::page::NavigationType;
 use crate::startup::LxAppStartupOptions;
 use serde_json::{Value, json};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
-use tokio::time;
 
 /// A page, params or a link asked of an lxapp.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub(crate) struct Ask {
-    /// The page's path; a link and params can come without one.
+    /// The path of one of its own pages; a link and params can come without one.
     path: Option<String>,
     query: String,
-    link: Option<String>,
+    /// `{ url, path, query }`
+    link: Option<Value>,
 }
 
 impl Ask {
@@ -37,12 +35,9 @@ impl Ask {
     pub(crate) fn to_wire(&self, app: &LxApp) -> Value {
         let params = crate::startup::parse_query_string(&self.query)
             .unwrap_or_else(|_| Value::Object(Default::default()));
-        let link = self.link.as_ref().map(|url| {
-            json!({ "url": url, "path": self.path.clone().unwrap_or_default(), "query": params })
-        });
         let page = self.path.as_deref().and_then(|path| app.page_name(path));
         json!({
-            "request": { "link": link, "page": page, "params": params },
+            "request": { "link": self.link, "page": page, "params": params },
             "asked": self.url(),
         })
     }
@@ -57,33 +52,47 @@ impl LxApp {
         if options.start_only {
             return Ok(None);
         }
-        let link = (!options.link_url.is_empty()).then(|| options.link_url.clone());
-        if options.page.is_some() || !options.path.is_empty() {
-            let route = self.resolve_entry_route(&options.resolved_url(self)?);
-            return Ok(Some(Ask {
-                path: Some(route.internal_path()),
-                query: route.query.unwrap_or_default(),
-                link,
-            }));
-        }
-        let asks = link.is_some() || !options.query.is_empty();
-        Ok(asks.then(|| Ask {
-            path: None,
-            query: options.query.clone(),
-            link,
-        }))
+        let names_page = options.page.is_some() || !options.path.is_empty();
+        let url = names_page.then(|| options.resolved_url(self)).transpose()?;
+        Ok(self.ask(url.as_deref(), &options.query, &options.link_url))
     }
 
-    /// The host shows a page of this open lxapp that is nowhere on its stack: host code opened
-    /// the lxapp at it by itself.
+    /// Host code opened the lxapp at `url` by itself.
     pub(crate) fn ask_by_host(&self, url: &str) {
-        let route = self.resolve_entry_route(url);
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        state.asked.get_or_insert(Ask {
-            path: Some(route.internal_path()),
-            query: route.query.unwrap_or_default(),
-            link: None,
+        if let Some(ask) = self.ask(Some(url), "", "") {
+            self.queue_asked(ask);
+        }
+    }
+
+    /// `query` comes without a page. One that is not the lxapp's own is not asked for.
+    fn ask(&self, page: Option<&str>, query: &str, link: &str) -> Option<Ask> {
+        let route = page.map(|url| self.resolve_entry_route(url));
+        let named = route.as_ref().map(|route| route.internal_path());
+        let query = match &route {
+            Some(route) => route.query.clone().unwrap_or_default(),
+            None => query.to_string(),
+        };
+        let path = route
+            .filter(|route| self.has_own_page(&route.target))
+            .and(named.clone());
+        if let Some(named) = named.as_ref().filter(|_| path.is_none()) {
+            crate::error!("{named} is no page of this lxapp; it does not open")
+                .with_appid(self.appid.clone());
+        }
+        let link = (!link.is_empty()).then(|| {
+            let params = crate::startup::parse_query_string(&query)
+                .unwrap_or_else(|_| Value::Object(Default::default()));
+            json!({ "url": link, "path": named.unwrap_or_default(), "query": params })
         });
+        (path.is_some() || link.is_some() || !query.is_empty()).then_some(Ask { path, query, link })
+    }
+
+    /// Keeps `ask` until the lxapp comes forward. Its number says which request came later.
+    pub(crate) fn queue_asked(&self, ask: Ask) -> u64 {
+        let number = self.launch_gate.number();
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.asked.push((number, ask));
+        number
     }
 
     fn page_name(&self, path: &str) -> Option<String> {
@@ -97,23 +106,25 @@ impl LxApp {
     /// Hands what was asked of this open lxapp to its `onOpen`; without one it opens at once.
     /// The lxapp comes forward meanwhile, as it is.
     pub(crate) fn tell_asked(&self) {
-        let asked = self
-            .state
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .asked
-            .take();
-        let Some(ask) = asked else {
-            return;
-        };
-        if !self.logic_enabled() || self.has_on_open() == Some(false) {
-            self.open_asked(ask.url());
-            return;
-        }
-        let wire = ask.to_wire(self).to_string();
-        if let Err(error) = self.appservice_notify(AppServiceEvent::OnOpen, Some(wire)) {
-            crate::error!("App.onOpen was not told of an open: {error}")
-                .with_appid(self.appid.clone());
+        let asked = std::mem::take(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()).asked);
+        for (number, ask) in asked {
+            if !self.logic_enabled() || self.has_on_open() == Some(false) {
+                let page = ask.names_page();
+                self.launch_gate.record(number, &Answer::Asked, page);
+                if page {
+                    self.launch_gate.opens_asked();
+                }
+                self.open_asked(ask.url());
+                continue;
+            }
+            let mut wire = ask.to_wire(self);
+            wire["number"] = number.into();
+            let told = self.appservice_notify(AppServiceEvent::OnOpen, Some(wire.to_string()));
+            if let Err(error) = told {
+                self.launch_gate.forget(number);
+                crate::error!("App.onOpen was not told of an open: {error}")
+                    .with_appid(self.appid.clone());
+            }
         }
     }
 
@@ -130,46 +141,61 @@ impl LxApp {
         };
         let app = self.clone_arc();
         std::mem::drop(crate::executor::spawn(async move {
-            if !app.takes_pages().await {
-                return;
-            }
-            let mut ticket = match app.nav_queue.admit(&format!("asked:{url}")) {
-                Admission::Run(ticket) => ticket,
-                Admission::Join(_) => return,
-                Admission::Full => {
-                    crate::warn!("{url} did not open: too many navigations are waiting")
-                        .with_appid(app.appid.clone());
-                    return;
-                }
-            };
-            ticket.turn().await;
-            if let Err(error) = app.go_to_asked(&url) {
+            if let Err(error) = app.go_when_open(&url, false).await {
                 crate::error!("{url} did not open: {error}").with_appid(app.appid.clone());
             }
         }));
     }
 
+    /// Opens `url` as a page asked for, once the lxapp is in front. `reuse` goes back to the page
+    /// also when its params are others, and gives it these.
+    pub(crate) async fn go_when_open(
+        &self,
+        url: &str,
+        reuse: bool,
+    ) -> Result<(), lingxia_error::Error> {
+        if !self.takes_pages().await {
+            let path = url.split('?').next().unwrap_or_default();
+            crate::warn!("{path} did not open: the lxapp closed first")
+                .with_appid(self.appid.clone());
+            return Ok(());
+        }
+        let key = format!("asked:{reuse}:{url}");
+        let Some(mut ticket) = self.nav_queue.admit_in_time(&key).await else {
+            return Ok(());
+        };
+        ticket.turn().await;
+        let _ = self.cancel_active_plugin_flow_for_host_nav()?;
+        if reuse && self.reuse_page(url)? {
+            return Ok(());
+        }
+        self.go_to_asked(url)
+    }
+
     /// Waits until a page may open over the first one; `false` when the lxapp closed instead. A
     /// host that is told what to present inside an open would present over the page.
-    pub(crate) async fn takes_pages(self: &Arc<Self>) -> bool {
-        const STEP: Duration = Duration::from_millis(10);
-        const BOUND: Duration = Duration::from_secs(10);
+    pub(crate) async fn takes_pages(&self) -> bool {
+        let mut moved = self.opening_moved.subscribe();
         let opens = async {
             loop {
+                moved.borrow_and_update();
                 let presenting = matches!(
                     self.presentation_open_lock.try_lock(),
                     Err(std::sync::TryLockError::WouldBlock)
                 );
                 match self.status() {
                     LxAppSessionStatus::Opened if !presenting && self.open_told() => return true,
-                    LxAppSessionStatus::Opened | LxAppSessionStatus::Opening => {}
-                    _ if presenting => {}
-                    _ => return false,
+                    LxAppSessionStatus::Closing | LxAppSessionStatus::Closed if !presenting => {
+                        return false;
+                    }
+                    _ => {}
                 }
-                time::sleep(STEP).await;
+                if moved.changed().await.is_err() {
+                    return false;
+                }
             }
         };
-        time::timeout(BOUND, opens).await.unwrap_or(false)
+        self.session.while_alive(opens).await.unwrap_or(false)
     }
 
     /// The open of this session was told, or waits until somebody can see it.
@@ -182,7 +208,6 @@ impl LxApp {
     fn go_to_asked(&self, url: &str) -> Result<(), lingxia_error::Error> {
         let asked = self.resolve_page_target(&PageTarget::Path(url.to_string()), None)?;
         let params = crate::startup::parse_query_string(&asked.query)?;
-        let _ = self.cancel_active_plugin_flow_for_host_nav()?;
         let current = self.current_page()?;
         if self
             .get_tabbar()

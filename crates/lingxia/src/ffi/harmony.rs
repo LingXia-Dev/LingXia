@@ -725,6 +725,7 @@ pub fn on_lxapp_opened(appid: String, path: String, session_id: i64) -> String {
         target: PageTarget::Path(path),
         query: None,
         surface: PresentationKind::Window,
+        start_only: false,
     })
     .ok()
     .and_then(|created| lxapp_instance.get_page_by_instance_id(&created.page_instance_id))

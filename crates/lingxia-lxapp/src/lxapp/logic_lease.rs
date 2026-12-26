@@ -201,10 +201,7 @@ impl LxApp {
 
     /// Starts Logic and `App.onLaunch` with no page or window.
     fn start_logic_without_page(&self) -> Result<(), lingxia_error::Error> {
-        let _open = self
-            .presentation_open_lock
-            .lock()
-            .unwrap_or_else(|err| err.into_inner());
+        let _open = self.lock_presentation();
         if self.session.is_retired() {
             return Err(lingxia_error::Error::invalid_state(
                 "LxApp instance has been terminated",
