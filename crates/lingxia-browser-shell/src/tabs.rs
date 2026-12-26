@@ -443,12 +443,15 @@ mod tests {
             "tab-a",
             Duration::from_secs(60)
         ));
+        // The tests beside this one hand over to other tabs.
+        let mut handed = QUERIES.lock().unwrap().clone();
+        handed.retain(|query| query["tabId"] == "tab-a");
         assert_eq!(
-            QUERIES.lock().unwrap().last().cloned().unwrap(),
-            BTreeMap::from([
+            handed,
+            [BTreeMap::from([
                 ("search".to_string(), "rust lang".to_string()),
                 ("tabId".to_string(), "tab-a".to_string()),
-            ])
+            ])]
         );
         assert_eq!(
             pending_for("tab-a"),
