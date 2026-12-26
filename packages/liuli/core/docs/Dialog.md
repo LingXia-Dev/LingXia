@@ -8,7 +8,7 @@ A modal panel: centered, on a side edge, or a sheet on the bottom edge. Status: 
 import { Dialog, AlertDialog, useAlertDialog } from '@liulidesign/core/Dialog';
 ```
 
-Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
+Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The description and the body scroll together when they outgrow the panel, and the title and the actions stay in reach; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.
 
 ## Examples
 
@@ -588,7 +588,7 @@ export function Required() {
 | `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the backdrop or a drag off screen per `closedBy`, the close button. |
 | `label` (required) | `string` |  | The title, and the dialog's accessible name. |
 | `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it as a title. |
-| `description` | `string` |  | One or two sentences under the title, read as the dialog's description. |
+| `description` | `string` |  | One or two sentences under the title, read as the dialog's description. When the panel reaches its height it scrolls with the body, between the title and the actions. |
 | `children` | `Child` |  | The body; it scrolls when the panel reaches its height, unless `contentScrolls`. |
 | `contentScrolls` | `boolean` | `false` | The body is not a scroll: `children`, one element, fills the room between the header and the footer and scrolls itself, such as a `<List>` that pages in with its own `scrollEdgeAction`. The panel stands at its tallest, since the content gives it no height: a centered one at 85% of the screen, a `fit` sheet at 90%. |
 | `actions` | `Child` |  | The footer, typically Buttons, the main action last. On a phone they share the row equally; when a label would not fit its share on one line they stack, a row each, the main action on top. |
@@ -632,11 +632,11 @@ export function Required() {
 | mediaClose | `<button>` | no | With `media`, the close button sits over the picture on its own dock. |
 | title | `<text>` | yes | `label` as a level-2 heading, unless `labelHidden`. |
 | close | `<button>` | no | A close button, unless `hasCloseButton` is false; a bottom sheet and an AlertDialog have none unless asked. `closeLabel` names it. |
-| description | `<text>` | no | Text under the title. |
-| body | `<scroll>` | no | `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it. |
-| content | `<view>` | no | With `contentScrolls`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
+| description | `<text>` | no | Text under the title, the first lines of the body. |
+| body | `<scroll>` | no | The description and `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it. |
+| content | `<view>` | no | With `contentScrolls`, in place of `children` in the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines. |
 | headerEnd | `<view>` | no | `headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh. |
-| failed | `<view>` | no | AlertDialog: the failure row, in the body, when `confirmAction` fails. |
+| failed | `<view>` | no | AlertDialog: the failure row, right above the actions, when `confirmAction` fails. |
 | failedIcon | `<vector>` | no | AlertDialog: the danger glyph that marks the failure. |
 | failedText | `<text>` | no | AlertDialog: the failure message, in the body color. |
 | footer | `<view>` | no | `actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow. |

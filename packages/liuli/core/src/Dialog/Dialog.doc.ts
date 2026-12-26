@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. ' +
     'It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. ' +
     '`placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen\'s height on a side edge, for filters, a record or an app\'s places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents="expandable"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. ' +
-    'The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. ' +
+    'The description and the body scroll together when they outgrow the panel, and the title and the actions stay in reach; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. ' +
     'AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.',
   keywords: ['dialog', 'infinite scroll', 'virtualized list', 'modal', 'confirm', 'alert', 'popup', 'overlay', 'prompt', 'drawer', 'side sheet', 'side panel', 'slide over', 'off-canvas', 'bottom sheet', 'sheet', 'detents'],
   propsType: 'DialogProps',
@@ -23,11 +23,11 @@ export const doc: ComponentDoc = {
     { part: 'mediaClose', required: false, description: 'With `media`, the close button sits over the picture on its own dock.' },
     { part: 'title', required: true, description: '`label` as a level-2 heading, unless `labelHidden`.' },
     { part: 'close', required: false, description: 'A close button, unless `hasCloseButton` is false; a bottom sheet and an AlertDialog have none unless asked. `closeLabel` names it.' },
-    { part: 'description', required: false, description: 'Text under the title.' },
-    { part: 'body', required: false, description: '`children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it.' },
-    { part: 'content', required: false, description: 'With `contentScrolls`, in place of the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines.' },
+    { part: 'description', required: false, description: 'Text under the title, the first lines of the body.' },
+    { part: 'body', required: false, description: 'The description and `children`, in a scroll that takes the remaining height. A hairline shows at an edge while content is scrolled under it.' },
+    { part: 'content', required: false, description: 'With `contentScrolls`, in place of `children` in the body: a cell that takes the remaining height, which its one child fills and scrolls itself; no hairlines.' },
     { part: 'headerEnd', required: false, description: '`headerEnd`: one small control beside the title that acts on the whole panel, such as Refresh.' },
-    { part: 'failed', required: false, description: 'AlertDialog: the failure row, in the body, when `confirmAction` fails.' },
+    { part: 'failed', required: false, description: 'AlertDialog: the failure row, right above the actions, when `confirmAction` fails.' },
     { part: 'failedIcon', required: false, description: 'AlertDialog: the danger glyph that marks the failure.' },
     { part: 'failedText', required: false, description: 'AlertDialog: the failure message, in the body color.' },
     { part: 'footer', required: false, description: '`actions`: on a phone they share the width equally, the main one last, and stack with the main one on top when a label does not fit its share; wider, they keep their own widths at the end, wrapping when narrow.' },

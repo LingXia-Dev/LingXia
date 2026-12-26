@@ -80,7 +80,9 @@
         "grabber": "view",
         "header": "view",
         "title": "text",
+        "message": "scroll",
         "description": "text",
+        "body": "scroll",
         "actions": "view",
         "item": "button",
         "itemContent": "view",
@@ -8452,7 +8454,7 @@
       "status": "preview",
       "since": "2026-11-12",
       "summary": "A modal panel: centered, on a side edge, or a sheet on the bottom edge",
-      "description": "Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents=\"expandable\"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The body scrolls when it outgrows the panel; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.",
+      "description": "Dialog interrupts the page to ask for a decision or a short piece of input, and keeps focus and assistive tech inside until it closes. It is controlled: `open` shows it, `onOpenChange(false)` reports every close request. `placement` says where it sits: `center` for a decision or a short task; `end` or `start`, the screen's height on a side edge, for filters, a record or an app's places beside the page (on a compact window these come up from the bottom); `bottom`, in reach of a thumb, as tall as its content, or opening halfway and dragging up (`detents=\"expandable\"`), or resting at the heights `detents` lists. A drag off screen closes a bottom sheet, and its scrim fades as it is dragged down. `modal={false}` makes a bottom sheet part of the page: no scrim, the page around it stays in use. The description and the body scroll together when they outgrow the panel, and the title and the actions stay in reach; `contentScrolls` hands that to the content instead: one child, such as a `<List>` that pages in with its own `scrollEdgeAction`, fills the room between the header and the footer and scrolls itself. AlertDialog, from the same import, is the two-answer confirmation: it runs its action, loads until it settles and keeps a failure in the dialog.",
       "keywords": [
         "dialog",
         "infinite scroll",
@@ -8502,7 +8504,7 @@
           "name": "description",
           "type": "string",
           "required": false,
-          "description": "One or two sentences under the title, read as the dialog's description."
+          "description": "One or two sentences under the title, read as the dialog's description. When the panel reaches its height it scrolls with the body, between the title and the actions."
         },
         {
           "name": "children",

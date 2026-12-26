@@ -96,6 +96,7 @@ test('Confirm: an alert closes on Escape and back, never on a backdrop tap', asy
 });
 
 // A Logic action the test settles by hand.
+const inScroll = node => { for (let at = node.parent; at; at = at.parent) if (at.tag === 'scroll') return true; return false; };
 const deferred = () => { let settle; const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; }); return { promise, ...settle }; };
 
 test('Alert: Cancel comes first; while the action runs the button loads and nothing closes it; a failure stays in the dialog', async () => {
@@ -116,6 +117,7 @@ test('Alert: Cancel comes first; while the action runs the button loads and noth
   const failed = screen.getByTestId('alert-failed');
   assert.equal(failed.props.role, 'alert');
   assert.equal(textOf(failed), "That didn't work. Try again.");
+  assert.equal(inScroll(failed), false, 'it stays by the buttons while a long description scrolls');
   screen.press(screen.getByTestId('alert-cancel'));
   assert.equal(shown(screen, 'alert'), 0);
   screen.toggle(screen.getByTestId('alert-offline'), false);
