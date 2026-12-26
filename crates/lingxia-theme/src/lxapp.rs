@@ -24,7 +24,7 @@ pub fn check_lxapp(pack: &Pack) -> Vec<Problem> {
                     appearance: look,
                     places: vec![format!("{look}.{name}")],
                     message: format!(
-                        "{name} belongs to the host's theme; an lxapp paints its page with canvas"
+                        "{name} belongs to the host's theme; leave the page's background out, and use surface for what lies on it"
                     ),
                 })
         })
@@ -165,8 +165,8 @@ mod tests {
         assert_eq!(
             problems,
             [
-                "light: shell belongs to the host's theme; an lxapp paints its page with canvas",
-                "high-contrast-dark: shell belongs to the host's theme; an lxapp paints its page with canvas",
+                "light: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it",
+                "high-contrast-dark: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it",
             ]
         );
         assert_eq!(check_lxapp(&crate::default_pack()), vec![]);

@@ -14,6 +14,21 @@ pub struct Palette(
     bool,
 );
 
+/// What a page lies on, and paints when it has no background of its own: `floats` over others, as
+/// a sheet, drawer or dialog, or not.
+pub(crate) fn floor(floats: bool) -> Role {
+    if floats {
+        Role::SurfaceOverlay
+    } else {
+        Role::Canvas
+    }
+}
+
+/// Whether any role draws as another one on `ground`, a node's nearest surface.
+pub(crate) fn redraws(ground: Role) -> bool {
+    Role::Line.under(ground) != Role::Line
+}
+
 /// The colour a node's text and its `currentColor` paint in. Only [`Palette::ink`] resolves it, so
 /// no text is painted in a chart colour that does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,11 +170,12 @@ impl Palette {
         self.0[role as usize]
     }
 
-    /// This palette as drawn inside `surface`: a lifted surface hands its contents its own lines.
-    pub fn under(&self, surface: Role) -> Palette {
+    /// This palette as drawn on `ground`: a lifted surface hands its contents its own lines, an
+    /// overlay its own fill too.
+    pub(crate) fn under(&self, ground: Role) -> Palette {
         let mut scoped = self.clone();
         for role in Role::ALL {
-            scoped.0[role as usize] = self.role(role.under(surface));
+            scoped.0[role as usize] = self.role(role.under(ground));
         }
         scoped
     }

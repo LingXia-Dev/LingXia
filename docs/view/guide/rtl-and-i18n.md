@@ -199,7 +199,7 @@ export function render() {
   return (
     <page className="gap-3 p-4">
       <text translate="no">LingXia</text>
-      <input translate="no" aria-label={t('feedback.email')} placeholder="you@example.com" />
+      <input translate="no" aria-label={t('feedback.email')} placeholder="you@example.com" className="border border-line-strong" />
     </page>
   );
 }

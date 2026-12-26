@@ -156,8 +156,9 @@ function styles(schema) {
     'role-shaped classes and `app.<name>` values beside the roles.', '',
     'A theme writes the authored roles. Fixed roles are the same in every theme, and derived roles are computed from the',
     'authored ones and the accent seed, unless a theme sets them.', '',
-    `${host.map(role => code(role.name)).join(', ')}, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its`,
-    'floor is `canvas`.', '',
+    `${host.map(role => code(role.name)).join(', ')}, the ground a product draws around pages, belongs to the host's theme: a page cannot name it.`,
+    'A page\'s floor is `canvas`. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there',
+    'a `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window.', '',
     table(['Role', 'Set by', 'Minimum contrast', 'Use'], pageRoles(schema).map(role => [code(role.name), { authored: 'the theme', fixed: 'fixed', derived: 'derived' }[role.tier],
       Object.entries(role.on ?? {}).filter(([background]) => !host.some(role => role.name === background)).map(([background, ratio]) => `${ratio}:1 on ${code(background)}`).join(', '), role.doc])), '');
   out.push('### Hover and pressed fills', '',

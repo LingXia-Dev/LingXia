@@ -2828,7 +2828,8 @@ fn a_page_that_names_the_shell_is_told_what_to_paint_with() {
     for text in ["shell", "shell/40", "color-mix(in oklab, shell, red)"] {
         let message = parse_color(text).unwrap_err().to_string();
         assert!(message.contains("belongs to the host's theme"), "{message}");
-        assert!(message.contains("'canvas'"), "{message}");
+        assert!(message.contains("background out"), "{message}");
+        assert!(message.contains("'surface'"), "{message}");
     }
     assert!(!Role::Shell.authorable() && Role::Shell.host_only());
     assert!(Role::Canvas.authorable() && !Role::Canvas.host_only());

@@ -33,7 +33,7 @@ style down: `text-*`, `font-*`, `leading-*`, `tracking-*` and the other typograp
 ## Defaults
 
 Text is 14 px, weight 400, in the system sans font, colored with the `text` role. Buttons are unstyled,
-editors draw a `surface`, and the root `canvas`. Roles follow the theme and
+editors draw a `surface` without a line, and the page [its floor](styling.md). Roles follow the theme and
 appearance, so pages never set dark colors themselves.
 
 ## Whitespace

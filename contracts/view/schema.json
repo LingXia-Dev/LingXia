@@ -437,9 +437,9 @@
     "ease": ["transition"]
   },
   "roles": [
-    {"name": "canvas", "tier": "authored", "doc": "The floor a page stands on, and the native floor under it."},
-    {"name": "surface", "tier": "authored", "doc": "What lies on the page floor: cards, cells, fields and bars."},
-    {"name": "surface-raised", "tier": "authored", "doc": "Raised cards and panels that stay in the page."},
+    {"name": "canvas", "tier": "authored", "doc": "The floor of a page that does not float, and the native floor under it."},
+    {"name": "surface", "tier": "authored", "doc": "What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color."},
+    {"name": "surface-raised", "tier": "authored", "doc": "Raised cards and panels that stay in the page. On `surface-overlay` it has that color."},
     {"name": "surface-sunken", "tier": "authored", "doc": "Inset fields and grouped backgrounds."},
     {"name": "line", "tier": "authored", "on": {"surface": 1.2, "canvas": 1.1, "surface-sunken": 1.1, "surface-raised": 1.1}, "doc": "Decorative separators and card borders; interactive boundaries use line-strong."},
     {"name": "text", "tier": "authored", "on": {"canvas": 4.5, "surface": 4.5, "surface-raised": 4.5, "surface-sunken": 4.5, "shell": 4.5, "selection": 4.5, "surface-overlay": 4.5, "accent-soft": 4.5, "danger-soft": 4.5, "success-soft": 4.5, "warning-soft": 4.5, "info-soft": 4.5, "hue-1-soft": 4.5, "hue-2-soft": 4.5, "hue-3-soft": 4.5, "hue-4-soft": 4.5, "hue-5-soft": 4.5, "hue-6-soft": 4.5, "hue-7-soft": 4.5, "hue-8-soft": 4.5}, "doc": "Body text."},
@@ -470,7 +470,7 @@
     {"name": "shadow", "tier": "fixed", "doc": "Elevation shadow ink; `shadow-*` layers take it at their alpha."},
     {"name": "media", "tier": "fixed", "doc": "Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral."},
     {"name": "on-media", "tier": "fixed", "on": {"media": 4.5, "media-canvas": 4.5}, "doc": "Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`)."},
-    {"name": "surface-overlay", "tier": "derived", "doc": "Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark."},
+    {"name": "surface-overlay", "tier": "derived", "doc": "Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark."},
     {"name": "knob", "tier": "fixed", "on": {"accent-solid": 3}, "doc": "The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid."},
     {"name": "success-mark", "tier": "derived", "on": {"surface": 3, "surface-sunken": 3}, "doc": "Success as a dot or shape, never text."},
     {"name": "warning-mark", "tier": "derived", "on": {"surface": 3, "surface-sunken": 3}, "doc": "Warning as a dot or shape, never text."},

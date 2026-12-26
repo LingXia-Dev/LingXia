@@ -19,7 +19,7 @@ export function render({ data, actions }: View) {
         aria-label={t('flow.note')}
         placeholder={t('flow.notePlaceholder')}
         bind={note}
-        className="min-h-11 px-4 rounded-lg bg-surface-sunken"
+        className="min-h-11 px-4 rounded-lg border border-line-strong bg-surface-sunken"
       />
       <button
         data-testid="plugin-confirm"

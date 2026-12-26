@@ -59,9 +59,17 @@ Add a role only when a component needs a colour no existing role carries with a 
 ### Grounds
 
 `shell` is what the product draws around pages, `canvas` a page's floor and the native floor under
-it, `surface` what lies on the floor, `surface-overlay` everything that floats. A page shown as a
-sheet, drawer or dialog floats: the core tells its View (`floats`), and the native floor is
-`surface-overlay` there.
+it, `surface` what lies on the floor, `surface-overlay` everything that floats: a dialog, a menu, and
+the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window or
+writes a background. The core tells the View that it floats (`floats`).
+
+On `surface-overlay`, `surface` and `surface-raised` have its color, so what lies there needs a
+`border border-line`. In the dark both are darker than it, and a card would be a hole. The rule is one
+table, `surfaceRoles` in `contracts/view/generate.mjs`, which also gives the lines and `danger` their
+pair on a lifted surface; `Role::under` and `roleUnder` are written from it. The scene resolves every
+role a node names (a fill, a gradient, a mark cut out in the ground's colour) under its nearest
+surface. Another one, such as `surface-sunken` under a raised thumb, ends it. A component never
+chooses between the two. A move between places repaints the committed records; the View does not run.
 
 `shell` has `scope: "host"` in the schema: a role only a host's theme sets.
 

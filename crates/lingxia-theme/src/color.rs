@@ -844,7 +844,7 @@ fn ident_value(cursor: &mut Cursor, token: &Token, word: &str, raw: &str) -> Par
     }
     if Role::from_name(word).is_some_and(Role::host_only) {
         return unsupported(format!(
-            "{word} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'"
+            "{word} belongs to the host's theme; leave the page's background out, and use 'surface' for what lies on it"
         ));
     }
     if let Some((_, hex)) = NAMED.iter().find(|(name, _)| *name == word) {

@@ -12,12 +12,12 @@ export function render({ data, actions }: View) {
   const note = useRead(actions.note, { params: { id: data.id } });
   const draft = useLocal('');
   return (
-    <page className="bg-canvas">
+    <page>
       <scroll className="grow">
         <view className="p-4 gap-3">
           <text role="heading" className="text-xl font-semibold">{note.value?.title ?? 'Loading…'}</text>
           <text className="text-sm text-muted whitespace-pre-line">{note.value?.body ?? ''}</text>
-          <input bind={draft} aria-label="Reply" placeholder="Reply" className="px-3 py-2 rounded-lg border border-line" />
+          <input bind={draft} aria-label="Reply" placeholder="Reply" className="px-3 py-2 rounded-lg border border-line-strong" />
           <button disabled={!draft.value} onClick={() => draft.set('')} className="px-4 py-2 rounded-lg bg-accent-solid text-on-accent-solid active:opacity-80">
             Send
           </button>

@@ -72,4 +72,5 @@
   --color-danger-solid-hover: var(--lx-danger-solid-hover);
   --color-danger-solid-pressed: var(--lx-danger-solid-pressed);
   --color-neutral-soft: var(--lx-neutral-soft);
+  --color-line-on-overlay: var(--lx-line-on-overlay);
 }

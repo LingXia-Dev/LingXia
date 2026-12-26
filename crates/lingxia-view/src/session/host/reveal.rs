@@ -356,7 +356,7 @@ impl<A: PlatformAdapter> Inner<A> {
         // A frame from before an appearance change does not lift a cover put up for it.
         {
             let main = self.main();
-            main.host_environment.apply(&mut current.value);
+            main.host_environment.complete(&mut current);
             let shown = main.presented_environment.as_ref();
             if shown.is_some_and(|shown| {
                 !super::environment::same_appearance(&shown.value, &current.value)

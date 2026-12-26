@@ -202,27 +202,31 @@ impl Renderer {
                     || record.parent.is_some_and(|parent| collapsed[parent]),
             );
         }
-        // A lifted surface (a dialog, a menu) hands its contents its own line roles; only another
-        // surface background changes that, never a filled control's.
-        let mut surfaces: Vec<Role> = Vec::with_capacity(records.len());
+        // Each node's nearest surface. A lifted one (a dialog, a menu, the floor of a page that
+        // floats) hands its contents its own roles; only another surface background changes that,
+        // never a filled control's.
+        let floor = crate::theme::floor(self.floats);
+        let mut grounds: Vec<Role> = Vec::with_capacity(records.len());
         for record in records {
+            let around = match record.parent {
+                Some(parent) => grounds[parent],
+                // A background of the page's own is taken as written.
+                None if paints_ground(record) => Role::Canvas,
+                None => floor,
+            };
             let own = surface_role(record.string(field::BACKGROUND));
-            let inherited = record
-                .parent
-                .map_or(Role::Surface, |parent| surfaces[parent]);
-            surfaces.push(own.unwrap_or(inherited));
+            grounds.push(own.map_or(around, |own| own.under(around)));
         }
         let mut scoped: Vec<(Role, crate::theme::Palette)> = Vec::new();
-        for surface in &surfaces {
-            if Role::Line.under(*surface) != Role::Line && !scoped.iter().any(|(s, _)| s == surface)
-            {
-                scoped.push((*surface, palette.under(*surface)));
+        for ground in &grounds {
+            if crate::theme::redraws(*ground) && !scoped.iter().any(|(known, _)| known == ground) {
+                scoped.push((*ground, palette.under(*ground)));
             }
         }
         for (index, record) in records.iter().enumerate() {
             let palette = scoped
                 .iter()
-                .find(|(surface, _)| *surface == surfaces[index])
+                .find(|(ground, _)| *ground == grounds[index])
                 .map_or(&palette, |(_, palette)| palette);
             // `currentColor` is what this node's text paints in.
             let color = |value: &str| match value {
@@ -551,7 +555,7 @@ impl Renderer {
                 ) {
                     Some("surface")
                 } else if index == 0 {
-                    Some("canvas")
+                    Some(floor.name())
                 } else {
                     None
                 },
@@ -2306,7 +2310,7 @@ impl Renderer {
                 .collect(),
             selection_fill: palette.role(Role::Selection),
             canvas: {
-                let [r, g, b, _] = palette.role(Role::Canvas);
+                let [r, g, b, _] = palette.role(floor);
                 [r, g, b, 255]
             },
             editor_parts: self.editor_parts.clone(),
@@ -2351,7 +2355,7 @@ impl Renderer {
             ),
             parents,
             stickies,
-            surfaces,
+            grounds,
             anchors,
             anchor_insets,
             transforms: transforms
@@ -2550,9 +2554,9 @@ pub(crate) fn trim_ink(
     *pass += 1;
 }
 
-/// A surface fill, at any alpha, scopes descendant `line` roles; non-surface control fills
-/// inherit their enclosing surface. A wash such as `surface/80` inside an overlay still resets:
-/// what shows through is mostly that surface.
+/// A surface fill, at any alpha, is the ground of its descendants' roles; non-surface control fills
+/// inherit their enclosing surface. A wash such as `surface/80` counts: what shows through is
+/// mostly that surface.
 pub(crate) fn surface_role(background: Option<&str>) -> Option<Role> {
     background
         .and_then(|value| match crate::theme::parse(value) {
@@ -2568,6 +2572,14 @@ pub(crate) fn surface_role(background: Option<&str>) -> Option<Role> {
                     | Role::SurfaceRaised
                     | Role::SurfaceOverlay
             ) || Role::Line.under(*role) != Role::Line
+        })
+}
+
+/// Whether a page writes a background of its own; a clear one leaves the floor to be seen.
+fn paints_ground(page: &Record) -> bool {
+    page.get(field::BACKGROUND_GRADIENT).is_some()
+        || page.string(field::BACKGROUND).is_some_and(|value| {
+            !matches!(crate::theme::parse(value), Ok(lingxia_theme::Color::Rgba(color)) if color.0[3] == 0)
         })
 }
 

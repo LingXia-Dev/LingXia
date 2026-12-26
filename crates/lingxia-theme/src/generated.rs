@@ -4,11 +4,11 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Role {
-    /// The floor a page stands on, and the native floor under it.
+    /// The floor of a page that does not float, and the native floor under it.
     Canvas = 0,
-    /// What lies on the page floor: cards, cells, fields and bars.
+    /// What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color.
     Surface = 1,
-    /// Raised cards and panels that stay in the page.
+    /// Raised cards and panels that stay in the page. On `surface-overlay` it has that color.
     SurfaceRaised = 2,
     /// Inset fields and grouped backgrounds.
     SurfaceSunken = 3,
@@ -70,7 +70,7 @@ pub enum Role {
     Media = 31,
     /// Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`).
     OnMedia = 32,
-    /// Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark.
+    /// Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark.
     SurfaceOverlay = 33,
     /// The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid.
     Knob = 34,
@@ -418,15 +418,18 @@ impl Role {
         )
     }
 
-    /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface.
+    /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface, and
+    /// `surface` and `surface-raised` on an overlay are the overlay.
     pub const fn under(self, surface: Role) -> Role {
         match (surface, self) {
-            (Role::SurfaceRaised, Role::Line) => Role::LineOnRaised,
-            (Role::SurfaceRaised, Role::LineStrong) => Role::LineStrongOnRaised,
-            (Role::SurfaceRaised, Role::Danger) => Role::DangerOnRaised,
+            (Role::SurfaceOverlay, Role::Surface) => Role::SurfaceOverlay,
+            (Role::SurfaceOverlay, Role::SurfaceRaised) => Role::SurfaceOverlay,
             (Role::SurfaceOverlay, Role::Line) => Role::LineOnOverlay,
             (Role::SurfaceOverlay, Role::LineStrong) => Role::LineStrongOnOverlay,
             (Role::SurfaceOverlay, Role::Danger) => Role::DangerOnOverlay,
+            (Role::SurfaceRaised, Role::Line) => Role::LineOnRaised,
+            (Role::SurfaceRaised, Role::LineStrong) => Role::LineStrongOnRaised,
+            (Role::SurfaceRaised, Role::Danger) => Role::DangerOnRaised,
             _ => self,
         }
     }

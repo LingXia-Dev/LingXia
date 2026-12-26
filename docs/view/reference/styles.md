@@ -240,14 +240,15 @@ role-shaped classes and `app.<name>` values beside the roles.
 A theme writes the authored roles. Fixed roles are the same in every theme, and derived roles are computed from the
 authored ones and the accent seed, unless a theme sets them.
 
-`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its
-floor is `canvas`.
+`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it.
+A page's floor is `canvas`. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there
+a `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window.
 
 | Role | Set by | Minimum contrast | Use |
 | --- | --- | --- | --- |
-| `canvas` | the theme |  | The floor a page stands on, and the native floor under it. |
-| `surface` | the theme |  | What lies on the page floor: cards, cells, fields and bars. |
-| `surface-raised` | the theme |  | Raised cards and panels that stay in the page. |
+| `canvas` | the theme |  | The floor of a page that does not float, and the native floor under it. |
+| `surface` | the theme |  | What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color. |
+| `surface-raised` | the theme |  | Raised cards and panels that stay in the page. On `surface-overlay` it has that color. |
 | `surface-sunken` | the theme |  | Inset fields and grouped backgrounds. |
 | `line` | the theme | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
 | `text` | the theme | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
@@ -278,7 +279,7 @@ floor is `canvas`.
 | `shadow` | fixed |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
 | `media` | fixed |  | Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral. |
 | `on-media` | fixed | 4.5:1 on `media`, 4.5:1 on `media-canvas` | Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`). |
-| `surface-overlay` | derived |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark. |
+| `surface-overlay` | derived |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark. |
 | `knob` | fixed | 3:1 on `accent-solid` | The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid. |
 | `success-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Success as a dot or shape, never text. |
 | `warning-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Warning as a dot or shape, never text. |

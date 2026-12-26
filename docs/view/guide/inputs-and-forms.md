@@ -11,7 +11,7 @@ export function render({ actions }: View) {
   const news = useLocal(true);
   const seats = useLocal(3);
   const busy = useLocal(false);
-  const field = 'px-3 py-2 rounded-lg border border-line bg-surface text-sm focus:border-accent';
+  const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm focus:border-accent';
   const submit = async () => {
     busy.set(true);
     try { await actions.signUp({ email: email.value, code: code.value, plan: plan.value, news: news.value, seats: seats.value }); }
@@ -65,7 +65,7 @@ import { useLocal } from '@lingxia/view';
 
 export function render() {
   const name = useLocal('');
-  return <page className="p-4"><input bind={name} aria-label="Name" /></page>;
+  return <page className="p-4"><input bind={name} aria-label="Name" className="border border-line-strong" /></page>;
 }
 ```
 
@@ -130,7 +130,7 @@ export function render({ actions }: View) {
   };
   return (
     <page className="p-4 gap-2">
-      <input type="password" bind={password} ref={field} onSubmit={submit} aria-label="Password" />
+      <input type="password" bind={password} ref={field} onSubmit={submit} aria-label="Password" className="border border-line-strong" />
       {signIn.error && <text role="alert" className="text-sm text-danger">{errorText(signIn.error, 'Wrong password.')}</text>}
     </page>
   );
@@ -152,6 +152,9 @@ export default definePage({
 ```
 
 `<input type="search">` has the search keyboard and reads as a search field; it draws no magnifier. `<textarea>` is 120 px tall until sized, and cuts a word longer than its line unless `overflow-wrap` says `normal`.
+
+A field needs `border border-line-strong`: of its own it has only a `surface` fill, which on a ground of the same
+color, such as a card or a sheet, shows no edge.
 
 `focus:` styles a focused editor (paint only). Focus follows the editor across reorders and ends when it
 is disabled or removed. `userSelect` (`select-*`) is refused on editors: they always select their own text.
@@ -178,7 +181,7 @@ export function render() {
   return (
     <page className="p-4 gap-2">
       <button keepFocus onClick={bold} className="self-start rounded-lg bg-surface-sunken px-3 py-1 font-bold">B</button>
-      <textarea bind={note} ref={editor} aria-label="Note" onSelectionChange={({ start, end }) => { selection.current = { start, end }; }}>
+      <textarea bind={note} ref={editor} aria-label="Note" className="border border-line-strong" onSelectionChange={({ start, end }) => { selection.current = { start, end }; }}>
         {note.value.split(/(\*\*[^*]+\*\*)/).map((part, i) => /^\*\*[^*]+\*\*$/.test(part)
           ? <span key={i} className="font-bold"><span shorthand className="text-muted">**</span>{part.slice(2, -2)}<span shorthand className="text-muted">**</span></span>
           : part)}
@@ -228,8 +231,8 @@ export function render() {
   const amount = useLocal('');
   return (
     <page className="p-4 gap-2">
-      <input bind={day} type="date" min="2024-01-01" aria-label="Start date" placeholder="Start date" />
-      <input bind={amount} type="number" min={1} max={500} step={0.5} aria-label="Amount" placeholder="Amount" />
+      <input bind={day} type="date" min="2024-01-01" aria-label="Start date" placeholder="Start date" className="border border-line-strong" />
+      <input bind={amount} type="number" min={1} max={500} step={0.5} aria-label="Amount" placeholder="Amount" className="border border-line-strong" />
     </page>
   );
 }

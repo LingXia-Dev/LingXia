@@ -171,7 +171,9 @@ Which scheme applies: [Appearance](../guide.md#appearance).
 The runtime sets `color-scheme` and `data-theme="light|dark"` on `<html>`. Key
 theme CSS off `[data-theme]`, with a `prefers-color-scheme` fallback for first
 paint. The theme's roles are CSS variables from the first paint and follow appearance and contrast:
-`background: var(--lx-canvas); color: var(--lx-text);` gives the page the floor GPU pages have.
+Always write the page's own background: `background: var(--lx-canvas); color: var(--lx-text);`. A page made
+for a float, sheet or drawer writes `var(--lx-surface-overlay)`, for itself and for the cards on it, and
+`var(--lx-line-on-overlay)` (`border-line-on-overlay`) for their borders.
 App colours are `--lx-app-<name>`. A variable the page declares itself wins over the runtime's.
 Tailwind: `@import '@lingxia/webview/tailwind.css';` after `tailwindcss` gives the GPU View's role
 classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent/12`); roles need no `dark:`.

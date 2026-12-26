@@ -905,7 +905,7 @@ mod tests {
         let error = load_lxapp(Some(&theme)).unwrap_err().to_string();
         assert!(
             error.contains(
-                "light: shell belongs to the host's theme; an lxapp paints its page with canvas"
+                "light: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it"
             ),
             "{error}"
         );

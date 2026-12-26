@@ -18,7 +18,7 @@ const tone = { neutral: 'bg-surface-raised text-text', accent: 'bg-accent-solid 
 export function render() {
   const selected = useLocal<'neutral' | 'accent'>('neutral');
   return (
-    <page className="bg-canvas p-4 gap-3">
+    <page className="p-4 gap-3">
       <view className={`rounded-card p-4 gap-1 shadow-md ${tone[selected.value]}`}>
         <text className="text-lg font-semibold">Plan</text>
         <text className="text-sm opacity-80">Renews monthly</text>
@@ -89,10 +89,11 @@ stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they
 appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed color (`bg-white dark:bg-gray-900`)
 it picks one per appearance. The roles are listed in [styles](../reference/styles.md#color-roles).
 
-Grounds go from the floor up: a page's floor is `bg-canvas`, which a `<page>` has unless you set one; what
-lies on it is `bg-surface` with `border-line`; `bg-surface-raised` is lifted, `bg-surface-overlay` floats
-over the page. A page presented as a float, sheet or drawer floats itself, so its floor is
-`bg-surface-overlay` and the cards and fields on it are `bg-surface`.
+Grounds go from the floor up. Leave the background of a `<page>` out: its floor is `canvas`, and what
+lies on it is `bg-surface border border-line`. `bg-surface-raised` is lifted, `bg-surface-overlay` floats over the
+page. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there a
+`border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the
+whole window. A background the page writes itself is taken as written.
 
 `chart-1` to `chart-8` are at least 3:1 on both grounds, and the ones a theme derives stay apart for red- and
 green-blind readers, except in light high contrast, where two of them can look alike. Color alone is never

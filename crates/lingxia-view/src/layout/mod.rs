@@ -52,6 +52,8 @@ pub struct Renderer {
     /// The environment's appearance; colours come from `palette`.
     pub(crate) dark: bool,
     pub(crate) palette: crate::theme::Palette,
+    /// The page lies over others: see [`crate::theme::floor`].
+    pub(crate) floats: bool,
     /// The pressed control: switches and checkboxes paint their own press state.
     pub(crate) pressed: Option<String>,
     /// The keyboard-focused control: switches and checkboxes ring their own indicator.
@@ -129,6 +131,7 @@ impl Default for Renderer {
             rtl: false,
             dark: false,
             palette: crate::theme::Palette::builtin(false),
+            floats: false,
             pressed: None,
             focused: None,
             editing: None,

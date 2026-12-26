@@ -147,8 +147,8 @@ pub(crate) struct RetainedLayout {
     /// Static rotation and scale; translation is already in the geometry.
     pub(crate) transforms: Vec<Option<crate::scene::transform::StaticTransform>>,
     pub(crate) stickies: Vec<Option<crate::scene::sticky::Sticky>>,
-    /// Each node's nearest surface background, which its `line` roles resolve under.
-    pub(crate) surfaces: Vec<lingxia_theme::Role>,
+    /// What each node's roles resolve on: its nearest surface.
+    pub(crate) grounds: Vec<lingxia_theme::Role>,
     /// What each popover sits against; composition places it below or above.
     pub(crate) anchors: Vec<Option<crate::scene::anchor::Anchoring>>,
     /// The renderer's `editor_parts` this layout places part-anchored popovers by.
@@ -167,7 +167,7 @@ pub(crate) struct RetainedLayout {
     pub(crate) selectables: Vec<Option<Arc<SelectableText>>>,
     /// Behind selected text, resolved from the palette.
     pub(crate) selection_fill: [u8; 4],
-    /// The frame's base fill: the palette's canvas, opaque.
+    /// The frame's base fill: the page's floor, opaque.
     pub(crate) canvas: [u8; 4],
     /// Each node that roots a top-layer box (a dialog, a popover) that is shown.
     pub(crate) top_layer: Vec<bool>,
@@ -233,16 +233,16 @@ impl RetainedLayout {
         )
     }
 
-    /// As the scene resolved it: the node's surface scopes its `line` roles.
+    /// As the scene resolved it: on the node's ground.
     fn node_inks(
         &self,
         node: usize,
         drawing: &crate::scene::canvas::Drawing,
         palette: &crate::theme::Palette,
     ) -> Result<Arc<crate::scene::canvas::Inks>, String> {
-        let surface = self.surfaces[node];
-        let scoped = if lingxia_theme::Role::Line.under(surface) != lingxia_theme::Role::Line {
-            palette.under(surface)
+        let ground = self.grounds[node];
+        let scoped = if crate::theme::redraws(ground) {
+            palette.under(ground)
         } else {
             palette.clone()
         };
@@ -758,7 +758,7 @@ impl RetainedLayout {
                 next.opacities.push(old.opacities[index]);
                 next.transforms.push(old.transforms[index]);
                 next.stickies.push(None);
-                next.surfaces.push(old.surfaces[index]);
+                next.grounds.push(old.grounds[index]);
                 next.anchors.push(None);
                 next.anchor_insets.push(None);
                 next.backdrops.push(old.backdrops[index]);

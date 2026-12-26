@@ -2390,7 +2390,7 @@ ${trace2}`);
     }
     const role = systemColors[word2] ?? (ROLES.has(word2) ? word2 : void 0);
     if (role) return { kind: "role", role, alpha: alphaSuffix(cursor, token2) };
-    if (HOST_ROLES.has(word2)) unsupported(`${word2} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'`);
+    if (HOST_ROLES.has(word2)) unsupported(`${word2} belongs to the host's theme; leave the page's background out, and use 'surface' for what lies on it`);
     if (NAMED[word2]) return hexColor(NAMED[word2]);
     if (DEPRECATED_SYSTEM.has(word2)) unsupported(`${token2.raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'`);
     invalid(`'${token2.raw}' is not a color${nearest(word2)}`);

@@ -2008,6 +2008,7 @@ mod editor_focus_events;
 #[path = "editor_rules.rs"]
 mod editor_rules;
 mod flip;
+mod floating_page;
 #[cfg(feature = "hot-swap")]
 #[path = "hot_swap.rs"]
 mod hot_swap;

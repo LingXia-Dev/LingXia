@@ -22,7 +22,7 @@ export function render({ actions }: View) {
     });
   };
   return (
-    <page title={t('title.feedback')} className="bg-canvas text-text">
+    <page title={t('title.feedback')}>
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <view className="items-center gap-2 pb-1">
