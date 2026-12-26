@@ -171,6 +171,8 @@ pub(crate) struct RetainedLayout {
     pub(crate) canvas: [u8; 4],
     /// Each node that roots a top-layer box (a dialog, a popover) that is shown.
     pub(crate) top_layer: Vec<bool>,
+    /// The scope of the page's players, drawn or not.
+    pub(crate) video_scope: u64,
 }
 
 impl RetainedLayout {

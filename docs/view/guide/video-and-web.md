@@ -32,7 +32,8 @@ which the player picks from (`auto`) or the person chooses. Not both (`VIEW_PROP
 over from the beginning. `poster` shows until the first frame.
 
 `autoPlay` and `muted` set how a source starts, as HTML's attributes do; `loop` follows its prop.
-Everything after the start goes through the player.
+Everything after the start goes through the player; the mute and volume it sets hold until another
+source.
 
 `useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
 `useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
@@ -48,7 +49,9 @@ offer `retry()`.
 
 A playing video out of view for 100 ms (scrolled away, a carousel page swiped off) pauses silently
 with reason `parked` and keeps its last frame; back in view it plays on from there. A `play()` while
-parked waits for the view; a `pause()` keeps it paused when it returns.
+parked waits for the view; a `pause()` keeps it paused when it returns. A clip that had finished
+starts over when it or its page comes back into view: it plays with `autoPlay`, and otherwise, or
+after a `pause()`, waits at its start.
 
 The View draws no controls: build them from the player's state.
 
