@@ -522,7 +522,7 @@ fn run_watch(
     // Saves of an lxapp's `theme.json`, or of one it extends, push the theme only: no rebuild,
     // no restart.
     let mut themes_dirty: BTreeSet<String> = BTreeSet::new();
-    // Edits of each lxapp whose build its theme refuses, until the theme passes.
+    // Edits of each lxapp that are in no build yet: its theme refuses one, or the last one failed.
     let mut held: BTreeMap<String, BTreeSet<PathBuf>> = BTreeMap::new();
     let mut deferred = false;
     let mut was_paused = false;
@@ -901,12 +901,18 @@ fn run_watch(
                         held.entry(app_id).or_default().extend(paths);
                         continue;
                     }
-                    if reload_one(&state, &app_id, &options, &paths, &mut view, waited)
-                        == Reload::Deferred
-                    {
-                        // A run started while it rebuilt: restart once it ends.
-                        dirty.insert(app_id);
-                        deferred = true;
+                    match reload_one(&state, &app_id, &options, &paths, &mut view, waited) {
+                        Reload::Done => {}
+                        Reload::Failed => {
+                            if let Some(root) = root {
+                                hold_failed(root, paths, &mut held);
+                            }
+                        }
+                        Reload::Deferred => {
+                            // A run started while it rebuilt: restart once it ends.
+                            dirty.insert(app_id);
+                            deferred = true;
+                        }
                     }
                 }
                 // A build or swap rewrites the inputs: a page may import another package file now.
@@ -945,8 +951,8 @@ pub(super) fn push_themes(
     }
 }
 
-/// Adds the edits that waited for `root`'s theme to `paths` once it passes. False while it does
-/// not: they stay out of `paths`, so a page edit still swaps, which reads no theme.
+/// Adds the edits of `root` that are in no build yet to `paths` once its theme passes. False while
+/// it does not: they stay out of `paths`, so a page edit still swaps, which reads no theme.
 pub(super) fn release_held(
     state: &DevServerState,
     root: &WatchRoot,
@@ -958,6 +964,21 @@ pub(super) fn release_held(
     }
     paths.extend(held.remove(&root.app_id).unwrap_or_default());
     true
+}
+
+/// Keeps the edits of a rebuild that failed for the next save, which may ask for no more than a
+/// page swap and would leave them out. Edits from before the session watched name no file: the
+/// whole app stands for them.
+pub(super) fn hold_failed(
+    root: &WatchRoot,
+    paths: BTreeSet<PathBuf>,
+    held: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+) {
+    let waiting = held.entry(root.app_id.clone()).or_default();
+    waiting.extend(paths);
+    if waiting.is_empty() {
+        waiting.insert(root.path.clone());
+    }
 }
 
 #[derive(Default)]
@@ -1309,6 +1330,8 @@ fn reload_web_pages(
 #[derive(Debug, PartialEq, Eq)]
 enum Reload {
     Done,
+    /// It did not build: the app runs what it ran, without the edits.
+    Failed,
     Deferred,
 }
 
@@ -1347,7 +1370,7 @@ fn reload_one(
         let report = format!("{err:#}");
         eprintln!("  {} auto-reload {app_id} failed: {report}", "✗".red());
         *view = view_problems(&report);
-        return Reload::Done;
+        return Reload::Failed;
     }
     state.recheck_view_wire();
     let build = started.elapsed();
