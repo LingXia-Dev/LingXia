@@ -1,4 +1,5 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { localizedString } from '../app/DisplayLanguageResources';
 import { AnimationType } from './LxAppNavigation';
 import { NavigationButton } from './LxAppDrawables';
 import { HostOverlays } from './HostOverlays';
@@ -106,6 +107,8 @@ export struct NavigationBar {
   @Prop themeContent: number = 0;
   @Prop themeLine: number = 0;
 
+  @StorageProp('lxDisplayLanguage') languageRevision: number = 0;
+
   onNavigationClick?: (appId: string, isHomeButton: boolean) => boolean;
   /** The bar's buttons as automation reads them: `navigationBar` chrome a window tap presses. */
   private chromeSource: string = '';
@@ -136,6 +139,11 @@ export struct NavigationBar {
     }
   }
 
+  private buttonName(): string {
+    return localizedString(getContext(this).resourceManager,
+      this.config.showBackButton ? 'lx_common_back' : 'lx_navbar_home');
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       // Background layer - only show when navbar should be visible and not transparent
@@ -160,13 +168,15 @@ export struct NavigationBar {
             NavigationButton({
               isBackButton: this.config.showBackButton,
               color: this.themeContent || this.config.navigationBarForegroundColor,
+              // Reading the revision has a change of the app's language build the bar anew.
+              name: this.languageRevision >= 0 ? this.buttonName() : '',
               onPressed: (): void => this.pressButton()
             })
             .width(NAVIGATION_BUTTON_SIZE)
             .height(NAVIGATION_BUTTON_SIZE)
             .margin({ left: 4 })
             .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'button',
-              (): string => this.config.showBackButton ? 'Back' : 'Home', 'button', area,
+              (): string => this.buttonName(), 'button', area,
               (): void => this.pressButton(), 'navigationBar'))
             .onDisAppear(() => HostOverlays.forget(this.chromeSource, 'button'))
           } else {

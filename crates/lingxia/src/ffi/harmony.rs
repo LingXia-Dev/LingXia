@@ -133,6 +133,9 @@ pub fn lingxia_init(
     }
 
     lingxia_platform::harmony::set_harmony_host_appearance_dark(host_appearance_dark);
+    lxapp::add_display_language_effective_listener(Box::new(|_| {
+        lingxia_platform::harmony::display_language_changed();
+    }));
     lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_harmony::frame);
 
     // Create Platform instance
