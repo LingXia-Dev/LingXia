@@ -22,6 +22,23 @@ const SLOW: &str = "com.example.asked-slow";
 const DECLARED: &str = "com.example.asked-declared";
 /// Its `lxapp.ts` and `sign-in` page are the sign-in gate of the lifecycle guide.
 const GATED: &str = "com.example.asked-gated";
+/// Its tabs are `home` and `list`, and its pages tell what their hooks hear.
+const PARAMS: &str = "com.example.asked-params";
+const PARAMS_LOGIC: &str = r#"
+    globalThis.heard = [];
+    __registerApp({});
+    for (const name of ["home", "list", "chat", "note"]) __registerDefinedPage(`pages/${name}/index`, { [Symbol.for("lingxia.page")]: true, data: {}, setup(page) {
+        const hear = (hook, params) => {
+            const { page: current, params: now } = lx.nav.current.get();
+            const same = current === name && now.id === params.id && page.params.id === params.id;
+            heard.push(`${name} ${hook} ${params.id}` + (same ? "" : ` in ${current} ${now.id}`));
+        };
+        return {
+            onLoad(params) { hear("load", params); },
+            onParams(params) { hear("params", params); },
+            onShow(...args) { heard.push([name, "show", ...args].join(" ")); },
+        };
+    } });"#;
 
 fn gated_logic() -> String {
     let guide = include_str!("../../../docs/skill/lxapp/lifecycle.md").replace("\r\n", "\n");
@@ -81,7 +98,7 @@ fn store() -> &'static lingxia::testing::TestStore {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
         for appid in [
-            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED,
+            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED, PARAMS,
         ] {
             let dir = packages.path().join(appid);
             std::fs::create_dir_all(&dir).unwrap();
@@ -95,12 +112,13 @@ fn store() -> &'static lingxia::testing::TestStore {
                     format!("const start = {start}, launchMs = {ms};{GATE_LOGIC}")
                 }
                 GATED => gated_logic(),
+                PARAMS => PARAMS_LOGIC.to_string(),
                 _ => "__registerApp({});".to_string(),
             };
             let mut pages = Vec::new();
             for name in ["home", "list", "chat", "note", "sign-in"] {
                 let path = format!("pages/{name}/index");
-                if (appid, name) != (GATED, "sign-in") {
+                if appid != PARAMS && (appid, name) != (GATED, "sign-in") {
                     logic += &format!("__registerPage('{path}', {{ data: {{}} }});");
                 }
                 pages.push(json!({ "name": name, "path": path }));
@@ -109,7 +127,7 @@ fn store() -> &'static lingxia::testing::TestStore {
             let mut manifest = json!({
                 "appId": appid, "version": "1.0.0", "logic": true, "pages": pages,
             });
-            if [TABS, GATE_TABS].contains(&appid) {
+            if [TABS, GATE_TABS, PARAMS].contains(&appid) {
                 manifest["tabBar"] = json!({ "items": [{ "page": "home" }, { "page": "list" }] });
             }
             std::fs::write(dir.join("lxapp.json"), manifest.to_string()).unwrap();
@@ -307,6 +325,77 @@ async fn a_tab_asked_of_an_open_lxapp_is_switched_to() {
     stands(TABS, &["home"]).await;
     assert_eq!(app(TABS).get_tabbar().unwrap().get_selected_index(), 0);
     ends(TABS).await;
+}
+
+/// The host shows the page in front of [`PARAMS`]; what its pages heard by then.
+async fn shown() -> Vec<String> {
+    for _ in 0..10 {
+        store().make_views(PARAMS).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    store().load_page(PARAMS).await.unwrap();
+    let page = app(PARAMS).current_page().unwrap();
+    app(PARAMS).on_page_show(format!("{}#{}", page.path(), page.instance_id_string()));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    heard_by(PARAMS).await
+}
+
+/// `lx.nav.go(…)` in [`PARAMS`]; what its pages heard by the time the page shows.
+async fn goes(target: &str) -> Vec<String> {
+    let go = format!("void lx.nav.go({target})");
+    app(PARAMS).eval_logic(go).await.unwrap();
+    shown().await
+}
+
+/// `onParams` and `onShow` are promised in no order.
+fn in_any_order(mut heard: Vec<String>) -> Vec<String> {
+    heard.sort();
+    heard
+}
+
+/// Each time an open page is given params it hears them, and that it shows if it was hidden.
+#[tokio::test(flavor = "multi_thread")]
+async fn params_given_to_an_open_page_reach_its_on_params() {
+    let _turn = alone().await;
+    let none: [&str; 0] = [];
+    opens(PARAMS, None, json!({}));
+    shown().await;
+
+    let chat = "{ page: 'chat', params: { id: '1' } }";
+    assert_eq!(goes(chat).await, ["chat load 1", "chat show"]);
+    // It moves on to another conversation by itself, and a notification brings the first again.
+    opens(PARAMS, Some("chat"), json!({ "id": "1" }));
+    assert_eq!(shown().await, ["chat params 1"]);
+    goes("{ page: 'note' }").await;
+    let again = "{ page: 'chat', params: { id: '2' } }, { reuse: true }";
+    assert_eq!(
+        in_any_order(goes(again).await),
+        ["chat params 2", "chat show"]
+    );
+    assert_eq!(goes(again).await, ["chat params 2"]);
+    assert_eq!(goes("{ page: 'chat' }, { reuse: true }").await, none);
+    pushes(PARAMS, "chat", "");
+    shown().await;
+    opens(PARAMS, Some("chat"), json!({ "id": "2" }));
+    assert_eq!(in_any_order(shown().await), ["chat params 2", "chat show"]);
+
+    let list = "{ tab: 'list', params: { id: '1' } }";
+    assert_eq!(goes(list).await, ["list load 1", "list show"]);
+    assert_eq!(goes(list).await, ["list params 1"]);
+    goes("{ tab: 'home' }").await;
+    // A press on the tab, and a switch without params, give none; it keeps the ones it has.
+    let press = lxapp::LxAppUiEventType::TabBarClick;
+    assert!(app(PARAMS).on_lxapp_event(press, "1".into()));
+    assert_eq!(shown().await, ["list show"]);
+    goes("{ tab: 'home' }").await;
+    assert_eq!(goes("{ tab: 'list' }").await, ["list show"]);
+    goes("{ tab: 'home' }").await;
+    let other = "{ tab: 'list', params: { id: '2' } }";
+    assert_eq!(
+        in_any_order(goes(other).await),
+        ["list params 2", "list show"]
+    );
+    ends(PARAMS).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

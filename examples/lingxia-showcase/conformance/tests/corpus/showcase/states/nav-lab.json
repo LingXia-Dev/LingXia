@@ -1,1 +1,1 @@
-{ "firstVisible": true, "visibleLog": [true], "shows": [null], "current": [] }
+{ "firstVisible": true, "visibleLog": [true], "log": ["load {}", "show"] }

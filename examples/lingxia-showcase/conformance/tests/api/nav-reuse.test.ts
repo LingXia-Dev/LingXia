@@ -6,8 +6,7 @@ import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 interface NavLab {
   firstVisible: boolean | null;
   visibleLog: boolean[];
-  shows: (Record<string, unknown> | null)[];
-  current: Record<string, unknown>[];
+  log: string[];
 }
 
 async function waitForCurrent(app: TestApp, name: string): Promise<PageInfo> {
@@ -46,21 +45,21 @@ test('reuse returns to the open instance and reports one landing', {
   const { app } = bindFixture(t, 'NAV-REUSE-001');
   await startAtHome(app);
 
-  await t.step('a page opened with params is visible as setup runs and gets them on its first onShow', async () => {
+  await t.step('a page opened with params is visible as setup runs and loads with them', async () => {
     await app.logic.eval(async ({ lx }) => {
       await lx.nav.go({ page: 'nav-lab', params: { step: '1' } });
     });
     await waitForCurrent(app, 'nav-lab');
-    const lab = await eventually(() => navLab(app), (lab) => (lab?.shows.length ?? 0) === 1, {
+    const lab = await eventually(() => navLab(app), (lab) => (lab?.log.length ?? 0) === 2, {
       describe: 'nav-lab to record its first onShow',
     });
     expect(lab?.firstVisible).toBe(true);
     expect(lab?.visibleLog).toEqual([true]);
-    expect(lab?.shows).toEqual([{ step: '1' }]);
+    expect(lab?.log).toEqual(['load {"step":"1"}', 'show']);
     expect(await navCurrent(app)).toEqual({ page: 'nav-lab', params: { step: '1' } });
   });
 
-  await t.step('reuse closes the pages above, hands its params to one onShow, and lands once', async () => {
+  await t.step('reuse closes the pages above, gives it the params, and lands once', async () => {
     await app.logic.eval(async ({ lx }) => {
       await lx.nav.go({ page: 'device' });
       await lx.nav.go({ page: 'media' });
@@ -78,13 +77,12 @@ test('reuse returns to the open instance and reports one landing', {
     });
     expect(landings).toEqual(['media', 'nav-lab']);
     expect(await stackNames(app)).toEqual(['home', 'nav-lab']);
-    const lab = await eventually(() => navLab(app), (lab) => (lab?.shows.length ?? 0) === 2, {
+    const lab = await eventually(() => navLab(app), (lab) => (lab?.log.length ?? 0) === 4, {
       describe: 'nav-lab to record the onShow that revealed it',
     });
-    expect(lab?.shows).toEqual([{ step: '1' }, { step: '2' }]);
+    // Either may come first.
+    expect(lab?.log.slice(2).sort()).toEqual(['params {"step":"2"}', 'show']);
     expect(lab?.visibleLog).toEqual([true, false, true]);
-    // The reuse's params are the instance's params now, for every reader.
-    expect(lab?.current).toEqual([{ step: '1' }, { step: '2' }]);
     expect(await navCurrent(app)).toEqual({ page: 'nav-lab', params: { step: '2' } });
   });
 
@@ -103,17 +101,18 @@ test('reuse returns to the open instance and reports one landing', {
       delete (globalThis as { navOrder?: string[] }).navOrder;
       return log;
     });
-    expect(order).toEqual(['result:canceled:user', 'show:{"step":"3"}']);
+    expect(order[0]).toBe('result:canceled:user');
+    expect(order.slice(1).sort()).toEqual(['params {"step":"3"}', 'show']);
   });
 
-  await t.step('reusing the top page shows it again only with params', async () => {
+  await t.step('the top page hears the params of a reuse, and nothing without any', async () => {
     await app.logic.eval(async ({ lx }) => {
       await lx.nav.go({ page: 'nav-lab', params: { step: '4' } }, { reuse: true });
     });
-    let lab = await eventually(() => navLab(app), (lab) => (lab?.shows.length ?? 0) === 4, {
-      describe: 'nav-lab to be shown again with the reuse params',
+    let lab = await eventually(() => navLab(app), (lab) => (lab?.log.length ?? 0) === 7, {
+      describe: 'nav-lab to hear the params of the reuse',
     });
-    expect(lab?.shows[3]).toEqual({ step: '4' });
+    expect(lab?.log[6]).toBe('params {"step":"4"}');
     expect(await navCurrent(app)).toEqual({ page: 'nav-lab', params: { step: '4' } });
 
     await app.logic.eval(async ({ lx }) => {
@@ -121,7 +120,7 @@ test('reuse returns to the open instance and reports one landing', {
       await new Promise<void>((resolve) => setTimeout(() => resolve(), 300));
     });
     lab = await navLab(app);
-    expect(lab?.shows.length).toBe(4);
+    expect(lab?.log.length).toBe(7);
     expect(await navCurrent(app)).toEqual({ page: 'nav-lab', params: { step: '4' } });
   });
 

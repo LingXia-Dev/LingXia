@@ -289,7 +289,6 @@
       "ShareTextBaseOptions",
       "ShareTextOptions",
       "ShareTitleOptions",
-      "ShowOptions",
       "SidebarAction",
       "SidebarActionBase",
       "SidebarActionUpdate",
@@ -412,7 +411,6 @@
       "PluginOpenOptions",
       "ResolvedPlugin",
       "ResultOf",
-      "ShowOptions",
       "Store",
       "StoreOptions",
       "StorePersist",
@@ -1006,11 +1004,11 @@
       "description": "Define a page. Declare what it takes and returns at the top, then its\nbehaviour in one of two forms. `setup(page)` is the form for lifecycle\nhooks and per-instance state: it runs once per instance, before `onLoad`,\nand returns its hooks and `actions`. `actions: page => ({ … })` is the\nshort form for a page with only actions; it also runs once per instance.\n\n```ts\nexport default definePage({\n  params: type<{ id: string }>(),\n  data: { order: null as Order | null },\n  setup(page) {\n    return {\n      async onLoad({ id }) { const order = await load(id); page.update(d => { d.order = order; }); },\n      actions: { close() { return page.close(); } },\n    };\n  },\n});\n\nexport default definePage({\n  data: { count: 0 },\n  actions: page => ({ bump() { page.update(d => { d.count += 1; }); } }),\n});\n```",
       "signatures": [
         {
-          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, SetupActions extends object = {}, DirectActions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}, S = unknown, A = unknown>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors, Data, Follow>",
+          "text": "definePage<Data extends object = {}, Params = UndeclaredParams, Result = never, Messages = never, SetupActions extends object = {}, DirectActions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}, S = unknown, A = unknown>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => ExactSetup<R> & PageSetup<Params, SetupActions> & R & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>): PageDefinition<WithFollowed<Data, Follow>, ResolvedPageActions<SetupActions, DirectActions, A>, Params, Result, Messages, Errors, Data, Follow>",
           "parameters": [
             {
               "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & ExactSetup<R> & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>",
+              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => ExactSetup<R> & PageSetup<Params, SetupActions> & R & SyncSetup<R>); actions?: A & PageActionsInput<PageApi<Data, Params, Result, Messages, Follow>, DirectActions>; } & ForbidSetupAndActions<NoInfer<S>, NoInfer<A>>",
               "required": true
             }
           ],
@@ -1037,7 +1035,6 @@
         "PageSetup",
         "PageSurface",
         "PageTimer",
-        "ShowOptions",
         "SignalOptions",
         "UndeclaredParams",
         "UpdateRecipe",
@@ -5707,7 +5704,7 @@
       "entry": "global",
       "audience": "any",
       "summary": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.",
-      "description": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.\nFor the page's result, messages, or a float/window placement, use `lx.nav.open`.\nSwitch tabs; `params` become the tab's params and reach this switch's `onShow`.\nShow another lxapp, or a URL in the in-app browser, in the main area; or show a surface\n`lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or\nanother lxapp as a sheet, use `lx.nav.open`.",
+      "description": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.\nFor the page's result, messages, or a float/window placement, use `lx.nav.open`.\nSwitch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.\nShow another lxapp, or a URL in the in-app browser, in the main area; or show a surface\n`lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or\nanother lxapp as a sheet, use `lx.nav.open`.",
       "signatures": [
         {
           "text": "go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>",
@@ -5728,7 +5725,7 @@
         },
         {
           "text": "go<T extends TabName>(target: TabTarget<T>): Promise<void>",
-          "doc": "Switch tabs; `params` become the tab's params and reach this switch's `onShow`.",
+          "doc": "Switch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.",
           "parameters": [
             {
               "name": "target",
@@ -8462,8 +8459,8 @@
       "kind": "property",
       "entry": "@lingxia/logic",
       "audience": "any",
-      "summary": "This instance's params: what it opened with, replaced by each showing that carries params.",
-      "description": "This instance's params: what it opened with, replaced by each showing that carries params.",
+      "summary": "This instance's params: what it opened with, until `onParams` hears of others.",
+      "description": "This instance's params: what it opened with, until `onParams` hears of others.",
       "signatures": [],
       "type": "NonNullable<Params>",
       "types": [],
@@ -13528,8 +13525,8 @@
           "name": "reuse",
           "type": "boolean | undefined",
           "required": false,
-          "summary": "Return to the page's topmost open instance: the pages above it close as `back(n)` closes them (`onUnload`, results canceled), and `params` become its params and reach the `onShow` that reveals it.",
-          "description": "Return to the page's topmost open instance: the pages above it close as `back(n)` closes\nthem (`onUnload`, results canceled), and `params` become its params and reach the `onShow`\nthat reveals it. Already on top: params show it again, none do nothing. With none open,\nthe page opens as the other options say. The instance keeps its opener."
+          "summary": "Return to the page's topmost open instance: the pages above it close as `back(n)` closes them (`onUnload`, results canceled), and `params` become its params and reach its `onParams`, also when it is on top already.",
+          "description": "Return to the page's topmost open instance: the pages above it close as `back(n)` closes\nthem (`onUnload`, results canceled), and `params` become its params and reach its\n`onParams`, also when it is on top already. With none open, the page opens as the other\noptions say. The instance keeps its opener."
         },
         {
           "name": "replace",
@@ -15126,7 +15123,7 @@
           "type": "{ <N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>; <T extends TabName>(target: TabTarget<T>): Promise<void>; (target: AppTarget | UrlTarget | DeclaredTarget): Promise<void>; }",
           "required": true,
           "summary": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.",
-          "description": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.\nFor the page's result, messages, or a float/window placement, use `lx.nav.open`.\nSwitch tabs; `params` become the tab's params and reach this switch's `onShow`.\nShow another lxapp, or a URL in the in-app browser, in the main area; or show a surface\n`lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or\nanother lxapp as a sheet, use `lx.nav.open`.",
+          "description": "Go to a page on the main stack and settle once it is on screen: pushed, or as `options` say.\nFor the page's result, messages, or a float/window placement, use `lx.nav.open`.\nSwitch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.\nShow another lxapp, or a URL in the in-app browser, in the main area; or show a surface\n`lingxia.yaml` declares, where it declares it. Settles once it is shown. For a handle, or\nanother lxapp as a sheet, use `lx.nav.open`.",
           "tags": {
             "throws": [
               {
@@ -16223,8 +16220,8 @@
           "name": "params",
           "type": "Params",
           "required": true,
-          "summary": "This instance's params: what it opened with, replaced by each showing that carries params.",
-          "description": "This instance's params: what it opened with, replaced by each showing that carries params."
+          "summary": "This instance's params: what it opened with, until `onParams` hears of others.",
+          "description": "This instance's params: what it opened with, until `onParams` hears of others."
         },
         {
           "name": "name",
@@ -16676,7 +16673,7 @@
       "name": "PageHookName",
       "summary": "Lifecycle hook names a page's `setup` may return.",
       "description": "Lifecycle hook names a page's `setup` may return.",
-      "text": "\"onLoad\" | \"onShow\" | \"onReady\" | \"onHide\" | \"onUnload\" | \"onRefresh\"",
+      "text": "\"onShow\" | \"onHide\" | \"onLoad\" | \"onParams\" | \"onReady\" | \"onUnload\" | \"onRefresh\"",
       "fields": [],
       "source": "src/page.ts:52"
     },
@@ -16791,8 +16788,15 @@
           "description": "Runs once with the params the page was opened with."
         },
         {
+          "name": "onParams",
+          "type": "((params: Params) => void | Promise<void>) | undefined",
+          "required": false,
+          "summary": "Runs each time params are given to the open page, by a tab switch or a `reuse` with `params`.",
+          "description": "Runs each time params are given to the open page, by a tab switch or a `reuse` with `params`.\nAlso when they are the ones it has: the person may have moved on inside the page since. A\nnotification or link reaches it only on a tab, or with the params the page already has; with\nothers it opens a new page on top. `page.params` is new by then. It may come before or after\n`onShow`."
+        },
+        {
           "name": "onShow",
-          "type": "((options: ShowOptions<Params>) => void | Promise<void>) | undefined",
+          "type": "(() => void | Promise<void>) | undefined",
           "required": false,
           "summary": "Runs each time the page comes on screen.",
           "description": "Runs each time the page comes on screen."
@@ -16833,7 +16837,7 @@
           "description": "The page's whole View-callable surface. Actions are called with `this` undefined."
         }
       ],
-      "source": "src/page.ts:66"
+      "source": "src/page.ts:57"
     },
     {
       "name": "PageSurface",
@@ -18799,21 +18803,6 @@
       "source": "src/generated/logic.ts:3214"
     },
     {
-      "name": "ShowOptions",
-      "summary": "What `onShow` receives.",
-      "description": "What `onShow` receives.",
-      "fields": [
-        {
-          "name": "params",
-          "type": "Params | undefined",
-          "required": false,
-          "summary": "The params this showing arrived with: an open, a tab switch or a reuse that carried params (also when the page was already on screen); absent on every other show.",
-          "description": "The params this showing arrived with: an open, a tab switch or a reuse that carried params\n(also when the page was already on screen); absent on every other show."
-        }
-      ],
-      "source": "src/page.ts:57"
-    },
-    {
       "name": "SidebarAction",
       "summary": "One app-declared shell sidebar action.",
       "description": "One app-declared shell sidebar action. It is a stateless command, not a\nselectable navigation item: the shell invokes `onSelect` once and\ndoes not infer a target or active state.\n`value` is footer-only, so a header action with one does not type-check. In the\ncollapsed rail every action is an icon button; cell size, row, weight, color and\nselected state are the shell's.",
@@ -20050,8 +20039,8 @@
           "name": "params",
           "type": "PageParams | undefined",
           "required": false,
-          "summary": "The tab page's params from now on, handed to its `onShow` for this switch; a tab not created yet also loads with them.",
-          "description": "The tab page's params from now on, handed to its `onShow` for this switch; a tab not created yet also loads with them."
+          "summary": "The tab page's params from now on: its `onParams` hears them, or its `onLoad` on the first visit.",
+          "description": "The tab page's params from now on: its `onParams` hears them, or its `onLoad` on the first visit."
         }
       ],
       "source": "src/generated/logic.ts:171"
@@ -21391,7 +21380,7 @@
       "fields": [
         {
           "name": "setup",
-          "type": "(S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, SetupActions> & R & { [K in keyof R]: K extends PageHookName | \"actions\" ? R[K] : Lowercase<K & string> extends \"onload\" | \"onshow\" | \"onready\" | \"onhide\" | \"onunload\" | \"onrefresh\" ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook`; } : { 'LingXia type error': `'${K & string}' is not a lifecycle hook; put View-callable functions under actions`; }; } & (R extends PromiseLike<unknown> ? { 'LingXia type error': \"setup is synchronous; start async work in onLoad\"; } : unknown))) | undefined",
+          "type": "(S & ((page: PageApi<Data, Params, Result, Messages, Follow>) => { [K in keyof R]: K extends \"onShow\" | \"onHide\" ? R[K] extends () => unknown ? R[K] : { 'LingXia type error': `${K} gets nothing; onParams gets the params given to an open page`; } : K extends PageHookName | \"actions\" ? R[K] : Lowercase<K & string> extends \"onshow\" | \"onhide\" | \"onload\" | \"onparams\" | \"onready\" | \"onunload\" | \"onrefresh\" ? { 'LingXia type error': `'${K & string}' differs only in case from a lifecycle hook`; } : { 'LingXia type error': `'${K & string}' is not a lifecycle hook; put View-callable functions under actions`; }; } & PageSetup<Params, SetupActions> & R & (R extends PromiseLike<unknown> ? { 'LingXia type error': \"setup is synchronous; start async work in onLoad\"; } : unknown))) | undefined",
           "required": false,
           "summary": "Runs once per instance, before `onLoad`, and returns its hooks and `actions`.",
           "description": "Runs once per instance, before `onLoad`, and returns its hooks and `actions`."

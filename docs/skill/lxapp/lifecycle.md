@@ -53,6 +53,10 @@ page instance. They advance independently.
 - **Page hooks of one page run in order, each awaited.** An `async onLoad`
   settles before that page's `onShow` starts. Different pages do not wait on
   each other.
+- **At both levels a request has a hook of its own, and show and hide only say what can be seen.**
+  The lxapp hears what is asked in `onOpen`, an open page the params it is given in `onParams`.
+  `onParams` may come before or after `onShow`, so each must stand on its own. Params given while
+  the page loads wait for `onLoad`, all in order.
 - **`page.signal` aborts before `onUnload`.**
 - **`onRefresh` holds the indicator until it settles.** A pull and
   `page.refresh()` both run it; return the fetch's promise. There is no stop call.
@@ -181,15 +185,19 @@ Other tab pages may be preloaded but get no hook until first selected.
 | `lx.nav.go({ page })` | New instance: `onLoad` → `onShow` → `onReady` | `onHide`, `data` kept |
 | `go(…, { replace: true })` | New instance: `onLoad` → `onShow` → `onReady` | `onUnload` |
 | `lx.nav.back` | `onShow` only, `data` kept | Each popped page: `onUnload` |
-| `go(…, { reuse: true })`, an instance open | `onShow` only, `data` kept | Each page above it: `onUnload` |
+| `go(…, { reuse: true })`, an instance open | `onParams` if any are given, `onShow` if it was not on top; `data` kept | Each page above it: `onUnload` |
 | `go({ tab })`, first visit | `onLoad` → `onShow` → `onReady` | Left tab: `onHide`; pushed pages: `onUnload` |
-| `go({ tab })`, later visits | `onShow` only, `data` kept | Same |
+| `go({ tab })`, later visits | `onParams` if any are given, `onShow` if it was not in front; `data` kept | Same |
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
-| Page asked of an open lxapp, its params as they are there | `onShow` only, `data` kept; nothing when on top | Each page above it: `onUnload` |
+| Page asked of an open lxapp, its params as they are there | As a `reuse` | Each page above it: `onUnload` |
 | The same with other params | New instance: `onLoad` → `onShow` → `onReady`. A tab is switched to: as `go({ tab })` | `onHide`, `data` kept |
 | Host background / foreground | `onShow` | `onHide` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 
+- **`onParams` or a new page.** A notification or link reaches `onParams` only on a tab, or with the
+  params the page already has. With others it opens a new page on top. One chat page for all
+  conversations: `onOpen({ page, params }) { if (page === 'chat') return { page, params, reuse: true }; }`,
+  and load in both `onLoad` and `onParams`.
 - **`onReady` fires once per rendered document, not per entry.** A return to a
   kept page gets `onShow` only.
 - **WebView pages: a hidden page can lose its WebView without a hook.** Desktop

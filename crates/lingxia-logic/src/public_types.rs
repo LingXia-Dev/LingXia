@@ -103,7 +103,7 @@ rong::js_api! {
 } | {
     /** A page hook or page timer threw or rejected. */
     kind: 'hook';
-    /** `onLoad`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
+    /** `onLoad`, `onParams`, `onShow`, `onReady`, `onHide`, `onUnload`, `onRefresh`, `every` or `after`. */
     hook: string;
 } | {
     /** An App hook, a store callback, module code, or a promise nothing awaited or caught. */

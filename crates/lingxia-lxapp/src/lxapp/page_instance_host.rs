@@ -1668,30 +1668,38 @@ impl LxApp {
 
     /// Back to the topmost instance of `url`'s page on the stack, closing the pages above it as
     /// a back by that many does (their results settle canceled); `url`'s params become its
-    /// params and reach the `onShow` that reveals it. `false` when no instance is on the stack:
+    /// params, which its `onParams` hears. `false` when no instance is on the stack:
     /// the caller opens one.
     pub fn reuse_page(&self, url: &str) -> Result<bool, lingxia_error::Error> {
         let resolved = self.resolve_entry_route(url);
         let path = resolved.internal_path().to_string();
         let pages = self.get_page_stack_pages();
         let paths: Vec<String> = pages.iter().map(|page| page.path()).collect();
-        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
-            .ok()
-            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())?;
+        let Some(depth) = paths.iter().rev().position(|entry| *entry == path) else {
             return Ok(false);
         };
-        let target = &pages[pages.len() - 1 - plan.depth()];
-        target.hand_off(params);
-        match plan {
-            ReusePlan::Stay => {}
-            ReusePlan::ShowAgain => {
-                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-                self.publish_current_page();
-            }
-            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
-        }
+        let target = &pages[pages.len() - 1 - depth];
+        self.return_to(target, depth, params)?;
         Ok(true)
+    }
+
+    /// Back to `page`, open `depth` pages below the top, giving it `params` if there are any.
+    pub(crate) fn return_to(
+        &self,
+        page: &PageInstance,
+        depth: usize,
+        params: serde_json::Value,
+    ) -> Result<(), lingxia_error::Error> {
+        if params.as_object().is_some_and(|params| !params.is_empty()) {
+            page.give(params);
+        }
+        if depth > 0 {
+            return self.current_page()?.navigate_back(depth as u32);
+        }
+        self.publish_current_page();
+        page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnParams);
+        Ok(())
     }
 
     /// Reuse within the active plugin flow's contiguous stack segment `[base_stack_len..]`.
@@ -1709,22 +1717,12 @@ impl LxApp {
         }
         let flow_pages = &pages[base..];
         let paths: Vec<String> = flow_pages.iter().map(|page| page.path()).collect();
-        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
-            .ok()
-            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())?;
+        let Some(depth) = paths.iter().rev().position(|entry| *entry == path) else {
             return Ok(false);
         };
-        let target = &flow_pages[flow_pages.len() - 1 - plan.depth()];
-        target.hand_off(params);
-        match plan {
-            ReusePlan::Stay => {}
-            ReusePlan::ShowAgain => {
-                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-                self.publish_current_page();
-            }
-            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
-        }
+        let target = &flow_pages[flow_pages.len() - 1 - depth];
+        self.return_to(target, depth, params)?;
         Ok(true)
     }
 
@@ -1853,34 +1851,6 @@ impl NavCurrent {
         self.value = Some(value);
         self.revision += 1;
         true
-    }
-}
-
-#[derive(Debug, PartialEq)]
-enum ReusePlan {
-    /// Already on top and no params: nothing moves and nothing is shown.
-    Stay,
-    /// Already on top with params: shown again with them, without a navigation.
-    ShowAgain,
-    /// Close this many pages above it.
-    Back(usize),
-}
-
-impl ReusePlan {
-    fn depth(&self) -> usize {
-        match self {
-            Self::Stay | Self::ShowAgain => 0,
-            Self::Back(depth) => *depth,
-        }
-    }
-}
-
-/// How a reuse reaches the topmost stack entry on `path`; `None` when none is on the stack.
-fn reuse_plan(stack_paths: &[String], path: &str, carries_params: bool) -> Option<ReusePlan> {
-    match stack_paths.iter().rev().position(|entry| entry == path)? {
-        0 if carries_params => Some(ReusePlan::ShowAgain),
-        0 => Some(ReusePlan::Stay),
-        depth => Some(ReusePlan::Back(depth)),
     }
 }
 
@@ -2196,49 +2166,6 @@ mod tests {
         let error = validate_navigation_stack(&stack, None, "pages/new", NavigationType::Forward)
             .unwrap_err();
         assert_eq!(navigation_reason(error), "stackFull");
-    }
-
-    #[test]
-    fn reuse_returns_to_the_topmost_instance_of_the_page() {
-        use super::{ReusePlan, reuse_plan};
-        let stack: Vec<String> = [
-            "pages/home",
-            "pages/cart",
-            "pages/item",
-            "pages/cart",
-            "pages/pay",
-        ]
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-        assert_eq!(
-            reuse_plan(&stack, "pages/cart", false),
-            Some(ReusePlan::Back(1)),
-            "the upper of two, one page above it"
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/home", true),
-            Some(ReusePlan::Back(4))
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/other", true),
-            None,
-            "none open: a plain go"
-        );
-    }
-
-    #[test]
-    fn reusing_the_top_page_shows_it_again_only_with_params() {
-        use super::{ReusePlan, reuse_plan};
-        let stack = vec!["pages/home".to_string(), "pages/pay".to_string()];
-        assert_eq!(
-            reuse_plan(&stack, "pages/pay", true),
-            Some(ReusePlan::ShowAgain)
-        );
-        assert_eq!(
-            reuse_plan(&stack, "pages/pay", false),
-            Some(ReusePlan::Stay)
-        );
     }
 
     #[test]

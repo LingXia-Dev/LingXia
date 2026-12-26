@@ -69,6 +69,8 @@ impl fmt::Display for AppServiceEvent {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum PageLifecycleEvent {
     OnLoad,
+    /// Params given to an open page. Dispatched, it delivers those that wait.
+    OnParams,
     OnReady,
     OnShow,
     OnHide,
@@ -77,8 +79,9 @@ pub enum PageLifecycleEvent {
 }
 
 impl PageLifecycleEvent {
-    pub const ALL: [PageLifecycleEvent; 6] = [
+    pub const ALL: [PageLifecycleEvent; 7] = [
         PageLifecycleEvent::OnLoad,
+        PageLifecycleEvent::OnParams,
         PageLifecycleEvent::OnReady,
         PageLifecycleEvent::OnShow,
         PageLifecycleEvent::OnHide,
@@ -89,6 +92,7 @@ impl PageLifecycleEvent {
     pub fn as_str(&self) -> &'static str {
         match self {
             PageLifecycleEvent::OnLoad => "onLoad",
+            PageLifecycleEvent::OnParams => "onParams",
             PageLifecycleEvent::OnReady => "onReady",
             PageLifecycleEvent::OnShow => "onShow",
             PageLifecycleEvent::OnHide => "onHide",

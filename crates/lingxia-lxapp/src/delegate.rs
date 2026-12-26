@@ -544,9 +544,8 @@ impl LxApp {
             let current_page = self
                 .get_page(&current_page_path)
                 .unwrap_or_else(|| self.get_or_create_page(&current_page_path));
-            let target_page = self.get_or_create_page(&tab_path);
             if current_page
-                .navigate_to(target_page, NavigationType::SwitchTab)
+                .navigate_to_url(&tab_path, NavigationType::SwitchTab)
                 .is_ok()
             {
                 return true;
@@ -683,8 +682,7 @@ impl LxApp {
         let page = self
             .get_page(&path)
             .unwrap_or_else(|| self.get_or_create_page(&path));
-        let target_page = self.get_or_create_page(&home_route);
-        page.navigate_to(target_page, navigate_type).map(drop)
+        page.navigate_to_url(&home_route, navigate_type).map(drop)
     }
 
     /// Handle navigation bar button click

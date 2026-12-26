@@ -130,9 +130,9 @@ export type MessageOut<M> = [M] extends [never] ? unknown : M extends { out: inf
 export type GoOptions = {
     /**
      * Return to the page's topmost open instance: the pages above it close as `back(n)` closes
-     * them (`onUnload`, results canceled), and `params` become its params and reach the `onShow`
-     * that reveals it. Already on top: params show it again, none do nothing. With none open,
-     * the page opens as the other options say. The instance keeps its opener.
+     * them (`onUnload`, results canceled), and `params` become its params and reach its
+     * `onParams`, also when it is on top already. With none open, the page opens as the other
+     * options say. The instance keeps its opener.
      */
     reuse?: boolean;
     /** Replace the current page instead of pushing; the new page inherits its opener and pending result. With `reuse`, only when no instance is open. */
@@ -172,7 +172,7 @@ export type TabTarget<N = TabName> = {
     app?: never;
     url?: never;
     declared?: never;
-    /** The tab page's params from now on, handed to its `onShow` for this switch; a tab not created yet also loads with them. */
+    /** The tab page's params from now on: its `onParams` hears them, or its `onLoad` on the first visit. */
     params?: TabParams<N>;
 };
 
@@ -294,7 +294,7 @@ export interface NavApi {
    */
   go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
   /**
-   * Switch tabs; `params` become the tab's params and reach this switch's `onShow`.
+   * Switch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.
    * @throws {E_NOT_FOUND} An undeclared tab.
    */
   go<T extends TabName>(target: TabTarget<T>): Promise<void>;

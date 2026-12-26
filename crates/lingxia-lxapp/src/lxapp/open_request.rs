@@ -225,8 +225,7 @@ impl LxApp {
             .rev()
             .position(|page| page.path() == asked.path && page.automation_state().query == params);
         match open {
-            Some(0) => {}
-            Some(depth) => current.navigate_back(depth as u32)?,
+            Some(depth) => self.return_to(&pages[pages.len() - 1 - depth], depth, params)?,
             None => {
                 let full = pages.len() >= PAGE_STACK_MAX;
                 let way = match full {
