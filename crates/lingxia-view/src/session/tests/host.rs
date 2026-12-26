@@ -126,6 +126,8 @@ struct Fake {
     costs: Mutex<Option<Costs>>,
     /// Answers to the next `edit_text` calls; `Applied` once they run out.
     edit_outcomes: Mutex<std::collections::VecDeque<EditOutcome>>,
+    /// The next frame built says it began, then waits to be let go.
+    build_gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
 }
 
 impl Fake {
@@ -162,6 +164,11 @@ impl Presenter for Fake {
         _: SurfaceTicket,
         generation: CommitTicket,
     ) -> Result<Option<Encoded>, String> {
+        let gate = self.build_gate.lock().unwrap().take();
+        if let Some((began, go)) = gate {
+            began.send(()).unwrap();
+            go.recv_timeout(Duration::from_secs(30)).unwrap();
+        }
         {
             let mut log = self.log.lock().unwrap();
             log.generations.push(generation);
@@ -502,6 +509,7 @@ impl Platform {
                 holds_outgoing: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
+                build_gate: Default::default(),
             },
             worker.clone(),
             logic,
@@ -10205,6 +10213,8 @@ mod menu_drag;
 
 #[path = "cursor.rs"]
 mod cursor;
+#[path = "drag_settle.rs"]
+mod drag_settle;
 
 /// A page's `fetch` reaches the platform loader as a `fetch:` source, read under the fetch cap,
 /// and its body comes back whole past the image cap.
