@@ -173,6 +173,10 @@ name = "service_env_routes"
 required-features = ["testing"]
 
 [[test]]
+name = "open_request"
+required-features = ["testing", "standard"]
+
+[[test]]
 name = "logic_call"
 required-features = ["testing", "standard"]
 

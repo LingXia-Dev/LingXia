@@ -190,11 +190,16 @@ impl LxAppDelegate for LxApp {
         }
 
         let previous_appid = lxapp::get_current_lxapp().0;
+        let was_already_opened = self.is_opened();
+        let current_path = self.peek_current_page_path();
 
-        let raw_url = if path.is_empty() {
-            self.config().get_initial_route()
-        } else {
+        let raw_url = if !path.is_empty() {
             path
+        } else {
+            current_path
+                .clone()
+                .filter(|_| was_already_opened)
+                .unwrap_or_else(|| self.config().get_initial_route())
         };
 
         let resolved = crate::route::resolve_route(&self, &raw_url).unwrap_or_else(|e| {
@@ -209,8 +214,7 @@ impl LxAppDelegate for LxApp {
             }
         });
 
-        let resolved_path = resolved.internal_path();
-        let was_already_opened = self.is_opened();
+        let mut resolved_path = resolved.internal_path();
         let options_untold = std::mem::take(&mut self.state.lock().unwrap().options_untold);
         // A host can ask for the page an open just made once more while it mounts it.
         let nothing_new = was_already_opened
@@ -218,7 +222,7 @@ impl LxAppDelegate for LxApp {
             && !options_untold
             && previous_appid == self.appid
             && resolved.query.as_deref().is_none_or(str::is_empty)
-            && self.peek_current_page_path().as_deref() == Some(resolved_path.as_str());
+            && current_path.as_deref() == Some(resolved_path.as_str());
         self.mark_shown();
         // Logic launched with no page already ran onLaunch: this open's query or link
         // reaches it through onShow, as a reopen's does.
@@ -308,25 +312,22 @@ impl LxAppDelegate for LxApp {
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or_default();
             let _ = lxapp::metadata::touch_last_open(&self.appid, self.release_type, now);
-        } else if self.peek_current_page_path().as_deref() != Some(resolved_path.as_str()) {
-            // Reopening a live instance *at a named page* — a notification
-            // target, an App Link, a host route. A reopen that names no page
-            // never reaches here (it returns through `reenter_from_link`), so
-            // the landing page has to join the stack the way a push does.
-            // Without this the page renders while the page stack still
-            // reports the old top, and back leaves from the wrong entry.
+        } else if let Some(current_path) = current_path {
+            // The host says which page it shows. One that is nowhere on the stack is asked for by
+            // host code, which opened the lxapp at it by itself.
+            if !self.get_page_stack_paths().contains(&resolved_path) {
+                self.state.lock().unwrap().asked_page = Some(raw_url);
+            }
+            resolved_path = current_path;
+        } else {
+            // Its window closed while a browser start page kept the session: no page is left.
             let page = self.get_or_create_page(&resolved_path);
-            // The query rides the startup options for a named page; only a
-            // link-shaped target carries its own on the resolved route.
             let query = resolved
                 .query
                 .clone()
                 .unwrap_or_else(|| self.state.lock().unwrap().startup_options.query.clone());
             page.set_query(query);
             let _ = self.push_to_page_stack(&page);
-            // Entering the page is what starts it. Without this the instance
-            // sits `unstarted` behind an attached but empty WebView — onLoad
-            // is allowed to repeat for a re-navigation carrying new params.
             page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
             self.publish_current_page();
         }
@@ -370,6 +371,9 @@ impl LxAppDelegate for LxApp {
             let args_str = serde_json::to_string(&args).ok();
             let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
             self.consume_app_link_scene();
+        }
+        if was_already_opened {
+            self.open_asked_page();
         }
         self.trigger_home_update_check_once();
 

@@ -348,7 +348,7 @@ impl LxApp {
             ));
         }
         let target_url = self.build_page_target_url(&target, query.as_ref())?;
-        let resolved = self.resolve_page_target(&target, query.as_ref())?;
+        let mut resolved = self.resolve_page_target(&target, query.as_ref())?;
 
         // Keep AppService alive only for logic-enabled apps.
         if self.logic_enabled()
@@ -370,15 +370,19 @@ impl LxApp {
                 page
             }
             false => {
-                let resolved_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
+                let opened_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
                     self.clone_arc(),
                     target_url,
                     self.session.id,
                 );
-                if resolved_path.is_empty() {
+                if opened_path.is_empty() {
                     return Err(lingxia_error::Error::not_supported(
                         "failed to open page instance for current session",
                     ));
+                }
+                // An lxapp that was open shows its current page, and opens this one after it.
+                if opened_path != resolved.path {
+                    resolved = self.resolve_page_target(&PageTarget::Path(opened_path), None)?;
                 }
 
                 if let Some(page) = self.get_page(&resolved.path) {

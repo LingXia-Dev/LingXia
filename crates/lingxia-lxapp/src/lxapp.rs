@@ -93,6 +93,7 @@ pub mod localized_text;
 mod messages;
 pub(crate) mod metadata;
 pub mod navbar;
+mod open_request;
 pub mod page_chrome;
 pub(crate) mod page_discard;
 mod page_instance_host;
@@ -1466,6 +1467,9 @@ pub(crate) struct LxAppState {
     /// An open left `startup_options`, a link among them, that no App `onShow` has carried yet.
     pub(crate) options_untold: bool,
 
+    /// The URL of a page asked of this open lxapp, to open once the host shows it.
+    pub(crate) asked_page: Option<String>,
+
     /// Shell region currently owned by this live lxapp presentation. This is
     /// claimed atomically before platform presentation starts and released only
     /// by a real close; hide/show keeps the claim.
@@ -1501,6 +1505,7 @@ impl LxAppState {
             page_chrome_layouts: HashMap::new(),
             startup_options: LxAppStartupOptions::default(),
             options_untold: false,
+            asked_page: None,
             open_region: None,
             surfaces: Mutex::new(SurfaceRecords::new()),
             more_actions: LxAppMoreActionState::default(),
@@ -5366,9 +5371,9 @@ impl LxApp {
                 page.push_floats();
             }
         }
-        // Already showing this lxapp, and the link did not name a page: keep
-        // the current page and let Logic route from query (`App.onShow`).
-        if !claimed && options.path.is_empty() && options.page.is_none() {
+        // Open already: it is shown as it is, and a page the open names opens in its stack.
+        let names_page = !options.path.is_empty() || options.page.is_some();
+        if !claimed && (!names_page || self.is_opened() && self.current_page().is_ok()) {
             self.show_due.store(true, Ordering::SeqCst);
             return self.reenter_from_link(options).inspect_err(|_| {
                 self.open_settled();
@@ -5425,11 +5430,23 @@ impl LxApp {
         // the new call's presentation.
         let sheet_update =
             options.open_mode == lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet;
-        let current_path = self
-            .peek_current_page_path()
-            .unwrap_or_else(|| self.initial_route());
+        let asked_page = match !options.path.is_empty() || options.page.is_some() {
+            true => {
+                let url = options.resolved_url(self)?;
+                Some((self.resolve_entry_path(&url), url))
+            }
+            false => None,
+        };
+        let shown = self.current_page().ok();
+        let current_path = shown
+            .as_ref()
+            .map_or_else(|| self.initial_route(), |page| page.path());
         {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            if let Some((path, url)) = asked_page {
+                state.startup_options.path = path;
+                state.asked_page = Some(url);
+            }
             state.startup_options.query = options.query;
             state.startup_options.scene = options.scene;
             state.startup_options.link_url = options.link_url;
@@ -5453,7 +5470,7 @@ impl LxApp {
                     .map(Option::as_deref),
             )
         {
-            let page = self.get_or_create_page(&current_path);
+            let page = shown.unwrap_or_else(|| self.get_or_create_page(&current_path));
             let title = self.listing_name();
             let stored = self
                 .state
@@ -5469,12 +5486,10 @@ impl LxApp {
             // A host that only presents never reaches on_lxapp_opened, which
             // sends the outgoing app onHide and this one onShow with the new query.
             if contract.runtime_creates_first_page {
-                let query =
-                    (!stored.query.is_empty()).then(|| PageQueryInput::Raw(stored.query.clone()));
                 self.create_page_instance(
                     PageOwner::Scene(SceneId("system".to_string())),
                     PageTarget::Path(current_path.clone()),
-                    query,
+                    None,
                     if is_panel {
                         PresentationKind::Panel
                     } else {
@@ -5626,6 +5641,7 @@ impl LxApp {
         }
         let _ = self.appservice_notify(AppServiceEvent::OnShow, Some(args.to_string()));
         self.consume_app_link_scene();
+        self.open_asked_page();
     }
 
     pub(crate) fn consume_app_link_scene(&self) {
