@@ -185,6 +185,7 @@ class macOSLxApp: ObservableObject {
     /// Also called when a window changes which lxapps it shows.
     @MainActor
     static func syncFocus() {
+        if NSApp.isActive { LxAppShell.actOutside.seen() }
         let focused = keyWindowAppIds
         guard focused != focusedAppIds else { return }
         for appId in focusedAppIds.subtracting(focused) {

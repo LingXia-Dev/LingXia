@@ -17,18 +17,31 @@ final class ActOutsideTests: XCTestCase {
         XCTAssertFalse(act.take(now: 111))
     }
 
-    func testAWindowInTheDockComesBackForThePersonAndNotForTheAppsOwnOpen() {
+    func testAWindowComesForwardForThePersonAndForNoFloatOfTheAppsOwn() {
         var act = ActOutside()
-        func opens(putAway: Bool, active: Bool = false, driven: Bool = false) -> Bool {
-            act.bringsForward(putAway: putAway, appActive: active, driven: driven, now: 100)
+        for float in [false, true] {
+            func opens(putAway: Bool, active: Bool = false, driven: Bool = false) -> Bool {
+                act.bringsForward(putAway: putAway, appActive: active, driven: driven, float: float, now: 100)
+            }
+            XCTAssertFalse(opens(putAway: true))
+            XCTAssertEqual(opens(putAway: false), !float, "up, behind another program")
+            XCTAssertFalse(opens(putAway: false, driven: true))
+            XCTAssertTrue(opens(putAway: true, active: true, driven: true))
+            for putAway in [true, false] {
+                act.mark(now: 99)
+                XCTAssertTrue(opens(putAway: putAway, driven: true))
+                XCTAssertFalse(opens(putAway: putAway, driven: true))
+            }
         }
-        XCTAssertFalse(opens(putAway: true))
-        XCTAssertTrue(opens(putAway: false))
-        XCTAssertFalse(opens(putAway: false, driven: true))
-        XCTAssertTrue(opens(putAway: true, active: true, driven: true))
-        act.mark(now: 99)
-        XCTAssertTrue(opens(putAway: true, driven: true))
-        XCTAssertFalse(opens(putAway: true))
+    }
+
+    func testAFloatDoesNotTakeAnLxappsTurnToComeForward() {
+        var act = ActOutside()
+        act.mounts("a", appActive: true)
+        act.mounts("b", appActive: false)
+        XCTAssertFalse(act.bringsForward(putAway: false, appActive: false, driven: false, float: true, now: 100))
+        XCTAssertTrue(
+            act.bringsForward(putAway: false, appActive: false, driven: false, opened: "b", shown: true, now: 100))
     }
 
     /// The window is up: the open needs no press to come in front, and must not leave it behind.
@@ -37,6 +50,39 @@ final class ActOutsideTests: XCTestCase {
         act.mark(now: 99)
         XCTAssertTrue(act.bringsForward(putAway: false, appActive: true, driven: false, now: 100))
         XCTAssertFalse(act.take(now: 101))
+    }
+
+    func testAnLxappThatOpensItselfAgainStaysBehindAnotherProgram() {
+        var act = ActOutside()
+        act.mounts("a", appActive: true)
+        func opensAgain(active: Bool = false) -> Bool {
+            act.bringsForward(putAway: false, appActive: active, driven: false, opened: "a", shown: true, now: 100)
+        }
+        XCTAssertFalse(opensAgain())
+        act.mark(now: 99)
+        XCTAssertTrue(opensAgain(), "the tray was pressed")
+        XCTAssertFalse(opensAgain())
+        XCTAssertTrue(opensAgain(active: true))
+    }
+
+    /// Its page is there before the open asks to come in front.
+    func testAnLxappNewToTheWindowComesForwardOnce() {
+        var act = ActOutside()
+        func opens(_ appId: String, shown: Bool = true) -> Bool {
+            act.bringsForward(putAway: false, appActive: false, driven: false, opened: appId, shown: shown, now: 100)
+        }
+        act.mounts("a", appActive: true)
+        act.mounts("b", appActive: false)
+        XCTAssertTrue(opens("b"))
+        act.mounts("b", appActive: false)
+        XCTAssertFalse(opens("b"), "a restart brings back what was there")
+        act.mounts("a", appActive: false)
+        act.seen()
+        XCTAssertFalse(opens("a"), "the user was back since")
+        // One that is in the window already is mounted after it asked.
+        XCTAssertTrue(opens("b", shown: false))
+        act.mounts("b", appActive: false)
+        XCTAssertFalse(opens("b"))
     }
 
     @MainActor

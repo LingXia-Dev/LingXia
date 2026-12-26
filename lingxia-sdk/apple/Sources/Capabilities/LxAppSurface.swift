@@ -1541,7 +1541,7 @@ enum LxAppSurface {
     /// A float is an `NSPanel` with `isFloatingPanel`, which would paint over
     /// the host's normal-level chip. A child surface stays at the host's
     /// level, and the chip is ordered after this window.
-    private static func orderSurface(_ window: NSWindow, parent: NSWindow?, takesKeyboard: Bool = true) {
+    static func orderSurface(_ window: NSWindow, parent: NSWindow?, takesKeyboard: Bool = true) {
         defer { GpuOverlays.presents(window, touched: true) }
         if let parent {
             if let panel = window as? NSPanel {
@@ -1552,7 +1552,15 @@ enum LxAppSurface {
                 parent.addChildWindow(window, ordered: .above)
             }
         }
-        if takesKeyboard { window.makeKeyAndOrderFront(nil) } else { window.orderFront(nil) }
+        // In front of the app's windows, it would lift its host over those of other programs.
+        if !NSApp.isActive, let parent, parent.isVisible {
+            if !window.isVisible { window.order(.above, relativeTo: parent.windowNumber) }
+            if takesKeyboard { window.makeKey() }
+        } else if takesKeyboard {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFront(nil)
+        }
         DevServiceMarkWindow.noteChildWindow(of: parent ?? window)
     }
 

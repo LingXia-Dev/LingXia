@@ -1874,20 +1874,24 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         raise()
     }
 
-    /// The app opened something in the window, which stays where the user put it.
-    func orderFrontForOpen() {
+    /// The app opened something in the window, which stays where the user put it. `main` is the
+    /// lxapp it opened as the main, which may be there already.
+    func orderFrontForOpen(main: String? = nil, float: Bool = false) {
         guard Self.actOutside.bringsForward(
             putAway: isPutAway,
             appActive: NSApp.isActive,
-            driven: DevSession.attached
+            driven: DevSession.attached,
+            opened: main,
+            shown: main != nil && main == attachedMainAppId,
+            float: float
         ) else { return }
         raise()
     }
 
-    /// A float opened over the window, as anything else the app opens in it. Over one that stays
-    /// put away it waits, see `LxAppSurface.hostCameBack`.
+    /// A float opened over the window. Over one that stays put away it waits, see
+    /// `LxAppSurface.hostCameBack`.
     func orderFrontForFloat() {
-        if hasShown { orderFrontForOpen() }
+        if hasShown { orderFrontForOpen(float: true) }
     }
 
     private var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
@@ -2126,6 +2130,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private func attachLxAppToMain(_ viewController: macOSLxAppViewController) {
         detachCurrentLxApp()
         currentViewController = viewController
+        Self.actOutside.mounts(viewController.appId, appActive: NSApp.isActive)
         navigationToolbar?.forceHide(false)
 
         let container = workspaceManager.contentContainer

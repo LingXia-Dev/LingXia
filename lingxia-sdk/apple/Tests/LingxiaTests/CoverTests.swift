@@ -47,6 +47,22 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual([host, before, after].map(isReached), [true, true, true])
     }
 
+    /// The test runs as a program that is not in front.
+    func testAFloatThatOpensBehindAnotherProgramLeavesTheOrderOfTheWindows() throws {
+        try XCTSkipIf(NSApplication.shared.isActive)
+        let host = makeHost(), other = makeHost()
+        let sheet = makePopup(cover: false), cover = makePopup(cover: true)
+        defer { for window in [cover, sheet, other, host] { window.orderOut(nil) } }
+        other.orderBack(nil)
+        host.orderBack(nil)
+        for float in [sheet, cover] { LxAppSurface.orderSurface(float, parent: host) }
+        let ours = [cover, sheet, other, host]
+        let order = NSWindow.windowNumbers(options: [])!.compactMap { number in
+            ours.firstIndex { $0.windowNumber == number.intValue }
+        }
+        XCTAssertEqual(order, [2, 0, 1, 3], "the other window, then the host under its floats")
+    }
+
     func testTheGreenButtonOfACoverPressesTheHostsOwn() throws {
         final class Presses: NSObject {
             var count = 0
