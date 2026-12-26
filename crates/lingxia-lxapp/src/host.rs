@@ -764,14 +764,14 @@ pub struct HostInvocationContext {
 #[derive(Clone)]
 struct CallingPage {
     id: crate::page::PageInstanceId,
-    handle: crate::page::PageHandle,
+    visit: crate::page::PageVisit,
 }
 
 impl CallingPage {
     fn of(page: &crate::page::PageInstance) -> Self {
         Self {
             id: page.instance_id(),
-            handle: page.handle(),
+            visit: page.visit(),
         }
     }
 }
@@ -871,9 +871,9 @@ impl HostInvocationContext {
     }
 
     /// The page whose View or `page.native` made this call; `None` when no page did (module-level
-    /// `native`). A route takes it as a [`PageHandle`](crate::PageHandle) parameter.
-    pub(crate) fn page(&self) -> Option<crate::page::PageHandle> {
-        self.page.as_ref().map(|page| page.handle.clone())
+    /// `native`). A route takes it as a [`PageVisit`](crate::PageVisit) parameter.
+    pub(crate) fn page(&self) -> Option<crate::page::PageVisit> {
+        self.page.as_ref().map(|page| page.visit.clone())
     }
 
     /// [`Self::page`], for the runtime's own routes.

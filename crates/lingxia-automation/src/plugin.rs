@@ -103,7 +103,7 @@ fn granted(
                 "plugin.grantWebDocument: no native plugin page is open",
             )
         })?;
-    grant(&page.handle(), WebDocumentRequest::new(url, callback_url)).map_err(open_err)
+    grant(&page.visit(), WebDocumentRequest::new(url, callback_url)).map_err(open_err)
 }
 
 fn callback_url(options: &JSObject) -> JSResult<String> {

@@ -20,7 +20,7 @@ use tokio::sync::oneshot;
 use super::account::Account;
 use super::config::PageRenderer;
 use super::embedded_document::{EmbeddedErrorCode, EmbeddedSourceError, answered_with_download};
-use super::handle::PageHandle;
+use super::visit::PageVisit;
 use super::{PageInstance, PageInstanceInner};
 use crate::lxapp::LxApp;
 use crate::web_navigation::{CallbackWait, LeaveGate, Outcome, Step, granted_step, is_secure};
@@ -180,7 +180,7 @@ impl Drop for WebDocument {
 /// `E_INVALID_ARG` for a URL it cannot use, `E_NOT_SUPPORTED` for a page that is no GPU View,
 /// `E_INVALID_STATE` once the page has ended.
 pub fn grant(
-    page: &PageHandle,
+    page: &PageVisit,
     request: WebDocumentRequest,
 ) -> Result<(String, WebDocument), lingxia_error::Error> {
     let (start_url, callback) = request.checked()?;

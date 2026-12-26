@@ -113,7 +113,7 @@ impl TestHost {
         self.session.lxapp()
     }
 
-    /// A GPU View page of the test lxapp, for a route that takes a [`PageHandle`](crate::PageHandle):
+    /// A GPU View page of the test lxapp, for a route that takes a [`PageVisit`](crate::PageVisit):
     /// calls through it arrive as calls through `page.native` do.
     pub fn page(&self) -> TestPage<'_> {
         TestPage {

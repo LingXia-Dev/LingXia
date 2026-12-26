@@ -37,7 +37,7 @@ pub use lxapp::host::NativeHostRuntimeAuthority;
 lingxia::routes!();
 
 pub use host_addon::LogicLauncher;
-pub use lxapp::PageHandle;
+pub use lxapp::PageVisit;
 pub use lxapp::host;
 /// Cancels a [`LogicFunction::call`]; clone it to share one cancel among calls.
 #[cfg(feature = "standard")]

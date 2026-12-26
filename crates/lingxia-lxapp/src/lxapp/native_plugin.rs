@@ -9,7 +9,7 @@ use super::{
     LxApp, NEXT_PLUGIN_FLOW_ID, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
     PluginFlowResolution, SurfaceKind, SurfacePosition,
 };
-use crate::page::PageHandle;
+use crate::page::PageVisit;
 use lingxia_platform::traits::ui::WindowChrome;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -61,7 +61,7 @@ pub struct NativePluginPage {
     flow_id: u64,
     surface_id: String,
     page_instance_id: String,
-    page: PageHandle,
+    page: PageVisit,
     settled: oneshot::Receiver<PluginFlowResolution>,
 }
 
@@ -86,7 +86,7 @@ impl NativePluginPage {
 
     /// The page, to give it something of native code's: good for as long as the flow is open, over
     /// a restart of the host lxapp's Logic too.
-    pub fn page(&self) -> PageHandle {
+    pub fn page(&self) -> PageVisit {
         self.page.clone()
     }
 
@@ -260,7 +260,7 @@ impl LxApp {
 
         let Some(page) = self
             .get_page_by_instance_id_str(&page_instance_id)
-            .map(|page| page.handle())
+            .map(|page| page.visit())
         else {
             self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
             return Err(lingxia_error::Error::new(

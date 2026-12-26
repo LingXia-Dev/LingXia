@@ -301,7 +301,7 @@ fn granted(
     tokio::task::JoinHandle<Result<String, WebDocumentEnd>>,
 ) {
     let request = WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
-    let (source, document) = grant(&page.handle(), request).unwrap();
+    let (source, document) = grant(&page.visit(), request).unwrap();
     let shown = TestDocument::show(page, &source).unwrap();
     (shown, tokio::spawn(document.wait()))
 }

@@ -7625,7 +7625,7 @@ mod manifest_reload_tests {
     }
 
     fn grant_web_document(
-        page: &crate::PageHandle,
+        page: &crate::PageVisit,
     ) -> Result<(String, crate::web_document::WebDocument), lingxia_error::Error> {
         crate::web_document::grant(
             page,
@@ -7658,7 +7658,7 @@ mod manifest_reload_tests {
         let (_temp, app, page) = gpu_factory_fixture();
         let other =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app);
-        let (source, document) = grant_web_document(&page.handle()).unwrap();
+        let (source, document) = grant_web_document(&page.visit()).unwrap();
         assert_eq!(
             refusal(&other, &source, "wv-1-1").await,
             "belongs to another page"
@@ -7675,7 +7675,7 @@ mod manifest_reload_tests {
         );
         page.release_web_document("wv-2-2");
 
-        let (next, _next) = grant_web_document(&page.handle()).unwrap();
+        let (next, _next) = grant_web_document(&page.visit()).unwrap();
         page.release_web_document("wv-1-1");
         assert_eq!(document.wait().await, Err(WebDocumentEnd::Closed));
         assert_eq!(
@@ -7684,7 +7684,7 @@ mod manifest_reload_tests {
         );
         assert!(page.claim_web_document(&next, "wv-3-3"));
 
-        let (source, dropped) = grant_web_document(&page.handle()).unwrap();
+        let (source, dropped) = grant_web_document(&page.visit()).unwrap();
         drop(dropped);
         assert_eq!(
             refusal(&page, &source, "wv-4-4").await,
@@ -7700,23 +7700,23 @@ mod manifest_reload_tests {
         let called_by = |page: Option<&PageInstance>| {
             HostInvocationContext::for_dispatch(Arc::clone(&app), &caller, page).unwrap()
         };
-        let nobody = crate::PageHandle::__acquire(&called_by(None)).unwrap_err();
+        let nobody = crate::PageVisit::__acquire(&called_by(None)).unwrap_err();
         assert_eq!(nobody.code(), lingxia_error::code::INVALID_ARG);
         assert!(nobody.message().contains("`page.native`"), "{nobody}");
 
         let slow = called_by(Some(&page));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
-        let left = crate::PageHandle::__acquire(&slow).unwrap();
+        let left = crate::PageVisit::__acquire(&slow).unwrap();
         let refused = grant_web_document(&left).err().unwrap();
         assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
-        let now = crate::PageHandle::__acquire(&called_by(Some(&page))).unwrap();
+        let now = crate::PageVisit::__acquire(&called_by(Some(&page))).unwrap();
         assert!(grant_web_document(&now).is_ok());
     }
 
     #[test]
     fn a_web_document_needs_a_gpu_view_page() {
         let (_temp, _app, page) = popped_fixture("webview");
-        let refused = grant_web_document(&page.handle()).err().unwrap();
+        let refused = grant_web_document(&page.visit()).err().unwrap();
         assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
         assert_eq!(refused.message(), "a `<webview>` needs a GPU View page");
     }
@@ -7728,7 +7728,7 @@ mod manifest_reload_tests {
         use crate::DocumentStatus;
         use crate::web_document::WebDocumentEnd;
         let (_temp, _app, page) = gpu_factory_fixture();
-        let (source, document) = grant_web_document(&page.handle()).unwrap();
+        let (source, document) = grant_web_document(&page.visit()).unwrap();
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&heard);
         let options = crate::EmbeddedDocumentOptions {
@@ -7768,10 +7768,10 @@ mod manifest_reload_tests {
     async fn a_link_to_another_app_opens_it_from_a_document_on_screen() {
         let link = "pay-app://confirm?token=1";
         let (_temp, app, page) = gpu_factory_fixture();
-        let (hidden, _hidden) = grant_web_document(&page.handle()).unwrap();
+        let (hidden, _hidden) = grant_web_document(&page.visit()).unwrap();
         assert!(!page.web_document_loads_for_test(&hidden, "wv-1-1", link));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-        let (shown, _shown) = grant_web_document(&page.handle()).unwrap();
+        let (shown, _shown) = grant_web_document(&page.visit()).unwrap();
         assert!(!page.web_document_loads_for_test(&shown, "wv-2-2", link));
         assert_eq!(
             opened_outside(&app).await,
@@ -7822,33 +7822,33 @@ mod manifest_reload_tests {
             ("taken down", PageInstance::detach_webview),
         ];
         for (how, end) in ends {
-            let handle = page.handle();
-            let (source, shown) = grant_web_document(&handle).unwrap();
+            let visit = page.visit();
+            let (source, shown) = grant_web_document(&visit).unwrap();
             assert!(page.claim_web_document(&source, how));
-            let (_, waiting) = grant_web_document(&handle).unwrap();
+            let (_, waiting) = grant_web_document(&visit).unwrap();
             end(&page);
             assert_eq!(shown.wait().await, Err(WebDocumentEnd::Closed), "{how}");
             assert_eq!(waiting.wait().await, Err(WebDocumentEnd::Closed), "{how}");
-            let refused = grant_web_document(&handle).err().expect(how);
+            let refused = grant_web_document(&visit).err().expect(how);
             assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
-            assert!(grant_web_document(&page.handle()).is_ok(), "a later entry");
+            assert!(grant_web_document(&page.visit()).is_ok(), "a later entry");
         }
         let gone =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app)
-                .handle();
+                .visit();
         assert!(grant_web_document(&gone).is_err());
     }
 
     #[cfg(feature = "js-appservice")]
     #[test]
-    fn a_page_handle_taken_at_the_open_outlives_the_visit_before_it() {
+    fn a_visit_taken_at_the_open_outlives_the_one_before_it() {
         use crate::lifecycle::PageLifecycleEvent;
         let _host = crate::headless_views();
         let temp = tempfile::tempdir().unwrap();
         let (host_root, plugin_root) = (temp.path().join("host"), temp.path().join("plugin"));
         std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
         std::fs::create_dir_all(plugin_root.join("pages/signin")).unwrap();
-        let appid = format!("app.lingxia.page-handle.{}", Uuid::new_v4());
+        let appid = format!("app.lingxia.page-visit.{}", Uuid::new_v4());
         write_manifest(
             &host_root,
             &appid,
@@ -7889,26 +7889,26 @@ mod manifest_reload_tests {
                 .unwrap()
         };
         let before = open();
-        let stale = before.handle();
+        let stale = before.visit();
         before.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
         app.dispose_page_instance(&before.instance_id(), CloseReason::Programmatic)
             .unwrap();
         let page = open();
-        let handle = page.handle();
+        let visit = page.visit();
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-        assert!(grant_web_document(&handle).is_ok(), "opened again");
+        assert!(grant_web_document(&visit).is_ok(), "opened again");
         assert!(grant_web_document(&stale).is_err(), "the visit that ended");
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
 
         // An instance entered again at once still owes the reset of its last visit.
         let (_temp, app, page) = popped_fixture("gpu");
-        let stale = page.handle();
+        let stale = page.visit();
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
         app.schedule_page_reset(&page);
-        let handle = page.handle();
+        let visit = page.visit();
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
         assert!(!page.take_reset_pending(), "the entry settled the reset");
-        assert!(grant_web_document(&handle).is_ok(), "entered again");
+        assert!(grant_web_document(&visit).is_ok(), "entered again");
         assert!(grant_web_document(&stale).is_err(), "the visit that ended");
     }
 
@@ -7926,7 +7926,7 @@ mod manifest_reload_tests {
             ("https://id.example/marker", "marker", "`callback_url`"),
         ] {
             let request = crate::web_document::WebDocumentRequest::new(start, callback);
-            let error = crate::web_document::grant(&page.handle(), request)
+            let error = crate::web_document::grant(&page.visit(), request)
                 .err()
                 .expect(start);
             assert_eq!(error.code(), lingxia_error::code::INVALID_ARG, "{start}");

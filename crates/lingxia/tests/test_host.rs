@@ -44,7 +44,7 @@ async fn progress(progress: lingxia::Progress<u32>) -> lingxia::Result<u32> {
 #[cfg(feature = "webview")]
 #[lingxia::native("t.signIn", stream)]
 async fn sign_in(
-    page: lingxia::PageHandle,
+    page: lingxia::PageVisit,
     progress: lingxia::Progress<String>,
 ) -> lingxia::Result<String> {
     use lingxia::web_document::{WebDocumentRequest, grant};

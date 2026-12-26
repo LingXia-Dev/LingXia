@@ -332,7 +332,7 @@ pub enum Param {
     LxApp,
     /// `HostInvocationContext`
     Invocation,
-    /// `PageHandle`: the page that called.
+    /// `PageVisit`: the page that called.
     Page,
     /// `HostCancel`
     Cancel,
@@ -457,7 +457,7 @@ fn extractor(ty: &Type) -> syn::Result<Option<Param>> {
     Ok(Some(match last.ident.to_string().as_str() {
         "Arc" if generics(ty)?.first().is_some_and(is_lxapp) => Param::LxApp,
         "HostInvocationContext" => Param::Invocation,
-        "PageHandle" => Param::Page,
+        "PageVisit" => Param::Page,
         "HostCancel" => Param::Cancel,
         "PageState" => Param::PageState(ty.clone()),
         "LxAppState" => Param::LxAppState(ty.clone()),
@@ -521,7 +521,7 @@ fn name(param: &Param) -> &'static str {
     match param {
         Param::LxApp => "Arc<LxApp>",
         Param::Invocation => "HostInvocationContext",
-        Param::Page => "PageHandle",
+        Param::Page => "PageVisit",
         Param::Cancel => "HostCancel",
         Param::PageState(_) => "PageState",
         Param::LxAppState(_) => "LxAppState",
@@ -675,7 +675,7 @@ mod tests {
         let params = classify(
             &parse(
                 "fn f(cancel: HostCancel, input: Query, app: Arc<lingxia::LxApp>, \
-                 state: PageState<S>, page: lingxia::PageHandle, ctx: HostInvocationContext) {}",
+                 state: PageState<S>, page: lingxia::PageVisit, ctx: HostInvocationContext) {}",
             ),
             Shape::Call,
         )
@@ -687,7 +687,7 @@ mod tests {
                 "payload",
                 "Arc<LxApp>",
                 "PageState",
-                "PageHandle",
+                "PageVisit",
                 "HostInvocationContext"
             ]
         );

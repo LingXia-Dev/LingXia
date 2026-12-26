@@ -94,7 +94,7 @@ Parameters are recognized by type, in any order, all optional:
   `lingxia::host::HostInvocationContext` to authorize app-owned or granted
   resources;
 - `lingxia::host::HostCancel` (unary only);
-- `lingxia::PageHandle`: the page that called through `page.native`
+- `lingxia::PageVisit`: the page that called through `page.native`
   ([Web documents](#web-documents)); any other call fails with `E_INVALID_ARG`;
 - route state: `PageState<T>` (unary only), `lingxia::LxAppState<T>`,
   `lingxia::Host<A>` ([Route state](#route-state));
@@ -382,7 +382,7 @@ struct SignInPage {
 
 #[lingxia::native("account.signIn", stream)]
 async fn sign_in(
-    page: lingxia::PageHandle,
+    page: lingxia::PageVisit,
     account: lingxia::Host<Account>,
     progress: lingxia::Progress<SignInPage>,
 ) -> lingxia::Result<Profile> {
@@ -451,9 +451,8 @@ return (
 - A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
   lxapp ends it too, and any window, but not on the first page or a tab, where the person may
   return to it: put a time limit of your own on `wait()`.
-- `PageHandle` in Rust names one visit of a page, and stays good when Logic restarts under the
-  open page (documents granted before end `Closed`: grant again); it is not the `PageHandle` of
-  `@lingxia/logic`.
+- A `PageVisit` is good until the page leaves or closes, also when Logic restarts under it
+  (documents granted before end `Closed`: grant again).
 
 ### DTO types
 
@@ -501,7 +500,7 @@ opens a channel (`send`, `recv`; dropping closes it). `call_as::<T, MyError>` re
 `RouteError::Framework` otherwise. `lingxia build` fails if `testing` reaches the app's
 own dependency graph.
 
-A route that takes a `PageHandle` is called from `host.page()`, and the test plays
+A route that takes a `PageVisit` is called from `host.page()`, and the test plays
 the web document's outcome:
 
 ```rust

@@ -4,22 +4,22 @@ pub(crate) mod config;
 pub(crate) mod definition;
 #[cfg(feature = "webview")]
 pub(crate) mod embedded_document;
-mod handle;
 pub(crate) mod runtime;
 #[cfg(feature = "webview")]
 pub(crate) mod screen;
+mod visit;
 #[rustfmt::skip]
 pub(crate) mod view_limits;
 mod view;
 #[cfg(feature = "webview")]
 pub mod web_document;
-pub use handle::PageHandle;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
     GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
     PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub(crate) use view::{PageView, gpu_app_closed};
+pub use visit::PageVisit;
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) mod startup_test_host;
 
@@ -453,7 +453,7 @@ pub(crate) struct PageInstanceInner {
     /// Web documents native code granted this entry of the page.
     #[cfg(feature = "webview")]
     web_documents: Mutex<web_document::GrantedDocuments>,
-    /// Counts the entries of this page that ended, so that a [`PageHandle`] names only its own.
+    /// Counts the entries of this page that ended, so that a [`PageVisit`] names only its own.
     ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
@@ -1429,7 +1429,7 @@ impl PageInstance {
     }
 
     /// A cold restart replaces Logic under a page that stays where it is: the same visit of it, so
-    /// a [`PageHandle`] stays good, while the documents it was granted end with what it showed.
+    /// a [`PageVisit`] stays good, while the documents it was granted end with what it showed.
     pub(crate) fn prepare_for_cold_restart(&self) {
         self.cancel_bridge_work();
         #[cfg(feature = "webview")]

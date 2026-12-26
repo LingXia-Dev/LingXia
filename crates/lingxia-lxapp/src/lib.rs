@@ -213,7 +213,7 @@ pub use page::{
     GpuViewGeneration, GpuViewMessage, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
-    LeaveReason, NavigationType, PageAutomationState, PageHandle, PageInstance, PageInstanceId,
+    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId, PageVisit,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
 pub use page::{

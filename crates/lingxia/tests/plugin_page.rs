@@ -289,11 +289,11 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     let mut sign_in = opens_sign_in().await;
     let id = sign_in.page_instance_id().to_string();
     hears_its_open(&app, "7").await;
-    let handle = sign_in.page();
+    let visit = sign_in.page();
     let instance = lxapp::find_page_by_instance_id(&id).unwrap();
-    let (source, shown) = grant(&handle, asks()).unwrap();
+    let (source, shown) = grant(&visit, asks()).unwrap();
     let _webview = TestDocument::show(&instance, &source).unwrap();
-    let (_, unshown) = grant(&handle, asks()).unwrap();
+    let (_, unshown) = grant(&visit, asks()).unwrap();
 
     app.cold_restart_and_wait().await.unwrap();
     closed(shown).await;
@@ -301,7 +301,7 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     hears_its_open(&app, "7").await;
     assert_eq!(calls(&id, "greet").await, Ok(json!("hello")));
 
-    let (source, _again) = grant(&handle, asks()).unwrap();
+    let (source, _again) = grant(&visit, asks()).unwrap();
     assert!(TestDocument::show(&instance, &source).is_ok());
 
     calls(&id, "finish").await.unwrap();

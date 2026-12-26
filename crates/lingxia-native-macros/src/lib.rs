@@ -451,7 +451,7 @@ impl Plan {
                 }
                 Param::Page => {
                     let ident = format_ident!("__lingxia_page_{index}");
-                    let ty: Type = syn::parse_quote!(::lingxia::PageHandle);
+                    let ty: Type = syn::parse_quote!(::lingxia::PageVisit);
                     prelude.push(self.bind(
                         &ident,
                         &ty,
@@ -922,30 +922,30 @@ mod tests {
     #[test]
     fn every_shape_takes_the_calling_page() {
         let route: ItemFn = syn::parse_quote! {
-            fn show(page: lingxia::PageHandle, input: Input) -> Result<()> { Ok(()) }
+            fn show(page: lingxia::PageVisit, input: Input) -> Result<()> { Ok(()) }
         };
         for shape in [Shape::Call, Shape::Sync] {
-            let plan = Plan::new(&route, shape).expect("plan with PageHandle");
+            let plan = Plan::new(&route, shape).expect("plan with PageVisit");
             let tokens = plan.call_expr(&route.sig.ident, false).to_string();
-            assert!(tokens.contains("PageHandle > :: __acquire"), "{tokens}");
+            assert!(tokens.contains("PageVisit > :: __acquire"), "{tokens}");
         }
         let stream: ItemFn = syn::parse_quote! {
-            async fn show(page: PageHandle, progress: Progress<u32>) -> Result<()> { Ok(()) }
+            async fn show(page: PageVisit, progress: Progress<u32>) -> Result<()> { Ok(()) }
         };
         let watch: ItemFn = syn::parse_quote! {
-            async fn show(page: PageHandle) -> Result<impl Stream<Item = u32>> { todo!() }
+            async fn show(page: PageVisit) -> Result<impl Stream<Item = u32>> { todo!() }
         };
         let channel: ItemFn = syn::parse_quote! {
-            async fn show(page: PageHandle, channel: ChannelContext<u32>) {}
+            async fn show(page: PageVisit, channel: ChannelContext<u32>) {}
         };
         for (route, shape) in [
             (stream, Shape::Stream),
             (watch, Shape::Watch),
             (channel, Shape::Channel),
         ] {
-            let plan = Plan::new(&route, shape).expect("plan with PageHandle");
+            let plan = Plan::new(&route, shape).expect("plan with PageVisit");
             let tokens = plan.call_expr(&route.sig.ident, true).to_string();
-            assert!(tokens.contains("PageHandle > :: __acquire"), "{tokens}");
+            assert!(tokens.contains("PageVisit > :: __acquire"), "{tokens}");
         }
     }
 

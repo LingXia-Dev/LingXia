@@ -106,7 +106,7 @@ whoever opened it still waits for it**:
 
 - A page on the page stack, and a page native code opened over the lxapp, is attached to the new
   Logic. It is the same visit: same instance and params, its hooks run once more from `onLoad`, a
-  `PageHandle` stays good. What it showed ends, so a document granted to it ends `Closed`.
+  `PageVisit` stays good. What it showed ends, so a document granted to it ends `Closed`.
 - A page the old Logic opened in a surface closes: the promise that waited for its result is gone.
   This comes after the new Logic is queued, so an opener that hears of it and opens again is
   served by the new one.

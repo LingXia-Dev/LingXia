@@ -26,7 +26,7 @@
 //!
 //! #[lingxia::native("account.signIn", stream)]
 //! async fn sign_in(
-//!     page: lingxia::PageHandle,
+//!     page: lingxia::PageVisit,
 //!     account: lingxia::Host<Account>,
 //!     progress: lingxia::Progress<SignInPage>,
 //! ) -> lingxia::Result<Profile> {
