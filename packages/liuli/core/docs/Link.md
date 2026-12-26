@@ -120,7 +120,7 @@ export function ToWebsite() {
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - It reads no Liuli scale token.
-- Color roles it paints with, set by the theme pack: `accent`, `text-faint`.
+- Color roles it paints with, set by the theme: `accent`, `text-faint`.
 
 ## Accessibility
 

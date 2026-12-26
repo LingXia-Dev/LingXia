@@ -687,7 +687,7 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
     };
     if pack.colors.len() > APP_COLOR_LIMIT {
         problem(
-            "pack",
+            "theme",
             Vec::new(),
             format!(
                 "{} app colors; a theme names at most {APP_COLOR_LIMIT}",
@@ -699,19 +699,19 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
         let place = |key: &str| vec![format!("colors.{name}{key}")];
         if !is_kebab(name) {
             problem(
-                "pack",
+                "theme",
                 place(""),
                 format!("color {name} must be a kebab-case name"),
             );
         } else if Role::from_name(name).is_some() {
             problem(
-                "pack",
+                "theme",
                 place(""),
                 format!("color {name} is a role; name it for what it marks"),
             );
         } else if name.starts_with("on-") {
             problem(
-                "pack",
+                "theme",
                 place(""),
                 format!("color {name}: on- names a fill's label and is made for each fill"),
             );
@@ -724,14 +724,14 @@ fn check_app_colors(pack: &Pack, problems: &mut Vec<Problem>) {
                 Some(_) => "which is no opaque ground; use canvas, a surface or a soft fill",
             };
             problem(
-                "pack",
+                "theme",
                 place(".on"),
                 format!("color {name} is on {ground}, {why}"),
             );
         }
         if color.on_color.is_some() && color.usage != ColorUse::Fill {
             problem(
-                "pack",
+                "theme",
                 place(".on-color"),
                 format!("color {name}: on-color labels a fill only"),
             );
@@ -1025,7 +1025,7 @@ pub fn installed(pack: Pack) -> Result<Pack, String> {
         .partition(|problem| problem.kind == ProblemKind::Unusable);
     let list = |problems: &[Problem]| {
         let lines: Vec<String> = problems.iter().map(ToString::to_string).collect();
-        format!("theme pack {}: {}", pack.name, lines.join("; "))
+        format!("theme {}: {}", pack.name, lines.join("; "))
     };
     if !unusable.is_empty() {
         return Err(list(&unusable));
@@ -1056,7 +1056,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
     if pack.version != 1 {
         problem(
             Unusable,
-            "pack",
+            "theme",
             vec!["version".to_owned()],
             format!("version {} is unsupported; use 1", pack.version),
         );
@@ -1098,7 +1098,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                     Flaw,
                     name,
                     at,
-                    format!("{key} is derived from its solid fill; a pack does not write it"),
+                    format!("{key} is derived from its solid fill; a theme does not write it"),
                 ),
                 Some(role) if !role.authorable() && !role.host_only() => {
                     let from = key
@@ -1108,7 +1108,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
                         Flaw,
                         name,
                         at,
-                        format!("{key} is derived from {from}; a pack does not write it"),
+                        format!("{key} is derived from {from}; a theme does not write it"),
                     );
                 }
                 Some(_) => {}
@@ -1262,14 +1262,14 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             if !steps.contains(&key.as_str()) {
                 problem(
                     Flaw,
-                    "pack",
+                    "theme",
                     at,
                     format!("{group}.{key} is not a step; use {}", steps.join(", ")),
                 );
             } else if !(value.is_finite() && *value >= 0.0 && *value <= 16384.0) {
                 problem(
                     Unusable,
-                    "pack",
+                    "theme",
                     at,
                     format!("{group}.{key} must be 0-16384"),
                 );
@@ -1279,7 +1279,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
             if !values.contains_key(*step) {
                 problem(
                     Unusable,
-                    "pack",
+                    "theme",
                     Vec::new(),
                     format!("{group} has no {step}"),
                 );
@@ -1289,7 +1289,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
     if !(pack.space.unit.is_finite() && pack.space.unit > 0.0 && pack.space.unit <= 64.0) {
         problem(
             Unusable,
-            "pack",
+            "theme",
             vec!["space.unit".to_owned()],
             "space.unit must be in (0, 64]".into(),
         );
@@ -1307,7 +1307,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         {
             problem(
                 Unusable,
-                "pack",
+                "theme",
                 vec![format!("type.family.{slot}")],
                 format!(
                     "type.family.{slot} is a declared family name (at most 64 characters, no comma) or \"system\""
@@ -1324,7 +1324,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         if duration > 10_000 {
             problem(
                 Unusable,
-                "pack",
+                "theme",
                 vec![format!("motion.{key}")],
                 format!("motion.{key} must be 0-10000 ms"),
             );
@@ -1338,7 +1338,7 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
         if !is_easing(easing) {
             problem(
                 Unusable,
-                "pack",
+                "theme",
                 vec![format!("motion.{key}")],
                 format!(
                     "motion.{key} must be linear, ease, ease-in, ease-out, ease-in-out or cubic-bezier(x1, y1, x2, y2) with x in 0-1"

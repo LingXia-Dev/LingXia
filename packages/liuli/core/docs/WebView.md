@@ -115,7 +115,7 @@ export function FullScreenWithActions() {
 
 - `className`: Classes for the inline frame, such as its height or aspect ratio.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-container`, `--radius-dialog`.
-- Color roles it paints with, set by the theme pack: `canvas`, `focus`, `line`, `media`, `on-media`, `surface`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `canvas`, `focus`, `line`, `media`, `on-media`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 

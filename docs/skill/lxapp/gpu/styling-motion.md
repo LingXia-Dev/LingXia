@@ -46,7 +46,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   to every page, and a page that imports it fails (`VIEW_CSS`). The build writes the theme's steps to
   `.lingxia/theme/tokens.css`; `"names": "@liulidesign/core"` in `theme.json` adds Liuli's names, and
   `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` gives the editor their completion.
-- A palette the host pushes wins over the pack. Host chrome around the page (bars, window floor) takes the page's palette.
+- A palette the host pushes wins over the theme. Host chrome around the page (bars, window floor) takes the page's palette.
 
 ## Variants and motion
 

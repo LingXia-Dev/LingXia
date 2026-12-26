@@ -107,7 +107,7 @@ export function Info() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`.
-- Color roles it paints with, set by the theme pack: `danger`, `success`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme: `danger`, `success`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

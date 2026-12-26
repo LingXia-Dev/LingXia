@@ -119,7 +119,7 @@ export function Sizes() {
 - `className`: Classes for the field column.
 - `controlClassName`: Classes for the bordered box.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme: `accent`, `danger`, `focus`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

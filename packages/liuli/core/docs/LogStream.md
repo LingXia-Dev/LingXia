@@ -97,7 +97,7 @@ export function Empty() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-5`, `danger`, `danger-soft`, `info`, `line`, `success`, `text`, `text-muted`, `warning`, `warning-soft`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `chart-5`, `danger`, `danger-soft`, `info`, `line`, `success`, `text`, `text-muted`, `warning`, `warning-soft`.
 
 ## Accessibility
 

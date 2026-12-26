@@ -174,7 +174,7 @@ export function Workspace() {
 - `className` on ListDetailList: classes merged after the component's own, so they win.
 - `className` on ListDetailDetail: classes merged after the component's own, so they win.
 - It reads no Liuli scale token.
-- Color roles it paints with, set by the theme pack: `accent`, `canvas`, `line`, `line-strong`.
+- Color roles it paints with, set by the theme: `accent`, `canvas`, `line`, `line-strong`.
 
 ## Accessibility
 

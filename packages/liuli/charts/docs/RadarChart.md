@@ -107,7 +107,7 @@ export function Single() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`.
-- Color roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `text`, `text-muted`.
 
 ## Accessibility
 

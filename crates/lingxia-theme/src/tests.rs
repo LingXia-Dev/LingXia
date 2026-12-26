@@ -89,7 +89,7 @@ fn check_names_each_failing_pair_unknown_role_and_missing_role() {
     pack.version = 2;
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     assert!(
-        problems.contains(&"pack: version 2 is unsupported; use 1".to_string()),
+        problems.contains(&"theme: version 2 is unsupported; use 1".to_string()),
         "{problems:?}"
     );
     assert!(problems.contains(&"light: unknown role brand".to_string()));
@@ -1448,9 +1448,9 @@ fn motion_defaults_are_the_default_packs_and_bad_values_are_named() {
     pack.motion.slow = 60_000;
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     for start in [
-        "pack: motion.easing must be",
-        "pack: motion.exit must be",
-        "pack: motion.slow must be",
+        "theme: motion.easing must be",
+        "theme: motion.exit must be",
+        "theme: motion.slow must be",
     ] {
         assert!(
             problems.iter().any(|p| p.starts_with(start)),
@@ -2001,14 +2001,14 @@ fn check_refuses_app_color_names_surfaces_and_labels_it_cannot_honor() {
     pack.colors.append(&mut extra);
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     for expected in [
-        "pack: color accent is a role; name it for what it marks",
-        "pack: color on-band: on- names a fill's label and is made for each fill",
-        "pack: color Trend_Down must be a kebab-case name",
-        "pack: color home-mode is on paper, which is not a role",
-        "pack: color rail-mode is on shell, which only the host draws on",
-        "pack: color ink-mode is on text, which is no opaque ground; use canvas, a surface or a soft fill",
-        "pack: color ink-mode is on neutral-soft, which is no opaque ground; use canvas, a surface or a soft fill",
-        "pack: color series-up: on-color labels a fill only",
+        "theme: color accent is a role; name it for what it marks",
+        "theme: color on-band: on- names a fill's label and is made for each fill",
+        "theme: color Trend_Down must be a kebab-case name",
+        "theme: color home-mode is on paper, which is not a role",
+        "theme: color rail-mode is on shell, which only the host draws on",
+        "theme: color ink-mode is on text, which is no opaque ground; use canvas, a surface or a soft fill",
+        "theme: color ink-mode is on neutral-soft, which is no opaque ground; use canvas, a surface or a soft fill",
+        "theme: color series-up: on-color labels a fill only",
     ] {
         assert!(
             problems.contains(&expected.to_string()),
@@ -2058,9 +2058,9 @@ fn check_names_every_unknown_and_missing_scale_step() {
     pack.typography.leading.insert("huge".into(), 60.0);
     let problems: Vec<String> = check(&pack).iter().map(ToString::to_string).collect();
     for expected in [
-        "pack: shape.radius.full is not a step; use sm, DEFAULT, md, lg, xl, 2xl, 3xl",
-        "pack: type.scale has no xs",
-        "pack: type.leading.huge is not a step; use xs, sm, base, lg, xl, 2xl, 3xl, 4xl",
+        "theme: shape.radius.full is not a step; use sm, DEFAULT, md, lg, xl, 2xl, 3xl",
+        "theme: type.scale has no xs",
+        "theme: type.leading.huge is not a step; use xs, sm, base, lg, xl, 2xl, 3xl, 4xl",
     ] {
         assert!(
             problems.contains(&expected.to_string()),
@@ -3009,7 +3009,7 @@ fn what_is_wrong_in_a_theme_file_is_named_with_its_place() {
         problems,
         [
             "light: unknown role canvass; did you mean canvas?",
-            "light: line-on-raised is derived from line; a pack does not write it",
+            "light: line-on-raised is derived from line; a theme does not write it",
             "light: unknown role paper",
             "light: unknown role shel; did you mean shell?",
         ]

@@ -48,7 +48,7 @@ pub enum Role {
     WarningSoft = 20,
     /// Focus ring.
     Focus = 21,
-    /// Modal backdrop, translucent; a pack without it takes a near-black of its own neutral.
+    /// Modal backdrop, translucent; a theme without it takes a near-black of its own neutral.
     Scrim = 22,
     /// First categorical series; text in it is moved until it reads.
     Chart1 = 23,
@@ -66,7 +66,7 @@ pub enum Role {
     Selection = 29,
     /// Elevation shadow ink; `shadow-*` layers take it at their alpha.
     Shadow = 30,
-    /// Translucent dock over video and images; the same in both appearances; a pack without it takes a near-black of its own neutral.
+    /// Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral.
     Media = 31,
     /// Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`).
     OnMedia = 32,
@@ -80,7 +80,7 @@ pub enum Role {
     WarningMark = 36,
     /// Danger as a dot or shape, never text.
     DangerMark = 37,
-    /// The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a pack without it takes a near-black of its own neutral.
+    /// The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral.
     MediaCanvas = 38,
     /// Information that is neither good nor bad: notices and hints; a fixed blue at the accent's strength, or the accent family when the accent is that blue.
     Info = 39,
@@ -136,13 +136,13 @@ pub enum Role {
     DangerSolid = 64,
     /// Text and icons on danger-solid.
     OnDangerSolid = 65,
-    /// accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it.
+    /// accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it.
     AccentSolidHover = 66,
-    /// accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it.
+    /// accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it.
     AccentSolidPressed = 67,
-    /// danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it.
+    /// danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it.
     DangerSolidHover = 68,
-    /// danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it.
+    /// danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it.
     DangerSolidPressed = 69,
     /// Translucent fill of the theme's own neutral behind initials and placeholders, dark in light and light in dark, raised in alpha only as far as it shows as an edge on every floor; high contrast keeps the same tint, and a component draws its edge with a line role; text on it uses text.
     NeutralSoft = 70,

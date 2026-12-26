@@ -122,7 +122,7 @@ export function Beside() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--shadow-raised`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `focus`, `surface`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `focus`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 

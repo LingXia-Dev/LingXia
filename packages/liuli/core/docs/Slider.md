@@ -273,7 +273,7 @@ export function Sizes() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-contact`, `--shadow-raised`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `focus`, `knob`, `line`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `focus`, `knob`, `line`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

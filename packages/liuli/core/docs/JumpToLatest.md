@@ -76,7 +76,7 @@ export function Follow() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--shadow-raised`.
-- Color roles it paints with, set by the theme pack: `accent`, `focus`, `line`, `line-strong`, `on-accent`, `surface-raised`, `text`.
+- Color roles it paints with, set by the theme: `accent`, `focus`, `line`, `line-strong`, `on-accent`, `surface-raised`, `text`.
 
 ## Accessibility
 

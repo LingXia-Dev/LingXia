@@ -85,7 +85,7 @@ Prefer roles: `bg-surface`, `text-muted`, `border-line`,
 `bg-accent-solid text-on-accent-solid`, with opacity modifiers (`bg-text/8`). A filled control that is
 pressed or switched (a primary or destructive button, a checked mark, a switch track, a selected day, a
 stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they are a deeper fill than
-`accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme pack resolves roles per
+`accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme resolves roles per
 appearance, so `dark:` on a role fails with `VIEW_COLOR`; on a fixed color (`bg-white dark:bg-gray-900`)
 it picks one per appearance. The roles are listed in [styles](../reference/styles.md#color-roles).
 
@@ -113,8 +113,8 @@ behind a control: `absolute inset-0 rounded-full bg-accent/30 blur-xl`. The blur
 Other filter functions (`brightness-*`, `grayscale` …) are refused. A frame draws at most 8 blurred
 elements (`blurLayers`); past that they draw sharp.
 
-The system's increased-contrast setting (`env.highContrast`) resolves the pack's high-contrast palette.
-`shadow-*` elevation layers take the `shadow` role at their alpha, so a pack can tint shadows.
+The system's increased-contrast setting (`env.highContrast`) resolves the theme's high-contrast palette.
+`shadow-*` elevation layers take the `shadow` role at their alpha, so a theme can tint shadows.
 A black layer in a shadow token does the same; write `--alpha(var(--color-shadow) / 10%)` to say so explicitly.
 Any other literal color in a layer stays as written.
 
@@ -155,27 +155,27 @@ export function render() {
 
 ## Scale steps
 
-These classes name a step of the theme pack and are resolved on the device, like color roles, so
-a pack change restyles the page without a rebuild:
+These classes name a step of the theme and are resolved on the device, like color roles, so
+a theme change restyles the page without a rebuild:
 
-| Steps | Classes | Follow the pack in |
+| Steps | Classes | Follow the theme in |
 | --- | --- | --- |
 | type | `text-xs` … `text-4xl` (each sets size and line height) | font size, line height, letter spacing |
 | radius | `rounded`, `rounded-sm` … `rounded-3xl`, and the corner forms | corner radii |
 | spacing unit | `p-*`, `m-*` (negatives too), `gap-*`, `inset-*`/`top-*`…, `w-*`/`h-*`/`size-*`/`min-*`/`max-*`, `basis-*`, `leading-<n>` | padding, margins, gaps, insets, sizes, flex basis, line height |
 | motion | `duration-fast\|base\|slow`, `ease-standard\|enter\|exit` | transitions |
 
-A step is frozen at the built-in pack's value at build time in translations (`translate-*`), border widths,
+A step is frozen at the built-in theme's value at build time in translations (`translate-*`), border widths,
 shadows and rings, mask edge positions and slider part sizes. `calc(var(--spacing) * 4 + 1px)` stays a step;
 a value that adds two steps, multiplies or divides by one, or takes `min()`/`max()` over one fails with
 `VIEW_SCALE`. Literals (`p-[13px]`, `text-[15px]`, inline `style`) and your own tokens are fixed.
 
-Two consequences of the pack deciding:
+Two consequences of the theme deciding:
 
-- A `text-*` step's line height is the pack's fixed height, not a ratio: a child with a larger literal size
+- A `text-*` step's line height is the theme's fixed height, not a ratio: a child with a larger literal size
   inherits it, so set its `leading-*` too.
 - `@theme` tokens that redefine a step (`--radius-xl`, `--text-sm`, `--spacing`) are ignored, and the
-  default values are the built-in pack's (`text-sm` 13/18, `rounded-lg` 10); name your own tokens instead.
+  default values are the built-in theme's (`text-sm` 13/18, `rounded-lg` 10); name your own tokens instead.
 
 `size-[1em]` sizes an element (an icon) to its own font size as the device's text size scales it, growing
 up to 1.5× and no further.

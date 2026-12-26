@@ -98,7 +98,7 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 ## `theme`
 
 The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
-`theme.json` ([theme pack](../lxapp/gpu/styling-motion.md#theme)), light and dark in one file. Every
+`theme.json` ([theme format](../lxapp/gpu/styling-motion.md#theme)), light and dark in one file. Every
 lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
 LingXia default, never from the host's.
 

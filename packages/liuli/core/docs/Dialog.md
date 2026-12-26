@@ -645,7 +645,7 @@ export function Required() {
 
 - `className`: Classes for the panel.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--text-title`, `--shadow-modal`, `--radius-dialog`.
-- Color roles it paints with, set by the theme pack: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `canvas`, `danger`, `focus`, `line`, `line-strong`, `media`, `on-media`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -693,7 +693,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| A theme-wide motion token for the enter and exit timing. | duration and easing utilities that read the theme pack's motion tokens | duration-200 ease-out in the recipe. |
+| A theme-wide motion token for the enter and exit timing. | duration and easing utilities that read the theme's motion tokens | duration-200 ease-out in the recipe. |
 
 ## Limits
 

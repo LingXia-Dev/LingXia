@@ -81,7 +81,7 @@ longhands `fontStyle` (`normal`, `italic`, `oblique 12deg`), `fontVariantCaps` (
 `em` and `%` sizes are the parent's, `rem` is 16 px; all scale with the system text size.
 
 `font-sans` (the default), `font-serif` and `font-mono` are `sans-serif`, `serif` and `monospace`,
-which take the faces the theme pack names in `type.family` (`{ "sans": "Brand Sans", "serif":
+which take the faces the theme names in `type.family` (`{ "sans": "Brand Sans", "serif":
 "system", "mono": "system" }`, a declared face or `system`), so a theme can re-font every page.
 `system-ui`, `ui-sans-serif`, `ui-serif`, `ui-monospace` and `ui-rounded` stay the platform's faces.
 A custom family is a face file bundled with the lxapp and declared in the page's theme stylesheet:

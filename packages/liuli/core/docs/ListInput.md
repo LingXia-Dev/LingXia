@@ -203,7 +203,7 @@ export function Ordered() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`.
-- Color roles it paints with, set by the theme pack: `text-muted`.
+- Color roles it paints with, set by the theme: `text-muted`.
 
 ## Accessibility
 

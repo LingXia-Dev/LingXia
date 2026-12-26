@@ -196,7 +196,7 @@ export function Inline() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--radius-control`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `danger`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `danger`, `focus`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

@@ -217,7 +217,7 @@ export function PhotosAndVideo() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--shadow-raised`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `surface-overlay`.
+- Color roles it paints with, set by the theme: `surface-overlay`.
 
 ## Accessibility
 

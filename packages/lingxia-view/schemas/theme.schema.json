@@ -433,7 +433,7 @@
         "scrim": {
           "type": "string",
           "minLength": 1,
-          "description": "Modal backdrop, translucent; a pack without it takes a near-black of its own neutral."
+          "description": "Modal backdrop, translucent; a theme without it takes a near-black of its own neutral."
         },
         "chart-1": {
           "type": "string",
@@ -478,7 +478,7 @@
         "media": {
           "type": "string",
           "minLength": 1,
-          "description": "Translucent dock over video and images; the same in both appearances; a pack without it takes a near-black of its own neutral."
+          "description": "Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral."
         },
         "on-media": {
           "type": "string",
@@ -513,7 +513,7 @@
         "media-canvas": {
           "type": "string",
           "minLength": 1,
-          "description": "The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a pack without it takes a near-black of its own neutral."
+          "description": "The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral."
         },
         "info": {
           "type": "string",

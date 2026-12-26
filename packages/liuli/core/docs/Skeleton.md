@@ -88,7 +88,7 @@ export function CardLoading() {
 - `className`: Size and placement: `h-32`, `size-10`, `w-2/3`.
 - `className` on SkeletonGroup: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--text-display`, `--radius-control`, `--animate-skeleton-glint`.
-- Color roles it paints with, set by the theme pack: `text`.
+- Color roles it paints with, set by the theme: `text`.
 
 ## Accessibility
 

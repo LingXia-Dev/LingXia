@@ -280,7 +280,7 @@ export function InSentence() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `chart-4`, `chart-5`, `chart-7`, `danger`, `danger-soft`, `focus`, `line`, `success`, `success-soft`, `text`, `text-muted`.
 
 ## Accessibility
 

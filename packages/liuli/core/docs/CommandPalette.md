@@ -150,7 +150,7 @@ export function Inline() {
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
-- Color roles it paints with, set by the theme pack: `line`, `surface`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `line`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 

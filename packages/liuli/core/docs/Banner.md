@@ -166,7 +166,7 @@ export function Failure() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `success`, `success-soft`, `text`, `text-muted`, `warning`, `warning-soft`.
+- Color roles it paints with, set by the theme: `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `success`, `success-soft`, `text`, `text-muted`, `warning`, `warning-soft`.
 
 ## Accessibility
 

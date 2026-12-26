@@ -178,7 +178,7 @@ export function Filter() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--shadow-contact`, `--radius-control`, `--radius-segment`.
-- Color roles it paints with, set by the theme pack: `focus`, `line`, `line-strong`, `surface-raised`, `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `focus`, `line`, `line-strong`, `surface-raised`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 

@@ -191,7 +191,7 @@ export function Rail() {
 
 - `className`: On the outermost box: the list, or the column holding the header, the rows and the footer.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent`, `surface`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `focus`, `line`, `on-accent`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 

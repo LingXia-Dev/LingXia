@@ -123,7 +123,7 @@ export function WithSearch() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`.
-- Color roles it paints with, set by the theme pack: `line`, `surface`, `text`.
+- Color roles it paints with, set by the theme: `line`, `surface`, `text`.
 
 ## Accessibility
 

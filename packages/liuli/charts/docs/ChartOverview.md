@@ -70,7 +70,7 @@ export function Zoom() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-segment`.
-- Color roles it paints with, set by the theme pack: `accent`, `surface`.
+- Color roles it paints with, set by the theme: `accent`, `surface`.
 
 ## Accessibility
 

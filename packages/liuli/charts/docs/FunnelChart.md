@@ -89,7 +89,7 @@ export function Hiring() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--radius-control`, `--radius-segment`.
-- Color roles it paints with, set by the theme pack: `focus`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `focus`, `text`, `text-muted`.
 
 ## Accessibility
 

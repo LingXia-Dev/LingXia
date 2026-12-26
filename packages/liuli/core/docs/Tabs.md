@@ -122,7 +122,7 @@ export function Fitted() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--text-caption`, `--text-footnote`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `focus`, `line`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `focus`, `line`, `text`, `text-muted`.
 
 ## Accessibility
 

@@ -124,7 +124,7 @@ export function Faces() {
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--shadow-raised`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `danger`, `focus`, `info`, `line`, `success`, `surface-overlay`, `text`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme: `danger`, `focus`, `info`, `line`, `success`, `surface-overlay`, `text`, `text-muted`, `warning`.
 
 ## Accessibility
 
