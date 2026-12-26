@@ -139,6 +139,46 @@ pub fn native_route_matches(glob: &str, route: &str) -> bool {
     segments(&glob, &route)
 }
 
+/// Whether one route can match both globs.
+pub fn native_routes_meet(one: &str, other: &str) -> bool {
+    /// Whether two patterns can match one sequence; an item that is `wild`
+    /// stands for any run of items. By the ends that are left, so that many
+    /// wildcards stay cheap.
+    fn meet<T: Copy>(one: &[T], other: &[T], wild: fn(T) -> bool, same: fn(T, T) -> bool) -> bool {
+        let (ones, others) = (one.len(), other.len());
+        let mut ends = vec![vec![false; others + 1]; ones + 1];
+        for i in (0..=ones).rev() {
+            for j in (0..=others).rev() {
+                ends[i][j] = match (one.get(i), other.get(j)) {
+                    (None, None) => true,
+                    (Some(item), _) if wild(*item) => {
+                        ends[i + 1][j] || j < others && ends[i][j + 1]
+                    }
+                    (_, Some(item)) if wild(*item) => ends[i][j + 1] || i < ones && ends[i + 1][j],
+                    (Some(item), Some(next)) => same(*item, *next) && ends[i + 1][j + 1],
+                    _ => false,
+                };
+            }
+        }
+        ends[0][0]
+    }
+    let one: Vec<&str> = one.split('.').collect();
+    let other: Vec<&str> = other.split('.').collect();
+    meet(
+        &one,
+        &other,
+        |name| name == "**",
+        |name, next| {
+            meet(
+                name.as_bytes(),
+                next.as_bytes(),
+                |byte| byte == b'*',
+                |a, b| a == b,
+            )
+        },
+    )
+}
+
 pub(crate) fn parse_native_route(glob: &str) -> Option<String> {
     let valid = !glob.is_empty()
         && glob.split('.').all(|segment| {
@@ -405,9 +445,10 @@ impl MockEntry {
 ///
 /// - `all` / `none` without targets installs a whole entry for its owner
 ///   and drops that owner's earlier entries; with targets it appends a
-///   targets entry.
-/// - For one call: take the highest owner that has entries (`dev` is
-///   skipped while a test run is active); walk its entries newest first;
+///   targets entry, taking those targets out of the earlier ones.
+/// - For one call: take the highest owner that has entries (a test run's
+///   is above `dev`, and has some only when the run was given a selection of
+///   its own); walk its entries newest first;
 ///   the first targets entry that matches the call, or the first whole
 ///   entry, decides. When none of that owner's entries decides, fall to the
 ///   next owner down. With no entries anywhere: `none`.
@@ -430,6 +471,15 @@ impl Selection {
             entries.clear();
             entries.push(MockEntry::Whole(mode));
         } else {
+            // The same target switched again replaces itself: there and back leaves one entry.
+            for entry in entries.iter_mut() {
+                if let MockEntry::Targets(_, earlier) = entry {
+                    earlier.retain(|target| !targets.contains(target));
+                }
+            }
+            entries.retain(
+                |entry| !matches!(entry, MockEntry::Targets(_, targets) if targets.is_empty()),
+            );
             entries.push(MockEntry::Targets(mode, targets));
         }
     }
@@ -447,6 +497,12 @@ impl Selection {
         let before = self.layers.len();
         self.layers.retain(|(layer, _)| layer != owner);
         self.layers.len() != before
+    }
+
+    /// Drop every entry but a run's.
+    pub fn keep_runs(&mut self) {
+        self.layers
+            .retain(|(owner, _)| matches!(owner, MockOwner::Run(_)));
     }
 
     /// Drop every run owner's entries.
@@ -901,6 +957,24 @@ mod tests {
         ] {
             assert_eq!(native_route_matches(glob, route), hit, "{glob} {route}");
         }
+        for (one, other, meet) in [
+            ("notes.*.get", "notes.user.*", true),
+            ("notes.*", "**.list", true),
+            ("notes.get*", "notes.*All", true),
+            ("**", "**.a", true),
+            ("notes.*", "notes.a.b", false),
+            ("notes.**", "files.**", false),
+            ("a.get*", "a.set*", false),
+        ] {
+            assert_eq!(native_routes_meet(one, other), meet, "{one} {other}");
+            assert_eq!(native_routes_meet(other, one), meet, "{other} {one}");
+        }
+        // Many wildcards do not multiply the work.
+        let many = "*a".repeat(40);
+        assert!(!native_routes_meet(
+            &format!("{many}b"),
+            &format!("{many}c")
+        ));
     }
 
     fn keys() -> Vec<String> {

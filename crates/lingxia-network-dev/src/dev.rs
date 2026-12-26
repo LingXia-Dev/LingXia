@@ -24,9 +24,18 @@ use std::collections::VecDeque;
 const STATUS_CALLS: usize = 20;
 
 pub(crate) fn warn(appid: &str, message: String) {
+    log(appid, LogLevel::Warn, message);
+}
+
+/// What the developer just did, which needs no attention.
+fn note(appid: &str, message: String) {
+    log(appid, LogLevel::Info, message);
+}
+
+fn log(appid: &str, level: LogLevel, message: String) {
     LogBuilder::new(LogTag::Native, message)
         .with_appid(appid.to_string())
-        .with_level(LogLevel::Warn);
+        .with_level(level);
 }
 
 /// `'name:variant' (file)` for log lines.
@@ -205,7 +214,7 @@ fn end_scenario(reason: DevClearReason) -> bool {
             DevClearReason::Replaced => "replaced",
             DevClearReason::SessionEnded => "cleared: the dev session disconnected",
         };
-        warn(&dev.appid, format!("dev scenario {} {why}", label(dev)));
+        note(&dev.appid, format!("dev scenario {} {why}", label(dev)));
     }
     cleared.is_some()
 }
@@ -309,6 +318,7 @@ pub(crate) fn status_of(routes: &Registry) -> Value {
         // Dev routes stand aside while a test run is active, and answer
         // again when it ends.
         "suspended": scenario.is_some() && routes.runs_active(),
+        "testRun": routes.runs_active(),
         "scenario": scenario,
         "lastCleared": last_cleared,
         "recording": recording,
@@ -573,7 +583,7 @@ pub fn mock_unload(appid: &str) -> Value {
 pub fn mock_set(mode: MockMode, targets: Vec<String>) -> Result<Value, String> {
     let entries =
         registry::with_registry(|routes| routes.mocks.select(MockOwner::Dev, mode, targets))?;
-    warn(
+    note(
         "*",
         format!(
             "dev mock selection: {}",

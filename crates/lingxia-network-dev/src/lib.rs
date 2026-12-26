@@ -2711,6 +2711,7 @@ pub fn install_logic_fetch_interceptor(ctx: &JSContext) -> JSResult<()> {
                 if left_alone(&appid) {
                     return Ok(());
                 }
+                registry::with_registry(|routes| routes.mocks.logic_starts(&appid));
                 dev::wait_for_mocks().await.map_err(auto_err)
             }
         })?,

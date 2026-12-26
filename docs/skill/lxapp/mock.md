@@ -89,7 +89,7 @@ export default defineMocks({
   valid handlers.
 - **State.** Module state lives until a save under `mocks/`,
   `lxdev mock reset`, an app restart, or the next test. `lxdev mock` counts
-  handler hits since the last load, save, reset or test, and says since when.
+  handler hits since the last of these, and says since when.
 - **Errors fail the call, loudly**: a handler that throws or returns no valid
   answer rejects the `fetch` with `TypeError: fetch failed`
   (`error.cause.data.detail` names the handler, and the file and line it threw at). A call sent to mocks with no
