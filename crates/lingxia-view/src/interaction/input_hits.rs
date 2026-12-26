@@ -61,6 +61,15 @@ impl InputHitMap {
             })
     }
 
+    /// Editor `identity`'s node and the layout it is drawn with.
+    pub(crate) fn shaped(&self, identity: &str) -> Option<(&NodeSnapshot, &InputLayout)> {
+        let (index, node) = self
+            .nodes
+            .iter()
+            .find(|(_, node)| node.identity == identity)?;
+        Some((node, self.retained.inputs.get(*index)?.as_ref()?))
+    }
+
     pub(crate) fn hit(&self, identity: &str, point: [f32; 2], word: bool) -> Option<[u32; 2]> {
         self.hit_with_edge(identity, point, word, [0, 0])
     }

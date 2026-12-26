@@ -189,11 +189,30 @@ pub trait InputMethod {
     fn autofill_ended(&self) {}
     /// A non-editor activation is about to run; end text input.
     fn activation(&self);
+    /// Input typed behind a key the page took waits here as it came, not as edits: the key may
+    /// give another editor the focus.
+    fn hold_input(&self, _hold: Hold) {}
+    /// An editor's `keys` heard `key`, let it pass, and the View has no use for it: the platform
+    /// does what it does with the key unlisted, ahead of the input that waits.
+    fn editor_key_left(&self, _key: crate::interaction::view::Key) {}
     /// The page instance ended; drop the connection without blurring.
     fn reset(&self);
     /// Apply an accessibility or automation edit to `node`'s editor: replace its
     /// text, or with `text` absent select `start..end` (-1, -1: the end).
     fn edit_text(&self, node: usize, text: Option<&str>, start: i32, end: i32) -> EditOutcome;
+}
+
+/// What happens to input typed behind a key ([`InputMethod::hold_input`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    /// Keep it, in order, from now on.
+    Begin,
+    /// Act on it as if typed now, once an editor still connecting is there: text goes to the
+    /// focused editor or nowhere, a fresh press to what has the focus. A repeat without an editor
+    /// is dropped: a held key never presses what its handler focused.
+    End,
+    /// The page is gone or off screen: forget it.
+    Drop,
 }
 
 /// What became of an [`InputMethod::edit_text`].

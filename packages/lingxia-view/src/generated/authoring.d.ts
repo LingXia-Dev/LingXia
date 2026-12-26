@@ -834,9 +834,10 @@ export interface PointerLeaveEvent extends TimeStamped {}
 /**
  * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
  * go to the page. As in the DOM, the editor then handles the key unless the handler calls
- * `event.preventDefault()`: Backspace deletes, Enter submits or breaks the line, Shift+Enter breaks it;
- * a listed caret key, Tab, Escape or chord does nothing more. A held key repeats; an input method that is composing keeps
- * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
+ * `event.preventDefault()`, and it does just what it does unlisted: the caret moves, Backspace deletes, Enter submits
+ * or breaks the line, Tab moves focus, a chord runs its `useKeyCommand`. What is typed behind a listed key waits for the
+ * frame its handler makes and goes to the field that has focus then, one the handler just built included. A held key
+ * repeats; an input method that is composing keeps every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
  * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
  * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.

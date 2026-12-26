@@ -824,6 +824,7 @@ impl Renderer {
             // onto the rounded box. Selection and hit testing read it as paint does.
             let mut text_offset_x = 0.0;
             let mut full_input = None;
+            let mut broken_at = 0.0;
             let mut highlights = Vec::new();
             let text_start = commands.len();
             // Whether the text shows less than all of itself: cut with an ellipsis or at its line limit.
@@ -842,6 +843,7 @@ impl Renderer {
                     - exact.border.right
                     - check_reserve(record))
                 .max(0.0);
+                broken_at = content_width;
                 // Here `layout`'s padding already holds its border; `exact`'s does not.
                 let painted_width = (layout.size.width
                     - layout.padding.left
@@ -1598,17 +1600,9 @@ impl Renderer {
                         (layout.size.width - layout.padding.left - layout.padding.right).max(0.0),
                         (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0),
                     ],
+                    width: broken_at,
                     color: palette.ink(inks[index])?,
-                    shown: crate::text::editing::ShownMap {
-                        secure: record.number(field::SECURE) == Some(1.0),
-                        single_line: record.tag == tag::INPUT,
-                        shorthand: paragraphs[index]
-                            .as_ref()
-                            .map_or_else(Default::default, |p| p.shorthand.as_slice().into()),
-                        hidden: paragraphs[index]
-                            .as_ref()
-                            .map_or_else(Vec::new, |p| p.hidden.clone()),
-                    },
+                    shown: crate::text::runs::shown_map(record, paragraphs[index].as_ref()),
                 })
             } else {
                 None
@@ -2130,6 +2124,7 @@ impl Renderer {
                         edit_token: None,
                         geometry: None,
                         scroll_offset: [0.0; 2],
+                        scrolled: false,
                         value: record.string(field::INPUT_VALUE).unwrap_or("").into(),
                         display: record
                             .string(field::DISPLAY_VALUE)

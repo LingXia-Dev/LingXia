@@ -45,8 +45,9 @@ final class GpuEditorMirror {
     private var pendingBytes = 0
     private(set) var closed = false
     private var submitting = false
-    /// An undo, redo or heard paste is out: only the core knows the text it leaves.
-    private var awaitingCore = false
+    /// A caret key, undo, redo or heard paste is out: only the core knows what it leaves. Input
+    /// waits for the answer in `GpuIme`.
+    private(set) var awaitingCore = false
     private var undoable = false
     private var redoable = false
     private var queued: [Edit] = []
@@ -111,13 +112,12 @@ final class GpuEditorMirror {
         guard !closed, pending.contains(where: { $0.revision == acknowledged }) else { return false }
         for entry in pending where entry.revision <= acknowledged { pendingBytes -= entry.bytes }
         pending.removeAll { $0.revision <= acknowledged }
-        if acknowledged == revision, queued.isEmpty, let state, install(state) {
-            let resync = awaitingCore
-            awaitingCore = false
-            notify()
-            return resync
-        }
-        return false
+        guard acknowledged == revision, queued.isEmpty else { return false }
+        let resync = awaitingCore
+        awaitingCore = false
+        guard let state, install(state) else { return false }
+        notify()
+        return resync
     }
 
     /// A presented frame's state, taken only when nothing was edited since `captured`.
@@ -149,8 +149,8 @@ final class GpuEditorMirror {
         if depth == 0 { flush() }
     }
 
-    private func reserve(_ edits: [Edit]) -> Bool {
-        if closed || awaitingCore || submitting || queued.count + edits.count > Self.maxEdits
+    private func reserve(_ edits: [Edit], unseen: Bool = false) -> Bool {
+        if closed || (awaitingCore && !unseen) || submitting || queued.count + edits.count > Self.maxEdits
             || pending.count >= Self.maxEdits { return false }
         let encoder = JSONEncoder()
         var bytes = 0
@@ -331,6 +331,18 @@ final class GpuEditorMirror {
         return true
     }
 
+    /// A caret key: the core moves, extends or deletes on the lines it drew.
+    @discardableResult
+    func move(_ moves: [Edit]) -> Bool {
+        guard reserve(composeStart >= 0 ? [.finishComposition] + moves : moves, unseen: true)
+        else { return false }
+        composeStart = -1
+        composeEnd = -1
+        awaitingCore = true
+        changed()
+        return true
+    }
+
     func selectAll() -> Bool { select(0, length) }
 
     /// A revision for a paste the page hears first; the text changes here once the core answers.
@@ -371,7 +383,16 @@ final class GpuIme {
     /// replacing a paragraph with a list/quote editor), until the next presented frame connects the
     /// replacement editor or confirms focus left editing.
     private var handoffPending = false
-    private var pendingHandoffKeys: [() -> Void] = []
+    /// The page took a key: what is typed behind it waits until its result is on screen.
+    private var holding = false
+    private var held = GpuHeldInput()
+    /// Held input is being acted on; what it leads to does not queue behind the rest.
+    private var running = false
+    private var late = 0
+    /// Counts what ends an input method's composition: another editor, or text it has to read anew.
+    private var session = 0
+    /// What the platform does with the key the page took, should the page let it pass.
+    private var passed: (() -> Void)?
     /// The token this side last blurred: a frame drawn before the core saw the blur still
     /// shows it focused.
     private var blurred: UInt64?
@@ -384,12 +405,83 @@ final class GpuIme {
     var hasFocus: Bool { editor != nil }
     var isActive: Bool { editor != nil || pendingFocus || handoffPending }
 
-    /// Buffer a key event arriving during an editor focus hand-off so it replays once the
-    /// replacement editor connects.
-    func deferDuringHandoff(_ action: @escaping () -> Void) -> Bool {
-        guard editor == nil, pendingFocus || handoffPending, pendingHandoffKeys.count < 32 else { return false }
-        pendingHandoffKeys.append(action)
+    private var blocked: Bool { pendingFocus || handoffPending || editor?.awaitingCore == true }
+    /// Whether what is typed now has to wait. Ask before building what `hold` would keep: most keys
+    /// wait for nothing.
+    var waits: Bool { blocked || (!running && (holding || !held.isEmpty)) }
+
+    /// True when a key press has to wait: `run` acts on it in its turn.
+    func hold(key code: Int, repeats: Bool, _ run: @escaping () -> Void) -> Bool {
+        guard waits else { return false }
+        held.key(code, repeats: repeats, run)
         return true
+    }
+
+    private func place() -> Int? {
+        guard running else { return nil }
+        late += 1
+        return late - 1
+    }
+
+    /// As `hold(key:)`, for a command: one of a menu, or a change of the selection, which is
+    /// `own` to the text it was made in.
+    func hold(own: Bool = false, _ run: @escaping () -> Void) -> Bool {
+        guard waits else { return false }
+        let session = session
+        held.command(at: place()) { [weak self] in
+            if !own || self?.session == session { run() }
+        }
+        return true
+    }
+
+    /// As `hold(key:)`, for text that comes without a key. `elsewhere` runs instead in another
+    /// editor than the one it was typed in: the letters stay, without the composition or the range
+    /// that was that editor's.
+    func hold(text run: @escaping () -> Void, composing: Bool = false, elsewhere plain: (() -> Void)? = nil) -> Bool {
+        guard waits else { return false }
+        let session = session
+        held.text(at: place(), composing: composing) { [weak self] in
+            if let plain, self?.session != session { plain() } else { run() }
+        }
+        return true
+    }
+
+    func keyUp(_ code: Int?) { held.keyUp(code) }
+
+    /// The core's `Hold`: 0 begins, 1 ends and 2 drops what waits.
+    func hold(_ state: UInt8) {
+        holding = state == 0
+        if holding { return }
+        passed = nil
+        if state == 2 { held.clear() }
+        resume()
+    }
+
+    /// The page took a key; `run` does what the platform does with it unlisted.
+    func offered(_ run: @escaping () -> Void) { passed = run }
+
+    /// The page let the key it took pass, and the core has no use for it.
+    func keyLeft() {
+        guard let run = passed else { return }
+        passed = nil
+        act(run)
+    }
+
+    private func act(_ run: () -> Void) {
+        let outer = running
+        running = true
+        late = 0
+        run()
+        running = outer
+    }
+
+    /// What waits is acted on as if typed now: without an editor, text goes nowhere and a fresh
+    /// press to what has the focus.
+    private func resume() {
+        guard !running else { return }
+        while !holding, !blocked, let run = held.next(editor: editor != nil) {
+            act(run)
+        }
     }
     var ime: GpuFrameIme? { input?.ime }
     func capture() -> Ticket { Ticket(epoch: epoch, editor: editor, revision: editor?.revision ?? 0) }
@@ -453,7 +545,7 @@ final class GpuIme {
         if current, let editor {
             // The mirror refuses only while its edit queue is full.
             let done = text.map { editor.replaceAll($0) } ?? editor.select(start, end)
-            if done, text != nil { host?.imeInvalidated() }
+            if done, text != nil { invalidate() }
             return done ? Self.applied : Self.notReady
         }
         focus(node, generation: generation, selection: nil) { editor in
@@ -497,15 +589,16 @@ final class GpuIme {
                 }
             }
             self.host?.imeRender(rebuild: false)
+            self.resume()
         }
     }
 
     /// After each presented frame: follow the core's focused editor (`node`, or none).
     func presented(_ node: GpuFrameNode?, ticket: Ticket) {
         guard ticket.epoch == epoch, !pendingFocus else { return }
+        defer { resume() }
         guard let node, Self.editable(node), let input = node.input, let token = input.editToken, token > 0 else {
             handoffPending = false
-            pendingHandoffKeys.removeAll()
             if let editor {
                 _ = LXLog.info("editor \(editor.identity) dropped: the presented frame has no focused editor", category: "GpuEditor")
                 drop(hide: true)
@@ -555,6 +648,7 @@ final class GpuIme {
                         self.drop(hide: true)
                     }
                     self.host?.imeRender(rebuild: reply?.needsViewRender == true)
+                    self.resume()
                     return
                 }
                 guard let reply, reply.token == current.token else {
@@ -563,7 +657,8 @@ final class GpuIme {
                     self.host?.imeRender(rebuild: false)
                     return
                 }
-                if current.acknowledge(revision, state: reply.state) { self.host?.imeInvalidated() }
+                if current.acknowledge(revision, state: reply.state) { self.invalidate() }
+                self.resume()
                 if submit, self.input?.ime.hideOnSubmit == true { self.host?.imeHideKeyboard() }
                 self.host?.imeRender(rebuild: reply.needsViewRender == true)
             }
@@ -578,20 +673,18 @@ final class GpuIme {
         handoffPending = false
         host?.imeConnected(editor)
         updateCaret()
-        if !pendingHandoffKeys.isEmpty {
-            let queued = pendingHandoffKeys
-            pendingHandoffKeys.removeAll()
-            for action in queued { action() }
-        }
+    }
+
+    private func invalidate() {
+        session += 1
+        host?.imeInvalidated()
     }
 
     private func drop(hide: Bool) {
         epoch += 1
+        session += 1
         pendingFocus = false
-        if hide {
-            handoffPending = false
-            pendingHandoffKeys.removeAll()
-        }
+        if hide { handoffPending = false }
         let editing = editor != nil
         editor?.close()
         editor = nil
@@ -617,6 +710,7 @@ final class GpuIme {
     }
 
     func reset() {
+        hold(2)
         clear(blur: false)
         blurred = nil
     }
@@ -654,7 +748,8 @@ final class GpuIme {
                 self.host?.imeRender(rebuild: false)
                 return
             }
-            if editor.acknowledge(revision, state: reply.state) { self.host?.imeInvalidated() }
+            if editor.acknowledge(revision, state: reply.state) { self.invalidate() }
+            self.resume()
             self.host?.imeRender(rebuild: reply.needsViewRender == true)
         }
         return true

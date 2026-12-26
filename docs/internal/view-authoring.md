@@ -222,6 +222,21 @@ same handler included: the runtime marks its `selectionRequest` with a fourth
 drops the mark, so a value from elsewhere still starts a new history; a
 controlled editor's value always comes back through `onChange`, so it keeps it.
 
+Caret keys are one table in the core (`text/caret.rs`), read on the layout the
+editor is drawn with; an adapter only names its keys (`move`: unit, direction,
+move/extend/delete) and never works out a word or a line itself. Only the core
+knows where the caret then is, so an adapter's mirror holds or batches what follows.
+
+A key the page took (`keys`, a `useKeyCommand` chord, Escape on an overlay, Tab)
+may give another editor the focus. From then until the frame with the handler's
+result is shown and its editor reconciled, the platform keeps typed input as it
+came (`InputMethod::hold_input`): while the handler runs and its frame is built,
+at most two seconds for a frame that never comes, one waiting repeat per held key,
+gone with the page or when it leaves the screen. Typing and keys nobody
+takes never enter it. A listed key let pass is finished in three places in this order: the
+editor (session), the View (command, overlay, scroll, focus), the platform
+(`editor_key_left`).
+
 ## Hooks
 
 Signatures live in the `contracts/view/` TypeScript declarations; these are the rules the types

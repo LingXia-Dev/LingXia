@@ -107,6 +107,19 @@ pub(crate) fn paragraphs(records: &[Record], styles: &[TextStyle]) -> Vec<Option
         .collect()
 }
 
+/// Where an editor's value is drawn, `paragraph` being its runs when it has any.
+pub(crate) fn shown_map(
+    record: &Record,
+    paragraph: Option<&Paragraph>,
+) -> crate::text::editing::ShownMap {
+    crate::text::editing::ShownMap {
+        secure: record.number(field::SECURE) == Some(1.0),
+        single_line: record.tag == tag::INPUT,
+        shorthand: paragraph.map_or_else(Default::default, |p| p.shorthand.as_slice().into()),
+        hidden: paragraph.map_or_else(Vec::new, |p| p.hidden.clone()),
+    }
+}
+
 /// An editor's runs over its value, as typed: no collapsing, no transform, a single-line
 /// editor's line breaks as spaces, hidden shorthand left out. `None` (drawn plain) when they do
 /// not spell the value, or when a mask or a display form is drawn instead of it.

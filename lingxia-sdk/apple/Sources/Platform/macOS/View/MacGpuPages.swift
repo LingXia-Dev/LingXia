@@ -19,6 +19,8 @@ final class GpuPageView: NSView {
     var schemeFadeStarted: CFTimeInterval = 0
     private lazy var semantics = MacGpuAccessibility(view: self)
     lazy var ime = GpuIme(host: self)
+    /// The key press being acted on: a held one is no longer the current event.
+    var pressing: NSEvent?
     var inputReplies: [UInt64: (GpuFrameInputReply?) -> Void] = [:]
     var nextInputReply: UInt64 = 0
     /// The colours the page asks its host to paint around it; nil before its first frame.
@@ -161,6 +163,9 @@ final class GpuPageView: NSView {
     }
     /// Paused between requested frames; follows the display the view is on.
     private var vsyncLink: AnyObject?
+
+    /// Offers the page a key of its focused editor; true when it took it.
+    lazy var offerEditorKey: (_ code: Int64, _ repeats: Bool) -> Bool = { [token] in gpuPageEditorKey(token, $0, $1) }
 
     init(token: Int64) {
         self.token = token
@@ -729,12 +734,28 @@ final class GpuPageView: NSView {
     override func resignFirstResponder() -> Bool {
         gpuPageFocus(token, false, false)
         if ime.isActive { ime.clear(blur: true) }
+        ime.keyUp(nil)
         return true
+    }
+
+    override func keyUp(with event: NSEvent) {
+        ime.keyUp(Int(event.keyCode))
+        super.keyUp(with: event)
     }
 
     override func keyDown(with event: NSEvent) {
         if gpuPageInputBlocked(token) { return super.keyDown(with: event) }
-        if editorKeyDown(event) { return }
+        let waits = ime.waits && ime.hold(key: Int(event.keyCode), repeats: event.isARepeat) { [weak self] in
+            // Another view may have the keyboard by then.
+            if let self, self.window?.firstResponder === self { self.press(event) }
+        }
+        if waits { return }
+        press(event)
+    }
+
+    /// `offered`: the page heard the key in its editor and let it pass.
+    func press(_ event: NSEvent, offered: Bool = false) {
+        if editorKeyDown(event, offered: offered) { return }
         // A chord the page's `useKeyCommand` binds; menu key equivalents came first.
         if let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: false) {
             if !gpuPageKey(token, chord, false, event.isARepeat) { super.keyDown(with: event) }
@@ -1112,6 +1133,14 @@ public enum GpuPages {
         MainActor.assumeIsolated {
             if let ime = views[token]?.ime, ime.isActive { ime.clear(blur: true) }
         }
+    }
+
+    static func imeHold(token: Int64, state: UInt8) {
+        MainActor.assumeIsolated { views[token]?.ime.hold(state) }
+    }
+
+    static func imeKeyLeft(token: Int64) {
+        MainActor.assumeIsolated { views[token]?.ime.keyLeft() }
     }
 
     static func imeReset(token: Int64) {

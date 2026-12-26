@@ -379,18 +379,17 @@ impl ViewSession {
         let mut edits = edits.to_vec();
         // A read-only editor keeps its text: the caret and the selection still move.
         if self.read_only(identity) {
-            use crate::text::input::Edit;
-            edits.retain(|edit| {
-                matches!(
-                    edit,
-                    Edit::Focus | Edit::Blur | Edit::Selection { .. } | Edit::SelectAll
-                )
+            use crate::text::{caret::Act, input::Edit};
+            edits.retain(|edit| match edit {
+                Edit::Move(motion) => motion.act != Act::Delete,
+                Edit::Focus | Edit::Blur | Edit::Selection { .. } | Edit::SelectAll => true,
+                _ => false,
             });
         }
         if submit {
             edits.push(crate::text::input::Edit::FinishComposition);
         }
-        let committed = inputs.edit(identity, &edits, &mut self.renderer)?;
+        let committed = self.apply_edits(&mut inputs, identity, &edits)?;
         // Typing into an editor scrolled out of view brings it back, as native fields do.
         if !edits.is_empty() && !inputs.visible(identity) {
             self.reveal_input = true;
@@ -444,6 +443,78 @@ impl ViewSession {
         self.input_dirty = true;
         self.input_rebuild = rebuild;
         Ok(Some(reply))
+    }
+
+    /// Edits in order, a caret key among them read on the layout the ones before it leave.
+    fn apply_edits(
+        &mut self,
+        inputs: &mut crate::interaction::input_state::Inputs,
+        identity: &str,
+        edits: &[crate::text::input::Edit],
+    ) -> Result<Option<String>, String> {
+        use crate::text::input::Edit;
+        let mut committed = None;
+        let moves = |edit: &Edit| matches!(edit, Edit::Move(_));
+        for part in edits.chunk_by(|a, b| !moves(a) && !moves(b)) {
+            let input = match part {
+                [Edit::Move(motion)] => match self.caret_edit(inputs, identity, *motion)? {
+                    Some(edit) => inputs.edit(identity, &[edit], &mut self.renderer)?,
+                    None => None,
+                },
+                part => inputs.edit(identity, part, &mut self.renderer)?,
+            };
+            committed = input.or(committed);
+        }
+        Ok(committed)
+    }
+
+    /// The edit a caret key makes in editor `identity` as `inputs` hold it.
+    fn caret_edit(
+        &mut self,
+        inputs: &crate::interaction::input_state::Inputs,
+        identity: &str,
+        motion: crate::text::caret::Motion,
+    ) -> Result<Option<crate::text::input::Edit>, String> {
+        use crate::text::caret::{WINDOWS, resolve};
+        let Some((state, column)) = inputs.caret(identity) else {
+            return Ok(None);
+        };
+        let Some((node, shaped)) = self
+            .input_hits
+            .as_ref()
+            .and_then(|map| map.shaped(identity))
+        else {
+            return Ok(None);
+        };
+        let Some(input) = node.input.as_ref().filter(|input| input.display.is_none()) else {
+            return Ok(None);
+        };
+        if inputs.drawn_as(identity, &input.value, &shaped.shown) {
+            let (layout, shown) = (&shaped.layout, &shaped.shown);
+            let value = &input.value;
+            return Ok(resolve(
+                motion, layout, shown, value, &state, column, WINDOWS,
+            ));
+        }
+        // The text is newer than the frame.
+        let width = shaped.width;
+        let Some(records) = self.input_records.clone() else {
+            return Ok(None);
+        };
+        let mut uncontrolled = self.uncontrolled.clone();
+        let records = self.drawn_records(&records, inputs, &mut uncontrolled)?;
+        let Some((layout, shown)) = self.renderer.editor_layout(&records, identity, width) else {
+            return Ok(None);
+        };
+        Ok(resolve(
+            motion,
+            &layout,
+            &shown,
+            &state.text,
+            &state,
+            column,
+            WINDOWS,
+        ))
     }
 
     /// A paste into an editor with `onPaste`: the page hears it first, and the plain text is

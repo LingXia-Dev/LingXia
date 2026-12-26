@@ -323,10 +323,11 @@ export function dispatch(handle, value, timeStamp, detail) {
   const previous = entry.isolated ? new Map(page.updates) : undefined;
   // The picker's state is not in cells.
   if (hasPicker()) page.invalidated = true;
+  let cancel = null;
   try {
     const epoch = actionEpochNow();
     hapticTurn(true);
-    const cancel = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : entry.kind === 'key' ? keyEvent(value, timeStamp) : null;
+    cancel = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : entry.kind === 'key' ? keyEvent(value, timeStamp) : null;
     const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
@@ -350,10 +351,13 @@ export function dispatch(handle, value, timeStamp, detail) {
     page.updates.clear();
     resetHaptic();
     if (!entry.isolated && loudFailures()) throw error;
-    if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return true; }
+    // What it prevented before it threw stays prevented, as in a browser.
+    const ran = cancel?.state.prevented ? 'prevented' : true;
+    if (cancel) cancel.state.open = false;
+    if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return ran; }
     for (const [cell, kept] of previous) page.updates.set(cell, kept);
     report(error);
-    return true;
+    return ran;
   }
 }
 

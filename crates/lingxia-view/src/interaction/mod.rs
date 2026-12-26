@@ -11,6 +11,7 @@ mod drag_tests;
 #[cfg(test)]
 mod focus_tests;
 pub mod frame;
+pub mod held_input;
 pub mod ime;
 pub(crate) mod input_hits;
 pub(crate) mod input_rules;

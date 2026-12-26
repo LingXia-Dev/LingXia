@@ -39,6 +39,16 @@ pub enum Edit {
         anchor: u32,
         focus: u32,
     },
+    /// A caret key. Only a layout can answer it, so the session turns it into one of the others.
+    Move(super::caret::Motion),
+    /// Where a caret key put the selection: `line_end` keeps a caret between two lines at the end
+    /// of the first, and `column` is the x that line moves in a row share.
+    Caret {
+        anchor: u32,
+        focus: u32,
+        line_end: bool,
+        column: Option<f32>,
+    },
     /// Select the editor's whole text as the core holds it, whatever the host last saw.
     SelectAll,
     Composition {
@@ -69,6 +79,9 @@ pub struct Snapshot {
     pub focused: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The caret stands between two drawn lines and shows at the end of the first.
+    #[serde(skip)]
+    pub line_end: bool,
 }
 
 #[derive(Debug)]
@@ -84,6 +97,7 @@ pub struct Editor {
     // IME positions may be inside a grapheme; Parley cursors snap to clusters.
     selection: [usize; 2],
     composition: Option<Range<usize>>,
+    placed: Placed,
     controlled: String,
     published: String,
     /// Values sent to Logic as input that it has not echoed back yet, oldest first.
@@ -97,6 +111,14 @@ pub struct Editor {
     /// No `value` from Logic: the text is the editor's own, as an uncontrolled DOM input's.
     uncontrolled: bool,
     history: History,
+}
+
+/// What the last caret key left beside the offset; it holds while the caret is still at `at`.
+#[derive(Clone, Copy, Default)]
+struct Placed {
+    at: usize,
+    line_end: bool,
+    column: Option<f32>,
 }
 
 /// Unechoed values kept; Logic that never echoes cannot grow the list.
@@ -141,6 +163,7 @@ impl Editor {
             visual,
             selection: [value.len(); 2],
             composition: None,
+            placed: Placed::default(),
             controlled: value.into(),
             published: value.into(),
             unechoed: Default::default(),
@@ -174,6 +197,19 @@ impl Editor {
         self.uncontrolled = uncontrolled;
     }
 
+    fn placed(&self) -> Placed {
+        if self.placed.at == self.selection[1] {
+            self.placed
+        } else {
+            Placed::default()
+        }
+    }
+
+    /// The x that line moves in a row share.
+    pub(crate) fn column(&self) -> Option<f32> {
+        self.placed().column
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let text = self.visual.raw_text();
         Snapshot {
@@ -186,6 +222,7 @@ impl Editor {
             focused: self.focused,
             can_undo: self.history.can_undo() || self.preedit_changed(),
             can_redo: self.history.can_redo() && !self.preedit_changed(),
+            line_end: self.placed().line_end,
         }
     }
 
@@ -347,7 +384,10 @@ impl Editor {
         ) {
             return;
         }
-        if matches!(edit, Edit::Selection { .. } | Edit::SelectAll) {
+        if matches!(
+            edit,
+            Edit::Selection { .. } | Edit::Caret { .. } | Edit::SelectAll
+        ) {
             if before.selection != self.selection {
                 self.history.boundary();
             }
@@ -418,6 +458,7 @@ impl Editor {
                     bytes
                 };
                 self.selection = selection.map(boundary);
+                self.placed = Placed::default();
                 if changes {
                     let after = self.history_point();
                     self.history.record(before, after, false, Instant::now());
@@ -469,6 +510,7 @@ impl Editor {
             _ if !self.focused => return Err(Error::NotFocused),
             _ => {}
         }
+        self.placed = Placed::default();
         match edit {
             Edit::Undo | Edit::Redo => {
                 // IMEs can mark existing text for suggestions without editing it.
@@ -496,6 +538,22 @@ impl Editor {
                 ];
                 Ok(false)
             }
+            Edit::Caret {
+                anchor,
+                focus,
+                line_end,
+                column,
+            } => {
+                let text = self.visual.raw_text();
+                self.selection = [byte_offset(text, anchor)?, byte_offset(text, focus)?];
+                self.placed = Placed {
+                    at: self.selection[1],
+                    line_end,
+                    column,
+                };
+                Ok(false)
+            }
+            Edit::Move(_) => Ok(false),
             Edit::SelectAll => {
                 self.selection = [0, self.visual.raw_text().len()];
                 Ok(false)

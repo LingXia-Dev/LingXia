@@ -77,6 +77,8 @@ pub(crate) struct InputLayout {
     pub(crate) padding: [f32; 2],
     pub(crate) text_offset_y: f32,
     pub(crate) content_size: [f32; 2],
+    /// The unrounded width its lines broke at.
+    pub(crate) width: f32,
     pub(crate) color: [u8; 4],
     /// Where the value's offsets are drawn in `layout`.
     pub(crate) shown: crate::text::editing::ShownMap,

@@ -737,7 +737,7 @@ impl ViewInteraction {
                     _ => key,
                 };
                 if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                    && self.editor_key_dispatch(&frame, target, editor_key)
+                    && self.editor_key_dispatch(&frame, target, editor_key, Some(false))
                 {
                     return Ok(vec![Effect::Dispatch]);
                 }
@@ -784,7 +784,7 @@ impl ViewInteraction {
                 _ => key,
             };
             if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                && self.editor_key_dispatch(&frame, editor, editor_key)
+                && self.editor_key_dispatch(&frame, editor, editor_key, Some(false))
             {
                 return Ok(vec![Effect::Dispatch]);
             }

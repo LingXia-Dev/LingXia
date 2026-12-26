@@ -71,6 +71,7 @@ public final class GpuFrame {
     public static final String INPUT_EDIT_SELECTION = "selection";
     public static final String INPUT_EDIT_COMPOSITION = "composition";
     public static final String INPUT_EDIT_REPLACE = "replace";
+    public static final String INPUT_EDIT_MOVE = "move";
     public static final String INPUT_EDIT_SELECT_ALL = "selectAll";
     public static final String INPUT_EDIT_FINISH_COMPOSITION = "finishComposition";
     public static final String INPUT_EDIT_UNDO = "undo";
@@ -771,6 +772,12 @@ public final class GpuFrame {
         public Long cursor() { return GpuFrame.readLong(json, "cursor", false, false); }
         /** `composing`: bool? */
         public Boolean composing() { return GpuFrame.readBoolean(json, "composing", false); }
+        /** `unit`: string? */
+        public String unit() { return GpuFrame.readString(json, "unit", false); }
+        /** `toward`: string? */
+        public String toward() { return GpuFrame.readString(json, "toward", false); }
+        /** `act`: string? */
+        public String act() { return GpuFrame.readString(json, "act", false); }
         /** `before`: u32? */
         public Long before() { return GpuFrame.readLong(json, "before", false, true); }
         /** `after`: u32? */
@@ -783,6 +790,8 @@ public final class GpuFrame {
         public static JSONObject composition(long start, long end) { GpuFrame.requireSafeLong(start, "start", true); GpuFrame.requireSafeLong(end, "end", true); return GpuFrame.message("op", "composition", "start", start, "end", end); }
         /** A `replace` InputEdit. */
         public static JSONObject replace(String text, long cursor, boolean composing) { GpuFrame.requireSafeLong(cursor, "cursor", false); return GpuFrame.message("op", "replace", "text", text, "cursor", cursor, "composing", composing); }
+        /** A `move` InputEdit. */
+        public static JSONObject move(String unit, String toward, String act) { return GpuFrame.message("op", "move", "unit", unit, "toward", toward, "act", act); }
         /** A `selectAll` InputEdit. */
         public static JSONObject selectAll() { return GpuFrame.message("op", "selectAll"); }
         /** A `finishComposition` InputEdit. */

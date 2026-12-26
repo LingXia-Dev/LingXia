@@ -54,7 +54,22 @@ struct Entry {
     multiline: bool,
     secure: bool,
     scroll_offset: [f32; 2],
+    /// A scroll key moved the text: the caret may be out of view until it or the text changes.
+    scrolled: bool,
     rules: crate::interaction::input_rules::Rules,
+}
+
+impl Entry {
+    fn drawn_as(&self, value: &str, shown: Option<&crate::text::editing::ShownMap>) -> bool {
+        self.editor.text() == value
+            && shown.is_none_or(|shown| {
+                shown.shorthand.is_empty()
+                    || crate::text::editing::hidden_runs(
+                        &shown.shorthand,
+                        self.editor.focused_selection(),
+                    ) == shown.hidden
+            })
+    }
 }
 
 #[derive(Clone, Default)]
@@ -333,6 +348,7 @@ impl Inputs {
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
+                        scrolled: false,
                         rules: Default::default(),
                     },
                 );
@@ -582,6 +598,7 @@ impl Inputs {
                 } else {
                     [0.0; 2]
                 };
+                input.scrolled = entry.scrolled;
                 input.edit = Some(snapshot);
                 input.edit_token =
                     (self.focused.as_deref() == Some(&*node.identity)).then_some(self.token);
@@ -618,21 +635,35 @@ impl Inputs {
             else {
                 return false;
             };
-            entry.editor.text() != input.value
-                || display
-                    .retained
-                    .inputs
-                    .get(index)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|shaped| {
-                        let shown = &shaped.shown;
-                        !shown.shorthand.is_empty()
-                            && crate::text::editing::hidden_runs(
-                                &shown.shorthand,
-                                entry.editor.focused_selection(),
-                            ) != shown.hidden
-                    })
+            let shaped = display.retained.inputs.get(index).and_then(Option::as_ref);
+            !entry.drawn_as(&input.value, shaped.map(|shaped| &shaped.shown))
         })
+    }
+
+    /// Whether editor `id` is drawn as it stands by a layout of `value`, shown as `shown` says.
+    pub(crate) fn drawn_as(
+        &self,
+        id: &str,
+        value: &str,
+        shown: &crate::text::editing::ShownMap,
+    ) -> bool {
+        self.entries
+            .get(id)
+            .is_some_and(|entry| entry.drawn_as(value, Some(shown)))
+    }
+
+    /// Scroll editor `id`'s text down to `y`, wherever its caret is.
+    pub(crate) fn scroll(&mut self, id: &str, y: f32) {
+        if let Some(entry) = self.entries.get_mut(id) {
+            entry.scroll_offset[1] = y;
+            entry.scrolled = true;
+        }
+    }
+
+    /// Editor `id`'s state and the column its line moves keep.
+    pub(crate) fn caret(&self, id: &str) -> Option<(crate::text::input::Snapshot, Option<f32>)> {
+        let editor = &self.entries.get(id)?.editor;
+        Some((editor.snapshot(), editor.column()))
     }
 
     /// A field out of view takes focus too: a keyboard that rose before the focus can cover
@@ -653,6 +684,7 @@ impl Inputs {
         self.text_selection = None;
         let entry = self.entries.get_mut(id).unwrap();
         renderer.edit_text(&mut entry.editor, &[Edit::Focus])?;
+        entry.scrolled = false;
         entry.chose_selection = entry.pending_selection.is_some();
         if let Some(range) = entry.pending_selection.take() {
             select(&mut entry.editor, range, renderer)?;
@@ -865,6 +897,7 @@ impl Inputs {
             .entries
             .get_mut(id)
             .ok_or("VIEW_INPUT: missing editor")?;
+        entry.scrolled = false;
         let before = entry.editor.clone();
         let applied = Self::apply(entry, edits, renderer);
         let applied = applied.and_then(|input| self.check_budget().map(|()| input));

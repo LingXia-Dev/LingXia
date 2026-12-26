@@ -112,6 +112,7 @@ export class GpuFrameInputEditKinds {
   static readonly SELECTION: string = "selection";
   static readonly COMPOSITION: string = "composition";
   static readonly REPLACE: string = "replace";
+  static readonly MOVE: string = "move";
   static readonly SELECT_ALL: string = "selectAll";
   static readonly FINISH_COMPOSITION: string = "finishComposition";
   static readonly UNDO: string = "undo";
@@ -507,6 +508,9 @@ export interface GpuFrameInputEdit {
   text?: string | null;
   cursor?: number | null;
   composing?: boolean | null;
+  unit?: string | null;
+  toward?: string | null;
+  act?: string | null;
   before?: number | null;
   after?: number | null;
   codePoints?: boolean | null;

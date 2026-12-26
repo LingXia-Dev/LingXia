@@ -38,6 +38,7 @@ pub use effects::{
     AccessibilityEffect, ClickInfo, Dispatch, Effect, HapticKind, PinchReport, PointerReport,
     Sample, WheelReport,
 };
+pub(crate) use keyboard::SCROLL_PAGE;
 pub use keyboard::{CHAR_BASE, DEVICE_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
 

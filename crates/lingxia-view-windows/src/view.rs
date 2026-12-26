@@ -23,9 +23,9 @@ use windows::Win32::UI::Input::Ime::{
     ImmGetCompositionStringW, ImmGetContext, ImmReleaseContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
-    TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
-    VK_TAB,
+    GetFocus, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, SetFocus,
+    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU,
+    VK_RWIN, VK_SHIFT, VK_TAB,
 };
 use windows::Win32::UI::Input::Pointer::{
     GetPointerInfoHistory, GetPointerPenInfo, GetPointerPenInfoHistory, GetPointerType,
@@ -491,6 +491,9 @@ fn handle(
     if !host.input_blocked() && crate::web_input::route(page, hwnd, msg, wparam, lparam) {
         return Some(LRESULT(0));
     }
+    if matches!(msg, WM_KEYUP | WM_SYSKEYUP) {
+        host.adapter().ime.key_up(wparam.0 as u16);
+    }
     match msg {
         WM_GETOBJECT => crate::uia::get_object(hwnd, wparam, lparam),
         WM_TIMER if wparam.0 == crate::pull::TIMER_ID => {
@@ -757,40 +760,13 @@ fn handle(
             host.wheel(wheel).then_some(LRESULT(0))
         }
         WM_KEYDOWN => {
-            page.input.borrow_mut().swallow_char = false;
             let vk = wparam.0 as u16;
             // Here, not as the `WM_APPCOMMAND` it becomes, so a held key keeps its repeat bit.
             if let Some(code) = crate::keys::media_vk(vk) {
-                return key(page, code, lparam).then_some(LRESULT(0));
+                page.input.borrow_mut().swallow_char = false;
+                return key(page, code, held_keys(), lparam.0).then_some(LRESULT(0));
             }
-            // An editor's `keys`, then the page's key commands, before the editor edits.
-            if host.adapter().ime.connected()
-                && !page.host().input_blocked()
-                && let Some(key) = crate::keys::editor_code(vk, held_keys(), layout_char(vk))
-                    .and_then(Key::from_code)
-                // Bit 30: the key was already down, an auto-repeat.
-                && host.editor_key_repeating(key, Some(lparam.0 & (1 << 30) != 0))
-            {
-                page.input.borrow_mut().swallow_char = true;
-                return Some(LRESULT(0));
-            }
-            match crate::ime::key(host, vk, held(VK_SHIFT), held(VK_CONTROL)) {
-                crate::ime::KeyUse::Taken => {
-                    page.input.borrow_mut().swallow_char = true;
-                    return Some(LRESULT(0));
-                }
-                crate::ime::KeyUse::Character => return Some(LRESULT(0)),
-                crate::ime::KeyUse::Page => {}
-            }
-            let code = crate::keys::page_code(vk, held_keys(), layout_char(vk))?;
-            // Held down, Escape closes one float of the host, not the next as well.
-            let handled = key(page, code, lparam)
-                || vk == crate::keys::VK_ESCAPE
-                    && held_keys() == crate::keys::Held::default()
-                    && lparam.0 & (1 << 30) == 0
-                    && host.adapter().shell.unused_escape(page.hwnd());
-            page.input.borrow_mut().swallow_char = handled;
-            handled.then_some(LRESULT(0))
+            press(page, Typed::key(vk, lparam.0, false))
         }
         // A media key or remote button the window did not take as a key; one the page does not
         // take goes on up to the shell's media session.
@@ -810,20 +786,15 @@ fn handle(
                 last.set(Some((command, now)));
                 again
             });
-            key(page, code, LPARAM(if again { 1 << 30 } else { 0 })).then_some(LRESULT(1))
+            let repeat = if again { 1 << 30 } else { 0 };
+            key(page, code, held_keys(), repeat).then_some(LRESULT(1))
         }
         // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest (Alt alone,
         // Alt+Space, Alt+F4, mnemonics) the system's.
         WM_SYSKEYDOWN => {
-            let code = crate::keys::named_chord(wparam.0 as u16, held_keys())?;
-            let repeating = lparam.0 & (1 << 30) != 0;
-            let taken = (host.adapter().ime.connected()
-                && !page.host().input_blocked()
-                && Key::from_code(code)
-                    .is_some_and(|chord| host.editor_key_repeating(chord, Some(repeating))))
-                || key(page, code, lparam);
-            page.input.borrow_mut().alt_chord |= taken;
-            taken.then_some(LRESULT(0))
+            let vk = wparam.0 as u16;
+            crate::keys::named_chord(vk, held_keys())?;
+            press(page, Typed::key(vk, lparam.0, true))
         }
         // Alt let go after a chord the page took: the system did not see the chord, so would
         // read a lone Alt and open the window menu.
@@ -832,18 +803,17 @@ fn handle(
             (taken && msg == WM_SYSKEYUP).then_some(LRESULT(0))
         }
         WM_CHAR => {
-            if std::mem::take(&mut page.input.borrow_mut().swallow_char) {
+            let typed = Typed::Char {
+                unit: wparam.0 as u16,
+                lparam: lparam.0,
+            };
+            // The character of a key taken at once is that key's, whatever waits since.
+            let own = page.input.borrow().swallow_char && !host.adapter().ime.holds_key();
+            if !own && host.adapter().ime.waits() {
+                host.adapter().ime.hold_text(typed);
                 return Some(LRESULT(0));
             }
-            if crate::ime::character(host, wparam.0 as u16) {
-                return Some(LRESULT(0));
-            }
-            // A printable character reaches the View's pickers (time digits, type-ahead).
-            let unit = wparam.0 as u32;
-            let printable = char::from_u32(unit).filter(|c| !c.is_control());
-            let handled =
-                printable.is_some_and(|c| key(page, CHAR_BASE + i64::from(u32::from(c)), lparam));
-            handled.then_some(LRESULT(0))
+            act(page, typed, false)
         }
         // The page draws the composition in the editor; the system draws only candidates.
         WM_IME_SETCONTEXT => {
@@ -860,12 +830,9 @@ fn handle(
                 .flatten();
             let composing =
                 (flags & GCS_COMPSTR.0 != 0).then(|| read(GCS_COMPSTR).unwrap_or_default());
-            crate::ime::composition(host, result, composing).then_some(LRESULT(0))
+            compose(page, Typed::Composition { result, composing })
         }
-        WM_IME_ENDCOMPOSITION => {
-            crate::ime::end_composition(host);
-            host.adapter().ime.connected().then_some(LRESULT(0))
-        }
+        WM_IME_ENDCOMPOSITION => compose(page, Typed::CompositionEnd),
         // Focus that arrives by Tab walks into the page; a click only takes it, so the page
         // does not move a focus ring (and scroll) under the pointer.
         WM_SETFOCUS => {
@@ -876,11 +843,194 @@ fn handle(
         }
         WM_KILLFOCUS => {
             page.input.borrow_mut().alt_chord = false;
+            host.adapter().ime.keys_up();
             AUTOMATION_MODIFIERS.with(|held| held.set(0));
             host.focus_left();
             None
         }
         _ => None,
+    }
+}
+
+/// Keyboard input as the window got it, so that it can wait and still mean the same.
+pub(crate) enum Typed {
+    Key {
+        vk: u16,
+        held: crate::keys::Held,
+        lparam: isize,
+        /// `WM_SYSKEYDOWN`: an Alt chord.
+        system: bool,
+    },
+    Char {
+        unit: u16,
+        lparam: isize,
+    },
+    Composition {
+        result: Option<String>,
+        composing: Option<String>,
+    },
+    CompositionEnd,
+}
+
+/// Bit 30: the key was already down, an auto-repeat.
+fn repeats(lparam: isize) -> bool {
+    lparam & (1 << 30) != 0
+}
+
+impl Typed {
+    fn key(vk: u16, lparam: isize, system: bool) -> Self {
+        Self::Key {
+            vk,
+            held: held_keys(),
+            lparam,
+            system,
+        }
+    }
+}
+
+fn press(page: &Page, typed: Typed) -> Option<LRESULT> {
+    let ime = &page.host().adapter().ime;
+    if let Typed::Key { vk, lparam, .. } = typed
+        && ime.waits()
+    {
+        ime.hold_key(vk, repeats(lparam), typed);
+        return Some(LRESULT(0));
+    }
+    act(page, typed, false)
+}
+
+fn compose(page: &Page, typed: Typed) -> Option<LRESULT> {
+    let ime = &page.host().adapter().ime;
+    if ime.waits() {
+        ime.hold_composition(typed);
+        return Some(LRESULT(0));
+    }
+    act(page, typed, false)
+}
+
+/// What waited goes on, until a key among it holds the rest again.
+pub(crate) fn resume(hwnd: isize) {
+    let Some(page) = page_of(HWND(hwnd as *mut _)) else {
+        return;
+    };
+    let ime = &page.host().adapter().ime;
+    while let Some(typed) = ime.next() {
+        // SAFETY: no arguments; the calling thread's own focus.
+        if !ime.connected() && unsafe { GetFocus() }.0 as isize != page.hwnd() {
+            // The window lost the keyboard and no editor of it is left to type in.
+            ime.drop_held();
+            return;
+        }
+        act(&page, typed, false);
+    }
+}
+
+/// What the window does, unlisted, with the key the page let pass; then what waits.
+pub(crate) fn key_left(hwnd: isize) {
+    let Some(page) = page_of(HWND(hwnd as *mut _)) else {
+        return;
+    };
+    if let Some(typed) = page.host().adapter().ime.take_offered() {
+        act(&page, typed, true);
+        // Its character came and went.
+        page.input.borrow_mut().swallow_char = false;
+    }
+    resume(hwnd);
+}
+
+/// `offered`: the page heard the key and let it pass.
+fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
+    let host = page.host();
+    let ime = &host.adapter().ime;
+    let offer = |code: Option<i64>, repeat: bool| {
+        !offered
+            && ime.connected()
+            && !host.input_blocked()
+            && code
+                .and_then(Key::from_code)
+                .is_some_and(|key| host.editor_key_repeating(key, Some(repeat)))
+    };
+    match typed {
+        Typed::Key {
+            vk,
+            held,
+            lparam,
+            system: true,
+        } => {
+            let code = crate::keys::named_chord(vk, held)?;
+            let listed = offer(Some(code), repeats(lparam));
+            if listed {
+                ime.offered(typed);
+            }
+            let taken = listed || key(page, code, held, lparam);
+            page.input.borrow_mut().alt_chord |= taken;
+            taken.then_some(LRESULT(0))
+        }
+        Typed::Key {
+            vk,
+            held,
+            lparam,
+            system: false,
+        } => {
+            page.input.borrow_mut().swallow_char = false;
+            let again = || Typed::Key {
+                vk,
+                held,
+                lparam,
+                system: false,
+            };
+            if ime.settles_first(vk, held.ctrl, again) {
+                return Some(LRESULT(0));
+            }
+            // An editor's `keys`, then the page's key commands, before the editor edits.
+            if offer(
+                crate::keys::editor_code(vk, held, layout_char(vk)),
+                repeats(lparam),
+            ) {
+                ime.offered(again());
+                page.input.borrow_mut().swallow_char = true;
+                return Some(LRESULT(0));
+            }
+            match crate::ime::key(host, vk, held.shift, held.ctrl) {
+                crate::ime::KeyUse::Taken => {
+                    page.input.borrow_mut().swallow_char = true;
+                    return Some(LRESULT(0));
+                }
+                crate::ime::KeyUse::Character => return Some(LRESULT(0)),
+                crate::ime::KeyUse::Page => {}
+            }
+            let code = crate::keys::page_code(vk, held, layout_char(vk))?;
+            // Held down, Escape closes one float of the host, not the next as well.
+            let handled = key(page, code, held, lparam)
+                || vk == crate::keys::VK_ESCAPE
+                    && held == crate::keys::Held::default()
+                    && !repeats(lparam)
+                    && host.adapter().shell.unused_escape(page.hwnd());
+            page.input.borrow_mut().swallow_char = handled;
+            handled.then_some(LRESULT(0))
+        }
+        Typed::Char { unit, lparam } => {
+            if std::mem::take(&mut page.input.borrow_mut().swallow_char) {
+                return Some(LRESULT(0));
+            }
+            if crate::ime::character(host, unit) {
+                return Some(LRESULT(0));
+            }
+            // A printable character reaches the View's pickers (time digits, type-ahead).
+            let printable = char::from_u32(u32::from(unit)).filter(|c| !c.is_control());
+            let handled = printable.is_some_and(|c| {
+                let code = CHAR_BASE + i64::from(u32::from(c));
+                key(page, code, held_keys(), lparam)
+            });
+            handled.then_some(LRESULT(0))
+        }
+        Typed::Composition { result, composing } => {
+            crate::ime::composition(host, result, composing).then_some(LRESULT(0))
+        }
+        Typed::CompositionEnd => {
+            crate::ime::end_composition(host);
+            ime.connected().then_some(LRESULT(0))
+        }
     }
 }
 
@@ -1058,17 +1208,17 @@ fn send_touch(
     });
 }
 
-fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
+fn key(page: &Page, code: i64, held: crate::keys::Held, lparam: isize) -> bool {
     let Some(key) = Key::from_code(code) else {
         return false;
     };
     let alt_chord = matches!(key, Key::AltUp | Key::AltDown);
-    if (held(VK_MENU) && !alt_chord) || page.host().input_blocked() {
+    if (held.alt && !alt_chord) || page.host().input_blocked() {
         return false;
     }
     // Ctrl+Home and Ctrl+End reach a grid's ends, a chord a page key command binds reaches it;
     // other Ctrl chords stay the platform's.
-    let key = match (key, held(VK_CONTROL)) {
+    let key = match (key, held.ctrl) {
         (Key::Home, true) => Key::ModHome,
         (Key::End, true) => Key::ModEnd,
         (
@@ -1083,8 +1233,7 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
         (_, true) => return false,
         (key, false) => key,
     };
-    let repeating = lparam.0 & (1 << 30) != 0;
-    page.host().key(key, held(VK_SHIFT), repeating)
+    page.host().key(key, held.shift, repeats(lparam))
 }
 
 /// The window's GDI fill: the page palette's `canvas` (a `COLORREF`), or, while it is not

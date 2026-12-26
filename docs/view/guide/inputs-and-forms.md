@@ -110,7 +110,9 @@ editor finishes the composition, so the last composed text is the value.
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
 next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or `search` makes Return
-submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount.
+submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount while no other
+editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
+that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
 
 ### After a server error
 

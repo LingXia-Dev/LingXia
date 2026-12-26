@@ -1422,6 +1422,14 @@ public enum GpuPages {
                 contentMuted: color(contentMuted), accent: color(accent), dark: dark)
         }
     }
+    static func imeHold(token: Int64, state: UInt8) {
+        MainActor.assumeIsolated { views[token]?.ime.hold(state) }
+    }
+
+    static func imeKeyLeft(token: Int64) {
+        MainActor.assumeIsolated { views[token]?.ime.keyLeft() }
+    }
+
     static func imeReset(token: Int64) {
         MainActor.assumeIsolated { views[token]?.ime.reset() }
     }

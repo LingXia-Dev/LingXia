@@ -975,6 +975,12 @@
           "op": "selection"
         },
         {
+          "act": "extend",
+          "op": "move",
+          "toward": "forward",
+          "unit": "word"
+        },
+        {
           "end": 2,
           "op": "composition",
           "start": 1

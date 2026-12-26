@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
+import { h, prepare, commit, dispatch, reset, setLoudFailures, takeActionErrors } from '../src/internal.js';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,6 +60,19 @@ test('a handler hears the key and its selection; the editor handles it unless th
   assert.equal(dispatch(a.props.onKeyDown, key('Enter', 1, 2)), 'prevented');
   assert.deepEqual(seen, [['Enter', 1, 2, true]]);
   assert.equal(dispatch(a.props.onKeyDown, key('Backspace')), true, 'not prevented: the editor deletes');
+});
+
+test('a key prevented before its handler throws stays prevented', () => {
+  reset();
+  setLoudFailures(false);
+  const nodes = render(() => h('page', {}, h('textarea', { value: '', 'aria-label': 'A', 'data-testid': 'a',
+    keys: { Enter(event) { event.preventDefault(); throw new Error('late'); }, Tab() { throw new Error('early'); } } })));
+  const a = byId(nodes, 'a');
+  try {
+    assert.equal(dispatch(a.props.onKeyDown, key('Enter')), 'prevented');
+    assert.equal(dispatch(a.props.onKeyDown, key('Tab')), true);
+    assert.equal(takeActionErrors().length, 2);
+  } finally { setLoudFailures(true); }
 });
 
 async function withPage(source, run) {

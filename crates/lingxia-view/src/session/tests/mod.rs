@@ -9,6 +9,7 @@ mod chart_text;
 mod checked_style;
 mod decoration;
 mod drag;
+mod editor_caret;
 mod editor_runs;
 mod fetch;
 mod flex_direction;

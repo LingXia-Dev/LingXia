@@ -1,7 +1,10 @@
 //! Bounded host input messages. Called only on the owning View worker.
 use crate::{
     ViewSession,
-    text::input::{Edit, MAX_BATCH_EDITS, OffsetUnit},
+    text::{
+        caret::{Act, Motion, Toward, Unit},
+        input::{Edit, MAX_BATCH_EDITS, OffsetUnit},
+    },
 };
 use serde::Deserialize;
 
@@ -80,6 +83,11 @@ enum HostEdit {
         anchor: u32,
         focus: u32,
     },
+    Move {
+        unit: Unit,
+        toward: Toward,
+        act: Act,
+    },
     SelectAll,
     Composition {
         start: u32,
@@ -105,6 +113,7 @@ impl From<HostEdit> for Edit {
     fn from(edit: HostEdit) -> Self {
         match edit {
             HostEdit::Selection { anchor, focus } => Self::Selection { anchor, focus },
+            HostEdit::Move { unit, toward, act } => Self::Move(Motion { unit, toward, act }),
             HostEdit::SelectAll => Self::SelectAll,
             HostEdit::Composition { start, end } => Self::Composition { start, end },
             HostEdit::Replace {

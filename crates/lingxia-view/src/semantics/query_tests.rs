@@ -1195,6 +1195,7 @@ fn typing_inserts_at_a_focused_editors_selection_and_moves_the_caret_past_it() {
                     focused: true,
                     can_undo: false,
                     can_redo: false,
+                    line_end: false,
                 });
             }
         }

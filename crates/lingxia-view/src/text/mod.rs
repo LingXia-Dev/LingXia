@@ -23,6 +23,7 @@ impl From<Glyph> for glifo::Glyph {
 
 pub(crate) mod breaks;
 pub(crate) mod cache;
+pub mod caret;
 pub(crate) mod editing;
 pub mod fonts;
 pub mod input;

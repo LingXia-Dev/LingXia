@@ -76,6 +76,7 @@ final class GpuFrameVectorsTests: XCTestCase {
         case "finishComposition": return .finishComposition
         case "undo": return .undo
         case "redo": return .redo
+        case "move": return .move(unit: e.unit!, toward: e.toward!, act: e.act!)
         default: return .deleteSurrounding(before: e.before!, after: e.after!, codePoints: e.codePoints!)
         }
     }
