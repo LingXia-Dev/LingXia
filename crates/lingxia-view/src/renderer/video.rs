@@ -616,16 +616,20 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
     // Open as the scene names the source, not at its first paint a frame later.
     {
         let mut open = players();
+        // Another source starts at its own beginning, not where a closed player left the last
+        // one, whose picture stays until the new one has its own. Under the players' lock, as a
+        // player closing now leaves its place.
+        if reopen && let Some((_, still)) = stills().iter_mut().find(|(k, _)| k == key) {
+            still.place = None;
+        }
         if !open.contains_key(key) {
             touch(&mut open, key);
         }
         if let (Some(height), Some(entry)) = (laid_out(key), open.get_mut(key)) {
             start_by_box(key, entry, height);
         }
-    }
-    if reopen {
-        let mut players = players();
-        if let Some(entry) = players.get_mut(key) {
+        if reopen && let Some(entry) = open.get_mut(key) {
+            entry.from_start = true;
             entry.applied = None;
             cancel_switch(entry);
             entry.quality = None;
@@ -1390,6 +1394,8 @@ struct Entry {
     unseen: Option<Instant>,
     /// Paused for being out of view while it played; plays again once a frame draws it.
     parked: bool,
+    /// Opening another source than before, which starts at its beginning.
+    from_start: bool,
     /// Last audibility reported to the host audio coordinator.
     audible: bool,
     /// Suppresses stale `audible = true` reads while an async focus-loss pause is landing.
@@ -1421,6 +1427,7 @@ impl Entry {
             seen: false,
             unseen: None,
             parked: false,
+            from_start: false,
             audible: false,
             focus_paused: false,
             frame: None,
@@ -1581,8 +1588,8 @@ const HIDDEN_IDLE: Duration = Duration::from_secs(30);
 /// layer's frame is not kept: only its place.
 struct Still {
     frame: Option<Frame>,
-    time: f64,
-    playing: bool,
+    /// Where it was and whether it played; `None` once another source is to start.
+    place: Option<(f64, bool)>,
 }
 
 /// Bounded: each holds one frame's texture.
@@ -1614,13 +1621,13 @@ fn keep_still(key: &str, entry: &mut Entry) {
     let Some(frame) = entry.frame.take() else {
         return;
     };
-    let (time, playing) = match &entry.state {
+    let place = match &entry.state {
         State::Ready(player) => {
             let status = player.status();
-            (
+            Some((
                 status.current_time,
                 !status.paused || entry.resume || entry.parked,
-            )
+            ))
         }
         _ => return,
     };
@@ -1633,8 +1640,7 @@ fn keep_still(key: &str, entry: &mut Entry) {
         key.to_owned(),
         Still {
             frame: frame.pictured().then_some(frame),
-            time,
-            playing,
+            place,
         },
     ));
 }
@@ -1830,10 +1836,17 @@ fn open_player(key: &str) {
                 || stills()
                     .iter()
                     .find(|(k, _)| k == key)
-                    .is_some_and(|(_, still)| !still.playing)
+                    .is_some_and(|(_, still)| matches!(still.place, Some((_, false))))
                 || players()
                     .get(key)
                     .is_some_and(|e| e.pending.last() == Some(&VideoOp::Pause));
+            // A recording's provider keeps its place itself, past its player.
+            if is_stream_url(&url)
+                && let Some(transfer) = STREAM_POSITION_TRANSFER.get()
+                && players().get(key).is_some_and(|entry| entry.from_start)
+            {
+                transfer(&url, 0.0);
+            }
             match open(&url) {
                 Ok(mut player) => {
                     let mut initial = source.settings.clone();
@@ -1874,6 +1887,7 @@ fn open_player(key: &str) {
             entry.phases[1] = Some(ms(picked.saturating_duration_since(entry.requested)));
             entry.phases[2] = Some(ms(now.saturating_duration_since(picked)));
             entry.ready_at = Some(now);
+            entry.from_start = false;
             if let State::Ready(player) = &mut state {
                 entry.applied = settings_of(key);
                 // A reopened stream keeps its pin; auto never replaces it.
@@ -1890,7 +1904,7 @@ fn open_player(key: &str) {
                 let resume = stills()
                     .iter()
                     .find(|(k, _)| k == key)
-                    .map(|(_, still)| (still.time, still.playing));
+                    .and_then(|(_, still)| still.place);
                 if let Some((time, playing)) = resume {
                     if is_stream_url(&url) {
                         entry.pending.insert(
@@ -4552,9 +4566,20 @@ mod opener_tests {
         }
     }
 
+    /// Where each URL's player was sent as it opened.
+    static SEEKS: LazyLock<Mutex<HashMap<String, Vec<f64>>>> = LazyLock::new(Default::default);
+
     impl Player for Idle {
         fn has_new(&self) -> bool {
             false
+        }
+
+        fn command(&mut self, op: &VideoOp) -> Result<(), VideoError> {
+            if let VideoOp::Seek(time) = op {
+                let mut seeks = SEEKS.lock().unwrap();
+                seeks.entry(self.0.clone()).or_default().push(*time);
+            }
+            Ok(())
         }
 
         fn status(&self) -> Status {
@@ -4977,6 +5002,75 @@ mod opener_tests {
         let players = players();
         assert!(matches!(players[&key].state, State::Ready(_)));
         assert_eq!(players[&key].url, low);
+    }
+
+    #[test]
+    fn a_returning_player_resumes_its_source_but_starts_another_from_its_beginning() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_014;
+        let key = crate::scene::video::key(scope, "name:promo");
+        let (first, second) = (
+            "https://example.invalid/promo-1.mp4",
+            "https://example.invalid/promo-2.mp4",
+        );
+        // Out of view long enough, the player closed at the end of its clip.
+        let close_at_end = || {
+            players().remove(&key);
+            stills().push((
+                key.clone(),
+                Still {
+                    frame: None,
+                    place: Some((5.0, false)),
+                },
+            ));
+        };
+        let seeks = |url: &str| SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
+        configure(&key, file(first));
+        settle();
+        close_at_end();
+        redraw(&key);
+        settle();
+        assert_eq!(seeks(first), [5.0], "the same clip goes on where it was");
+        players().remove(&key);
+        stills().retain(|(k, _)| k != &key);
+        close_at_end();
+        configure(&key, file(second));
+        settle();
+        assert_eq!(opened(second), 1);
+        assert_eq!(
+            seeks(second),
+            [0.0; 0],
+            "another clip starts at its beginning"
+        );
+        forget(scope);
+    }
+
+    #[test]
+    fn another_source_keeps_the_closed_players_picture_but_not_its_place() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_018;
+        let key = crate::scene::video::key(scope, "name:kept-picture");
+        configure(&key, file("https://example.invalid/picture-1.mp4"));
+        settle();
+        players().remove(&key);
+        stills().push((
+            key.clone(),
+            Still {
+                frame: Some(Frame::on_layer([16, 9])),
+                place: Some((5.0, false)),
+            },
+        ));
+        configure(&key, file("https://example.invalid/picture-2.mp4"));
+        assert_eq!(still_size(&key), Some([16, 9]));
+        settle();
+        assert!(
+            stills()
+                .iter()
+                .any(|(k, still)| *k == key && still.place.is_none())
+        );
+        forget(scope);
     }
 
     #[test]
