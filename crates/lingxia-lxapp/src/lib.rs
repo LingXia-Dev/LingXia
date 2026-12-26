@@ -160,7 +160,7 @@ pub use lxapp::{
     install_display_language_session_override, installed_lxapp_path, is_declared_icon_reference,
     is_dev_bundle_appid, is_dev_session, is_host_bundled_lxapp, is_public_network_address,
     is_pull_down_refresh_enabled, keep_responsive_for_development, list_lxapps, mark_lxapp_active,
-    navbar, next_surface_context_revision, notify_lxapp_host_visibility,
+    navbar, next_surface_context_revision, notify_host_seen, notify_lxapp_host_visibility,
     notify_lxapp_host_visibility_by_session, notify_page_host_visibility,
     notify_page_host_visibility_by_webtag, notify_page_instance, notify_page_instance_by_id,
     observe_display_language_state, observe_host_appearance, on_low_memory,

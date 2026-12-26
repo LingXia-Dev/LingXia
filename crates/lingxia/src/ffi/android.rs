@@ -10,9 +10,8 @@ use lingxia_messaging::invoke_callback;
 use lingxia_platform::CachedClass;
 use log::{error, info, warn};
 use lxapp::{
-    AppServiceEvent, AppServiceEventReason, CloseReason, CreatePageInstanceRequest, LxAppDelegate,
-    LxAppUiEventType, OrientationConfig, PageInstanceEvent, PageOrientation, PageOwner, PageTarget,
-    PresentationKind, SceneId,
+    CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
+    PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
 };
 use std::sync::OnceLock;
 
@@ -1530,10 +1529,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppShow(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventReason::Foreground.to_args();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnShow, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, true);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -1559,10 +1555,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppHide(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventReason::Background.to_args();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnHide, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, false);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()

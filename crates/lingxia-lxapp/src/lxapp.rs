@@ -172,11 +172,12 @@ pub use runtime_ops::{
     ensure_builtin_lxapp, ensure_control_lxapp, ensure_control_surface_lxapp,
     ensure_host_surface_owner, ensure_lxapp, ensure_lxapp_ready, get_current_lxapp,
     installed_lxapp_path, is_lxapp_open, is_pull_down_refresh_enabled, list_lxapps,
-    mark_lxapp_active, notify_lxapp_host_visibility, notify_lxapp_host_visibility_by_session,
-    notify_page_host_visibility, notify_page_host_visibility_by_webtag, notify_page_instance,
-    notify_page_instance_by_id, on_low_memory, open_control_lxapp_page,
-    open_control_surface_lxapp_page, open_lxapp, open_lxapp_in_region, refresh_auto_appearances,
-    restart_lxapp, show_lxapp_in_region, terminate_lxapp, uninstall_lxapp,
+    mark_lxapp_active, notify_host_seen, notify_lxapp_host_visibility,
+    notify_lxapp_host_visibility_by_session, notify_page_host_visibility,
+    notify_page_host_visibility_by_webtag, notify_page_instance, notify_page_instance_by_id,
+    on_low_memory, open_control_lxapp_page, open_control_surface_lxapp_page, open_lxapp,
+    open_lxapp_in_region, refresh_auto_appearances, restart_lxapp, show_lxapp_in_region,
+    terminate_lxapp, uninstall_lxapp,
 };
 pub(crate) use runtime_registry::get_lxapps_manager;
 #[cfg(feature = "testing")]
@@ -1629,6 +1630,9 @@ pub struct LxApp {
     /// The last of `onShow` and `onHide` this session heard was `onShow`.
     shown: AtomicBool,
     show_turn: Mutex<()>,
+    /// It left the screen with the whole app, and its page too: both return with it.
+    returns_with_host: AtomicBool,
+    page_returns_with_host: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
     /// An open is under way and sends the `onShow` itself.
@@ -3018,6 +3022,8 @@ impl LxApp {
             pending_restart_request: AtomicBool::new(false),
             shown: AtomicBool::new(true),
             show_turn: Mutex::new(()),
+            returns_with_host: AtomicBool::new(false),
+            page_returns_with_host: AtomicBool::new(false),
             open_shown: AtomicBool::new(false),
             show_due: AtomicBool::new(false),
             held_show: Mutex::new(None),

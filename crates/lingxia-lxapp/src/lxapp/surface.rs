@@ -3625,11 +3625,10 @@ impl LxApp {
 
     /// A desktop host's window came into sight or left it: minimized, hidden, on another desktop
     /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
-    /// this one where it is not a main.
+    /// so does every one shown beside or over it.
     pub fn host_window_seen(&self, seen: bool) {
-        if !self.front_main_seen(seen) || !self.is_desktop_main() {
-            let _ = crate::lxapp::notify_lxapp_host_visibility(&self.appid, seen);
-        }
+        let front_told = self.front_main_seen(seen);
+        crate::lxapp::runtime_ops::tell_host_seen(&self.appid, seen, front_told);
     }
 
     /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,

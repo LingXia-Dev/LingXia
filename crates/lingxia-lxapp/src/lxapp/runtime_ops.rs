@@ -445,6 +445,31 @@ pub fn mark_lxapp_active(appid: &str) -> bool {
     super::runtime_registry::get_lxapps_manager().is_some_and(|manager| manager.make_current(appid))
 }
 
+/// The whole app left the screen or came back to it. A host names the lxapp in front; the ones
+/// shown beside, over or under it hear so too, each with its page.
+pub fn notify_host_seen(appid: &str, seen: bool) {
+    tell_host_seen(appid, seen, false);
+}
+
+/// `front_told`: the main in front of a desktop window heard of it already.
+pub(crate) fn tell_host_seen(appid: &str, seen: bool, front_told: bool) {
+    let Some(manager) = super::runtime_registry::get_lxapps_manager() else {
+        return;
+    };
+    let apps: Vec<_> = (manager.lxapps.iter())
+        .map(|entry| entry.value().clone())
+        .collect();
+    for app in apps {
+        let on_screen = app.moves_with_host(seen);
+        let named = app.appid == appid;
+        if !(named || on_screen) || app.is_desktop_main() && (front_told || !named) {
+            continue;
+        }
+        let _ = notify_lxapp_host_visibility(&app.appid, seen);
+        app.move_page_with_host(seen);
+    }
+}
+
 pub fn notify_lxapp_host_visibility(
     appid: &str,
     visible: bool,

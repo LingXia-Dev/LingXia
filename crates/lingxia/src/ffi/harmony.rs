@@ -1577,20 +1577,14 @@ pub fn video_player_destroy(component_id: String) -> bool {
 /// Called from LingxiaBaseAbility.onForeground
 #[napi]
 pub fn on_app_show(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventReason::Foreground.to_args();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, true);
 }
 
 /// Notify that app entered background
 /// Called from LingxiaBaseAbility.onBackground
 #[napi]
 pub fn on_app_hide(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventReason::Background.to_args();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, false);
 }
 
 /// Notify that user captured a screenshot

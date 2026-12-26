@@ -177,6 +177,10 @@ name = "open_request"
 required-features = ["testing", "standard"]
 
 [[test]]
+name = "phone_visibility"
+required-features = ["testing", "standard"]
+
+[[test]]
 name = "logic_call"
 required-features = ["testing", "standard"]
 

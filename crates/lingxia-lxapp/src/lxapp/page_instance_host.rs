@@ -1593,6 +1593,30 @@ impl LxApp {
         self.open_shown.load(Ordering::SeqCst) && self.is_shown()
     }
 
+    /// Whether it is on the screen the whole app leaves, or was as it left.
+    pub(crate) fn moves_with_host(&self, seen: bool) -> bool {
+        if seen {
+            return self.returns_with_host.swap(false, Ordering::SeqCst);
+        }
+        let shown = self.is_opened() && self.told_shown();
+        if shown {
+            self.returns_with_host.store(true, Ordering::SeqCst);
+        }
+        shown
+    }
+
+    /// A host that tells of the page itself has done so before it names the lxapp.
+    pub(crate) fn move_page_with_host(&self, seen: bool) {
+        let moves = match seen {
+            true => self.page_returns_with_host.swap(false, Ordering::SeqCst),
+            false => self.current_page().is_ok_and(|page| page.is_visible()),
+        };
+        if moves {
+            self.page_returns_with_host.store(!seen, Ordering::SeqCst);
+            crate::lxapp::notify_current_page_host_visibility(&self.appid, seen);
+        }
+    }
+
     fn tell_app_service(
         &self,
         event: AppServiceEvent,
@@ -1605,6 +1629,10 @@ impl LxApp {
         let mut turn = None;
         match event {
             AppServiceEvent::OnHide => {
+                if reason_of(payload_json.as_deref()).as_deref() != Some("background") {
+                    self.returns_with_host.store(false, Ordering::SeqCst);
+                    self.page_returns_with_host.store(false, Ordering::SeqCst);
+                }
                 // Several tell of the same hide.
                 if !self.is_shown() {
                     return Ok(());

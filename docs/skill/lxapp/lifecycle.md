@@ -79,7 +79,7 @@ page instance. They advance independently.
 | Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` | `switchAway` / `switchBack` |
 | Mobile: another lxapp opened over it, or gave the front back | `onHide` / `onShow` | `switchAway` / `switchBack` |
 | Closed | `onHide`; if its Logic stays alive, the page in front gets its own first | `close` |
-| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding). | `onHide` / `onShow` | `background` / `foreground` |
+| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding). Every lxapp on the screen hears it, an aside or a sheet too | `onHide` / `onShow` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — |
 
 - **Save on every `onHide`.** Closing an lxapp that is already hidden says nothing more, and one

@@ -526,6 +526,18 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     lxapp::open_lxapp_in_region(Some(&app(HOME)), OTHER, aside, None, options).unwrap();
     presented(OTHER);
     assert!(app(HOME).is_shown() && app(OTHER).is_shown());
+    // An aside leaves the screen and returns with the window, page and all; a main behind
+    // another hears nothing of it.
+    heard(HOME).await;
+    heard(OTHER).await;
+    for named in [HOME, OTHER] {
+        app(named).host_window_seen(false);
+        hears(HOME, &["hide background"]).await;
+        hears(OTHER, &["hide background"]).await;
+        app(named).host_window_seen(true);
+        hears(HOME, &["show foreground"]).await;
+        hears(OTHER, &["show foreground"]).await;
+    }
     app(OTHER).move_to_region(main, None).unwrap();
     follows_its_row(OTHER).await;
 
