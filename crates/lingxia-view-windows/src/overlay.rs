@@ -323,7 +323,7 @@ unsafe extern "system" fn owner_event(
     }
     let hook = hook.0 as isize;
     // This hook's own overlay: another overlay on the same owner hears the event on its own hook.
-    let Some((owner, page, region, closed, hidden)) = OWNED.with(|owned| {
+    let overlay = crate::in_callback(&OWNED, "owner of an overlay", |owned| {
         owned.borrow().values().find(|o| o.hook == hook).map(|o| {
             (
                 o.owner,
@@ -333,7 +333,8 @@ unsafe extern "system" fn owner_event(
                 o.hidden,
             )
         })
-    }) else {
+    });
+    let Some((owner, page, region, closed, hidden)) = overlay.flatten() else {
         return;
     };
     // A page view under the owner moved, showed or hid (an aside opened, the page card changed):
