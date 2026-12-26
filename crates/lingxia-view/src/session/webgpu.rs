@@ -636,11 +636,14 @@ impl WebGpu {
             .ok_or_else(|| {
                 crate::webgpu::ring::RingError::Failed("the canvas is not configured".into())
             })
-            .and_then(|ring| ring.acquire(&device.exec.device, size, scale));
+            .and_then(|ring| {
+                let (slot, wrap) = ring.acquire(&device.exec.device, size, scale)?;
+                Ok((slot, wrap, ring.foreign(slot)))
+            });
         let slot = match acquired {
-            Ok((slot, wrap)) => {
+            Ok((slot, wrap, foreign)) => {
                 crate::webgpu::ring::clear_slot(&wrap, &device.exec.device, &device.exec.queue);
-                if device.exec.adopt_texture(texture, wrap) {
+                if device.exec.adopt_texture(texture, wrap, foreign) {
                     slot as f64
                 } else {
                     -1.0
@@ -1153,6 +1156,14 @@ impl super::ViewSession {
     /// The page's live WebGPU devices.
     pub fn webgpu_devices(&self) -> usize {
         self.webgpu.borrow().live()
+    }
+
+    /// The queue of the page's only WebGPU device.
+    #[cfg(test)]
+    pub(crate) fn webgpu_queue(&self) -> wgpu::Queue {
+        let webgpu = self.webgpu.borrow();
+        let device = webgpu.devices.values().next();
+        device.expect("a live device").exec.queue.clone()
     }
 
     /// Refuses WebGPU to this page alone, as a test run refuses it to every page.

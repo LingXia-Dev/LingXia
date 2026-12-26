@@ -134,13 +134,19 @@ impl PageScratch {
         (epoch, scratch)
     }
 
-    /// Raster thread, after a frame: kept unless a release came meanwhile.
+    /// Raster thread, after a frame: kept, but for a release meanwhile, which leaves only the
+    /// list it drew.
     pub fn put(&self, epoch: u64, scratch: Scratch) {
         use std::sync::atomic::Ordering;
         let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        if self.epoch.load(Ordering::Acquire) == epoch {
-            *kept = scratch;
-        }
+        *kept = if self.epoch.load(Ordering::Acquire) == epoch {
+            scratch
+        } else {
+            Scratch {
+                previous: scratch.previous,
+                ..Default::default()
+            }
+        };
     }
 
     /// A hidden page lets go of its pixels but keeps the list they showed and its filtered
@@ -150,15 +156,16 @@ impl PageScratch {
         self.clear(true);
     }
 
-    fn clear(&self, keep_list: bool) {
+    /// The list always stays: [`PageScratch::frame`] reads a page that draws nothing new from it.
+    fn clear(&self, keep_backdrops: bool) {
         use std::sync::atomic::Ordering;
         let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
         self.epoch.fetch_add(1, Ordering::AcqRel);
-        let previous = kept.previous.take().filter(|_| keep_list);
+        let previous = kept.previous.take();
         let backdrops = std::mem::take(&mut kept.backdrops);
         *kept = Scratch {
             previous,
-            backdrops: if keep_list {
+            backdrops: if keep_backdrops {
                 backdrops
             } else {
                 Default::default()
@@ -172,8 +179,8 @@ impl PageScratch {
     }
 
     /// The frame page `id` last drew, for a window screenshot, which leaves the page's surface
-    /// out: width, height and straight-alpha RGBA rows. `None` while a frame draws, or once
-    /// the page let go of its pixels.
+    /// out: width, height and straight-alpha RGBA rows. Painted again when the page let go of
+    /// its pixels; `None` before its first frame and while one draws.
     pub fn frame(id: u64) -> Option<(u32, u32, Vec<u8>)> {
         let page = PAGE_SCRATCHES
             .lock()
@@ -181,15 +188,25 @@ impl PageScratch {
             .iter()
             .filter_map(std::sync::Weak::upgrade)
             .find(|page| page.id == id)?;
-        let (width, height, mut rgba) = {
-            let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
-            kept.previous.as_ref()?;
-            let pixels = kept.pixmap.as_ref()?;
+        let rows = |pixels: &Pixmap| {
             (
                 u32::from(pixels.width()),
                 u32::from(pixels.height()),
                 pixels.data_as_u8_slice().to_vec(),
             )
+        };
+        let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
+        let list = kept.previous.as_ref()?;
+        let (width, height, mut rgba) = if let Some(pixels) = &kept.pixmap {
+            rows(pixels)
+        } else {
+            let list = list.clone();
+            // The page's next frame takes the scratch meanwhile.
+            drop(kept);
+            let frame = list
+                .rasterize()
+                .inspect_err(|error| log::warn!(target: "lingxia_view", "screenshot: {error}"));
+            rows(&frame.ok()?.pixels)
         };
         for pixel in rgba.as_chunks_mut::<4>().0 {
             let alpha = u16::from(pixel[3]);
@@ -271,10 +288,36 @@ mod tests {
             PageScratch::frame(page.id()),
             Some((2, 1, vec![255, 0, 0, 128, 0, 0, 0, 0]))
         );
-        page.release();
-        assert!(
-            PageScratch::frame(page.id()).is_none(),
-            "a hidden page let go of its pixels"
+    }
+
+    #[test]
+    fn a_page_that_let_go_of_its_pixels_still_reads_as_the_frame_it_drew() {
+        let module = crate::session::tests::source(
+            "function render(){return h('view',{style:{height:1,backgroundColor:'#ff0000'}})}",
         );
+        let display = crate::ViewSession::new(&module)
+            .unwrap()
+            .layout(1, 1, 1.0)
+            .unwrap();
+        let drawn = Some((1, 1, vec![255, 0, 0, 255]));
+        // Memory pressure and hiding, each after a frame and while one draws.
+        for (keep_backdrops, drawing) in
+            [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let page = PageScratch::registered();
+            let (epoch, mut scratch) = page.take();
+            let frame = display.clone().rasterize_with(&mut scratch).unwrap();
+            scratch.recycle(frame.pixels);
+            if drawing {
+                page.clear(keep_backdrops);
+            }
+            page.put(epoch, scratch);
+            if !drawing {
+                page.clear(keep_backdrops);
+            }
+            assert!(page.scratch.lock().unwrap().pixmap.is_none());
+            assert_eq!(PageScratch::frame(page.id()), drawn);
+            assert_eq!(PageScratch::frame(page.id()), drawn, "read again");
+        }
     }
 }

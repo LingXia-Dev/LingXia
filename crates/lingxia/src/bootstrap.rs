@@ -325,7 +325,8 @@ pub(crate) fn init_with_platform(
         target_os = "android",
         target_os = "ios",
         target_os = "macos",
-        target_env = "ohos"
+        target_env = "ohos",
+        target_os = "windows"
     ))]
     crate::gpu_page::set_bytecode_dir(
         runtime

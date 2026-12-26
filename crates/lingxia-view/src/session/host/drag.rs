@@ -1,6 +1,7 @@
 //! A released `drag` element springs from where the finger left it to the snap point the
 //! release picked, keeping the finger's velocity. A finger on it, or a newer release, stops it.
 use super::Inner;
+use super::dispatch::Shows;
 use crate::interaction::drag::Release;
 use crate::platform::PlatformAdapter;
 use std::sync::Arc;
@@ -72,12 +73,10 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut effects = vec![crate::interaction::view::Effect::Redraw];
             if done {
                 main.drags.serials.remove(&*release.identity);
-                let flight = main.next_flight;
-                effects.extend(main.interaction.drag_settled_at(
-                    &release.identity,
-                    release.index,
-                    flight,
-                ));
+                effects.extend(
+                    main.interaction
+                        .drag_settled(&release.identity, release.index),
+                );
             }
             effects
         };
@@ -86,6 +85,21 @@ impl<A: PlatformAdapter> Inner<A> {
             self.after(self.motion_step(), move |inner| {
                 inner.drag_step(release, serial, started)
             });
+        }
+    }
+
+    /// The page ran the settle on point `index`: the frame that shows what it did, and each
+    /// later one, carries its answer.
+    pub(super) fn drag_settle_ran(self: &Arc<Self>, identity: &str, index: usize, shows: Shows) {
+        {
+            let mut main = self.main();
+            // The frame that ran it is the newest; any other may have started without it.
+            let flight = main.next_flight - u64::from(shows == Shows::Here);
+            main.interaction.drag_settle_heard(identity, index, flight);
+        }
+        if shows == Shows::Nowhere {
+            // A page that kept its point draws nothing, and only a frame tells the element so.
+            self.schedule();
         }
     }
 }

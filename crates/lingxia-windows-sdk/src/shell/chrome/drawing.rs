@@ -18,7 +18,7 @@ use windows::Win32::Graphics::GdiPlus;
 use windows::Win32::UI::WindowsAndMessaging::{self, HICON};
 use windows::core::w;
 
-use super::icons::{cached_icon_handle, cached_png_bytes_icon_handle, cached_png_icon_handle};
+use super::icons::{Icon, cached_icon, cached_png_bytes_icon_handle};
 use super::*;
 
 /// Process-lifetime GDI font cache; a repaint draws dozens of strings and
@@ -790,13 +790,20 @@ pub(in crate::shell) fn centered_icon_rect(rect: RECT, size: i32) -> RECT {
     })
 }
 
+/// Whether the place at `rect` is the icon's, also while it is still empty; `false` asks for a
+/// stand-in.
+fn draw_icon(hdc: HDC, icon: Icon, rect: RECT) -> bool {
+    match icon {
+        Icon::Ready(handle) => draw_icon_handle(hdc, handle, rect),
+        Icon::Drawing => true,
+        Icon::Missing => false,
+    }
+}
+
 pub(in crate::shell) fn draw_icon_from_path(hdc: HDC, path: &str, rect: RECT, size: u32) -> bool {
-    let Some(handle) = cached_png_icon_handle(path, size) else {
-        return false;
-    };
     // Raster tiles are already corner-masked in the cached bitmap
     // (`icons::apply_app_tile_corners`); SVG glyphs stay unmasked.
-    draw_icon_handle(hdc, handle, rect)
+    draw_icon(hdc, cached_icon(path, size, None), rect)
 }
 
 /// A sidebar action's icon: an SVG is a template drawn in the action's text
@@ -809,19 +816,14 @@ pub(in crate::shell) fn draw_action_icon(
     size: u32,
     disabled: bool,
 ) -> bool {
-    let Some(handle) = cached_icon_handle(path, size, Some(action_icon_tint(disabled))) else {
-        return false;
-    };
-    draw_icon_handle(hdc, handle, rect)
+    let icon = cached_icon(path, size, Some(action_icon_tint(disabled)));
+    draw_icon(hdc, icon, rect)
 }
 
-/// An SVG template (an address-bar action) drawn in `tint`, sized to `rect`.
+/// An icon sized to `rect`: an SVG is a template drawn in `tint`, a raster keeps its colours.
 pub(in crate::shell) fn draw_tinted_icon(hdc: HDC, path: &str, rect: RECT, tint: u32) -> bool {
     let size = rect_width(&rect).max(1) as u32;
-    let Some(handle) = cached_icon_handle(path, size, Some(tint)) else {
-        return false;
-    };
-    draw_icon_handle(hdc, handle, rect)
+    draw_icon(hdc, cached_icon(path, size, Some(tint)), rect)
 }
 
 /// Tint of a sidebar action glyph: muted text, or that colour faded toward

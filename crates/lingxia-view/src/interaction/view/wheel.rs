@@ -221,7 +221,7 @@ impl ViewInteraction {
             if let Some(identity) = self.swipe_drag(frame, &event, axis, point, hit.as_deref()) {
                 self.wheel_target = None;
                 self.drag.hold(&identity);
-                self.drag_dispatch(&identity, "start", 0, 0.0, false);
+                self.drag_dispatch(&identity, "start", 0, 0.0, None);
                 self.wheel_drag = Some(WheelDrag {
                     identity,
                     axis,
@@ -368,7 +368,7 @@ impl ViewInteraction {
         let Some(release) = self.drag.release(&identity, velocity, fling) else {
             return false;
         };
-        self.drag_dispatch(&identity, "end", release.index, velocity, false);
+        self.drag_dispatch(&identity, "end", release.index, velocity, None);
         true
     }
 

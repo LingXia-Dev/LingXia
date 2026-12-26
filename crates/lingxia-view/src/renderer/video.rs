@@ -2392,6 +2392,20 @@ fn into_view(key: &str, entry: &mut Entry) {
     }
 }
 
+/// Waits for the frames the canvases `display` draws have still on the GPU, a moment at most.
+#[cfg(feature = "gpu")]
+pub(crate) fn finish_canvases(display: &crate::DisplayList) {
+    for key in keys(display) {
+        let ring = match sources().get(key) {
+            Some(Ok(Media::Canvas(ring))) => crate::webgpu::ring::existing(ring),
+            _ => None,
+        };
+        if let Some(ring) = ring {
+            ring.finish(Duration::from_millis(16));
+        }
+    }
+}
+
 fn keys(display: &crate::DisplayList) -> Vec<&str> {
     let mut keys: Vec<&str> = display
         .commands

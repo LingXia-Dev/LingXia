@@ -1,6 +1,7 @@
 //! The page's content window: Win32 input becomes host calls, CPU frames paint through GDI.
 //! The window procedure finds its page through this thread's registry.
 use crate::Page;
+use crate::adapter::CpuFrame;
 use lingxia_view::interaction::view::{
     Key, Modifiers, NOTCH, Pointer, PointerKind, PointerPhase, WHEEL_IDLE, Wheel, WheelPhase,
 };
@@ -13,7 +14,7 @@ use std::time::Duration;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS,
-    DeleteObject, EndPaint, FillRect, InvalidateRect, PAINTSTRUCT, ScreenToClient,
+    DeleteObject, EndPaint, FillRect, HDC, InvalidateRect, PAINTSTRUCT, ScreenToClient,
     SetDIBitsToDevice, UpdateWindow,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -228,6 +229,12 @@ fn make(parent: isize, ex_style: WINDOW_EX_STYLE, style: WINDOW_STYLE) -> Result
         .map(|hwnd| hwnd.0 as isize)
         .map_err(|e| format!("GPU page window: {e}"))
     }
+}
+
+/// Whether the window and every window around it show.
+pub(crate) fn on_screen(hwnd: isize) -> bool {
+    // SAFETY: only looks; a window that is gone shows nowhere.
+    hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
 }
 
 /// Paint the newest CPU frame now; false when the window cannot show it.
@@ -1084,45 +1091,52 @@ fn fill_color(canvas: u32, dark: bool, high_contrast: bool) -> u32 {
 }
 
 fn paint(page: &Page, hwnd: HWND) {
+    let adapter = page.host().adapter();
+    let fill = fill_color(
+        adapter.canvas.load(Ordering::Relaxed),
+        page.dark(),
+        page.high_contrast(),
+    );
     let mut paint = PAINTSTRUCT::default();
-    // SAFETY: Begin/EndPaint pair on this thread's window; the bitmap rows outlive the call.
+    // SAFETY: Begin/EndPaint pair on this thread's window.
+    let dc = unsafe { BeginPaint(hwnd, &mut paint) };
+    {
+        let frame = adapter.cpu_frame.lock().unwrap_or_else(|p| p.into_inner());
+        let gpu = adapter.gpu.load(Ordering::Acquire) != 0;
+        draw(dc, paint.rcPaint, frame.as_ref().filter(|_| !gpu), fill);
+    }
+    // SAFETY: as above.
+    let _ = unsafe { EndPaint(hwnd, &paint) };
+}
+
+/// `frame` at the window's top left, and `fill` over the rest of `dirty`.
+fn draw(dc: HDC, dirty: RECT, frame: Option<&CpuFrame>, fill: u32) {
+    // Keep the HWND's GDI surface painted in the page backdrop even after the
+    // first GPU frame: the DirectComposition visual sits above this HWND and
+    // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `dirty` never
+    // covers live content while sealing newly exposed strips during live resize
+    // against transparent desktop bleed-through. A CPU frame is not filled under,
+    // which would flicker.
+    let (width, height) = frame.map_or((0, 0), |f| (f.width as i32, f.height as i32));
+    let beside = RECT {
+        left: dirty.left.max(width),
+        ..dirty
+    };
+    let below = RECT {
+        top: dirty.top.max(height),
+        right: dirty.right.min(width),
+        ..dirty
+    };
+    // SAFETY: a brush made and deleted here; the bitmap rows outlive the call.
     unsafe {
-        let dc = BeginPaint(hwnd, &mut paint);
-        let gpu = page.host().adapter().gpu.load(Ordering::Acquire) != 0;
-        let drawn = if gpu {
-            false
-        } else {
-            page.host()
-                .adapter()
-                .cpu_frame
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .is_some()
-        };
-        if !drawn {
-            // Keep the HWND's GDI surface painted in the page backdrop even after the
-            // first GPU frame: the DirectComposition visual sits above this HWND and
-            // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `rcPaint` never
-            // covers live content while sealing newly exposed strips during live resize
-            // against transparent desktop bleed-through.
-            let canvas = page.host().adapter().canvas.load(Ordering::Relaxed);
-            let brush = CreateSolidBrush(COLORREF(fill_color(
-                canvas,
-                page.dark(),
-                page.high_contrast(),
-            )));
-            FillRect(dc, &paint.rcPaint, brush);
-            let _ = DeleteObject(brush.into());
+        let brush = CreateSolidBrush(COLORREF(fill));
+        for rect in [beside, below] {
+            if rect.left < rect.right && rect.top < rect.bottom {
+                FillRect(dc, &rect, brush);
+            }
         }
-        if !gpu
-            && let Some(frame) = page
-                .host()
-                .adapter()
-                .cpu_frame
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .as_ref()
-        {
+        let _ = DeleteObject(brush.into());
+        if let Some(frame) = frame {
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -1151,13 +1165,56 @@ fn paint(page: &Page, hwnd: HWND) {
                 DIB_RGB_COLORS,
             );
         }
-        let _ = EndPaint(hwnd, &paint);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::fill_color;
+    use super::{draw, fill_color};
+    use crate::adapter::CpuFrame;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetPixel,
+        ReleaseDC, SelectObject,
+    };
+
+    #[test]
+    fn a_window_grown_past_its_cpu_frame_shows_the_page_background_beside_it() {
+        const FILL: u32 = 0x0012_3456;
+        let frame = CpuFrame {
+            width: 4,
+            height: 3,
+            bgra: [0, 0, 255, 0].repeat(4 * 3),
+        };
+        // SAFETY: a memory bitmap made, drawn into, read and deleted here.
+        unsafe {
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, 8, 6);
+            let before = SelectObject(dc, bitmap.into());
+            let window = RECT {
+                right: 8,
+                bottom: 6,
+                ..Default::default()
+            };
+            for (frame, name) in [(Some(&frame), "a smaller frame"), (None, "no frame yet")] {
+                // What an earlier paint left there.
+                draw(dc, window, None, 0x00FF_FFFF);
+                draw(dc, window, frame, FILL);
+                for y in 0..6 {
+                    for x in 0..8 {
+                        let drawn = frame.is_some() && x < 4 && y < 3;
+                        let wanted = if drawn { 0x0000_00FF } else { FILL };
+                        assert_eq!(GetPixel(dc, x, y).0, wanted, "{name}: ({x}, {y})");
+                    }
+                }
+            }
+            SelectObject(dc, before);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+        }
+    }
 
     #[test]
     fn a_window_without_its_palette_fills_with_the_canvas_of_its_look() {

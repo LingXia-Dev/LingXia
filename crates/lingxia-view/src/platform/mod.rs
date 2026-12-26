@@ -69,6 +69,11 @@ pub trait Presenter {
     fn deferred(&self, _frame: &Self::Frame) -> bool {
         false
     }
+    /// Main thread: false while the window around a visible page is hidden and the host was not
+    /// told: refused frames then wait undrawn.
+    fn on_screen(&self) -> bool {
+        true
+    }
     /// Main thread: drop memory kept only to speed up coming frames; the page is hidden
     /// or the system is short of memory.
     fn release_transient(&self) {}

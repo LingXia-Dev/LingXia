@@ -304,7 +304,7 @@ fn decode_icon_argb_premultiplied(
 #[cfg(feature = "shell-chrome")]
 fn embedded_svg_image(icon: WindowsDesignIcon, size: u32) -> Option<image::RgbaImage> {
     let svg = std::str::from_utf8(icon.embedded_svg()?).ok()?;
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default()).ok()?;
+    let tree = crate::svg_icon::parse(svg).ok()?;
     let svg_size = tree.size();
     let max_side = svg_size.width().max(svg_size.height());
     if max_side <= 0.0 {
