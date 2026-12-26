@@ -540,12 +540,15 @@ fn prepare_lxapp_plan(
     let embed = plan.embed_cache.as_ref();
 
     if let Some(embed_cache) = embed {
-        needs_build = !embed_cache
-            .seed(&plan.bundle_dir, &inputs_hash, &plan.output_dir)
-            .unwrap_or_else(|error| {
-                eprintln!("  {} last embed build unreadable: {error:#}", "!".yellow());
-                false
-            });
+        // Clients that cannot be written are the build's to report.
+        let seeded = refresh_native_clients(&plan.bundle_dir).is_ok()
+            && embed_cache
+                .seed(&plan.bundle_dir, &inputs_hash, &plan.output_dir)
+                .unwrap_or_else(|error| {
+                    eprintln!("  {} last embed build unreadable: {error:#}", "!".yellow());
+                    false
+                });
+        needs_build = !seeded;
     } else if plan.build
         && let Some(stamp) = cache.lxapp_builds.get(&cache_key)
         && stamp.inputs_hash == inputs_hash
@@ -631,6 +634,15 @@ fn prepare_lxapp_plan(
     })
 }
 
+/// Native routes live outside the bundle, so the clients are written again before the last build is
+/// asked whether it was made with them.
+fn refresh_native_clients(bundle_dir: &Path) -> Result<()> {
+    if !lxapp::native_route_sources(bundle_dir).is_empty() {
+        lxapp::regenerate_native_clients(bundle_dir)?;
+    }
+    Ok(())
+}
+
 struct LxAppMetadata {
     app_id: String,
     version: String,
@@ -681,10 +693,14 @@ fn validate_system_lxapp_metadata(
 }
 
 fn hash_resource_bundle_inputs(plan: &ResourceBundlePlan) -> Result<String> {
+    hash_bundle_inputs_for(plan, &cli_build_identity())
+}
+
+fn hash_bundle_inputs_for(plan: &ResourceBundlePlan, cli: &str) -> Result<String> {
     let mut hasher = sha2::Sha256::new();
     hasher.update(b"bundle");
     // The build output depends on the CLI that bundles it, not just the sources.
-    hasher.update(cli_build_identity().as_bytes());
+    hasher.update(cli.as_bytes());
     hasher.update(path_key(&plan.bundle_dir).as_bytes());
     hasher.update(hash_tree(
         &plan.bundle_dir,
@@ -1168,29 +1184,145 @@ mod tests {
         }
     }
 
+    /// Seeds `session` from `project`'s entry the way a start does; false means it would build.
+    fn seeds(project: &Path, session: &str) -> bool {
+        let plan = session_plan(project, session, BuildProfile::Debug);
+        refresh_native_clients(&plan.bundle_dir).unwrap();
+        plan.embed_cache
+            .as_ref()
+            .unwrap()
+            .seed(
+                &plan.bundle_dir,
+                &hash_resource_bundle_inputs(&plan).unwrap(),
+                &plan.output_dir,
+            )
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_gpu_build_outlives_the_session_that_made_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = temp.path().join("app");
+        crate::lxapp::view::compiler::testing::gpu_lxapp(&app);
+        let first = session_plan(temp.path(), "aaaaaa", BuildProfile::Debug);
+        fs::create_dir_all(&first.output_dir).unwrap();
+        crate::lxapp::view::compiler::ViewCompiler::new(&app)
+            .unwrap()
+            .build_pages(
+                &app,
+                &["pages/a/index.tsx".to_owned()],
+                &first.output_dir,
+                &serde_json::json!({}),
+                &serde_json::json!({
+                    "dev": true,
+                    "messages": null,
+                    "inputsRecord": crate::lxapp::session_inputs_record(&first.output_dir),
+                    "looks": null,
+                    "languages": [],
+                }),
+            )
+            .unwrap();
+        let store = |plan: &ResourceBundlePlan| {
+            plan.embed_cache.as_ref().unwrap().store(
+                &plan.bundle_dir,
+                &hash_resource_bundle_inputs(plan).unwrap(),
+                &plan.output_dir,
+                &hash_tree(&plan.output_dir, &[]).unwrap(),
+            )
+        };
+        store(&first).unwrap();
+        fs::remove_dir_all(temp.path().join(".lingxia/dev/sessions/aaaaaa")).unwrap();
+
+        assert!(seeds(temp.path(), "bbbbbb"));
+        assert!(
+            session_plan(temp.path(), "bbbbbb", BuildProfile::Debug)
+                .output_dir
+                .join("pages/a/index.js")
+                .is_file()
+        );
+    }
+
+    #[test]
+    fn a_renamed_native_route_builds_and_another_rust_edit_does_not() {
+        let temp = embed_project();
+        let write = |path: &str, text: &str| {
+            let path = temp.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let route = |name: &str| {
+            format!(
+                "#[lingxia::native(\"demo.{name}\")]\npub fn {name}() -> lingxia::Result<()> {{ todo!() }}\n"
+            )
+        };
+        write(
+            "Cargo.toml",
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        );
+        write("src/lib.rs", &route("ping"));
+        write("app/lxapp.json", r#"{"appId":"app","version":"1.0.0"}"#);
+        write("app/pages/home/index.html", "<h1>Hello</h1>");
+        refresh_native_clients(&temp.path().join("app")).unwrap();
+        record_build(
+            &session_plan(temp.path(), "aaaaaa", BuildProfile::Debug),
+            "v1",
+        );
+
+        write(
+            "src/lib.rs",
+            &format!("{}\nfn helper() {{}}\n", route("ping")),
+        );
+        assert!(seeds(temp.path(), "bbbbbb"));
+        write("src/lib.rs", &route("pong"));
+        assert!(!seeds(temp.path(), "cccccc"));
+    }
+
     #[test]
     fn a_changed_embed_input_builds() {
         let temp = embed_project();
-        let outside = temp.path().join("kit.tsx");
-        fs::write(&outside, "kit v1").unwrap();
         let plan = || session_plan(temp.path(), "aaaaaa", BuildProfile::Debug);
+        let outside = |name: &str| temp.path().join(name);
+        for name in ["gpu.tsx", "webview.tsx", "logic.ts"] {
+            fs::write(outside(name), "v1").unwrap();
+        }
+        let webview = serde_json::json!({ "pages/web/index.tsx": [outside("webview.tsx")] });
+        let logic = serde_json::json!([outside("logic.ts")]);
         record_build_with(
             &plan(),
             "v1",
-            &[("gpu", r#"{"pages/home/index.tsx":["../kit.tsx"]}"#)],
+            &[
+                ("gpu", r#"{"pages/home/index.tsx":["../gpu.tsx"]}"#),
+                ("webview", &webview.to_string()),
+                ("logic", &logic.to_string()),
+            ],
         );
         prepare(plan()).unwrap();
 
-        // A file the last build's GPU pages compiled from, outside the bundle.
-        fs::write(&outside, "kit v2").unwrap();
-        let error = prepare(plan()).err().unwrap();
-        assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
+        // Files outside the bundle that a GPU page, a WebView page or Logic alone compiled from.
+        for name in ["gpu.tsx", "webview.tsx", "logic.ts"] {
+            fs::write(outside(name), "v2").unwrap();
+            let error = prepare(plan()).err().expect(name);
+            assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
+            fs::write(outside(name), "v1").unwrap();
+            prepare(plan()).unwrap();
+        }
 
-        fs::write(&outside, "kit v1").unwrap();
-        prepare(plan()).unwrap();
-        fs::write(temp.path().join("app/index.ts"), "export const edited = 1").unwrap();
-        let error = prepare(plan()).err().unwrap();
-        assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
+        for name in ["app/index.ts", "app/theme.json"] {
+            let before = fs::read(outside(name)).ok();
+            fs::write(outside(name), "{}").unwrap();
+            let error = prepare(plan()).err().expect(name);
+            assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
+            match before {
+                Some(text) => fs::write(outside(name), text).unwrap(),
+                None => fs::remove_file(outside(name)).unwrap(),
+            }
+            prepare(plan()).unwrap();
+        }
+        assert_ne!(
+            hash_bundle_inputs_for(&plan(), "one CLI").unwrap(),
+            hash_bundle_inputs_for(&plan(), "the next CLI").unwrap()
+        );
     }
 
     /// A session seeded from the cache hot-swaps on its first save, and rebuilds for a file that

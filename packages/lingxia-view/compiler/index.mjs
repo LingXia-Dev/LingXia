@@ -1999,10 +1999,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     {
       const tokenAbs = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => resolve(owner.dir, owner.tokens));
       const themeAbs = [...new Set([...themes.keys(), ...themeInputs])];
+      const shim = chunk && realpathSync(chunk.jsxShim), shimName = shim && basename(shim);
       // esbuild names inputs from its working directory: the root in dev, else the process's.
       const bundledAbs = Object.keys(bundled.metafile.inputs)
         .filter(path => path !== '<stdin>' && !path.startsWith('lx-pkg:'))
-        .map(path => resolve(dev ? root : process.cwd(), path));
+        .map(path => resolve(dev ? root : process.cwd(), path))
+        // Written by this build for this output; the chunk it names is in the page's key.
+        .filter(path => basename(path) !== shimName || realpathSync(path) !== shim);
       const tokenFiles = tokenAbs.map(path => relative(root, path));
       const themeFiles = themeAbs.map(path => relative(root, path));
       const bundledFiles = bundledAbs.map(path => relative(root, path));

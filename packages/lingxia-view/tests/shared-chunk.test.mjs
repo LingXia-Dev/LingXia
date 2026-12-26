@@ -156,6 +156,20 @@ test('incremental single-page dev build preserves sibling Liuli exports and chun
   }
 });
 
+test('a dev build records nothing it wrote beside its record, which goes with the session', async () => {
+  const root = await makeApp();
+  try {
+    const session = join(root, '.lingxia/dev/sessions/a/build');
+    const inputsRecord = join(session, 'demo.gpu-inputs.json');
+    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], join(session, 'demo'), {}, { dev: true, inputsRecord });
+    const files = Object.values(JSON.parse(await readFile(inputsRecord, 'utf8'))).flat();
+    assert.ok(files.includes('pages/a/index.tsx'));
+    assert.deepEqual(files.filter(path => path.includes('.lingxia/dev/')), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a build with chunks: false stays single-file', async () => {
   const root = await makeApp();
   try {

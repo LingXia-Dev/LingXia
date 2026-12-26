@@ -1516,6 +1516,33 @@ fn convert_program_spans_to_utf16(program: &mut oxc_ast::ast::Program<'_>, map: 
 pub(crate) mod testing {
     use std::path::{Path, PathBuf};
 
+    /// An lxapp at `root` with one GPU page, `pages/a`, that resolves `@lingxia/view` from this
+    /// repository.
+    pub(crate) fn gpu_lxapp(root: &Path) {
+        for (path, text) in [
+            (
+                "lxapp.json",
+                r#"{"appId":"gpu-test","appName":"GPU","version":"1.0.0","entry":"a"}"#,
+            ),
+            ("package.json", r#"{"name":"gpu-test","private":true}"#),
+            (
+                "pages/a/index.tsx",
+                "export function render() { return <view className=\"p-4 gap-2\"><text className=\"text-sm\">Hello</text></view>; }\n",
+            ),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        let view = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/lingxia-view");
+        std::fs::create_dir_all(root.join("node_modules/@lingxia")).unwrap();
+        std::os::unix::fs::symlink(
+            view.canonicalize().unwrap(),
+            root.join("node_modules/@lingxia/view"),
+        )
+        .unwrap();
+    }
+
     /// A copy of this repository's `@lingxia/view` the test may edit, beside the workspace's
     /// `node_modules` its engine build resolves from.
     pub(crate) fn editable_view(base: &Path) -> PathBuf {

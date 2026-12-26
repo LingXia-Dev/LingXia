@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const ENTRY: &str = "entry";
 const RECORD: &str = "record.json";
 const DIST: &str = "dist";
-/// The build's records a seeded session plans hot swaps from: what its GPU pages compiled, and
-/// what Logic bundled, which no swap brings.
-const RECORDS: [&str; 2] = ["gpu", "logic"];
+/// What the build's GPU pages, WebView pages and Logic compiled: the files an entry answers for,
+/// and what a seeded session plans hot swaps from.
+const RECORDS: [&str; 3] = ["gpu", "webview", "logic"];
 const LOCK: &str = "lock";
 const RETIRED_PREFIX: &str = ".old-";
 
@@ -46,7 +46,7 @@ struct Record {
 }
 
 /// `<project>/.lingxia/dev/embed/<profile>/<appId>/`: `entry/` holds `record.json`, `dist/` and
-/// the build's `gpu-inputs.json` and `logic-inputs.json`.
+/// the build's [`RECORDS`].
 /// An entry is replaced whole by a rename; readers hold the shared lock while they copy.
 #[derive(Debug, Clone)]
 pub(super) struct EmbedCache {
@@ -78,7 +78,7 @@ impl EmbedCache {
         let Ok(record) = serde_json::from_slice::<Record>(&text) else {
             return Ok(false);
         };
-        if record.inputs != embed_inputs(bundle_dir, tree, &entry.join(inputs_file("gpu"))) {
+        if record.inputs != embed_inputs(bundle_dir, tree, |kind| entry.join(inputs_file(kind))) {
             return Ok(false);
         }
         let _ = fs::remove_dir_all(output);
@@ -114,13 +114,13 @@ impl EmbedCache {
         output: &Path,
         dist: &str,
     ) -> Result<()> {
-        let inputs_record = crate::lxapp::session_inputs_record(output);
-        let inputs = embed_inputs(bundle_dir, tree, &inputs_record);
-        let inputs = inputs.as_str();
+        let inputs = embed_inputs(bundle_dir, tree, |kind| {
+            crate::lxapp::session_record(output, kind)
+        });
         fs::create_dir_all(&self.dir)
             .with_context(|| format!("Failed to create {}", self.dir.display()))?;
         let staging = self.dir.join(format!(".new-{}", unique()));
-        let result = self.stage(&staging, inputs, output, dist).and_then(|()| {
+        let result = self.stage(&staging, &inputs, output, dist).and_then(|()| {
             let lock = self.lock_file()?;
             lock.lock()
                 .with_context(|| format!("Failed to lock {}", self.dir.display()))?;
@@ -181,12 +181,15 @@ fn inputs_file(kind: &str) -> String {
     format!("{kind}-inputs.json")
 }
 
-/// `tree` (the bundle tree and its linked packages) plus the files outside the bundle that the
-/// build's GPU pages compiled from (`record`), the list the dev watcher follows.
-fn embed_inputs(bundle_dir: &Path, tree: &str, record: &Path) -> String {
+/// `tree` (the bundle tree and its linked packages) plus what a build reads that `tree` leaves out:
+/// the files outside the bundle its records name (`record` finds one), the list the dev watcher
+/// follows, and the clients generated from the native routes it calls.
+fn embed_inputs(bundle_dir: &Path, tree: &str, record: impl Fn(&str) -> PathBuf) -> String {
     let mut hasher = sha2::Sha256::new();
     hasher.update(tree.as_bytes());
-    for file in external_inputs(bundle_dir, record) {
+    let mut files = external_inputs(bundle_dir, record);
+    files.extend(crate::lxapp::native_client_files(bundle_dir));
+    for file in files {
         hasher.update(path_key(&file).as_bytes());
         hasher.update([0]);
         match fs::read(&file) {
@@ -201,19 +204,25 @@ fn embed_inputs(bundle_dir: &Path, tree: &str, record: &Path) -> String {
     sha256_hex(&hasher.finalize())
 }
 
-fn external_inputs(bundle_dir: &Path, record: &Path) -> BTreeSet<PathBuf> {
+/// A record's files: by page, or Logic's one list.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Listed {
+    Pages(BTreeMap<String, Vec<String>>),
+    Files(Vec<String>),
+}
+
+fn external_inputs(bundle_dir: &Path, record: impl Fn(&str) -> PathBuf) -> BTreeSet<PathBuf> {
     let root = bundle_dir
         .canonicalize()
         .unwrap_or_else(|_| bundle_dir.to_path_buf());
-    let Ok(text) = fs::read(record) else {
-        return BTreeSet::new();
-    };
-    let Ok(pages) = serde_json::from_slice::<BTreeMap<String, Vec<String>>>(&text) else {
-        return BTreeSet::new();
-    };
-    pages
-        .into_values()
-        .flatten()
+    RECORDS
+        .iter()
+        .filter_map(|kind| serde_json::from_slice(&fs::read(record(kind)).ok()?).ok())
+        .flat_map(|listed| match listed {
+            Listed::Pages(pages) => pages.into_values().flatten().collect(),
+            Listed::Files(files) => files,
+        })
         .map(|file| {
             let path = bundle_dir.join(file);
             path.canonicalize().unwrap_or(path)

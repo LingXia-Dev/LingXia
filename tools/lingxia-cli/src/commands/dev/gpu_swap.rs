@@ -375,35 +375,14 @@ mod tests {
         .unwrap();
     }
 
-    /// An lxapp with one GPU page that resolves `@lingxia/view` from this repository.
+    /// An lxapp with one GPU page and the session's record of its last build into `out`.
     #[cfg(unix)]
     fn gpu_lxapp() -> tempfile::TempDir {
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path();
-        let write = |path: &str, text: &str| {
-            let path = root.join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        write(
-            "lxapp.json",
-            r#"{"appId":"prime-test","appName":"Prime","version":"1.0.0","entry":"a"}"#,
-        );
-        write("package.json", r#"{"name":"prime-test","private":true}"#);
-        write(
-            "pages/a/index.tsx",
-            "export function render() { return <view className=\"p-4 gap-2\"><text className=\"text-sm\">Hello</text></view>; }\n",
-        );
-        // The session's record of its last build into `out`.
-        write(
-            "out.gpu-inputs.json",
+        crate::lxapp::view::compiler::testing::gpu_lxapp(dir.path());
+        std::fs::write(
+            dir.path().join("out.gpu-inputs.json"),
             r#"{"pages/a/index.tsx":["pages/a/index.tsx"]}"#,
-        );
-        let packages = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/lingxia-view");
-        std::fs::create_dir_all(root.join("node_modules/@lingxia")).unwrap();
-        std::os::unix::fs::symlink(
-            packages.canonicalize().unwrap(),
-            root.join("node_modules/@lingxia/view"),
         )
         .unwrap();
         dir
