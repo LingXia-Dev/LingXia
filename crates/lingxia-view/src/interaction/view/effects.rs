@@ -287,6 +287,8 @@ pub enum Dispatch {
         handle: u64,
         identity: String,
         payload: String,
+        /// The point the element came to rest on: the page's answer to this may be another.
+        settled: Option<usize>,
     },
     /// A key a page's `useKeyCommand` binds, by name (`Mod+K`); `repeat` for a held one's repeat.
     KeyCommand { key: String, repeat: bool },

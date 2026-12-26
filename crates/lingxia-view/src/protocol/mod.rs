@@ -16,8 +16,8 @@ pub use generated::{
     check_environment, env, field, limits, options, state, tag,
 };
 
-pub(crate) use decode::decode_wire_owned;
 pub use decode::{Wire, decode_strict, decode_wire};
+pub(crate) use decode::{decode_wire_owned, shortened};
 pub use values::color;
 pub(crate) use values::{flex_basis, image_position, length_or_percent, part_style};
 

@@ -229,8 +229,7 @@ pub(super) fn draw_tab_cell(
             // Phone tab cell: the item's single icon stacked over its label,
             // both centered.
             let icon_path = item.icon_path.as_str();
-            !icon_path.trim().is_empty()
-                && draw_icon_from_path(hdc, icon_path, icon_rect, bottom_tab_icon_size() as u32)
+            !icon_path.trim().is_empty() && draw_tinted_icon(hdc, icon_path, icon_rect, color)
         };
 
         let label = if is_more {
@@ -592,7 +591,14 @@ pub(super) fn draw_sidebar_items(
             },
             sidebar_icon_size(),
         );
-        draw_icon_or_default(hdc, icon_path, icon_rect, sidebar_icon_size() as u32);
+        let icon_tint = if selected {
+            tabbar.selected_color
+        } else {
+            tabbar.color
+        };
+        if icon_path.trim().is_empty() || !draw_tinted_icon(hdc, icon_path, icon_rect, icon_tint) {
+            draw_default_app_icon(hdc, icon_rect);
+        }
         draw_text(hdc, &item.text, label_rect, text_color, DT_LEFT);
 
         if let Some(badge) = item.badge.as_ref().filter(|badge| !badge.is_empty()) {

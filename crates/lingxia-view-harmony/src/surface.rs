@@ -1,6 +1,7 @@
 //! The XComponent's `OHNativeWindow` as a presentation target: a Vulkan surface through wgpu,
 //! or CPU frames written straight into its buffers.
 use crate::sys;
+use lingxia_view::renderer::window_buffers::Kept;
 use std::ptr::NonNull;
 
 /// One reference on a native window, dropped with the value.
@@ -75,9 +76,16 @@ mod gpu {
     }
 }
 
-/// Writes one premultiplied RGBA frame into the window's next buffer; false when none
-/// is free (the host re-prepares the frame). Any thread.
-pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32) -> bool {
+/// Writes one premultiplied RGBA frame into the window's next buffer, only what changed since
+/// the frame `kept` says that buffer holds; the bytes written, or `None` when no buffer is free
+/// (the host re-prepares the frame). Any thread.
+pub(crate) fn blit(
+    window: &NativeWindow,
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    kept: &mut Kept,
+) -> Option<usize> {
     let window = window.as_ptr();
     // SAFETY: a retained window; the buffer is ours between request and flush or abort.
     unsafe {
@@ -96,7 +104,7 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
         if sys::OH_NativeWindow_NativeWindowRequestBuffer(window, &mut buffer, &mut fence) != 0
             || buffer.is_null()
         {
-            return false;
+            return None;
         }
         if fence >= 0 {
             let mut poll = libc::pollfd {
@@ -110,9 +118,20 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
         let handle = sys::OH_NativeWindow_GetBufferHandleFromNative(buffer);
         let Some(handle) = handle.as_ref() else {
             sys::OH_NativeWindow_NativeWindowAbortBuffer(window, buffer);
-            return false;
+            return None;
         };
-        let size = handle.size.max(0) as usize;
+        let [columns, rows, stride, size] =
+            [handle.width, handle.height, handle.stride, handle.size].map(|n| n.max(0) as usize);
+        let frame = [width as usize, height as usize];
+        let used = rows.saturating_sub(1) * stride + columns * 4;
+        if rows == 0
+            || stride < columns * 4
+            || used > size
+            || pixels.len() < frame[0] * frame[1] * 4
+        {
+            sys::OH_NativeWindow_NativeWindowAbortBuffer(window, buffer);
+            return None;
+        }
         let (base, mapped) = if handle.vir_addr.is_null() {
             let map = libc::mmap(
                 std::ptr::null_mut(),
@@ -124,21 +143,25 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
             );
             if map == libc::MAP_FAILED {
                 sys::OH_NativeWindow_NativeWindowAbortBuffer(window, buffer);
-                return false;
+                return None;
             }
             (map.cast::<u8>(), true)
         } else {
             (handle.vir_addr.cast::<u8>(), false)
         };
-        let stride = handle.stride.max(0) as usize;
-        let row = (width as usize * 4).min(stride);
-        for y in 0..(height as usize).min(handle.height.max(0) as usize) {
-            let from = y * width as usize * 4;
-            if from + row > pixels.len() || y * stride + row > size {
-                break;
-            }
-            std::ptr::copy_nonoverlapping(pixels.as_ptr().add(from), base.add(y * stride), row);
-        }
+        let target = std::slice::from_raw_parts_mut(base, used);
+        let mut native = std::ptr::null_mut();
+        let id = if sys::OH_NativeBuffer_FromNativeWindowBuffer(buffer, &mut native) == 0
+            && !native.is_null()
+        {
+            sys::OH_NativeBuffer_GetSeqNum(native)
+        } else {
+            // One buffer looks like another: each is written whole.
+            kept.forget();
+            0
+        };
+        let key = (id as usize, [columns, rows, stride]);
+        let bytes = kept.write(key, target, pixels, frame);
         if mapped {
             libc::munmap(base.cast(), size);
         }
@@ -146,6 +169,10 @@ pub(crate) fn blit(window: &NativeWindow, pixels: &[u8], width: u32, height: u32
             rects: std::ptr::null_mut(),
             rect_number: 0,
         };
-        sys::OH_NativeWindow_NativeWindowFlushBuffer(window, buffer, -1, region) == 0
+        if sys::OH_NativeWindow_NativeWindowFlushBuffer(window, buffer, -1, region) != 0 {
+            return None;
+        }
+        kept.hold(key);
+        Some(bytes)
     }
 }

@@ -349,7 +349,9 @@ impl Presenter for WindowsAdapter {
                 self.raster
                     .get_or_init(|| {
                         Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
+                            host.draw_deferred(generation, |host| {
+                                rasterize(host, display, generation)
+                            })
                         })
                     })
                     .submit((*display, generation));
@@ -360,6 +362,10 @@ impl Presenter for WindowsAdapter {
 
     fn deferred(&self, _: &Frame) -> bool {
         true
+    }
+
+    fn on_screen(&self) -> bool {
+        crate::view::on_screen(self.hwnd.load(Ordering::Acquire))
     }
 }
 

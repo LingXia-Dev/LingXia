@@ -496,8 +496,8 @@ impl Renderer {
                 } else {
                     (text, runs)
                 };
-            let mut shape = |rung| {
-                let breaks = crate::text::breaks::overrides(shaped_text, rung);
+            let layout = {
+                let breaks = crate::text::breaks::overrides(shaped_text, word_break == 1);
                 let mut builder = self
                     .text
                     .ranged_builder(&mut self.fonts, shaped_text, 1.0, true);
@@ -595,18 +595,17 @@ impl Renderer {
                 layout.break_all_lines(None);
                 layout
             };
-            use crate::text::breaks::Rung;
-            let layout = shape(Rung::Whole);
             #[cfg(test)]
             {
                 self.text_cache.shaped += 1;
             }
-            // Where an address does not fit a line whole, this one, its `@` and dots open.
-            let spans = crate::text::breaks::email_spans(shaped_text);
-            let fallback = (!spans.is_empty()).then(|| (shape(Rung::Dots), spans));
+            let addresses = crate::text::cache::Address::locate(
+                &layout,
+                &crate::text::breaks::email_spans(shaped_text),
+            );
             match key {
-                Some(key) => self.text_cache.insert(key, layout, fallback),
-                None => crate::text::cache::ShapedText::owned(layout, fallback),
+                Some(key) => self.text_cache.insert(key, layout, addresses),
+                None => crate::text::cache::ShapedText::owned(layout, addresses),
             }
         };
         self.text_time += started.elapsed();

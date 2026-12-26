@@ -593,6 +593,17 @@ unsafe extern "C" {
     ) -> i32;
 }
 
+#[link(name = "native_buffer")]
+unsafe extern "C" {
+    /// The buffer behind a window's, without a reference of its own.
+    pub fn OH_NativeBuffer_FromNativeWindowBuffer(
+        buffer: *mut OHNativeWindowBuffer,
+        native: *mut *mut c_void,
+    ) -> i32;
+    /// Unique to each buffer, system-wide.
+    pub fn OH_NativeBuffer_GetSeqNum(buffer: *mut c_void) -> u32;
+}
+
 #[repr(C)]
 pub struct BufferHandle {
     pub fd: i32,

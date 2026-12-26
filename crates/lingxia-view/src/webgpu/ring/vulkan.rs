@@ -95,6 +95,10 @@ impl RingMemory for VulkanMemory {
         Ok((page, Some(texture)))
     }
 
+    fn foreign(&self, binding: &Option<wgpu::Texture>) -> bool {
+        binding.is_none()
+    }
+
     fn wrap_ui(
         &self,
         slot: &Buffer,

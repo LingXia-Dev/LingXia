@@ -35,9 +35,8 @@ pub struct DragModel {
     released: Vec<Release>,
     /// The snap point each element rests on or springs to, once input moved it.
     targets: HashMap<String, usize>,
-    /// Flight recorded when `drag_settled` was sent to JS: any frame built after it
-    /// (`flight > after`) reflects the View's answer even if an intermediate hold frame
-    /// was superseded before presenting.
+    /// The newest flight that may lack the View's answer to where each element came to rest:
+    /// a later one reflects it, even if an intermediate hold frame was superseded.
     settled_flight: HashMap<String, u64>,
     /// Flight of the frame currently being accepted.
     flight: u64,
@@ -48,8 +47,12 @@ impl DragModel {
         self.flight = flight;
     }
 
-    pub fn note_settled(&mut self, identity: &str, flight: u64) {
-        self.settled_flight.insert(identity.to_owned(), flight);
+    /// The View heard that `identity` rests on `index`; frames after `flight` carry its answer.
+    pub fn settle_heard(&mut self, identity: &str, index: usize, flight: u64) {
+        // Taken up again or sent elsewhere meanwhile, it has a settle of its own to come.
+        if !self.moving.contains(identity) && self.targets.get(identity) == Some(&index) {
+            self.settled_flight.insert(identity.to_owned(), flight);
+        }
     }
     /// A frame keeps each element where the finger or its spring left it. One that enters sits
     /// at its resting point; one whose snap index the View changed springs there. True when an

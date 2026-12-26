@@ -3505,13 +3505,13 @@ function chatAsideSlot(layout: SurfaceLayoutSnapshot): SurfaceLayoutAsideSlot | 
   return layout.asideSlots.find((candidate) => candidate.children.includes('lingxia-showcase-web'));
 }
 
-/** The showcase main page's web area: the left-most one that is not Chat's. */
-// The main page's frame: a WebView page's web area, or a GPU page's scrolling root. A web
-// view's own scroll area shares its web area's frame; the sidebar's are narrower.
-async function mainWebArea(
+/** The frames pages lie in, from the left: a WebView page's web area, or a GPU page's scrolling root. */
+// A web view's own scroll area shares its web area's frame; the sidebar's are narrower. Chat's
+// scroll area may carry no name, so it can be among them.
+async function pageAreas(
   desktop: DesktopDriver,
   host: DesktopWindowInfo,
-): Promise<DesktopAxNode | undefined> {
+): Promise<DesktopAxNode[]> {
   const nodes = await desktop.ax.query({ window: host.id, match: '', all: true })
     .catch(() => [] as DesktopAxNode[]);
   const webAreas = nodes.filter((node) => node.role === 'webarea');
@@ -3529,7 +3529,7 @@ async function mainWebArea(
       && node.rect.h > 0
       && !/chat/i.test(node.name ?? '')
     ))
-    .sort((a, b) => a.rect.x - b.rect.x)[0];
+    .sort((a, b) => a.rect.x - b.rect.x);
 }
 
 /** A tab item of the showcase's sidebar group, by its label (expanded text or rail button). */
@@ -3605,8 +3605,9 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       host,
       () => sidebarTabItem(desktop, host!, ['接口', 'API']),
     );
+    // Beside the docked aside the main is the left-most.
     const mainBefore = await waitForValue(
-      () => mainWebArea(desktop, host!),
+      async () => (await pageAreas(desktop, host!))[0],
       'main page web area beside the aside',
     );
     expect(mainBefore.rect.x + mainBefore.rect.w <= chatInput.rect.x).toBeTruthy();
@@ -3614,23 +3615,19 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     const sameFrame = (rect: { x: number; w: number }) => (
       Math.abs(rect.x - mainBefore.rect.x) <= slop && Math.abs(rect.w - mainBefore.rect.w) <= slop
     );
-    const expectMainFrame = async (phase: string, regrows = false) => {
-      // A collapsed aside gave the main its width; coming back, the aside takes it back.
-      const area = await waitForValue(
-        async () => {
-          const area = await mainWebArea(desktop, host!);
-          return area && (!regrows || sameFrame(area.rect)) ? area : undefined;
-        },
-        `main page web area (${phase})`,
-      );
-      // The main keeps the frame it has beside the docked aside: a maximize
-      // covers it, nothing relays it out. Resizing a hidden tab's WKWebView in
-      // the maximize animation left it painting black when it came back.
-      expect({
-        phase,
-        x: Math.abs(area.rect.x - mainBefore.rect.x) <= slop,
-        w: Math.abs(area.rect.w - mainBefore.rect.w) <= slop,
-      }).toEqual({ phase, x: true, w: true });
+    // The main keeps the frame it has beside the docked aside: a maximize
+    // covers it, nothing relays it out. Resizing a hidden tab's WKWebView in
+    // the maximize animation left it painting black when it came back.
+    // Looked for among all pages: a maximized aside fills its pane without the
+    // hairline of a card, so it starts left of the main.
+    const expectMainFrame = async (phase: string) => {
+      let seen: DesktopAxNode['rect'][] = [];
+      await waitForValue(async () => {
+        seen = (await pageAreas(desktop, host!)).map((area) => area.rect);
+        return seen.find(sameFrame);
+      }, `main page in its frame (${phase})`).catch((error: unknown) => {
+        throw new Error(`${String(error)}; it was ${JSON.stringify(mainBefore.rect)}, the pages are ${JSON.stringify(seen)}`);
+      });
     };
 
     const maximize = async (phase: string) => {
@@ -3650,7 +3647,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       }, `Chat over the main (${phase})`);
       await expectMainFrame(`maximized (${phase})`);
     };
-    const expectRestored = async (phase: string, regrows = false) => {
+    const expectRestored = async (phase: string) => {
       await waitForValue(async () => {
         const layout = await app.surfaceLayout();
         const slot = chatAsideSlot(layout);
@@ -3661,7 +3658,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       }, `Chat aside back in its dock (${phase})`);
       const input = await waitForChatInput(desktop, host!, `Chat input after ${phase}`);
       expect(inRightAside(host!, input.rect)).toBeTruthy();
-      await expectMainFrame(`after ${phase}`, regrows);
+      await expectMainFrame(`after ${phase}`);
     };
 
     // A sidebar tab of the main is an intent to see main: the aside goes back
@@ -3753,7 +3750,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       'restore handle of the collapsed aside',
     );
     await desktop.ax.invoke({ window: host.id, match: `id:${handle.id}` });
-    await expectRestored('the restore handle', true);
+    await expectRestored('the restore handle');
   } catch (error) {
     await attachDesktopFailure(t, 'aside-maximize', desktop, host);
     throw error;

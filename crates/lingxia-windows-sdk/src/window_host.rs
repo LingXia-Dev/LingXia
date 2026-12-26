@@ -4530,8 +4530,24 @@ fn paint_transparent_tabbar_overlay(hwnd: HWND) {
     }
 }
 
+/// Paints the open bar of `host` again where it is.
+#[cfg(feature = "shell-chrome")]
+fn repaint_transparent_tabbar_overlay(host: HWND) {
+    let window = TRANSPARENT_TABBAR_OVERLAYS
+        .get()
+        .and_then(|overlays| overlays.lock().ok())
+        .and_then(|overlays| Some(overlays.get(&hwnd_handle(host))?.window));
+    if let (Some(window), Some(webtag_key)) = (window, active_webtag_key_for_window(host)) {
+        let _scale = crate::dpi::enter_window_message(host);
+        let layout = current_window_layout(&webtag_key);
+        upload_transparent_tabbar_overlay(hwnd_from_handle(window), &layout);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn upload_transparent_tabbar_overlay(hwnd: HWND, layout: &WindowsWindowLayout) {
+    let _painting = transparent_tabbar_overlay_entry(hwnd)
+        .map(|(host, _)| crate::shell::painting(host, repaint_transparent_tabbar_overlay));
     let mut client = RECT::default();
     unsafe {
         if WindowsAndMessaging::GetClientRect(hwnd, &mut client).is_err() {
@@ -5056,6 +5072,9 @@ fn upload_sidebar_tabbar_popup(hwnd: HWND, content: &SidebarPopupContent, width:
     if width <= 0 || height <= 0 {
         return;
     }
+    let _painting = sidebar_tabbar_popup_for_window(hwnd).map(|popup| {
+        crate::shell::painting(hwnd_from_handle(popup.owner), repaint_sidebar_tabbar_popup)
+    });
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {
@@ -6135,6 +6154,20 @@ fn paint_sidebar_tabbar_popup(hwnd: HWND) {
     upload_sidebar_tabbar_popup(hwnd, &popup.content, width, height);
 }
 
+/// Paints the open popup of `owner` again where it is.
+#[cfg(feature = "shell-chrome")]
+fn repaint_sidebar_tabbar_popup(owner: HWND) {
+    if let Some(popup) = sidebar_tabbar_popup_for_owner(owner) {
+        let _scale = crate::dpi::enter_window_message(owner);
+        let (width, height) = (
+            popup.rect.right - popup.rect.left,
+            popup.rect.bottom - popup.rect.top,
+        );
+        let window = hwnd_from_handle(popup.window);
+        upload_sidebar_tabbar_popup(window, &popup.content, width, height);
+    }
+}
+
 #[cfg(feature = "shell-chrome")]
 fn sidebar_tabbar_popup_for_owner(owner: HWND) -> Option<SidebarTabbarPopup> {
     SIDEBAR_TABBAR_POPUPS
@@ -6700,6 +6733,8 @@ fn paint_window_chrome(hwnd: HWND) {
     unsafe {
         let _ = WindowsAndMessaging::GetClientRect(hwnd, &mut client);
     }
+    #[cfg(feature = "shell-chrome")]
+    let _painting = crate::shell::painting(hwnd, invalidate_window);
     let interaction = chrome_interaction(hwnd);
     let state = WindowsChromeState {
         hwnd,
@@ -14177,6 +14212,74 @@ mod tests {
         unsafe {
             let _ = WindowsAndMessaging::DestroyWindow(owner);
         }
+    }
+
+    /// Neither the mouse nor a new list makes an open popup paint again: its icon does.
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn a_popup_shown_before_its_icon_is_drawn_paints_again_once_it_is() {
+        use super::*;
+        let icon = std::env::temp_dir().join(format!("lx-popup-{}.svg", std::process::id()));
+        std::fs::write(
+            &icon,
+            format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>{}"#,
+                crate::svg_icon::HOLDABLE
+            ),
+        )
+        .unwrap();
+        let mut bar = crate::shell::bottom_tabbar(true, false);
+        bar.items[0].icon_path = icon.to_string_lossy().into_owned();
+        let owner = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WindowsAndMessaging::WS_EX_TOOLWINDOW | WindowsAndMessaging::WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP | WindowsAndMessaging::WS_VISIBLE,
+                0,
+                0,
+                1,
+                1,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let place = RECT {
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 60,
+        };
+        let content = SidebarPopupContent::Tabbar(Box::new(bar));
+        let held = crate::svg_icon::hold();
+        show_sidebar_popup(owner, place, place, content, true);
+        drop(held);
+        let asked = std::time::Instant::now();
+        let mut message = WindowsAndMessaging::MSG::default();
+        let mut painted = false;
+        while !painted && asked.elapsed() < std::time::Duration::from_secs(20) {
+            painted = unsafe {
+                WindowsAndMessaging::PeekMessageW(
+                    &mut message,
+                    Some(owner),
+                    WM_LINGXIA_RUN_CALLBACK,
+                    WM_LINGXIA_RUN_CALLBACK,
+                    WindowsAndMessaging::PM_REMOVE,
+                )
+            }
+            .as_bool();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(painted, "nobody told the popup");
+        run_posted_window_callback(message.wParam);
+        maybe_destroy_sidebar_tabbar_popup(owner);
+        unsafe {
+            let _ = WindowsAndMessaging::DestroyWindow(owner);
+        }
+        let _ = std::fs::remove_file(icon);
     }
 
     /// The app brings its window to the front for what it opens, also where that brought the

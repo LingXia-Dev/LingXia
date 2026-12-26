@@ -210,10 +210,15 @@ struct UploadedTexture {
     linear_bind_group: wgpu::BindGroup,
 }
 
+/// How the pipeline makes the textures it uploads to. A host passes its own where the driver needs
+/// more than `wgpu::Device::create_texture`.
+pub type CreateTexture = fn(&wgpu::Device, &wgpu::TextureDescriptor<'_>) -> wgpu::Texture;
+
 /// Instanced quad render pipeline, glyph atlas texture, and uploaded Kitty/overlay textures.
 pub struct TerminalPipeline {
     device: wgpu::Device,
     queue: wgpu::Queue,
+    create_texture: CreateTexture,
     pipeline: wgpu::RenderPipeline,
     texture_bind_group_layout: wgpu::BindGroupLayout,
     frame_buffer: wgpu::Buffer,
@@ -230,14 +235,19 @@ pub struct TerminalPipeline {
 }
 
 impl TerminalPipeline {
-    pub fn new(surface: &GpuSurface) -> Self {
-        Self::from_device(surface.slot.device.clone(), surface.slot.queue.clone())
+    pub fn new(surface: &GpuSurface, create_texture: CreateTexture) -> Self {
+        let slot = &surface.slot;
+        Self::from_device(slot.device.clone(), slot.queue.clone(), create_texture)
     }
 
     /// Create a pipeline without a window surface (for offscreen rendering and GPU tests).
     pub fn new_headless(ctx: &GpuContext) -> Result<Self, String> {
         let slot = ctx.ensure_device(None)?;
-        Ok(Self::from_device(slot.device.clone(), slot.queue.clone()))
+        Ok(Self::from_device(
+            slot.device.clone(),
+            slot.queue.clone(),
+            wgpu::Device::create_texture,
+        ))
     }
 
     /// Render a frame to an offscreen `Bgra8UnormSrgb` target and return tightly packed BGRA8.
@@ -336,7 +346,11 @@ impl TerminalPipeline {
         Ok(pixels)
     }
 
-    fn from_device(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    fn from_device(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        create_texture: CreateTexture,
+    ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("LingXia terminal quad shader"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -491,21 +505,24 @@ impl TerminalPipeline {
         });
 
         let atlas = GlyphAtlas::new();
-        let atlas_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("terminal glyph atlas"),
-            size: wgpu::Extent3d {
-                width: ATLAS_SIDE,
-                height: ATLAS_SIDE,
-                depth_or_array_layers: 1,
+        let atlas_texture = create_texture(
+            &device,
+            &wgpu::TextureDescriptor {
+                label: Some("terminal glyph atlas"),
+                size: wgpu::Extent3d {
+                    width: ATLAS_SIDE,
+                    height: ATLAS_SIDE,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Bgra8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
             },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Bgra8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
+        );
         let atlas_view = atlas_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let atlas_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("terminal glyph atlas bind group"),
@@ -525,6 +542,7 @@ impl TerminalPipeline {
         Self {
             device,
             queue,
+            create_texture,
             pipeline,
             texture_bind_group_layout,
             frame_buffer,
@@ -576,21 +594,24 @@ impl TerminalPipeline {
         } else {
             wgpu::TextureFormat::Bgra8Unorm
         };
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("terminal uploaded texture"),
-            size: wgpu::Extent3d {
-                width: width.max(1),
-                height: height.max(1),
-                depth_or_array_layers: 1,
+        let texture = (self.create_texture)(
+            &self.device,
+            &wgpu::TextureDescriptor {
+                label: Some("terminal uploaded texture"),
+                size: wgpu::Extent3d {
+                    width: width.max(1),
+                    height: height.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
             },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
+        );
         self.queue.write_texture(
             texture.as_image_copy(),
             pixels,

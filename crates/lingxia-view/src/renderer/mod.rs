@@ -13,6 +13,7 @@ pub mod sentinel;
 #[cfg(feature = "gpu")]
 pub mod surfaces;
 pub mod video;
+pub mod window_buffers;
 
 /// What drawing and presenting a deferred frame took, as the adapter that drew it measured.
 #[derive(Clone, Debug, Default)]

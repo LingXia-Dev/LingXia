@@ -356,6 +356,14 @@ pub(super) fn sync(owner: HWND) {
     upload(window, &peek);
 }
 
+/// Paints the open peek of `owner` again where it is.
+fn repaint(owner: HWND) {
+    if let Some(peek) = peek_for_owner(owner) {
+        let _scale = crate::dpi::enter_window_message(owner);
+        upload(hwnd_from_handle(peek.window), &peek);
+    }
+}
+
 /// The WebView2 accelerator path: decide synchronously, act on the owner's
 /// queue, since windows must not be created inside that callback.
 pub(super) fn handle_key_deferred(owner: HWND, virtual_key: u32) -> bool {
@@ -825,6 +833,7 @@ fn upload(window: HWND, peek: &SidebarPeek) {
     if width <= 0 || height <= 0 {
         return;
     }
+    let _painting = crate::shell::painting(hwnd_from_handle(peek.owner), repaint);
     let progress = if peek.sliding {
         peek.opened_at.elapsed().as_secs_f32() / SLIDE_DURATION.as_secs_f32()
     } else {

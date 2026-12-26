@@ -131,10 +131,11 @@ enum Obj {
     Shader(wgpu::ShaderModule),
     RenderPipeline(wgpu::RenderPipeline),
     ComputePipeline(wgpu::ComputePipeline),
-    Encoder(wgpu::CommandEncoder),
+    /// An encoder, and whether a pass of it discards an attachment.
+    Encoder(wgpu::CommandEncoder, bool),
     RenderPass(Box<wgpu::RenderPass<'static>>),
     ComputePass(Box<wgpu::ComputePass<'static>>),
-    CommandBuffer(wgpu::CommandBuffer),
+    CommandBuffer(wgpu::CommandBuffer, bool),
     BundleEncoder(Box<wgpu::RenderBundleEncoder<'static>>),
     Bundle(wgpu::RenderBundle),
     /// A query set, and whether it holds timestamps.
@@ -181,6 +182,8 @@ struct Writes {
     /// Index in `copies` where the current upload slice starts.
     upload_base: usize,
     batch: Vec<BatchStep>,
+    /// Whether a pass in `batch` discards an attachment.
+    discards: bool,
 }
 
 /// Dense object table matching `KindTable`'s monotonic small IDs, with a `HashMap` overflow for
@@ -416,7 +419,15 @@ pub struct Exec {
     /// Buffers holding a COPY_DST the page did not ask for (resolve targets under `ticks`):
     /// writes into them are checked against what the page declared.
     undeclared_copy_dst: std::collections::HashSet<u32>,
+    /// Textures wgpu did not make, and their views: it loses the device when it has to clear one
+    /// that a pass discarded, so a discard clears them here.
+    foreign: std::collections::HashSet<u32>,
+    /// By open pass, its encoder and the foreign targets it discards, to clear when it ends.
+    discarded: std::collections::HashMap<u32, (u32, Vec<Discarded>)>,
 }
+
+/// A color target's view and depth slice.
+type Discarded = (wgpu::TextureView, Option<u32>);
 
 type Res<T> = Result<T, GpuError>;
 
@@ -461,6 +472,8 @@ impl Exec {
             ticks,
             frames: Default::default(),
             undeclared_copy_dst: Default::default(),
+            foreign: Default::default(),
+            discarded: Default::default(),
         }
     }
 
@@ -567,6 +580,7 @@ impl Exec {
         self.writes.bytes.clear();
         self.writes.copies.clear();
         self.writes.upload_base = 0;
+        self.writes.discards = false;
         if !to_submit.is_empty() {
             self.queue.submit(to_submit);
         }
@@ -882,7 +896,12 @@ impl Exec {
                             .opt()
                             .map(|value| view_dimension(value.name())),
                     };
-                    Ok(Obj::Texture(self.device.create_texture(&desc)))
+                    let (made, foreign) =
+                        crate::renderer::gpu::create_page_texture(&self.device, &desc);
+                    if foreign {
+                        self.foreign.insert(*texture);
+                    }
+                    Ok(Obj::Texture(made))
                 });
                 self.insert(*texture, made)
             }
@@ -918,6 +937,9 @@ impl Exec {
                     };
                     Ok(Obj::View(texture.create_view(&desc)))
                 })();
+                if self.foreign.contains(texture) {
+                    self.foreign.insert(*view);
+                }
                 self.insert(*view, made)
             }
             C::CreateSampler {
@@ -1081,11 +1103,12 @@ impl Exec {
                 encoder,
                 descriptor,
             } => {
-                let made = Ok(Obj::Encoder(self.device.create_command_encoder(
-                    &wgpu::CommandEncoderDescriptor {
+                let made = self
+                    .device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                         label: label(descriptor.get("label")),
-                    },
-                )));
+                    });
+                let made = Ok(Obj::Encoder(made, false));
                 self.insert(*encoder, made)
             }
             C::CreateRenderBundleEncoder {
@@ -1170,6 +1193,8 @@ impl Exec {
                 if let Some(obj) = self.objects.remove(object) {
                     drop(obj);
                 }
+                self.discarded.remove(object);
+                self.foreign.remove(object);
                 Ok(())
             }
             C::MapAsync {
@@ -1276,7 +1301,7 @@ impl Exec {
                 encoder,
                 descriptor,
             } => {
-                let made = self.begin_render_pass(*encoder, descriptor);
+                let made = self.begin_render_pass(*pass, *encoder, descriptor);
                 self.insert(*pass, made)
             }
             C::BeginComputePass {
@@ -1286,7 +1311,7 @@ impl Exec {
             } => {
                 let writes = self.timestamp_writes(descriptor)?;
                 let made = match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => Ok(Obj::ComputePass(Box::new(
+                    Some(Obj::Encoder(e, _)) => Ok(Obj::ComputePass(Box::new(
                         e.begin_compute_pass(&wgpu::ComputePassDescriptor {
                             label: label(descriptor.get("label")),
                             timestamp_writes: writes.as_ref().map(|(query_set, beginning, end)| {
@@ -1420,8 +1445,13 @@ impl Exec {
                 descriptor,
             } => {
                 let _ = descriptor;
+                // wgpu learns of a discard when it is submitted, and here decides from that what
+                // the passes of this buffer have to initialize.
+                if self.writes.discards {
+                    self.submit_writes();
+                }
                 let made = match self.objects.remove(encoder) {
-                    Some(Obj::Encoder(e)) => Ok(Obj::CommandBuffer(e.finish())),
+                    Some(Obj::Encoder(e, discards)) => Ok(Obj::CommandBuffer(e.finish(), discards)),
                     other => {
                         if let Some(other) = other {
                             self.objects.insert(*encoder, other);
@@ -1435,7 +1465,7 @@ impl Exec {
             }
             C::PushDebugGroup { encoder, label } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.push_debug_group(label),
+                    Some(Obj::Encoder(e, _)) => e.push_debug_group(label),
                     Some(Obj::RenderPass(p)) => p.push_debug_group(label),
                     Some(Obj::ComputePass(p)) => p.push_debug_group(label),
                     Some(Obj::BundleEncoder(b)) => b.push_debug_group(label),
@@ -1445,7 +1475,7 @@ impl Exec {
             }
             C::PopDebugGroup { encoder } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.pop_debug_group(),
+                    Some(Obj::Encoder(e, _)) => e.pop_debug_group(),
                     Some(Obj::RenderPass(p)) => p.pop_debug_group(),
                     Some(Obj::ComputePass(p)) => p.pop_debug_group(),
                     Some(Obj::BundleEncoder(b)) => b.pop_debug_group(),
@@ -1455,7 +1485,7 @@ impl Exec {
             }
             C::InsertDebugMarker { encoder, label } => {
                 match self.objects.get_mut(encoder) {
-                    Some(Obj::Encoder(e)) => e.insert_debug_marker(label),
+                    Some(Obj::Encoder(e, _)) => e.insert_debug_marker(label),
                     Some(Obj::RenderPass(p)) => p.insert_debug_marker(label),
                     Some(Obj::ComputePass(p)) => p.insert_debug_marker(label),
                     Some(Obj::BundleEncoder(b)) => b.insert_debug_marker(label),
@@ -1689,6 +1719,7 @@ impl Exec {
                     }
                     None => return Err(GpuError::validation("end on an ended pass")),
                 }
+                self.clear_discarded(*pass);
                 Ok(())
             }
             C::FinishBundle {
@@ -1709,9 +1740,13 @@ impl Exec {
             C::Submit { buffers } => {
                 let mut taken = Vec::with_capacity(buffers.len());
                 let mut invalid = None;
+                let mut discarding = false;
                 for id in buffers.iter() {
                     match self.objects.remove(id) {
-                        Some(Obj::CommandBuffer(buffer)) => taken.push(buffer),
+                        Some(Obj::CommandBuffer(buffer, discards)) => {
+                            taken.push(buffer);
+                            discarding |= discards;
+                        }
                         other => {
                             if let Some(other) = other {
                                 self.objects.insert(*id, other);
@@ -1736,6 +1771,7 @@ impl Exec {
                 for cb in taken {
                     self.writes.batch.push(BatchStep::Cmd(cb));
                 }
+                self.writes.discards |= discarding;
                 Ok(())
             }
             C::WriteBuffer {
@@ -1856,43 +1892,6 @@ impl Exec {
                     format,
                 );
                 let row = size.width * format.block_copy_size(None).unwrap_or(4);
-                #[cfg(target_os = "windows")]
-                if texture.dimension() == wgpu::TextureDimension::D2
-                    && texture.sample_count() == 1
-                    && texture
-                        .usage()
-                        .contains(wgpu::TextureUsages::RENDER_ATTACHMENT)
-                    && copy.origin.x == 0
-                    && copy.origin.y == 0
-                    && size.width == (texture.width() >> copy.mip_level).max(1)
-                    && size.height == (texture.height() >> copy.mip_level).max(1)
-                {
-                    // Intel D3D12 placed render-target textures can inherit stale CCS fast-clear
-                    // metadata from recycled heap memory; a zero clear before CopyTextureRegion
-                    // resets the compression surface so all-zero tiles stay transparent.
-                    let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                        dimension: Some(wgpu::TextureViewDimension::D2),
-                        base_mip_level: copy.mip_level,
-                        mip_level_count: Some(1),
-                        base_array_layer: copy.origin.z,
-                        array_layer_count: Some(1),
-                        ..Default::default()
-                    });
-                    let mut encoder = self.device.create_command_encoder(&Default::default());
-                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &view,
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                                store: wgpu::StoreOp::Store,
-                            },
-                        })],
-                        ..Default::default()
-                    });
-                    self.queue.submit([encoder.finish()]);
-                }
                 self.queue.write_texture(
                     copy,
                     &data,
@@ -1973,7 +1972,7 @@ impl Exec {
 
     fn encoder(&mut self, id: u32) -> Res<&mut wgpu::CommandEncoder> {
         match self.objects.get_mut(&id) {
-            Some(Obj::Encoder(e)) => Ok(e),
+            Some(Obj::Encoder(e, _)) => Ok(e),
             _ => Err(GpuError::validation(
                 "an invalid, locked or finished command encoder",
             )),
@@ -2154,8 +2153,9 @@ impl Exec {
         })))
     }
 
-    fn begin_render_pass(&mut self, encoder: u32, d: &Value<'_>) -> Res<Obj> {
+    fn begin_render_pass(&mut self, pass: u32, encoder: u32, d: &Value<'_>) -> Res<Obj> {
         let mut colors = Vec::new();
+        let mut discarded = Vec::new();
         for attachment in d.get("colorAttachments").list() {
             colors.push(match attachment.opt() {
                 Some(a) => {
@@ -2174,13 +2174,14 @@ impl Exec {
                         ),
                         _ => wgpu::LoadOp::Load,
                     };
-                    Some((
-                        view,
-                        resolve,
-                        a.get("depthSlice").opt().map(Value::u32),
-                        load,
-                        store_op(a.get("storeOp").name()),
-                    ))
+                    let slice = a.get("depthSlice").opt().map(Value::u32);
+                    let mut store = store_op(a.get("storeOp").name());
+                    if store == wgpu::StoreOp::Discard && self.foreign.contains(&a.get("view").id())
+                    {
+                        store = wgpu::StoreOp::Store;
+                        discarded.push((view.clone(), slice));
+                    }
+                    Some((view, resolve, slice, load, store))
                 }
                 None => None,
             });
@@ -2241,12 +2242,26 @@ impl Exec {
                 stencil_ops,
             }
         });
+        let depth_stores = depth_stencil_attachment.as_ref().map(|a| {
+            let depth = a.depth_ops.as_ref().map(|ops| ops.store);
+            [depth, a.stencil_ops.as_ref().map(|ops| ops.store)]
+        });
+        let mut stores = colors
+            .iter()
+            .flatten()
+            .map(|color| color.4)
+            .chain(depth_stores.into_iter().flatten().flatten());
+        let discarding = stores.any(|store| store == wgpu::StoreOp::Discard);
         let label = label(d.get("label"));
-        let Some(Obj::Encoder(e)) = self.objects.get_mut(&encoder) else {
+        let Some(Obj::Encoder(e, discards)) = self.objects.get_mut(&encoder) else {
             return Err(GpuError::validation(
                 "beginRenderPass on an invalid encoder",
             ));
         };
+        *discards |= discarding;
+        if !discarded.is_empty() {
+            self.discarded.insert(pass, (encoder, discarded));
+        }
         Ok(Obj::RenderPass(Box::new(
             e.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label,
@@ -2264,6 +2279,30 @@ impl Exec {
             })
             .forget_lifetime(),
         )))
+    }
+
+    /// Clears to zero what `pass`, just ended, discards.
+    fn clear_discarded(&mut self, pass: u32) {
+        let Some((encoder, targets)) = self.discarded.remove(&pass) else {
+            return;
+        };
+        let Some(Obj::Encoder(encoder, _)) = self.objects.get_mut(&encoder) else {
+            return;
+        };
+        for (view, depth_slice) in &targets {
+            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: *depth_slice,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+        }
     }
 
     /// The page's live objects, for stats and tests.
@@ -2284,9 +2323,13 @@ impl Exec {
     }
 
     /// Registers a texture made outside the stream (a canvas slot) under `id`.
-    pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture) -> bool {
+    /// `foreign` when wgpu did not make it.
+    pub fn adopt_texture(&mut self, id: u32, texture: wgpu::Texture, foreign: bool) -> bool {
         if !self.adopt_texture_id(id) {
             return false;
+        }
+        if foreign {
+            self.foreign.insert(id);
         }
         self.frames.uses.insert(id, [id].into());
         self.objects.insert(id, Obj::Texture(texture));

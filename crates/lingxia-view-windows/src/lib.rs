@@ -1287,24 +1287,24 @@ impl Page {
             dispatcher.post(Box::new(move || {
                 let Some(host) = host.upgrade() else { return };
                 let adapter = host.adapter();
-                let target = match attached {
+                if let Err(error) = &attached
+                    && adapter.see_through.load(Ordering::Relaxed)
+                {
+                    overlay::gpu_unavailable(adapter.hwnd.load(Ordering::Acquire), error);
+                    return;
+                }
+                let target = surfaces::landed(&adapter.gpu, &attached);
+                match attached {
                     Ok(id) => {
-                        adapter.gpu.store(id, Ordering::Release);
                         let (record, backend) = surfaces::describe(id).unwrap_or_default();
                         adapter::log(&format!(
                             "backend={backend} surface={id} attachMs={ms} adapter={record}"
                         ));
-                        Target::Ready
-                    }
-                    Err(error) if adapter.see_through.load(Ordering::Relaxed) => {
-                        overlay::gpu_unavailable(adapter.hwnd.load(Ordering::Acquire), &error);
-                        return;
                     }
                     Err(error) => {
                         adapter::log(&format!("GPU unavailable; using CPU renderer: {error}"));
-                        Target::Unavailable
                     }
-                };
+                }
                 *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = target;
                 host.surface_changed();
             }));

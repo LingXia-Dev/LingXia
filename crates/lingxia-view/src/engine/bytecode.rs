@@ -1,16 +1,17 @@
 //! Compiled View scripts keyed by source hash, so opening a page skips the compile.
 //! Kept in memory for the process and, once a host names a directory, on disk.
+use crate::sealed::{seal, unseal};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
-const MAGIC: &[u8; 8] = b"LXVBC\0\0\x02";
-const LOWERED_MAGIC: &[u8; 8] = b"LXVLS\0\0\x01";
+const MAGIC: &[u8; 8] = b"LXVBC\0\0\x03";
+const LOWERED_MAGIC: &[u8; 8] = b"LXVLS\0\0\x02";
 /// Larger lowered-style sets are not persisted: reading them back would cost what they save.
 pub(crate) const LOWERED_BYTES: usize = 256 << 10;
-const HEADER: usize = MAGIC.len() + 32 + 8;
+const HEADER: usize = MAGIC.len() + 32 + 32;
 const MEMORY_BYTES: usize = 24 << 20;
 const DISK_BYTES: u64 = 32 << 20;
 const STALE_STAGING: std::time::Duration = std::time::Duration::from_secs(60 * 60);
@@ -208,7 +209,8 @@ fn lowered_path(dir: &Path, key: &Key) -> PathBuf {
     dir.join(format!("{}.lowered", hex(key)))
 }
 
-/// The header repeats the key and the length, so a renamed or truncated file reads as a miss.
+/// The head names the key, so a renamed file reads as a miss; so does a damaged one, as QuickJS
+/// runs whatever bytecode it is given.
 fn read_file(path: &Path, magic: &[u8; 8], key: &Key, max: Option<usize>) -> Option<Vec<u8>> {
     if let Some(max) = max
         && std::fs::metadata(path).ok()?.len() > (HEADER + max) as u64
@@ -217,13 +219,8 @@ fn read_file(path: &Path, magic: &[u8; 8], key: &Key, max: Option<usize>) -> Opt
         return None;
     }
     let data = std::fs::read(path).ok()?;
-    let valid = data.split_at_checked(HEADER).filter(|(header, body)| {
-        let length = &header[MAGIC.len() + 32..];
-        &header[..MAGIC.len()] == magic
-            && header[MAGIC.len()..MAGIC.len() + 32] == key[..]
-            && length == (body.len() as u64).to_le_bytes()
-    });
-    let Some((_, body)) = valid else {
+    let Some(body) = unseal(&[magic, key], &data) else {
+        log::warn!(target: "lingxia_view", "BYTECODE_CACHE: a damaged cache file was dropped");
         let _ = std::fs::remove_file(path);
         return None;
     };
@@ -246,12 +243,7 @@ fn write_file(target: &Path, magic: &[u8; 8], key: &Key, bytes: &[u8]) -> std::i
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let mut data = Vec::with_capacity(HEADER + bytes.len());
-    data.extend_from_slice(magic);
-    data.extend_from_slice(key);
-    data.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-    data.extend_from_slice(bytes);
-    std::fs::write(&staging, data)?;
+    std::fs::write(&staging, seal(&[magic, key], bytes))?;
     std::fs::rename(&staging, target).inspect_err(|_| {
         let _ = std::fs::remove_file(&staging);
     })
@@ -326,7 +318,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_disk_entry_reads_back_only_under_its_own_key_and_length() {
+    fn a_disk_entry_reads_back_only_whole_and_under_its_own_key() {
         let dir = tempfile_dir();
         let key = key("export const a = 1;");
         let other = super::key("export const a = 2;");
@@ -353,6 +345,17 @@ mod tests {
         std::fs::write(&file, &data[..HEADER - 1]).unwrap();
         assert!(read_file(&file, MAGIC, &key, None).is_none());
         assert!(!file.exists(), "a file shorter than the header is removed");
+        // The body, and the format number of an older release.
+        for at in [HEADER, data.len() - 1, MAGIC.len() - 1] {
+            let mut damaged = data.clone();
+            damaged[at] ^= 1;
+            std::fs::write(&file, &damaged).unwrap();
+            assert!(read_file(&file, MAGIC, &key, None).is_none());
+            assert!(
+                !file.exists(),
+                "a damaged entry of the right length is removed"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -374,6 +377,36 @@ mod tests {
             read_file(&path(&dir, &key), MAGIC, &key, None).unwrap(),
             body
         );
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 1, "no staging file is left behind");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A virus scanner or a second instance of the app has the file open.
+    #[cfg(windows)]
+    #[test]
+    fn an_entry_somebody_holds_open_is_left_as_it_is() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = tempfile_dir();
+        let key = key("export const a = 1;");
+        let file = path(&dir, &key);
+        write_file(&file, MAGIC, &key, b"bytecode").unwrap();
+        let held = |share| {
+            std::fs::File::options()
+                .read(true)
+                .share_mode(share)
+                .open(&file)
+        };
+
+        let readable = held(FILE_SHARE_READ).unwrap();
+        assert!(write_file(&file, MAGIC, &key, b"newer").is_err());
+        assert_eq!(read_file(&file, MAGIC, &key, None).unwrap(), b"bytecode");
+        drop(readable);
+        let locked = held(0).unwrap();
+        assert!(read_file(&file, MAGIC, &key, None).is_none());
+        drop(locked);
+        assert_eq!(read_file(&file, MAGIC, &key, None).unwrap(), b"bytecode");
         let left = std::fs::read_dir(&dir).unwrap().count();
         assert_eq!(left, 1, "no staging file is left behind");
         let _ = std::fs::remove_dir_all(&dir);

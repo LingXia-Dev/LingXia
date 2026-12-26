@@ -12,7 +12,7 @@ const VIDEOS: usize = 4;
 
 /// Where a video lands on the target, in device pixels.
 #[derive(Clone)]
-struct Placement {
+pub(crate) struct Placement {
     index: usize,
     player: String,
     /// `[x0, y0, x1, y1]` of the image after fit and position.
@@ -99,7 +99,7 @@ fn device_clip(scale: [f64; 4], clip: &ClipSnapshot) -> Option<([f32; 4], [f32; 
 
 /// Every video of `display` with its geometry, or `None` when one of them cannot be drawn as
 /// a quad: inside a group, under a rotation, or overlapping another video.
-fn placements(display: &crate::DisplayList) -> Option<Vec<Placement>> {
+pub(crate) fn placements(display: &crate::DisplayList) -> Option<Vec<Placement>> {
     let device = Affine::scale(f64::from(display.scale));
     let (mut transform, mut clips, mut groups) = (Affine::IDENTITY, Vec::new(), 0usize);
     let mut found = Vec::new();
@@ -443,22 +443,35 @@ pub(crate) struct Draw<'a> {
     pub page_glyphs: Vec<std::sync::Arc<vello_gpu::Pixmap>>,
 }
 
-/// Builds the plan for `display` as drawn into `slot`; `None` when a video cannot be a quad.
+/// Builds the plan for `display` over the frame in `slot`, which has its videos at `placed` and
+/// differs from `display` in the device boxes `boxes`; `None` when a video cannot be a quad or
+/// lands elsewhere, or a box reaches outside every player's area.
 /// Every video's under and over layers are rows of one texture, drawn by one vello render.
 pub(crate) fn plan(
     draw: &mut Draw<'_>,
     pipelines: &Pipelines,
     display: &crate::DisplayList,
+    placed: &[Placement],
+    boxes: &[[u16; 4]],
     revision: u64,
     slot: usize,
 ) -> Result<Option<Plan>, String> {
     let Some(placements) = placements(display) else {
         return Ok(None);
     };
+    // Beside a video that moved or whose picture changed its size, the frame would keep the old.
+    let same = |(now, then): (&Placement, &Placement)| now.same_place(then);
+    if placements.len() != placed.len() || !placements.iter().zip(placed).all(same) {
+        return Ok(None);
+    }
     let placements: Vec<_> = placements
         .into_iter()
         .filter(|p| p.area[2] > 0 && p.area[3] > 0)
         .collect();
+    let areas: Vec<_> = placements.iter().map(|p| p.area).collect();
+    if boxes.iter().any(|b| holder(&areas, *b).is_none()) {
+        return Ok(None);
+    }
     let width = placements.iter().map(|p| p.area[2]).max().unwrap_or(0);
     let height: u32 = placements.iter().map(|p| 2 * u32::from(p.area[3])).sum();
     let limit = draw
@@ -529,6 +542,13 @@ pub(crate) fn plan(
     }))
 }
 
+/// Which of the `areas` (`[x, y, w, h]`) holds the device box `[x0, y0, x1, y1]`.
+fn holder(areas: &[[u16; 4]], [x0, y0, x1, y1]: [u16; 4]) -> Option<usize> {
+    areas
+        .iter()
+        .position(|&[x, y, w, h]| x <= x0 && y <= y0 && x1 <= x + w && y1 <= y + h)
+}
+
 /// Draws the device boxes `[x0, y0, x1, y1]` of `display` again into the plan's layers, the
 /// plan then serving `display`: false, with the layers as they were, when a player moved or a
 /// box reaches outside every player's area.
@@ -555,12 +575,9 @@ pub(crate) fn update(
     }
     // Each box as `[x, y, w, h]` with the quad whose area holds it.
     let mut held = Vec::new();
+    let areas: Vec<_> = placements.iter().map(|p| p.area).collect();
     for &[x0, y0, x1, y1] in boxes {
-        let inside = plan.quads.iter().position(|quad| {
-            let [x, y, w, h] = quad.area;
-            x <= x0 && y <= y0 && x1 <= x + w && y1 <= y + h
-        });
-        let Some(index) = inside else {
+        let Some(index) = holder(&areas, [x0, y0, x1, y1]) else {
             return Ok(false);
         };
         held.push((index, [x0, y0, x1 - x0, y1 - y0]));

@@ -335,6 +335,15 @@ unsafe extern "system" fn tabbar_overflow_proc(
     }
 }
 
+/// Paints the open sheet of `owner` again where it is.
+fn repaint(owner: HWND) {
+    if let Some(overlay) = overlay_for_owner(owner) {
+        let _scale = crate::dpi::enter_window_message(owner);
+        let window = hwnd_from_handle(overlay.window);
+        upload_tabbar_overflow(window, &overlay, enter_progress(&overlay));
+    }
+}
+
 fn enter_progress(overlay: &TabbarOverflowOverlay) -> f32 {
     (overlay.opened_at.elapsed().as_secs_f32() / ENTER_DURATION.as_secs_f32()).clamp(0.0, 1.0)
 }
@@ -345,6 +354,7 @@ fn upload_tabbar_overflow(hwnd: HWND, overlay: &TabbarOverflowOverlay, progress:
     if width <= 0 || height <= 0 {
         return;
     }
+    let _painting = crate::shell::painting(hwnd_from_handle(overlay.owner), repaint);
     unsafe {
         let screen = GetDC(None);
         if screen.is_invalid() {

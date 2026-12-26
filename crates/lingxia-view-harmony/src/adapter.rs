@@ -9,6 +9,7 @@ use lingxia_view::platform::*;
 use lingxia_view::renderer::gpu::{SURFACE_REFUSED, SurfaceSource};
 use lingxia_view::renderer::pool::Mailbox;
 use lingxia_view::renderer::surfaces::{self, Route, Target};
+use lingxia_view::renderer::window_buffers::Kept;
 use lingxia_view::session::host::{Failure, FrameSnapshot, FrameTiming, WeakViewHost};
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
@@ -64,6 +65,10 @@ pub struct HarmonyAdapter {
     window: Mutex<Option<Arc<NativeWindow>>>,
     /// Bumped when the window goes: an attach queued before then must not bind it.
     windows: Arc<AtomicU64>,
+    /// Bumped when the window's buffers may no longer hold the CPU frames written into them: a
+    /// new window or size, a surface back on screen, a GPU presenter.
+    buffers: AtomicU64,
+    held: Mutex<Held>,
     raster: OnceLock<Arc<Mailbox<(DisplayList, CommitTicket)>>>,
     /// The attached GPU presenter, or 0.
     pub(crate) gpu: AtomicU64,
@@ -92,7 +97,20 @@ pub struct HarmonyAdapter {
     fling: Mutex<Option<Fling>>,
 }
 
+/// The CPU frames in the window's buffers; the raster thread's.
+#[derive(Default)]
+struct Held {
+    kept: Kept,
+    /// The window shows the last CPU frame drawn as long as `HarmonyAdapter::buffers` is this.
+    shown: Option<u64>,
+}
+
 impl HarmonyAdapter {
+    /// The next CPU frame is written whole. Main thread, after what changed the buffers.
+    fn buffers_changed(&self) {
+        self.buffers.fetch_add(1, Ordering::AcqRel);
+    }
+
     /// Handles follow a static-text selection in each presented frame, or go with it.
     fn place_handles(&self, frame: &FrameSnapshot) {
         use lingxia_view::interaction::chrome::{ChromeNode, endpoint};
@@ -144,6 +162,8 @@ impl HarmonyAdapter {
             scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             window: Mutex::new(None),
             windows: Default::default(),
+            buffers: Default::default(),
+            held: Default::default(),
             raster: OnceLock::new(),
             gpu: AtomicU64::new(0),
             landing: Default::default(),
@@ -206,6 +226,7 @@ impl HarmonyAdapter {
         log::debug!(target: "lingxia_view", "surface created token={}", self.token);
         let window = Arc::new(window);
         *lock(&self.window) = Some(window.clone());
+        self.buffers_changed();
         if self.awaiting_size.load(Ordering::Acquire) {
             return;
         }
@@ -222,6 +243,7 @@ impl HarmonyAdapter {
         let deferred = self.awaiting_size.swap(false, Ordering::AcqRel);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
+            self.buffers_changed();
             // A Vulkan swapchain follows the size at the next frame.
             if deferred || self.gpu.load(Ordering::Acquire) == 0 {
                 attach(host, window, width, height);
@@ -270,6 +292,7 @@ impl HarmonyAdapter {
         log::debug!(target: "lingxia_view", "surface shown token={}", self.token);
         lingxia_view::renderer::sentinel::resumed();
         host.window_visible(true);
+        self.buffers_changed();
         host.redraw();
     }
 
@@ -415,28 +438,21 @@ fn attach_after(
             }
             let Some(host) = host.upgrade() else { return };
             let adapter = host.adapter();
-            *lock(&adapter.target) = match &attached {
+            // A resize's attach can overtake the first one: the newer presenter wins.
+            *lock(&adapter.target) = surfaces::landed(&adapter.gpu, &attached);
+            adapter.buffers_changed();
+            match &attached {
                 Ok(id) => {
-                    // A resize's attach can overtake the first one: the newer presenter wins.
-                    let old = adapter.gpu.swap(*id, Ordering::AcqRel);
-                    if old != 0 && old != *id {
-                        crate::render::run(move || {
-                            surfaces::suspend(old);
-                            surfaces::detach(old);
-                        });
-                    }
                     let (record, backend) = surfaces::describe(*id).unwrap_or_default();
                     if refused > 0 {
                         log::warn!(target: "lingxia_view", "VIEW_SURFACE: the window took a surface after {refused} refusals over {} ms", refusal_ms(refused));
                     }
                     log::info!(target: "lingxia_view", "backend={backend} surface={id} adapter={record}");
-                    Target::Ready
                 }
                 Err(error) => {
                     log::warn!(target: "lingxia_view", "GPU unavailable; using CPU renderer: {error}");
-                    Target::Unavailable
                 }
-            };
+            }
             host.surface_attached();
         }));
     });
@@ -586,7 +602,9 @@ impl Presenter for HarmonyAdapter {
                 self.raster
                     .get_or_init(|| {
                         Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
+                            host.draw_deferred(generation, |host| {
+                                rasterize(host, display, generation)
+                            })
                         })
                     })
                     .submit((*display, generation));
@@ -610,7 +628,19 @@ fn rasterize(host: &WeakViewHost<HarmonyAdapter>, display: DisplayList, generati
     let Some(host) = host.upgrade() else {
         return;
     };
-    let (epoch, mut scratch) = host.adapter().scratch.take();
+    let adapter = host.adapter();
+    let (epoch, mut scratch) = adapter.scratch.take();
+    let mut held = lock(&adapter.held);
+    // Read before drawing: buffers that change meanwhile make the next frame whole again.
+    let buffers = adapter.buffers.load(Ordering::Acquire);
+    let shown_before = held.shown.take() == Some(buffers);
+    // A page shown again with nothing new: its window still shows this frame.
+    if shown_before && scratch.unchanged(&display) {
+        held.shown = Some(buffers);
+        adapter.scratch.put(epoch, scratch);
+        return host.deferred_presented(generation, true);
+    }
+    let started = Instant::now();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
@@ -618,18 +648,41 @@ fn rasterize(host: &WeakViewHost<HarmonyAdapter>, display: DisplayList, generati
             return host.fail(error);
         }
     };
-    let window = lock(&host.adapter().window).clone();
-    let shown = window.is_some_and(|window| {
-        crate::surface::blit(
-            &window,
-            frame.pixels.data_as_u8_slice(),
-            u32::from(frame.pixels.width()),
-            u32::from(frame.pixels.height()),
-        )
-    });
-    host.deferred_presented(generation, shown);
+    let raster_us = started.elapsed().as_micros();
+    let started = Instant::now();
+    // Only a window that showed the previous frame can keep what did not change.
+    let change = frame.damage.filter(|_| shown_before);
+    let written = if change.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
+        Some(0)
+    } else {
+        if !shown_before {
+            held.kept.forget();
+        }
+        held.kept.begin(change);
+        let window = lock(&adapter.window).clone();
+        window.and_then(|window| {
+            crate::surface::blit(
+                &window,
+                frame.pixels.data_as_u8_slice(),
+                u32::from(frame.pixels.width()),
+                u32::from(frame.pixels.height()),
+                &mut held.kept,
+            )
+        })
+    };
+    if written.is_some() {
+        held.shown = Some(buffers);
+    }
+    log::debug!(
+        target: "lingxia_view",
+        "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} bytes={written:?} damage={:?}",
+        generation.get(),
+        started.elapsed().as_micros(),
+        frame.damage,
+    );
+    host.deferred_presented(generation, written.is_some());
     scratch.recycle(frame.pixels);
-    host.adapter().scratch.put(epoch, scratch);
+    adapter.scratch.put(epoch, scratch);
 }
 
 impl FrameScheduler for HarmonyAdapter {

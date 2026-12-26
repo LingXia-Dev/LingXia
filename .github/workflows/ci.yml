@@ -2335,6 +2335,10 @@ jobs:
         working-directory: packages
         run: npm test --workspace @liulidesign/core
 
+      - name: Test Jinshu (document model, source, editor)
+        working-directory: packages
+        run: npm test --workspace @liulidesign/jinshu
+
       # Recipes, parts and docs, then the generated docs, catalog and gallery pages.
       - name: Check recipes and generated files
         working-directory: packages
@@ -2357,6 +2361,11 @@ jobs:
 
       - name: Put lingxia on PATH
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+
+      # Its message catalogue is checked by `lingxia gen i18n`.
+      - name: Check Jinshu's recipes and generated files
+        working-directory: packages
+        run: npm run check --workspace @liulidesign/jinshu
 
       # Its typecheck is `lingxia check` too.
       - name: Check showcase contracts and Logic

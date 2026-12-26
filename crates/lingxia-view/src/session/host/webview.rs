@@ -149,12 +149,17 @@ impl<A: PlatformAdapter> ViewHost<A> {
     /// [`crate::platform::HostEvents::picture_webviews`]. Safe to call from any thread.
     pub fn webview_picture(&self, web_id: String, png: Vec<u8>) {
         let inner = self.inner.clone();
-        super::decode::decode(png, crate::scene::image::Bucket::FULL, move |bitmap| {
-            let host = inner.clone();
-            inner
-                .adapter
-                .post(Box::new(move || host.bind_webview_picture(web_id, bitmap)));
-        });
+        super::decode::decode(
+            png,
+            crate::scene::image::Bucket::FULL,
+            || true,
+            move |bitmap| {
+                let host = inner.clone();
+                inner
+                    .adapter
+                    .post(Box::new(move || host.bind_webview_picture(web_id, bitmap)));
+            },
+        );
     }
 
     /// [`Self::webview_picture`] as premultiplied RGBA rows, `width` × `height`, which a

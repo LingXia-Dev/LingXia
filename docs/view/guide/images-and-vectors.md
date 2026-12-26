@@ -54,6 +54,8 @@ export function render() {
 PNG, JPEG, WebP, GIF (its first frame) and SVG decode; another format gets `onError` with `E_NOT_SUPPORTED` (`imageFormatUnsupported`).
 Draw icons and other vector art with `<vector>`.
 A resource may be up to 8 MiB encoded and its `src` up to 8 KiB.
+An SVG that takes too much memory or time to draw (large filters, masks, patterns) is drawn with fewer pixels in the same box, and the log says so.
+One that takes too much even then gets `onError` with `E_QUOTA` (`imageTooLarge`).
 
 Remote images go through the host's HTTP cache: they revalidate like any HTTP resource, and a cached
 copy keeps showing when the device is offline.

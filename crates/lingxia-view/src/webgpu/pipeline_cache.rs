@@ -1,5 +1,6 @@
 //! Pipeline caches kept across page opens where the backend has them (Vulkan): one file per app
 //! and adapter, read when a page device opens and written off the page thread.
+use crate::sealed::{seal, unseal};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -7,7 +8,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
 const MAGIC: &[u8; 8] = b"LXPLC001";
-const HEADER: usize = MAGIC.len() + 32;
 /// One file's most. A cache that outgrows it starts over from what the next pages build.
 const FILE_CAP: usize = 8 << 20;
 /// The directory's most; the least recently written files go first.
@@ -147,16 +147,12 @@ pub(crate) fn file_name(key: &str, app: Option<&str>) -> String {
 /// The file's blob, or `None` for a missing, foreign, oversized or damaged file, which goes.
 fn read(path: &Path) -> Option<Vec<u8>> {
     let bytes = std::fs::read(path).ok()?;
-    let good = bytes.len() > HEADER
-        && bytes.len() - HEADER <= FILE_CAP
-        && &bytes[..MAGIC.len()] == MAGIC
-        && bytes[MAGIC.len()..HEADER] == Sha256::digest(&bytes[HEADER..])[..];
-    if !good {
+    let body = unseal(&[MAGIC], &bytes).filter(|body| (1..=FILE_CAP).contains(&body.len()));
+    if body.is_none() {
         log::warn!(target: "lingxia_view", "VIEW_CANVAS: a damaged pipeline cache was dropped");
         let _ = std::fs::remove_file(path);
-        return None;
     }
-    Some(bytes[HEADER..].to_vec())
+    body.map(<[u8]>::to_vec)
 }
 
 /// Publishes by rename, so a reader never sees a partial file.
@@ -164,11 +160,7 @@ fn write(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir)?;
     let staged = path.with_extension(format!("tmp{}", std::process::id()));
-    let mut bytes = Vec::with_capacity(HEADER + data.len());
-    bytes.extend_from_slice(MAGIC);
-    bytes.extend_from_slice(&Sha256::digest(data));
-    bytes.extend_from_slice(data);
-    std::fs::write(&staged, &bytes)?;
+    std::fs::write(&staged, seal(&[MAGIC], data))?;
     std::fs::rename(&staged, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&staged);
     })

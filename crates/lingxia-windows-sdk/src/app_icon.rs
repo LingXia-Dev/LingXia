@@ -5,8 +5,9 @@
 //! to WebView host HWNDs as they appear.
 
 use std::ffi::c_void;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject, HGDIOBJ};
@@ -100,8 +101,42 @@ pub(crate) fn current_app_icon_path() -> Option<std::path::PathBuf> {
 /// About box). The caller owns the handle and must `DestroyIcon` it. Returns
 /// `None` when the file cannot be decoded.
 pub(crate) fn create_icon_handle_from_path(path: &Path, size: u32) -> Option<isize> {
-    let image = prepare_app_icon_image(path).ok()?;
+    let image = if is_svg_path(path) {
+        draw_in_time(path)?
+    } else {
+        prepare_app_icon_image(path).ok()?
+    };
     create_icon_from_image(&image, size, path).ok()
+}
+
+/// How long a dialog about to open waits for its SVG icon, which may be an lxapp's own.
+const DIALOG_PATIENCE: Duration = Duration::from_secs(1);
+/// SVG icons that took longer: no dialog waits for them again.
+static SLOW_ICONS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+fn draw_in_time(path: &Path) -> Option<image::RgbaImage> {
+    let slow = || SLOW_ICONS.lock().unwrap_or_else(|p| p.into_inner());
+    if slow().iter().any(|known| known == path) {
+        return None;
+    }
+    let (sender, drawn) = std::sync::mpsc::channel();
+    let icon = path.to_path_buf();
+    crate::svg_icon::spawn(move || {
+        let _ = sender.send(prepare_app_icon_image(&icon));
+    });
+    match drawn.recv_timeout(DIALOG_PATIENCE) {
+        Ok(image) => image.ok(),
+        Err(_) => {
+            slow().push(path.to_path_buf());
+            None
+        }
+    }
+}
+
+fn is_svg_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
 }
 
 /// Tray glyphs are often black-on-transparent (macOS template style). Windows
@@ -143,11 +178,7 @@ fn current_app_icon_handles() -> Option<AppIconHandles> {
 /// (`png_to_ico_bytes`), or the embedded `.exe` icon and the live taskbar
 /// drift apart.
 pub(crate) fn prepare_app_icon_image(path: &Path) -> Result<image::RgbaImage, String> {
-    let image = if path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("svg"))
-    {
+    let image = if is_svg_path(path) {
         rasterize_svg_icon(path)?
     } else {
         image::open(path)
@@ -239,22 +270,23 @@ fn apply_rounded_corner_mask(image: &mut image::RgbaImage, radius: f32) {
     }
 }
 
+/// The longest side an SVG icon is drawn at, whatever size it says it is.
+const MAX_SVG_SIDE: f32 = 1024.0;
+
 fn rasterize_svg_icon(path: &Path) -> Result<image::RgbaImage, String> {
     let svg = std::fs::read_to_string(path)
         .map_err(|err| format!("Failed to read Windows SVG icon {}: {err}", path.display()))?;
-    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())
+    let tree = crate::svg_icon::parse(&svg)
         .map_err(|err| format!("Failed to parse Windows SVG icon {}: {err}", path.display()))?;
     let size = tree.size();
-    let width = size.width().max(1.0).round() as u32;
-    let height = size.height().max(1.0).round() as u32;
-    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or_else(|| {
-        format!(
-            "Failed to allocate pixmap for Windows SVG icon {}",
-            path.display()
-        )
-    })?;
-    resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
-    image::RgbaImage::from_raw(width, height, pixmap.take()).ok_or_else(|| {
+    let scale = (MAX_SVG_SIDE / size.width().max(size.height())).min(1.0);
+    let width = (size.width() * scale).max(1.0).round() as u32;
+    let height = (size.height() * scale).max(1.0).round() as u32;
+    let transform = tiny_skia::Transform::from_scale(scale, scale);
+    let drawn = lingxia_view::svg::Picture::new(tree, transform, (width, height))
+        .and_then(|picture| picture.draw())
+        .map_err(|err| format!("Failed to draw Windows SVG icon {}: {err}", path.display()))?;
+    image::RgbaImage::from_raw(drawn.width(), drawn.height(), drawn.take()).ok_or_else(|| {
         format!(
             "Failed to decode rasterized Windows SVG icon {}",
             path.display()
@@ -413,6 +445,56 @@ mod tests {
         source.put_pixel(3, 3, image::Rgba([0, 0, 0, 255]));
         invert_dark_pixels(&mut source);
         assert_eq!(source.get_pixel(3, 3).0, [255, 255, 255, 255]);
+    }
+
+    #[test]
+    fn an_svg_app_icon_never_shows_a_file_it_links_to() {
+        let dir = std::env::temp_dir().join(format!("lingxia-app-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let picture = dir.join("private.png");
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255]))
+            .save(&picture)
+            .expect("write picture");
+        let icon = dir.join("icon.svg");
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="{}" width="8" height="8"/></svg>"#,
+            picture.display()
+        );
+        std::fs::write(&icon, svg).expect("write icon");
+        let drawn = rasterize_svg_icon(&icon).expect("rasterize");
+        assert!(drawn.pixels().all(|pixel| pixel.0[3] == 0));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_svg_app_icon_too_tall_to_draw_is_refused() {
+        let icon = std::env::temp_dir().join(format!("lingxia-tall-{}.svg", std::process::id()));
+        let tall = r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0-6e8H8V8L0 9z"/></svg>"#;
+        std::fs::write(&icon, tall).expect("write icon");
+        assert!(rasterize_svg_icon(&icon).is_err());
+        let _ = std::fs::remove_file(icon);
+    }
+
+    #[test]
+    fn a_huge_svg_app_icon_is_drawn_whole_at_a_size_an_icon_needs() {
+        let icon = std::env::temp_dir().join(format!("lingxia-huge-{}.svg", std::process::id()));
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="4096" height="2048"><rect width="4096" height="2048" fill="#f00"/></svg>"##;
+        std::fs::write(&icon, svg).expect("write icon");
+        let drawn = rasterize_svg_icon(&icon).expect("rasterize");
+        assert_eq!(drawn.dimensions(), (1024, 512));
+        assert!(drawn.pixels().all(|pixel| pixel.0 == [255, 0, 0, 255]));
+        let _ = std::fs::remove_file(icon);
+    }
+
+    #[test]
+    fn a_dialog_opens_without_an_svg_icon_that_never_ends_and_waits_for_it_once() {
+        let icon = std::env::temp_dir().join(format!("lingxia-endless-{}.svg", std::process::id()));
+        std::fs::write(&icon, crate::svg_icon::ENDLESS).expect("write icon");
+        assert_eq!(create_icon_handle_from_path(&icon, 64), None);
+        let again = std::time::Instant::now();
+        assert_eq!(create_icon_handle_from_path(&icon, 64), None);
+        assert!(again.elapsed() < DIALOG_PATIENCE);
+        let _ = std::fs::remove_file(icon);
     }
 
     #[test]

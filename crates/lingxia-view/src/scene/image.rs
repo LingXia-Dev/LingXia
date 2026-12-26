@@ -153,6 +153,8 @@ pub struct Bitmap {
     source: [u32; 2],
     /// No larger decode exists: the source or the pixel budget bounded this one.
     best: bool,
+    /// The size an SVG was asked for, where that took too much memory or time.
+    fewer_than: Option<[u32; 2]>,
 }
 
 impl PartialEq for Bitmap {
@@ -175,6 +177,7 @@ impl Bitmap {
             scale: 1.0,
             source,
             best: true,
+            fewer_than: None,
         }
     }
     /// Unpremultiplied RGBA, `width` × `height`, as `ImageData` carries it.
@@ -208,6 +211,14 @@ impl Bitmap {
     }
     /// Decode no larger than a `bucket` box needs to draw without upsampling.
     pub fn decode_to(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
+        Self::decode_when(bytes, bucket, || Ok(()))
+    }
+    /// [`Self::decode_to`], but an SVG that takes much memory or time to draw asks `large` first.
+    pub(crate) fn decode_when(
+        bytes: &[u8],
+        bucket: Bucket,
+        large: impl FnOnce() -> Result<(), ImageError>,
+    ) -> Result<Self, ImageError> {
         if bytes.is_empty() {
             return Err(ImageError::new(
                 ImageErrorCode::Decode,
@@ -225,7 +236,7 @@ impl Bitmap {
             ));
         }
         if is_svg(bytes) {
-            return Self::rasterize_svg(bytes, bucket);
+            return Self::rasterize_svg(bytes, bucket, large);
         }
         let (mut decoded, _) = decode_raster(bytes)?;
         let (width, height) = (f64::from(decoded.width()), f64::from(decoded.height()));
@@ -275,12 +286,17 @@ impl Bitmap {
             source,
             // Pixels bounded by the source or the budget serve every larger box too.
             best: fit >= budget.min(1.0),
+            fewer_than: None,
         })
     }
 
     /// Vectors draw any box sharply, so the decode follows the box up as well as down,
     /// within [`MAX_PIXELS`]; `FULL` is the document's own size.
-    fn rasterize_svg(bytes: &[u8], bucket: Bucket) -> Result<Self, ImageError> {
+    fn rasterize_svg(
+        bytes: &[u8],
+        bucket: Bucket,
+        large: impl FnOnce() -> Result<(), ImageError>,
+    ) -> Result<Self, ImageError> {
         use resvg::{tiny_skia, usvg};
         let options = usvg::Options {
             image_href_resolver: usvg::ImageHrefResolver {
@@ -289,7 +305,7 @@ impl Bitmap {
             },
             ..usvg::Options::default()
         };
-        let tree = usvg::Tree::from_data(bytes, &options).map_err(image_error)?;
+        let tree = crate::svg::parse(bytes, &options)?;
         let size = tree.size();
         let (width, height) = (f64::from(size.width()), f64::from(size.height()));
         if !(width >= 1.0 && height >= 1.0) {
@@ -302,22 +318,26 @@ impl Bitmap {
         let budget = (MAX_PIXELS as f64 / (width * height))
             .sqrt()
             .min(f64::from(MAX_DIMENSION) / width.max(height));
-        let scale = fit.min(budget);
-        let target = [
+        let mut scale = fit.min(budget);
+        let asked = [
             ((width * scale).round() as u32).clamp(1, MAX_DIMENSION),
             ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
         ];
-        let mut canvas = tiny_skia::Pixmap::new(target[0], target[1]).ok_or_else(|| {
-            ImageError::new(ImageErrorCode::Decode, "the SVG raster size is invalid")
-        })?;
-        resvg::render(
-            &tree,
-            tiny_skia::Transform::from_scale(
-                target[0] as f32 / size.width(),
-                target[1] as f32 / size.height(),
-            ),
-            &mut canvas.as_mut(),
+        let at = tiny_skia::Transform::from_scale(
+            asked[0] as f32 / size.width(),
+            asked[1] as f32 / size.height(),
         );
+        let picture = crate::svg::Picture::new(tree, at, asked.into())?;
+        if picture.large() {
+            large()?;
+        }
+        let canvas = picture.draw()?;
+        let target = [canvas.width(), canvas.height()];
+        // Drawn smaller, it takes too much for any larger box as well.
+        let smaller = target != asked;
+        if smaller {
+            scale = (f64::from(target[0]) / width).min(f64::from(target[1]) / height);
+        }
         // Both are premultiplied RGBA8.
         let mut pixels = Pixmap::new(target[0] as u16, target[1] as u16);
         pixels.data_as_u8_slice_mut().copy_from_slice(canvas.data());
@@ -325,7 +345,8 @@ impl Bitmap {
             pixels: Arc::new(pixels),
             scale,
             source: [width.ceil() as u32, height.ceil() as u32],
-            best: fit >= budget,
+            best: smaller || fit >= budget,
+            fewer_than: smaller.then_some(asked),
         })
     }
 
@@ -336,6 +357,16 @@ impl Bitmap {
     /// The source's own size, which a decode may have scaled down from.
     pub(crate) fn source_size(&self) -> [f64; 2] {
         self.source.map(f64::from)
+    }
+    /// What to say where an SVG was drawn with fewer pixels than asked for.
+    pub(crate) fn fewer_pixels(&self) -> Option<String> {
+        self.fewer_than.map(|[width, height]| {
+            format!(
+                "drawn at {}×{} instead of {width}×{height}: it takes too much memory or time; use fewer or smaller filters, masks and patterns",
+                self.pixels.width(),
+                self.pixels.height()
+            )
+        })
     }
     /// Whether these pixels draw any box in `bucket` without upsampling.
     pub fn serves(&self, bucket: Bucket) -> bool {

@@ -161,7 +161,7 @@ pub unsafe fn create_metal(layer_ptr: usize, width: u32, height: u32) -> u64 {
             return 0;
         }
     };
-    let pipeline = TerminalPipeline::new(&surface);
+    let pipeline = TerminalPipeline::new(&surface, wgpu::Device::create_texture);
     let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
     let mut map = HOSTS
         .lock()

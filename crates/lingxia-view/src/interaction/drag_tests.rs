@@ -1001,7 +1001,8 @@ fn a_refused_snap_springs_back_even_when_its_hold_frame_was_superseded() {
     let release = interaction.take_drag_releases().pop().expect("released");
     assert_eq!(release.index, 0);
     interaction.set_drag_offset("sheet", release.to, true);
-    interaction.drag_settled_at("sheet", release.index, 1);
+    interaction.drag_settled("sheet", release.index);
+    interaction.drag_settle_heard("sheet", release.index, 1);
 
     // An older in-flight frame (flight == 1) still carries index 2: must NOT spring back yet.
     interaction.set_presented_flight(1);
