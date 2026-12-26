@@ -37,7 +37,7 @@ pub(crate) struct DcompTree {
     /// bl]`.
     wedges: [Option<IDCompositionVisual2>; 4],
     /// The `(radii, color)` the current visuals were built for.
-    wedge_style: ([i32; 4], u32),
+    wedge_style: ([i32; 4], CornerOutside),
 }
 
 impl DcompTree {
@@ -77,7 +77,7 @@ impl DcompTree {
                 webview_visual,
                 clip,
                 wedges: [const { None }; 4],
-                wedge_style: ([0; 4], 0),
+                wedge_style: ([0; 4], CornerOutside::default()),
             })
         }
     }
@@ -87,8 +87,8 @@ impl DcompTree {
     }
 
     /// Applies the bounds clip and the corner visuals for
-    /// `(0, 0, width, height)`, then commits once. `corner_color` is
-    /// `0xAARGB` and its alpha selects the corner treatment:
+    /// `(0, 0, width, height)`, then commits once. The alpha of
+    /// `outside.backdrop` selects the corner treatment:
     ///
     /// - `0xFF` — **backdrop wedges**: the webview keeps a square bounds
     ///   clip and each owned corner is covered by an opaque wedge blending
@@ -103,26 +103,30 @@ impl DcompTree {
     ///   frameless runner screen — the device frame paints the straight
     ///   perimeter hairline, surfaces only patch their own arcs).
     /// - `0x00` — square clip, no visuals.
+    ///
+    /// `held_back` cuts the webview off to nothing: what lies under the surface is seen.
     pub(crate) fn apply_geometry(
         &mut self,
         width: i32,
         height: i32,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: CornerOutside,
+        held_back: bool,
     ) -> StdResult<()> {
-        let alpha = corner_color >> 24;
+        let alpha = outside.backdrop >> 24;
         let outline = alpha > 0 && alpha < 0xff;
         let clip_radii = if outline {
             radii.map(|radius| radius.max(0) as f32)
         } else {
             [0.0; 4]
         };
+        let (right, bottom) = if held_back { (0, 0) } else { (width, height) };
         unsafe {
             self.clip
                 .SetLeft2(0.0)
                 .and_then(|_| self.clip.SetTop2(0.0))
-                .and_then(|_| self.clip.SetRight2(width.max(0) as f32))
-                .and_then(|_| self.clip.SetBottom2(height.max(0) as f32))
+                .and_then(|_| self.clip.SetRight2(right.max(0) as f32))
+                .and_then(|_| self.clip.SetBottom2(bottom.max(0) as f32))
                 .and_then(|_| self.clip.SetTopLeftRadiusX2(clip_radii[0]))
                 .and_then(|_| self.clip.SetTopLeftRadiusY2(clip_radii[0]))
                 .and_then(|_| self.clip.SetTopRightRadiusX2(clip_radii[1]))
@@ -134,7 +138,7 @@ impl DcompTree {
                 .and_then(|_| self.webview_visual.SetClip(&self.clip))
                 .map_err(|err| dcomp_error("clip update", err))?;
         }
-        self.update_corner_visuals(width, height, radii, corner_color, outline)?;
+        self.update_corner_visuals(width, height, radii, outside, outline)?;
         unsafe {
             self.device
                 .Commit()
@@ -149,11 +153,11 @@ impl DcompTree {
         width: i32,
         height: i32,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: CornerOutside,
         outline: bool,
     ) -> StdResult<()> {
-        let disabled = corner_color >> 24 == 0;
-        let style = (radii, corner_color);
+        let disabled = outside.backdrop >> 24 == 0;
+        let style = (radii, outside);
         if self.wedge_style != style {
             self.wedge_style = style;
             for (corner, radius) in radii.into_iter().enumerate() {
@@ -167,9 +171,9 @@ impl DcompTree {
                 }
                 let size = radius;
                 let pixels = if outline {
-                    ring_pixels(corner, radius, corner_color)
+                    ring_pixels(corner, radius, outside.backdrop)
                 } else {
-                    wedge_pixels(corner, radius, corner_color)
+                    wedge_pixels(corner, radius, outside)
                 };
                 self.wedges[corner] = Some(self.create_pixel_visual(size, size, &pixels)?);
             }
@@ -287,26 +291,31 @@ pub struct CompositionSurfacePixels {
 /// the same translucent shadow rings `draw_content_card` paints around the
 /// workspace card — a flat backdrop would read as a bright patch against
 /// the shadowed gutter. Arc centers per corner index `[tl, tr, br, bl]` sit
-/// at the wedge-local corner farthest into the content.
-fn wedge_pixels(corner: usize, radius: i32, color: u32) -> Vec<u32> {
+/// at the wedge-local corner farthest into the content. The edge is the pixel
+/// next to the arc, as the shell strokes it round the rest of the card.
+fn wedge_pixels(corner: usize, radius: i32, outside: CornerOutside) -> Vec<u32> {
     let (center_x, center_y) = match corner {
         0 => (radius, radius),
         1 => (0, radius),
         2 => (0, 0),
         _ => (radius, 0),
     };
+    let color = outside.backdrop;
     let alpha = (color >> 24) & 0xff;
     let (red, green, blue) = ((color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
     let mut pixels = Vec::with_capacity((radius * radius) as usize);
     for y in 0..radius {
         for x in 0..radius {
-            let mut hits = 0u32;
+            let (mut hits, mut edge_hits) = (0u32, 0u32);
             for sub_y in 0..4 {
                 for sub_x in 0..4 {
                     let dx = x as f32 + (sub_x as f32 + 0.5) / 4.0 - center_x as f32;
                     let dy = y as f32 + (sub_y as f32 + 0.5) / 4.0 - center_y as f32;
-                    if dx * dx + dy * dy <= (radius * radius) as f32 {
+                    let squared = dx * dx + dy * dy;
+                    if squared <= (radius * radius) as f32 {
                         hits += 1;
+                    } else if squared <= ((radius + 1) * (radius + 1)) as f32 {
+                        edge_hits += 1;
                     }
                 }
             }
@@ -325,13 +334,21 @@ fn wedge_pixels(corner: usize, radius: i32, color: u32) -> Vec<u32> {
                 }
             }
             let coverage = ((1.0 - inside) * alpha as f32) as u32;
-            let shaded = |channel: u32| (channel as f32 * keep) as u32;
+            // The part of what lies outside the arc that is hairline.
+            let edge_part = edge_hits as f32 / (16 - hits).max(1) as f32;
+            let shaded = |channel: u32, shift: u32| {
+                let shaded = channel as f32 * keep;
+                let edge = outside
+                    .edge
+                    .map_or(shaded, |edge| ((edge >> shift) & 0xff) as f32);
+                (shaded + (edge - shaded) * edge_part) as u32
+            };
             let premultiply = |channel: u32| (channel * coverage + 127) / 255;
             pixels.push(
                 (coverage << 24)
-                    | (premultiply(shaded(red)) << 16)
-                    | (premultiply(shaded(green)) << 8)
-                    | premultiply(shaded(blue)),
+                    | (premultiply(shaded(red, 16)) << 16)
+                    | (premultiply(shaded(green, 8)) << 8)
+                    | premultiply(shaded(blue, 0)),
             );
         }
     }
@@ -411,4 +428,26 @@ fn create_d3d_device() -> StdResult<(ID3D11Device, ID3D11DeviceContext)> {
 
 fn dcomp_error(what: &str, err: windows::core::Error) -> WebViewError {
     WebViewError::WebView(format!("{what} failed: {err}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CornerOutside, wedge_pixels};
+
+    #[test]
+    fn a_corner_carries_the_hairline_between_the_page_and_the_shell() {
+        let radius = 20;
+        let outside = CornerOutside {
+            backdrop: 0xffff_ffff,
+            edge: Some(0x000000),
+        };
+        let pixels = wedge_pixels(0, radius, outside);
+        let diagonal = |at: i32| pixels[(at * radius + at) as usize];
+
+        // The corner itself is shell, the arc crosses the diagonal near 5.9, the rest is page.
+        assert!(diagonal(0) & 0xff > 0xc0);
+        assert!(diagonal(5) & 0xff < 0x60);
+        assert!(diagonal(5) >> 24 > 0xe0);
+        assert_eq!(diagonal(8), 0);
+    }
 }

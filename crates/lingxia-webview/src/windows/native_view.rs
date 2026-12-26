@@ -6,6 +6,15 @@
 
 use super::*;
 
+/// What a rounded content corner shows outside its arc.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CornerOutside {
+    /// `0xAARGB`; alpha 0 leaves the corner to the clip alone, `0xFF` covers it.
+    pub backdrop: u32,
+    /// A hairline round the arc on an opaque backdrop, `0xRRGGBB`.
+    pub edge: Option<u32>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowsWebViewNativeView {
     pub window: isize,
@@ -52,6 +61,14 @@ pub trait WindowsWebViewNativeViewHost: Send + Sync {
         false
     }
 
+    /// Escape the user pressed in a page that lies in `window` and had no use for it.
+    fn unused_escape(&self, _window: isize) {}
+
+    /// Whether the user can get at the WebView in `window`; false behind a cover.
+    fn within_reach(&self, _window: isize) -> bool {
+        true
+    }
+
     fn webview_parent_bounds(&self, view: WindowsWebViewNativeView) -> StdResult<RECT> {
         let hwnd = hwnd_from_handle(view.window);
         let mut rect = RECT::default();
@@ -79,6 +96,11 @@ pub trait WindowsNativeContent: Send + Sync {
         corner_radii: [i32; 4],
     ) -> StdResult<()>;
     fn set_content_visible(&self, visible: bool) -> StdResult<()>;
+    /// Hides content whose own window went off the screen and comes back as it was: a field
+    /// being edited in it stays so. [`Self::set_content_visible`] shows it again.
+    fn set_content_aside(&self) -> StdResult<()> {
+        self.set_content_visible(false)
+    }
     fn bring_content_to_front(&self) -> StdResult<()>;
     fn move_focus(&self) -> StdResult<()>;
     fn set_parent_window(&self, window: isize) -> StdResult<()>;
@@ -219,6 +241,21 @@ impl WindowsWebViewHandler {
         }
     }
 
+    /// Asks again for the floor its page lies on, without waiting; native content has its own.
+    pub fn refresh_page_floor(&self) {
+        if let Some(webview) = self.webview() {
+            webview.inner.refresh_page_floor();
+        }
+    }
+
+    /// Whether what lies under a WebView is seen in its place, without waiting: until its first
+    /// document it shows a blank one in a colour of its own.
+    pub fn hold_back_picture(&self, held_back: bool) {
+        if let Some(webview) = self.webview() {
+            webview.inner.hold_back_picture(held_back);
+        }
+    }
+
     /// Applies a coherent UA + User-Agent Client Hints form factor.
     pub fn set_browser_emulation_profile(
         &self,
@@ -252,8 +289,7 @@ impl WindowsWebViewHandler {
     }
 
     /// Bounds plus per-corner rounding applied in one composition commit:
-    /// clip radii `[tl, tr, br, bl]` and the `0xAARGB` backdrop the corner
-    /// wedges paint outside the arc (alpha 0 = clip only, no wedges).
+    /// clip radii `[tl, tr, br, bl]` and what lies outside the arc.
     /// Windowed hosting applies the bounds and ignores the corner style.
     pub fn set_content_geometry(
         &self,
@@ -262,14 +298,14 @@ impl WindowsWebViewHandler {
         width: i32,
         height: i32,
         corner_radii: [i32; 4],
-        corner_color: u32,
+        outside: CornerOutside,
     ) -> StdResult<()> {
         let rect = content_rect(left, top, width, height);
         match &self.content {
             Content::WebView(webview) => {
                 webview
                     .inner
-                    .set_content_geometry(rect, corner_radii, corner_color)
+                    .set_content_geometry(rect, corner_radii, outside)
             }
             Content::Native(_, native) => {
                 native.set_content_geometry(left, top, width.max(0), height.max(0), corner_radii)
@@ -313,6 +349,15 @@ impl WindowsWebViewHandler {
         match &self.content {
             Content::WebView(webview) => webview.inner.set_content_visible(visible),
             Content::Native(_, native) => native.set_content_visible(visible),
+        }
+    }
+
+    /// Hides content that goes off the screen with its own window, see
+    /// [`WindowsNativeContent::set_content_aside`].
+    pub fn set_content_aside(&self) -> StdResult<()> {
+        match &self.content {
+            Content::WebView(webview) => webview.inner.set_content_visible(false),
+            Content::Native(_, native) => native.set_content_aside(),
         }
     }
 
@@ -530,6 +575,18 @@ pub(crate) fn webview_parent_bounds(view: WindowsWebViewNativeView) -> StdResult
 
 pub(crate) fn hwnd_from_handle(handle: isize) -> HWND {
     HWND(handle as *mut c_void)
+}
+
+pub(crate) fn within_host_reach(window: HWND) -> bool {
+    NATIVE_VIEW_HOST
+        .get()
+        .is_none_or(|host| host.within_reach(window.0 as isize))
+}
+
+pub(crate) fn unused_escape(window: isize) {
+    if let Some(host) = NATIVE_VIEW_HOST.get() {
+        host.unused_escape(window);
+    }
 }
 
 pub(crate) fn handle_host_accelerator(webtag: &WebTag, virtual_key: u32) -> bool {

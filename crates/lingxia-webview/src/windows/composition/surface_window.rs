@@ -356,6 +356,7 @@ unsafe extern "system" fn surface_proc(
                 IRawElementProviderSimple, UiaReturnRawElementProvider, UiaRootObjectId,
             };
             if lparam.0 as i32 == UiaRootObjectId
+                && within_host_reach(hwnd)
                 && let Some(controller) = with_state(hwnd, |state| state.controller.clone())
                 && let Ok(controller2) = controller.cast::<ICoreWebView2CompositionController2>()
                 && let Ok(provider) = unsafe { controller2.AutomationProvider() }

@@ -377,7 +377,7 @@ pub(super) fn draw_aside_panel_tabbar(
         return;
     };
     let pal = shell_palette();
-    fill_rect(hdc, rect, pal.panel_background);
+    fill_rect(hdc, rect, pal.page_floor);
     draw_bottom_border(hdc, rect, pal.divider);
     let segments = aside_panel_tabbar_segment_rects(rect, &tabbar.items);
     if segments.is_empty() {
@@ -891,10 +891,10 @@ pub(super) fn draw_aside_panel_header(
             // A plain header row: no chip, wash or divider.
         } else if tab.active && !bridges {
             // The white card on the grey cap, as the sidebar's selected child.
-            fill_round_rect_aa(hdc, rect, px(6), pal.panel_background);
+            fill_round_rect_aa(hdc, rect, px(6), pal.page_floor);
         } else if tab.active {
             // Rounded top, flush bottom: the tab joins the web content.
-            fill_round_rect_aa(hdc, rect, aside_panel_tab_radius(), pal.panel_background);
+            fill_round_rect_aa(hdc, rect, aside_panel_tab_radius(), pal.page_floor);
             fill_rect(
                 hdc,
                 RECT {
@@ -903,7 +903,7 @@ pub(super) fn draw_aside_panel_header(
                     right: rect.right,
                     bottom: rect.bottom,
                 },
-                pal.panel_background,
+                pal.page_floor,
             );
         } else if index > 0 && !tabs[index - 1].active && layout.rects[index - 1].is_some() {
             // Chrome hides the separator next to the active tab.

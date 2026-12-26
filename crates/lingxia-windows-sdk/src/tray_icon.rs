@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use lingxia_platform::WindowsTrayChange;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
@@ -77,6 +78,45 @@ struct TrayState {
 }
 
 static TRAY_STATE: OnceLock<Mutex<Option<TrayState>>> = OnceLock::new();
+
+/// Changes the app made before the icon was up; `None` once they are applied.
+static EARLY_CHANGES: Mutex<Option<Vec<WindowsTrayChange>>> = Mutex::new(None);
+
+/// Whether this host declares a tray. From here on changes to it wait for the icon.
+pub(crate) fn await_install(asset_dir: &Path) -> bool {
+    let declared = matches!(tray_item_from_ui(asset_dir), Ok(Some(_)));
+    if declared {
+        *early_changes() = Some(Vec::new());
+    }
+    declared
+}
+
+/// The icon is up, or failed to come: hands on what waited for it, in order.
+pub(crate) fn apply_early_changes(asset_dir: &Path) {
+    drain_early_changes(|change| {
+        if let Err(error) = change_icon(asset_dir, change) {
+            log::warn!("a tray change made during the start failed: {error}");
+        }
+    });
+}
+
+fn drain_early_changes(mut apply: impl FnMut(WindowsTrayChange)) {
+    loop {
+        // Until nothing waits, later changes go behind these.
+        let changes = match &mut *early_changes() {
+            Some(waiting) if !waiting.is_empty() => std::mem::take(waiting),
+            early => {
+                *early = None;
+                return;
+            }
+        };
+        changes.into_iter().for_each(&mut apply);
+    }
+}
+
+fn early_changes() -> std::sync::MutexGuard<'static, Option<Vec<WindowsTrayChange>>> {
+    EARLY_CHANGES.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
     let Some(item) = tray_item_from_ui(asset_dir)? else {
@@ -196,10 +236,17 @@ pub(crate) fn set_menu(items_json: &str) {
 /// Apply `lx.control.tray.update` to the installed icon. The title is the tooltip.
 pub(crate) fn apply_change(
     asset_dir: &Path,
-    change: lingxia_platform::WindowsTrayChange,
+    change: WindowsTrayChange,
 ) -> Result<(), lingxia_error::Error> {
+    if let Some(waiting) = &mut *early_changes() {
+        waiting.push(change);
+        return Ok(());
+    }
+    change_icon(asset_dir, change)
+}
+
+fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxia_error::Error> {
     use lingxia_error::Error;
-    use lingxia_platform::WindowsTrayChange;
 
     let state = TRAY_STATE
         .get()
@@ -611,6 +658,7 @@ fn activate_tray_item() {
     let Some(item) = current_item() else {
         return;
     };
+    crate::window_host::user_acted_outside();
     // While a JS `lx.control.tray.onClick` handler is registered, the left-click is the
     // app's to handle: deliver it to that app and suppress the surface action.
     if TRAY_CLICK_INTERCEPT.load(Ordering::Relaxed) {
@@ -808,6 +856,7 @@ fn show_tray_menu(hwnd: HWND) {
             return;
         }
         if command >= 1 && command != DEFAULT_QUIT_COMMAND {
+            crate::window_host::user_acted_outside();
             // Deliver to the owning app's handler for that menu index.
             let event = format!("lx.host.tray.menu:{}", command - 1);
             lxapp::publish_app_event(&item.app_id, &event, None);
@@ -948,7 +997,10 @@ fn destroy_icon(handle: isize) {
 
 #[cfg(test)]
 mod tests {
-    use super::{SurfaceLxappTarget, resolve_surface_lxapp_target};
+    use super::{
+        SurfaceLxappTarget, WindowsTrayChange, apply_change, await_install, drain_early_changes,
+        resolve_surface_lxapp_target,
+    };
     use serde_json::json;
     use windows::Win32::Foundation::{POINT, RECT};
 
@@ -961,6 +1013,36 @@ mod tests {
             }]
         });
         assert_eq!(super::surface_window_size(&ui, "home"), Some((320, 420)));
+    }
+
+    #[test]
+    fn a_change_made_before_the_icon_is_up_waits_for_it() {
+        let title = |text: &str| WindowsTrayChange::Tooltip(text.into());
+        let assets = std::env::temp_dir().join(format!("lingxia-tray-{}", std::process::id()));
+        std::fs::create_dir_all(&assets).unwrap();
+        let declare = |ui: serde_json::Value| {
+            std::fs::write(assets.join("ui.json"), ui.to_string()).unwrap();
+            await_install(&assets)
+        };
+        assert!(!declare(json!({ "surfaces": [] })));
+        assert!(apply_change(&assets, title("no tray")).is_err());
+
+        assert!(declare(json!({ "activators": [{
+            "kind": "menuBarItem",
+            "action": { "kind": "activateSurface", "surface": "main" },
+        }] })));
+        apply_change(&assets, title("first")).unwrap();
+        apply_change(&assets, title("second")).unwrap();
+        let mut applied = Vec::new();
+        drain_early_changes(|change| {
+            if applied.is_empty() {
+                apply_change(&assets, title("made meanwhile")).unwrap();
+            }
+            applied.push(change);
+        });
+        assert_eq!(applied, ["first", "second", "made meanwhile"].map(title));
+        assert!(apply_change(&assets, title("no icon came")).is_err());
+        let _ = std::fs::remove_dir_all(&assets);
     }
 
     #[test]

@@ -569,6 +569,29 @@ pub(in crate::shell) fn draw_hover_wash(
     }
 }
 
+/// Hover of a row or a control lying on the shell itself.
+pub(in crate::shell) fn draw_shell_hover(
+    hdc: HDC,
+    rect: RECT,
+    radius: i32,
+    cursor: Option<(i32, i32)>,
+) {
+    draw_step_hover(hdc, rect, radius, shell_palette().on_shell, cursor);
+}
+
+/// Hover of a row on the ground `steps` are of.
+pub(in crate::shell) fn draw_step_hover(
+    hdc: HDC,
+    rect: RECT,
+    radius: i32,
+    steps: Steps,
+    cursor: Option<(i32, i32)>,
+) {
+    if cursor.is_some_and(|point| rect_contains(&rect, point)) {
+        fill_round_rect_overlay(hdc, rect, radius, steps.hovered);
+    }
+}
+
 /// Circle drawn behind a hovered row control, centered on its hit rect, which
 /// may be narrower than the circle.
 pub(in crate::shell) fn hover_circle_rect(rect: RECT) -> RECT {
@@ -595,13 +618,25 @@ pub(in crate::shell) fn row_control_hover_rect(rect: RECT) -> RECT {
     }
 }
 
-/// Circular hover behind a small row control (menu, close, disclosure).
-pub(in crate::shell) fn draw_hover_circle(hdc: HDC, rect: RECT, cursor: Option<(i32, i32)>) {
+/// Circular hover behind a small row control (menu, close, disclosure): a step
+/// the row under it, hovered or `selected`, does not have.
+pub(in crate::shell) fn draw_hover_circle(
+    hdc: HDC,
+    rect: RECT,
+    selected: bool,
+    cursor: Option<(i32, i32)>,
+) {
     if !cursor.is_some_and(|point| rect_contains(&rect, point)) {
         return;
     }
     let circle = hover_circle_rect(rect);
-    fill_round_rect_overlay(hdc, circle, rect_width(&circle) / 2, hover_overlay());
+    let steps = shell_palette().on_shell;
+    let fill = if selected {
+        steps.hovered
+    } else {
+        steps.pressed
+    };
+    fill_round_rect_overlay(hdc, circle, rect_width(&circle) / 2, fill);
 }
 
 fn fill_round_rect_path(hdc: HDC, rect: RECT, radius: i32, argb: u32) {

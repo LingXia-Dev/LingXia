@@ -27,7 +27,7 @@ pub(crate) fn paint_shell_notice(hdc: HDC, title: &str, message: &str, width: i3
         right: width,
         bottom: height,
     };
-    fill_round_rect_aa(hdc, bounds, notice_radius(), palette.divider);
+    fill_round_rect_aa(hdc, bounds, notice_radius(), palette.on_overlay.line);
     fill_round_rect_aa(
         hdc,
         RECT {
@@ -37,7 +37,7 @@ pub(crate) fn paint_shell_notice(hdc: HDC, title: &str, message: &str, width: i3
             bottom: height - notice_border(),
         },
         notice_radius() - notice_border(),
-        palette.panel_background,
+        palette.overlay_background,
     );
 
     let icon = RECT {

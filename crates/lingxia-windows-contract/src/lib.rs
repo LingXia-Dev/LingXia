@@ -22,6 +22,7 @@ pub type HostWindowCreatedHandler = Arc<dyn Fn(isize) + Send + Sync>;
 pub type CloseHandler = Arc<dyn Fn() + Send + Sync>;
 pub type ChromeEventHandler = Arc<dyn Fn(WindowsChromeCommand) + Send + Sync>;
 pub type WebViewVisibilityHandler = Arc<dyn Fn(&WebTag, bool) + Send + Sync>;
+pub type HostWindowSeenHandler = Arc<dyn Fn(bool) + Send + Sync>;
 pub type WindowsHostPanelInputHandler = Arc<dyn Fn(WindowsHostPanelKeyEvent) -> bool + Send + Sync>;
 
 static DEFAULT_WINDOW_SIZE: OnceLock<(i32, i32)> = OnceLock::new();
@@ -29,6 +30,7 @@ static BACKEND: OnceLock<Arc<dyn WindowsHostBackend>> = OnceLock::new();
 static CLOSE_HANDLERS: OnceLock<Mutex<HashMap<String, CloseHandler>>> = OnceLock::new();
 static CHROME_HANDLERS: OnceLock<Mutex<HashMap<String, ChromeEventHandler>>> = OnceLock::new();
 static VISIBILITY_HANDLER: OnceLock<Mutex<Option<WebViewVisibilityHandler>>> = OnceLock::new();
+static HOST_WINDOW_SEEN_HANDLER: OnceLock<HostWindowSeenHandler> = OnceLock::new();
 static HOST_WINDOW_CREATED_HANDLERS: OnceLock<Mutex<Vec<HostWindowCreatedHandler>>> =
     OnceLock::new();
 static HOST_PANEL_INPUT_HANDLERS: OnceLock<Mutex<HashMap<String, WindowsHostPanelInputHandler>>> =
@@ -285,6 +287,22 @@ fn unsupported_operation<T>(operation: &str) -> StdResult<T> {
     )))
 }
 
+/// Where in its area a float lies and how large it is, in logical pixels.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct WindowsFloatPlacement {
+    /// 0 when the opener named none; then the ratio counts, then `default_size`.
+    pub width: f64,
+    pub height: f64,
+    /// Shares of the area, 0 for none.
+    pub width_ratio: f64,
+    pub height_ratio: f64,
+    /// 0 center, 1 bottom, 2 left, 3 right, 4 top.
+    pub position: u8,
+    /// Width and height; a smaller area wins.
+    pub min_size: [f64; 2],
+    pub default_size: [f64; 2],
+}
+
 /// Host callbacks implemented by the window owner.
 ///
 /// Every hook has a conservative default so a custom host can opt into only the
@@ -340,6 +358,10 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// The user acted on something of the app outside its windows, such as a notification: what
+    /// the app shows next may bring its window back and in front.
+    fn user_acted_outside(&self) {}
+
     /// The main page card of host window `hwnd` in client pixels as `[left, top, width,
     /// height]`, navigation bar included, with its corner radii: what a window overlay covers.
     fn presentation_region(&self, _hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
@@ -352,36 +374,48 @@ pub trait WindowsHostBackend: Send + Sync {
         None
     }
 
+    /// Whether the user can get at `window`, a host window or one inside or over it. False
+    /// behind a cover, where the mouse and the keyboard do not go either.
+    fn within_reach(&self, _window: isize) -> bool {
+        true
+    }
+
+    /// Escape in `window`, a host window or one inside or over it, that nothing there used: it
+    /// closes the float in front when a press beside that would. False when there is none.
+    fn close_front_float(&self, _window: isize) -> bool {
+        false
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
 
-    fn present_webview_as_overlay(
+    /// Present a float over the main content, or over the region `anchor` is shown in (an aside
+    /// panel). One that is up only takes the placement; one that was hidden comes back.
+    fn present_float(
         &self,
         _webtag: &WebTag,
-        _width: f64,
-        _height: f64,
-        _width_ratio: f64,
-        _height_ratio: f64,
-        _position: u8,
-    ) -> StdResult<()> {
-        unsupported_operation("present_webview_as_overlay")
-    }
-
-    /// Like `present_webview_as_overlay`, placed against the region `anchor`
-    /// is shown in (an aside panel) instead of the main content.
-    fn present_webview_as_overlay_anchored(
-        &self,
-        webtag: &WebTag,
-        width: f64,
-        height: f64,
-        width_ratio: f64,
-        height_ratio: f64,
-        position: u8,
+        _placement: WindowsFloatPlacement,
         _anchor: Option<&WebTag>,
     ) -> StdResult<()> {
-        self.present_webview_as_overlay(webtag, width, height, width_ratio, height_ratio, position)
+        unsupported_operation("present_float")
     }
+
+    /// Present a plugin's cover or drawer: a float over the host's whole window, sidebar and
+    /// title bar included, that keeps the user from everything behind it.
+    fn present_over_window(
+        &self,
+        webtag: &WebTag,
+        placement: WindowsFloatPlacement,
+    ) -> StdResult<()> {
+        self.present_float(webtag, placement, None)
+    }
+
+    /// The address a float shows has something to see. A page tells this by itself.
+    fn float_content_drawn(&self, _webtag: &WebTag) {}
+
+    /// The floats as they lie over each other, the lowest first.
+    fn order_floats(&self, _floats: &[WebTag]) {}
 
     /// Move keyboard focus into a shown WebView's content.
     fn focus_webview_content(&self, _webtag: &WebTag) {}
@@ -468,6 +502,9 @@ pub trait WindowsHostBackend: Send + Sync {
 
     /// A page's top layer (an open dialog) opened or closed: the host's bars go under it.
     fn set_webview_top_layer(&self, _webtag: &WebTag, _modal: bool) {}
+
+    /// A page failed and shows its recovery panel, which nothing drawn will follow by itself.
+    fn webview_failed(&self, _webtag: &WebTag) {}
 
     fn webview_window_snapshot(&self, _webtag: &WebTag) -> StdResult<WindowsWebViewWindowSnapshot> {
         unsupported_operation("webview_window_snapshot")
@@ -563,6 +600,20 @@ pub fn presentation_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
 /// See [`WindowsHostBackend::window_region`]; `None` without a shell, which covers the window.
 pub fn window_region(hwnd: isize) -> Option<([i32; 4], [i32; 4])> {
     BACKEND.get()?.window_region(hwnd)
+}
+
+/// See [`WindowsHostBackend::within_reach`].
+pub fn within_reach(window: isize) -> bool {
+    BACKEND
+        .get()
+        .is_none_or(|backend| backend.within_reach(window))
+}
+
+/// See [`WindowsHostBackend::close_front_float`].
+pub fn close_front_float(window: isize) -> bool {
+    BACKEND
+        .get()
+        .is_some_and(|backend| backend.close_front_float(window))
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {
@@ -1010,6 +1061,16 @@ pub fn webview_visibility_handler() -> Option<WebViewVisibilityHandler> {
         .and_then(|slot| slot.clone())
 }
 
+/// Hears when the main window comes into sight or leaves it: minimized, hidden, on another desktop
+/// or behind the lock screen. Set once, at startup.
+pub fn set_host_window_seen_handler(handler: HostWindowSeenHandler) {
+    let _ = HOST_WINDOW_SEEN_HANDLER.set(handler);
+}
+
+pub fn host_window_seen_handler() -> Option<HostWindowSeenHandler> {
+    HOST_WINDOW_SEEN_HANDLER.get().cloned()
+}
+
 pub fn set_webview_chrome_event_handler(webtag: &WebTag, handler: ChromeEventHandler) {
     let handlers = CHROME_HANDLERS.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(mut handlers) = handlers.lock() {
@@ -1143,31 +1204,42 @@ pub fn primary_host_window() -> Option<isize> {
         .and_then(|backend| backend.primary_host_window())
 }
 
+pub fn user_acted_outside() {
+    if let Ok(backend) = backend() {
+        backend.user_acted_outside();
+    }
+}
+
 pub fn present_webview_as_group_main(webtag: &WebTag, group_key: String) -> StdResult<()> {
     backend()?.present_webview_as_group_main(webtag, group_key)
 }
 
-/// A float placed against the aside `anchor` is shown in, when it is; the
-/// main content otherwise.
-#[allow(clippy::too_many_arguments)]
-pub fn present_webview_as_overlay_anchored(
+/// See [`WindowsHostBackend::present_float`].
+pub fn present_float(
     webtag: &WebTag,
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
+    placement: WindowsFloatPlacement,
     anchor: Option<&WebTag>,
 ) -> StdResult<()> {
-    backend()?.present_webview_as_overlay_anchored(
-        webtag,
-        width,
-        height,
-        width_ratio,
-        height_ratio,
-        position,
-        anchor,
-    )
+    backend()?.present_float(webtag, placement, anchor)
+}
+
+/// See [`WindowsHostBackend::present_over_window`].
+pub fn present_over_window(webtag: &WebTag, placement: WindowsFloatPlacement) -> StdResult<()> {
+    backend()?.present_over_window(webtag, placement)
+}
+
+/// See [`WindowsHostBackend::float_content_drawn`].
+pub fn float_content_drawn(webtag: &WebTag) {
+    if let Ok(backend) = backend() {
+        backend.float_content_drawn(webtag);
+    }
+}
+
+/// See [`WindowsHostBackend::order_floats`].
+pub fn order_floats(floats: &[WebTag]) {
+    if let Ok(backend) = backend() {
+        backend.order_floats(floats);
+    }
 }
 
 pub fn focus_webview_content(webtag: &WebTag) {
@@ -1180,24 +1252,6 @@ pub fn focus_active_main_webview() {
     if let Ok(backend) = backend() {
         backend.focus_active_main_webview();
     }
-}
-
-pub fn present_webview_as_overlay(
-    webtag: &WebTag,
-    width: f64,
-    height: f64,
-    width_ratio: f64,
-    height_ratio: f64,
-    position: u8,
-) -> StdResult<()> {
-    backend()?.present_webview_as_overlay(
-        webtag,
-        width,
-        height,
-        width_ratio,
-        height_ratio,
-        position,
-    )
 }
 
 pub fn configure_webview_surface_interaction(
@@ -1305,6 +1359,12 @@ pub fn active_content_screen_rect() -> Option<WindowsContentRect> {
 pub fn set_webview_top_layer(webtag: &WebTag, modal: bool) {
     if let Ok(backend) = backend() {
         backend.set_webview_top_layer(webtag, modal);
+    }
+}
+
+pub fn webview_failed(webtag: &WebTag) {
+    if let Ok(backend) = backend() {
+        backend.webview_failed(webtag);
     }
 }
 

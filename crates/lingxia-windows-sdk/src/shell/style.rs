@@ -1,3 +1,5 @@
+use std::sync::{Arc, Mutex};
+
 /// Side and bottom clearance around the elevated desktop content card. Its
 /// top edge stays flush with the first sidebar row below the caption band.
 pub(super) fn shell_content_inset() -> i32 {
@@ -22,21 +24,35 @@ pub(super) fn shell_panel_radius() -> i32 {
 
 pub(super) const SHELL_BADGE_RED: u32 = 0xff3b30;
 
+/// What rows and dividers draw on one ground: steps of it in a host theme, so they show on a
+/// shell lighter than the page as well as on a darker one.
+#[derive(Clone, Copy)]
+pub(super) struct Steps {
+    /// `0xAARRGGBB`: opaque in a host theme, a translucent wash without one.
+    pub hovered: u32,
+    pub pressed: u32,
+    pub selected: u32,
+    pub line: u32,
+}
+
 /// Themed shell palette, derived at paint time from the Win11 light/dark
-/// setting and the system accent (see [`super::theme`]). All fields are
-/// `0xRRGGBB` - the format `rgb_to_colorref` expects.
+/// setting and the system accent (see [`super::theme`]). Fields are
+/// `0xRRGGBB` - the format `rgb_to_colorref` expects - unless noted.
 #[derive(Clone, Copy)]
 pub(super) struct ShellPalette {
+    /// The ground around pages: window, sidebar, rail and gutters.
     pub window_background: u32,
+    pub on_shell: Steps,
+    /// What lies under a page until it paints: the page card and the docked asides.
+    pub page_floor: u32,
+    pub on_page: Steps,
+    /// The hairline round a page card, where the shell and the page do not part without one.
+    pub page_edge: Option<u32>,
+    /// Menus, hints and sheets floating over the shell and its pages.
+    pub overlay_background: u32,
+    pub on_overlay: Steps,
+    /// A bar on a page: the phone browser's and the floating tab bar.
     pub panel_background: u32,
-    /// Quiet selection wash used by sidebar rows. Keeping this distinct from
-    /// the content-card white avoids stacking bright cards inside the rail.
-    pub selection_background: u32,
-    /// Low-contrast wash for an active top-level lxapp group. Its selected
-    /// tabbar child remains the stronger white card, matching macOS hierarchy.
-    pub group_active_background: u32,
-    /// The selected tab row: the one accented level, so the group header stays neutral.
-    pub tab_selected_background: u32,
     pub sidebar_background: u32,
     pub text_primary: u32,
     pub text_muted: u32,
@@ -48,6 +64,8 @@ pub(super) struct ShellPalette {
     /// Quiet desktop address capsule on the shell's first layer.
     pub address_background: u32,
     pub frame_button_icon: u32,
+    pub frame_button_hovered: u32,
+    pub frame_button_pressed: u32,
     pub sidebar_header_text: u32,
 }
 
@@ -101,12 +119,21 @@ fn fluent_shell_palette(dark: bool, accent: u32) -> ShellPalette {
     let text_muted = composite_argb(text_muted_fill, window_background);
     let divider = composite_argb(divider_fill, window_background);
     let control_surface = composite_argb(control_fill, window_background);
+    let steps = Steps {
+        hovered: wash(dark),
+        pressed: wash(dark),
+        selected: selection_background,
+        line: divider,
+    };
     ShellPalette {
         window_background,
+        on_shell: steps,
+        page_floor: panel_background,
+        on_page: steps,
+        page_edge: None,
+        overlay_background: panel_background,
+        on_overlay: steps,
         panel_background,
-        selection_background,
-        group_active_background: selection_background,
-        tab_selected_background: selection_background,
         sidebar_background: window_background,
         text_primary,
         text_muted,
@@ -115,17 +142,28 @@ fn fluent_shell_palette(dark: bool, accent: u32) -> ShellPalette {
         control_surface,
         address_background: control_surface,
         frame_button_icon: text_primary,
+        frame_button_hovered: darken_rgb(window_background, FRAME_BUTTON_HOVER_OVERLAY),
+        frame_button_pressed: darken_rgb(window_background, FRAME_BUTTON_PRESSED_OVERLAY),
         sidebar_header_text: text_muted,
     }
 }
 
-fn high_contrast_shell_palette(colors: super::theme::SystemColors) -> ShellPalette {
+fn high_contrast_shell_palette(colors: super::theme::SystemColors, dark: bool) -> ShellPalette {
+    let steps = Steps {
+        hovered: wash(dark),
+        pressed: wash(dark),
+        selected: colors.control,
+        line: colors.window_text,
+    };
     ShellPalette {
         window_background: colors.window,
+        on_shell: steps,
+        page_floor: colors.window,
+        on_page: steps,
+        page_edge: Some(colors.window_text),
+        overlay_background: colors.window,
+        on_overlay: steps,
         panel_background: colors.window,
-        selection_background: colors.control,
-        group_active_background: colors.control,
-        tab_selected_background: colors.control,
         sidebar_background: colors.window,
         text_primary: colors.window_text,
         text_muted: colors.gray_text,
@@ -134,6 +172,8 @@ fn high_contrast_shell_palette(colors: super::theme::SystemColors) -> ShellPalet
         control_surface: colors.control,
         address_background: colors.control,
         frame_button_icon: colors.window_text,
+        frame_button_hovered: darken_rgb(colors.window, FRAME_BUTTON_HOVER_OVERLAY),
+        frame_button_pressed: darken_rgb(colors.window, FRAME_BUTTON_PRESSED_OVERLAY),
         sidebar_header_text: colors.window_text,
     }
 }
@@ -141,44 +181,123 @@ fn high_contrast_shell_palette(colors: super::theme::SystemColors) -> ShellPalet
 /// The host theme's roles the shell paints with, as `0xRRGGBB`.
 #[derive(Clone, Copy)]
 struct HostRoles {
+    shell: u32,
+    on_shell: Steps,
     canvas: u32,
+    on_canvas: Steps,
+    page_edge: Option<u32>,
     surface: u32,
+    overlay: u32,
+    on_overlay: Steps,
     text: u32,
     text_muted: u32,
     accent: u32,
     line: u32,
-    selection: u32,
-    tab_selected: u32,
 }
 
-/// `None` without a host theme: the shell keeps Fluent colours and the system accent.
+fn rgb(color: lingxia_theme::Rgba) -> u32 {
+    let [r, g, b, _] = color.0;
+    u32::from_be_bytes([0, r, g, b])
+}
+
+fn rgba(color: u32) -> lingxia_theme::Rgba {
+    let [_, r, g, b] = color.to_be_bytes();
+    lingxia_theme::Rgba([r, g, b, 0xff])
+}
+
+/// What a symbol needs against its ground to be made out.
+const SYMBOL_CONTRAST: f64 = 3.0;
+
+/// `None` without a host theme: the shell keeps Fluent colours and the system accent. Kept while
+/// the theme, look and contrast stay, since one paint asks for it dozens of times.
 fn host_roles(dark: bool) -> Option<HostRoles> {
+    type Kept = (Arc<lingxia_theme::ThemeLooks>, bool, bool, HostRoles);
+    static KEPT: Mutex<Option<Kept>> = Mutex::new(None);
+    let looks = lxapp::theme::host_looks()?;
+    let strong = lxapp::theme::high_contrast();
+    let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((of, in_dark, in_strong, roles)) = kept.as_ref()
+        && Arc::ptr_eq(of, &looks)
+        && (*in_dark, *in_strong) == (dark, strong)
+    {
+        return Some(*roles);
+    }
+    let roles = resolve_host_roles(dark)?;
+    *kept = Some((looks, dark, strong, roles));
+    Some(roles)
+}
+
+fn resolve_host_roles(dark: bool) -> Option<HostRoles> {
     use lingxia_theme::Role;
-    let pack = lingxia_host_config::host_theme_pack()?;
-    let looks = lingxia_theme::looks(Some(&pack));
-    let rgb = |role| {
-        let [r, g, b, _] = looks.role(role, dark, false).0;
-        u32::from_be_bytes([0, r, g, b])
+    let role = |role| lxapp::theme::host_role(role, dark).map(rgb);
+    let steps = |ground| {
+        lxapp::theme::host_ground(ground, dark).map(|steps| Steps {
+            hovered: 0xff00_0000 | rgb(steps.hovered),
+            pressed: 0xff00_0000 | rgb(steps.pressed),
+            selected: rgb(steps.selected),
+            line: rgb(steps.line),
+        })
     };
     Some(HostRoles {
-        canvas: rgb(Role::Canvas),
-        surface: rgb(Role::Surface),
-        text: rgb(Role::Text),
-        text_muted: rgb(Role::TextMuted),
-        accent: rgb(Role::Accent),
-        line: rgb(Role::Line),
-        selection: rgb(Role::SurfaceRaised),
-        tab_selected: rgb(Role::AccentSoft),
+        shell: role(Role::Shell)?,
+        on_shell: steps(Role::Shell)?,
+        canvas: role(Role::Canvas)?,
+        on_canvas: steps(Role::Canvas)?,
+        page_edge: lxapp::theme::host_page_edge(dark)
+            .filter(|edge| edge.0[3] > 0)
+            .map(rgb),
+        surface: role(Role::Surface)?,
+        overlay: role(Role::SurfaceOverlay)?,
+        on_overlay: steps(Role::SurfaceOverlay)?,
+        text: role(Role::Text)?,
+        text_muted: role(Role::TextMuted)?,
+        accent: role(Role::Accent)?,
+        line: role(Role::Line)?,
     })
+}
+
+/// The floor of the host's own pages. `None` without a host theme leaves the caller on its own
+/// system colour rather than guessing a page colour.
+pub(super) fn declared_page_background() -> Option<u32> {
+    let dark = super::theme::chrome_is_dark();
+    lxapp::theme::host_role(lingxia_theme::Role::Canvas, dark).map(rgb)
+}
+
+/// The system accent where it stands out on the selected row, else lightened or darkened until it
+/// does. That row is the ground closest to it: what shows there shows on every other one.
+fn accent_seen_on(row: u32, accent: u32) -> u32 {
+    static KEPT: Mutex<Option<(u32, u32, u32)>> = Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some((on, of, seen)) = *kept
+        && (on, of) == (row, accent)
+    {
+        return seen;
+    }
+    let seen = rgb(lingxia_theme::ensure_contrast(
+        rgba(accent),
+        rgba(row),
+        SYMBOL_CONTRAST,
+    ));
+    *kept = Some((row, accent, seen));
+    seen
 }
 
 fn palette_for(dark: bool, accent: u32, roles: Option<HostRoles>) -> ShellPalette {
     let mut palette = fluent_shell_palette(dark, accent);
     let Some(roles) = roles else {
+        palette.accent = accent_seen_on(palette.on_shell.selected, accent);
         return palette;
     };
-    palette.window_background = roles.canvas;
-    palette.sidebar_background = roles.canvas;
+    palette.window_background = roles.shell;
+    palette.sidebar_background = roles.shell;
+    palette.on_shell = roles.on_shell;
+    palette.frame_button_hovered = roles.on_shell.hovered & 0x00ff_ffff;
+    palette.frame_button_pressed = roles.on_shell.pressed & 0x00ff_ffff;
+    palette.page_floor = roles.canvas;
+    palette.on_page = roles.on_canvas;
+    palette.page_edge = roles.page_edge;
+    palette.overlay_background = roles.overlay;
+    palette.on_overlay = roles.on_overlay;
     palette.panel_background = roles.surface;
     palette.control_surface = roles.surface;
     palette.address_background = roles.surface;
@@ -188,30 +307,27 @@ fn palette_for(dark: bool, accent: u32, roles: Option<HostRoles>) -> ShellPalett
     palette.sidebar_header_text = roles.text_muted;
     palette.accent = roles.accent;
     palette.divider = roles.line;
-    palette.selection_background = roles.selection;
-    palette.group_active_background = roles.selection;
-    palette.tab_selected_background = roles.tab_selected;
     palette
 }
 
-/// The active palette for the current system theme. Values are cached atomics,
-/// so call sites can read it per-draw without querying system APIs.
+/// The active palette for the current system theme. Its parts are cached, so
+/// call sites can read it per-draw without querying system APIs.
 pub(super) fn shell_palette() -> ShellPalette {
-    if super::theme::is_high_contrast() {
-        return high_contrast_shell_palette(super::theme::system_colors());
-    }
     let dark = super::theme::chrome_is_dark();
+    if super::theme::is_high_contrast() {
+        return high_contrast_shell_palette(super::theme::system_colors(), dark);
+    }
     palette_for(dark, super::theme::system_accent(), host_roles(dark))
 }
 
 /// Hover wash (`0xAARRGGBB`) for interactive chrome; an alpha overlay reads
 /// correctly on any surface, including colored lxapp navigation bars.
 pub(super) fn hover_overlay() -> u32 {
-    if super::theme::chrome_is_dark() {
-        0x12ffffff
-    } else {
-        0x0f000000
-    }
+    wash(super::theme::chrome_is_dark())
+}
+
+fn wash(dark: bool) -> u32 {
+    if dark { 0x12ffffff } else { 0x0f000000 }
 }
 
 /// System red of the Win11 close button when hovered (#C42B1C).
@@ -222,10 +338,16 @@ pub(super) const SHELL_CLOSE_PRESSED: u32 = 0xb22a1b;
 
 /// Black-overlay strength (percent) for hovered minimize/maximize buttons
 /// (Win11 light theme: ~6% black).
-pub(super) const FRAME_BUTTON_HOVER_OVERLAY: u32 = 6;
+const FRAME_BUTTON_HOVER_OVERLAY: u32 = 6;
 
 /// Black-overlay strength (percent) for pressed minimize/maximize buttons.
-pub(super) const FRAME_BUTTON_PRESSED_OVERLAY: u32 = 9;
+const FRAME_BUTTON_PRESSED_OVERLAY: u32 = 9;
+
+/// Blends `percent`% black into an `0xRRGGBB` color.
+fn darken_rgb(rgb: u32, percent: u32) -> u32 {
+    let blend = |channel: u32| channel * (100 - percent) / 100;
+    (blend((rgb >> 16) & 0xff) << 16) | (blend((rgb >> 8) & 0xff) << 8) | blend(rgb & 0xff)
+}
 
 /// Height of the terminal panel header (tab strip + maximize) row.
 pub(super) fn terminal_header_height() -> i32 {
@@ -311,38 +433,54 @@ pub(super) const GLYPH_NAV_HOME: &str = "\u{e80f}";
 
 #[cfg(test)]
 mod tests {
-    use super::{HostRoles, high_contrast_shell_palette, palette_for};
+    use super::{HostRoles, Steps, high_contrast_shell_palette, palette_for, rgba};
     use crate::shell::theme::SystemColors;
+    use lingxia_theme::contrast;
+
+    fn steps(base: u32) -> Steps {
+        Steps {
+            hovered: 0xff00_0000 | (base + 1),
+            pressed: 0xff00_0000 | (base + 2),
+            selected: base + 3,
+            line: base + 4,
+        }
+    }
 
     #[test]
-    fn host_theme_roles_map_into_the_windows_shell() {
+    fn a_host_theme_keeps_the_shell_the_pages_and_what_floats_apart() {
         let roles = HostRoles {
-            canvas: 0x101112,
-            surface: 0x202122,
+            shell: 0x100000,
+            on_shell: steps(0x100000),
+            canvas: 0x200000,
+            on_canvas: steps(0x200000),
+            page_edge: Some(0x250000),
+            surface: 0x300000,
+            overlay: 0x400000,
+            on_overlay: steps(0x400000),
             text: 0xF0F1F2,
             text_muted: 0xA0A1A2,
             accent: 0x304FFE,
             line: 0x303132,
-            selection: 0x404142,
-            tab_selected: 0x505152,
         };
 
         let palette = palette_for(true, 0xABCDEF, Some(roles));
 
-        assert_eq!(palette.window_background, 0x101112);
-        assert_eq!(palette.sidebar_background, 0x101112);
-        assert_eq!(palette.panel_background, 0x202122);
-        assert_eq!(palette.control_surface, 0x202122);
-        assert_eq!(palette.address_background, 0x202122);
+        assert_eq!(palette.window_background, 0x100000);
+        assert_eq!(palette.sidebar_background, 0x100000);
+        assert_eq!(palette.on_shell.selected, 0x100003);
+        assert_eq!(palette.frame_button_hovered, 0x100001);
+        assert_eq!(palette.frame_button_pressed, 0x100002);
+        assert_eq!(palette.page_floor, 0x200000);
+        assert_eq!(palette.on_page.selected, 0x200003);
+        assert_eq!(palette.page_edge, Some(0x250000));
+        assert_eq!(palette.overlay_background, 0x400000);
+        assert_eq!(palette.on_overlay.line, 0x400004);
+        assert_eq!(palette.panel_background, 0x300000);
+        assert_eq!(palette.address_background, 0x300000);
         assert_eq!(palette.text_primary, 0xF0F1F2);
-        assert_eq!(palette.frame_button_icon, 0xF0F1F2);
         assert_eq!(palette.text_muted, 0xA0A1A2);
-        assert_eq!(palette.sidebar_header_text, 0xA0A1A2);
         assert_eq!(palette.accent, 0x304FFE);
         assert_eq!(palette.divider, 0x303132);
-        assert_eq!(palette.selection_background, 0x404142);
-        assert_eq!(palette.group_active_background, 0x404142);
-        assert_eq!(palette.tab_selected_background, 0x505152);
     }
 
     #[test]
@@ -354,25 +492,54 @@ mod tests {
         assert_eq!(palette.text_primary, 0xFFFFFF);
         assert_eq!(palette.text_muted, 0xCCCCCC);
         assert_eq!(palette.divider, 0x323232);
-        assert_eq!(palette.selection_background, 0x373737);
+        assert_eq!(palette.on_shell.selected, 0x373737);
+        assert_eq!(palette.page_edge, None);
         assert_eq!(palette.accent, 0xABCDEF);
     }
 
     #[test]
+    fn the_system_accent_stands_out_on_the_selected_row() {
+        const BLUE: u32 = 0x0078d4;
+        const NAVY: u32 = 0x00188f;
+        const YELLOW: u32 = 0xffb900;
+        const GREY: u32 = 0x69797e;
+        for dark in [false, true] {
+            for accent in [BLUE, NAVY, YELLOW, GREY] {
+                let palette = palette_for(dark, accent, None);
+                let seen = contrast(rgba(palette.accent), rgba(palette.on_shell.selected));
+                assert!(
+                    seen >= 3.0,
+                    "{accent:06x}, dark {dark}: {:06x} has {seen:.2}",
+                    palette.accent
+                );
+            }
+        }
+        // One that does already is the user's own colour, to the bit.
+        assert_eq!(palette_for(false, BLUE, None).accent, BLUE);
+        assert_eq!(palette_for(false, NAVY, None).accent, NAVY);
+        assert_eq!(palette_for(true, YELLOW, None).accent, YELLOW);
+    }
+
+    #[test]
     fn contrast_theme_uses_system_colors() {
-        let palette = high_contrast_shell_palette(SystemColors {
-            window: 0x010203,
-            window_text: 0x111213,
-            gray_text: 0x212223,
-            highlight: 0x313233,
-            control: 0x414243,
-        });
+        let palette = high_contrast_shell_palette(
+            SystemColors {
+                window: 0x010203,
+                window_text: 0x111213,
+                gray_text: 0x212223,
+                highlight: 0x313233,
+                control: 0x414243,
+            },
+            true,
+        );
 
         assert_eq!(palette.window_background, 0x010203);
         assert_eq!(palette.panel_background, 0x010203);
+        assert_eq!(palette.page_edge, Some(0x111213));
         assert_eq!(palette.text_primary, 0x111213);
         assert_eq!(palette.text_muted, 0x212223);
         assert_eq!(palette.accent, 0x313233);
+        assert_eq!(palette.on_shell.selected, 0x414243);
         assert_eq!(palette.control_surface, 0x414243);
     }
 }

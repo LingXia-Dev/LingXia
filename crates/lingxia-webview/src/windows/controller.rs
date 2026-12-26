@@ -10,6 +10,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
+use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 
 pub(crate) const WEBVIEW_SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSER_EMULATION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -58,6 +59,8 @@ pub(crate) enum UiCommand {
         scheme: WindowsPreferredColorScheme,
         resp: Sender<StdResult<()>>,
     },
+    RefreshPageFloor,
+    HoldBackPicture(bool),
     SetBrowserEmulationProfile {
         profile: WindowsBrowserEmulationProfile,
         resp: Sender<StdResult<String>>,
@@ -130,13 +133,13 @@ pub(crate) enum UiCommand {
         resp: Sender<StdResult<()>>,
     },
     /// Position the controller and set the per-corner rounding (radii +
-    /// wedge backdrop color) in one composition commit, so bounds and
+    /// what lies outside the arc) in one composition commit, so bounds and
     /// corners never present out of sync. Windowed hosting applies the
     /// bounds and ignores the corner style.
     SetContentGeometry {
         bounds: RECT,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: super::CornerOutside,
         resp: Sender<StdResult<()>>,
     },
     /// Show or hide the WebView2 controller without touching the parent HWND.
@@ -201,6 +204,7 @@ pub(crate) struct UiState {
     parent_window: Arc<Mutex<PublishedParent>>,
     pub(crate) native_view: WindowsWebViewNativeView,
     pub(crate) native_view_id: NativeWebViewId,
+    pub(crate) webtag: WebTag,
     pub(crate) webtag_key: String,
     pub(crate) memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub(crate) ephemeral_user_data_dir: Option<PathBuf>,
@@ -484,6 +488,13 @@ fn create_on_ui_thread(
 }
 
 impl WebViewInner {
+    pub(crate) fn parent_window(&self) -> isize {
+        self.parent_window
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .current
+    }
+
     pub(crate) fn has_parent_window(&self, window: isize) -> bool {
         let parent = self
             .parent_window
@@ -645,6 +656,14 @@ impl WebViewInner {
         });
     }
 
+    pub(crate) fn refresh_page_floor(&self) {
+        self.send(UiCommand::RefreshPageFloor);
+    }
+
+    pub(crate) fn hold_back_picture(&self, held_back: bool) {
+        self.send(UiCommand::HoldBackPicture(held_back));
+    }
+
     pub(crate) fn set_browser_emulation_profile(
         &self,
         profile: WindowsBrowserEmulationProfile,
@@ -661,12 +680,12 @@ impl WebViewInner {
         &self,
         bounds: RECT,
         radii: [i32; 4],
-        corner_color: u32,
+        outside: super::CornerOutside,
     ) -> StdResult<()> {
         self.dispatch_command_same_thread_safe(|resp| UiCommand::SetContentGeometry {
             bounds,
             radii,
-            corner_color,
+            outside,
             resp,
         })
     }
@@ -1177,20 +1196,31 @@ fn build_ui_state(
             let mut token = 0;
             controller
                 .add_AcceleratorKeyPressed(
-                    &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
-                        if let Some(args) = args {
-                            let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
-                            args.KeyEventKind(&mut kind)?;
-                            if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
-                                let mut key = 0;
-                                args.VirtualKey(&mut key)?;
-                                if handle_host_accelerator(&accelerator_tag, key) {
-                                    args.SetHandled(true)?;
+                    &AcceleratorKeyPressedEventHandler::create(Box::new(
+                        move |controller, args| {
+                            if let Some(args) = args {
+                                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                                args.KeyEventKind(&mut kind)?;
+                                if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                                    let mut key = 0;
+                                    args.VirtualKey(&mut key)?;
+                                    let handled = handle_host_accelerator(&accelerator_tag, key);
+                                    if handled {
+                                        args.SetHandled(true)?;
+                                    } else if key == u32::from(VK_ESCAPE.0)
+                                        && let Some(controller) = controller
+                                    {
+                                        ask_about_escape(
+                                            &controller.CoreWebView2()?,
+                                            accelerator_tag.clone(),
+                                            native_view_id,
+                                        );
+                                    }
                                 }
                             }
-                        }
-                        Ok(())
-                    })),
+                            Ok(())
+                        },
+                    )),
                     &mut token,
                 )
                 .map_err(|error| WebViewError::WebView(format!("register accelerator: {error}")))?;
@@ -1205,6 +1235,7 @@ fn build_ui_state(
             let inject_platform_baseline = effective_options.rules().platform_baseline;
             install_document_scripts(&webview, inject_platform_baseline)?;
         }
+        install_escape_recorder(&webview)?;
         if effective_options.rules().embed_mailbox {
             install_embed_mailbox(&webview)?;
         }
@@ -1285,6 +1316,7 @@ fn build_ui_state(
         parent_window,
         native_view,
         native_view_id,
+        webtag: webtag.clone(),
         webtag_key,
         memory_pages,
         ephemeral_user_data_dir: ephemeral_profile.take(),
@@ -1323,8 +1355,12 @@ fn build_ui_state(
         if let Some(scheme) =
             color_scheme::lxapp_color_scheme(&webtag).or_else(color_scheme::configured_color_scheme)
             && scheme != WindowsPreferredColorScheme::Auto
-            && let Err(err) =
-                color_scheme::apply_color_scheme(&state.webview, &state.controller, scheme)
+            && let Err(err) = color_scheme::apply_color_scheme(
+                &state.webtag,
+                &state.webview,
+                &state.controller,
+                scheme,
+            )
         {
             log::warn!("Failed to apply preferred color scheme at startup: {err}");
         }
@@ -1556,12 +1592,26 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let _ = resp.send(result);
         }
         UiCommand::SetPreferredColorScheme { scheme, resp } => {
-            let result =
-                color_scheme::apply_color_scheme(&state.webview, &state.controller, scheme);
+            let result = color_scheme::apply_color_scheme(
+                &state.webtag,
+                &state.webview,
+                &state.controller,
+                scheme,
+            );
             if let Err(error) = &result {
                 log::warn!("failed to apply preferred color scheme: {error}");
             }
             let _ = resp.send(result);
+        }
+        UiCommand::RefreshPageFloor => {
+            let _ = color_scheme::apply_page_floor(&state.webtag, &state.controller);
+        }
+        UiCommand::HoldBackPicture(held_back) => {
+            if let HostingMode::Composition(surface) = &mut state.hosting
+                && let Err(error) = surface.hold_back(&state.controller, held_back)
+            {
+                log::warn!("failed to hold back a page's picture: {error}");
+            }
         }
         UiCommand::SetBrowserEmulationProfile { profile, resp } => {
             if state.browser_emulation_configured {
@@ -1695,10 +1745,10 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
         UiCommand::SetContentGeometry {
             bounds,
             radii,
-            corner_color,
+            outside,
             resp,
         } => {
-            let result = set_content_geometry(state, bounds, Some((radii, corner_color)));
+            let result = set_content_geometry(state, bounds, Some((radii, outside)));
             let _ = resp.send(result);
         }
         UiCommand::SetContentVisible { visible, resp } => {
@@ -1897,7 +1947,7 @@ fn bring_controller_content_to_front(state: &mut UiState) -> StdResult<()> {
 fn set_content_geometry(
     state: &mut UiState,
     bounds: RECT,
-    corners: Option<([i32; 4], u32)>,
+    corners: Option<([i32; 4], super::CornerOutside)>,
 ) -> StdResult<()> {
     match &mut state.hosting {
         HostingMode::Windowed => unsafe {

@@ -76,7 +76,7 @@ pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
 }
 
-/// Asked once, at home's first render (on macOS before the first window shows), whether the
+/// Asked once, at home's first render (on a desktop before the first window shows), whether the
 /// launch should stay hidden for a cover page a provider is about to open (a sign-in page on a
 /// host that requires one).
 static LAUNCH_REVEAL_GATE: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
@@ -169,7 +169,7 @@ fn with_launch_reveal(update: impl FnOnce(&mut LaunchReveal) -> bool) {
 }
 
 /// Register the provider's hold decision. Returning true keeps the launch face up past home's
-/// first render, and on macOS the first window out of sight, until a cover page renders,
+/// first render, and on a desktop the first window out of sight, until a cover page renders,
 /// [`release_launch_hold`] runs, or the platform timeout ends it.
 ///
 /// The gate answers at once from what it knows, on macOS on the main thread, and calls nothing of
@@ -263,6 +263,13 @@ pub(crate) fn release_launch_cover(page_instance_id: &str) {
     }
 }
 
+/// Told by a desktop shell whose first window waits for `page` that it failed before it drew.
+/// The window does not wait for home then, as if it had rendered.
+#[doc(hidden)]
+pub fn home_failed_to_render(page: &PageInstance) {
+    notify_home_first_ready_once(&page.appid(), &page.instance_id_string());
+}
+
 fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
     if lingxia_host_config::home_app_id() != Some(appid)
         || HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
@@ -272,7 +279,7 @@ fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
     with_launch_reveal(|state| {
         state.rendered(page_instance_id, || {
             // Without a launch face this signal shows the first window, which must not wait on
-            // a page that renders inside it; macOS asked before showing it.
+            // a page that renders inside it; a desktop asked before showing it.
             lingxia_host_config::splash_visible_for().is_some()
                 && LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
         })
@@ -1992,6 +1999,14 @@ impl PageInstance {
         self.push_view_environment(PageViewEnvironment::Appearance {
             pin: self.appearance_pin(),
         });
+    }
+
+    /// A role of the theme this page renders with, in the look it has now.
+    pub fn theme_role(&self, role: lingxia_theme::Role) -> lingxia_theme::Rgba {
+        let app = self.owning_lxapp();
+        let dark = app.appearance_of(self).is_dark();
+        let looks = app.theme_looks_for_path(&self.path());
+        looks.role(role, dark, crate::lxapp::theme::high_contrast())
     }
 
     /// Whether this page lies over others, as a sheet, drawer or dialog.

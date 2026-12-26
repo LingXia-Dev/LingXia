@@ -37,6 +37,8 @@ pub trait WindowsShell: Send + Sync + 'static {
     /// The capsule's rect as the Page Chrome JSON (`{width,height,top,right,bottom,left}`),
     /// or `None` when the host draws no capsule.
     fn capsule_rect(&self, appid: &str) -> Option<String>;
+    /// The app opens `appid` in the main area, where it may be already.
+    fn activate_main(&self, appid: &str);
     /// The shared layout plan, after the platform placed its own surfaces.
     fn present_layout(&self, plan: &LayoutPresentationPlan);
     /// `Some` when the shell kept the request in the app (a browser tab); `None` hands
@@ -50,6 +52,8 @@ pub trait WindowsShell: Send + Sync + 'static {
     fn automation_hold_changed(&self);
     /// The product's light/dark setting moved.
     fn color_mode_changed(&self);
+    /// The host's theme or the contrast moved.
+    fn host_roles_changed(&self);
     /// The home page's first frame is ready: reveal the window.
     fn lift_launch_face(&self);
     fn exit(&self);
@@ -76,7 +80,6 @@ pub trait WindowsTray: Send + Sync {
 pub trait WindowsSwitcher: Send + Sync {
     fn set_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> bool;
     fn set_pins(&self, items: &[ShellPin]) -> bool;
-    fn activate_main(&self, appid: &str);
     /// The shell's own drag path, run for the API. `edge` is empty for the default.
     fn move_region(&self, appid: &str, to_main: bool, edge: &str) -> bool;
     /// `appid` was hidden: drop any main activation still pending for it.

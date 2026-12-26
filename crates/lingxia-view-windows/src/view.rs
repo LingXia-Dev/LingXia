@@ -547,7 +547,6 @@ fn handle(
             crate::scheme_fade::close(hwnd.0 as isize);
             crate::recovery::forget(hwnd.0 as isize);
             crate::composition::forget(hwnd.0 as isize);
-            crate::set_canvas(hwnd.0 as isize, None);
             crate::uia::window_destroyed(hwnd);
             crate::file_drop::revoke(hwnd);
             page.window_destroyed();
@@ -770,7 +769,12 @@ fn handle(
                 crate::ime::KeyUse::Page => {}
             }
             let code = crate::keys::page_code(vk, held_keys(), layout_char(vk))?;
-            let handled = key(page, code, lparam);
+            // Held down, Escape closes one float of the host, not the next as well.
+            let handled = key(page, code, lparam)
+                || vk == crate::keys::VK_ESCAPE
+                    && held_keys() == crate::keys::Held::default()
+                    && lparam.0 & (1 << 30) == 0
+                    && host.adapter().shell.unused_escape(page.hwnd());
             page.input.borrow_mut().swallow_char = handled;
             handled.then_some(LRESULT(0))
         }

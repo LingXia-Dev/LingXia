@@ -64,10 +64,13 @@ pub(crate) fn enable_shell_chrome() {
     shell().shell_chrome.store(true, Ordering::Release);
 }
 
-/// The tray answers once its assets are known, before the icon itself is up.
+/// A declared tray answers before its icon is up: home's Logic starts with the runtime and reads
+/// then what this host has.
 #[cfg(feature = "runtime")]
 pub(crate) fn enable_tray(asset_dir: &Path) {
-    let _ = shell().tray_assets.set(asset_dir.to_path_buf());
+    if crate::tray_icon::await_install(asset_dir) {
+        let _ = shell().tray_assets.set(asset_dir.to_path_buf());
+    }
 }
 
 impl SdkShell {
@@ -92,7 +95,7 @@ impl WindowsShell for SdkShell {
         if self.chrome() {
             crate::shell::request_related_shell_sync(appid);
         }
-        let _ = appid;
+        crate::window_host::floor::refresh(Some(appid));
     }
 
     // Off the caller's thread: an awaited `lx.app.tabBar.update()` completes once applied.
@@ -118,6 +121,15 @@ impl WindowsShell for SdkShell {
             return crate::device_frame::device_frame_capsule_page_rect();
         }
         None
+    }
+
+    fn activate_main(&self, appid: &str) {
+        #[cfg(feature = "shell-chrome")]
+        if self.chrome() {
+            crate::shell::request_lxapp_main_activation(appid);
+            return;
+        }
+        crate::window_host::come_forward_for_reopen(appid);
     }
 
     fn present_layout(&self, plan: &LayoutPresentationPlan) {
@@ -191,6 +203,11 @@ impl WindowsShell for SdkShell {
         }
         #[cfg(not(feature = "shell-chrome"))]
         crate::window_host::repaint_all_host_chrome();
+    }
+
+    fn host_roles_changed(&self) {
+        crate::window_host::repaint_all_host_chrome();
+        crate::window_host::floor::refresh(None);
     }
 
     fn lift_launch_face(&self) {
@@ -278,10 +295,6 @@ impl WindowsSwitcher for SdkShell {
 
     fn set_pins(&self, items: &[lingxia_shell::ShellPin]) -> bool {
         crate::shell::set_runtime_shell_pins(items)
-    }
-
-    fn activate_main(&self, appid: &str) {
-        crate::shell::request_lxapp_main_activation(appid);
     }
 
     fn move_region(&self, appid: &str, to_main: bool, edge: &str) -> bool {

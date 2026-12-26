@@ -3,7 +3,9 @@
 //! moves and reparents it through the same handler it uses for WebViews.
 use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage, Token};
 use lingxia_view_windows::lingxia_view::scene::webview::WebViewMount;
-use lingxia_view_windows::lingxia_view::session::host::{Failure, LogicPort, StaleMark};
+use lingxia_view_windows::lingxia_view::session::host::{
+    Failure, LogicPort, RecoveryMessage, StaleMark,
+};
 use lingxia_view_windows::lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view_windows::{Dispatcher, FileSource, Page, Scheme, Shell};
 use lingxia_webview::WebTag;
@@ -293,6 +295,11 @@ impl WindowsNativeContent for Content {
         Ok(())
     }
 
+    fn set_content_aside(&self) -> WebResult<()> {
+        self.post(|page| page.leave_with_window());
+        Ok(())
+    }
+
     fn bring_content_to_front(&self) -> WebResult<()> {
         self.post(|page| page.bring_to_front());
         Ok(())
@@ -406,6 +413,12 @@ impl Shell for Bridge {
     fn console(&self, token: i64, level: log::Level, message: &str) {
         gpu_page::console(token, level, message);
     }
+    fn within_reach(&self, window: isize) -> bool {
+        lingxia_windows_contract::within_reach(window)
+    }
+    fn unused_escape(&self, window: isize) -> bool {
+        lingxia_windows_contract::close_front_float(window)
+    }
     fn restart(&self, token: i64, connection: u64) -> bool {
         gpu_page::restart(token, connection)
     }
@@ -413,6 +426,12 @@ impl Shell for Bridge {
         if let Some(failure) = failure {
             log::warn!("GPU page {token} failed: {}", failure.error);
             gpu_page::failed(token, &failure.error);
+            // One that is only slow may still draw.
+            if failure.message != RecoveryMessage::SlowLoad
+                && let Some(page) = gpu_page::page_of_any(token)
+            {
+                lingxia_windows_contract::webview_failed(&page.webtag());
+            }
         }
     }
     fn frame_gap(&self, token: i64, owed_ms: u64) {
@@ -648,7 +667,7 @@ mod embedded {
                 log::warn!("embedded webview {webtag:?}: {error}");
                 continue;
             }
-            let _ = view.set_content_geometry(*x, *y, *width, *height, [0; 4], 0);
+            let _ = view.set_content_geometry(*x, *y, *width, *height, [0; 4], Default::default());
             let _ = view.set_content_visible(*shown);
             // The web page's `prefers-color-scheme` follows the View page, live.
             if schemes.insert(webtag.clone(), *dark) != Some(*dark) {
@@ -799,6 +818,11 @@ pub(super) fn automation_answer(
     page: &Page,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    if request["op"] == "windowKey" {
+        let takes =
+            request["key"] == "Escape" && lingxia_windows_contract::close_front_float(page.hwnd());
+        return Ok(takes.into());
+    }
     if request["op"] != "screenshot" {
         return page.host().automation_request(request);
     }

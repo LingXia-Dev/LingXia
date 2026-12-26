@@ -1308,10 +1308,13 @@ fn on_click(hwnd: HWND, lparam: LPARAM) {
         Hit::None => return,
         Hit::Close => DesktopBannerOutcome::Dismissed { id: id.clone() },
         Hit::Action(index) => match card.actions.get(index) {
-            Some((action, _, _)) => DesktopBannerOutcome::Action {
-                id: id.clone(),
-                action: action.clone(),
-            },
+            Some((action, _, _)) => {
+                lingxia_windows_contract::user_acted_outside();
+                DesktopBannerOutcome::Action {
+                    id: id.clone(),
+                    action: action.clone(),
+                }
+            }
             None => return,
         },
     };

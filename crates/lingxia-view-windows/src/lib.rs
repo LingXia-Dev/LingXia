@@ -133,6 +133,17 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         [false, false]
     }
+    /// Whether the user can get at the page in `window`; false behind a page that covers its
+    /// whole window.
+    fn within_reach(&self, window: isize) -> bool {
+        let _ = window;
+        true
+    }
+    /// Escape the page in `window` did not use; false when the host has no use for it either.
+    fn unused_escape(&self, window: isize) -> bool {
+        let _ = window;
+        false
+    }
     /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
     fn window_top_inset(&self, token: i64) -> f32 {
         let _ = token;
@@ -407,28 +418,6 @@ pub fn pages_settling() -> bool {
     !queue.is_empty()
 }
 
-/// Each page window's palette canvas as a GDI `COLORREF`, once its palette is known.
-static CANVASES: Mutex<Vec<(isize, u32)>> = Mutex::new(Vec::new());
-
-pub(crate) fn set_canvas(page: isize, canvas: Option<u32>) {
-    let mut canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
-    canvases.retain(|(window, _)| *window != page);
-    if let Some(canvas) = canvas {
-        canvases.push((page, canvas));
-    }
-}
-
-/// The canvas (`COLORREF`) of the page latest to come on screen without a frame: what a host
-/// uncovering the content area before that frame paints there.
-pub fn settling_canvas() -> Option<u32> {
-    let page = *settling().last()?;
-    let canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
-    canvases
-        .iter()
-        .find(|(window, _)| *window == page)
-        .map(|(_, canvas)| *canvas)
-}
-
 /// Page windows showing a frame of their own: presented, and no longer settling.
 static SHOWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
@@ -436,7 +425,7 @@ fn shown() -> MutexGuard<'static, Vec<isize>> {
     SHOWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Whether the GPU page in window `hwnd` shows a frame of its own; `None` when `hwnd` is no
+/// Whether the GPU page in window `hwnd` shows a frame of its own or that it failed; `None` when `hwnd` is no
 /// GPU page. Any thread.
 pub fn page_shown(hwnd: isize) -> Option<bool> {
     let live = PAGES
@@ -518,6 +507,7 @@ pub struct Page {
     /// Last observed visibility of the root host window, so showing a deferred host refreshes
     /// frames that were presented while the root was hidden.
     root_visible: Cell<bool>,
+    left_with_window: Cell<bool>,
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
@@ -589,6 +579,7 @@ impl Page {
             revealing: Cell::new(false),
             clipped: Cell::new(false),
             root_visible: Cell::new(false),
+            left_with_window: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
             presenter: Arc::new(Presenter {
@@ -678,9 +669,20 @@ impl Page {
         }
     }
 
+    /// Hides the page with the window that is its own and comes back as it was. To the page
+    /// that window is stopped, not taken by another page, so a field being edited stays so.
+    pub fn leave_with_window(&self) {
+        self.left_with_window.set(true);
+        self.host.window_visible(false);
+        self.set_visible(false);
+    }
+
     pub fn set_visible(&self, visible: bool) {
         if self.visible.replace(visible) == visible {
             return;
+        }
+        if visible && self.left_with_window.take() {
+            self.host.window_visible(true);
         }
         self.host.set_visible(visible);
         if visible {
@@ -730,6 +732,7 @@ impl Page {
         // the page it replaces leaves now rather than over it.
         if recovery::covers(self.hwnd) {
             self.show_window(true);
+            self.failure_shown();
             if settling().is_empty() {
                 release_left(|| {}, Box::new(|| {}));
             }
@@ -885,6 +888,13 @@ impl Page {
                     }
                 }),
             );
+        }
+    }
+
+    /// Its failure covers this page: nobody has to wait for a frame.
+    pub(crate) fn failure_shown(&self) {
+        if self.visible.get() {
+            self.mark_shown(true);
         }
     }
 
@@ -1150,6 +1160,10 @@ impl Page {
             self.attached.set(true);
             self.attach(window_width, window_height);
         }
+    }
+
+    pub(crate) fn within_reach(&self) -> bool {
+        self.host.adapter().shell.within_reach(self.hwnd)
     }
 
     /// Pixels per point of the page: a simulated device's ratio, else the window's.

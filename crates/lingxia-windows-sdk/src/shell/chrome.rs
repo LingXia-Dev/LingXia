@@ -20,9 +20,9 @@ use serde_json::json;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH, DT_CENTER,
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FF_SWISS,
-    GetTextFaceW, HDC, HFONT, HGDIOBJ, IntersectClipRect, OUT_DEFAULT_PRECIS, RestoreDC, SaveDC,
-    SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, ExcludeClipRect,
+    FF_SWISS, GetTextFaceW, HDC, HFONT, HGDIOBJ, IntersectClipRect, OUT_DEFAULT_PRECIS, RestoreDC,
+    SaveDC, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging;
 use windows::core::PCWSTR;
@@ -63,6 +63,7 @@ pub(crate) use tabbar_overflow::*;
 #[cfg(feature = "browser-runtime")]
 pub use top_bar::begin_address_edit;
 use top_bar::*;
+pub(crate) use top_bar::{draw_frame_button_glyphs, window_frame_button_rects};
 
 pub(in crate::shell) fn panel_footer_action_height(
     width: i32,
@@ -2089,7 +2090,7 @@ pub(crate) fn paint_collapsed_sidebar_tabbar_popup(
     let popup_tabbar = collapsed_sidebar_popup_tabbar(tabbar, width);
     // The host alpha-masks the layered popup to the rounded shape; fill the
     // full bounds and draw only the hairline outline here.
-    fill_rect(hdc, bounds, shell_palette().sidebar_background);
+    fill_rect(hdc, bounds, shell_palette().overlay_background);
     let title_height = collapsed_sidebar_popup_title_height(&popup_tabbar);
     if title_height > 0 {
         draw_text(
@@ -2109,6 +2110,7 @@ pub(crate) fn paint_collapsed_sidebar_tabbar_popup(
         hdc,
         collapsed_sidebar_tabbar_popup_item_bounds(bounds, &popup_tabbar),
         &popup_tabbar,
+        shell_palette().on_overlay,
         None,
         0,
     );
@@ -2116,7 +2118,7 @@ pub(crate) fn paint_collapsed_sidebar_tabbar_popup(
         hdc,
         bounds,
         sidebar_tabbar_popup_radius(),
-        shell_palette().divider,
+        shell_palette().on_overlay.line,
     );
 }
 
@@ -2127,7 +2129,7 @@ pub(crate) fn paint_sidebar_tooltip(hdc: HDC, text: &str, width: i32, height: i3
         right: width,
         bottom: height,
     });
-    fill_rect(hdc, bounds, shell_palette().sidebar_background);
+    fill_rect(hdc, bounds, shell_palette().overlay_background);
     draw_text(
         hdc,
         text,
@@ -2144,7 +2146,7 @@ pub(crate) fn paint_sidebar_tooltip(hdc: HDC, text: &str, width: i32, height: i3
         hdc,
         bounds,
         sidebar_rail_tooltip_radius(),
-        shell_palette().divider,
+        shell_palette().on_overlay.line,
     );
 }
 
@@ -2535,13 +2537,12 @@ pub(crate) fn collapsed_aside_handle_hit(state: &WindowsChromeState, point: (i32
     })
 }
 
-/// Colors of the drag chip that follows a shell drag: the content card's
-/// fill, the divider as its hairline, the primary text.
+/// Colors of the drag chip that follows a shell drag.
 pub(crate) fn drag_ghost_colors() -> crate::drag_ghost::GhostColors {
     let pal = shell_palette();
     crate::drag_ghost::GhostColors {
-        fill: pal.panel_background,
-        border: pal.divider,
+        fill: pal.overlay_background,
+        border: pal.on_overlay.line,
         text: pal.text_primary,
     }
 }
@@ -2720,7 +2721,15 @@ pub(super) fn draw_window_chrome(
     // below (square corners, no divider, flat backdrop).
     let desktop_card = is_desktop_card(layout);
 
-    fill_rect(hdc, client, shell_palette().window_background);
+    // The status strip over an edge-to-edge page is that page's floor, beside a
+    // tab column the column's.
+    let ground = shell_palette().window_background;
+    let ground = if desktop_card || super::runtime::status_band_in(layout) {
+        ground
+    } else {
+        declared_page_background().unwrap_or(ground)
+    };
+    fill_rect(hdc, client, ground);
     // Under a fused status strip the device frame's status-bar overlay fades
     // out with anti-aliased corners; paint the strip beneath it in the same
     // bar color so its translucent rim doesn't blend toward white and the
@@ -2755,8 +2764,7 @@ pub(super) fn draw_window_chrome(
         fill_rect(
             hdc,
             strip,
-            tabbar_overflow::declared_page_background()
-                .unwrap_or(shell_palette().window_background),
+            declared_page_background().unwrap_or(shell_palette().window_background),
         );
     }
     draw_shell_top_bar(hdc, &rects);
@@ -2810,6 +2818,10 @@ pub(super) fn draw_window_chrome(
                 shell_palette().accent,
             );
         }
+    }
+    // After the top bar and the sidebar, whose fills reach the cards.
+    if desktop_card {
+        draw_page_card_edges(hdc, state, &rects);
     }
     // Global window/address controls remain in the shell-owned top strip;
     // the lxapp navigation bar above is confined to the main region below it.
@@ -3647,7 +3659,7 @@ pub(super) fn draw_content_cards(
                     hdc,
                     header,
                     [shell_content_radius(), shell_content_radius(), 0, 0],
-                    pal.group_active_background,
+                    pal.on_page.selected,
                 );
                 fill_round_rect_aa_corners(
                     hdc,
@@ -3658,7 +3670,7 @@ pub(super) fn draw_content_cards(
                         bottom: panel.rect.bottom,
                     },
                     [0, 0, shell_content_radius(), shell_content_radius()],
-                    pal.panel_background,
+                    pal.page_floor,
                 );
             } else {
                 draw_content_card(hdc, panel.rect, desktop_card);
@@ -3729,7 +3741,7 @@ pub(super) fn draw_content_card(hdc: HDC, rect: RECT, desktop_card: bool) {
     if rect_width(&rect) > 0 && rect_height(&rect) > 0 {
         // Mobile/framed form: edge-to-edge backdrop, no card silhouette.
         if !desktop_card {
-            fill_rect(hdc, rect, shell_palette().panel_background);
+            fill_rect(hdc, rect, shell_palette().page_floor);
             return;
         }
         draw_content_card_shadow(hdc, rect);
@@ -3737,8 +3749,44 @@ pub(super) fn draw_content_card(hdc: HDC, rect: RECT, desktop_card: bool) {
             hdc,
             rect,
             shell_content_radius(),
-            shell_palette().panel_background,
+            shell_palette().page_floor,
         );
+    }
+}
+
+/// The hairline round each page card, just outside it and under the cards drawn
+/// after it. `wedge_pixels` in `lingxia-webview` carries it past a webview's corner.
+fn draw_page_card_edges(hdc: HDC, state: &WindowsChromeState, rects: &ChromeRects) {
+    let Some(edge) = shell_palette().page_edge else {
+        return;
+    };
+    let panels = state.attached.iter().flat_map(|attached| &attached.panels);
+    let main = state
+        .attached
+        .as_ref()
+        .map_or(rects.panel, |attached| attached.main_region);
+    let cards = std::iter::once((main, true))
+        .chain(panels.map(|panel| (panel.rect, panel.host_content.is_none())));
+    let cards: Vec<_> = cards
+        .filter(|(rect, _)| rect_width(rect) > 0 && rect_height(rect) > 0)
+        .collect();
+    for (index, (rect, page)) in cards.iter().enumerate() {
+        if !page {
+            continue;
+        }
+        unsafe {
+            let saved = SaveDC(hdc);
+            for (over, _) in &cards[index + 1..] {
+                let _ = ExcludeClipRect(hdc, over.left, over.top, over.right, over.bottom);
+            }
+            stroke_round_rect_aa(
+                hdc,
+                inset_rect(*rect, -1, -1),
+                shell_content_radius() + 1,
+                edge,
+            );
+            let _ = RestoreDC(hdc, saved);
+        }
     }
 }
 

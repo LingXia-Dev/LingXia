@@ -321,9 +321,9 @@ function captionTarget(
   if (platform === 'macos') {
     return { label: kind, order: kind === 'close' ? 0 : kind === 'minimize' ? 1 : 2 };
   }
-  if (kind === 'close') return { label: kind, names: ['Close'] };
-  if (kind === 'minimize') return { label: kind, names: ['Minimize'] };
-  return { label: kind, names: maximized ? ['Restore'] : ['Maximize'] };
+  if (kind === 'close') return { label: kind, names: ['Close', '关闭'] };
+  if (kind === 'minimize') return { label: kind, names: ['Minimize', '最小化'] };
+  return { label: kind, names: maximized ? ['Restore', '还原'] : ['Maximize', '最大化'] };
 }
 
 function nameMatchesKeyword(name: string, keyword: string): boolean {

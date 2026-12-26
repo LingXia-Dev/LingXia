@@ -89,6 +89,9 @@ Keep what the templates already have: the Android launcher activity's
 `@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (without it a cold link
 opens over home), and the macOS delegate's `Lingxia.handleAppLink(url:)` calls.
 
+Windows has no entry for a link from the system: there it opens in the browser.
+A link as the target of a notification or a banner opens the app as elsewhere.
+
 ## `webCredentials.hosts`
 
 Same shape as `appLinks.hosts`: the system password manager offers these

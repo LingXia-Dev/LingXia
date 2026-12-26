@@ -269,6 +269,7 @@ pub(crate) fn show(
         && let Some(page) = view::page_for(page)
     {
         page.settled();
+        page.failure_shown();
     }
 }
 

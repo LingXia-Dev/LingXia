@@ -269,6 +269,9 @@ impl Shell for OverlayShell {
         }
     }
     fn state(&self, _: i64, _: u64, _: StateSignal) {}
+    fn within_reach(&self, window: isize) -> bool {
+        lingxia_windows_contract::within_reach(window)
+    }
     fn restart(&self, _: i64, _: u64) -> bool {
         false
     }

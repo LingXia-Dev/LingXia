@@ -54,11 +54,23 @@ that reproduces the launch frame exactly.
   a native `Cover` page (see the container doc), whose own first render then
   lifts it — the user goes from the face straight to that page. The cover
   ending unrendered, or `release_launch_hold`, falls back to home.
-- macOS has no face; there the first window itself waits. Its gate is asked as
-  that window is about to show, and a `true`, or a `Cover` asked for by then,
-  keeps the window on screen but fully transparent, out of reach of mouse and
-  keyboard, until the same signal, so it comes up with the page on it. A `Cover` asked for later comes over a
-  window already seen. Windows never holds.
+- Desktops have no face; there the first window itself waits. Its gate is
+  asked as that window is about to show (Windows: as home is first presented
+  in it), and a `true`, or a `Cover` asked for by then, keeps the window on
+  screen but out of sight and out of reach (macOS: fully transparent; Windows:
+  cloaked, and shown without taking the foreground), until the same signal, so
+  it comes up with the page on it.
+  On macOS a `Cover` asked for later comes over a window already seen. Windows
+  shows no window before home has rendered; a `Cover` asked for in between
+  comes up with it, drawn or not.
+- A desktop's 6 s start as the window is held, and end without any page's
+  help: the shell shows, and the `Cover` stays out of sight and out of the way
+  until it has drawn.
+- On Windows they start as soon as the first window waits for home, with or
+  without a `Cover`: a home page that reports no frame shows late, never
+  leaves the app without a window. A home page that fails (its recovery panel
+  is up) counts as rendered, so the window comes up with that panel at once.
+  A tray popover and a headless host have no limit.
 - The 6 s timeout dismisses regardless, so a broken home page cannot strand
   the user on the cover.
 - While up, the cover swallows input.
@@ -113,4 +125,6 @@ colour is only a fallback when that key is absent.
 
 Desktop shells take no overlay. On macOS the ready signal does nothing unless
 the first window waits for a `Cover`; on Windows it shows the first home
-window.
+window (`window_host/first_window.rs`), which every launch cloaks for two DWM
+passes so that its parts appear together. The app's own cloak is not a hidden
+page: only one that Windows sets, for another virtual desktop, sends `onHide`.

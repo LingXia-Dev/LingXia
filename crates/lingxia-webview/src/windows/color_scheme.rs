@@ -21,6 +21,16 @@ static CONFIGURED_SCHEME: std::sync::atomic::AtomicU8 = std::sync::atomic::Atomi
 static LXAPP_SCHEMES: OnceLock<RwLock<HashMap<String, WindowsPreferredColorScheme>>> =
     OnceLock::new();
 
+/// Answers the floor of a page's WebView, `0xRRGGBB`; `None` leaves it to the scheme.
+type PageFloor = fn(&WebTag) -> Option<u32>;
+static PAGE_FLOOR: OnceLock<PageFloor> = OnceLock::new();
+
+/// Asked on the UI thread for each WebView when it is made, when its scheme is applied and on
+/// [`WindowsWebViewHandler::refresh_page_floor`].
+pub fn set_windows_page_floor_provider(floor: PageFloor) {
+    let _ = PAGE_FLOOR.set(floor);
+}
+
 pub(crate) fn configured_color_scheme() -> Option<WindowsPreferredColorScheme> {
     match CONFIGURED_SCHEME.load(std::sync::atomic::Ordering::Acquire) {
         1 => Some(WindowsPreferredColorScheme::Auto),
@@ -63,6 +73,7 @@ pub(crate) fn lxapp_color_scheme(webtag: &WebTag) -> Option<WindowsPreferredColo
 }
 
 pub(crate) fn apply_color_scheme(
+    webtag: &WebTag,
     webview: &ICoreWebView2,
     controller: &ICoreWebView2Controller,
     scheme: WindowsPreferredColorScheme,
@@ -85,17 +96,31 @@ pub(crate) fn apply_color_scheme(
             WebViewError::WebView(format!("SetPreferredColorScheme failed: {err}"))
         })?;
     }
-    // The canvas behind resize/navigation repaints must match the scheme, or
-    // dark lxapps flash the fixed light creation default. Best-effort like the
-    // creation-time paint: older runtimes lack Controller2.
-    if scheme != WindowsPreferredColorScheme::Auto
-        && let Ok(controller2) = controller.cast::<ICoreWebView2Controller2>()
-    {
-        let (r, g, b) = if scheme == WindowsPreferredColorScheme::Dark {
-            (0x1C, 0x1C, 0x1E)
-        } else {
-            (255, 255, 255)
-        };
+    if !apply_page_floor(webtag, controller) {
+        // The canvas behind resize/navigation repaints must match the scheme, or
+        // dark documents flash the fixed light creation default.
+        match scheme {
+            WindowsPreferredColorScheme::Auto => {}
+            WindowsPreferredColorScheme::Light => set_default_background(controller, 0xFFFFFF),
+            WindowsPreferredColorScheme::Dark => set_default_background(controller, 0x1C1C1E),
+        }
+    }
+    Ok(())
+}
+
+/// Lays the WebView on its page's floor; false when it shows no page that has one.
+pub(crate) fn apply_page_floor(webtag: &WebTag, controller: &ICoreWebView2Controller) -> bool {
+    let floor = PAGE_FLOOR.get().and_then(|floor| floor(webtag));
+    if let Some(floor) = floor {
+        set_default_background(controller, floor);
+    }
+    floor.is_some()
+}
+
+/// Best-effort like the creation-time paint: older runtimes lack Controller2.
+fn set_default_background(controller: &ICoreWebView2Controller, rgb: u32) {
+    let [_, r, g, b] = rgb.to_be_bytes();
+    if let Ok(controller2) = controller.cast::<ICoreWebView2Controller2>() {
         let _ = unsafe {
             controller2.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR {
                 A: 255,
@@ -105,5 +130,4 @@ pub(crate) fn apply_color_scheme(
             })
         };
     }
-    Ok(())
 }

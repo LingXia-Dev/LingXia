@@ -1290,6 +1290,13 @@ pub(crate) fn request_lxapp_main_activation(appid: &str) {
     {
         *requested = Some(appid.to_string());
     }
+    #[cfg(feature = "browser-runtime")]
+    let covered = presented_browser_tab().is_some();
+    #[cfg(not(feature = "browser-runtime"))]
+    let covered = false;
+    if !covered {
+        crate::window_host::come_forward_for_reopen(appid);
+    }
 }
 
 pub(crate) fn take_lxapp_main_activation(appid: &str) -> bool {
@@ -1464,6 +1471,7 @@ pub(super) fn install() {
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
     lxapp::add_display_language_effective_listener(Box::new(|_| {
+        crate::window_host::rename_caption_buttons();
         if let Some(appid) = shell_owner_appid() {
             sync_shell_layout(&appid);
         }
@@ -1994,7 +2002,8 @@ fn sync_app_shell_layout(appid: &str) {
                 match layout.navigation_bar.as_ref().filter(|nav| nav.visible) {
                     Some(nav) => (nav.text_color, nav.background_color),
                     None => {
-                        let chrome = super::style::shell_palette().window_background;
+                        let chrome = super::style::declared_page_background()
+                            .unwrap_or(super::style::shell_palette().window_background);
                         (contrasting_text_color(chrome), chrome)
                     }
                 }
@@ -2260,7 +2269,7 @@ fn build_window_layout_with_visible_main(
 /// A visible side column under a simulated status bar: the status bar becomes
 /// one neutral band over the column and the content, instead of taking the
 /// content's navigation-bar color across the whole width.
-fn status_band_in(layout: &WindowsShellWindowLayout) -> bool {
+pub(super) fn status_band_in(layout: &WindowsShellWindowLayout) -> bool {
     layout.tab_bar.as_ref().is_some_and(status_band_beside)
         || layout
             .touch_tab_bar
@@ -4123,10 +4132,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         return;
     }
     let explicitly_requested = take_lxapp_main_activation(app_id);
-    let physical_matches = active_host_window_webtag_key()
-        .and_then(|key| key.split_once(':').map(|(appid, _)| appid.to_string()))
-        .as_deref()
-        == Some(app_id);
+    let physical_matches = crate::window_host::has_main_on_screen(app_id);
     // A web host's browser is its own main area, outside the graph's mains.
     #[cfg(feature = "browser-runtime")]
     let browser_covering = presented_browser_tab().is_some();
@@ -4182,11 +4188,8 @@ fn lxapp_main_focus_action(
 }
 
 fn foreground_shell_window() {
-    if !crate::window_host::comes_forward() {
-        return;
-    }
     if let Some(handle) = crate::window_host::primary_host_window_handle() {
-        crate::window_host::restore_and_focus_host_window(handle);
+        crate::window_host::come_forward_for_open(handle);
     }
 }
 
@@ -7848,7 +7851,7 @@ fn show_about_dialog(window: isize, about: &AboutInfo) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Controls::{
         TASKDIALOGCONFIG, TASKDIALOGCONFIG_0, TDCBF_OK_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
-        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN, TaskDialogIndirect,
+        TDF_POSITION_RELATIVE_TO_WINDOW, TDF_USE_HICON_MAIN,
     };
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, HICON};
     use windows::core::PCWSTR;
@@ -7895,7 +7898,7 @@ fn show_about_dialog(window: isize, about: &AboutInfo) {
         ..Default::default()
     };
 
-    let shown = unsafe { TaskDialogIndirect(&config, None, None, None) }.is_ok();
+    let shown = crate::window_host::show_task_dialog(&config);
 
     if owns_icon && icon_handle != 0 {
         unsafe {
@@ -8606,7 +8609,10 @@ fn commit_terminal_surface_handoff(
         let opened = match super::terminal_panel::show_existing_windows_terminal_panel(
             surface_id, title, position,
         ) {
-            Ok(true) => true,
+            Ok(true) => {
+                crate::window_host::give_keyboard_to_host_panel(surface_id);
+                true
+            }
             Ok(false) => {
                 super::terminal_panel::open_windows_terminal_panel(surface_id, title, position)
                     .is_ok()
@@ -8977,6 +8983,7 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
         title,
         position,
     ) {
+        crate::window_host::give_keyboard_to_host_panel(&request.panel_id);
         register_managed_native_aside(appid, &request.panel_id, request.position);
         sync_shell_layout(appid);
         sync_shell_owner_host_layout(appid);
@@ -9006,7 +9013,7 @@ fn sync_shell_owner_host_layout(appid: &str) {
     // its standalone HWND is hidden. Native panels belong to the shell owner,
     // so explicitly refresh that HWND instead of relying on global focus.
     crate::window_host::request_host_window_layout(WindowsHostWindow { window });
-    crate::window_host::restore_and_focus_host_window(window);
+    crate::window_host::come_forward_for_open(window);
 }
 
 fn register_managed_aside(

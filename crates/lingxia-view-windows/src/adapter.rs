@@ -784,7 +784,6 @@ impl HostEvents for WindowsAdapter {
         if self.canvas.swap(canvas, Ordering::Relaxed) != canvas {
             let hwnd = self.hwnd.load(Ordering::Acquire);
             if hwnd != 0 {
-                crate::set_canvas(hwnd, (canvas != u32::MAX).then_some(canvas));
                 // SAFETY: only queues a repaint of this page's window.
                 let _ = unsafe {
                     windows::Win32::Graphics::Gdi::InvalidateRect(

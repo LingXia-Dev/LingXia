@@ -55,6 +55,7 @@ mod controller;
 pub(crate) mod data_store;
 use crate::windows_document as document;
 mod environment;
+mod escape;
 mod events;
 #[cfg(feature = "webview-input")]
 mod input;
@@ -70,7 +71,8 @@ pub use browser_emulation::{
 };
 pub use color_scheme::{
     WindowsPreferredColorScheme, clear_windows_lxapp_preferred_color_scheme,
-    set_windows_lxapp_preferred_color_scheme, set_windows_preferred_color_scheme_for_new_webviews,
+    set_windows_lxapp_preferred_color_scheme, set_windows_page_floor_provider,
+    set_windows_preferred_color_scheme_for_new_webviews,
 };
 pub use composition::{
     CompositionSurfacePixels, SYNTHETIC_MOUSE_WPARAM_MARKER, capture_composition_surface_bgra,
@@ -79,7 +81,7 @@ pub use composition::{
 };
 pub use environment::set_windows_context_menu_refresh_provider;
 pub use native_view::{
-    ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
+    CornerOutside, ParentRetirement, ParkOutcome, WindowsNativeContent, WindowsWebViewHandler,
     WindowsWebViewNativeView, WindowsWebViewNativeViewHost, create_native_content_parent,
     destroy_native_content_parent, find_webview_handler, list_content_webtags,
     preferred_color_scheme_for, register_native_content, retire_native_content_parent,
@@ -92,6 +94,7 @@ pub use ui_thread::{is_webview_ui_thread, run_on_webview_ui_thread};
 // prelude) through a single `use super::*;`.
 use composition::*;
 use environment::*;
+use escape::*;
 use events::*;
 use native_view::*;
 use scheme::*;

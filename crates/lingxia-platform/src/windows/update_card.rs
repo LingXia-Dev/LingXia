@@ -890,7 +890,12 @@ pub(super) fn find_main_window() -> Option<HWND> {
     let mut best: (isize, i64) = (0, 0);
     let _ = unsafe { EnumWindows(Some(enum_proc), LPARAM(&mut best as *mut _ as isize)) };
     if best.0 != 0 {
-        Some(HWND(best.0 as *mut _))
+        let mut main = HWND(best.0 as *mut _);
+        // A cover is as large as the main window and lies over it, but is gone before it.
+        while let Ok(owner) = unsafe { GetWindow(main, GW_OWNER) } {
+            main = owner;
+        }
+        Some(main)
     } else {
         None
     }

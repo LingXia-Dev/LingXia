@@ -32,7 +32,8 @@ export default definePlugin({
 
 - `lx.plugin.open({ page, params }, options)` settles `{ status: 'ok', value }` with the page's
   `lx.plugin.close(value)`, or `{ status: 'canceled' }` when closed without one or dismissed.
-  One flow per plugin at a time.
+  One flow per plugin at a time. On desktop a float covers the lxapp that opened it, never the
+  sidebar, and hides and returns with that lxapp: the call stays pending meanwhile.
 - A page shown as a float, sheet or drawer sets that floor itself: `<page className="bg-surface-overlay">`.
 - Inside a plugin, `lx` is scoped: `lx.nav` moves only among its own pages; `lx.storage`
   and `lx.fs` are its own; `lx.host` and `lx.control` are absent.

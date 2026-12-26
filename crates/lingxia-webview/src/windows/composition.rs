@@ -51,8 +51,9 @@ pub(crate) struct CompositionSurface {
     parent: HWND,
     /// Last applied per-corner clip radii `[tl, tr, br, bl]`, physical px.
     radii: [i32; 4],
-    /// Last applied wedge backdrop color (`0xAARGB`; alpha 0 = no wedges).
-    corner_color: u32,
+    /// Last applied paint outside the arcs.
+    outside: super::CornerOutside,
+    held_back: bool,
     /// Last applied bounds/visibility, replayed after a recreation.
     pub(crate) bounds: RECT,
     visible: bool,
@@ -137,7 +138,8 @@ fn create_composition_surface(
                 input_tokens,
                 parent,
                 radii: [0; 4],
-                corner_color: 0,
+                outside: super::CornerOutside::default(),
+                held_back: false,
                 bounds,
                 visible: false,
             }),
@@ -265,21 +267,21 @@ impl CompositionSurface {
         &mut self,
         base: &ICoreWebView2Controller,
         bounds: RECT,
-        corners: Option<([i32; 4], u32)>,
+        corners: Option<([i32; 4], super::CornerOutside)>,
     ) -> StdResult<()> {
         // Self-heal here too: the main surface's own parent window never gets
         // a reparent command, so a surface killed elsewhere would otherwise
         // stay dead when re-shown standalone.
         if !unsafe { WindowsAndMessaging::IsWindow(Some(self.hwnd)).as_bool() } {
             self.bounds = bounds;
-            if let Some((radii, corner_color)) = corners {
+            if let Some((radii, outside)) = corners {
                 self.radii = radii;
-                self.corner_color = corner_color;
+                self.outside = outside;
             }
             let parent = self.parent;
             return self.ensure_alive(parent, base).map(|_| ());
         }
-        let (radii, corner_color) = corners.unwrap_or((self.radii, self.corner_color));
+        let (radii, outside) = corners.unwrap_or((self.radii, self.outside));
         let width = (bounds.right - bounds.left).max(0);
         let height = (bounds.bottom - bounds.top).max(0);
         unsafe {
@@ -304,9 +306,18 @@ impl CompositionSurface {
         }
         self.bounds = bounds;
         self.radii = radii;
-        self.corner_color = corner_color;
+        self.outside = outside;
         self.dcomp
-            .apply_geometry(width, height, radii, corner_color)
+            .apply_geometry(width, height, radii, outside, self.held_back)
+    }
+
+    pub(crate) fn hold_back(
+        &mut self,
+        base: &ICoreWebView2Controller,
+        held_back: bool,
+    ) -> StdResult<()> {
+        self.held_back = held_back;
+        self.set_geometry(base, self.bounds, None)
     }
 
     /// Visibility is window-level first: hiding only hides the surface
