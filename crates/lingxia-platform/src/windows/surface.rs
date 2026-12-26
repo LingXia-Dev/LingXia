@@ -42,7 +42,7 @@ fn await_page_webview(webtag: WebTag, done: Box<dyn FnOnce(PageWebViewOutcome) +
 fn log_no_webview(webtag: &WebTag, what: &str, outcome: PageWebViewOutcome) {
     let page = webtag.key();
     match outcome {
-        PageWebViewOutcome::Ready => log::error!("No Windows WebView for {what} to {page}"),
+        PageWebViewOutcome::Ready => log::error!("No Windows WebView for the {what} of {page}"),
         PageWebViewOutcome::Failed(reason) => {
             log::error!("The page failed before its {what} showed it: {page}: {reason}")
         }
@@ -106,11 +106,7 @@ pub(super) fn show_webtag_window(
             // Not every webtag is a page instance the runtime can await
             // (a panel's surface, for one), so the handler decides.
             let Some(handler) = find_webview_handler(&tag) else {
-                if let PageWebViewOutcome::Failed(reason) = outcome {
-                    log::error!("The page failed before it showed: {}: {reason}", tag.key());
-                } else {
-                    log::error!("No Windows WebView for {}", tag.key());
-                }
+                log_no_webview(&tag, "window", outcome);
                 return;
             };
             install_close_handler(&tag, close_action_for_mode(open_mode));
