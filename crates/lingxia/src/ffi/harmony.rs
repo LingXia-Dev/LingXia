@@ -1577,11 +1577,7 @@ pub fn video_player_destroy(component_id: String) -> bool {
 #[napi]
 pub fn on_app_show(lxappid: String) {
     if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
+        let args = lxapp::AppServiceEventReason::Foreground.to_args();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
     }
 }
@@ -1591,11 +1587,7 @@ pub fn on_app_show(lxappid: String) {
 #[napi]
 pub fn on_app_hide(lxappid: String) {
     if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
+        let args = lxapp::AppServiceEventReason::Background.to_args();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
     }
 }
@@ -1604,12 +1596,7 @@ pub fn on_app_hide(lxappid: String) {
 #[napi]
 pub fn on_user_capture_screen(lxappid: String) {
     if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

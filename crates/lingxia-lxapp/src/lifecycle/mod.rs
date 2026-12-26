@@ -13,34 +13,22 @@ pub enum AppServiceEvent {
     OnUserCaptureScreen,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AppServiceEventSource {
-    Host,
-    Lxapp,
-}
-
+/// Why an lxapp is shown (`Open`, `SwitchBack`, `Foreground`) or hidden (the others).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AppServiceEventReason {
-    Foreground,
-    Background,
-    Screenshot,
     Open,
-    Close,
     SwitchBack,
+    Foreground,
+    Close,
     SwitchAway,
+    Background,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
-pub struct AppServiceEventArgs {
-    pub source: AppServiceEventSource,
-    pub reason: AppServiceEventReason,
-}
-
-impl AppServiceEventArgs {
-    pub fn to_json_string(self) -> String {
-        serde_json::to_string(&self).unwrap_or_else(|_| "{}".to_string())
+impl AppServiceEventReason {
+    /// What `onShow` and `onHide` receive, as JSON.
+    pub fn to_args(self) -> String {
+        serde_json::json!({ "reason": self }).to_string()
     }
 }
 

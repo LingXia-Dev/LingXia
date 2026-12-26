@@ -3123,11 +3123,7 @@ pub fn on_app_show(lxappid: &str) {
         if cfg!(target_os = "macos") {
             return lxapp.host_window_seen(true);
         }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
+        let args = lxapp::AppServiceEventReason::Foreground.to_args();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
     }
 }
@@ -3139,11 +3135,7 @@ pub fn on_app_hide(lxappid: &str) {
         if cfg!(target_os = "macos") {
             return lxapp.host_window_seen(false);
         }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
+        let args = lxapp::AppServiceEventReason::Background.to_args();
         let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
     }
 }
@@ -3173,12 +3165,7 @@ pub fn on_host_foreground_changed(foreground: bool, grace_token: u64) {
 /// Called from Swift when UIApplication receives userDidTakeScreenshot notification
 pub fn on_user_capture_screen(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

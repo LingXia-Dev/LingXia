@@ -472,15 +472,12 @@ fn notify_lxapp_host_visibility_for_session(
     ) {
         return Ok(());
     }
-    let args = crate::lifecycle::AppServiceEventArgs {
-        source: crate::lifecycle::AppServiceEventSource::Host,
-        reason: if visible {
-            crate::lifecycle::AppServiceEventReason::Foreground
-        } else {
-            crate::lifecycle::AppServiceEventReason::Background
-        },
+    let args = if visible {
+        crate::lifecycle::AppServiceEventReason::Foreground
+    } else {
+        crate::lifecycle::AppServiceEventReason::Background
     }
-    .to_json_string();
+    .to_args();
     app.appservice_notify(
         if visible {
             crate::lifecycle::AppServiceEvent::OnShow

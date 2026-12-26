@@ -51,9 +51,9 @@ rong::js_api! {
      */
     onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
     /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => unknown;
+    onShow?: (event: AppShowEvent) => unknown;
     /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => unknown;
+    onHide?: (event: AppHideEvent) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
     onScreenshot?: () => unknown;
     /**
@@ -191,16 +191,20 @@ rong::js_api! {
     query: Record<string, string>;
 }"###;
 
-        /// What `App` `onShow` and `onHide` receive: who moved and why.
-        type AppLifecycleEventArgs = r###"{
-    /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
-    source: 'host' | 'lxapp';
-    /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
+        /// Why the lxapp can be seen now, as `App` `onShow` receives it.
+        type AppShowEvent = r###"{
+    /** It was opened, another lxapp gave back the front, or the whole app came to the foreground. */
+    reason: 'open' | 'switchBack' | 'foreground';
     /** The name of the page a link or switch-back lands on. */
     page?: string;
     /** That page's params. */
     params?: PageParams;
+}"###;
+
+        /// Why the lxapp can no longer be seen, as `App` `onHide` receives it.
+        type AppHideEvent = r###"{
+    /** It was closed, another lxapp took the front, or the whole app went to the background. */
+    reason: 'close' | 'switchAway' | 'background';
 }"###;
 
         /// Options for `lx.control.screenshot`.

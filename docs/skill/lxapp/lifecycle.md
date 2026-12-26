@@ -62,18 +62,18 @@ page instance. They advance independently.
 
 ## App hooks
 
-Every `onShow` / `onHide` receives `{ source, reason }`:
+`onShow` and `onHide` receive a `reason`; `onScreenshot` receives nothing:
 
-| What happened | Hook | `source` | `reason` |
-| --- | --- | --- | --- |
-| First open of this session | `onLaunch()`, then `onShow` | `lxapp` | `open` |
-| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `lxapp` | `switchBack` |
-| Opened again after it was closed, its Logic still alive | `onShow` with `page`/`params`, no `onLaunch` | `lxapp` | `open` |
-| Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `lxapp` | `switchAway` / `switchBack` |
-| Mobile: another lxapp opened over it | `onHide` | `lxapp` | `switchAway` |
-| Closed | `onHide`; if its Logic stays alive, the page in front gets its own first | `lxapp` | `close` |
-| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `host` | `background` / `foreground` |
-| Screenshot, where the platform reports it | `onScreenshot` | — | — |
+| What happened | Hook | `reason` |
+| --- | --- | --- |
+| First open of this session | `onLaunch()`, then `onShow` | `open` |
+| Reopened while alive (link, notification tap, `lx.nav.go({ app })`, a banner action) | `onShow` with `page`/`params` | `switchBack` |
+| Opened again after it was closed, its Logic still alive | `onShow` with `page`/`params`, no `onLaunch` | `open` |
+| Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `switchAway` / `switchBack` |
+| Mobile: another lxapp opened over it | `onHide` | `switchAway` |
+| Closed | `onHide`; if its Logic stays alive, the page in front gets its own first | `close` |
+| Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `background` / `foreground` |
+| Screenshot, where the platform reports it | `onScreenshot` | — |
 
 - **One `onShow` per foreground.** A link that brings the app forward reaches `onOpen` and
   then a single `onShow`; with `onOpen` defined, a link arriving just after another show

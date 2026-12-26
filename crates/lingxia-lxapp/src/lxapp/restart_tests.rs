@@ -120,7 +120,7 @@ async fn cold_restart_replays_launch_then_show_only_for_a_shown_app() {
             assert_eq!(event, AppServiceEvent::OnShow);
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(&args.unwrap()).unwrap(),
-                serde_json::json!({ "source": "lxapp", "reason": "open" })
+                serde_json::json!({ "reason": "open" })
             );
         }
         assert!(f.messages.try_recv().is_err());
@@ -453,12 +453,13 @@ fn shows(f: &Fixture) -> Vec<serde_json::Value> {
     shows
 }
 
-const HOST_FOREGROUND: &str = r#"{"source":"host","reason":"foreground"}"#;
+const HOST_FOREGROUND: &str = r#"{"reason":"foreground"}"#;
 
 #[tokio::test]
 async fn a_cold_launch_shows_once_whichever_comes_first() {
-    let open = r#"{"source":"lxapp","reason":"open"}"#;
-    let link = r#"{"source":"lxapp","reason":"open","scene":8003,"url":"https://x.app/r","path":"pages/r","query":{}}"#;
+    let open = r#"{"reason":"open"}"#;
+    let link =
+        r#"{"reason":"open","scene":8003,"url":"https://x.app/r","path":"pages/r","query":{}}"#;
     for open_args in [open, link] {
         for host_first in [true, false] {
             let f = Fixture::new();
@@ -489,14 +490,8 @@ async fn a_cold_launch_shows_once_whichever_comes_first() {
 async fn the_host_foreground_after_a_background_shows_again() {
     let f = Fixture::new();
     let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(
-        AppServiceEvent::OnShow,
-        r#"{"source":"lxapp","reason":"open"}"#,
-    );
-    notify(
-        AppServiceEvent::OnHide,
-        r#"{"source":"host","reason":"background"}"#,
-    );
+    notify(AppServiceEvent::OnShow, r#"{"reason":"open"}"#);
+    notify(AppServiceEvent::OnHide, r#"{"reason":"background"}"#);
     notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
     notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
     let reasons: Vec<_> = shows(&f)
@@ -506,10 +501,9 @@ async fn the_host_foreground_after_a_background_shows_again() {
     assert_eq!(reasons, ["open", "foreground"]);
 }
 
-const OPEN: &str = r#"{"source":"lxapp","reason":"open"}"#;
-const LINK_REOPEN: &str =
-    r#"{"source":"lxapp","reason":"switchBack","scene":8003,"url":"https://x.app/r"}"#;
-const BACKGROUND: &str = r#"{"source":"host","reason":"background"}"#;
+const OPEN: &str = r#"{"reason":"open"}"#;
+const LINK_REOPEN: &str = r#"{"reason":"switchBack","scene":8003,"url":"https://x.app/r"}"#;
+const BACKGROUND: &str = r#"{"reason":"background"}"#;
 
 fn summary(shows: Vec<serde_json::Value>) -> Vec<String> {
     shows
@@ -555,8 +549,8 @@ async fn a_link_while_in_front_shows_again_and_a_second_open_does_not() {
     assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
 }
 
-const SWITCH_BACK: &str = r#"{"source":"lxapp","reason":"switchBack"}"#;
-const SWITCH_AWAY: &str = r#"{"source":"lxapp","reason":"switchAway"}"#;
+const SWITCH_BACK: &str = r#"{"reason":"switchBack"}"#;
+const SWITCH_AWAY: &str = r#"{"reason":"switchAway"}"#;
 
 #[tokio::test]
 async fn a_revealed_lxapp_shows_once_when_its_host_reenters_it_in_either_order() {

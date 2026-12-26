@@ -1,4 +1,4 @@
-import { defineApp, lx, type AppLifecycleEventArgs } from '@lingxia/logic';
+import { defineApp, lx, type AppShowEvent } from '@lingxia/logic';
 
 const moreFeedbackByLanguage = {
   "en-US": "Feedback",
@@ -36,7 +36,7 @@ function applyMoreActions(tag = lx.app.language.get()) {
 }
 
 /** What a reopen delivered, for the showcase desktop specs, which read `globalThis.showcaseAppState`. */
-const probe = { lastShow: undefined as AppLifecycleEventArgs | undefined };
+const probe = { lastShow: undefined as AppShowEvent | undefined };
 (globalThis as Record<string, unknown>).showcaseAppState = probe;
 
 export default defineApp({
@@ -52,9 +52,9 @@ export default defineApp({
     });
   },
 
-  onShow(options?: AppLifecycleEventArgs) {
+  onShow(event) {
     // Showcase desktop specs read what a reopen delivered.
-    probe.lastShow = options;
+    probe.lastShow = event;
     applyMoreActions();
   },
 });

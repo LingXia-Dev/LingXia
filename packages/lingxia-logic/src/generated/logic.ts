@@ -984,9 +984,9 @@ export type AppConfig = {
      */
     onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
     /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => unknown;
+    onShow?: (event: AppShowEvent) => unknown;
     /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => unknown;
+    onHide?: (event: AppHideEvent) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
     onScreenshot?: () => unknown;
     /**
@@ -1050,6 +1050,12 @@ export type AppDownloadResult = {
     size: number;
 };
 
+/** Why the lxapp can no longer be seen, as `App` `onHide` receives it. */
+export type AppHideEvent = {
+    /** It was closed, another lxapp took the front, or the whole app went to the background. */
+    reason: 'close' | 'switchAway' | 'background';
+};
+
 /**
  * `lx.app.language` — the language this lxapp renders in, as a BCP-47 tag:
  * the product's language narrowed to the `languages` its lxapp.json lists
@@ -1060,18 +1066,6 @@ export type AppDownloadResult = {
  */
 export type AppLanguageApi = Live<string>;
 
-/** What `App` `onShow` and `onHide` receive: who moved and why. */
-export type AppLifecycleEventArgs = {
-    /** `host` when the whole app moved; `lxapp` when only this lxapp did. */
-    source: 'host' | 'lxapp';
-    /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
-    reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
-    /** The name of the page a link or switch-back lands on. */
-    page?: string;
-    /** That page's params. */
-    params?: PageParams;
-};
-
 /** A target that opens an inbound App Link URL. */
 export type AppLinkTarget = {
     /** An `https://` URL that is also an inbound App Link. */
@@ -1080,6 +1074,16 @@ export type AppLinkTarget = {
     tab?: never;
     app?: never;
     route?: never;
+};
+
+/** Why the lxapp can be seen now, as `App` `onShow` receives it. */
+export type AppShowEvent = {
+    /** It was opened, another lxapp gave back the front, or the whole app came to the foreground. */
+    reason: 'open' | 'switchBack' | 'foreground';
+    /** The name of the page a link or switch-back lands on. */
+    page?: string;
+    /** That page's params. */
+    params?: PageParams;
 };
 
 /**

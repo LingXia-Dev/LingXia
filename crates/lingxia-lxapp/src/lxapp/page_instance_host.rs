@@ -1529,7 +1529,7 @@ impl LxApp {
         if !matches!(event, AppServiceEvent::OnShow) || !self.is_desktop_main() {
             return self.tell_app_service(event, payload_json, reveal);
         }
-        let by_host = event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+        let by_host = is_by_host(payload_json.as_deref());
         if by_host && self.is_behind_another_main() {
             return Ok(());
         }
@@ -1598,8 +1598,7 @@ impl LxApp {
             }
             AppServiceEvent::OnShow => {
                 // A host can report a page as shown behind a browser tab or in a minimized window.
-                let by_host =
-                    event_field(payload_json.as_deref(), "source").as_deref() == Some("host");
+                let by_host = is_by_host(payload_json.as_deref());
                 if by_host && (self.is_behind_another_main() || self.is_in_window_out_of_sight()) {
                     return Ok(());
                 }
@@ -1947,21 +1946,16 @@ impl LxApp {
     /// app is shown, and a reopen that is not a link joining a reveal is dropped: both say the
     /// same page is in front again.
     fn foreground_show(&self, payload: Option<&str>, reveal: bool) -> ForegroundShow {
-        let args = payload.and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
-        let field = |name: &str| {
-            args.as_ref()
-                .and_then(|args| args.get(name))
-                .and_then(|value| value.as_str())
-                .map(str::to_owned)
-        };
+        let reason = event_field(payload, "reason");
+        let by_host = is_by_host(payload);
         let link = payload.is_some_and(is_link);
         let opened = self.open_shown.load(Ordering::SeqCst);
         let shown = opened && self.shown.load(Ordering::SeqCst);
-        let verdict = match (field("source").as_deref(), field("reason").as_deref()) {
-            (Some("host"), _) if shown || !opened => ForegroundShow::Drop,
-            (_, Some("open")) if opened => ForegroundShow::Drop,
+        let verdict = match reason.as_deref() {
+            _ if by_host && (shown || !opened) => ForegroundShow::Drop,
+            Some("open") if opened => ForegroundShow::Drop,
             _ if reveal && shown => ForegroundShow::Drop,
-            (_, Some("switchBack")) if shown && self.foreground_age() < SAME_FOREGROUND => {
+            Some("switchBack") if shown && self.foreground_age() < SAME_FOREGROUND => {
                 if !link && self.foreground_revealed.load(Ordering::SeqCst) {
                     ForegroundShow::Drop
                 } else {
@@ -1977,7 +1971,7 @@ impl LxApp {
                 .unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
             self.foreground_revealed.store(reveal, Ordering::SeqCst);
         }
-        if field("source").as_deref() != Some("host") {
+        if !by_host {
             self.open_shown.store(true, Ordering::SeqCst);
             if !reveal {
                 self.open_settled();
@@ -1989,11 +1983,7 @@ impl LxApp {
 
     /// Another main took this lxapp's place in front of a desktop window.
     pub(crate) fn leave_front(&self) {
-        let args = crate::lifecycle::AppServiceEventArgs {
-            source: crate::lifecycle::AppServiceEventSource::Lxapp,
-            reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-        }
-        .to_json_string();
+        let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
         let _ = self.appservice_notify(AppServiceEvent::OnHide, Some(args));
         crate::lxapp::notify_current_page_host_visibility(&self.appid, false);
     }
@@ -2037,6 +2027,11 @@ impl LxApp {
             .unwrap_or_else(|e| e.into_inner())
             .map_or(Duration::MAX, |since| since.elapsed())
     }
+}
+
+/// The whole app came to the foreground, rather than this lxapp alone.
+fn is_by_host(payload: Option<&str>) -> bool {
+    event_field(payload, "reason").as_deref() == Some("foreground")
 }
 
 fn event_field(payload: Option<&str>, name: &str) -> Option<String> {

@@ -4969,13 +4969,7 @@ impl LxApp {
         if self.is_opened() && self.is_shown() {
             self.appservice_notify(
                 AppServiceEvent::OnShow,
-                Some(
-                    crate::lifecycle::AppServiceEventArgs {
-                        source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                        reason: crate::lifecycle::AppServiceEventReason::Open,
-                    }
-                    .to_json_string(),
-                ),
+                Some(crate::lifecycle::AppServiceEventReason::Open.to_args()),
             )?;
         }
         Ok(())
@@ -5599,11 +5593,6 @@ impl LxApp {
         }
         self.name_shown_page(&mut map);
         map.insert(
-            "source".to_string(),
-            serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
-                .unwrap_or_else(|_| serde_json::Value::String("lxapp".to_string())),
-        );
-        map.insert(
             "reason".to_string(),
             serde_json::to_value(crate::lifecycle::AppServiceEventReason::SwitchBack)
                 .unwrap_or_else(|_| serde_json::Value::String("switchBack".to_string())),
@@ -5624,11 +5613,6 @@ impl LxApp {
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
             self.name_shown_page(map);
-            map.insert(
-                "source".to_string(),
-                serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
-                    .unwrap_or_else(|_| serde_json::Value::String("lxapp".to_string())),
-            );
             map.insert(
                 "reason".to_string(),
                 serde_json::to_value(if already_open {

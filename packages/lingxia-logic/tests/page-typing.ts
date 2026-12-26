@@ -40,6 +40,21 @@ defineApp({
 });
 
 defineApp({
+  onShow({ reason }) {
+    if (reason === 'open') return;
+    // @ts-expect-error a hide has its own reasons
+    void (reason === 'close');
+  },
+  onHide({ reason }) {
+    void (reason === 'close');
+  },
+  // @ts-expect-error a screenshot says nothing more
+  onScreenshot(event) {
+    void event;
+  },
+});
+
+defineApp({
   // @ts-expect-error onOpen returns a navigation target, not a page name
   onOpen: () => 'detail',
 });

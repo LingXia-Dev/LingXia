@@ -218,7 +218,7 @@ export default defineApp({
     const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
     if (!loaded.ok) console.warn('session not restored', loaded.error);
   },
-  onShow({ source, reason }) {},  // also onHide, onScreenshot, onOpen, onError
+  onShow({ reason }) {},  // also onHide, onScreenshot, onOpen, onError
 });
 ```
 

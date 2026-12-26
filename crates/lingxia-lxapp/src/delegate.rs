@@ -137,11 +137,7 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
 }
 
 fn notify_lxapp_close(app: &Arc<LxApp>) {
-    let args = crate::lifecycle::AppServiceEventArgs {
-        source: crate::lifecycle::AppServiceEventSource::Lxapp,
-        reason: crate::lifecycle::AppServiceEventReason::Close,
-    }
-    .to_json_string();
+    let args = crate::lifecycle::AppServiceEventReason::Close.to_args();
     if let Err(error) = app.appservice_notify(AppServiceEvent::OnHide, Some(args)) {
         error!("Failed to trigger onHide service: {}", error).with_appid(app.appid.clone());
     }
@@ -247,11 +243,7 @@ impl LxAppDelegate for LxApp {
             && previous_appid != self.appid
             && let Some(previous) = lxapp::try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventArgs {
-                source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-            }
-            .to_json_string();
+            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
             let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
         }
 
@@ -352,11 +344,6 @@ impl LxAppDelegate for LxApp {
         };
         if let serde_json::Value::Object(map) = &mut args {
             self.name_shown_page(map);
-            map.insert(
-                "source".to_string(),
-                serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)
-                    .unwrap_or_else(|_| serde_json::Value::String("lxapp".to_string())),
-            );
             map.insert(
                 "reason".to_string(),
                 serde_json::to_value(if was_already_opened {

@@ -3177,11 +3177,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventArgs {
-                source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-            }
-            .to_json_string();
+            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
             let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
             if let Some(manager) = get_lxapps_manager() {
                 manager.make_current(&self.appid);
@@ -3427,11 +3423,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventArgs {
-                source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-            }
-            .to_json_string();
+            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
             let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
         }
         Ok(())
