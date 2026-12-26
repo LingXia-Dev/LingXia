@@ -18,7 +18,8 @@ pub(super) fn watch() {
             let location = info
                 .location()
                 .map(|at| format!("{}:{}", at.file(), at.line()));
-            LOCATION.with(|slot| *slot.borrow_mut() = location);
+            // A thread at its end has lost the slot; the hook behind this one still has its say.
+            let _ = LOCATION.try_with(|slot| *slot.borrow_mut() = location);
             previous(info);
         }));
     });
