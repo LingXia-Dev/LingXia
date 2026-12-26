@@ -433,6 +433,8 @@ struct Inner<A: PlatformAdapter> {
     /// Input resolved on the presented frame, oldest first; every worker frame runs it before
     /// it renders.
     input: Mutex<std::collections::VecDeque<dispatch::Queued<A>>>,
+    /// The newest input-method request that ran on the worker, by its number in `requests_sent`.
+    requests_ran: std::sync::atomic::AtomicU64,
     /// Set off the main thread when a park or reload is requested; the request itself runs later.
     stale: StaleMark,
     /// The View timers' stopwatch and wake; the worker reads it around every job.
@@ -502,6 +504,8 @@ struct Main<F> {
     wake_missed: bool,
     /// Input-method requests on the worker; their View changes land when they return.
     inputs_in_flight: u32,
+    /// How many input-method requests went to the worker.
+    requests_sent: u64,
     /// The newest input request serial the platform has a reply for.
     replied_input: u64,
     /// Bumped per queued input: a frame started before the latest one misses it.
@@ -819,6 +823,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 page: Mutex::new(None),
                 session_connection: Default::default(),
                 input: Mutex::new(Default::default()),
+                requests_ran: Default::default(),
                 stale: StaleMark(Default::default()),
                 timers: Mutex::new(Default::default()),
                 main: Mutex::new(Main {
@@ -854,6 +859,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     acked_flight: 0,
                     wake_missed: false,
                     inputs_in_flight: 0,
+                    requests_sent: 0,
                     replied_input: 0,
                     input_seq: 0,
                     next_prepared: None,

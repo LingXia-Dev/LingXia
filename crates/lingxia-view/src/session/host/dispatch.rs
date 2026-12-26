@@ -5,6 +5,7 @@ use crate::platform::PlatformAdapter;
 use crate::session::ViewSession;
 use crate::session::lifecycle::{CommitTicket, PageTicket};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 pub(super) type Activation = Box<dyn FnOnce(&mut ViewSession) -> Result<bool, String> + Send>;
 
@@ -85,6 +86,8 @@ pub(super) enum Shows {
 /// Input waiting for the worker.
 pub(super) struct Queued<A: PlatformAdapter> {
     page: PageTicket,
+    /// The input-method requests sent before it, which run first: a handler reads what was typed.
+    after: u64,
     /// `run` calls the page's handler: `Ok(true)` says it ran, not that it changed anything.
     event: bool,
     run: Activation,
@@ -460,11 +463,11 @@ impl<A: PlatformAdapter> Inner<A> {
                         false,
                         Box::new(move |session| {
                             let run = session.editor_key(commit, handle, &identity, key)?;
-                            passed.store(run.left, std::sync::atomic::Ordering::Release);
+                            passed.store(run.left, Ordering::Release);
                             Ok(run.ran)
                         }),
                         move |inner| {
-                            if left.load(std::sync::atomic::Ordering::Acquire) {
+                            if left.load(Ordering::Acquire) {
                                 inner.editor_key_left(key, repeat, page);
                             }
                         },
@@ -481,11 +484,11 @@ impl<A: PlatformAdapter> Inner<A> {
                         false,
                         Box::new(move |session| {
                             let moved = session.scroll_editor(&identity, key)?;
-                            stayed.store(!moved, std::sync::atomic::Ordering::Release);
+                            stayed.store(!moved, Ordering::Release);
                             Ok(moved)
                         }),
                         move |inner, _| {
-                            if still.load(std::sync::atomic::Ordering::Acquire) {
+                            if still.load(Ordering::Acquire) {
                                 let effects = inner.main().interaction.scroll_around(&around, key);
                                 inner.deliver(effects);
                             }
@@ -882,11 +885,13 @@ impl<A: PlatformAdapter> Inner<A> {
         run: Activation,
         done: Done<A>,
     ) {
+        let after = self.main().requests_sent;
         self.input
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .push_back(Queued {
                 page,
+                after,
                 event,
                 run,
                 done,
@@ -916,7 +921,11 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.work(
             Guard::Page(page),
-            |inner, session| Ok(inner.run_input(session)),
+            move |inner, session| {
+                // Those before it ran, or went with their page.
+                inner.requests_ran.fetch_max(after, Ordering::AcqRel);
+                Ok(inner.run_input(session))
+            },
             move |inner, result| match result {
                 Some(Ok(run)) => inner.input_ran(run, false),
                 Some(Err(error)) => {
@@ -930,15 +939,17 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
-    /// Run queued input against `session`, oldest first. Worker only.
+    /// Run queued input against `session`, oldest first, up to one behind a letter that has not run:
+    /// a frame may have been queued before both. Its own job runs that. Worker only.
     pub(super) fn run_input(self: &Arc<Self>, session: &mut ViewSession) -> InputRun<A> {
         self.set_loudness(session);
-        let queued: Vec<_> = self
-            .input
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .drain(..)
-            .collect();
+        let queued: Vec<_> = {
+            let ran = self.requests_ran.load(Ordering::Acquire);
+            let mut queue = self.input.lock().unwrap_or_else(|p| p.into_inner());
+            let due = queue.iter().take_while(|queued| queued.after <= ran);
+            let due = due.count();
+            queue.drain(..due).collect()
+        };
         let mut changed = None;
         let mut heard = false;
         let mut last = None;
@@ -946,6 +957,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let mut panicked = None;
         for Queued {
             page,
+            after: _,
             event,
             run,
             done,
@@ -1274,11 +1286,17 @@ impl<A: PlatformAdapter> Inner<A> {
         reply: Box<dyn FnOnce(Option<String>) + Send>,
     ) {
         let page = self.lifecycle.page();
-        self.main().inputs_in_flight += 1;
+        let number = {
+            let mut main = self.main();
+            main.inputs_in_flight += 1;
+            main.requests_sent += 1;
+            main.requests_sent
+        };
         let submits = self.hold_submit(&request);
         self.work(
             Guard::Page(page),
             move |inner, session| {
+                inner.requests_ran.fetch_max(number, Ordering::AcqRel);
                 let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
                 let edit = parsed["op"] == "edit";
                 let fill = parsed["op"] == "fill";

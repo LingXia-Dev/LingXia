@@ -219,6 +219,38 @@ fn select_all_behind_an_unanswered_deletion_takes_what_is_left() {
 }
 
 #[test]
+fn a_key_s_handler_hears_the_letter_typed_before_it_though_a_frame_was_queued_first() {
+    let page = "function render(){const v=useLocal(''),sent=useLocal('');return h('page',{},h('textarea',{'data-testid':'q',bind:v,autoFocus:true,'aria-label':'Q',keys:{Enter(e){e.preventDefault();sent.set(v.value);v.set('')}}}),h('text',{'data-testid':'sent'},sent.value||'-'))}";
+    let bench = open("test-key-order", page);
+    let (identity, token) = bench.focus("q");
+    let letter = |text: &str| {
+        let request = serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,
+            "edits":[{"op":"replace","text":text,"cursor":1,"composing":false}]});
+        bench.host.input(request.to_string(), |_| {});
+    };
+    letter("hell");
+    bench.settle();
+    // The worker is busy while a frame, the letter and the key arrive.
+    let (go, busy) = channel();
+    bench.platform.workers[0].run(move |_| {
+        let _ = busy.recv_timeout(Duration::from_secs(30));
+    });
+    bench.host.request_frame();
+    while let Ok(task) = bench.platform.tasks.try_recv() {
+        task();
+    }
+    if std::mem::take(&mut bench.host.adapter().log.lock().unwrap().vsync) {
+        bench.host.vsync();
+    }
+    letter("o");
+    assert!(bench.host.editor_key(Key::Activate));
+    go.send(()).unwrap();
+    bench.settle();
+    assert_eq!(bench.text("sent"), "hello");
+    assert_eq!(node(&bench, "q")["input"]["value"], "");
+}
+
+#[test]
 fn a_page_that_leaves_the_screen_forgets_what_waits() {
     let bench = open("test-hold-hidden", BLOCKS);
     assert!(bench.host.editor_key(Key::Activate));
