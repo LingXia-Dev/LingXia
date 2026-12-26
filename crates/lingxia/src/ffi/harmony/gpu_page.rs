@@ -4,7 +4,7 @@ use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage
 use lingxia_view_harmony::lingxia_view::platform::{DeviceFacts, HostChrome};
 use lingxia_view_harmony::lingxia_view::session::host::{Failure, TransitionEvent};
 use lingxia_view_harmony::lingxia_view::session::lifecycle::ConnectionTicket;
-use lingxia_view_harmony::{Page, Shell};
+use lingxia_view_harmony::{Clipboard, Page, Shell};
 use lxapp::{GpuViewGeneration, PageInstance};
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::*;
@@ -49,12 +49,17 @@ pub(crate) fn broadcast_time_changed() {
 
 /// `GpuPages.event(token, kind, payload)` on the ArkTS side.
 fn arkts(token: Token, kind: &str, payload: &str) {
+    arkts_called(token, kind, payload);
+}
+
+/// As [`arkts`], for a call that is answered; false when it was not made.
+fn arkts_called(token: Token, kind: &str, payload: &str) -> bool {
     let token = token.to_string();
-    if let Err(error) =
-        lingxia_messaging::arkts::call_arkts("gpuPageEvent", &[&token, kind, payload])
-    {
+    let called = lingxia_messaging::arkts::call_arkts("gpuPageEvent", &[&token, kind, payload]);
+    if let Err(error) = &called {
         log::warn!(target: "lingxia_view", "GPU page {token} {kind}: {error}");
     }
+    called.is_ok()
 }
 
 /// Automation touches for GPU pages, by webtag; WebView pages have no driver here.
@@ -301,9 +306,11 @@ impl Shell for Bridge {
     fn copy_text(&self, text: &str) {
         arkts(0, "copy", text);
     }
-    fn paste(&self, done: Box<dyn FnOnce(Option<String>) + Send>) {
-        log::warn!(target: "lingxia_view", "VIEW_ACCESSIBILITY: paste needs the clipboard bridge");
-        done(None);
+    fn cut_text(&self, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>) {
+        ask_clipboard("cut", text, done);
+    }
+    fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>) {
+        ask_clipboard("readClipboard", "", done);
     }
     fn text_menu(&self, token: i64, menu: &str) {
         arkts(token, "textMenu", menu);
@@ -413,7 +420,33 @@ fn clear_harmony_webviews_ui(token: Token) {
 type ScreenshotWaiters = std::sync::Mutex<HashMap<u64, Box<dyn FnOnce(Option<String>) + Send>>>;
 static SCREENSHOT_WAITERS: std::sync::LazyLock<ScreenshotWaiters> =
     std::sync::LazyLock::new(Default::default);
-static NEXT_SCREENSHOT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+static NEXT_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+type ClipboardWaiters = std::sync::Mutex<HashMap<u64, Box<dyn FnOnce(Clipboard) + Send>>>;
+static CLIPBOARD_WAITERS: std::sync::LazyLock<ClipboardWaiters> =
+    std::sync::LazyLock::new(Default::default);
+
+/// `GpuPages` does `kind` with the clipboard and answers with what that then holds.
+fn ask_clipboard(kind: &str, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>) {
+    let id = NEXT_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    CLIPBOARD_WAITERS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(id, done);
+    if !arkts_called(id as Token, kind, text) {
+        clipboard_read(id, Clipboard::Empty);
+    }
+}
+
+fn clipboard_read(id: u64, clipboard: Clipboard) {
+    let waiter = CLIPBOARD_WAITERS
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&id);
+    if let Some(waiter) = waiter {
+        waiter(clipboard);
+    }
+}
 
 struct HarmonyPage {
     token: Token,
@@ -536,7 +569,7 @@ impl NativePage for HarmonyPage {
                 && gpu_page::webviews::has_webviews(token)
                 && with_page(token, |_| ()).is_some();
             if has_webviews {
-                let req_id = NEXT_SCREENSHOT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let req_id = NEXT_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let reply_cell = Arc::new(std::sync::Mutex::new(Some(reply)));
                 let fallback_reply = Arc::clone(&reply_cell);
                 SCREENSHOT_WAITERS
@@ -926,11 +959,15 @@ pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {
         5 => MenuAction::Redo,
         _ => return false,
     };
-    with_page(token, |page| {
-        page.with_host(|host| host.text_menu_action(action))
-    })
-    .flatten()
-    .unwrap_or(false)
+    with_page(token, |page| page.text_menu_action(action)).unwrap_or(false)
+}
+
+/// The clipboard after a `readClipboard` or `cut` event: whether it says it holds text, and the text.
+#[napi]
+pub fn gpu_page_clipboard_read(request_id: String, offered: bool, text: String) {
+    if let Ok(id) = request_id.parse::<u64>() {
+        clipboard_read(id, Clipboard::read(offered, text));
+    }
 }
 
 /// A credential field's autofill proxy holds `text`: typed, or filled by Password Vault.
@@ -953,9 +990,7 @@ pub fn gpu_page_autofill_blurred(token: i64, identity: String) {
 
 #[napi]
 pub fn gpu_page_text_menu_dismissed(token: i64) {
-    with_page(token, |page| {
-        page.with_host(|host| host.text_menu_dismissed())
-    });
+    with_page(token, |page| page.text_menu_dismissed());
 }
 
 #[napi]

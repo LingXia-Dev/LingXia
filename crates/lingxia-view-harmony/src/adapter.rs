@@ -10,7 +10,9 @@ use lingxia_view::renderer::gpu::{SURFACE_REFUSED, SurfaceSource};
 use lingxia_view::renderer::pool::Mailbox;
 use lingxia_view::renderer::surfaces::{self, Route, Target};
 use lingxia_view::renderer::window_buffers::Kept;
-use lingxia_view::session::host::{Failure, FrameSnapshot, FrameTiming, WeakViewHost};
+use lingxia_view::session::host::{
+    Failure, FrameSnapshot, FrameTiming, MenuTarget, TextMenu, WeakViewHost,
+};
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -76,6 +78,8 @@ pub struct HarmonyAdapter {
     target: Mutex<Target>,
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     highlights: Mutex<[Option<usize>; 2]>,
+    /// The text menu shown, and as ArkTS last got it.
+    menu: Mutex<Option<(TextMenu, String)>>,
     modal: AtomicBool,
     fullscreen: AtomicBool,
     /// The bar-snapshot generation the last presented frame draws; 0 when none.
@@ -103,6 +107,23 @@ struct Held {
     kept: Kept,
     /// The window shows the last CPU frame drawn as long as `HarmonyAdapter::buffers` is this.
     shown: Option<u64>,
+}
+
+/// `menu` as the frame contract's `TextMenu` JSON. The core points an editor's at the whole field;
+/// the bar goes to what is selected.
+fn at_selection(mut menu: TextMenu, frame: &FrameSnapshot) -> String {
+    if let MenuTarget::Editor { identity } = &menu.target
+        && let Some(geometry) = frame
+            .frame
+            .nodes
+            .iter()
+            .find(|node| *node.identity == **identity)
+            .and_then(|node| node.input.as_ref()?.geometry.as_ref())
+    {
+        menu.anchor =
+            crate::typing::bar_anchor(&geometry.selection, geometry.caret, geometry.content_bounds);
+    }
+    serde_json::to_string(&menu).unwrap_or_default()
 }
 
 impl HarmonyAdapter {
@@ -171,6 +192,7 @@ impl HarmonyAdapter {
             target: Mutex::new(Target::Waiting),
             images: Mutex::new(HashMap::new()),
             highlights: Mutex::new([None; 2]),
+            menu: Mutex::new(None),
             modal: AtomicBool::new(false),
             fullscreen: AtomicBool::new(false),
             chrome_snapshot: AtomicU64::new(0),
@@ -216,6 +238,25 @@ impl HarmonyAdapter {
     pub(crate) fn begin_gesture(&self) {
         self.claimed.store(false, Ordering::Relaxed);
         lock(&self.pointers).clear();
+    }
+
+    /// The bar goes where the selection of `frame` is; ArkTS hears only of a change.
+    fn move_menu(&self, frame: &FrameSnapshot) {
+        let mut shown = lock(&self.menu);
+        let Some((menu, sent)) = shown.as_mut() else {
+            return;
+        };
+        let next = at_selection(menu.clone(), frame);
+        if next != *sent {
+            sent.clone_from(&next);
+            drop(shown);
+            self.shell.text_menu(self.token, &next);
+        }
+    }
+
+    /// ArkTS closed the menu itself.
+    pub(crate) fn menu_closed(&self) {
+        *lock(&self.menu) = None;
     }
 
     fn snapshot(&self) -> Option<Arc<FrameSnapshot>> {
@@ -928,6 +969,7 @@ impl HostEvents for HarmonyAdapter {
             self.shell.chrome_snapshot(self.token, chrome);
         }
         self.place_handles(frame);
+        self.move_menu(frame);
         let orientation = frame.metrics.video_orientation;
         if std::mem::replace(&mut *lock(&self.orientation), orientation) != orientation {
             self.shell.video_orientation(self.token, orientation);
@@ -987,10 +1029,11 @@ impl HostEvents for HarmonyAdapter {
     fn copy_text(&self, text: &str) {
         self.shell.copy_text(text);
     }
-    fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
-        let json = menu
-            .and_then(|menu| serde_json::to_string(menu).ok())
-            .unwrap_or_default();
+    fn text_menu(&self, menu: Option<&TextMenu>) {
+        let shown = menu.cloned().zip(self.snapshot());
+        let shown = shown.map(|(menu, frame)| (menu.clone(), at_selection(menu, &frame)));
+        let json = shown.as_ref().map_or("", |(_, json)| json).to_owned();
+        *lock(&self.menu) = shown;
         self.shell.text_menu(self.token, &json);
     }
     fn cursor(&self, cursor: Option<lingxia_view::interaction::cursor::Cursor>) {

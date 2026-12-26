@@ -2,18 +2,20 @@
 //! the IME C API into [`Typed`] input; the IME queries text around the caret synchronously from
 //! its own thread.
 use crate::typing::{
-    Asks, Fill, Ime, Mirror, Press, Typed, go, replace_all_edits, replay, select_edits, take,
+    Asks, Clipboard, Fill, Ime, Mirror, Next, Press, Typed, extended, go, replace_all_edits,
+    replay, select_edits, take,
 };
-use crate::{dispatch, pages, sys};
+use crate::{Shell, dispatch, pages, sys};
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
 use lingxia_view::interaction::view::Key;
 use lingxia_view::platform::{EditOutcome, Hold};
-use lingxia_view::session::host::FrameSnapshot;
+use lingxia_view::session::host::{FrameSnapshot, MenuAction};
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::Duration;
 
 macro_rules! ime_of {
     ($input:expr) => {
@@ -44,37 +46,99 @@ fn mirror<T>(work: impl FnOnce(&mut Mirror) -> T) -> Option<T> {
 
 /// Main thread: sends one `edit` batch for the mirrored editor and reports the caret.
 fn send(edits: Vec<Value>, submit: bool) {
-    let Some((page, request, caret)) = mirror(|m| {
+    let Some((page, editor, request, caret)) = mirror(|m| {
         m.in_flight += 1;
         let request = json!({
             "op": "edit", "identity": m.identity, "token": m.token,
             "edits": edits, "submit": submit,
         });
-        (m.page, request, m.caret())
+        (m.page, m.token, request, m.caret())
     }) else {
         return;
     };
+    pages::with(page, |host| host.caret(true, Some(caret)));
+    ask(page, editor, &request);
+}
+
+fn ask(page: i64, editor: u64, request: &Value) {
     pages::with(page, |host| {
-        host.caret(true, Some(caret));
-        host.input(request.to_string(), |reply| {
+        host.input(request.to_string(), move |reply| {
             if reply.is_none() {
                 log::debug!(target: "lingxia_view", "VIEW_INPUT: edit batch went stale");
             }
-            on_main(|| answered(reply));
+            on_main(move || answered(page, editor, reply));
         });
     });
 }
 
-/// Main thread: the core answered an edit batch.
-fn answered(reply: Option<String>) {
+/// Main thread: the core answered an edit batch of the editor of edit token `editor`.
+fn answered(page: i64, editor: u64, reply: Option<String>) {
     let reply: Value = reply
         .and_then(|reply| serde_json::from_str(&reply).ok())
         .unwrap_or_default();
-    let settled = mirror(|m| m.answered(&reply).then(|| (m.page, m.caret())));
-    if let Some(Some((page, caret))) = settled {
+    let settled = mirror(|m| (m.token == editor && m.answered(&reply)).then(|| m.caret()));
+    if let Some(Some(caret)) = settled {
         pages::with(page, |host| host.caret(true, Some(caret)));
         os::update();
     }
+    resume(page);
+}
+
+/// How long what is typed waits for the clipboard: another device's may take seconds.
+const CLIPBOARD: Duration = Duration::from_secs(2);
+
+/// Main thread: `ask` asks the clipboard for the connected editor, `then` takes the answer.
+fn ask_clipboard(
+    page: i64,
+    ask: impl FnOnce(&dyn Shell, Box<dyn FnOnce(Clipboard) + Send>),
+    then: impl FnOnce(&mut Mirror, u64, Clipboard) -> Next + Send + 'static,
+) {
+    let Some(shell) = pages::with(page, |host| host.adapter().shell.clone()) else {
+        return;
+    };
+    let Some((editor, asked)) = mirror(|m| (m.token, m.ask_clipboard())) else {
+        return;
+    };
+    let late = move || stop_asking(page, editor, Some(asked));
+    dispatch::post_after(CLIPBOARD, Box::new(late));
+    let done = move |clipboard| {
+        on_main(move || {
+            let next = mirror(|m| (m.token == editor).then(|| then(m, asked, clipboard)));
+            match next.flatten() {
+                Some(Next::Ask(request)) => return self::ask(page, editor, &request),
+                Some(Next::Edits(edits)) => send(edits, false),
+                Some(Next::Bar) => {
+                    pages::with(page, |host| host.text_handle_drag(false));
+                }
+                Some(Next::Nothing) | None => {}
+            }
+            resume(page);
+        });
+    };
+    ask(&*shell, Box::new(done));
+}
+
+fn stop_asking(page: i64, editor: u64, asked: Option<u64>) {
+    if mirror(|m| m.token == editor && m.stop_asking(asked)) == Some(true) {
+        resume(page);
+    }
+}
+
+/// Main thread: the focus is about to leave the connected editor, and what waits for the clipboard
+/// was typed into it.
+fn leaving(page: i64) {
+    if let Some(editor) = mirror(|m| (m.page == page).then_some(m.token)).flatten() {
+        stop_asking(page, editor, None);
+    }
+}
+
+/// Main thread: an action of the bar over the connected editor; false when there is none.
+pub(crate) fn menu(page: i64, action: MenuAction) -> bool {
+    let editing = editing(page);
+    if editing {
+        typed(|_| Typed::Menu(action));
+    }
+    editing
 }
 
 #[derive(Default)]
@@ -102,8 +166,18 @@ fn forget_focusing(page: i64) {
     focusing.take_if(|focusing| *focusing == page);
 }
 
+/// Only the core knows the text and the selection what is typed now would meet.
+fn moved(page: i64) -> bool {
+    mirror(|m| m.page == page && m.moved) == Some(true)
+}
+
+fn unsettled(page: i64) -> bool {
+    let field = MIRROR.lock().unwrap_or_else(|p| p.into_inner());
+    crate::typing::unsettled(focusing(page), field.as_ref().filter(|m| m.page == page))
+}
+
 fn waits(page: i64) -> bool {
-    focusing(page) || held(page, |held| held.input.waits())
+    unsettled(page) || held(page, |held| held.input.waits())
 }
 
 /// The page the input method types into: its editor may be gone, and the next one not here yet.
@@ -203,7 +277,8 @@ fn act_key(page: i64, press: Press, ours: bool) -> bool {
         }
         if press.key != Some(Key::Tab) {
             let multiline = mirror(|m| m.multiline) == Some(true);
-            let Some(typed) = press.typed(multiline).filter(|_| ours) else {
+            let typed = press.typed(multiline);
+            let Some(typed) = typed.filter(|typed| ours || matches!(typed, Typed::Menu(_))) else {
                 return false;
             };
             act(page, typed);
@@ -221,6 +296,10 @@ fn typed(input: impl FnOnce(u64) -> Typed) {
         return;
     };
     let input = input(mirror(|m| m.token).unwrap_or_default());
+    if moved(page) && matches!(input, Typed::Select { .. }) {
+        // Its offsets are in a text the core is about to change.
+        return;
+    }
     if waits(page) {
         held(page, |held| held.input.other(input));
     } else {
@@ -232,7 +311,7 @@ fn typed(input: impl FnOnce(u64) -> Typed) {
 fn resume(page: i64) {
     replay(
         || {
-            if focusing(page) {
+            if unsettled(page) {
                 return None;
             }
             let connected = editing(page);
@@ -251,6 +330,18 @@ fn act(page: i64, input: Typed) {
     match mirror(|m| take(m, input)) {
         Some(Asks::Edits(edits)) => send(edits, false),
         Some(Asks::Submit) => send(Vec::new(), true),
+        Some(Asks::Copy(text)) => {
+            pages::with(page, |host| host.adapter().shell.copy_text(&text));
+        }
+        Some(Asks::Cut(text)) => {
+            let copied = text.clone();
+            ask_clipboard(
+                page,
+                move |shell, done| shell.cut_text(&copied, done),
+                move |m, asked, clipboard| m.cut(asked, text, clipboard),
+            );
+        }
+        Some(Asks::Paste) => ask_clipboard(page, |shell, done| shell.paste(done), Mirror::pasted),
         Some(Asks::Nothing) | None => {}
     }
 }
@@ -445,6 +536,7 @@ pub(crate) fn focus_editor(
 
 /// Ask the core to focus editor `identity` of frame `generation`, then run `then` on the mirror.
 fn focus(page: i64, identity: &str, generation: u64, then: Option<AfterFocus>) {
+    leaving(page);
     *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = Some(page);
     let request = json!({"op": "focus", "identity": identity, "generation": generation});
     let identity = identity.to_owned();
@@ -570,6 +662,7 @@ pub(crate) fn edit_text(
 /// An activation ends text input on page `page`: detach the keyboard and blur the editor in the
 /// core, so a frame drawn before it saw the blur does not raise the keyboard again.
 pub(crate) fn disconnect(page: i64) {
+    leaving(page);
     let Some(was) = drop_connection(page) else {
         return;
     };
@@ -749,8 +842,8 @@ mod os {
     }
 
     unsafe extern "C" fn extend_action(_: *mut sys::InputMethod_TextEditorProxy, action: i32) {
-        if action == 0 {
-            on_main(|| typed(|_| Typed::SelectAll));
+        if let Some(action) = extended(action) {
+            on_main(move || typed(|_| Typed::Menu(action)));
         }
     }
 

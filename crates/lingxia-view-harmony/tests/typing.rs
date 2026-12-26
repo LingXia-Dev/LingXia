@@ -6,9 +6,12 @@ mod typing;
 
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::view::Key;
+use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
-use typing::{Asks, Mirror, Press, Typed, replay, take};
+use typing::{
+    Asks, Clipboard, Mirror, Next, Press, Typed, bar_anchor, extended, replay, take, unsettled,
+};
 
 fn mirror(token: u64, text: &str) -> Mirror {
     let at = text.encode_utf16().count();
@@ -20,6 +23,9 @@ fn ops(asks: Asks) -> Vec<Value> {
     match asks {
         Asks::Edits(edits) => edits,
         Asks::Submit => vec![json!("submit")],
+        Asks::Copy(text) => vec![json!({ "copy": text })],
+        Asks::Cut(text) => vec![json!({ "cut": text })],
+        Asks::Paste => vec![json!("paste")],
         Asks::Nothing => Vec::new(),
     }
 }
@@ -104,7 +110,7 @@ fn select_all_behind_an_unanswered_deletion_leaves_the_length_to_the_core() {
     let mut field = mirror(1, "abc");
     ops(take(&mut field, Typed::Caret(CaretKey::Backspace)));
     assert_eq!(
-        ops(take(&mut field, Typed::SelectAll)),
+        ops(take(&mut field, Typed::Menu(MenuAction::SelectAll))),
         [json!({"op": "selectAll"})]
     );
     let stale = Typed::Select {
@@ -164,8 +170,205 @@ fn a_backspace_at_the_start_still_goes_to_the_core() {
     let mut field = mirror(1, "");
     let before = 1;
     let asked = ops(take(&mut field, Typed::Delete { before, after: 0 }));
+    let key = ops(take(&mut field, Typed::Caret(CaretKey::Backspace)));
+    assert_eq!(asked, key);
+    assert_eq!(asked[0]["toward"], "back");
+}
+
+#[test]
+fn a_delete_of_one_is_a_key_press_and_takes_an_emoji_whole() {
+    let delete = |before, after| {
+        let mut field = mirror(1, "a\u{1f600}\u{1f600}");
+        (field.anchor, field.focus) = (3, 3);
+        let asked = ops(take(&mut field, Typed::Delete { before, after }));
+        assert!(
+            field.moved || before + after > 1,
+            "only the core knows how much"
+        );
+        asked
+    };
+    let key = |key| ops(take(&mut mirror(1, "a"), Typed::Caret(key)));
+    assert_eq!(delete(1, 0), key(CaretKey::Backspace));
+    assert_eq!(delete(0, 1), key(CaretKey::Delete));
+    // More than one is a stretch of text the keyboard counted itself.
+    assert_eq!(delete(3, 0)[0]["op"], "deleteSurrounding");
+}
+
+fn selected(text: &str, anchor: u32, focus: u32) -> Mirror {
+    let mut field = mirror(1, text);
+    (field.anchor, field.focus) = (anchor, focus);
+    field
+}
+
+fn removal() -> Value {
+    json!({"op": "replace", "text": "", "cursor": 1, "composing": false})
+}
+
+#[test]
+fn a_backspace_or_delete_removes_what_is_selected_and_no_more() {
+    for (before, after) in [(1, 0), (0, 1)] {
+        let mut field = selected("abcd", 3, 1);
+        let asked = ops(take(&mut field, Typed::Delete { before, after }));
+        assert_eq!(asked, [removal()]);
+        assert_eq!(String::from_utf16(&field.text).unwrap(), "ad");
+        assert_eq!((field.anchor, field.focus), (1, 1));
+    }
+}
+
+#[test]
+fn ctrl_keys_are_the_editor_s_commands() {
+    for (key, action) in [
+        (Key::Mod('A'), MenuAction::SelectAll),
+        (Key::Mod('C'), MenuAction::Copy),
+        (Key::Mod('X'), MenuAction::Cut),
+        (Key::Mod('V'), MenuAction::Paste),
+        (Key::Mod('Z'), MenuAction::Undo),
+        (Key::Mod('Y'), MenuAction::Redo),
+        (Key::ModShift('Z'), MenuAction::Redo),
+    ] {
+        assert!(
+            matches!(press(key).typed(true), Some(Typed::Menu(does)) if does == action),
+            "{action:?}"
+        );
+    }
+    for key in [Key::Mod('B'), Key::ModShift('C')] {
+        assert!(press(key).typed(true).is_none(), "{key:?}");
+    }
+    let mut field = mirror(1, "a");
+    let undo = ops(take(&mut field, Typed::Menu(MenuAction::Undo)));
+    assert_eq!(undo, [json!({"op": "undo"})]);
+    assert!(field.moved, "only the core knows what it leaves");
+}
+
+#[test]
+fn the_input_method_s_own_buttons_are_the_same_commands() {
+    let named = [0, 3, 4, 5].map(extended);
     assert_eq!(
-        asked,
-        [json!({"op": "deleteSurrounding", "before": 1, "after": 0, "codePoints": false})]
+        named,
+        [
+            Some(MenuAction::SelectAll),
+            Some(MenuAction::Cut),
+            Some(MenuAction::Copy),
+            Some(MenuAction::Paste),
+        ]
     );
+    assert_eq!(extended(1), None);
+}
+
+#[test]
+fn copy_and_cut_take_the_selection_but_never_from_a_password() {
+    let copied = |field: &mut Mirror, action| ops(take(field, Typed::Menu(action)));
+    let mut field = selected("a\u{1f600}b", 3, 1);
+    assert_eq!(
+        copied(&mut field, MenuAction::Copy),
+        [json!({"copy": "\u{1f600}"})]
+    );
+    assert_eq!(field.text.len(), 4);
+    assert_eq!(
+        copied(&mut field, MenuAction::Cut),
+        [json!({"cut": "\u{1f600}"})]
+    );
+    assert_eq!(field.text.len(), 4, "it goes once the clipboard has it");
+    (field.anchor, field.focus) = (1, 1);
+    assert!(
+        copied(&mut field, MenuAction::Copy).is_empty(),
+        "no selection"
+    );
+    let mut secret = selected("abc", 0, 3);
+    secret.secure = true;
+    for action in [MenuAction::Copy, MenuAction::Cut] {
+        assert!(copied(&mut secret, action).is_empty(), "{action:?}");
+    }
+    assert_eq!(secret.text.len(), 3);
+}
+
+#[test]
+fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
+    let read = |offered, text: &str| Clipboard::read(offered, text.into());
+    assert_eq!(read(true, "a"), Clipboard::Text("a".into()));
+    assert_eq!(read(true, ""), Clipboard::Withheld);
+    assert_eq!(read(false, ""), Clipboard::Empty);
+    let paste = |clipboard| {
+        let mut field = mirror(7, "");
+        let asked = field.ask_clipboard();
+        (field.pasted(asked, clipboard), field.moved, field.in_flight)
+    };
+    let request =
+        json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb", "plain": false});
+    let text = Clipboard::Text("a\nb".into());
+    assert_eq!(paste(text), (Next::Ask(request), true, 1));
+    let bar = paste(Clipboard::Withheld);
+    assert_eq!(
+        bar,
+        (Next::Bar, false, 0),
+        "the bar has the system's button"
+    );
+    assert_eq!(paste(Clipboard::Empty), (Next::Nothing, false, 0));
+}
+
+#[test]
+fn a_cut_removes_only_what_the_clipboard_took() {
+    let cut = |clipboard, at: [u32; 2]| {
+        let mut field = selected("abcd", 1, 3);
+        let asked = field.ask_clipboard();
+        (field.anchor, field.focus) = (at[0], at[1]);
+        let next = field.cut(asked, "bc".into(), clipboard);
+        (next, String::from_utf16(&field.text).unwrap())
+    };
+    let took = || Clipboard::Text("bc".into());
+    assert_eq!(
+        cut(took(), [1, 3]),
+        (Next::Edits(vec![removal()]), "ad".into())
+    );
+    assert_eq!(
+        cut(Clipboard::Empty, [1, 3]),
+        (Next::Nothing, "abcd".into())
+    );
+    let moved = cut(took(), [0, 1]);
+    assert_eq!(moved, (Next::Nothing, "abcd".into()), "no longer selected");
+}
+
+#[test]
+fn what_is_typed_while_the_clipboard_answers_waits_and_stays_in_its_field() {
+    let mut field = mirror(1, "x");
+    assert!(!unsettled(false, Some(&field)));
+    assert!(unsettled(true, Some(&field)), "another field is on its way");
+    let first = field.ask_clipboard();
+    assert!(unsettled(false, Some(&field)));
+    // The focus leaves, or it took too long: the letters go in before another field is there.
+    assert!(field.stop_asking(None));
+    assert!(!unsettled(false, Some(&field)));
+    assert_eq!(field.in_flight, 0, "frames count again");
+    let letters = ["a", "b"].map(|letter| Typed::Insert(letter.into()));
+    assert_eq!(played(&mut field, letters.into()), "xab");
+    // The end of that wait is not the end of the next one.
+    let second = field.ask_clipboard();
+    assert!(!field.stop_asking(Some(first)));
+    assert!(unsettled(false, Some(&field)));
+    assert!(field.stop_asking(Some(second)));
+    // An answer after all is still pasted.
+    let late = field.pasted(second, Clipboard::Text("p".into()));
+    assert!(matches!(late, Next::Ask(_)));
+    assert_eq!((field.in_flight, field.moved), (1, true));
+}
+
+#[test]
+fn what_waits_for_the_core_goes_on_when_it_answers_at_all() {
+    let mut field = mirror(1, "abc");
+    ops(take(&mut field, Typed::Caret(CaretKey::Left)));
+    field.in_flight += 1;
+    assert!(field.moved);
+    assert!(!field.answered(&Value::Null));
+    assert!(!field.moved);
+}
+
+#[test]
+fn the_bar_points_at_the_selected_lines_in_view_or_at_the_caret() {
+    let view = [10.0, 100.0, 200.0, 50.0];
+    let caret = [30.0, 110.0, 2.0, 20.0];
+    assert_eq!(bar_anchor(&[], caret, view), caret);
+    let lines = [[50.0, 80.0, 160.0, 20.0], [10.0, 100.0, 90.0, 20.0]];
+    assert_eq!(bar_anchor(&lines, caret, view), [10.0, 100.0, 200.0, 20.0]);
+    let above = bar_anchor(&[], [30.0, 40.0, 2.0, 20.0], view);
+    assert_eq!(above, [30.0, 100.0, 2.0, 0.0], "scrolled out");
 }

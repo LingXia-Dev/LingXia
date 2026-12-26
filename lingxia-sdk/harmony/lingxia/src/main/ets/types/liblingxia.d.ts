@@ -728,6 +728,8 @@ declare module 'liblingxia.so' {
   export function gpuPageScrollsRightAt(token: number, screenX: number, screenY: number): boolean;
   export function gpuPageTextMenuAction(token: number, action: number): boolean;
   export function gpuPageTextMenuDismissed(token: number): void;
+  /** Answers `gpuPageEvent(0, 'readClipboard', id)`: whether the clipboard says it holds text, and the text. */
+  export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string): void;
   export function gpuPageAutofillText(token: number, identity: string, text: string): void;
   export function gpuPageAutofillSubmit(token: number, identity: string): void;
   export function gpuPageAutofillBlurred(token: number, identity: string): void;

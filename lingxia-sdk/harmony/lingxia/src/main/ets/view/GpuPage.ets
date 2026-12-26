@@ -9,7 +9,7 @@ import { Lingxia } from '../app/Lingxia';
 import {
   GpuAutofillField, GpuClipMount, GpuFeedback, GpuPageModel, GpuRecovery, GpuSelectionHandles, GpuWebViewMount,
 } from './GpuPages';
-import { GpuFrameTextMenu, GpuFrameTextMenuTargetKinds } from './generated/GpuFrame';
+import { GpuFrameTextMenu } from './generated/GpuFrame';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { LingXiaWebView } from '../lxapp/LingXiaWebView';
@@ -172,6 +172,22 @@ const MENU_LABELS: Resource[] = [$r('app.string.lx_text_menu_cut'), $r('app.stri
 /** Text menu height and its gap to the selection, vp. */
 const MENU_HEIGHT = 40;
 const MENU_GAP = 8;
+const PASTE = 'paste';
+
+enum PastePlace {
+  /** In the bar with the other actions. */
+  BAR,
+  /** In a row of the page's own above the keyboard, where nothing floats, while the bar is open. */
+  ROW,
+  /** Nowhere: Ctrl+V and the keyboard's own Paste remain. */
+  NONE
+}
+
+/** The system lets the page read the clipboard only after a press of its own button, and it judges
+ *  where that button stands. */
+class PasteEntry {
+  static readonly place: PastePlace = PastePlace.BAR;
+}
 /** A handle's knob radius, and the touch target around it, vp. */
 const KNOB = 7;
 // Window stop/start lines sit with the container's in the device log.
@@ -435,7 +451,7 @@ export struct GpuPage {
   private onKeyboardShown: ((info: window.KeyboardInfo) => void) | null = null;
   private onKeyboardHidden: ((info: window.KeyboardInfo) => void) | null = null;
   /** The top of the keyboard panel on screen, device pixels; `null` while it is hidden. */
-  private keyboardTop: number | null = null;
+  @State keyboardTop: number | null = null;
   /** Set once the page goes, so a window lookup still in flight subscribes nothing. */
   private gone: boolean = false;
   /** The newest system configuration (font size, appearance) and the subscription that brings it. */
@@ -451,6 +467,7 @@ export struct GpuPage {
   @State menuWidth: number = 0;
   /** The page's size, vp, for keeping the menu on screen. */
   @State pageWidth: number = 0;
+  @State pageHeight: number = 0;
   /** Bumped when child WebView controllers attach or detach so `renderableWebEntries` refreshes. */
   @State childWebRev: number = 0;
   private webViewUiCallback: (action: string, info: WebViewInfo) => void = (_action: string, info: WebViewInfo) => {
@@ -876,42 +893,103 @@ export struct GpuPage {
       .hitTestBehavior(HitTestMode.None)
   }
 
-  /** Static-text menus only: an editor's actions run through its input connection, not here. */
-  private menuShown(): GpuFrameTextMenu | null {
-    const menu = this.page.textMenu;
-    return menu !== null && menu.target.kind === GpuFrameTextMenuTargetKinds.TEXT ? menu : null;
+  /** Where the page ends or the keyboard begins, page vp. */
+  private openBottom(): number {
+    return this.keyboardTop === null ? this.pageHeight
+      : Math.min(this.pageHeight, px2vp(this.keyboardTop - this.rect.y));
   }
 
-  /** Above the selection, or below it when the top inset leaves no room; kept on the page. */
+  private pasteInRow(menu: GpuFrameTextMenu): boolean {
+    return PasteEntry.place === PastePlace.ROW && menu.actions.indexOf(PASTE) >= 0;
+  }
+
+  private barActions(menu: GpuFrameTextMenu): string[] {
+    return menu.actions.filter((action: string) => MENU_ACTIONS.indexOf(action) >= 0
+      && (action !== PASTE || PasteEntry.place === PastePlace.BAR));
+  }
+
+  /** Above the selection, below it when the top inset leaves no room, over it when it fills the
+   *  page; kept on the page. */
   private menuPosition(menu: GpuFrameTextMenu): Position {
     const x = menu.anchor[0], y = menu.anchor[1], width = menu.anchor[2], height = menu.anchor[3];
     const top = px2vp(this.chromeInsets[0]);
     const above = y - MENU_GAP - MENU_HEIGHT;
     const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, 8), Math.max(this.pageWidth - this.menuWidth - 8, 8));
-    return { x: left, y: above >= top ? above : y + height + MENU_GAP };
+    const below = y + height + MENU_GAP;
+    const fits = below + MENU_HEIGHT <= this.openBottom();
+    return { x: left, y: above >= top ? above : fits ? below : top + MENU_GAP };
   }
 
   private menuContains(menu: GpuFrameTextMenu, x: number, y: number): boolean {
+    if (this.pasteInRow(menu) && y >= this.openBottom() - MENU_HEIGHT) {
+      return true;
+    }
     const at = this.menuPosition(menu);
     const left = Number(at.x), top = Number(at.y);
     return x >= left && x <= left + this.menuWidth && y >= top && y <= top + MENU_HEIGHT;
   }
 
+  private menuColor(): ResourceColor {
+    return this.page.chrome?.dark ? '#2C2E33' : Color.White;
+  }
+
+  private menuTextColor(): ResourceColor {
+    return this.page.chrome?.dark ? Color.White : '#202226';
+  }
+
+  /** The system refuses a button it finds hard to read or covered, so it has the bar's own opaque
+   *  colours and nothing over it. */
+  @Builder
+  pasteButton() {
+    PasteButton({ text: PasteDescription.PASTE, buttonType: ButtonType.Normal })
+      .fontSize(14)
+      .fontWeight(FontWeight.Normal)
+      .fontColor(this.menuTextColor())
+      .backgroundColor(this.menuColor())
+      .padding({ left: 12, right: 12 })
+      .height(MENU_HEIGHT)
+      .borderRadius(MENU_HEIGHT / 2)
+      .onClick((_: ClickEvent, result: PasteButtonOnClickResult) => {
+        if (result === PasteButtonOnClickResult.SUCCESS) {
+          gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(PASTE));
+        } else {
+          hilog.warn(LOG_DOMAIN, LOG_TAG, 'the system refused the paste button');
+        }
+      })
+  }
+
+  /** Shown when the bar must not hold the system's paste button. */
+  @Builder
+  pasteRow() {
+    Row() {
+      this.pasteButton()
+    }
+    .width('100%')
+    .height(MENU_HEIGHT)
+    .justifyContent(FlexAlign.End)
+    .backgroundColor(this.menuColor())
+    .position({ x: 0, y: this.openBottom() - MENU_HEIGHT })
+  }
+
   @Builder
   textMenu(menu: GpuFrameTextMenu) {
     Row() {
-      ForEach(menu.actions.filter((action: string) => MENU_ACTIONS.indexOf(action) >= 0), (action: string) => {
-        Text(MENU_LABELS[MENU_ACTIONS.indexOf(action)])
-          .fontSize(14)
-          .fontColor(this.page.chrome?.dark ? Color.White : '#202226')
-          .padding({ left: 12, right: 12 })
-          .height(MENU_HEIGHT)
-          .onClick(() => gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(action)))
+      ForEach(this.barActions(menu), (action: string) => {
+        if (action === PASTE) {
+          this.pasteButton()
+        } else {
+          Text(MENU_LABELS[MENU_ACTIONS.indexOf(action)])
+            .fontSize(14)
+            .fontColor(this.menuTextColor())
+            .padding({ left: 12, right: 12 })
+            .height(MENU_HEIGHT)
+            .onClick(() => gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(action)))
+        }
       }, (action: string) => action)
     }
     .height(MENU_HEIGHT)
     .borderRadius(MENU_HEIGHT / 2)
-    .backgroundColor(this.page.chrome?.dark ? '#2C2E33' : Color.White)
+    .backgroundColor(this.menuColor())
     .shadow(ShadowStyle.OUTER_DEFAULT_SM)
     .position(this.menuPosition(menu))
     .onAreaChange((_: Area, area: Area) => {
@@ -1032,9 +1110,15 @@ export struct GpuPage {
           }
         }, (end: number[] | null, which: number) => `${which}:${end?.join(',') ?? ''}`)
       }
-      if (this.menuShown() !== null) {
-        this.textMenu(this.menuShown() as GpuFrameTextMenu)
-      }
+      // Keyed as the feedback is: another selection moves the bar and may change its actions.
+      ForEach(this.page.textMenu !== null ? [this.page.textMenu] : [], (menu: GpuFrameTextMenu) => {
+        if (this.barActions(menu).length > 0) {
+          this.textMenu(menu)
+        }
+        if (this.pasteInRow(menu)) {
+          this.pasteRow()
+        }
+      }, (menu: GpuFrameTextMenu) => `${menu.actions.join(',')}@${menu.anchor.join(',')}`)
       // Keyed by panel: a new one gets new nodes, so its areas and presses are its own.
       ForEach(this.page.recovery !== null ? [this.page.recovery] : [], (recovery: GpuRecovery) => {
         this.recoveryPanel(recovery)
@@ -1045,7 +1129,7 @@ export struct GpuPage {
     .height('100%')
     .onTouch((event: TouchEvent) => {
       // A touch outside the menu closes it, as the system's floating menus do.
-      const menu = this.menuShown();
+      const menu = this.page.textMenu;
       const touch = event.touches[0];
       if (event.type === TouchType.Down && menu !== null && touch !== undefined
         && !this.menuContains(menu, this.pagePoint(touch)[0], this.pagePoint(touch)[1])) {
@@ -1066,6 +1150,7 @@ export struct GpuPage {
         this.page.origin = [x, y];
       }
       this.pageWidth = Number(area.width);
+      this.pageHeight = Number(area.height);
       this.trackOnScreen();
       this.remeasure();
     })

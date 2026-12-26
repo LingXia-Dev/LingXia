@@ -6,7 +6,7 @@ import { BusinessError, commonEventManager, pasteboard } from '@kit.BasicService
 import { LxLog } from '../app/LxLog';
 import { GpuFrameTextMenu } from './generated/GpuFrame';
 import {
-  gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
+  gpuPageClipboardRead, gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
 } from 'liblingxia.so';
 import { webview } from '@kit.ArkWeb';
 import { WebViewManager } from '../lxapp/WebViewBridge';
@@ -244,6 +244,15 @@ export class GpuPages {
     const token = Number.parseInt(tokenText);
     if (kind === 'copy') {
       GpuPages.copy(payload);
+      return true;
+    }
+    // Both are answered, by what stands in place of a page's token.
+    if (kind === 'cut') {
+      GpuPages.cut(tokenText, payload);
+      return true;
+    }
+    if (kind === 'readClipboard') {
+      GpuPages.readClipboard(tokenText);
       return true;
     }
     if (kind === 'create' || kind === 'overlayOpen') {
@@ -575,8 +584,36 @@ export class GpuPages {
     }
   }
 
-  private static copy(text: string): void {
-    pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text))
-      .catch((error: Object) => LxLog.e(TAG, `copy failed: ${error}`));
+  private static async copy(text: string): Promise<boolean> {
+    try {
+      await pasteboard.getSystemPasteboard()
+        .setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      return true;
+    } catch (error) {
+      LxLog.e(TAG, `copy failed: ${(error as BusinessError)?.message ?? error}`);
+      return false;
+    }
+  }
+
+  private static async cut(requestId: string, text: string): Promise<void> {
+    const copied = await GpuPages.copy(text);
+    gpuPageClipboardRead(requestId, copied, copied ? text : '');
+  }
+
+  /** What the clipboard holds is told to anyone; the text itself only after a `PasteButton` press. */
+  private static async readClipboard(requestId: string): Promise<void> {
+    let offered = false;
+    let text = '';
+    try {
+      const board = pasteboard.getSystemPasteboard();
+      offered = board.hasDataType(pasteboard.MIMETYPE_TEXT_PLAIN);
+      if (offered) {
+        const data = await board.getData();
+        text = data.hasType(pasteboard.MIMETYPE_TEXT_PLAIN) ? data.getPrimaryText() : '';
+      }
+    } catch (error) {
+      LxLog.w(TAG, `the clipboard was not read: ${(error as BusinessError)?.message ?? error}`);
+    }
+    gpuPageClipboardRead(requestId, offered, text ?? '');
   }
 }
