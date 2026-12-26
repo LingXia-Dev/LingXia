@@ -300,19 +300,26 @@ pub(crate) mod interceptor {
                         },
                     )?;
                     ctx.global().set("__record", record)?;
-                    // `__mockLoad(source, keys, config?)` loads the app's
+                    // `__mockLoad(source, keys, config?, lines?)` loads the app's
                     // mocks as `session.network.mock.load` does;
                     // `__mockReset()` starts handler state over.
                     let mock_load = JSFunc::new(
                         &ctx,
                         move |source: String,
                               keys: Vec<String>,
-                              config: Option<String>|
+                              config: Option<String>,
+                              lines: rong::function::Optional<String>|
                               -> JSResult<f64> {
                             let config =
                                 config.map(|text| serde_json::from_str::<Value>(&text).unwrap());
                             registry::with_registry(|routes| {
-                                routes.mocks.load(appid, &source, &keys, config.as_ref())
+                                let generation =
+                                    routes.mocks.load(appid, &source, &keys, config.as_ref())?;
+                                if let Some(lines) = &lines.0 {
+                                    let lines = serde_json::from_str(lines).unwrap();
+                                    routes.mocks.set_lines(appid, lines);
+                                }
+                                Ok::<_, String>(generation)
                             })
                             .map(|generation| generation as f64)
                             .map_err(auto_err)
@@ -1021,6 +1028,45 @@ ${{error && error.stack}}` }});
             .unwrap();
         assert!(played["durationMs"].as_f64().unwrap() >= 60.0, "{played}");
         drop(events);
+        clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+            routes.calls.forget_app(APP);
+        });
+    }
+
+    #[test]
+    fn a_handlers_error_names_the_file_and_line_it_was_thrown_at() {
+        let _serial = serial();
+        const APP: &str = "network-interceptor-mock-place";
+        const OWNER: &str = "network-interceptor-mock-place-run";
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+          const source = `({
+  'GET **/throws': async () => {
+    await null;
+    throw new Error('boom');
+  },
+  'GET **/text': () => { throw 'boom'; },
+})`;
+          const lines = { sources: ['mocks/devices.ts'], points: [[3, 4, 0, 11]] };
+          __mockLoad(source, ['GET **/throws', 'GET **/text'], JSON.stringify({ mock: 'all' }), JSON.stringify(lines));
+          const detail = (path) => fetch('https://api.test' + path).catch((error) => error.data.detail);
+          const out = [await detail('/throws'), await detail('/text')];
+          // The lines belong to the load, so they survive a reset.
+          __mockReset();
+          out.push(await detail('/throws'));
+          return JSON.stringify(out);
+        })()"#,
+        );
+        let out: Vec<String> = serde_json::from_str(&out).unwrap();
+        let located = "mock handler 'GET **/throws' threw at mocks/devices.ts:12: boom";
+        assert_eq!(
+            out,
+            [located, "mock handler 'GET **/text' threw: boom", located]
+        );
         clear_run(OWNER);
         registry::with_registry(|routes| {
             routes.mocks.sets.retain(|set| set.appid != APP);

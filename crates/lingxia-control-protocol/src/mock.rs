@@ -612,6 +612,65 @@ impl MockMode {
     }
 }
 
+// ------------------------------- source lines -------------------------------
+
+/// Where the lines of a bundled `mocks/index.ts` come from, so a handler's
+/// failure names the file and line its author wrote.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceLines {
+    /// Files, relative to the lxapp root.
+    pub sources: Vec<String>,
+    /// `[bundle line, bundle column, index in sources, source line]`, 0-based
+    /// and in bundle order; each holds up to the next one.
+    pub points: Vec<[u32; 4]>,
+}
+
+impl SourceLines {
+    /// `mocks/devices.ts:12` for the innermost frame of `stack` that is in the
+    /// script evaluated under the name `script`.
+    pub fn locate(&self, stack: &str, script: &str) -> Option<String> {
+        // A message may name the script too, without a line.
+        stack
+            .match_indices(script)
+            .find_map(|(at, _)| self.locate_frame(&stack[at + script.len()..]))
+    }
+
+    /// The place of a frame, given what follows its script's name.
+    fn locate_frame(&self, rest: &str) -> Option<String> {
+        let mut frame = rest.split(':');
+        // The name is followed by `:line`, and by `:column` where the engine
+        // gives one.
+        if !frame.next()?.is_empty() {
+            return None;
+        }
+        let text = frame.next()?;
+        let line = leading_number(text)?.checked_sub(1)?;
+        // Text after the line ends the frame: what follows is not its column.
+        let column = frame
+            .next()
+            .filter(|_| text.bytes().all(|b| b.is_ascii_digit()))
+            .and_then(leading_number)
+            .map_or(0, |column| column.saturating_sub(1));
+        let after = self
+            .points
+            .partition_point(|point| (point[0], point[1]) <= (line, column));
+        let on_line = |index: usize| self.points.get(index).filter(|point| point[0] == line);
+        let point = after
+            .checked_sub(1)
+            .and_then(on_line)
+            .or_else(|| on_line(after))?;
+        let source = self.sources.get(point[2] as usize)?;
+        Some(format!("{source}:{}", point[3].checked_add(1)?))
+    }
+}
+
+fn leading_number(text: &str) -> Option<u32> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    text[..end].parse().ok()
+}
+
 // ------------------------------- companion -------------------------------
 
 /// The companion side of mocks: Function calls of a Worker project. The
@@ -733,6 +792,45 @@ pub mod companion {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_stack_is_located_in_the_file_its_innermost_mock_frame_came_from() {
+        let lines = SourceLines {
+            sources: vec!["mocks/devices.ts".into(), "mocks/index.ts".into()],
+            points: vec![[3, 2, 0, 10], [3, 20, 0, 11], [4, 0, 0, 14], [9, 4, 1, 2]],
+        };
+        let locate = |stack: &str| lines.locate(stack, "lx-mocks://7/index.js");
+        for (stack, place) in [
+            // QuickJS and V8: `at name (script:line:column)`.
+            (
+                "    at read (lx-mocks://7/index.js:4:25)\n    at lx-mocks://7/index.js:10:6\n",
+                Some("mocks/devices.ts:12"),
+            ),
+            // JavaScriptCore: `name@script:line:column`.
+            (
+                "json@[native code]\nread@lx-mocks://7/index.js:4:19\n@lx-mocks://7/index.js:10:6",
+                Some("mocks/devices.ts:11"),
+            ),
+            ("at lx-mocks://7/index.js:10", Some("mocks/index.ts:3")),
+            (
+                "at lx-mocks://7/index.js:4\n    at logic.js:9:30",
+                Some("mocks/devices.ts:11"),
+            ),
+            (
+                "Error: in lx-mocks://7/index.js\n    at read (lx-mocks://7/index.js:4:25)",
+                Some("mocks/devices.ts:12"),
+            ),
+            // Before the line's first point, and a line with none.
+            ("at lx-mocks://7/index.js:4:1", Some("mocks/devices.ts:11")),
+            ("at lx-mocks://7/index.js:8:1", None),
+            // Another load of the mocks, whose lines these are not.
+            ("at lx-mocks://6/index.js:4:25", None),
+            ("at logic.js:4:25", None),
+            ("at lx-mocks://7/index.js", None),
+        ] {
+            assert_eq!(locate(stack).as_deref(), place, "{stack}");
+        }
+    }
 
     #[test]
     fn targets_are_http_with_whitespace_or_function_names() {

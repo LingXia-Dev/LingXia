@@ -48,7 +48,7 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
     if (coded(error)) {
       return { kind: 'error', payload: JSON.stringify({ code: error.code, message: message(error), reason: error.reason, data: error.data }) };
     }
-    return { kind: 'failed', payload: "mock handler '" + key + "' threw: " + message(error) };
+    return { kind: 'failed', payload: "mock handler '" + key + "'" + mocks.threw(error) };
   };
   const context = function (route, real, grant) {
     return Object.freeze({
@@ -211,7 +211,10 @@ fn rule_error(error: &serde_json::Value) -> lingxia_error::Error {
 /// The real route's error as `ctx.call` rejects with it: a handler that lets it through
 /// fails its caller as the route would.
 fn route_error(error: &lingxia_error::Error) -> rong::HostError {
-    let host = rong::HostError::new(error.static_code(), error.message().to_string());
+    let mut host = rong::HostError::new(error.static_code(), error.message().to_string());
+    if let Some(reason) = error.reason() {
+        host = host.with_reason(reason.to_string());
+    }
     match error.data() {
         Some(data) => host.with_data(lxapp::error_data_from_json(data)),
         None => host,
@@ -544,6 +547,17 @@ mod tests {
         let back = lxapp::rong_error(host.into());
         assert_eq!((back.code(), back.message()), ("LOCKED", "in use"));
         assert_eq!(back.data(), Some(&data));
+        let canceled = lingxia_error::Error::new("E_ABORT", "gone").with_reason("userCanceled");
+        let host = super::route_error(&canceled);
+        assert_eq!(
+            lxapp::rong_error(host.into()).reason(),
+            Some("userCanceled")
+        );
+        assert_eq!(
+            super::rule_error(&serde_json::json!({ "code": "E_ABORT", "reason": "userCanceled" }))
+                .reason(),
+            Some("userCanceled")
+        );
         assert!(
             super::route_error(&lingxia_error::Error::new("LOCKED", "in use"))
                 .data

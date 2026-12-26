@@ -44,6 +44,7 @@ impl AppMocks {
         json!({
             "appid": self.app_id,
             "source": self.bundle.source,
+            "lines": self.bundle.lines,
             "grants": self.grants,
             "keys": self.bundle.keys,
             "config": self.config,

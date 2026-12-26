@@ -15,7 +15,7 @@ use super::registry::{
     now_ms,
 };
 use super::scenario;
-use lingxia_control_protocol::mock::{MockEntry, MockMode, MockOwner};
+use lingxia_control_protocol::mock::{MockEntry, MockMode, MockOwner, SourceLines};
 use lingxia_log::{LogBuilder, LogLevel, LogTag};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -515,14 +515,15 @@ async fn wait_for_bootstrap(
 // --------------------------------- mocks ---------------------------------
 
 /// Load an app's `mocks/` handlers (`session.network.mock.load`): `source`
-/// is the bundled `mocks/index.ts`, `grants` a plugin playground's bundled
-/// `mocks/grants.ts`, `keys` the handler keys in order,
+/// is the bundled `mocks/index.ts` and `lines` where its lines come from,
+/// `grants` a plugin playground's bundled `mocks/grants.ts`, `keys` the handler keys in order,
 /// `config` the parsed `mocks/config.json` (`None`: no file). `baseline`
 /// (`lingxia dev --mock`) replaces every app's config as a whole. Invalid
 /// input keeps the previous load. Returns `{ handlers, generation }`.
 pub fn mock_load(
     appid: &str,
     source: &str,
+    lines: SourceLines,
     grants: Option<&str>,
     keys: &[String],
     config: Option<&Value>,
@@ -531,6 +532,7 @@ pub fn mock_load(
     mock_bootstrap_progress();
     let (generation, hidden) = registry::with_registry(|routes| {
         let generation = routes.mocks.load(appid, source, keys, config)?;
+        routes.mocks.set_lines(appid, lines);
         routes.mocks.set_grants(appid, grants);
         match baseline {
             Some(mode) => routes

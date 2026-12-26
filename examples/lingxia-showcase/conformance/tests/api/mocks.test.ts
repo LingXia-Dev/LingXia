@@ -59,8 +59,9 @@ test("answer the selected calls from mocks/ handlers, with a scenario state on t
       return `${failure.name}: ${failure.message} — ${failure.cause?.code} ${failure.cause?.data?.detail ?? ''}`;
     }
   }, BASE);
-  expect(broken).toBe(
-    `TypeError: fetch failed — E_IO mock handler 'GET ${BASE}/broken' threw: the handler broke`,
+  // Naming the line of the handler's own source.
+  expect(broken.replace(/:\d+: /, ':LINE: ')).toBe(
+    `TypeError: fetch failed — E_IO mock handler 'GET ${BASE}/broken' threw at mocks/index.ts:LINE: the handler broke`,
   );
 });
 

@@ -15,7 +15,7 @@
 use super::capture::{REDACTED, redact_url};
 use super::registry::{UrlMatcher, now_ms};
 use lingxia_control_protocol::mock::{
-    MockConfig, MockEntry, MockMode, MockOwner, MockTarget, NATIVE_PREFIX, Selection,
+    MockConfig, MockEntry, MockMode, MockOwner, MockTarget, NATIVE_PREFIX, Selection, SourceLines,
     describe_selection, native_route_matches, parse_handler_key, parse_target,
 };
 use serde_json::{Value, json};
@@ -162,6 +162,10 @@ pub(crate) struct MockSet {
     pub appid: String,
     /// A script whose value is the default export of `mocks/index.ts`.
     pub source: Arc<str>,
+    /// The name `source` is evaluated under, one per load: a stack from an
+    /// earlier load is never read with this load's `lines`.
+    pub script: String,
+    lines: SourceLines,
     /// A plugin playground's `mocks/grants.ts`, the same way: a mock too, so it starts over
     /// with the handlers at each `generation`.
     pub grants: Option<Arc<str>>,
@@ -287,6 +291,8 @@ impl Mocks {
         let set = MockSet {
             appid: appid.to_string(),
             source: Arc::from(source),
+            script: format!("lx-mocks://{generation}/index.js"),
+            lines: SourceLines::default(),
             grants: None,
             keys: compiled,
             config,
@@ -309,6 +315,19 @@ impl Mocks {
             .flat_map(|set| &set.keys)
             .filter_map(|key| Some((key.key.clone(), key.hidden_by.clone()?)))
             .collect()
+    }
+
+    /// Say where the lines of the app's loaded source come from.
+    pub(crate) fn set_lines(&mut self, appid: &str, lines: SourceLines) {
+        if let Some(set) = self.set_mut(appid) {
+            set.lines = lines;
+        }
+    }
+
+    /// `mocks/devices.ts:12` for a handler error's stack.
+    pub(crate) fn locate(&self, appid: &str, stack: &str) -> Option<String> {
+        let set = self.set(appid)?;
+        set.lines.locate(stack, &set.script)
     }
 
     /// Give the app's loaded set its grants source (`None`: it has none).

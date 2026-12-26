@@ -2,6 +2,7 @@ use crate::lxapp::options::BuildOptions;
 use crate::lxapp::project::{Project, ProjectKind};
 use anyhow::{Context, Result, anyhow, bail};
 use indicatif::ProgressBar;
+use lingxia_control_protocol::mock::SourceLines;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Declaration, ExportDefaultDeclarationKind, Expression, ImportDeclarationSpecifier,
@@ -161,6 +162,8 @@ enum ModuleRole {
 pub struct MocksBundle {
     /// A script whose value is the default export: the handler map.
     pub source: String,
+    /// Where the lines of `source` come from.
+    pub lines: SourceLines,
     /// Its keys, in object order.
     pub keys: Vec<String>,
     /// `mocks/index.ts` or `mocks/index.js`, relative to the lxapp root.
@@ -194,8 +197,10 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
     let source = fs::read_to_string(&entry)
         .with_context(|| format!("Failed to read {}", entry.display()))?;
     let keys = mock_keys(&entry, &source).map_err(|err| anyhow!("{label}: {err}"))?;
+    let (source, lines) = bundle_default_export(root, entry)?;
     Ok(Some(MocksBundle {
-        source: bundle_default_export(root, entry)?,
+        source,
+        lines,
         keys,
         entry: label,
     }))
@@ -205,12 +210,13 @@ pub fn build_mocks(root: &Path) -> Result<Option<MocksBundle>> {
 /// value is its default export. `None` when it has none.
 pub fn build_grants(root: &Path) -> Result<Option<String>> {
     grants_entry(root)?
-        .map(|entry| bundle_default_export(root, entry))
+        .map(|entry| bundle_default_export(root, entry).map(|(source, _)| source))
         .transpose()
 }
 
-/// A script whose value is the default export of the module at `entry`, with what it imports.
-fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<String> {
+/// A script whose value is the default export of the module at `entry`, with what it imports,
+/// and where its lines come from.
+fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<(String, SourceLines)> {
     // A dev session bundles mocks before its first build: the `.lingxia/` projects the
     // tsconfig references carry the `paths` aliases imports resolve through.
     if crate::lxapp::page_types::references_generated_projects(root) {
@@ -231,9 +237,20 @@ fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<String> {
         version: String::new(),
     };
     let mut bundler = LogicBundler::new(project);
+    bundler.map_lines = true;
     let module_var = bundler.add_entry(entry, ModuleRole::Mocks)?;
     let mut output = String::from("(function() {\n\n");
+    let mut lines = SourceLines::default();
     for module in bundler.modules {
+        let first = output.matches('\n').count() as u32;
+        let source = lines.sources.len() as u32;
+        lines.points.extend(
+            module
+                .points
+                .iter()
+                .map(|[line, column, from]| [first + line, *column, source, *from]),
+        );
+        lines.sources.push(module.label);
         output.push_str(&module.rendered);
         output.push('\n');
     }
@@ -241,7 +258,7 @@ fn bundle_default_export(root: &Path, entry: PathBuf) -> Result<String> {
         "return {};\n}})();\n",
         module_export_access_expr(&module_var, "default")
     ));
-    Ok(output)
+    Ok((output, lines))
 }
 
 /// A module's default export as written, through `satisfies`/`as` and a same-file
@@ -305,10 +322,7 @@ fn with_program<T>(
     let source_type = SourceType::from_path(path).map_err(|_| anyhow!("unsupported file type"))?;
     let parsed = Parser::new(&allocator, &source, source_type).parse();
     if !parsed.diagnostics.is_empty() {
-        bail!(
-            "failed to parse: {}",
-            format_diagnostics(&parsed.diagnostics)
-        );
+        bail!("{}", parse_errors(&source, &parsed));
     }
     check(&parsed.program)
 }
@@ -440,10 +454,7 @@ fn mock_keys(path: &Path, source: &str) -> Result<Vec<String>> {
     let source_type = SourceType::from_path(path).map_err(|_| anyhow!("unsupported file type"))?;
     let parsed = Parser::new(&allocator, source, source_type).parse();
     if !parsed.diagnostics.is_empty() {
-        bail!(
-            "failed to parse: {}",
-            format_diagnostics(&parsed.diagnostics)
-        );
+        bail!("{}", parse_errors(source, &parsed));
     }
     let program = parsed.program;
     let shape = "the default export must be an object of handlers: \
@@ -534,7 +545,11 @@ struct ExportDependencyRecord {
 
 #[derive(Debug, Clone)]
 struct ModuleArtifact {
+    /// The file, relative to the project root.
+    label: String,
     rendered: String,
+    /// `[line, column, source line]` of `rendered`, 0-based; empty unless the bundler maps lines.
+    points: Vec<[u32; 3]>,
 }
 
 struct LogicBundler<'a> {
@@ -543,6 +558,7 @@ struct LogicBundler<'a> {
     module_vars: HashMap<PathBuf, String>,
     visiting: HashSet<PathBuf>,
     view_only: Vec<String>,
+    map_lines: bool,
 }
 
 impl<'a> LogicBundler<'a> {
@@ -553,6 +569,7 @@ impl<'a> LogicBundler<'a> {
             module_vars: HashMap::new(),
             visiting: HashSet::new(),
             view_only: Vec::new(),
+            map_lines: false,
         }
     }
 
@@ -696,20 +713,28 @@ impl<'a> LogicBundler<'a> {
             &export_dependencies,
             &dependency_vars,
         )?;
-        let transpiled = transpile_module(&path, &rewritten)?;
+        let source_lines = self.map_lines.then(|| source.lines().count());
+        let (transpiled, mut points) = transpile_module(&path, &rewritten, source_lines)?;
 
         let module_var = format!("__lx_mod_{}", self.modules.len());
         // The module body goes in as transpiled, not re-indented: a line-based
         // indent also shifts every continuation line of a multi-line template
         // literal, which changes the string the program sees.
+        let label = relative_to(&path, &project_root);
+        let header = format!("//#region {label}\nconst {module_var} = (() => {{\n");
+        for point in &mut points {
+            point[0] += header.matches('\n').count() as u32;
+        }
         let rendered = format!(
-            "//#region {}\nconst {} = (() => {{\n{}\n  return __lx_module_exports;\n}})();\n//#endregion",
-            relative_to(&path, self.project.root.as_path()),
-            module_var,
+            "{header}{}\n  return __lx_module_exports;\n}})();\n//#endregion",
             transpiled.trim_end_matches('\n')
         );
         self.module_vars.insert(path.clone(), module_var.clone());
-        self.modules.push(ModuleArtifact { rendered });
+        self.modules.push(ModuleArtifact {
+            label,
+            rendered,
+            points,
+        });
         self.visiting.remove(&path);
         Ok(module_var)
     }
@@ -963,6 +988,8 @@ fn collect_export_dependencies(
     Ok(exports)
 }
 
+/// The module's source with its imports and exports turned into plain statements. Every line
+/// kept from the source stays on its own line number.
 fn rewrite_module_source(
     project: &Project,
     program: &oxc_ast::ast::Program<'_>,
@@ -983,6 +1010,16 @@ fn rewrite_module_source(
         let start = span.start as usize;
         let end = span.end as usize;
         output.push_str(&source[cursor..start]);
+        let lines = |text: &str| text.matches('\n').count();
+        let written = output.len();
+        // `export default` may end its line before the code that stays.
+        let kept = match statement {
+            Statement::ExportDeclaration(export) => export.declaration.span().start as usize,
+            Statement::ExportDefaultDeclaration(export) => export.declaration.span().start as usize,
+            _ => start,
+        };
+        // A decorator stands before `export`.
+        output.push_str(&"\n".repeat(source.get(start..kept).map_or(0, lines)));
 
         match statement {
             Statement::ImportDeclaration(import_decl) => {
@@ -1106,6 +1143,8 @@ fn rewrite_module_source(
             }
         }
 
+        let dropped = lines(slice(source, span)?).saturating_sub(lines(&output[written..]));
+        output.push_str(&"\n".repeat(dropped));
         cursor = end;
     }
 
@@ -1191,7 +1230,7 @@ fn render_import_stub(
         ));
     }
 
-    Ok(lines.join("\n"))
+    Ok(lines.join(" "))
 }
 
 fn module_export_access_expr(module_var: &str, export_name: &str) -> String {
@@ -1610,7 +1649,13 @@ fn forbidden_plugin_global_lx(
     Some((source[..start as usize].matches('\n').count() + 1, label))
 }
 
-pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
+/// `source` as plain JavaScript. With `source_lines`, how many lines the file had before its
+/// rewrite, also `[line, column, source line]` for what comes from those lines.
+fn transpile_module(
+    path: &Path,
+    source: &str,
+    source_lines: Option<usize>,
+) -> Result<(String, Vec<[u32; 3]>)> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path)
         .map_err(|_| anyhow!("Unsupported logic file {}", path.display()))?;
@@ -1647,9 +1692,54 @@ pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
     }
 
     let mut codegen = Codegen::new();
-    codegen = codegen.with_options(CodegenOptions::default());
-    crate::lxapp::regex_lowering::lower(&codegen.build(&program).code)
-        .with_context(|| format!("Failed to lower patterns in {}", path.display()))
+    codegen = codegen.with_options(CodegenOptions {
+        source_map_path: source_lines.map(|_| path.to_path_buf()),
+        ..CodegenOptions::default()
+    });
+    let built = codegen.build(&program);
+    let code = crate::lxapp::regex_lowering::lower(&built.code)
+        .with_context(|| format!("Failed to lower patterns in {}", path.display()))?;
+    let points = match (&built.map, source_lines) {
+        // Lowering a pattern that spans lines may move the lines after it: no place beats a
+        // wrong one.
+        (Some(map), Some(source_lines)) if built.code.lines().count() == code.lines().count() => {
+            // Lowering moves a line's columns, and engines count those of non-ASCII text in
+            // bytes or in UTF-16 units.
+            let exact: Vec<bool> = built
+                .code
+                .lines()
+                .zip(code.lines())
+                .map(|(before, after)| before == after && after.is_ascii())
+                .collect();
+            line_points(map, source_lines, &exact)
+        }
+        _ => Vec::new(),
+    };
+    Ok((code, points))
+}
+
+/// The map's tokens where the source line changes, without the lines a rewrite added after the
+/// source's own. A line whose columns are not `exact` keeps its first.
+fn line_points(
+    map: &oxc_sourcemap::SourceMap<'_>,
+    source_lines: usize,
+    exact: &[bool],
+) -> Vec<[u32; 3]> {
+    let mut points: Vec<[u32; 3]> = Vec::new();
+    for token in map.get_tokens() {
+        let (line, from) = (token.get_dst_line(), token.get_src_line());
+        if token.get_source_id().is_none() || from as usize >= source_lines {
+            continue;
+        }
+        let exact = exact.get(line as usize).copied().unwrap_or_default();
+        if points
+            .last()
+            .is_none_or(|last| last[0] != line || (exact && last[2] != from))
+        {
+            points.push([line, token.get_dst_col(), from]);
+        }
+    }
+    points
 }
 
 fn resolve_local_import(
@@ -1940,6 +2030,21 @@ fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
 #[cfg(not(windows))]
 fn strip_verbatim_prefix(path: PathBuf) -> PathBuf {
     path
+}
+
+/// `12:5: Unexpected token`, a line for each, for whoever wrote the file.
+fn parse_errors(source: &str, parsed: &oxc_parser::ParserReturn<'_>) -> String {
+    let mut lines = Vec::new();
+    for error in parsed.diagnostics.iter() {
+        let at = error.labels.first().and_then(|label| {
+            let before = source.get(..label.offset() as usize)?;
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next()?.chars().count() + 1;
+            Some(format!("{line}:{column}: "))
+        });
+        lines.push(format!("{}{}", at.unwrap_or_default(), error.message));
+    }
+    lines.join("\n")
 }
 
 fn format_diagnostics<T: std::fmt::Debug>(diagnostics: &[T]) -> String {
@@ -2457,6 +2562,60 @@ mod tests {
         );
         assert!(!bundle.source.contains("satisfies"), "{}", bundle.source);
         assert!(bundle.source.contains("DEVICES"), "{}", bundle.source);
+    }
+
+    #[test]
+    fn a_mocks_bundle_knows_the_file_and_line_its_code_came_from() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        write(
+            root,
+            "mocks/fixtures.ts",
+            "export const ONE = 1;\nexport const TWO = 2;\n",
+        );
+        write(
+            root,
+            "mocks/devices.ts",
+            "import {\n  ONE,\n  TWO,\n} from './fixtures';\n\n\
+             interface Device {\n  id: string;\n}\n\n\
+             export const list = (device: Device) => {\n\
+             \x20 if (ONE < TWO) throw new Error('in devices');\n\
+             \x20 return device;\n};\n",
+        );
+        write(
+            root,
+            "mocks/index.ts",
+            "import { list } from './devices';\n\n\
+             export default\n{\n\
+             \x20 'GET **/devices': () => list({ id: 'd1' }),\n\
+             \x20 'GET **/broken': () => {\n\
+             \x20   // why\n\
+             \x20   throw new Error('in index');\n\
+             \x20 },\n};\n",
+        );
+        let bundle = build_mocks(root).unwrap().unwrap();
+        let place = |code: &str| {
+            let (line, text) = bundle
+                .source
+                .lines()
+                .enumerate()
+                .find(|(_, text)| text.contains(code))
+                .unwrap_or_else(|| panic!("no {code} in {}", bundle.source));
+            let column = text.find(code).unwrap();
+            let stack = format!("    at f (mocks.js:{}:{})", line + 1, column + 1);
+            bundle.lines.locate(&stack, "mocks.js")
+        };
+        assert_eq!(
+            place("new Error(\"in devices\")").as_deref(),
+            Some("mocks/devices.ts:11")
+        );
+        assert_eq!(place("list({").as_deref(), Some("mocks/index.ts:5"));
+        assert_eq!(
+            place("new Error(\"in index\")").as_deref(),
+            Some("mocks/index.ts:8")
+        );
+        // What the bundler added comes from no file.
+        assert_eq!(place("return __lx_module_exports"), None);
     }
 
     #[test]

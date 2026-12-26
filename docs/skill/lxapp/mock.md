@@ -92,7 +92,7 @@ export default defineMocks({
   handler hits since the last load, save, reset or test, and says since when.
 - **Errors fail the call, loudly**: a handler that throws or returns no valid
   answer rejects the `fetch` with `TypeError: fetch failed`
-  (`error.data.detail` names the handler). A call sent to mocks with no
+  (`error.cause.data.detail` names the handler, and the file and line it threw at). A call sent to mocks with no
   matching key fails the same way, naming the key to add; nothing falls
   through to real. A selected native route with no key fails `E_NOT_FOUND`.
 - **Never shipped.** Any build fails when product code imports `mocks/`.

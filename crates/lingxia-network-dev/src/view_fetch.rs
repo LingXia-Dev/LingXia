@@ -322,8 +322,8 @@ pub(crate) const VIEW_MOCK_BRIDGE: &str = r#"(function (key, method, url, call, 
   const runner = globalThis[Symbol.for('lingxia.automation.network.mocks')];
   const message = function (error) {
     try {
-      const detail = error && error.data && error.data.detail;
-      if (typeof detail === 'string') return detail;
+      const data = error && (error.data || (error.cause && error.cause.data));
+      if (data && typeof data.detail === 'string') return data.detail;
       if (error && typeof error === 'object' && 'message' in error) return String(error.message);
       return String(error);
     } catch (_) { return 'error'; }

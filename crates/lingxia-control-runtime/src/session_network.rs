@@ -3,7 +3,7 @@
 //! the automation runtime's route table.
 
 use lingxia_control_protocol::methods::session::network as method;
-use lingxia_control_protocol::mock::{DEV_OWNER, MockMode};
+use lingxia_control_protocol::mock::{DEV_OWNER, MockMode, SourceLines};
 use lingxia_network_dev::dev as network;
 use serde_json::{Value, json};
 
@@ -111,10 +111,15 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 .ok_or("(usage): source is required")?;
             let keys: Vec<String> = serde_json::from_value(args["keys"].clone())
                 .map_err(|_| "(usage): keys must be an array of handler keys".to_string())?;
+            let lines = match args.get("lines") {
+                None | Some(Value::Null) => SourceLines::default(),
+                Some(lines) => serde_json::from_value(lines.clone())
+                    .map_err(|err| format!("(usage): lines: {err}"))?,
+            };
             let grants = args.get("grants").and_then(Value::as_str);
             let baseline = mode_arg(&args, "baseline")?;
             let config = args.get("config").filter(|config| !config.is_null());
-            network::mock_load(&appid, source, grants, &keys, config, baseline)
+            network::mock_load(&appid, source, lines, grants, &keys, config, baseline)
                 .map(Some)
                 .map_err(|err| format!("(usage): {err}"))
         }
