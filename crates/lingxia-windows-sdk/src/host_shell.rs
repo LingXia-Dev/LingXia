@@ -123,6 +123,15 @@ impl WindowsShell for SdkShell {
         None
     }
 
+    fn activate_main(&self, appid: &str) {
+        #[cfg(feature = "shell-chrome")]
+        if self.chrome() {
+            crate::shell::request_lxapp_main_activation(appid);
+            return;
+        }
+        crate::window_host::come_forward_for_reopen(appid);
+    }
+
     fn present_layout(&self, plan: &LayoutPresentationPlan) {
         #[cfg(feature = "shell-chrome")]
         if self.chrome() {
@@ -286,10 +295,6 @@ impl WindowsSwitcher for SdkShell {
 
     fn set_pins(&self, items: &[lingxia_shell::ShellPin]) -> bool {
         crate::shell::set_runtime_shell_pins(items)
-    }
-
-    fn activate_main(&self, appid: &str) {
-        crate::shell::request_lxapp_main_activation(appid);
     }
 
     fn move_region(&self, appid: &str, to_main: bool, edge: &str) -> bool {

@@ -535,7 +535,8 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - Whatever an app opens, a float included, brings a window that is minimized, closed or hidden back
   when it answers a press on the tray, a banner or a link, or when the app is the active one. Else
   the window stays put away, and a float waits as one whose lxapp left the screen, and shows with
-  the window.
+  the window. A float the app opens by itself behind another program stays there, over its own
+  window, and takes no keyboard.
 - The layout lists the floats lowest first, as they were opened. A press raises a float over the
   others, for its return with the lxapp too; one that lies under a modal float, or is modal,
   stays where it is.

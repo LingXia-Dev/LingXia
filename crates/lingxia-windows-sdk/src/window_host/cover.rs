@@ -198,6 +198,28 @@ pub(super) fn front_of(host: HWND) -> HWND {
         .map_or(host, hwnd_from_handle)
 }
 
+/// What a window is placed after to lie on top of `host` and of all that `host` owns, which stay
+/// where they are among the windows of other programs.
+pub(super) fn over_windows_of(host: HWND) -> HWND {
+    let above = |window: &HWND| {
+        unsafe { WindowsAndMessaging::GetWindow(*window, WindowsAndMessaging::GW_HWNDPREV) }.ok()
+    };
+    std::iter::successors(Some(host), above)
+        .filter(|window| host_of(*window) == host)
+        .last()
+        .and_then(|top| above(&top))
+        .unwrap_or(WindowsAndMessaging::HWND_TOP)
+}
+
+/// Where a float of `host` goes to lie on top: over everything only in the app the user is in.
+pub(super) fn top_for(host: HWND) -> HWND {
+    if app_has_foreground() {
+        WindowsAndMessaging::HWND_TOP
+    } else {
+        over_windows_of(host)
+    }
+}
+
 pub(super) fn activate(window: HWND) {
     unsafe {
         let foreground = WindowsAndMessaging::GetForegroundWindow();
@@ -355,7 +377,7 @@ fn show_waiting(host: HWND) {
         );
         let _ = place(
             window,
-            Some(WindowsAndMessaging::HWND_TOP),
+            Some(top_for(host)),
             rect,
             WindowsAndMessaging::SWP_SHOWWINDOW
                 | WindowsAndMessaging::SWP_NOACTIVATE
@@ -411,7 +433,7 @@ pub(super) fn come_into_sight(host: HWND) {
         match rect {
             Some(rect) => {
                 let flags = WindowsAndMessaging::SWP_NOACTIVATE;
-                let _ = place(window, Some(WindowsAndMessaging::HWND_TOP), rect, flags);
+                let _ = place(window, Some(top_for(host)), rect, flags);
             }
             None => unsafe {
                 let _ = WindowsAndMessaging::ShowWindow(window, WindowsAndMessaging::SW_HIDE);

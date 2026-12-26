@@ -44,6 +44,13 @@ pub(super) fn open_comes_forward(put_away: bool, app_in_front: bool, driven: boo
     !stays_away(put_away, app_in_front) && (app_in_front || !driven)
 }
 
+/// Whether the window comes in front for an open that leaves its main area as it is: a float, a
+/// cover, or the lxapp it shows already. Only as the answer to the user, or in the app the user is
+/// in: what the app opens by itself never takes the keyboard from another program.
+pub(super) fn follows_the_user(answers: bool, app_in_front: bool) -> bool {
+    answers || app_in_front
+}
+
 /// Whether an open may answer an act of the user `since` then: the time a click in a browser tab
 /// has too, and long enough for an lxapp that has to start first.
 pub(super) fn is_fresh(since: std::time::Duration) -> bool {
@@ -111,6 +118,13 @@ mod tests {
         assert!(stays_away(true, false));
         assert!(!stays_away(true, true));
         assert!(!stays_away(false, false));
+    }
+
+    #[test]
+    fn a_float_or_an_lxapp_opened_again_stays_behind_another_program() {
+        assert!(!follows_the_user(false, false));
+        assert!(follows_the_user(true, false), "the tray was pressed");
+        assert!(follows_the_user(false, true));
     }
 
     #[test]

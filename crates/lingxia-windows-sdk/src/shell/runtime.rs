@@ -1290,6 +1290,13 @@ pub(crate) fn request_lxapp_main_activation(appid: &str) {
     {
         *requested = Some(appid.to_string());
     }
+    #[cfg(feature = "browser-runtime")]
+    let covered = presented_browser_tab().is_some();
+    #[cfg(not(feature = "browser-runtime"))]
+    let covered = false;
+    if !covered {
+        crate::window_host::come_forward_for_reopen(appid);
+    }
 }
 
 pub(crate) fn take_lxapp_main_activation(appid: &str) -> bool {
@@ -4125,10 +4132,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         return;
     }
     let explicitly_requested = take_lxapp_main_activation(app_id);
-    let physical_matches = active_host_window_webtag_key()
-        .and_then(|key| key.split_once(':').map(|(appid, _)| appid.to_string()))
-        .as_deref()
-        == Some(app_id);
+    let physical_matches = crate::window_host::has_main_on_screen(app_id);
     // A web host's browser is its own main area, outside the graph's mains.
     #[cfg(feature = "browser-runtime")]
     let browser_covering = presented_browser_tab().is_some();

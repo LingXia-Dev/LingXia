@@ -1602,11 +1602,13 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         }
         return Ok(());
     }
-    // One that is up needs no call: the float itself comes in front of it.
+    // One that is up needs no call: the float itself brings it, or leaves it where it is.
     #[cfg(feature = "components")]
-    if let Some(owner) = owner.filter(|owner| known.is_none() && is_put_away(*owner)) {
-        come_forward_for_open(hwnd_handle(owner));
-    }
+    let brought = owner.is_some_and(|owner| {
+        known.is_none() && is_put_away(owner) && come_forward_for_open(hwnd_handle(owner))
+    });
+    #[cfg(not(feature = "components"))]
+    let brought = false;
     let waiting = owner.is_some_and(|owner| cover::waits(layout.cover, owner));
     // One that comes back takes the keyboard only from the host, and where it had it.
     let takes_keyboard = known.as_ref().is_some_and(|float| {
@@ -1632,13 +1634,18 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         dress_floating_overlay(hwnd, owner, rect, layout.cover);
         let unseen = owner.is_some_and(first_window::is_out_of_sight);
         first_window::set_window_cloaked(hwnd, unseen || cover::has_not_drawn(hwnd));
-        let answers = !unseen && known.is_none() && take_act_outside();
-        let forward = !unseen && (answers || comes_forward());
+        // A window it brought may be up by now, and not yet in front.
+        let answers = !unseen && known.is_none() && (brought || take_act_outside());
+        let forward = !unseen && workspace::follows_the_user(answers, app_has_foreground());
+        // From here on Windows keeps it over its host by itself.
+        let above = owner
+            .filter(|_| !unseen && !forward)
+            .map(cover::over_windows_of);
         let mut flags = WindowsAndMessaging::SWP_SHOWWINDOW | WindowsAndMessaging::SWP_FRAMECHANGED;
         if !forward || known.is_some() {
             flags |= WindowsAndMessaging::SWP_NOACTIVATE;
         }
-        cover::place(hwnd, None, rect, flags)
+        cover::place(hwnd, above, rect, flags)
             .map_err(|err| WebViewError::WebView(format!("SetWindowPos failed: {err}")))?;
         if known.is_some() {
             if !unseen && takes_keyboard {
@@ -2308,6 +2315,7 @@ fn sync_floating_overlays(owner: HWND) {
 /// layout pass, which would otherwise stack them over an open float, the capsule and the
 /// rounded screen corners.
 fn raise_floating_overlays(owner: HWND) {
+    let above = cover::top_for(owner);
     for overlay in floating_overlays(owner) {
         if !webtag_is_visible(&overlay.webtag_key) {
             continue;
@@ -2319,7 +2327,7 @@ fn raise_floating_overlays(owner: HWND) {
                 unsafe {
                     let _ = WindowsAndMessaging::SetWindowPos(
                         window,
-                        Some(WindowsAndMessaging::HWND_TOP),
+                        Some(above),
                         0,
                         0,
                         0,
@@ -2773,7 +2781,7 @@ fn sync_surface_close_button(surface: HWND, button: HWND) {
     unsafe {
         let _ = WindowsAndMessaging::SetWindowPos(
             button,
-            Some(WindowsAndMessaging::HWND_TOP),
+            Some(cover::top_for(cover::host_of(surface))),
             rect.right - surface_close_margin() - surface_close_size(),
             rect.top + surface_close_margin(),
             surface_close_size(),
@@ -7174,15 +7182,33 @@ pub(crate) fn come_forward_if_free() {
 }
 
 /// The app opened something in `window`: that comes in front as the answer to the user, or by
-/// [`workspace::open_comes_forward`].
+/// [`workspace::open_comes_forward`]. Whether it does.
 #[cfg(feature = "components")]
-pub(crate) fn come_forward_for_open(window: isize) {
-    if take_act_outside()
+pub(crate) fn come_forward_for_open(window: isize) -> bool {
+    let forward = take_act_outside()
         || workspace::open_comes_forward(
             is_put_away(hwnd_from_handle(window)),
             app_has_foreground(),
             lxapp::is_dev_session(),
-        )
+        );
+    forward && restore_and_focus_host_window(window)
+}
+
+/// Whether the main window shows a page of `appid`.
+#[cfg(feature = "components")]
+pub(crate) fn has_main_on_screen(appid: &str) -> bool {
+    active_host_window()
+        .and_then(active_webtag_key_for_window)
+        .is_some_and(|key| key.split_once(':').is_some_and(|(main, _)| main == appid))
+}
+
+/// The app opened `appid`. Where the main window shows it already no layout changes, which would
+/// bring the window up: see [`workspace::follows_the_user`].
+#[cfg(feature = "components")]
+pub(crate) fn come_forward_for_reopen(appid: &str) {
+    if has_main_on_screen(appid)
+        && let Some(window) = primary_host_window_handle()
+        && workspace::follows_the_user(take_act_outside(), app_has_foreground())
     {
         restore_and_focus_host_window(window);
     }
@@ -14404,6 +14430,64 @@ mod tests {
                 assert!(is_shown());
             }
             remove_surface_close_button(key);
+        });
+    }
+
+    #[test]
+    fn a_float_opened_behind_another_program_leaves_the_order_of_the_windows() {
+        with_host_and_float("float-order-test", |host, float, key| {
+            use super::*;
+            let editor_tag = WebTag::from("float-order-test:editor");
+            let editor = create_webview_parent_window(&editor_tag).unwrap().window;
+            let editor = hwnd_from_handle(editor);
+            let show = |window, above| unsafe {
+                let flags = WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW;
+                WindowsAndMessaging::SetWindowPos(window, Some(above), 0, 0, 0, 0, flags).unwrap();
+            };
+            let is_over = |upper: HWND, lower: HWND| {
+                let mut at = Some(lower);
+                while let Some(window) = at {
+                    at = unsafe {
+                        WindowsAndMessaging::GetWindow(window, WindowsAndMessaging::GW_HWNDPREV)
+                    }
+                    .ok();
+                    if at == Some(upper) {
+                        return true;
+                    }
+                }
+                false
+            };
+            show(editor, WindowsAndMessaging::HWND_TOP);
+            assert!(is_over(editor, float));
+
+            show(float, cover::over_windows_of(host));
+            assert!(is_over(editor, float) && is_over(float, host));
+            // What every layout after it does.
+            let visibility = WEBTAG_VISIBILITY.get_or_init(Default::default);
+            visibility.lock().unwrap().insert(key.to_string(), true);
+            raise_floating_overlays(host);
+            assert!(is_over(editor, float) && is_over(float, host));
+
+            // Right under a pinned window or the taskbar it does not become a pinned one.
+            show(editor, WindowsAndMessaging::HWND_TOPMOST);
+            show(host, WindowsAndMessaging::HWND_TOP);
+            show(float, cover::over_windows_of(host));
+            raise_floating_overlays(host);
+            let is_pinned = |window| {
+                let style = unsafe {
+                    WindowsAndMessaging::GetWindowLongPtrW(window, WindowsAndMessaging::GWL_EXSTYLE)
+                };
+                style & WindowsAndMessaging::WS_EX_TOPMOST.0 as isize != 0
+            };
+            assert!(is_pinned(editor) && !is_pinned(float) && !is_pinned(host));
+            assert!(is_over(editor, float) && is_over(float, host));
+            visibility.lock().unwrap().remove(key);
+
+            let _ = unsafe { WindowsAndMessaging::DestroyWindow(editor) };
+            remove_window_handle(editor_tag.key());
         });
     }
 
