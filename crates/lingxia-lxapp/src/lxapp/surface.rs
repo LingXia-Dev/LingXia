@@ -2319,6 +2319,16 @@ impl LxApp {
         )
     }
 
+    /// How wide a drawer that asks for `width` is here.
+    pub(crate) fn drawer_width(&self, width: f64) -> f64 {
+        if host_class::host_class() == host_class::HostClass::Desktop {
+            return width;
+        }
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let window = controller.manager.lock().unwrap().width();
+        touch_drawer_width(width, window, self.platform.screen_info())
+    }
+
     /// Opens a page of this lxapp as the host's own surface, with an isolated page instance: it
     /// outlives the page in front and stays whichever lxapp is. Native-initiated pages use it.
     pub(crate) fn open_host_page_surface(
@@ -2822,10 +2832,16 @@ impl LxApp {
         callback: crate::web_navigation::CallbackWait,
         place: impl FnOnce(PageSurfaceRequest) -> PageSurfaceRequest,
     ) -> Result<String, lingxia_error::Error> {
-        let request = place(PageSurfaceRequest::new(
+        let mut request = place(PageSurfaceRequest::new(
             format!("web-document:{}", uuid::Uuid::new_v4().simple()),
             PageSurfaceTarget::Url(start_url),
         ));
+        // There a drawer may leave nothing beside it to press.
+        if host_class::host_class() == host_class::HostClass::Mobile
+            && let Some(interaction) = &mut request.interaction
+        {
+            interaction.close_button = true;
+        }
         let web = WebContent {
             ephemeral: true,
             callback: Some(callback),
@@ -4630,6 +4646,17 @@ fn validate_surface_interaction(
     Ok(())
 }
 
+/// On a touch screen the way out of a drawer is a press beside it: room for one stays free, also
+/// once the device is turned.
+fn touch_drawer_width(width: f64, window: f64, screen: lingxia_platform::ScreenInfo) -> f64 {
+    const FREE: f64 = 56.0;
+    let narrowest = [window, screen.width, screen.height]
+        .into_iter()
+        .filter(|side| *side > 0.0)
+        .fold(f64::INFINITY, f64::min);
+    width.min((narrowest - FREE).max(1.0))
+}
+
 pub(crate) type SurfaceRecords = HashMap<String, SurfaceRecord>;
 
 /// One strip height for every platform, published to the page as a chrome
@@ -5330,6 +5357,31 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn a_drawer_on_a_touch_screen_leaves_room_to_press_beside_it() {
+        let screen = |width, height| lingxia_platform::ScreenInfo {
+            width,
+            height,
+            scale: 3.0,
+        };
+        for (asked, window, screen, width, what) in [
+            (420.0, 390.0, screen(390.0, 844.0), 334.0, "a phone"),
+            (
+                420.0,
+                844.0,
+                screen(844.0, 390.0),
+                334.0,
+                "it may be turned",
+            ),
+            (320.0, 390.0, screen(390.0, 844.0), 320.0, "it fits"),
+            (420.0, 1180.0, screen(1180.0, 820.0), 420.0, "a tablet"),
+            (420.0, 375.0, screen(1180.0, 820.0), 319.0, "a third of one"),
+            (420.0, 390.0, screen(0.0, 0.0), 334.0, "no screen known"),
+        ] {
+            assert_eq!(touch_drawer_width(asked, window, screen), width, "{what}");
+        }
     }
 
     #[test]

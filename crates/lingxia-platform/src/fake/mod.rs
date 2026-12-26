@@ -84,6 +84,7 @@ pub enum Call {
     PresentSurface {
         app: String,
         id: String,
+        close_button: bool,
     },
     CloseSurface {
         app: String,
@@ -621,6 +622,7 @@ impl NativeSurfaces for FakePlatform {
         self.record(Call::PresentSurface {
             app: request.app_id,
             id: request.id,
+            close_button: request.interaction.close_button,
         })
     }
 

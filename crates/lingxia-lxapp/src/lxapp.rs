@@ -7808,6 +7808,32 @@ mod manifest_reload_tests {
         }
     }
 
+    #[test]
+    fn a_drawer_on_a_phone_has_a_way_out() {
+        use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+        use host_class::HostClass::{Desktop, Mobile};
+        use lingxia_platform::fake::Call;
+        let (_temp, app, _page) = gpu_factory_fixture();
+        app.set_status(LxAppSessionStatus::Opened);
+        let host = host_class::simulate(Desktop);
+        for (class, has_button, width) in [(Desktop, false, 420.0), (Mobile, true, 334.0)] {
+            host.becomes(class);
+            let request = WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
+            let document =
+                open(&app, request, WebDocumentPlacement::Drawer { width: 420.0 }).unwrap();
+            let shown = app.platform.calls_to("present_surface").pop();
+            assert!(
+                matches!(shown, Some(Call::PresentSurface { close_button, .. }) if close_button == has_button),
+                "{class:?}"
+            );
+            drop(document);
+
+            let drawer = plugin_page::PluginPagePlacement::Drawer { width: 420.0 };
+            let page = app.native_surface_request("drawer".into(), "page".into(), None, drawer);
+            assert_eq!(page.width, Some(width), "{class:?}");
+        }
+    }
+
     #[tokio::test]
     async fn a_page_that_ended_keeps_no_web_document_and_gets_none() {
         use crate::web_document::WebDocumentEnd;
@@ -8457,8 +8483,7 @@ mod manifest_reload_tests {
             ),
         ] {
             let chrome = plugin_page::native_chrome(placement);
-            let request =
-                plugin_page::native_surface_request(id(name), other.into(), None, placement);
+            let request = app.native_surface_request(id(name), other.into(), None, placement);
             let opened = app.open_host_page_surface(request, chrome).unwrap();
             assert_eq!(floats(&view(&opened)), over_others, "{name}");
             close(opened);

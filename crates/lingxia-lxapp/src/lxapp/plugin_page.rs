@@ -35,7 +35,7 @@ pub enum PluginPagePlacement {
     /// A full-height panel on the left edge, `width` points wide, at least 240. It is measured on
     /// the whole window and covers the sidebar too; an lxapp's own drawer stays in its area. A
     /// press beside it dismisses it, and so does Escape, unless the page uses it. For desktop
-    /// windows.
+    /// windows; a phone or a tablet makes it narrower, so that 56 points beside it stay free.
     Drawer { width: f64 },
 }
 
@@ -292,7 +292,7 @@ impl LxApp {
             flow_id,
         };
         let surface_id = format!("native-plugin:{plugin_id}:{flow_id}");
-        let surface_request = native_surface_request(surface_id, base_path, query, placement);
+        let surface_request = self.native_surface_request(surface_id, base_path, query, placement);
         let chrome = native_chrome(placement);
 
         let (mounted_tx, mounted_rx) = oneshot::channel();
@@ -365,6 +365,35 @@ impl LxApp {
                         .map(|entry| entry.path.clone())
                 })
                 .ok_or_else(not_found),
+        }
+    }
+
+    pub(super) fn native_surface_request(
+        &self,
+        surface_id: String,
+        base_path: String,
+        query: Option<String>,
+        placement: PluginPagePlacement,
+    ) -> PageSurfaceRequest {
+        let request = PageSurfaceRequest::new(
+            surface_id,
+            PageSurfaceTarget::Page(PageTarget::Path(base_path)),
+        )
+        .query(query.map(PageQueryInput::Raw));
+        match placement {
+            PluginPagePlacement::Cover => request
+                .kind(SurfaceKind::Overlay)
+                .role(lingxia_surface::Role::Float)
+                .width_ratio(1.0)
+                .height_ratio(1.0)
+                .position(SurfacePosition::Center)
+                .interaction(lingxia_surface::SurfaceInteraction {
+                    close_button: false,
+                    dismiss: lingxia_surface::FloatDismiss::Manual,
+                    modal: true,
+                }),
+            PluginPagePlacement::Sheet { height_ratio } => request.sheet(height_ratio),
+            PluginPagePlacement::Drawer { width } => request.drawer(self.drawer_width(width)),
         }
     }
 
@@ -624,33 +653,5 @@ pub(super) fn native_chrome(placement: PluginPagePlacement) -> WindowChrome {
     match placement {
         PluginPagePlacement::Cover | PluginPagePlacement::Drawer { .. } => WindowChrome::Full,
         PluginPagePlacement::Sheet { .. } => WindowChrome::System,
-    }
-}
-
-pub(super) fn native_surface_request(
-    surface_id: String,
-    base_path: String,
-    query: Option<String>,
-    placement: PluginPagePlacement,
-) -> PageSurfaceRequest {
-    let request = PageSurfaceRequest::new(
-        surface_id,
-        PageSurfaceTarget::Page(PageTarget::Path(base_path)),
-    )
-    .query(query.map(PageQueryInput::Raw));
-    match placement {
-        PluginPagePlacement::Cover => request
-            .kind(SurfaceKind::Overlay)
-            .role(lingxia_surface::Role::Float)
-            .width_ratio(1.0)
-            .height_ratio(1.0)
-            .position(SurfacePosition::Center)
-            .interaction(lingxia_surface::SurfaceInteraction {
-                close_button: false,
-                dismiss: lingxia_surface::FloatDismiss::Manual,
-                modal: true,
-            }),
-        PluginPagePlacement::Sheet { height_ratio } => request.sheet(height_ratio),
-        PluginPagePlacement::Drawer { width } => request.drawer(width),
     }
 }

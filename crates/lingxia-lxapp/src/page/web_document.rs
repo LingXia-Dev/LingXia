@@ -94,16 +94,18 @@ impl WebDocumentRequest {
     }
 }
 
-/// Where [`open`] shows a web document. A close button lies in a strip above the document, 48 points
-/// high, which the size given here includes.
+/// Where [`open`] shows a web document.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum WebDocumentPlacement {
-    /// A bottom sheet with a close button.
+    /// A bottom sheet, `height_ratio` of the window high. A close button lies in a strip above the
+    /// document, 48 points high, which the size includes.
     Sheet { height_ratio: f64 },
-    /// A full-height panel on the left edge of the lxapp's area, `width` points wide; a tap outside
-    /// closes it. For desktop windows.
+    /// A full-height panel on the left edge of the lxapp's area, `width` points wide, for desktop
+    /// windows. A press beside it closes it; on a phone or a tablet it has the strip of a `Sheet`
+    /// too.
     Drawer { width: f64 },
-    /// In the middle of the window, in points, with a close button.
+    /// In the middle of the window, in points. It has the strip with the close button of a `Sheet`,
+    /// which the size includes.
     Dialog { width: f64, height: f64 },
 }
 
