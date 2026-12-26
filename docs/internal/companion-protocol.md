@@ -123,6 +123,11 @@ Result: `{ "installed": <count> }`. Rejection: code `invalid_rules`, `data`
 LingXia turns positions into the file's rule numbers and paths
 (`rule 3 (variants.unknown.rules[0]) function orders.submit: …`).
 
+A platform that wants editors to complete its Functions generates a schema in
+its own project: `allOf` of a `$ref` to the app's installed
+`@lingxia/test/schemas/scenario.schema.json` and its own constraints on
+`function` rules. LingXia never reads it.
+
 ### `scenario.clear`
 
 `{ "owner": "dev" }` → `{ "cleared": bool }`. Clearing an owner with nothing

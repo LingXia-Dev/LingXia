@@ -184,6 +184,8 @@ Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 - Unknown fields are errors, named by path (`variants.paid.rules[0]: …`).
   `use` validates the whole file first; an invalid file leaves the active
   scenario answering.
+- A Worker project's CLI may generate a scenario schema with its Functions,
+  arguments and error codes; point `$schema` at that file to complete them.
 - `function` rules and Function targets need the dev session's companion to
   support them; otherwise nothing of the scenario is installed and the
   message says why.
