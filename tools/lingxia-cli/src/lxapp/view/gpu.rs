@@ -1,5 +1,5 @@
 use crate::lxapp::{framework::is_gpu_page, options::BuildOptions, project::Project};
-use anyhow::{Context, Result};
+use anyhow::Result;
 #[cfg(test)]
 use std::path::Path;
 
@@ -17,7 +17,13 @@ pub(crate) fn catalogs(
 }
 
 /// `dev` keeps a source map in each page module so runtime errors name the author's line.
-pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Result<()> {
+/// `looks` is what the lxapp's theme makes of each color, for the compiler to measure.
+pub(super) fn build(
+    project: &Project,
+    options: &BuildOptions,
+    dev: bool,
+    looks: serde_json::Value,
+) -> Result<()> {
     let pages: Vec<&str> = project
         .pages
         .iter()
@@ -26,18 +32,6 @@ pub(super) fn build(project: &Project, options: &BuildOptions, dev: bool) -> Res
         .collect();
     if pages.is_empty() {
         return Ok(());
-    }
-    // A theme the lxapp ships must prove its contrast before any page builds against it; it
-    // ships completed, so the runtime resolves it without the defaults it was written against.
-    let theme = project.root.join(crate::theme::THEME_PATH);
-    let mut looks = serde_json::Value::Null;
-    if theme.exists() {
-        let pack = crate::theme::load_lxapp(Some(&theme))?;
-        looks = crate::theme::looks(&pack);
-        let output = project.output_dir.join(crate::theme::THEME_PATH);
-        std::fs::create_dir_all(output.parent().context("theme output")?)?;
-        std::fs::write(&output, serde_json::to_string(&pack)?)
-            .with_context(|| format!("write {}", output.display()))?;
     }
     let catalogs = catalogs(project, &pages, dev)?;
     let inputs_record = options.inputs_record.clone().unwrap_or_else(|| {
@@ -196,11 +190,14 @@ mod tests {
         let app = lxapp_on_a_stale_engine(base.path());
         let project = crate::lxapp::project::Project::discover(&app).unwrap();
         let mut options = crate::lxapp::options::BuildOptions::cli(false, false, None).unwrap();
-        let refused = format!("{:#}", super::build(&project, &options, false).unwrap_err());
+        let refused = format!(
+            "{:#}",
+            super::build(&project, &options, false, Default::default()).unwrap_err()
+        );
         assert!(refused.contains("run `npm run prepare`"), "{refused}");
 
         options.dev_session = true;
-        super::build(&project, &options, true).unwrap();
+        super::build(&project, &options, true, Default::default()).unwrap();
         assert!(project.output_dir.join("pages/a/index.js").is_file());
     }
 
