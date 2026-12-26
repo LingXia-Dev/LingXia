@@ -16,8 +16,6 @@ import android.view.ViewOutlineProvider
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import androidx.core.view.ViewCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 import org.json.JSONObject
@@ -356,23 +354,20 @@ internal class SheetRegion(private val activity: LxAppActivity) {
     }
 
     private fun updateGrabberAccessibility() {
-        ViewCompat.removeAccessibilityAction(grabberPill, AccessibilityActionCompat.ACTION_CLICK.id)
         if (!options.expandable) {
             grabberPill.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             return
         }
         grabberPill.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-        val label = Lingxia.localizedString(
-            activity, if (expanded) R.string.lx_sheet_collapse else R.string.lx_sheet_expand,
-        )
-        grabberPill.contentDescription = label
-        ViewCompat.replaceAccessibilityAction(
-            grabberPill, AccessibilityActionCompat.ACTION_CLICK, label,
-        ) { _, _ ->
-            if (!options.expandable || !isSettled()) return@replaceAccessibilityAction false
-            cancelDrag()
-            settleTo(!expanded, velocityY = 0f, notify = true)
-            true
+        grabberPill.nameWhenAsked(press = {
+            (options.expandable && isSettled()).also { may ->
+                if (may) {
+                    cancelDrag()
+                    settleTo(!expanded, velocityY = 0f, notify = true)
+                }
+            }
+        }) {
+            Lingxia.localizedString(activity, if (expanded) R.string.lx_sheet_collapse else R.string.lx_sheet_expand)
         }
     }
 

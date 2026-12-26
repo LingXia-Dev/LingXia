@@ -33,6 +33,7 @@ import com.lingxia.lxapp.resume
 import com.lingxia.lxapp.LxAppActivity
 import com.lingxia.lxapp.WebViews
 import com.lingxia.lxapp.R
+import com.lingxia.lxapp.nameWhenAsked
 import com.lingxia.lxapp.updateFrameLayoutParamsIfChanged
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.NativeComponents.NativeBridge
@@ -715,7 +716,7 @@ internal object LxAppSurface {
             }
             elevation = 8f * density
             translationZ = 24f * density
-            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_back)
+            nameWhenAsked(R.string.lx_common_back)
             isClickable = true
             isFocusable = true
             setOnClickListener { back(request.id) }
@@ -747,7 +748,7 @@ internal object LxAppSurface {
                 InsetDrawable(chip, visualInset),
                 InsetDrawable(rippleMask, visualInset),
             )
-            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_close)
+            nameWhenAsked(R.string.lx_common_close)
             isClickable = true
             isFocusable = true
             setOnClickListener { close(request.id, request.appId, "user") }

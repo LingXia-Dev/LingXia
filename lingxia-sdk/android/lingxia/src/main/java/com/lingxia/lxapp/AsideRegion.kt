@@ -282,8 +282,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val maximized = slot?.maximized == true
         maximize.visibility = if (canDock() && slot?.overlay != true || maximized) View.VISIBLE else View.GONE
         maximize.setImageResource(if (maximized) R.drawable.icon_fullscreen_exit else R.drawable.icon_fullscreen_enter)
-        maximize.contentDescription = Lingxia.localizedString(
-            activity, if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
+        maximize.nameWhenAsked(if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
         listOf(maximize, collapseButton).forEach { it.setColorFilter(palette.secondaryText) }
 
         (divider.layoutParams as FrameLayout.LayoutParams).apply {
@@ -302,8 +301,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val earShown = !shown && slot?.active != null && (slot?.collapsed == true || slot?.visible == false)
         ear.visibility = if (earShown) View.VISIBLE else View.GONE
         if (earShown) {
-            ear.contentDescription = Lingxia.localizedString(
-                activity, R.string.lx_aside_show_content, title.orEmpty())
+            ear.nameWhenAsked {
+                Lingxia.localizedString(activity, R.string.lx_aside_show_content, title.orEmpty())
+            }
             // The app's accent: the handle reads as the app's own control.
             ear.color = activity.mainPane.tabBar?.config?.selectedColor ?: palette.title
             ear.fill = palette.surface
@@ -494,7 +494,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         ImageButton(activity).apply {
             setImageResource(drawable)
             background = null
-            contentDescription = Lingxia.localizedString(activity, label)
+            nameWhenAsked(label)
             scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
             val pad = dp(size / 4.4f)
             setPadding(pad, pad, pad, pad)
