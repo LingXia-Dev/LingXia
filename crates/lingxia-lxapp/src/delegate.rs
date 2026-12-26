@@ -243,7 +243,12 @@ impl LxAppDelegate for LxApp {
         }
 
         if !was_already_opened {
-            let page = self.get_or_create_page(&resolved_path);
+            // An open gave its page the params already, and a host reports the bare path. Without
+            // one the page may be left from before a close, with the params of then.
+            let page = options_untold
+                .then(|| self.get_page(&resolved_path))
+                .flatten()
+                .unwrap_or_else(|| self.get_or_create_page(&resolved_path));
             if let Some(query) = resolved.query.clone() {
                 page.set_query(query);
             }

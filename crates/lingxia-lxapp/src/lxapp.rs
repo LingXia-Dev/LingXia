@@ -6630,6 +6630,44 @@ mod delayed_destroy_tests {
     }
 
     #[test]
+    fn a_first_page_keeps_the_params_of_its_open_when_the_host_reports_it() {
+        use crate::delegate::LxAppDelegate;
+        let _host = crate::headless_views();
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let path = "pages/home/index";
+        let with_query = "pages/home/index?id=9";
+        for (opened, reported, id) in [
+            (true, path, serde_json::json!("8")),
+            (true, with_query, serde_json::json!("9")),
+            // The host shows it again by itself: these are the params of an open before the close.
+            (false, path, serde_json::Value::Null),
+        ] {
+            let appid = format!("app.lingxia.open-params.{}", Uuid::new_v4());
+            register_synthetic_lxapp(appid.clone());
+            let app = manager
+                .ensure_lxapp(appid.clone(), Channel::Release)
+                .unwrap();
+            let page = crate::page::PageInstance::new_headless(appid.clone(), path.into(), &app);
+            page.set_query("id=8".into());
+            {
+                let mut state = app.state.lock().unwrap();
+                state.options_untold = opened;
+                let mut pages = state.pages_by_id.lock().unwrap();
+                pages.insert(page.instance_id_string(), page.clone());
+            }
+            app.clone()
+                .on_lxapp_opened(reported.into(), app.session_id());
+            assert_eq!(
+                page.automation_state().query["id"],
+                id,
+                "{opened}, {reported}"
+            );
+            manager.retire_lxapp(&appid).unwrap();
+        }
+    }
+
+    #[test]
     fn a_reopen_of_a_live_lxapp_hands_its_logic_the_new_query_and_keeps_its_page() {
         use crate::delegate::LxAppDelegate;
         let _host = crate::headless_views();
