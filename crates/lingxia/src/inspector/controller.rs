@@ -8,10 +8,12 @@ use super::hub::{
     InspectorHub, LogFilter, NetFilter, NetworkEntry, UiPrefs, build_agent_request_context,
     build_curl, curl_lacks_body, replay_blocked,
 };
+use super::mocks::MockPanel;
 use super::{ClipboardWriter, InspectorSurface, lingxia_view};
 use bytes::Bytes;
 use http::Request as HttpRequest;
 use http_body_util::{BodyExt, Full};
+use lingxia_control_protocol::methods::session::mock as mock_method;
 use lingxia_view::session::logic::{BridgeError, ToLogic, ToView};
 use lingxia_view::session::state::StateWrite;
 use rong_rt::http::{HttpBody, NetworkRequestKind, NetworkRequestTag, RequestOptions};
@@ -37,6 +39,7 @@ struct UiState {
     split_ratio: f64,
     preserve_log: bool,
     auto_scroll: bool,
+    mock_restart: bool,
     toast: Option<(String, u64, Instant)>,
     toast_seq: u64,
     rev: u64,
@@ -56,6 +59,7 @@ impl UiState {
             split_ratio: prefs.split_ratio,
             preserve_log: hub.preserve_log(),
             auto_scroll: prefs.auto_scroll,
+            mock_restart: prefs.mock_restart,
             toast: None,
             toast_seq: 0,
             rev: 0,
@@ -72,6 +76,7 @@ impl UiState {
             response_mode: self.response_mode.clone(),
             split_ratio: self.split_ratio,
             auto_scroll: self.auto_scroll,
+            mock_restart: self.mock_restart,
         }
     }
 }
@@ -85,6 +90,7 @@ pub struct InspectorSession {
     /// Held from building a snapshot to handing it over, so an older one never lands last.
     pushing: Mutex<()>,
     dirty_tx: Sender<()>,
+    mocks: Arc<MockPanel>,
     _listener: Arc<dyn Fn() + Send + Sync>,
 }
 
@@ -96,7 +102,10 @@ impl InspectorSession {
     ) -> Arc<Self> {
         let (dirty_tx, dirty_rx) = mpsc::channel::<()>();
         let alive = Arc::new(AtomicBool::new(true));
-        let ui = Arc::new(Mutex::new(UiState::from_hub(&hub)));
+        let ui = UiState::from_hub(&hub);
+        let mocks = MockPanel::start(dirty_tx.clone());
+        mocks.show(ui.tab == "mock");
+        let ui = Arc::new(Mutex::new(ui));
 
         let notify_tx = dirty_tx.clone();
         let listener: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
@@ -112,6 +121,7 @@ impl InspectorSession {
             alive,
             pushing: Mutex::new(()),
             dirty_tx,
+            mocks,
             _listener: listener,
         });
 
@@ -125,6 +135,7 @@ impl InspectorSession {
 
     pub fn close(&self) {
         self.alive.store(false, Ordering::Relaxed);
+        self.mocks.close();
         let _ = self.dirty_tx.send(());
     }
 
@@ -155,11 +166,12 @@ impl InspectorSession {
         match method {
             "setTab" => {
                 if let Some(tab) = params.get("tab").and_then(Value::as_str)
-                    && matches!(tab, "network" | "console")
+                    && matches!(tab, "network" | "console" | "mock")
                 {
                     let mut ui = self.lock_ui();
                     ui.tab = tab.to_string();
                     self.persist_prefs(&ui);
+                    self.mocks.show(tab == "mock");
                 }
                 Ok(json!({ "ok": true }))
             }
@@ -328,7 +340,9 @@ impl InspectorSession {
             }
             "clearActive" => {
                 let active_tab = self.lock_ui().tab.clone();
-                if active_tab == "console" {
+                if active_tab == "mock" && self.mocks.available() {
+                    // Nothing there is a log.
+                } else if active_tab == "console" {
                     self.hub.clear_logs();
                     let mut ui = self.lock_ui();
                     set_toast(&mut ui, "Console cleared");
@@ -438,6 +452,52 @@ impl InspectorSession {
                     }
                 }
             }
+            "setMockRestart" => {
+                if let Some(v) = params.get("restart").and_then(Value::as_bool) {
+                    let mut ui = self.lock_ui();
+                    ui.mock_restart = v;
+                    self.persist_prefs(&ui);
+                }
+                Ok(json!({ "ok": true }))
+            }
+            "selectMock" => {
+                let mode = params.get("mode").and_then(Value::as_str);
+                let Some(mode @ ("all" | "none")) = mode else {
+                    return Err(invalid_arg("selectMock needs a mode"));
+                };
+                let target = params.get("target").and_then(Value::as_str);
+                let to = if mode == "all" { "mock" } else { "real" };
+                Ok(self.change_mocks(
+                    mock_method::SELECT,
+                    json!({ "mode": mode, "targets": target.map(|target| vec![target]) }),
+                    match target {
+                        Some(target) => format!("{target} → {to}"),
+                        None => format!("Everything → {to}"),
+                    },
+                ))
+            }
+            "useScenario" => {
+                let Some(name) = params.get("name").and_then(Value::as_str) else {
+                    return Err(invalid_arg("useScenario needs a name"));
+                };
+                Ok(self.change_mocks(
+                    mock_method::USE,
+                    json!({ "name": name }),
+                    format!("Scenario {name}"),
+                ))
+            }
+            "clearScenario" => {
+                Ok(self.change_mocks(mock_method::CLEAR, json!({}), "No scenario".into()))
+            }
+            "resetMocks" => Ok(self.change_mocks(
+                mock_method::RESET,
+                json!({}),
+                "Back to the startup selection".into(),
+            )),
+            "dismissMockError" => {
+                self.mocks.dismiss_error();
+                Ok(json!({ "ok": true }))
+            }
             other => Err(BridgeError {
                 code: "E_INVALID_ARG".into(),
                 message: Some(format!("unknown inspector method: {other}")),
@@ -445,6 +505,17 @@ impl InspectorSession {
                 data: None,
             }),
         }
+    }
+
+    /// Start one change on the Mock tab; its outcome shows there.
+    fn change_mocks(&self, method: &'static str, mut params: Value, doing: String) -> Value {
+        params["restart"] = json!(self.lock_ui().mock_restart);
+        let ui = Arc::clone(&self.ui);
+        let started = self.mocks.change(method, params, doing, move |applied| {
+            let mut ui = ui.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            set_toast(&mut ui, &applied);
+        });
+        json!({ "ok": started })
     }
 
     fn copy_to_clipboard(&self, text: &str, toast_label: &str) {
@@ -534,6 +605,7 @@ impl InspectorSession {
                 },
                 "toast": toast,
             });
+            state["mock"] = self.mocks.view(ui.mock_restart);
             // Moved, not cloned: these hold every row.
             state["network"] = data["network"].take();
             state["console"] = data["console"].take();
@@ -543,6 +615,15 @@ impl InspectorSession {
             rev,
             state: snapshot,
         });
+    }
+}
+
+fn invalid_arg(message: &str) -> BridgeError {
+    BridgeError {
+        code: "E_INVALID_ARG".into(),
+        message: Some(message.into()),
+        reason: None,
+        data: None,
     }
 }
 

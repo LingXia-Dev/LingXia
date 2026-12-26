@@ -10,6 +10,7 @@ import {
   useList,
   useLocal,
 } from '@lingxia/view';
+import { MockPanel, type MockActions, type MockData } from './mock';
 
 type HeaderPair = { name: string; value: string };
 
@@ -123,7 +124,7 @@ type LogRow = {
 };
 
 type InspectorData = {
-  tab: 'network' | 'console';
+  tab: 'network' | 'console' | 'mock';
   preserveLog: boolean;
   autoScroll: boolean;
   detailTab: 'headers' | 'payload' | 'response' | 'timing' | 'events';
@@ -164,6 +165,8 @@ type InspectorData = {
     regexError: string | null;
     rows: LogRow[];
   };
+  /** Null when the host has no dev session to ask. */
+  mock: MockData | null;
 };
 
 type Actions = {
@@ -205,7 +208,7 @@ type Actions = {
   copyResponse: (p: { id: string }) => Promise<unknown>;
   copyForAgent: (p: { id: string }) => Promise<unknown>;
   replayRequest: (p: { id: string }) => Promise<unknown>;
-};
+} & MockActions;
 
 type View = { data: InspectorData; actions: Actions };
 
@@ -1332,7 +1335,8 @@ export function render({ data, actions }: View) {
   const showNetHelp = useLocal<boolean>(false);
   const showLogHelp = useLocal<boolean>(false);
 
-  const tab = data?.tab ?? 'network';
+  // A tab last left in a host with mocks is not in this one.
+  const tab = data?.tab === 'mock' && !data.mock ? 'network' : (data?.tab ?? 'network');
   const net = data?.network ?? { total: 0, filtered: 0, errorCount: 0, rows: [], selected: null };
   const con = data?.console ?? {
     total: 0,
@@ -1446,22 +1450,37 @@ export function render({ data, actions }: View) {
   };
 
   // Desktop keyboard shortcuts.
-  useKeyCommand('Mod+K', () => {
-    void actions.clearActive();
-  });
-  useKeyCommand('Mod+F', () => {
-    if (tab === 'network') {
-      netSearchRef.focus();
-    } else {
-      logSearchRef.focus();
-    }
-  });
+  useKeyCommand(
+    'Mod+K',
+    () => {
+      void actions.clearActive();
+    },
+    { enabled: tab !== 'mock' },
+  );
+  useKeyCommand(
+    'Mod+F',
+    () => {
+      if (tab === 'network') {
+        netSearchRef.focus();
+      } else {
+        logSearchRef.focus();
+      }
+    },
+    { enabled: tab !== 'mock' },
+  );
   useKeyCommand('Mod+1', () => {
     void actions.setTab({ tab: 'network' });
   });
   useKeyCommand('Mod+2', () => {
     void actions.setTab({ tab: 'console' });
   });
+  useKeyCommand(
+    'Mod+3',
+    () => {
+      void actions.setTab({ tab: 'mock' });
+    },
+    { enabled: Boolean(data?.mock) },
+  );
   useKeyCommand(
     'Mod+Shift+R',
     () => {
@@ -1545,6 +1564,7 @@ export function render({ data, actions }: View) {
         <view className="flex-row items-center gap-1">
           <button
             onClick={() => void actions.setTab({ tab: 'network' })}
+            aria-pressed={tab === 'network'}
             className={cx(
               'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
               tab === 'network' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
@@ -1572,6 +1592,7 @@ export function render({ data, actions }: View) {
 
           <button
             onClick={() => void actions.setTab({ tab: 'console' })}
+            aria-pressed={tab === 'console'}
             className={cx(
               'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
               tab === 'console' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
@@ -1600,32 +1621,54 @@ export function render({ data, actions }: View) {
               </view>
             )}
           </button>
+
+          {data?.mock && (
+            <button
+              onClick={() => void actions.setTab({ tab: 'mock' })}
+              aria-pressed={tab === 'mock'}
+              className={cx(
+                'flex-row items-center gap-1.5 px-3 py-1 rounded-md',
+                tab === 'mock' ? 'bg-accent-soft' : 'hover:bg-neutral-soft',
+              )}
+            >
+              <text
+                className={cx(
+                  'text-xs font-semibold',
+                  tab === 'mock' ? 'text-accent' : 'text-muted',
+                )}
+              >
+                Mock
+              </text>
+            </button>
+          )}
         </view>
 
-        <view className="flex-row items-center gap-2">
-          <button
-            onClick={() => void actions.setPreserveLog({ preserve: !preserveLog })}
-            aria-pressed={preserveLog}
-            className={cx(
-              'flex-row items-center gap-1.5 px-2 py-1 rounded border',
-              preserveLog
-                ? 'bg-accent-soft border-accent/30 text-accent'
-                : 'bg-surface border-line text-muted hover:bg-neutral-soft',
-            )}
-          >
-            <text className={cx('text-xs font-medium', preserveLog ? 'text-accent' : 'text-muted')}>
-              Preserve
-            </text>
-          </button>
+        {tab !== 'mock' && (
+          <view className="flex-row items-center gap-2">
+            <button
+              onClick={() => void actions.setPreserveLog({ preserve: !preserveLog })}
+              aria-pressed={preserveLog}
+              className={cx(
+                'flex-row items-center gap-1.5 px-2 py-1 rounded border',
+                preserveLog
+                  ? 'bg-accent-soft border-accent/30 text-accent'
+                  : 'bg-surface border-line text-muted hover:bg-neutral-soft',
+              )}
+            >
+              <text className={cx('text-xs font-medium', preserveLog ? 'text-accent' : 'text-muted')}>
+                Preserve
+              </text>
+            </button>
 
-          <button
-            onClick={() => void actions.clearActive()}
-            className="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-surface-raised border border-line hover:bg-neutral-soft"
-          >
-            <text className="text-xs text-text font-medium">Clear</text>
-            <text className="font-mono text-xs text-faint">{formatChord(keyCaps('Mod+K'))}</text>
-          </button>
-        </view>
+            <button
+              onClick={() => void actions.clearActive()}
+              className="flex-row items-center gap-1.5 px-2.5 py-1 rounded bg-surface-raised border border-line hover:bg-neutral-soft"
+            >
+              <text className="text-xs text-text font-medium">Clear</text>
+              <text className="font-mono text-xs text-faint">{formatChord(keyCaps('Mod+K'))}</text>
+            </button>
+          </view>
+        )}
       </view>
 
       {/* Network Panel */}
@@ -2451,6 +2494,9 @@ export function render({ data, actions }: View) {
           )}
         </view>
       )}
+
+      {/* Mock Panel */}
+      {tab === 'mock' && data?.mock && <MockPanel mock={data.mock} actions={actions} />}
 
       {/* Transient Toast — anchored bottom-left so it never overlaps Console's bottom-right pill */}
       {showToast && (

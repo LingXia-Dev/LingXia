@@ -31,9 +31,16 @@ const actionNames = [
   'copyResponse',
   'copyForAgent',
   'replayRequest',
+  'selectMock',
+  'useScenario',
+  'clearScenario',
+  'resetMocks',
+  'setMockRestart',
+  'dismissMockError',
 ];
 
-const source = await readFile(pageFile, 'utf8');
+const mockFile = fileURLToPath(new URL('./pages/inspector/mock.tsx', import.meta.url));
+const source = (await Promise.all([pageFile, mockFile].map((file) => readFile(file, 'utf8')))).join('\n');
 const actionSet = new Set(actionNames);
 for (const match of source.matchAll(/\bactions\.([A-Za-z0-9_]+)\s*\(/g)) {
   const used = match[1];

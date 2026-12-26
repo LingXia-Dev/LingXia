@@ -349,6 +349,8 @@ pub struct UiPrefs {
     pub response_mode: String,
     pub split_ratio: f64,
     pub auto_scroll: bool,
+    /// Restart the lxapp after each change on the Mock tab.
+    pub mock_restart: bool,
 }
 
 impl Default for UiPrefs {
@@ -362,6 +364,7 @@ impl Default for UiPrefs {
             response_mode: "pretty".into(),
             split_ratio: 0.48,
             auto_scroll: true,
+            mock_restart: false,
         }
     }
 }

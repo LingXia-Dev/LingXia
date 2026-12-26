@@ -20,7 +20,8 @@ never imports them; release builds contain none.
 
 With none of them, everything is real. Tests see the session's selection as it
 stands, live changes included; `lxdev test --mock all|none` overrides it for one
-run. Specs add scenario states with [`t.scenario.use`](#in-tests).
+run (`--mock session` keeps it when `lxdev.json` sets `test.mock`). Specs add
+scenario states with [`t.scenario.use`](#in-tests).
 
 ## `mocks/index.ts`: the handlers
 
@@ -86,7 +87,7 @@ export default defineMocks({
 - **Reload.** A dev session follows `mocks/` live, without rebuilding or
   restarting: saves anywhere under it, a `mocks/` created after the start,
   and deleting it (the app then has no mocks). An invalid save keeps the last
-  valid handlers.
+  valid handlers; `lxdev mock` then says what is wrong.
 - **State.** Module state lives until a save under `mocks/`,
   `lxdev mock reset`, an app restart, or the next test. `lxdev mock` counts
   handler hits since the last of these, and says since when.
@@ -123,6 +124,8 @@ Function name (`orders.submit`, switched by the companion).
 
 - A change applies to later calls: pages already loaded keep their data;
   `--restart` on the same command (or `lxdev app restart`) reloads them.
+- The Runner's Inspector switches the same things on its Mock tab.
+- Nothing can be switched while a test run is active.
 - `lingxia dev` and `lxdev mock` print the effective selection and which layer
   set it; `lxdev network status` names who answered each call (route, rule,
   mock or real).
@@ -174,7 +177,7 @@ answers, and a call none matches goes to the selection.
 |---|---|---|---|
 | Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
 | Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
-| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delayMs` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delayMs` |
+| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, message?, data? }`; `delayMs` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delayMs` |
 
 Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 `times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.
