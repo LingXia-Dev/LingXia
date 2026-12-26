@@ -34,8 +34,8 @@ const LAUNCH_GRACE: Duration = Duration::from_secs(30);
 
 const IGNORED_DIR_NAMES: &[&str] = &[
     "node_modules",
-    "dist",
-    "dist-plugin",
+    crate::lxapp::LXAPP_OUTPUT,
+    crate::lxapp::PLUGIN_OUTPUT,
     "target",
     ".git",
     ".lingxia",

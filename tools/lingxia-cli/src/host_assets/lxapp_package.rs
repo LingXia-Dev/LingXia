@@ -1,3 +1,4 @@
+use crate::lxapp::{LXAPP_OUTPUT, PLUGIN_OUTPUT};
 use anyhow::{Context, Result, anyhow};
 use colored::Colorize;
 use flate2::read::GzDecoder;
@@ -34,10 +35,11 @@ pub(super) fn resolve_lxapp_package(
         cache_kind,
         config_key,
         "lxapp.json",
+        LXAPP_OUTPUT,
     )
 }
 
-/// An npm-published lxplugin: `lxplugin.json` at the package root beside a prebuilt `dist/`.
+/// An npm-published lxplugin: `lxplugin.json` at the package root beside a prebuilt `dist-plugin/`.
 pub(super) fn resolve_lxplugin_package(
     project_root: &Path,
     package: &str,
@@ -52,6 +54,7 @@ pub(super) fn resolve_lxplugin_package(
         cache_kind,
         config_key,
         "lxplugin.json",
+        PLUGIN_OUTPUT,
     )
 }
 
@@ -62,6 +65,7 @@ fn resolve_package(
     cache_kind: &str,
     config_key: &str,
     manifest: &str,
+    built: &str,
 ) -> Result<PathBuf> {
     let package = package.trim();
     let version = version.trim();
@@ -140,14 +144,7 @@ fn resolve_package(
         .with_context(|| format!("Failed to unpack {}", tarball.display()))?;
 
     let unpacked_package = extract_dir.join("package");
-    if !unpacked_package.join(manifest).exists() {
-        return Err(anyhow!(
-            "package {spec} must contain {manifest} at package root"
-        ));
-    }
-    if !unpacked_package.join("dist").is_dir() {
-        return Err(anyhow!("package {spec} must contain prebuilt dist/"));
-    }
+    check_package(&unpacked_package, &spec, manifest, built)?;
 
     if package_dir.exists() {
         fs::remove_dir_all(&package_dir)
@@ -161,6 +158,18 @@ fn resolve_package(
     })?;
 
     Ok(package_dir)
+}
+
+fn check_package(dir: &Path, spec: &str, manifest: &str, built: &str) -> Result<()> {
+    if !dir.join(manifest).exists() {
+        return Err(anyhow!(
+            "package {spec} must contain {manifest} at package root"
+        ));
+    }
+    if !dir.join(built).is_dir() {
+        return Err(anyhow!("package {spec} must contain prebuilt {built}/"));
+    }
+    Ok(())
 }
 
 /// Exact versions stay as written. Ranges (`~0.11.0`) resolve to the latest
@@ -268,8 +277,22 @@ fn sanitize_package_name(package: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cached_version_matching, latest_npm_version};
+    use super::{cached_version_matching, check_package, latest_npm_version};
     use std::fs;
+
+    #[test]
+    fn a_plugin_package_brings_what_a_plugin_build_writes() {
+        let package = tempfile::tempdir().unwrap();
+        let check = || check_package(package.path(), "pay@1.0.0", "lxplugin.json", "dist-plugin");
+        fs::write(package.path().join("lxplugin.json"), "{}").unwrap();
+        fs::create_dir(package.path().join("dist")).unwrap();
+        assert_eq!(
+            check().unwrap_err().to_string(),
+            "package pay@1.0.0 must contain prebuilt dist-plugin/"
+        );
+        fs::create_dir(package.path().join("dist-plugin")).unwrap();
+        check().unwrap();
+    }
 
     #[test]
     fn npm_view_single_version_is_accepted() {

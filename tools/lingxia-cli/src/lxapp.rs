@@ -32,7 +32,9 @@ pub use native_client::{NativeClient, NativeClientStatus};
 pub use options::BuildOptions;
 #[cfg(test)]
 pub(crate) use page_types::ROOT_TSCONFIG;
-pub(crate) use project::{Project, declared_languages, read_manifest};
+pub(crate) use project::{
+    LXAPP_OUTPUT, PLUGIN_OUTPUT, Project, declared_languages, is_output_dir, read_manifest,
+};
 pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
 pub(crate) use webview_use::webview_use;

@@ -637,7 +637,7 @@ fn nearest<'a>(key: &str, candidates: impl Iterator<Item = &'a String>) -> Optio
 
 /// The keys page and Logic code passes to `t` or `lx.app.t` as a literal, with the file naming each.
 fn code_keys(dir: &Path) -> Result<Vec<(String, String)>> {
-    const SKIP: [&str; 5] = ["node_modules", "dist", "tests", "public", "i18n"];
+    const SKIP: [&str; 4] = ["node_modules", "tests", "public", "i18n"];
     let mut named = Vec::new();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(next) = pending.pop() {
@@ -645,7 +645,10 @@ fn code_keys(dir: &Path) -> Result<Vec<(String, String)>> {
             let path = entry.path();
             let name = entry.file_name().to_string_lossy().into_owned();
             if path.is_dir() {
-                if !name.starts_with('.') && !SKIP.contains(&name.as_str()) {
+                if !name.starts_with('.')
+                    && !SKIP.contains(&name.as_str())
+                    && !super::is_output_dir(&name)
+                {
                     pending.push(path);
                 }
             } else if [".ts", ".tsx", ".js", ".jsx"]
@@ -967,6 +970,30 @@ const t = useText(); t('web.key')"
             "the new key types before any build"
         );
         assert!(types_current(root));
+    }
+
+    #[test]
+    fn the_last_builds_output_is_no_source_of_message_keys() {
+        for (manifest, output) in [("lxapp.json", "dist"), ("lxplugin.json", "dist-plugin")] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path();
+            std::fs::create_dir(root.join("i18n")).unwrap();
+            std::fs::write(root.join(manifest), r#"{ "languages": ["en-US"] }"#).unwrap();
+            std::fs::write(
+                root.join("i18n/en-US.json"),
+                r#"{ "auth.title": { "defaultMessage": "Sign in", "description": "d" } }"#,
+            )
+            .unwrap();
+            std::fs::create_dir(root.join(output)).unwrap();
+            // Built before `sign.in` was renamed.
+            std::fs::write(root.join(output).join("logic.js"), r#"lx.app.t("sign.in")"#).unwrap();
+            check(root, false).unwrap();
+            std::fs::write(root.join("logic.ts"), r#"lx.app.t("sign.in")"#).unwrap();
+            assert!(
+                check(root, false).is_err(),
+                "{manifest}: the same call in a source"
+            );
+        }
     }
 
     #[test]

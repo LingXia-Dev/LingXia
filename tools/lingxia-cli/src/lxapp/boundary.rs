@@ -64,17 +64,10 @@ struct ImportEdge {
 /// than app modules bundled into View or Logic.
 fn ignored_top_dir(name: &str) -> bool {
     name.starts_with('.')
+        || super::is_output_dir(name)
         || matches!(
             name,
-            "node_modules"
-                | "dist"
-                | "target"
-                | "tests"
-                | "test"
-                | "e2e"
-                | "mocks"
-                | "i18n"
-                | "theme"
+            "node_modules" | "target" | "tests" | "test" | "e2e" | "mocks" | "i18n" | "theme"
         )
 }
 
