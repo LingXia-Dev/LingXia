@@ -682,8 +682,8 @@ pub mod companion {
     #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
     pub struct OwnerStatus {
         pub owner: String,
-        /// Whether its entries decide now (`dev` stands aside under a test
-        /// owner).
+        /// Whether its entries decide now: false below an owner whose whole
+        /// entry decides everything.
         pub active: bool,
         pub entries: Vec<Entry>,
     }

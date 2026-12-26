@@ -127,9 +127,8 @@ Function name (`orders.submit`, switched by the companion).
 
 ## In tests
 
-- A test answers from the session's selection (`mocks/config.json`, over it
-  `lingxia dev --mock`). To run a whole suite against mocks:
-  `lingxia dev --background --mock all`, then `lxdev test`.
+- A test answers from the session's selection as it stands, `lxdev mock`
+  changes included. To run a whole suite against mocks: `lxdev test --mock all`.
 - Each test starts with fresh handler state. A test adds a scenario with
   `t.scenario.use`: [Scenarios in tests](./testing.md#scenarios-in-tests).
 - With `lxdev test --openapi`, a handler's answer is checked like a routed
@@ -171,7 +170,7 @@ answers, and a call none matches goes to the selection.
 |---|---|---|---|
 | Target | `"http": "METHOD url-glob"` | `"native": "notes.*"` | `"function": "orders.submit"` |
 | Narrow | `match.json`: the request's JSON body | `match.input`: the route's input | `match.args`: the call's arguments |
-| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delay` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delay` |
+| Answer | `status`, `statusText`, `headers`, `json` \| `body` \| `bodyBase64`, `contentType`, `delayMs`; or `abort: "failed"`, `hang: true`, `sse: [...]`, `continue: true` (the next layer answers; with `patchJson`, patched) | `result` (with `events: [...]` first, for a stream route) or `error: { code, data }`; `delayMs` | `result`, `error: { code, … }`, or `fault: "notRun"` / `"unknown"`; `delayMs` |
 
 Every rule also takes `sequence: [answer, …]` (call order, the last repeats),
 `times: n` and `note`; an `http` answer's strings expand `{{now}}` / `{{now-2h}}` / `{{nowMs}}`.
