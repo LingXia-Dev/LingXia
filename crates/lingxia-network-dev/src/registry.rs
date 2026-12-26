@@ -29,6 +29,8 @@ pub(crate) enum UrlMatcher {
     Glob {
         pattern: String,
         regex: Regex,
+        /// The pattern has a `?`, so it covers the query too.
+        query: bool,
     },
     Regex {
         source: String,
@@ -38,9 +40,11 @@ pub(crate) enum UrlMatcher {
 }
 
 impl UrlMatcher {
-    /// Playwright-style URL glob over the whole URL: `**` matches any run of
-    /// characters, `*` any run without `/`, `{a,b}` alternatives. Everything
-    /// else, `?` included, is literal so query strings can be written as-is.
+    /// URL glob: `**` matches any run of characters, `*` any run without `/`,
+    /// `{a,b}` alternatives, everything else is literal. A glob without `?`
+    /// matches whatever the query is; one with `?` covers the query as well,
+    /// where a URL without a query has an empty one (`/a?` is `/a` alone).
+    /// The fragment never counts: it is not part of the request.
     pub(crate) fn glob(pattern: &str) -> Result<Self, String> {
         if pattern.is_empty() {
             return Err("route URL pattern must not be empty".into());
@@ -77,6 +81,7 @@ impl UrlMatcher {
         Ok(Self::Glob {
             pattern: pattern.to_string(),
             regex,
+            query: pattern.contains('?'),
         })
     }
 
@@ -108,7 +113,15 @@ impl UrlMatcher {
 
     pub(crate) fn is_match(&self, url: &str) -> bool {
         match self {
-            Self::Glob { regex, .. } | Self::Regex { regex, .. } => regex.is_match(url),
+            Self::Glob { regex, query, .. } => {
+                let url = url.split('#').next().unwrap_or(url);
+                match (query, url.split_once('?')) {
+                    (true, None) => regex.is_match(&format!("{url}?")),
+                    (false, Some((base, _))) => regex.is_match(base),
+                    _ => regex.is_match(url),
+                }
+            }
+            Self::Regex { regex, .. } => regex.is_match(url),
         }
     }
 
@@ -2116,6 +2129,32 @@ mod tests {
 
         assert!(UrlMatcher::glob("").is_err());
         assert!(UrlMatcher::glob("**/{a,b").is_err());
+    }
+
+    #[test]
+    fn a_glob_covers_the_query_only_when_it_writes_one() {
+        let matches = |glob: &str, url: &str| UrlMatcher::glob(glob).unwrap().is_match(url);
+        for url in [
+            "https://h/v1/devices",
+            "https://h/v1/devices?page=1",
+            "https://h/v1/devices?next=/v1/users",
+            "https://h/v1/devices#top",
+            "https://h/v1/devices?page=1#top",
+        ] {
+            assert!(matches("**/devices", url), "{url}");
+            assert!(!matches("**/users", url), "{url}");
+        }
+        assert!(!matches("**/devices", "https://h/v1/devices/7?page=1"));
+
+        assert!(matches("**/devices?page=1", "https://h/devices?page=1"));
+        assert!(matches("**/devices?page=1", "https://h/devices?page=1#top"));
+        assert!(!matches("**/devices?page=1", "https://h/devices?page=2"));
+        assert!(!matches("**/devices?page=1", "https://h/devices"));
+        assert!(matches("**/devices?*", "https://h/devices?page=1"));
+        assert!(matches("**/devices?*", "https://h/devices"));
+        // A bare `?`: no query at all.
+        assert!(matches("**/devices?", "https://h/devices"));
+        assert!(!matches("**/devices?", "https://h/devices?page=1"));
     }
 
     #[test]

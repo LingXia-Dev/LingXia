@@ -255,7 +255,7 @@ fn a_redirect_chain_is_linked_and_replays_as_one_answer() {
     let scenario = stopped.scenario.to_scenario("rec");
     let rules = scenario["rules"].as_array().unwrap();
     assert_eq!(rules.len(), 1, "{scenario}");
-    assert_eq!(rules[0]["http"], "GET https://a.test/start");
+    assert_eq!(rules[0]["http"], "GET https://a.test/start?");
     assert_eq!(rules[0]["status"], 200);
     assert_eq!(rules[0]["body"], "done");
 }

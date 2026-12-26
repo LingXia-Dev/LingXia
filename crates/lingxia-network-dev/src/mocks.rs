@@ -591,19 +591,17 @@ impl Mocks {
     }
 }
 
-/// A glob a handler key could use for exactly this URL: `**` and its path,
-/// `?*` for any query.
+/// A glob a handler key could use for this URL, whatever its query: `**` and
+/// its path.
 pub(crate) fn suggested_glob(url: &str) -> String {
-    let url = url.split('#').next().unwrap_or(url);
-    let (base, query) = match url.split_once('?') {
-        Some((base, _)) => (base, true),
-        None => (url, false),
-    };
-    let path = base
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
         .split_once("://")
         .and_then(|(_, rest)| rest.find('/').map(|slash| &rest[slash..]))
         .unwrap_or("/");
-    format!("**{path}{}", if query { "?*" } else { "" })
+    format!("**{path}")
 }
 
 #[cfg(test)]
@@ -757,8 +755,8 @@ mod tests {
         assert_eq!(
             detail,
             "no mock handler for GET https://api.example.com/sub/qoe/summary?token=***; \
-             add 'GET **/sub/qoe/summary?*' to mocks/index.ts, or run: lxdev mock none \
-             'GET **/sub/qoe/summary?*'"
+             add 'GET **/sub/qoe/summary' to mocks/index.ts, or run: lxdev mock none \
+             'GET **/sub/qoe/summary'"
         );
         assert!(first);
         let _ = mocks

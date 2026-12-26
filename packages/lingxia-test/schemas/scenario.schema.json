@@ -47,7 +47,7 @@
         "http": {
           "type": "string",
           "pattern": "^\\s*(\\*|[A-Za-z-]+)\\s+\\S",
-          "description": "`METHOD url`: `GET **/wifi/main`, `* **/wifi/*` for any method; the URL is a glob or `/regex/flags`."
+          "description": "`METHOD url`: `GET **/wifi/main`, `* **/wifi/*` for any method; the URL is a glob or `/regex/flags`. A glob matches any query unless it has a `?`: `/a?page=1` that query, `/a?` none."
         },
         "match": {
           "type": "object",

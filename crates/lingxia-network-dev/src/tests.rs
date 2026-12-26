@@ -1423,7 +1423,7 @@ ${{error && error.stack}}` }});
             .iter()
             .filter(|route| {
                 let url = route["http"].as_str().unwrap_or_default();
-                url.contains(&base) || url.ends_with("/closed") || url.contains("api.test/fake")
+                url.contains(&base) || url.ends_with("/closed?") || url.contains("api.test/fake")
             })
             .collect();
         assert_eq!(routes.len(), 2, "{out}");
@@ -2503,10 +2503,17 @@ mod scenarios {
             url_pattern("https://api.test/v1/me?token=abc&x=1"),
             "https://api.test/v1/me?token=*&x=1"
         );
+        // A recorded URL answers itself alone, not the same path with a query.
+        let plain = url_pattern("https://api.test/v1/items#top");
+        assert_eq!(plain, "https://api.test/v1/items?");
+        let matcher = super::super::scenario::parse_url_string(&plain).unwrap();
+        assert!(matcher.is_match("https://api.test/v1/items"));
+        assert!(!matcher.is_match("https://api.test/v1/items?page=2"));
         let regex = url_pattern("https://api.test/v1/{id}?token=abc");
         assert!(regex.starts_with("/^") && regex.ends_with("$/"), "{regex}");
         let matcher = super::super::scenario::parse_url_string(&regex).unwrap();
         assert!(matcher.is_match("https://api.test/v1/{id}?token=other"));
+        assert!(matcher.is_match("https://api.test/v1/{id}?token=other#top"));
         assert!(!matcher.is_match("https://api.test/v1/x?token=other"));
 
         let mut calls = capture::CallLog::new();
@@ -2766,7 +2773,7 @@ mod scenarios {
         assert_eq!(
             routes[0],
             json!({
-                "http": "POST https://api.test/auth/token", "status": 200,
+                "http": "POST https://api.test/auth/token?", "status": 200,
                 "contentType": "application/json; charset=utf-8",
                 "json": { "access_token": "***", "refresh_token": "***", "expires_in": 60 }
             })

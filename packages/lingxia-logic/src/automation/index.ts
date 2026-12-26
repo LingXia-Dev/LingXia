@@ -2242,10 +2242,12 @@ export interface SurfaceLayoutSnapshot {
 // ======================= test network routing =======================
 
 /**
- * Which Logic `fetch` requests a route handles: a URL glob over the whole URL
- * (`**` any characters, `*` any except `/`, `{a,b}` alternatives; `?` is
- * literal), a `RegExp` searched like `RegExp.test` (Rust regex syntax: no
- * lookaround or backreferences), or either plus a method and a match budget.
+ * Which Logic `fetch` requests a route handles: a URL glob from the scheme on
+ * (`**` any characters, `*` any except `/`, `{a,b}` alternatives). A glob
+ * without `?` matches whatever the query is; with one it covers the query too
+ * (`/a?page=1`; `/a?` is `/a` without a query). Or a `RegExp` searched like
+ * `RegExp.test` (Rust regex syntax: no lookaround or backreferences), or
+ * either plus a method and a match budget.
  */
 export type NetworkRoutePattern =
   | string

@@ -188,8 +188,9 @@ test('rename shows the not-implemented error', async (t) => {
 });
 ```
 
-- Pattern: a glob over the whole URL (`**` any, `*` no `/`, `{a,b}`), a
-  `RegExp`, or `{ url, method?, times? }`. The newest matching route wins.
+- Pattern: a glob from the scheme on (`**` any, `*` no `/`, `{a,b}`; the query
+  counts only when the glob has a `?`), a `RegExp`, or
+  `{ url, method?, times? }`. The newest matching route wins.
 - Handler: fulfill (`status`, `headers`, `body` or `json`, `delayMs`),
   `{ abort: 'failed' }`, `{ continue: true, patchJson? }` (the real response,
   merge-patched), `{ hang: true }`, `{ sequence: [a, b, c] }` (call order, the
