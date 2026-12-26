@@ -59,8 +59,10 @@ Clients never talk to the companion directly. They send
 forwards the `scenario.*` and `mock.*` methods below (anything else is
 `unknown_method`):
 
-- `lxdev mock …` and `lxdev network status` send them over their client
-  websocket.
+- `lxdev mock …` and the Runner's Inspector send `session.mock.*` instead: the
+  dev server itself makes each change on both sides (below). A client's own
+  request for one side of a change is refused (`one_sided_change`), here and
+  under `session.network.*`; it may read, as `lxdev network status` does.
 - A host test run (`t.scenario.use()`) sends them up the runtime's dev bridge
   (`lingxia-control-runtime`); the dev server answers
   on the same connection. A host without a dev bridge refuses `function`
@@ -312,7 +314,7 @@ owner; while it has no entries, `dev` and the owners below decide as usual.
 A scenario has an HTTP half (in the host) and a Function half (in the
 companion), and they must switch together. A change runs in four steps:
 
-1. The CLI validates the file locally.
+1. The dev server has the host validate the file (a dry run).
 2. It pauses new Logic network calls with a host-issued scenario generation.
 3. It updates the companion.
 4. It commits the HTTP rules with that generation. A clear invalidates the
@@ -329,13 +331,21 @@ companion), and they must switch together. A change runs in four steps:
 - Clearing the rules of a scenario that is being removed still needs an
   acknowledgement: `companion_not_sent` there is a failure. An absent
   companion is `companion_unsupported`, for which clearing is a no-op.
-- CLI mutations are serialized per session across local CLI processes.
-  Host-run scenario changes and attempt reclamation serialize per run on its
+- `session.mock.*` changes run one at a time in the dev server (another gets
+  `mock_busy`), never during a test run (`test_run_active`); a test start waits
+  up to a minute for the one in progress. A run counts from its start until its
+  teardown is through (`session.test.active`), not only while its routes answer.
+- A change belongs to the runtime connection it began on. The `dev` owner's
+  cleanup is owed from the moment that connection is out: it precedes the next
+  change, and a new connection's mocks are loaded after it, or after 20 s.
+- `session.mock.status` reads the two sides one after the other: a change in
+  between makes it read again, or say `changing`. `functionRulesLeft` tells of
+  Function rules whose clear the companion did not confirm.
+- Host-run scenario changes and attempt reclamation serialize per run on its
   scenario lock; reclamation reopens only the admission it closed itself.
 - There is one product scenario per run, not one Function owner per app;
   replacing its HTTP target replaces the previous app's rules too.
-- This covers new Logic fetch/SSE calls. It cannot undo requests already sent
-  or coordinate unrelated clients talking directly to the companion.
+- This covers new Logic fetch/SSE calls. It cannot undo requests already sent.
 
 `lxdev mock reset` requires every participating phase to succeed. A refused
 handler reset returns a nonzero exit code and per-phase results; absence of the

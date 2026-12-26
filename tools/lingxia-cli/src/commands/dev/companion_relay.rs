@@ -17,7 +17,7 @@ use std::time::Duration;
 /// How long a companion may take to install or report rules.
 const COMPANION_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long setting or dropping the `dev` selection waits: the companion may
-/// rebuild its handlers. Below the 120 s its client waits. A test run keeps the short
+/// rebuild its handlers. A test run keeps the short
 /// wait, which its own start and teardown limits rely on.
 const DEV_SWITCH_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -129,10 +129,8 @@ impl DevServerState {
                 DevSessionMessage::success(id, result)
             }
             Err(error) => {
-                if forward == mock::SET
-                    && let Some(owner) = owner
-                {
-                    self.note_failed_switch(owner, &error);
+                if let Some(owner) = owner {
+                    self.note_failed_change(forward, owner, &error);
                 }
                 DevSessionMessage::Response(ControlResponse {
                     id,
@@ -143,12 +141,17 @@ impl DevServerState {
         }
     }
 
-    /// A switch nobody confirmed may still apply: hold its owner, so the
+    /// A change nobody confirmed may still apply: hold its owner, so the
     /// session's end drops it like any other.
-    fn note_failed_switch(&self, owner: String, error: &ControlError) {
-        if error.code == method::TIMEOUT {
-            self.lock_companion_mock_owners().insert(owner);
+    fn note_failed_change(&self, forward: &str, owner: String, error: &ControlError) {
+        if error.code != method::TIMEOUT {
+            return;
         }
+        match forward {
+            mock::SET => self.lock_companion_mock_owners().insert(owner),
+            protocol::USE => self.lock_companion_owners().insert(owner),
+            _ => false,
+        };
     }
 
     fn lock_companion_owners(
@@ -157,6 +160,11 @@ impl DevServerState {
         self.companion_owners
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Whether the companion took a `dev` scenario and has not confirmed its clear.
+    pub(super) fn companion_has_scenario(&self) -> bool {
+        self.lock_companion_owners().contains(DEV_OWNER)
     }
 
     /// Orders the mock changes of one owner. The developer's has its own lock:
@@ -619,9 +627,9 @@ mod tests {
             data: None,
         };
         let state = state();
-        state.note_failed_switch("dev".into(), &error(mock::INVALID_TARGETS));
+        state.note_failed_change(mock::SET, "dev".into(), &error(mock::INVALID_TARGETS));
         assert!(!state.lock_companion_mock_owners().contains("dev"));
-        state.note_failed_switch("dev".into(), &error(method::TIMEOUT));
+        state.note_failed_change(mock::SET, "dev".into(), &error(method::TIMEOUT));
         assert!(state.lock_companion_mock_owners().contains("dev"));
     }
 

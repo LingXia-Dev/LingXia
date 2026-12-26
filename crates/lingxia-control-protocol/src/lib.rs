@@ -141,7 +141,7 @@ pub mod methods {
             /// Answered from the run's memory, never queued behind another command: a
             /// slow one would starve the run's events until the client's hang watchdog
             /// ends a run that is still going.
-            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL];
+            pub const IMMEDIATE: &[&str] = &[POLL, CANCEL, ACTIVE];
         }
 
         /// The dev session's source watcher (`lingxia dev` rebuild-and-reload
@@ -178,8 +178,8 @@ pub mod methods {
         /// to a companion that declared
         /// [`crate::dev_session::capabilities::SCENARIO_FUNCTION`] and
         /// `mock.*` requests to one that declared
-        /// [`crate::dev_session::capabilities::MOCK`]; both a client and the
-        /// runtime may send them.
+        /// [`crate::dev_session::capabilities::MOCK`]. A client only reads
+        /// with them; its changes are [`mock`]'s. A test run sends all.
         pub mod companion {
             /// `{ companion: bool, capabilities: [..] }`.
             pub const CAPABILITIES: &str = "session.companion.capabilities";
@@ -199,6 +199,51 @@ pub mod methods {
             pub const NOT_SENT: &str = "companion_not_sent";
             /// The companion did not answer in time; it may still apply the request.
             pub const TIMEOUT: &str = "request_timeout";
+        }
+
+        /// Who answers the app's calls, HTTP, native and Function alike: what
+        /// `lxdev mock` and the Runner's Inspector send. The dev server
+        /// answers these itself, over [`network`] and [`companion`].
+        ///
+        /// A change runs alone: another one meanwhile gets [`BUSY`], and one
+        /// during a test run [`TEST_RUN_ACTIVE`]. A change that applied to one
+        /// side only fails with a `partial_*` code whose `data` names each
+        /// side's state. `restart: true` then restarts the lxapp and adds
+        /// `restarted`.
+        pub mod mock {
+            pub const PREFIX: &str = "session.mock.";
+            /// `session.network.status` with the companion's hits on its
+            /// rules, plus `functions`: null without a companion, `{
+            /// unavailable }` when it does not tell, else its `mock.status`;
+            /// `changing` while a change runs, when it may show half of one;
+            /// `testRun` from a run's start until its teardown is through; and
+            /// `functionRulesLeft` (`true`, or `"unknown"`) when the companion
+            /// still answers from a scenario the host no longer has.
+            pub const STATUS: &str = "session.mock.status";
+            /// The session's scenario files: `{ scenarios: [{ name, title?,
+            /// description?, use: [name], variants, rules } | { name, error
+            /// }] }`.
+            pub const SCENARIOS: &str = "session.mock.scenarios";
+            /// Args: `{ mode: "all" | "none", targets?: [target], restart? }`.
+            pub const SELECT: &str = "session.mock.select";
+            /// Install a scenario: `{ name, appid?, restart? }` for one of the
+            /// session's files, or `{ scenario, source, variant?, appid?,
+            /// restart? }` for a file the client read. Returns `{ status }`.
+            pub const USE: &str = "session.mock.use";
+            /// Drop the scenario. Args: `{ restart? }`. Returns `{ cleared }`.
+            pub const CLEAR: &str = "session.mock.clear";
+            /// The startup selection, no scenario, fresh handler state. Args:
+            /// `{ restart? }`.
+            pub const RESET: &str = "session.mock.reset";
+            /// Error code: another change is in progress. Nothing changed.
+            pub const BUSY: &str = "mock_busy";
+            /// Error code: a test run is active. Nothing changed.
+            pub const TEST_RUN_ACTIVE: &str = "test_run_active";
+            /// How long a test start waits for a change in progress.
+            pub const TEST_START_WAIT_MS: u64 = 60_000;
+            /// How long a client waits for a change: the companion may rebuild
+            /// and the lxapp restart.
+            pub const CHANGE_TIMEOUT_MS: u64 = 300_000;
         }
 
         /// Mocks, network scenarios and recordings for a running lxapp's
@@ -240,8 +285,9 @@ pub mod methods {
             pub const UNWATCH: &str = "session.network.unwatch";
             /// Answered from memory without touching the app: neither the dev
             /// server nor the host queues them behind another command, so a
-            /// long `eval` never ends the live feed's lease or stalls a body.
-            pub const IMMEDIATE: &[&str] = &[WATCH, UNWATCH, BODY];
+            /// long `eval` never ends the live feed's lease or stalls a body or a
+            /// status.
+            pub const IMMEDIATE: &[&str] = &[WATCH, UNWATCH, BODY, STATUS, MOCK_STATUS];
             /// Load an lxapp's mock handlers and its `mocks/config.json`
             /// selection. Args: `{ appid, source, keys, config?: { mock,
             /// overrides }, baseline?: "all" | "none" }` — `source` is the

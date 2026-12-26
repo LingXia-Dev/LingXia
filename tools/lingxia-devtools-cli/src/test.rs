@@ -190,10 +190,10 @@ pub struct TestOptions {
     #[arg(long = "language", value_name = "TAG", default_value = DEFAULT_LOCALE, help_heading = "Execution")]
     locale: String,
 
-    /// Mocks for this run: `all` or `none` over the session's selection.
-    /// Default: lxdev.json's `test.mock`, else the session's current one,
-    /// `lxdev mock` changes included
-    #[arg(long, value_name = "all|none", value_parser = ["all", "none"], help_heading = "Execution")]
+    /// Mocks for this run: `all` or `none` over the session's selection, or
+    /// `session` for that one, `lxdev mock` changes included. Default:
+    /// lxdev.json's `test.mock`, else `session`
+    #[arg(long, value_name = "all|none|session", value_parser = ["all", "none", "session"], help_heading = "Execution")]
     mock: Option<String>,
 
     /// Cancel an automation run left by a dead client, then start this one.
@@ -451,6 +451,11 @@ pub enum ReportFormat {
 pub const LATEST: &str = "latest";
 
 impl TestOptions {
+    /// What the run answers with instead of the session's selection.
+    fn own_mocks(&self) -> Option<&str> {
+        self.mock.as_deref().filter(|mode| *mode != "session")
+    }
+
     /// The bundle's entries: the `--setup` modules, then the selected files. A setup module
     /// evaluates before any test file's imports, so a spec selected alone sees the same setup.
     pub fn bundle_entries(
@@ -778,7 +783,7 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
                 "test".cyan()
             );
         }
-        let mock = match &options.mock {
+        let mock = match options.own_mocks() {
             Some(mode) => Some(format!("mock: {mode} (lxdev test --mock)")),
             None => run_mock_line(&info.ws_url),
         };
@@ -1637,8 +1642,8 @@ fn run_control(
     control.insert("platform".to_string(), target.to_string());
     control.insert("retries".to_string(), options.retries.to_string());
     control.insert("locale".to_string(), options.locale.clone());
-    if let Some(mock) = &options.mock {
-        control.insert("mock".to_string(), mock.clone());
+    if let Some(mock) = options.own_mocks() {
+        control.insert("mock".to_string(), mock.to_string());
     }
     match options.timeout_secs {
         Some(secs) => {
@@ -5616,6 +5621,11 @@ mod lifecycle_tests {
         );
         let none = run_control(&options(&["tests/", "--mock", "none"]), "macos", &secrets).unwrap();
         assert_eq!(none["mock"], "none");
+        // Said outright, it outranks lxdev.json, a rerun included.
+        let session = options(&["tests/", "--mock", "session"]);
+        let control = run_control(&session, "macos", &secrets).unwrap();
+        assert!(!control.contains_key("mock"));
+        assert!(rerun_flags(&session, &secrets).contains(" --mock session"));
     }
 
     #[test]

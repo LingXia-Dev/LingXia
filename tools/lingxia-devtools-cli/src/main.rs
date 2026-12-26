@@ -268,7 +268,7 @@ fn run() -> Result<()> {
                 Err(err) if options.is_list() && project::is_no_session(&err) => None,
                 Err(err) => return Err(err),
             };
-            mock::execute(info.as_ref(), options)
+            mock::execute(info.as_ref(), options, cli.output.is_json())
         }
         Commands::Network(options) => {
             let info = resolve(&selector)?;

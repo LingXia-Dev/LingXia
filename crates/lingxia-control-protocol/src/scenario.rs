@@ -21,6 +21,9 @@
 
 use serde_json::{Map, Value};
 
+#[cfg(feature = "project")]
+pub mod files;
+
 /// Keys a scenario file may have.
 pub const FILE_KEYS: [&str; 5] = ["$schema", "name", "description", "rules", "variants"];
 /// Keys a variant may have.

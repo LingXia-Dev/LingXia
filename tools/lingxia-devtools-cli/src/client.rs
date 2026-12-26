@@ -5,6 +5,7 @@ use lingxia_control_protocol::{
         DEV_SESSION_MAX_MESSAGE_BYTES, DEV_SESSION_PROTOCOL_VERSION, DevSessionMessage,
         DevSessionRole, DevSocket, capabilities,
     },
+    methods,
 };
 use serde_json::Value;
 use std::io::ErrorKind;
@@ -172,8 +173,7 @@ fn connect(ws_url: &str) -> Result<WebSocket<MaybeTlsStream<DevSocket>>> {
     stream.set_nodelay(true)?;
     match tungstenite::client_tls(request, DevSocket::new(stream)) {
         Ok((websocket, _)) => Ok(websocket),
-        // Not as a `tungstenite::Error`: that one means a request may be out.
-        Err(HandshakeError::Failure(error)) => bail!("the websocket handshake failed: {error}"),
+        Err(HandshakeError::Failure(error)) => Err(error.into()),
         Err(HandshakeError::Interrupted(_)) => bail!("the websocket handshake was interrupted"),
     }
 }
@@ -197,6 +197,12 @@ fn configure_read_timeout(websocket: &mut WebSocket<MaybeTlsStream<DevSocket>>, 
 fn default_command_timeout(handler: &str, args: Option<&Value>) -> Duration {
     if matches!(handler, "session.test.poll" | "session.test.cancel") {
         SHORT_COMMAND_TIMEOUT
+    } else if handler == methods::session::test::START {
+        // The session first lets a mock change finish; a start that came too late for its client
+        // would run with nobody to follow it.
+        command_timeout(args).saturating_add(Duration::from_millis(
+            methods::session::mock::TEST_START_WAIT_MS,
+        ))
     } else {
         command_timeout(args)
     }
