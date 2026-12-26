@@ -83,12 +83,12 @@ in devDependencies; the scaffold has it). Saves hot-reload.
 - A host that closes the page itself (after committing a sign-in) is played by
   `automation().plugin.closeNative(pluginId)` (from `@lingxia/logic/automation`) in the
   grant: it runs as the playground, which holds automation.
-- A host's web sign-in sheet is played by `plugin.openUrlCallback(url, { callbackUrl })`: it shows
-  `url` and resolves with the callback URL, so a real IdP works in the playground.
-- A host that grants the page a web document is played by
-  `const doc = plugin.grantWebDocument(url, { callbackUrl })`: yield `doc.source` for the page's
-  `<webview>`, await `doc.result`. It goes to the native plugin page in front (`E_INVALID_STATE`
-  without one); `doc.close()` ends it.
+- A host's web sign-in sheet is played by `const doc = plugin.openWebDocument(url, { callbackUrl })`:
+  await `doc.result`, the callback URL (`E_ABORT` when the sheet is dismissed). `doc.close()` ends
+  it. A real IdP works in the playground.
+- A host that grants the page a web document is played by `plugin.grantWebDocument` with the same
+  arguments: its handle also has `source`, which you yield for the page's `<webview>`. It goes to
+  the native plugin page in front (`E_INVALID_STATE` without one).
 
 ```ts
 import type { PluginGrants } from '@lingxia/logic/mocks';

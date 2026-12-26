@@ -58,55 +58,6 @@ fn require_open_privilege(ctx: &JSContext) -> JSResult<()> {
     crate::require_privilege(&caller, privilege)
 }
 
-#[cfg(feature = "webview")]
-async fn url_callback(url: String, callback_url: String) -> JSResult<String> {
-    use lxapp::web_document::{WebDocumentEnd, WebDocumentPlacement, WebDocumentRequest, open};
-    let home = lxapp::automation::home_appid()
-        .and_then(lxapp::try_get)
-        .ok_or_else(|| auto_err("plugin.openUrlCallback: the home lxapp is not running"))?;
-    let sheet = WebDocumentPlacement::Sheet {
-        height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
-    };
-    let document =
-        open(&home, WebDocumentRequest::new(url, callback_url), sheet).map_err(open_err)?;
-    document.wait().await.map_err(|end| match end {
-        WebDocumentEnd::Closed => error::coded(
-            lingxia_error::code::ABORT,
-            "plugin.openUrlCallback: the sheet was dismissed before the callback",
-        )
-        .into(),
-        end => open_err(end.into()),
-    })
-}
-
-#[cfg(not(feature = "webview"))]
-async fn url_callback(_url: String, _callback_url: String) -> JSResult<String> {
-    Err(error::coded(
-        lingxia_error::code::NOT_SUPPORTED,
-        "plugin.openUrlCallback needs a WebView host",
-    )
-    .into())
-}
-
-/// Grants the native plugin page in front a web document, as a host's route does for the page
-/// that called it.
-#[cfg(feature = "webview")]
-fn granted(
-    url: String,
-    callback_url: String,
-) -> JSResult<(String, lxapp::web_document::WebDocument)> {
-    use lxapp::web_document::{WebDocumentRequest, grant};
-    let page = lxapp::automation::front_plugin_page()
-        .and_then(|(home, id)| home.get_page_by_instance_id_str(&id))
-        .ok_or_else(|| {
-            error::coded(
-                lingxia_error::code::INVALID_STATE,
-                "plugin.grantWebDocument: no native plugin page is open",
-            )
-        })?;
-    grant(&page.visit(), WebDocumentRequest::new(url, callback_url)).map_err(open_err)
-}
-
 fn callback_url(options: &JSObject) -> JSResult<String> {
     let callback = options
         .get::<_, JSValue>("callbackUrl")
@@ -317,23 +268,23 @@ impl JSPluginDriver {
         Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
-    /// Show `url` in a sheet over home, as a host shows a web sign-in, and resolve with the
-    /// first navigation to `options.callbackUrl` (query included); rejects `E_ABORT` when the
-    /// sheet is dismissed first.
-    #[js_method(rename = "openUrlCallback")]
-    async fn open_url_callback(
+    /// Show `url` in a sheet over home, as a host shows a web sign-in: `result` is the first
+    /// navigation to `options.callbackUrl`.
+    #[js_method(rename = "openWebDocument")]
+    fn open_web_document(
         &self,
         ctx: JSContext,
         url: JSValue,
         options: JSObject,
-    ) -> JSResult<String> {
+    ) -> JSResult<JSObject> {
         require_open_privilege(&ctx)?;
         let url = crate::resolve::url_text(url, "url")?;
-        url_callback(url, callback_url(&options)?).await
+        let callback_url = callback_url(&options)?;
+        open_over_home(&ctx, url, callback_url)
     }
 
     /// Grant the native plugin page in front a document at `url` for its `<webview>`, as a host's
-    /// route does: `source` is the `src`, `result` the first navigation to `options.callbackUrl`.
+    /// route does: `source` is the `src`, the rest is as with `openWebDocument`.
     #[js_method(rename = "grantWebDocument")]
     fn grant_web_document(
         &self,
@@ -377,20 +328,71 @@ impl JSPluginDriver {
             .to_js(&result_ctx)
         })?;
         let instance = Class::lookup::<JSNativePluginPageHandle>(&ctx)?.instance(handle);
-        // An own read-only property, so every read answers the same promise.
-        instance.define_property(
-            "result",
-            PropertyDescriptor::from_rust(&ctx, result)
-                .readonly()
-                .enumerable(),
-        )?;
+        define_own(&instance, "result", JSValue::from_rust(&ctx, result))?;
         Ok(instance)
     }
 }
 
+/// An own read-only property, so every read answers the same value.
+fn define_own(object: &JSObject, name: &'static str, value: JSValue) -> JSResult<()> {
+    let property = PropertyDescriptor::from_value(value);
+    object.define_property(name, property.readonly().enumerable())?;
+    Ok(())
+}
+
+#[cfg(feature = "webview")]
+fn open_over_home(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
+    let home = lxapp::automation::home_appid()
+        .and_then(lxapp::try_get)
+        .ok_or_else(|| auto_err("plugin.openWebDocument: the home lxapp is not running"))?;
+    opened_over(ctx, &home, url, callback_url)
+}
+
+#[cfg(feature = "webview")]
+fn opened_over(
+    ctx: &JSContext,
+    app: &LxApp,
+    url: String,
+    callback_url: String,
+) -> JSResult<JSObject> {
+    use lxapp::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+    let sheet = WebDocumentPlacement::Sheet {
+        height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
+    };
+    let request = WebDocumentRequest::new(url, callback_url);
+    web_document(ctx, open(app, request, sheet).map_err(open_err)?)
+}
+
 #[cfg(feature = "webview")]
 fn grant_to_front_page(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
-    let (source, document) = granted(url, callback_url)?;
+    let page = lxapp::automation::front_plugin_page()
+        .and_then(|(home, id)| home.get_page_by_instance_id_str(&id))
+        .ok_or_else(|| {
+            error::coded(
+                lingxia_error::code::INVALID_STATE,
+                "plugin.grantWebDocument: no native plugin page is open",
+            )
+        })?;
+    granted_to(ctx, &page, url, callback_url)
+}
+
+#[cfg(feature = "webview")]
+fn granted_to(
+    ctx: &JSContext,
+    page: &lxapp::PageInstance,
+    url: String,
+    callback_url: String,
+) -> JSResult<JSObject> {
+    use lxapp::web_document::{WebDocumentRequest, grant};
+    let request = WebDocumentRequest::new(url, callback_url);
+    let (source, document) = grant(&page.visit(), request).map_err(open_err)?;
+    let handle = web_document(ctx, document)?;
+    define_own(&handle, "source", JSValue::from_rust(ctx, source))?;
+    Ok(handle)
+}
+
+#[cfg(feature = "webview")]
+fn web_document(ctx: &JSContext, document: lxapp::web_document::WebDocument) -> JSResult<JSObject> {
     let (close_tx, close_rx) = oneshot::channel();
     let result = Promise::from_future(ctx, None, async move {
         // A handle collected unclosed leaves the document on screen.
@@ -408,24 +410,22 @@ fn grant_to_front_page(ctx: &JSContext, url: String, callback_url: String) -> JS
             }
         }
     })?;
-    // The page may leave while nobody awaits `result`; that is no unhandled rejection.
+    // It may end while nobody awaits `result`; that is no unhandled rejection.
     let promise: JSObject = (*result).clone();
     let ignore = rong::JSFunc::new(ctx, |_: JSValue| {})?;
     promise
         .get::<_, rong::JSFunc>("catch")?
         .call::<_, JSValue>(Some(promise.clone()), (ignore,))?;
-    let handle = JSGrantedWebDocument {
-        source,
+    let handle = Class::lookup::<JSWebDocument>(ctx)?.instance(JSWebDocument {
         closer: Rc::new(RefCell::new(Some(close_tx))),
-    };
-    let instance = Class::lookup::<JSGrantedWebDocument>(ctx)?.instance(handle);
-    instance.define_property(
-        "result",
-        PropertyDescriptor::from_rust(ctx, result)
-            .readonly()
-            .enumerable(),
-    )?;
-    Ok(instance)
+    });
+    define_own(&handle, "result", JSValue::from_rust(ctx, result))?;
+    Ok(handle)
+}
+
+#[cfg(not(feature = "webview"))]
+fn open_over_home(_ctx: &JSContext, _url: String, _callback_url: String) -> JSResult<JSObject> {
+    Err(needs_webview("plugin.openWebDocument"))
 }
 
 #[cfg(not(feature = "webview"))]
@@ -434,31 +434,27 @@ fn grant_to_front_page(
     _url: String,
     _callback_url: String,
 ) -> JSResult<JSObject> {
-    Err(error::coded(
-        lingxia_error::code::NOT_SUPPORTED,
-        "plugin.grantWebDocument needs a WebView host",
-    )
-    .into())
+    Err(needs_webview("plugin.grantWebDocument"))
 }
 
-/// A web document granted to a plugin page; `result` is an own property its grant defines.
+#[cfg(not(feature = "webview"))]
+fn needs_webview(call: &str) -> RongJSError {
+    let message = format!("{call} needs a WebView host");
+    error::coded(lingxia_error::code::NOT_SUPPORTED, message).into()
+}
+
+/// A web document over home or in a plugin page; `result`, and the `source` of a granted one, are
+/// own properties.
 #[js_class(clone)]
-pub(crate) struct JSGrantedWebDocument {
-    source: String,
+pub(crate) struct JSWebDocument {
     closer: Rc<RefCell<Option<oneshot::Sender<()>>>>,
 }
 
-#[js_class(rename = "GrantedWebDocument")]
-impl JSGrantedWebDocument {
+#[js_class(rename = "WebDocument")]
+impl JSWebDocument {
     #[js_method(constructor)]
     fn _ctor() -> JSResult<()> {
         Err(illegal_ctor())
-    }
-
-    /// The `src` of the page's `<webview>`.
-    #[js_method(getter, enumerable)]
-    fn source(&self) -> String {
-        self.source.clone()
     }
 
     /// End the document; `result` rejects `E_ABORT` unless it has settled.
@@ -596,5 +592,100 @@ mod tests {
         assert!(request(json!("manage")).is_err());
         let (manage, _) = request(json!({ "page": " manage " })).unwrap();
         assert_eq!(manage, account().page("manage"));
+    }
+}
+
+#[cfg(all(test, feature = "webview"))]
+mod web_document_tests {
+    use super::*;
+    use lxapp::host::testing::TestSession;
+    use rong::{JSEngine, RongJS, Source};
+
+    const START: &str = "https://id.example/authorize";
+    const CALLBACK: &str = "app-test://signed-in";
+
+    /// What `result` of `document` came to: the URL, or its error's code.
+    const ENDS: &str = "document.result.then(url => url, error => error.code)";
+
+    async fn with_app(test: impl AsyncFnOnce(JSContext, TestSession)) {
+        let local = tokio::task::LocalSet::new();
+        let run = local.run_until(async {
+            let runtime = RongJS::runtime();
+            let ctx = runtime.context();
+            ctx.register_hidden_class::<JSWebDocument>().unwrap();
+            let app = TestSession::new(lxapp::AppSessionClass::StandardApp, None).unwrap();
+            test(ctx, app).await;
+        });
+        run.await;
+    }
+
+    fn eval(ctx: &JSContext, code: &str) -> String {
+        ctx.eval(Source::from_bytes(code)).unwrap()
+    }
+
+    async fn ends(ctx: &JSContext) -> String {
+        let ended = ctx.eval_async(Source::from_bytes(ENDS));
+        let in_time = tokio::time::timeout(std::time::Duration::from_secs(10), ended).await;
+        in_time.expect("it goes on").unwrap()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_opened_document_ends_with_its_callback_a_dismissal_or_close() {
+        with_app(async |ctx, session| {
+            let app = session.lxapp();
+            let windows = || app.runtime_surface_info();
+            let done = format!("{CALLBACK}?code=c");
+            for how in ["callback", "dismissed", "close"] {
+                let document = opened_over(&ctx, &app, START.into(), CALLBACK.into()).unwrap();
+                ctx.global().set("document", document).unwrap();
+                assert_eq!(
+                    eval(&ctx, "Object.keys(document).join()"),
+                    "result",
+                    "a sheet has no `source`"
+                );
+                let window = windows().pop().expect("the sheet shows").id;
+                let ended = match how {
+                    "callback" => {
+                        assert!(!lxapp::url_surface_loads(&window, &done, true, false));
+                        done.as_str()
+                    }
+                    "dismissed" => {
+                        app.close_surface(&window, "user").unwrap();
+                        "E_ABORT"
+                    }
+                    _ => {
+                        eval(&ctx, "document.close(); document.close(); ''");
+                        "E_ABORT"
+                    }
+                };
+                assert_eq!(ends(&ctx).await, ended, "{how}");
+                assert!(windows().is_empty(), "{how}");
+            }
+            let refused = opened_over(&ctx, &app, "http://id.example/".into(), CALLBACK.into());
+            assert!(refused.is_err(), "it throws at once");
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_granted_document_has_the_source_its_page_shows() {
+        use lxapp::web_document::TestDocument;
+        with_app(async |ctx, session| {
+            let page = session.page();
+            for closed in [false, true] {
+                let document = granted_to(&ctx, &page, START.into(), CALLBACK.into()).unwrap();
+                ctx.global().set("document", document).unwrap();
+                let source = eval(&ctx, "document.source");
+                let shown = TestDocument::show(&page, &source).unwrap();
+                if closed {
+                    eval(&ctx, "document.close(); ''");
+                    assert_eq!(ends(&ctx).await, "E_ABORT");
+                } else {
+                    assert!(shown.goes_to(CALLBACK));
+                    assert_eq!(ends(&ctx).await, CALLBACK);
+                }
+            }
+        })
+        .await;
     }
 }
