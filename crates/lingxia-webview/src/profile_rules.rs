@@ -6,7 +6,7 @@
 
 use serde::Serialize;
 
-use crate::webview::{EffectiveWebViewCreateOptions, SecurityProfile};
+use crate::webview::{EffectiveWebViewCreateOptions, SecurityProfile, WebViewDataMode};
 
 /// Permissions of one security profile. Android and Harmony receive the table
 /// inside the create-options token and read nothing else about the profile.
@@ -39,8 +39,18 @@ pub(crate) struct ProfileRules {
     /// `alert` / `confirm` / `prompt` show their UI. Otherwise they are
     /// answered without one.
     pub(crate) js_dialogs: bool,
+    /// Past the limit on quick dialogs the view never shows one again. Otherwise its next
+    /// document starts afresh.
+    pub(crate) mutes_dialogs_for_good: bool,
+    /// Camera, microphone and every other permission is denied without asking (Apple,
+    /// Windows). Android and Harmony grant only through the embed mailbox's owner.
+    pub(crate) denies_permissions: bool,
+    /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
+    pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
+    /// A script may ask for a new window by itself. Otherwise only right after the person acted.
+    pub(crate) scripted_windows: bool,
     /// A new window loaded in place is rewritten from `http` to `https`
     /// (Apple). Otherwise the creator's handler judged the URL it loads.
     pub(crate) new_window_https_upgrade: bool,
@@ -55,6 +65,9 @@ pub(crate) struct ProfileRules {
     /// Website data defaults to the persistent store browser tabs share.
     /// Otherwise a view's data is discarded with it.
     pub(crate) persistent_data: bool,
+    /// Where ephemeral views share one store (Harmony), an ephemeral view of this profile clears
+    /// it before its first load and once it is gone.
+    pub(crate) clears_shared_data: bool,
     /// DOM storage and web databases are enabled (Android, Harmony).
     pub(crate) site_storage: bool,
     /// The configured proxy applies, and creation fails when it cannot.
@@ -93,12 +106,17 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: false,
                 proxy: false,
                 browser_user_agent: false,
@@ -116,12 +134,17 @@ impl SecurityProfile {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: true,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -139,12 +162,45 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
+                clears_shared_data: false,
+                site_storage: true,
+                proxy: true,
+                browser_user_agent: true,
+                https_scheme_interception: false,
+                scrollbars: false,
+                full_context_menu: false,
+                proven_document_binding: false,
+            },
+            SecurityProfile::WebDocument => ProfileRules {
+                bridge_transport: false,
+                embed_mailbox: false,
+                native_component_bridge: false,
+                default_lx_scheme: false,
+                native_console: false,
+                page_console_recorder: false,
+                platform_baseline: false,
+                js_dialogs: true,
+                mutes_dialogs_for_good: true,
+                denies_permissions: true,
+                logs_urls: false,
+                new_windows_without_handler: false,
+                scripted_windows: false,
+                new_window_https_upgrade: false,
+                requires_navigation_handler: true,
+                downloads: false,
+                reports_blocked_downloads: true,
+                persistent_data: false,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -159,7 +215,15 @@ impl SecurityProfile {
 
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
-        self.profile.rules()
+        let mut rules = self.profile.rules();
+        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account.
+        if matches!(self.profile, SecurityProfile::BrowserTab)
+            && matches!(self.data_mode, WebViewDataMode::Ephemeral)
+        {
+            rules.logs_urls = false;
+            rules.scripted_windows = false;
+        }
+        rules
     }
 
     /// The create-options token Android and Harmony decode: these options
@@ -197,7 +261,6 @@ impl EffectiveWebViewCreateOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::webview::WebViewDataMode;
 
     fn options(profile: SecurityProfile) -> EffectiveWebViewCreateOptions {
         EffectiveWebViewCreateOptions {
@@ -226,12 +289,17 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: false,
                 proxy: false,
                 browser_user_agent: false,
@@ -256,12 +324,17 @@ mod tests {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: true,
+                scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
+                clears_shared_data: true,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -286,12 +359,17 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                mutes_dialogs_for_good: false,
+                denies_permissions: false,
+                logs_urls: true,
                 new_windows_without_handler: false,
+                scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
+                clears_shared_data: false,
                 site_storage: true,
                 proxy: true,
                 browser_user_agent: true,
@@ -299,6 +377,23 @@ mod tests {
                 scrollbars: false,
                 full_context_menu: false,
                 proven_document_binding: false,
+            }
+        );
+    }
+
+    #[test]
+    fn a_web_document_is_an_embedded_one_that_speaks_to_nobody() {
+        assert_eq!(
+            SecurityProfile::WebDocument.rules(),
+            ProfileRules {
+                embed_mailbox: false,
+                js_dialogs: true,
+                mutes_dialogs_for_good: true,
+                denies_permissions: true,
+                logs_urls: false,
+                scripted_windows: false,
+                clears_shared_data: true,
+                ..SecurityProfile::Embedded.rules()
             }
         );
     }
@@ -311,6 +406,7 @@ mod tests {
             SecurityProfile::AppPage,
             SecurityProfile::BrowserTab,
             SecurityProfile::Embedded,
+            SecurityProfile::WebDocument,
         ] {
             let rules = profile.rules();
             if !rules.bridge_transport {
@@ -323,6 +419,17 @@ mod tests {
                 "{profile:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
+        let tab = options(SecurityProfile::BrowserTab);
+        assert!(tab.rules().logs_urls && tab.rules().scripted_windows);
+        let ephemeral = EffectiveWebViewCreateOptions {
+            data_mode: WebViewDataMode::Ephemeral,
+            ..tab
+        };
+        assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
     }
 
     // The Java and ArkTS decoders reject a token that lacks any of these.
@@ -343,12 +450,16 @@ mod tests {
             [
                 "bridge_transport",
                 "browser_user_agent",
+                "clears_shared_data",
                 "default_lx_scheme",
+                "denies_permissions",
                 "downloads",
                 "embed_mailbox",
                 "full_context_menu",
                 "https_scheme_interception",
                 "js_dialogs",
+                "logs_urls",
+                "mutes_dialogs_for_good",
                 "native_component_bridge",
                 "native_console",
                 "new_window_https_upgrade",
@@ -360,6 +471,7 @@ mod tests {
                 "proxy",
                 "reports_blocked_downloads",
                 "requires_navigation_handler",
+                "scripted_windows",
                 "scrollbars",
                 "site_storage",
             ]

@@ -20,3 +20,16 @@ update:
   # 后台静默下载完成后的“可安装”提示；仅在用户确认后才拉起系统安装器。
   ready_message: "新版本已下载完成，现在安装？"
   ready_title: "更新已就绪"
+
+camera:
+  flash: "切换闪光灯"
+
+document:
+  install_wps: "请安装 WPS Office 以打开此文档"
+  page: "PDF 页面预览"
+  share: "分享 PDF"
+  share_failed: "分享文档失败"
+
+notification:
+  channel: "通知"
+  channel_silent: "静默通知"

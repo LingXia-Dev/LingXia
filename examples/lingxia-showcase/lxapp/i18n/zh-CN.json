@@ -1901,9 +1901,6 @@
   "lab.label.hide": {
     "defaultMessage": "隐藏"
   },
-  "lab.label.hideNote": {
-    "defaultMessage": "隐藏说明"
-  },
   "lab.label.hintBody": {
     "defaultMessage": "50 GB，保留 30 天。"
   },
@@ -2161,9 +2158,6 @@
   },
   "lab.label.show": {
     "defaultMessage": "显示"
-  },
-  "lab.label.showNote": {
-    "defaultMessage": "显示说明"
   },
   "lab.label.shuffle": {
     "defaultMessage": "换一批"

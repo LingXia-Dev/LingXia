@@ -280,6 +280,8 @@ function screen(host, view, resolved) {
   draw();
   refresh();
   // A handler the page wrote wrongly fails the test, as it fails a dev build.
+  let webviewAsked = [];
+  host.__lingxiaWebViewCommand = (session, op) => { webviewAsked.push({ session, op }); };
   const handlerFailed = () => { const failure = host.__lingxiaTakeHandlerFailure(); if (failure) throw Error(failure); };
   const single = (matches, what, onScreen) => {
     if (matches.length === 1) return matches[0];
@@ -316,6 +318,13 @@ function screen(host, view, resolved) {
     fire,
     press: (node, click) => fire(node, 'onClick', undefined, click),
     haptics: () => host.__lingxiaTakeHaptic() || null,
+    takeWebViewCommands(node) {
+      const session = node.props.webSession;
+      const [taken, kept] = [[], []];
+      for (const entry of webviewAsked) (entry.session === session ? taken : kept).push(entry);
+      webviewAsked = kept;
+      return taken.map(entry => entry.op === 'back' ? 'goBack' : entry.op);
+    },
     /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
     hold(node, ms) {
       if (node.props.repeat !== 1) throw Error(`${label(node)} has no repeat: a held plain button presses once, so press it`);

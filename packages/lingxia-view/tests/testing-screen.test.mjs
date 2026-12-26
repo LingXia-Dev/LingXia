@@ -39,7 +39,7 @@ export function render() {
     <button aria-expanded={open.value} onClick={() => open.set(!open.value)}><text>More</text><text>options</text></button>
     <button aria-label="Close" onClick={() => {}}><image src="x.png" alt="" /></button>
     <view aria-hidden><button onClick={() => {}}>Ghost</button></view>
-    <image src="cat.png" alt="A cat" />
+    <image src="cat.png" alt="A cat" data-test-id="cat" />
     <button data-testid="send" onClick={() => sent.set(name.value)}>Send</button>
   </page>;
 }
@@ -72,7 +72,8 @@ test('a failed query lists what is on screen; several matches name each', () => 
   assert.throws(() => screen.getByRole('button', { name: 'Save' }), /no element with role button named "Save"; on screen: heading "Sign up", textbox "Name", .*button "Send" \[data-testid="send"\]/);
   assert.throws(() => screen.getByRole('tab'), /2 elements with role tab:\n {2}tab "First"\n {2}tab "Second"/);
   assert.throws(() => screen.getByRole('textbox', { label: 'Name' }), /getByRole takes name and selected, not label/);
-  assert.throws(() => screen.getByTestId('missing'), /no element with data-testid="missing"; on screen: sent, send/);
+  assert.throws(() => screen.getByTestId('missing'), /no element with data-testid="missing"; on screen: sent, send$/);
+  assert.throws(() => screen.getByTestId('cat'), /on screen: sent, send; an element has data-test-id="cat": write data-testid$/);
 }));
 
 test('elements read the current render: each verb acts as the person would and the fields follow', () => withPage(form, screen => {
@@ -159,6 +160,7 @@ export function render() {
     <text data-testid="dur">{clip.duration === null ? '-' : String(clip.duration)}</text>
     <webview data-testid="web" webView={web} src="https://example.com" aria-label="Docs" onMessage={e => msg.set(String((e.data as { text?: string })?.text ?? ''))} />
     <text data-testid="web-state">{web.title || '-'}:{msg.value}</text>
+    <text data-testid="web-status">{web.status}:{web.host}:{web.error?.code}</text>
     <button onClick={() => timer.after(120, () => ready.set(true))}>Later</button>
     <text data-testid="ready">{ready.value ? 'yes' : 'no'}</text>
   </page>;
@@ -174,9 +176,48 @@ export function render() {
     { type: 'message', data: { text: 'hello' } },
   ]);
   assert.equal(screen.getByTestId('web-state').text, 'Guide:hello');
+  assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
+  screen.webview(web, { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', recoverable: false });
+  assert.equal(screen.getByTestId('web-status').text, 'done:example.com:');
+  assert.throws(() => screen.webview(web, { type: 'error', code: 'E_NETWORK' }), /recoverable/);
+  screen.webview(web, { type: 'error', code: 'E_NETWORK', recoverable: true });
+  assert.equal(screen.getByTestId('web-status').text, 'failed::E_NETWORK');
 
   screen.click(screen.getByRole('button', { name: 'Later' }));
   await screen.waitFor(() => assert.equal(screen.getByTestId('ready').text, 'yes'), { timeoutMs: 300, stepMs: 40 });
+}));
+
+test('screen shows a page every state of its web document and hears what it asks of it', () => withPage(`import { useBackHandler, useWebView } from '@lingxia/view';
+export function render() {
+  const web = useWebView();
+  useBackHandler(() => web.goBack(), { enabled: web.canGoBack });
+  return <page>
+    <webview data-testid="web" webView={web} src="lx-web-document:one" aria-label="Sign in" />
+    <text data-testid="says">{[web.status, web.loading && 'loading', web.host, web.error?.reason].filter(Boolean).join(' ')}</text>
+    {web.status === 'failed' && web.error.recoverable && <button onClick={() => web.reload()}>Again</button>}
+  </page>;
+}
+`, async screen => {
+  const web = () => screen.getByTestId('web');
+  const says = () => screen.getByTestId('says').text;
+  assert.equal(says(), 'pending loading');
+  screen.webview(web(), { type: 'state', status: 'done', host: 'id.example', loading: true, canGoBack: true });
+  assert.equal(says(), 'done loading id.example');
+  screen.requestLeave('back');
+  assert.deepEqual(screen.takeWebViewCommands(web()), ['goBack']);
+  screen.webview(web(), { type: 'state', status: 'failed', error: { code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload', recoverable: false } });
+  assert.equal(says(), 'failed sourceIsDownload');
+  assert.equal(screen.queryByRole('button', { name: 'Again' }), null);
+  screen.webview(web(), { type: 'state', status: 'failed', error: { code: 'E_INVALID_STATE', reason: 'webviewCrashed', recoverable: true } });
+  assert.equal(says(), 'failed webviewCrashed');
+  screen.click(screen.getByRole('button', { name: 'Again' }));
+  assert.deepEqual(screen.takeWebViewCommands(web()), ['reload']);
+  screen.webview(web(), { type: 'state', status: 'pending' });
+  assert.equal(says(), 'pending loading');
+  screen.webview(web(), { type: 'state', status: 'closed' });
+  assert.equal(says(), 'closed');
+  assert.deepEqual(screen.takeWebViewCommands(web()), []);
+  assert.throws(() => screen.webview(web(), { type: 'state', status: 'failed' }), /error/);
 }));
 
 test('requestLeave dispatches Back handlers in reverse order, skips them on Home, drives useConfirmLeave, and stops after unmount', () => withPage(`import { useLocal, useBackHandler, useConfirmLeave } from '@lingxia/view';

@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lingxia.lxapp.ActivityInsets
+import com.lingxia.lxapp.CoverLayout
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
@@ -53,12 +54,20 @@ internal object CapsuleMenuBottomSheet {
         show(container.context as Activity, container.tag as String)
     }
 
-    fun show(activity: Activity, appId: String) {
-        val lxappInfo = NativeApi.getLxAppInfo(appId)
-        if (lxappInfo == null) {
-            return
-        }
+    /** Back closes the menu before the page behind it; false when [activity] shows none. */
+    fun handleBack(activity: Activity): Boolean {
+        val container = shown?.get() ?: return false
+        if (!container.isAttachedToWindow || container.rootView !== activity.window.decorView) return false
+        (container.parent as ViewGroup).removeView(container)
+        return true
+    }
 
+    fun show(activity: Activity, appId: String) {
+        val lxappInfo = NativeApi.getLxAppInfo(appId) ?: return
+        show(activity, appId, lxappInfo, NativeApi.getLxAppMoreActions(appId))
+    }
+
+    fun show(activity: Activity, appId: String, lxappInfo: LxAppInfo, moreActions: String) {
         val palette = OverlayPalette.of(activity)
         val items = listOf(
             MenuItem(
@@ -79,10 +88,10 @@ internal object CapsuleMenuBottomSheet {
                 action = NativeApi.CAPSULE_ACTION_UNINSTALL,
                 color = palette.action
             )
-        ) + parseMoreActions(NativeApi.getLxAppMoreActions(appId), palette.action)
+        ) + parseMoreActions(moreActions, palette.action)
 
         val rootView = activity.window.decorView as ViewGroup
-        val container = FrameLayout(activity).apply {
+        val container = CoverLayout(activity).apply {
             tag = appId
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

@@ -1096,7 +1096,7 @@ fn missing_download(stderr: &str) -> bool {
     })
 }
 
-fn first_error(stderr: &[u8]) -> String {
+pub(crate) fn first_error(stderr: &[u8]) -> String {
     let stderr = String::from_utf8_lossy(stderr);
     let line = stderr
         .lines()

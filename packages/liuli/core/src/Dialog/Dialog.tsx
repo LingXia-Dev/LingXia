@@ -31,7 +31,7 @@ interface DialogOwnProps {
   label: string;
   /** Keeps `label` as the name without drawing it as a title. @default false */
   labelHidden?: boolean;
-  /** One or two sentences under the title, read as the dialog's description. */
+  /** One or two sentences under the title, read as the dialog's description. When the panel reaches its height it scrolls with the body, between the title and the actions. */
   description?: string;
   /** The body; it scrolls when the panel reaches its height, unless `contentScrolls`. */
   children?: Child;
@@ -185,6 +185,10 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
   } as const;
   const isFull = placement === 'center' && size === 'full';
   const hasMedia = placement === 'center' && media !== undefined;
+  const hasHeader = !labelHidden || headerEnd !== undefined || (hasCloseButton && !hasMedia);
+  const isDescribed = description !== undefined;
+  // Content that scrolls itself has a place of its own, and an alert's failure stays in sight above its buttons.
+  const inBody = children !== undefined && !contentScrolls && !isAlert;
   const closeButton = (className: string) => (
     <button aria-label={closeLabel} onClick={close} data-testid={testId && `${testId}-close`} className={className}>
       <Glyph name="close" className={r.closeIcon.base} />
@@ -197,26 +201,32 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
       : cx(r.panel.base, r.panel.side, r.panel.edge[placement], r.panel.sideSize[size === 'full' || size === undefined ? 'md' : size]);
   const content = (
     <>
-      {isSheet && <view aria-hidden className={r.grabber.base} />}
+      {isSheet && <view aria-hidden className={cx(r.grabber.base, isDescribed && !hasHeader && r.grabber.described)} />}
       {hasMedia && (
         <view className={cx(r.media.base, !isFull && r.media.floating)}>
           <view aria-hidden className={r.media.picture}>{media}</view>
           {hasCloseButton && closeButton(r.mediaClose.base)}
         </view>
       )}
-      {(!labelHidden || headerEnd !== undefined || (hasCloseButton && !hasMedia)) && (
-        <view className={cx(r.header.base, isSheet && r.header.sheet, labelHidden && r.header.bare)}>
+      {hasHeader && (
+        <view className={cx(r.header.base, isSheet && r.header.sheet, isSheet && isDescribed && r.header.described, labelHidden && r.header.bare)}>
           {!labelHidden && <text role="heading" aria-level={2} className={cx(r.title.base, isSheet && r.title.sheet)}>{label}</text>}
           {headerEnd !== undefined && <view className={cx(r.headerEnd.base, isSheet && r.headerEnd.sheet)}>{headerEnd}</view>}
           {hasCloseButton && !hasMedia && closeButton(cx(r.close.base, isSheet && r.close.sheet))}
         </view>
       )}
-      {description !== undefined && <text id={descriptionId} className={cx(r.description.base, isSheet && r.description.sheet)}>{description}</text>}
-      {children !== undefined && (
+      {(isDescribed || inBody) && (
         <LayerContext.Provider value="overlay">
-          {contentScrolls ? <view className={r.content.base}>{children}</view> : <scroll className={cx(r.body.base, (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>{children}</scroll>}
+          <scroll className={cx(r.body.base, inBody && (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>
+            {isDescribed && <text id={descriptionId} className={cx(r.description.base, inBody && r.description.above)}>{description}</text>}
+            {inBody && children}
+          </scroll>
         </LayerContext.Provider>
       )}
+      {contentScrolls && children !== undefined && (
+        <LayerContext.Provider value="overlay"><view className={cx(r.content.base, isDescribed && r.content.described)}>{children}</view></LayerContext.Provider>
+      )}
+      {isAlert && children}
       {actions !== undefined && <Footer className={r.footer.base} rowClassName={r.footer.row} stackedClassName={r.footer.stacked}>{actions}</Footer>}
     </>
   );
@@ -356,9 +366,9 @@ export function AlertDialog({
       </>
     ),
     children: failed.value ? (
-      <view role="alert" className={r.failed.base} data-testid={testId && `${testId}-failed`}>
-        <Glyph name="error" className={r.failedIcon.base} />
-        <text className={r.failedText.base}>{failedMessage}</text>
+      <view role="alert" className={r.failure.base} data-testid={testId && `${testId}-failure`}>
+        <Glyph name="error" className={r.failureIcon.base} />
+        <text className={r.failureText.base}>{failedMessage}</text>
       </view>
     ) : undefined,
   }, true);

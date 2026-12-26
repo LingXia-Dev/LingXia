@@ -75,6 +75,14 @@
     "defaultMessage": "This app isn't installed.",
     "description": "Shown when the app asked for is not installed and nothing on this device can install it."
   },
+  "@view.error.noPage": {
+    "defaultMessage": "There's no page to show here.",
+    "description": "Shown in the box of a web page whose address answers with a file instead of a page."
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "This continues in another app.",
+    "description": "Shown in the box of a web page whose address leads to another app instead of a page."
+  },
   "@view.error.limit": {
     "defaultMessage": "You've reached a limit. Try again later.",
     "description": "Shown when a quota or rate limit stopped the call."

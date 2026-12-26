@@ -274,6 +274,8 @@ object Lingxia {
 
             if (initResultString != null) {
                 LxApp.homeAppId = initResultString
+                // The language may have changed while no process ran, as the phone's can.
+                displayLanguageChanged()
                 capabilities = NativeApi.getAppCapabilities()
                 if (NativeApi.shouldEnableWebViewDebugging()) {
                     enableWebViewDebugging()
@@ -310,22 +312,39 @@ object Lingxia {
     }
 
     /**
+     * The runtime's call, on the thread that changed the language. Posted, so that the change is
+     * done before the new names are asked for.
+     */
+    @JvmStatic
+    @JvmName("displayLanguageChanged")
+    internal fun displayLanguageChanged() {
+        val context = appContext ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post { NotificationChannels.rename(context) }
+    }
+
+    /**
      * SDK string in the product display language, not the process locale.
      * Android resource lookup follows the Activity configuration; display
      * language is a LingXia preference that can disagree with it.
      */
     @JvmStatic
     @JvmName("localizedString")
-    internal fun localizedString(context: Context, @StringRes id: Int): String {
-        val locale = localeForDisplayLanguage(getDisplayLanguage())
+    internal fun localizedString(context: Context, @StringRes id: Int, vararg args: Any): String {
+        val resources = localizedContext(context).resources
+        // Without arguments the text is no format: a '%' in it stands for itself.
+        return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
+    }
+
+    /** [context] in the product display language, for platform formatters that take one. */
+    internal fun localizedContext(context: Context): Context {
         val config = Configuration(context.resources.configuration)
-        config.setLocale(locale)
-        return context.createConfigurationContext(config).getString(id)
+        config.setLocale(displayLocale())
+        return context.createConfigurationContext(config)
     }
 
     // The host has narrowed it to a product language; resource lookup picks the nearest values-*.
-    private fun localeForDisplayLanguage(tag: String): Locale =
-        Locale.forLanguageTag(tag.replace('_', '-'))
+    internal fun displayLocale(): Locale =
+        Locale.forLanguageTag(getDisplayLanguage().replace('_', '-'))
 
     /** The user's preferred languages, `,`-joined, most preferred first. */
     private fun getPreferredLanguages(): String {
@@ -563,10 +582,11 @@ object Lingxia {
                 }
             }
         } catch (e: URISyntaxException) {
-            LxLog.e(TAG, "Invalid intent URI: $uri", e)
+            LxLog.e(TAG, "Invalid intent URI")
             false
         } catch (e: Exception) {
-            LxLog.e(TAG, "Failed to launch with URL: $uri", e)
+            // Its message may name the whole address.
+            LxLog.e(TAG, "Failed to open a ${uri.substringBefore(':')}: address: ${e.javaClass.simpleName}")
             false
         }
     }

@@ -278,3 +278,24 @@ test('a label that wraps centers each line in a centered button; in a vertical g
   assert.deepEqual([label('alone'), label('short'), label('long')], ['center', 'start', 'start']);
   assert.deepEqual(['short', 'long'].map(id => screen.getByTestId(id).props.justify), ['start', 'start'], 'the group starts its buttons');
 });
+
+test('expanded: a button that shows and hides something in place reads as expanded or collapsed; without it, as neither', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Button } from '@liulidesign/core/Button';
+    import { IconButton } from '@liulidesign/core/IconButton';
+    export function render() {
+      const open = useLocal(false);
+      return <page>
+        <Button label="Filters" expanded={open.value} onClick={() => open.set(!open.value)} data-testid="filters" />
+        <IconButton label="Details" icon="chevron-down" expanded={open.value} onClick={() => {}} data-testid="details" />
+        <Button label="Save" data-testid="save" />
+        <IconButton label="Close" icon="close" data-testid="close" />
+      </page>;
+    }
+  `);
+  const read = () => ['filters', 'details', 'save', 'close'].map(id => screen.getByTestId(id).props.ariaExpanded);
+  assert.deepEqual(read(), [0, 0, undefined, undefined]);
+  screen.press(screen.getByTestId('filters'));
+  assert.deepEqual(read(), [1, 1, undefined, undefined]);
+});

@@ -26,7 +26,11 @@ import {
   clearBrowsingData,
   setUserAgentOverride,
   captureScreenshot,
-  exitWebFullscreen
+  exitWebFullscreen,
+  reloadWebView,
+  webViewBack,
+  forgetWebViewHistory,
+  dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
 import { captureAppScreenshot } from './AppScreenshot';
 import { setKeepScreenOn } from './DisplayAwake';
@@ -40,6 +44,7 @@ import { GpuOverlays } from '../view/GpuOverlays';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { AsideRegionModel } from '../lxapp/AsideRegion';
 import { hostRolesChanged } from '../lxapp/HostRole';
+import { displayLanguageChanged } from './DisplayLanguageResources';
 import { getCurrentLxapp, getLxappSessionId, onCallback, openAsideBrowserTab, openBrowserTab, type CurrentLxApp } from 'liblingxia.so';
 
 const DOMAIN = 0x0000;
@@ -333,6 +338,22 @@ class NativeBridge {
       return exitWebFullscreen(webtag);
     });
 
+    this.register('reloadWebView', (webtag: string) => {
+      return reloadWebView(webtag);
+    });
+
+    this.register('webViewBack', (webtag: string) => {
+      return webViewBack(webtag);
+    });
+
+    this.register('forgetWebViewHistory', (webtag: string) => {
+      return forgetWebViewHistory(webtag);
+    });
+
+    this.register('dismissWebJsDialogs', (webtag: string) => {
+      return dismissWebJsDialogs(webtag);
+    });
+
     // App/window screenshot — entire host window contents, not a single WebView.
     this.register('captureAppScreenshot', (callbackIdStr: string) => {
       return captureAppScreenshot(callbackIdStr);
@@ -503,6 +524,11 @@ class NativeBridge {
     this.register('hostRolesChanged', (): boolean => {
       hostRolesChanged();
       AsideRegionModel.hostRolesChanged();
+      return true;
+    });
+
+    this.register('displayLanguageChanged', (): boolean => {
+      displayLanguageChanged();
       return true;
     });
 

@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const script = fileURLToPath(new URL("./verify-view-contract.mjs", import.meta.url));
+
+function repository(t) {
+  const root = mkdtempSync(join(tmpdir(), "view-contract-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root, stdio: "pipe" });
+  git("init", "-q");
+  const source = join(root, "crates/lingxia-view/src/protocol/generated.rs");
+  mkdirSync(dirname(source), { recursive: true });
+  return {
+    contract(hash, abi = 7) {
+      writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
+    },
+    release(...tags) {
+      git("add", "-A");
+      git("commit", "-q", "--allow-empty", "-m", "release");
+      for (const tag of tags) git("tag", tag);
+    },
+    verify(version) {
+      const run = spawnSync(process.execPath, [script, version], { cwd: root, encoding: "utf8" });
+      return { ok: run.status === 0, text: run.stdout + run.stderr };
+    },
+  };
+}
+
+test("a patch whose View contract is not its line's is stopped, and told the version it needs", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.release("lingxia-crates-v0.41.0", "lingxia-cli-v0.41.0");
+  assert.ok(repo.verify("0.41.1").ok);
+
+  repo.contract("bbbb");
+  const changed = repo.verify("0.41.1");
+  assert.equal(changed.ok, false);
+  assert.match(changed.text, /7\/aaaa in lingxia-crates-v0\.41\.0, 7\/bbbb here/);
+  assert.match(changed.text, /Release it as 0\.42\.0/);
+  assert.ok(repo.verify("0.42.0").ok, "a new minor may change it");
+});
+
+test("a line is held to its first release, not to its latest", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.release("lingxia-view-v0.41.0");
+  repo.contract("bbbb");
+  repo.release("lingxia-view-v0.41.2", "lingxia-view-v0.41.10");
+  assert.equal(repo.verify("0.41.11").ok, false);
+  repo.contract("aaaa", 8);
+  assert.equal(repo.verify("0.41.11").ok, false, "the ABI is part of it");
+  repo.contract("aaaa");
+  assert.ok(repo.verify("0.41.11").ok);
+});
+
+test("a checkout without the release tags is no proof", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.release("lingxia-cli-v0.41.0");
+  const run = repo.verify("0.41.1");
+  assert.equal(run.ok, false);
+  assert.match(run.text, /fetch them/);
+
+  // Some tags, but none of the patch's line: a shallow clone, or a fetch that stopped early.
+  repo.release("lingxia-view-v0.40.0");
+  const line = repo.verify("0.41.1");
+  assert.equal(line.ok, false);
+  assert.match(line.text, /no release tag of 0\.41 is here .*fetch them/);
+  assert.ok(repo.verify("0.41.0").ok, "a new line has none yet");
+});

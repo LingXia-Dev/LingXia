@@ -8,10 +8,15 @@ import {
   supportsWebViewNewWindows as coreSupportsWebViewNewWindows,
   registerFullScreenExitHandler as coreRegisterFullScreenExitHandler,
   exitWebFullscreen as coreExitWebFullscreen,
+  reloadWebView as coreReloadWebView,
+  webViewBack as coreWebViewBack,
+  forgetWebViewHistory as coreForgetWebViewHistory,
+  dismissWebJsDialogs as coreDismissWebJsDialogs,
   notifyWebViewControllerCreated as coreNotifyWebViewControllerAttached,
   notifyWebViewDocumentCommit as coreNotifyWebViewDocumentCommit,
   notifyWebViewPageBegin as coreNotifyWebViewPageBegin,
   notifyWebViewPageEnd as coreNotifyWebViewPageEnd,
+  notifyWebViewLoadingEnded as coreNotifyWebViewLoadingEnded,
   notifyWebViewRenderExited as coreNotifyWebViewRenderExited,
   WebViewInfo,
   WebTagParts,
@@ -67,6 +72,14 @@ export class WebViewManager {
     return CoreWebViewManager.findWebview(appId, path);
   }
 
+  static setJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    CoreWebViewManager.setJsDialogDismisser(webtag, dismiss);
+  }
+
+  static clearJsDialogDismisser(webtag: string, dismiss: () => void): void {
+    CoreWebViewManager.clearJsDialogDismisser(webtag, dismiss);
+  }
+
   static getGenerationForController(webtag: string, controller: webview.WebviewController): string {
     return CoreWebViewManager.getGenerationForController(webtag, controller);
   }
@@ -91,6 +104,14 @@ export class WebViewManager {
     url: string
   ): boolean {
     return coreNotifyWebViewPageEnd(webtag, controller, pageEpoch, url);
+  }
+
+  static loadingEnded(webtag: string, controller: webview.WebviewController): void {
+    coreNotifyWebViewLoadingEnded(webtag, controller);
+  }
+
+  static personActed(webtag: string, controller: webview.WebviewController, byEngine: boolean): void {
+    CoreWebViewManager.personActed(webtag, controller, byEngine);
   }
 
   static renderExited(webtag: string, controller: webview.WebviewController): boolean {
@@ -214,9 +235,10 @@ export function handleWebViewNavigationPolicy(
   nativeViewToken: string,
   url: string,
   hasUserGesture: boolean,
-  isMainFrame: boolean
+  isMainFrame: boolean,
+  sendsForm: boolean
 ): boolean {
-  return coreHandleWebViewNavigationPolicy(webtag, nativeViewToken, url, hasUserGesture, isMainFrame);
+  return coreHandleWebViewNavigationPolicy(webtag, nativeViewToken, url, hasUserGesture, isMainFrame, sendsForm);
 }
 
 export function handleWebViewLoadError(
@@ -297,8 +319,24 @@ export function registerFullScreenExitHandler(
   coreRegisterFullScreenExitHandler(webtag, handler);
 }
 
+export function dismissWebJsDialogs(webtag: string): boolean {
+  return coreDismissWebJsDialogs(webtag);
+}
+
 export function exitWebFullscreen(webtag: string): boolean {
   return coreExitWebFullscreen(webtag);
+}
+
+export function reloadWebView(webtag: string): boolean {
+  return coreReloadWebView(webtag);
+}
+
+export function webViewBack(webtag: string): boolean {
+  return coreWebViewBack(webtag);
+}
+
+export function forgetWebViewHistory(webtag: string): boolean {
+  return coreForgetWebViewHistory(webtag);
 }
 
 export function getWebViewEmbedManager(webtag: string): NativeComponentEmbedManager {

@@ -550,7 +550,13 @@ convert OS events and report pointer state; they compute no geometry.
 Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the session
 owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
-byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too. Decodes are sized to the painted box (half-octave steps per
+byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too.
+`svg::parse` is the only way to usvg for bytes we do not ship, the Windows shell's icons included: it refuses a
+document nested deeper than its limit, or one that outgrows a budget as its references are followed and its paths stroked.
+`svg::Picture` is the only way to resvg for them: it refuses a shape that begins 2^28 pixels above its canvas and reaches it, on which the rasterizer panics. Before
+anything is drawn, `svg/budget.rs` counts the memory and the work the drawing takes (every layer, pattern tile, mask, clip path and filter result, in pictures inside filters too).
+One past a limit is drawn smaller as a whole, down to 256 pixels on the longer side, and refused only if that is still too much; its natural size and its box stay.
+An SVG that takes 32 MB or more, or about half a second, to draw goes to a thread of its own, one at a time, so two of them never add up and other images do not wait. Decodes are sized to the painted box (half-octave steps per
 side; only growth re-requests; an unsized `<image>` whose picture's size is not known
 yet has no box, so it decodes whole and that decode gives the size, which relays the
 page out without a View render) and shared through one process LRU (`decodedImageBytes`,
@@ -673,6 +679,10 @@ supports is a no-op for it.
   host events, the player interface, recovery kinds, or WebView mounts must also update
   `lingxia-view-windows` and the Windows FFI bridge (`cargo check -p lingxia-view-windows`).
 
+A texture whose pixels do not start with a clear pass (an upload, a copy, a resolve, anything a
+page makes) goes through `renderer::gpu::create_texture`, the terminal's included. Intel's
+Direct3D 12 drivers show stale colours in its transparent blocks otherwise.
+
 ## Hidden pages and returns
 
 A hidden GPU page is frozen: no frames, input or semantics.
@@ -690,9 +700,10 @@ Memory pressure releases every surface but the revealing page's;
 backgrounding alone is not pressure. A page under another lxapp counts as hidden:
 its frames and canvas loop stop.
 
-A CPU page drops its pixels when hidden but keeps the display list they showed:
-shown again with a list that diffs as unchanged, while its window has not been
-lost, it draws and presents nothing.
+A CPU page drops its pixels when hidden or under memory pressure but keeps the
+display list they showed: shown again with a list that diffs as unchanged, while
+its window has not been lost, it draws and presents nothing, and a screenshot
+paints the list again.
 
 A kept page shows at once only when its last frame is still current; a
 hidden page whose target or environment changed renders one catch-up frame as

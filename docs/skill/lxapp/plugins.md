@@ -12,7 +12,7 @@ Scaffold with `lingxia new -t lxplugin <name> [--languages en,zh-CN]`.
 ```
 
 ```ts
-const pay = await requirePlugin('pay'); // from '@lingxia/logic'; typed from the plugin's api.d.ts
+const pay = await requirePlugin('pay'); // from '@lingxia/logic'; typed from the plugin's source folder, or its api.d.ts
 const result = await pay.confirm({ amount: 12 });
 ```
 
@@ -37,9 +37,12 @@ export default definePlugin({
 - A page shown as a float, sheet or drawer sets that floor itself: `<page className="bg-surface-overlay">`.
 - Inside a plugin, `lx` is scoped: `lx.nav` moves only among its own pages; `lx.storage`
   and `lx.fs` are its own; `lx.host` and `lx.control` are absent.
-- A host's native code can open a page itself, over any lxapp, as a full-window
+- A host's native code can open a page itself (`lingxia::plugin_page`), over any lxapp, as a full-window
   **cover** (only the page can end it), a bottom **sheet** or a full-height left **drawer**
-  over the window (both dismissable = canceled). A host may grant such a plugin extra `lx` members (for
+  over the window (both dismissable = canceled). Back goes to the page's `useBackHandler` first; then it
+  closes a sheet or drawer, and over a cover the app goes to the background. When the lxapp's Logic restarts, such a page
+  stays and loads again from `onLoad`; one `lx.plugin.open` opened in a float or window closes.
+  A host may grant such a plugin extra `lx` members (for
   example an `auth` namespace with `signIn`); declare their types in a `types/*.d.ts` (or
   `shared/*.d.ts`) with `import type {} from '@lingxia/logic'; declare module '@lingxia/logic' { interface Lx { … } }`.
 
@@ -80,8 +83,12 @@ in devDependencies; the scaffold has it). Saves hot-reload.
 - A host that closes the page itself (after committing a sign-in) is played by
   `automation().plugin.closeNative(pluginId)` (from `@lingxia/logic/automation`) in the
   grant: it runs as the playground, which holds automation.
-- A host's web sign-in sheet is played by `plugin.openUrlCallback(url, { callbackUrl })`: it shows
-  `url` and resolves with the callback URL, so a real IdP works in the playground.
+- A host's web sign-in sheet is played by `const doc = plugin.openWebDocument(url, { callbackUrl })`:
+  await `doc.result`, the callback URL (`E_ABORT` when the sheet is dismissed). `doc.close()` ends
+  it. A real IdP works in the playground.
+- A host that grants the page a web document is played by `plugin.grantWebDocument` with the same
+  arguments: its handle also has `source`, which you yield for the page's `<webview>`. It goes to
+  the native plugin page in front (`E_INVALID_STATE` without one).
 
 ```ts
 import type { PluginGrants } from '@lingxia/logic/mocks';

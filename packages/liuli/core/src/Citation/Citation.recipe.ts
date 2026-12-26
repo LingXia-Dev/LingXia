@@ -45,12 +45,12 @@ export const citationRecipe = {
     base: 'w-72 mt-1.5 p-4 gap-1 rounded-container border border-line bg-surface-overlay shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
   },
   cardTitle: {
-    base: 'text-callout font-medium text-text',
+    base: 'text-callout font-medium text-text break-words',
   },
   cardSite: {
-    base: 'text-footnote text-muted',
+    base: 'text-footnote text-muted break-words',
   },
   cardExcerpt: {
-    base: 'mt-1 text-footnote text-text line-clamp-4',
+    base: 'mt-1 text-footnote text-text line-clamp-4 break-words',
   },
 } as const;

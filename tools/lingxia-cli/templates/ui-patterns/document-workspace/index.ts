@@ -1,5 +1,5 @@
 import { definePage, lx } from '@lingxia/logic';
-import { createJinshuSources, type JinshuSource, type MinimalChannelEndpoint } from '@liulidesign/jinshu/source';
+import { createJinshuSources, type ChannelParams, type JinshuChannel, type JinshuSource } from '@liulidesign/jinshu/source';
 
 export interface Doc {
   id: string;
@@ -28,16 +28,12 @@ const sources = createJinshuSources(key => {
     format: 'markdown',
     saveMode: 'auto',
     load: async () => ({ text: files[key].text, version: String(files[key].version) }),
-    async save(_doc, _base, file) {
-      files[key] = { text: file.text, version: files[key].version + 1 };
-      return { ok: true, version: String(files[key].version) };
+    async save({ text }) {
+      files[key] = { text, version: files[key].version + 1 };
+      return { status: 'saved', version: String(files[key].version) };
     },
     // An unsaved draft survives the app being closed.
-    storage: {
-      get: k => lx.storage.get(k),
-      set: (k, value) => lx.storage.set(k, value as never),
-      remove: k => lx.storage.delete(k),
-    },
+    storage: lx.storage,
   };
 });
 
@@ -64,14 +60,10 @@ export default definePage({
     return {
       actions: {
         /** The editor's channel: the source of the document it names serves it. */
-        syncDoc(params: unknown, channel: MinimalChannelEndpoint) {
-          const id = (params as { doc?: unknown } | undefined)?.doc;
-          if (typeof id !== 'string') return;
-          void sources.open(id).then(source => {
-            if (!source) return;
-            track(id, source);
-            source.serve(channel, params as never);
-          });
+        syncDoc(params: ChannelParams | undefined, channel: JinshuChannel) {
+          sources.serve(params, channel);
+          const id = params?.doc;
+          if (id) void sources.open(id).then(source => { if (source) track(id, source); }, () => {});
         },
         /** A new, empty document first in the list; returns its id to open. */
         create({ title }: { title: string }) {

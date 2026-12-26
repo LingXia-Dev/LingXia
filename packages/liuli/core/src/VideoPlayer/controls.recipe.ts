@@ -43,7 +43,7 @@ export const videoControlsRecipe = {
   start: {
     base: 'ps-0.5',
   },
-  error: {
+  failure: {
     base: 'max-w-70 items-center gap-2.5 rounded-dialog bg-media px-4.5 py-3.5',
     text: 'text-center text-body font-medium text-on-media',
     retry: 'h-11 min-w-24 items-center justify-center rounded-full bg-on-media/25 px-4.5',
@@ -129,8 +129,8 @@ export const videoControlsRecipe = {
     base: 'flex-row items-center',
     // Inset as the row's glyphs are, and as far from the picture above as from the glyphs below.
     menu: 'gap-1.5 px-3 pt-3',
-    error: 'flex-row items-center gap-2 px-3',
-    errorText: 'grow basis-0 text-caption text-danger',
+    failure: 'flex-row items-center gap-2 px-3',
+    failureText: 'grow basis-0 text-caption text-danger',
     // The page tone of the settings chips, at the bar's 44-point touch height.
     retry: 'h-11 shrink-0 items-center justify-center rounded-full bg-text/8 px-3.5 focus-visible:ring-2 focus-visible:ring-focus',
     retryText: 'text-footnote font-semibold text-text',

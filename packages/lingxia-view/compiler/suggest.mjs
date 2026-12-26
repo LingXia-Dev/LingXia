@@ -1,6 +1,7 @@
 import { __unstable__loadDesignSystem } from 'tailwindcss';
 import { tailwindTheme } from './host.mjs';
 import { compileUtilities } from './tailwind.mjs';
+import { propHint } from '../src/style/hints.js';
 
 // Restricted Damerau-Levenshtein: typos are mostly swaps, drops and stray characters.
 function distance(a, b, limit) {
@@ -20,6 +21,25 @@ function distance(a, b, limit) {
     [previous2, previous] = [previous, row];
   }
   return previous[b.length];
+}
+
+/** What to write for prop `name`, which nothing in `accepted` is: its known spelling, else the closest accepted name. */
+export function wrongPropHint(name, accepted) {
+  const names = [...accepted];
+  // What takes no test id is not helped by its spelling.
+  const known = /test-?id$/i.test(name) && !names.includes('data-testid') ? '' : propHint(name, names);
+  if (known) return known;
+  // `aria-label` where `label` is taken, `isLoading` where `loading` is.
+  const bare = name.replace(/^aria-/, '').replace(/^is([A-Z])/, (_, first) => first.toLowerCase());
+  const limit = name.length < 5 ? 1 : Math.max(2, Math.floor(name.length / 4));
+  // People get the first letter right: `href` is no misspelt `ref`.
+  const [found] = names.includes(bare) ? [bare] : names
+    .filter(candidate => candidate[0] === name[0])
+    .map(candidate => [candidate, distance(name, candidate, limit)])
+    .filter(([, score]) => score <= limit)
+    .sort((a, b) => a[1] - b[1] || a[0].length - b[0].length)
+    .map(([candidate]) => candidate);
+  return found ? `; did you mean ${found}?` : '';
 }
 
 /**

@@ -250,6 +250,8 @@ pub struct ViewSession {
     yield_wanted: Rc<Cell<bool>>,
     /// Set while an `onContext` of the page is pending: its tasks get the longer limit.
     task_window: Rc<Cell<bool>>,
+    /// What the page asked of its `<webview>`s, until the host takes it.
+    web_commands: webview::Commands,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -590,6 +592,7 @@ impl ViewSession {
             #[cfg(feature = "gpu")]
             webgpu_pending,
             task_window,
+            web_commands,
             yield_wanted,
             #[cfg(feature = "audio")]
             audio,
@@ -728,6 +731,7 @@ impl ViewSession {
             offscreen2d_encodes,
             yield_wanted,
             task_window,
+            web_commands,
             canvas_due,
             canvas_animating,
             canvas_measure,

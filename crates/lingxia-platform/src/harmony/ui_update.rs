@@ -38,6 +38,11 @@ impl Appearance for Platform {
     }
 }
 
+/// Tells the SDK that the app's language changed, so that the names it gave its chrome follow.
+pub fn display_language_changed() {
+    let _ = lingxia_messaging::arkts::call_arkts("displayLanguageChanged", &[]);
+}
+
 impl NativeLaunchFace for Platform {
     fn lift_launch_face(&self, handoff: LaunchHandoff) {
         use lingxia_messaging::arkts::call_arkts;

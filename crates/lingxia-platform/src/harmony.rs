@@ -21,4 +21,4 @@ pub use app::Platform;
 #[cfg(not(any(test, feature = "fake")))]
 pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use gesture::{GestureDriver, set_gesture_driver, set_host_overlays, set_refresh_indicator};
-pub use ui_update::set_harmony_host_appearance_dark;
+pub use ui_update::{display_language_changed, set_harmony_host_appearance_dark};

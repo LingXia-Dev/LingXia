@@ -47,7 +47,7 @@ export const fileInputRecipe = {
     base: 'truncate text-footnote font-medium text-text',
   },
   detail: {
-    base: 'text-caption text-muted tabular-nums',
+    base: 'text-caption text-muted tabular-nums break-words',
     failed: 'text-danger',
   },
 } as const;

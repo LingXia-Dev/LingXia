@@ -37,6 +37,8 @@ const LOCAL = {
   '@lingxia/webview': 'packages/lingxia-webview',
   '@lingxia/test': 'packages/lingxia-test',
   '@liulidesign/core': 'packages/liuli/core',
+  '@liulidesign/charts': 'packages/liuli/charts',
+  '@liulidesign/jinshu': 'packages/liuli/jinshu',
 };
 
 const variants = [];
@@ -51,6 +53,8 @@ for (const framework of ['gpu', 'react', 'html']) {
     host: true,
   });
 }
+// A page of every `lingxia ui scaffold` pattern, with the Logic tests they bring.
+variants.push({ name: 'ui-patterns', args: ['-t', 'lxapp', '--framework', 'gpu'], lxapp: '.', patterns: true });
 // Two languages: every word of the plugin's page comes from its catalogues.
 variants.push({ name: 'plugin-gpu-languages', args: ['-t', 'lxplugin', '--framework', 'gpu', '--languages', 'en-US,zh-CN'], lxapp: '.' });
 // No lxapp to check: the host's control is Rust.
@@ -108,12 +112,17 @@ try {
       }
       if (variant.lxapp) {
         const lxapp = path.join(project, variant.lxapp);
+        if (variant.patterns) {
+          const { patterns } = JSON.parse(run(cli, ['ui', 'patterns', '--json'], root));
+          for (const { name } of patterns) run(cli, ['ui', 'scaffold', name, `my-${name}`], lxapp);
+        }
         linkWorkspace(lxapp);
         run(npm, ['install', '--no-audit', '--no-fund'], lxapp);
         // A host's check also covers its platform wiring; a standalone one runs its own script.
         if (variant.host) run(cli, ['check'], project);
         else run(npm, ['run', 'typecheck'], lxapp);
         run(cli, ['build', '--progress', 'plain'], lxapp);
+        if (variant.patterns) run(npm, ['test'], lxapp);
         if (variant.name === 'lxapp-react') checkReactRelease(lxapp);
       }
       console.log(`PASS ${variant.name} (${Math.round((Date.now() - started) / 1000)} s)`);

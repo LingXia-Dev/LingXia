@@ -1,7 +1,9 @@
 package com.lingxia.webview
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import android.webkit.WebView
 import com.lingxia.lxapp.WebViewModule
 import com.lingxia.view.GpuView
 import com.lingxia.view.GpuWebLayer
@@ -20,7 +22,7 @@ object AndroidWebViewModule : WebViewModule {
 
     override fun enableDebugging() {
         // Affects every WebView created after this call.
-        android.webkit.WebView.setWebContentsDebuggingEnabled(true)
+        WebView.setWebContentsDebuggingEnabled(true)
         Log.d(TAG, "WebView debugging enabled globally")
     }
 
@@ -28,4 +30,20 @@ object AndroidWebViewModule : WebViewModule {
         GpuWebView(context, owner)
 
     override fun recaptureGpuWeb(key: String) = GpuWebView.recapture(key)
+
+    override fun giveOwnStore(view: WebView): (() -> Unit)? =
+        OwnStore.give(view)?.let { store -> { store.delete() } }
+
+    @SuppressLint("ClickableViewAccessibility") // It only looks on: the view handles every event.
+    override fun reportPersonActs(view: WebView, acted: () -> Unit) {
+        val acts = PersonActs(view)
+        view.setOnTouchListener { _, event ->
+            if (acts.isTap(event)) acted()
+            false
+        }
+        view.setOnKeyListener { _, _, event ->
+            if (PersonActs.isKey(event)) acted()
+            false
+        }
+    }
 }

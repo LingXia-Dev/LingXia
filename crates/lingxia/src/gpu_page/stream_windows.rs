@@ -15,7 +15,7 @@ use lingxia_platform::traits::stream_decoder::{
     AudioCodec, AudioFrame, AudioStreamConfig, VideoCodec, VideoFormat, VideoFrame,
     VideoStreamConfig, VideoStreamDecoderHandle,
 };
-use lingxia_view_windows::lingxia_view::renderer::gpu::wgpu;
+use lingxia_view_windows::lingxia_view::renderer::gpu::{create_texture, wgpu};
 use std::mem::{ManuallyDrop, size_of};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -520,21 +520,24 @@ impl Nv12Converter {
             .is_none_or(|t| t.coded != coded || t.size != size)
         {
             let texture = |label, [width, height]: [u32; 2], format, usage| {
-                self.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
+                create_texture(
+                    &self.device,
+                    &wgpu::TextureDescriptor {
+                        label: Some(label),
+                        size: wgpu::Extent3d {
+                            width,
+                            height,
+                            depth_or_array_layers: 1,
+                        },
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format,
+                        usage,
+                        view_formats: &[],
+                        texture_binding_view_dimension: None,
                     },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                    texture_binding_view_dimension: None,
-                })
+                )
             };
             let upload = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
             let luma = texture(

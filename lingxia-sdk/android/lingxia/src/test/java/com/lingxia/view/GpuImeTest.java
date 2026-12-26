@@ -125,6 +125,34 @@ public class GpuImeTest {
         assertEquals(GpuIme.EDIT_APPLIED,ime.accessibilityEdit(node,12,null,0,1));
         assertEquals("你",ime.create(new EditorInfo()).getSelectedText(0));
     }
+    @Test public void theFieldThatLostTheFocusOpensAgainWhenItComesBack() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame(7,"hello"),ime.capture());
+        ime.leave();
+        assertFalse(ime.hasFocus());
+        assertEquals("blur",host.requests.get(0).getString("op"));
+        // The page filled the field meanwhile.
+        ime.presented(frame(0,"hello!"),ime.capture());
+        ime.comeBack(13);
+        JSONObject focus=host.requests.get(1);
+        assertEquals("focus",focus.getString("op")); assertEquals("editor",focus.getString("identity"));
+        host.replies.get(1).accept(new JSONObject().put("token",9).put("state",state("hello!")));
+        assertTrue(ime.create(new EditorInfo()).commitText("?",1)); assertEquals("hello!?",ime.menuText());
+        // Once is enough.
+        ime.clear(true); int asked=host.requests.size();
+        ime.comeBack(14); assertEquals(asked,host.requests.size());
+    }
+    @Test public void onlyTheFieldInUseOpensAgain() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.leave(); ime.comeBack(12);
+        assertTrue("none was open",host.requests.isEmpty());
+        ime.presented(frame(7,"hello"),ime.capture());
+        ime.leave(); ime.leave(); int asked=host.requests.size();
+        ime.comeBack(12); assertEquals("it lost the focus again without a field",asked,host.requests.size());
+        ime.presented(frame(8,"hello"),ime.capture());
+        ime.leave(); ime.presented(new JSONObject().put("nodes",new JSONArray()),ime.capture()); asked=host.requests.size();
+        ime.comeBack(15); assertEquals("the field is gone",asked,host.requests.size());
+    }
     @Test public void aFillReachesEveryFieldInOneRequestAndKeepsTheConnection() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
         ime.presented(frame(7,""),ime.capture());

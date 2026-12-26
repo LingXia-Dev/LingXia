@@ -159,7 +159,7 @@ export function WebViewDemo() {
       <view className="flex-row items-center gap-3">
         <Button variant="primary" data-testid="lab-webview-hash" size="sm" onClick={() => hash.set(hash.value === '#part-2' ? '#part-1' : '#part-2')} label={hash.value === '#part-2' ? '#part-1' : '#part-2'} />
         <Readout data-testid="lab-webview-state" state={`title=${web.title} hash=${ackHash.value} taps=${taps.value} sheet=${sheet.value}`}>
-          {`${web.title || 'loading'}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
+          {`${web.status === 'done' ? web.title : web.status}${ackHash.value ? ` · ${ackHash.value}` : ''} · taps=${taps.value}`}
         </Readout>
       </view>
       <dialog
@@ -585,7 +585,7 @@ export function PiecesDemo() {
     <>
       <view className="flex-row gap-2">
         <Button variant="primary" data-testid="lab-fragments-rotate" size="sm" onClick={() => words.set([...words.value.slice(1), words.value[0]])} label={t(labels.rotate)} />
-        <Button data-testid="lab-fragments-note" size="sm" variant="secondary" onClick={() => note.set(!note.value)} label={t(note.value ? labels.hideNote : labels.showNote)} />
+        <Button data-testid="lab-fragments-note" size="sm" variant="secondary" expanded={note.value} onClick={() => note.set(!note.value)} label={t(labels.note)} />
       </view>
       <view data-testid="lab-fragments-list" className="gap-1">
         {note.value && <text data-testid="lab-fragments-hint" className="text-xs">{t(labels.pieceNote)}</text>}

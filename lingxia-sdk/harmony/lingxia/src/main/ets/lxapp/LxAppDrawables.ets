@@ -68,6 +68,8 @@ function argbColor(colorValue: number): ResourceColor {
 export struct NavigationButton {
   @Prop isBackButton: boolean = true
   @Prop color: number = 0xFF000000
+  /** What the screen reader calls it. */
+  @Prop name: string = ''
   onPressed?: () => void
   @State isPressed: boolean = false
 
@@ -110,6 +112,10 @@ export struct NavigationButton {
         this.isPressed = false
       }
     })
+    // Name, role and click on one node: a double tap of the screen reader presses the node it reads.
+    .accessibilityGroup(true)
+    .accessibilityRole(AccessibilityRoleType.BUTTON)
+    .accessibilityText(this.name)
     .onClick(() => {
       if (this.onPressed) {
         this.onPressed()
@@ -193,6 +199,7 @@ export struct CapsuleButton {
   /** A modal top layer is open: the page draws this capsule, dimmed, in its bar copy; this one
    *  stays in place, invisible, to take taps. */
   @Prop underTopLayer: boolean = false
+  @StorageProp('lxDisplayLanguage') languageRevision: number = 0
   /** Its container is out of sight: automation reads none of its buttons. */
   @Prop @Watch('chromeChanged') hidden: boolean = false
   /** The buttons as automation reads them: `capsule` chrome a window tap presses. */
@@ -231,6 +238,10 @@ export struct CapsuleButton {
     } catch (_) {
       return null;
     }
+  }
+
+  private named(name: string): string {
+    return localizedString(getContext(this).resourceManager, name);
   }
 
   private pressMore(): void {
@@ -298,10 +309,12 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.morePressed = event.type === TouchType.Down
       })
+      // Reading the revision has a change of the app's language build the row anew.
+      .accessibilityText(this.languageRevision >= 0 ? this.named('lx_capsule_more') : '')
       .onClick(() => this.pressMore())
       .id(`${this.chromeSource}-more`)
       .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'more',
-        (): string => localizedString(getContext(this).resourceManager, 'lx_capsule_more'), 'button', area,
+        (): string => this.named('lx_capsule_more'), 'button', area,
         (): void => this.pressMore(), 'capsule', () => false, (): number[] | null => this.measure('more')))
 
       Column()
@@ -319,10 +332,11 @@ export struct CapsuleButton {
       .onTouch((event: TouchEvent) => {
         this.closePressed = event.type === TouchType.Down
       })
+      .accessibilityText(this.languageRevision >= 0 ? this.named('lx_common_close') : '')
       .onClick(() => this.pressClose())
       .id(`${this.chromeSource}-close`)
       .onAreaChange((_: Area, area: Area) => HostOverlays.place(this.chromeSource, 'close',
-        (): string => localizedString(getContext(this).resourceManager, 'lx_common_close'), 'button', area,
+        (): string => this.named('lx_common_close'), 'button', area,
         (): void => this.pressClose(), 'capsule', () => false, (): number[] | null => this.measure('close')))
     }
     .padding({

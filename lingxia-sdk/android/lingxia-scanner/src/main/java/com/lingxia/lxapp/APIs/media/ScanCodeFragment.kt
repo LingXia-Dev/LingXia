@@ -36,6 +36,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
+import com.lingxia.app.media.modules.MediaModuleHost as Lingxia
 import com.lingxia.app.media.modules.MediaModuleHost as LxLog
 import com.lingxia.app.media.modules.MediaModuleHost as NativeApi
 import com.lingxia.lxapp.R
@@ -164,7 +165,7 @@ internal class ScanCodeFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val ctx = requireContext()
-        val root = FrameLayout(ctx).apply {
+        val root = Lingxia.coverLayout(ctx).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -224,7 +225,7 @@ internal class ScanCodeFragment : Fragment() {
                 gravity = Gravity.CENTER_HORIZONTAL
             })
             addView(TextView(ctx).apply {
-                text = ctx.getString(R.string.lx_camera_preparing)
+                text = Lingxia.localizedString(ctx, R.string.lx_camera_preparing)
                 setTextColor(Color.WHITE)
                 textSize = 16f
                 gravity = Gravity.CENTER
@@ -250,7 +251,7 @@ internal class ScanCodeFragment : Fragment() {
             // Add padding  (40dp container - 12dp padding = 28dp icon)
             val p = dp(6f)
             setPadding(p, p, p, p)
-            contentDescription = "Close"
+            contentDescription = Lingxia.localizedString(ctx, R.string.lx_common_close)
             setOnClickListener { deliverCancelled() }
         }
         val closeParams = FrameLayout.LayoutParams(
@@ -291,7 +292,7 @@ internal class ScanCodeFragment : Fragment() {
             }
             iconWrap.addView(icon)
             val label = TextView(ctx).apply {
-                text = ctx.getString(R.string.lx_album_label)
+                text = Lingxia.localizedString(ctx, R.string.lx_album_label)
                 setTextColor(Color.WHITE)
                 textSize = 16f
                 layoutParams = LinearLayout.LayoutParams(

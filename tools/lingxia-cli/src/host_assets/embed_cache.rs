@@ -15,8 +15,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const ENTRY: &str = "entry";
 const RECORD: &str = "record.json";
 const DIST: &str = "dist";
-/// The build's GPU inputs record: a seeded session plans hot swaps from it.
-const INPUTS: &str = "gpu-inputs.json";
+/// The build's records a seeded session plans hot swaps from: what its GPU pages compiled, and
+/// what Logic bundled, which no swap brings.
+const RECORDS: [&str; 2] = ["gpu", "logic"];
 const LOCK: &str = "lock";
 const RETIRED_PREFIX: &str = ".old-";
 
@@ -45,7 +46,7 @@ struct Record {
 }
 
 /// `<project>/.lingxia/dev/embed/<profile>/<appId>/`: `entry/` holds `record.json`, `dist/` and
-/// the build's `gpu-inputs.json`.
+/// the build's `gpu-inputs.json` and `logic-inputs.json`.
 /// An entry is replaced whole by a rename; readers hold the shared lock while they copy.
 #[derive(Debug, Clone)]
 pub(super) struct EmbedCache {
@@ -63,7 +64,7 @@ impl EmbedCache {
         Self { dir }
     }
 
-    /// Copy the entry into `output`, with its inputs record beside it, when `bundle_dir` (whose
+    /// Copy the entry into `output`, with its inputs records beside it, when `bundle_dir` (whose
     /// tree hashes to `tree`) is still what it was built from. False when there is none, or
     /// the copy does not hash to what was recorded.
     pub(super) fn seed(&self, bundle_dir: &Path, tree: &str, output: &Path) -> Result<bool> {
@@ -77,18 +78,20 @@ impl EmbedCache {
         let Ok(record) = serde_json::from_slice::<Record>(&text) else {
             return Ok(false);
         };
-        if record.inputs != embed_inputs(bundle_dir, tree, &entry.join(INPUTS)) {
+        if record.inputs != embed_inputs(bundle_dir, tree, &entry.join(inputs_file("gpu"))) {
             return Ok(false);
         }
         let _ = fs::remove_dir_all(output);
         copy_dir_recursive(&entry.join(DIST), output)?;
-        let inputs_record = crate::lxapp::session_inputs_record(output);
-        match fs::copy(entry.join(INPUTS), &inputs_record) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                let _ = fs::remove_file(&inputs_record);
-            }
-            copied => {
-                copied?;
+        for kind in RECORDS {
+            let beside = crate::lxapp::session_record(output, kind);
+            match fs::copy(entry.join(inputs_file(kind)), &beside) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let _ = fs::remove_file(&beside);
+                }
+                copied => {
+                    copied?;
+                }
             }
         }
         drop(lock);
@@ -96,12 +99,14 @@ impl EmbedCache {
             return Ok(true);
         }
         let _ = fs::remove_dir_all(output);
-        let _ = fs::remove_file(&inputs_record);
+        for kind in RECORDS {
+            let _ = fs::remove_file(crate::lxapp::session_record(output, kind));
+        }
         Ok(false)
     }
 
     /// Record `output`, built from `bundle_dir` (whose tree hashes to `tree`), and the inputs
-    /// record beside it as this app's entry in place of the last one.
+    /// records beside it as this app's entry in place of the last one.
     pub(super) fn store(
         &self,
         bundle_dir: &Path,
@@ -145,9 +150,11 @@ impl EmbedCache {
 
     fn stage(&self, staging: &Path, inputs: &str, output: &Path, dist: &str) -> Result<()> {
         copy_dir_recursive(output, &staging.join(DIST))?;
-        let inputs_record = crate::lxapp::session_inputs_record(output);
-        if inputs_record.is_file() {
-            fs::copy(&inputs_record, staging.join(INPUTS))?;
+        for kind in RECORDS {
+            let beside = crate::lxapp::session_record(output, kind);
+            if beside.is_file() {
+                fs::copy(&beside, staging.join(inputs_file(kind)))?;
+            }
         }
         let record = Record {
             inputs: inputs.to_string(),
@@ -168,6 +175,10 @@ impl EmbedCache {
             .open(&path)
             .with_context(|| format!("Failed to open {}", path.display()))
     }
+}
+
+fn inputs_file(kind: &str) -> String {
+    format!("{kind}-inputs.json")
 }
 
 /// `tree` (the bundle tree and its linked packages) plus the files outside the bundle that the

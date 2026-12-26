@@ -218,3 +218,7 @@ aside:
   open_in_main: "在主区打开"
   open_in_side: "在侧边面板打开"
   show_content: "显示 {name}"
+
+# Navigation bar of a page
+navbar:
+  home: "首页"

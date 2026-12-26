@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.content.ContextCompat
+import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
 
 /**
@@ -245,9 +246,8 @@ internal object SplashOverlay {
     private fun createCampaignFrame(): FrameLayout? {
         val activity = LxApp.getCurrentActivity() ?: return null
         val decor = activity.window?.decorView as? ViewGroup ?: return null
-        return FrameLayout(activity).also { frame ->
+        return CoverLayout(activity, takesFocus = false).also { frame ->
             launchBackground?.let(frame::setBackgroundColor)
-            frame.isClickable = true
             decor.addView(
                 frame,
                 ViewGroup.LayoutParams(
@@ -323,10 +323,8 @@ internal object SplashOverlay {
             setImageDrawable(cover)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        val frame = FrameLayout(activity).apply {
+        val frame = CoverLayout(activity, takesFocus = false).apply {
             launchBackground?.let { setBackgroundColor(it) }
-            // Swallow touches so nothing underneath is tappable while visible.
-            isClickable = true
             addView(
                 image,
                 FrameLayout.LayoutParams(
@@ -523,7 +521,7 @@ internal object SplashOverlay {
  * generous tap target, clear of the status bar.
  */
 private class SplashSkipButton(context: Context) : android.widget.TextView(context) {
-    private val skipLabel: String = context.getString(R.string.lx_splash_skip)
+    private val skipLabel: String = Lingxia.localizedString(context, R.string.lx_splash_skip)
 
     var seconds: Int = 0
         set(value) {

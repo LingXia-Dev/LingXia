@@ -115,12 +115,14 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         .getFloat(PREF_RATIO, DEFAULT_RATIO)
     private val divider = DividerView(activity)
     private val paneHost = FrameLayout(activity)
-    val view = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
+    /** A cover while it lies over the main; docked, it leaves the main in reach. */
+    private val view = CoverLayout(activity).apply {
         visibility = View.GONE
-        isClickable = true
-        addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
-        addView(paneHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(STRIP_DP)))
+            addView(paneHost, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
     /** The tongue a collapsed slot leaves at the edge; a tap or a pull brings the slot back. */
     private val ear = TongueView(activity).apply {
@@ -261,6 +263,8 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val status = LxAppActivity.getStatusBarHeight(activity)
         val shown = showing()
         val over = overlay
+        view.covers = over
+        view.isClickable = !over
         view.visibility = if (shown) View.VISIBLE else View.GONE
         (view.layoutParams as FrameLayout.LayoutParams).apply {
             width = if (over) ViewGroup.LayoutParams.MATCH_PARENT else dockedWidth()
@@ -278,8 +282,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val maximized = slot?.maximized == true
         maximize.visibility = if (canDock() && slot?.overlay != true || maximized) View.VISIBLE else View.GONE
         maximize.setImageResource(if (maximized) R.drawable.icon_fullscreen_exit else R.drawable.icon_fullscreen_enter)
-        maximize.contentDescription = Lingxia.localizedString(
-            activity, if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
+        maximize.nameWhenAsked(if (maximized) R.string.lx_aside_restore else R.string.lx_aside_maximize)
         listOf(maximize, collapseButton).forEach { it.setColorFilter(palette.secondaryText) }
 
         (divider.layoutParams as FrameLayout.LayoutParams).apply {
@@ -298,8 +301,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         val earShown = !shown && slot?.active != null && (slot?.collapsed == true || slot?.visible == false)
         ear.visibility = if (earShown) View.VISIBLE else View.GONE
         if (earShown) {
-            ear.contentDescription = String.format(
-                Lingxia.localizedString(activity, R.string.lx_aside_show_content), title.orEmpty())
+            ear.nameWhenAsked {
+                Lingxia.localizedString(activity, R.string.lx_aside_show_content, title.orEmpty())
+            }
             // The app's accent: the handle reads as the app's own control.
             ear.color = activity.mainPane.tabBar?.config?.selectedColor ?: palette.title
             ear.fill = palette.surface
@@ -307,7 +311,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             ear.pressedFill = ColorUtils.compositeColors(palette.secondaryFill, palette.surface)
             ear.count = slot?.children?.count(::hosts) ?: 0
         }
-        listOf(view, divider, ear).forEach { host.bringChildToFront(it) }
+        listOf(view, divider, ear).forEach { it.bringToFront() }
         activity.onAsideLayoutChanged()
         placeEar()
     }
@@ -490,7 +494,7 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
         ImageButton(activity).apply {
             setImageResource(drawable)
             background = null
-            contentDescription = Lingxia.localizedString(activity, label)
+            nameWhenAsked(label)
             scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
             val pad = dp(size / 4.4f)
             setPadding(pad, pad, pad, pad)

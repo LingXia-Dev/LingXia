@@ -54,6 +54,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.core.content.ContextCompat
 import com.lingxia.app.media.modules.MediaModuleHost as ActivityInsets
 import androidx.fragment.app.Fragment
+import com.lingxia.app.media.modules.MediaModuleHost as Lingxia
 import com.lingxia.app.media.modules.MediaModuleHost as LxLog
 import com.lingxia.app.media.modules.MediaModuleHost as NativeApi
 import com.lingxia.lxapp.R
@@ -201,7 +202,7 @@ internal class MediaCaptureFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = FrameLayout(context).apply {
+        val root = Lingxia.coverLayout(context).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -238,7 +239,7 @@ internal class MediaCaptureFragment : Fragment() {
         root.addView(gradientOverlay)
 
         val switchButton = CameraSwitchButton(context).apply {
-            contentDescription = "Switch camera"
+            contentDescription = Lingxia.localizedString(context, R.string.lx_camera_switch)
             setOnClickListener { toggleCamera() }
         }
         switchCameraButton = switchButton
@@ -298,8 +299,8 @@ internal class MediaCaptureFragment : Fragment() {
 
         captureButton = ShutterButtonView(context).also { button ->
             button.isEnabled = false
-            button.contentDescription = getString(
-                if (isVideoMode()) R.string.lx_camera_record_video else R.string.lx_camera_tap_to_capture
+            button.contentDescription = Lingxia.localizedString(
+                requireContext(), if (isVideoMode()) R.string.lx_camera_record_video else R.string.lx_camera_tap_to_capture
             )
             button.setOnClickListener { onCapturePressed() }
             button.setOnTouchListener { _, event -> handleCaptureTouch(event) }
@@ -330,7 +331,7 @@ internal class MediaCaptureFragment : Fragment() {
             bottomOverlay.addView(hintView)
 
             val backBtn = CutoutChevronButton(context).apply {
-                contentDescription = context.getString(R.string.lx_common_cancel)
+                contentDescription = Lingxia.localizedString(context, R.string.lx_common_cancel)
                 visibility = View.VISIBLE
                 setOnClickListener { handleBackButton() }
             }
@@ -349,7 +350,7 @@ internal class MediaCaptureFragment : Fragment() {
 
             // Flash button on the right side of capture button
             val flashBtn = FlashButton(context).apply {
-                contentDescription = "Toggle flash"
+                contentDescription = Lingxia.localizedString(context, R.string.lx_camera_flash)
                 setOnClickListener { toggleFlash() }
             }
             val flashIconSize = dp(context, 32f)
@@ -383,7 +384,7 @@ internal class MediaCaptureFragment : Fragment() {
                 background = backgroundDrawable
                 finishButtonBackground = backgroundDrawable
                 setTextColor(Color.WHITE)
-                text = context.getString(R.string.lx_common_done)
+                text = Lingxia.localizedString(context, R.string.lx_common_done)
                 textSize = 14f
                 visibility = View.GONE
                 setOnClickListener { completeCapture() }
@@ -861,9 +862,9 @@ internal class MediaCaptureFragment : Fragment() {
         val isVideoMode = isVideoMode()
         captureButton?.setVideoMode(isVideoMode)
         hintText?.text = when {
-            isVideoMode && isRecording -> getString(R.string.lx_camera_release_to_stop)
-            isVideoMode -> getString(R.string.lx_camera_long_press_to_record)
-            else -> getString(R.string.lx_camera_tap_to_capture)
+            isVideoMode && isRecording -> Lingxia.localizedString(requireContext(), R.string.lx_camera_release_to_stop)
+            isVideoMode -> Lingxia.localizedString(requireContext(), R.string.lx_camera_long_press_to_record)
+            else -> Lingxia.localizedString(requireContext(), R.string.lx_camera_tap_to_capture)
         }
     }
 
@@ -976,7 +977,7 @@ internal class MediaCaptureFragment : Fragment() {
         // Top-left back arrow inside preview container
         if (previewBackButton == null) {
             previewBackButton = RoundBackArrowButton(requireContext()).apply {
-                contentDescription = getString(R.string.lx_common_back)
+                contentDescription = Lingxia.localizedString(requireContext(), R.string.lx_common_back)
                 setOnClickListener { handleBackButton() }
             }
             container.addView(
@@ -1086,7 +1087,7 @@ internal class MediaCaptureFragment : Fragment() {
         val totalSeconds = secondsInput.coerceAtLeast(0)
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
-        val timeText = String.format(Locale.getDefault(), "● %02d:%02d", minutes, seconds)
+        val timeText = String.format(Lingxia.displayLocale(), "● %02d:%02d", minutes, seconds)
         return SpannableString(timeText).apply {
             setSpan(
                 ForegroundColorSpan(Color.RED),
@@ -1131,7 +1132,7 @@ internal class MediaCaptureFragment : Fragment() {
         showingErrorHint = true
         // Ensure hint is visible and has correct text
         hintText?.visibility = View.VISIBLE
-        hintText?.text = getString(R.string.lx_error_video_too_short)
+        hintText?.text = Lingxia.localizedString(requireContext(), R.string.lx_error_video_too_short)
         // Reset hint after 1.5 seconds
         handler.postDelayed({
             showingErrorHint = false

@@ -36,10 +36,12 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.app.NativeApi
 import com.lingxia.app.PermissionGates
 import com.lingxia.app.PermissionFeature
+import com.lingxia.lxapp.CoverLayout
 import com.lingxia.lxapp.R
 import org.json.JSONObject
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -386,7 +388,7 @@ internal class MediaPickerFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = FrameLayout(context).apply {
+        val root = CoverLayout(context).apply {
             setBackgroundColor(Color.parseColor("#F7F8FA"))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -420,7 +422,7 @@ internal class MediaPickerFragment : Fragment() {
             isClickable = true
             isFocusable = true
             setOnClickListener { sendCancel(); removeSelf() }
-            contentDescription = getString(com.lingxia.lxapp.R.string.lx_common_close)
+            contentDescription = Lingxia.localizedString(requireContext(), R.string.lx_common_close)
         }
         // Center album selector pill
         val selector = LinearLayout(context).apply {
@@ -505,7 +507,7 @@ internal class MediaPickerFragment : Fragment() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val summaryView = TextView(context).apply {
-            text = "${getString(com.lingxia.lxapp.R.string.lx_album_selected)} 0/$maxSelectable"
+            text = "${Lingxia.localizedString(requireContext(), R.string.lx_album_selected)} 0/$maxSelectable"
             setTextColor(disabledBlueColor)
             textSize = 15f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
@@ -519,7 +521,7 @@ internal class MediaPickerFragment : Fragment() {
         }
 
         // Original image option (hidden for video mode, centered)
-        val originalOption = RadioOptionView(context, getString(com.lingxia.lxapp.R.string.lx_album_original_image), techBlueColor).apply {
+        val originalOption = RadioOptionView(context, Lingxia.localizedString(requireContext(), R.string.lx_album_original_image), techBlueColor).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -553,7 +555,7 @@ internal class MediaPickerFragment : Fragment() {
         }
         sendBtnBackground = sendBackground
         val send = TextView(context).apply {
-            text = getString(com.lingxia.lxapp.R.string.lx_common_done)
+            text = Lingxia.localizedString(requireContext(), R.string.lx_common_done)
             setTextColor(Color.WHITE)
             textSize = 16f
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
@@ -681,25 +683,25 @@ internal class MediaPickerFragment : Fragment() {
         val albumList = ArrayList<AlbumItem>()
         when (lowerMode) {
             "videos" -> {
-                albumList.add(AlbumItem(null, getString(com.lingxia.lxapp.R.string.lx_album_all_videos), allCount, firstAllCover))
+                albumList.add(AlbumItem(null, Lingxia.localizedString(requireContext(), R.string.lx_album_all_videos), allCount, firstAllCover))
                 albumList.addAll(systemAlbums)
             }
             "images" -> {
-                albumList.add(AlbumItem(null, getString(com.lingxia.lxapp.R.string.lx_album_all_photos), allCount, firstAllCover))
+                albumList.add(AlbumItem(null, Lingxia.localizedString(requireContext(), R.string.lx_album_all_photos), allCount, firstAllCover))
                 albumList.addAll(systemAlbums)
             }
             else -> {
-                albumList.add(AlbumItem(null, getString(com.lingxia.lxapp.R.string.lx_album_all_media), allCount, firstAllCover))
-                albumList.add(AlbumItem(ALBUM_ALL_VIDEOS_ID, getString(com.lingxia.lxapp.R.string.lx_album_all_videos), videos.size, firstVideoCover))
+                albumList.add(AlbumItem(null, Lingxia.localizedString(requireContext(), R.string.lx_album_all_media), allCount, firstAllCover))
+                albumList.add(AlbumItem(ALBUM_ALL_VIDEOS_ID, Lingxia.localizedString(requireContext(), R.string.lx_album_all_videos), videos.size, firstVideoCover))
                 albumList.addAll(systemAlbums)
             }
         }
         albums = albumList
         setupAlbumList()
         val defaultTitle = when (lowerMode) {
-            "videos" -> getString(com.lingxia.lxapp.R.string.lx_album_all_videos)
-            "images" -> getString(com.lingxia.lxapp.R.string.lx_album_all_photos)
-            else -> getString(com.lingxia.lxapp.R.string.lx_album_all_media)
+            "videos" -> Lingxia.localizedString(requireContext(), R.string.lx_album_all_videos)
+            "images" -> Lingxia.localizedString(requireContext(), R.string.lx_album_all_photos)
+            else -> Lingxia.localizedString(requireContext(), R.string.lx_album_all_media)
         }
         currentAlbumId = null
         (albumSelectorView?.getChildAt(0) as? TextView)?.text = defaultTitle
@@ -809,7 +811,7 @@ internal class MediaPickerFragment : Fragment() {
             )
         )
         val message = TextView(context).apply {
-            text = context.getString(com.lingxia.lxapp.R.string.lx_permission_limited_access_warning)
+            text = Lingxia.localizedString(context, R.string.lx_permission_limited_access_warning)
             textSize = 13f
             setTextColor(Color.parseColor("#595959"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -986,14 +988,14 @@ internal class MediaPickerFragment : Fragment() {
         val enabled = count > 0
         val label = maxSelectable.toString()
         selectionSummaryView?.let { summary ->
-            val txt = "${getString(com.lingxia.lxapp.R.string.lx_album_selected)} $count/$label"
+            val txt = "${Lingxia.localizedString(requireContext(), R.string.lx_album_selected)} $count/$label"
             summary.text = txt
             summary.setTextColor(if (enabled) techBlueColor else disabledBlueColor)
         }
 
         sendBtn?.let { btn ->
             btn.isEnabled = enabled
-            btn.text = getString(com.lingxia.lxapp.R.string.lx_common_done)
+            btn.text = Lingxia.localizedString(requireContext(), R.string.lx_common_done)
             btn.alpha = if (enabled) 1f else 0.8f
             val background = sendBtnBackground
             background?.setColor(if (enabled) techBlueColor else lightTechBlueColor)
@@ -1085,7 +1087,7 @@ internal class MediaPickerFragment : Fragment() {
                     }
                 }
                 val label = TextView(context).apply {
-                    text = context.getString(com.lingxia.lxapp.R.string.lx_camera_label)
+                    text = Lingxia.localizedString(context, R.string.lx_camera_label)
                     setTextColor(Color.parseColor("#1F1F1F"))
                     textSize = 14f
                     gravity = Gravity.CENTER
@@ -1493,9 +1495,9 @@ internal class MediaPickerFragment : Fragment() {
 
     private fun limitedPlusHintText(): String {
         return when (selectedMode.lowercase()) {
-            "videos" -> getString(com.lingxia.lxapp.R.string.lx_album_add_more_videos)
-            "images" -> getString(com.lingxia.lxapp.R.string.lx_album_add_more_photos)
-            else -> getString(com.lingxia.lxapp.R.string.lx_album_add_more_media)
+            "videos" -> Lingxia.localizedString(requireContext(), R.string.lx_album_add_more_videos)
+            "images" -> Lingxia.localizedString(requireContext(), R.string.lx_album_add_more_photos)
+            else -> Lingxia.localizedString(requireContext(), R.string.lx_album_add_more_media)
         }
     }
 }
@@ -1507,7 +1509,8 @@ private fun formatDuration(d: Double): String {
     var sec = d.toInt()
     val h = sec / 3600; sec %= 3600
     val m = sec / 60; val s = sec % 60
-    return if (h > 0) String.format("%d:%02d:%02d", h, m, s) else String.format("%02d:%02d", m, s)
+    val locale = Lingxia.displayLocale()
+    return if (h > 0) String.format(locale, "%d:%02d:%02d", h, m, s) else String.format(locale, "%02d:%02d", m, s)
 }
 
 // Custom-drawn arrow view (inside grey circle) for album selector

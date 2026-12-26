@@ -29,3 +29,19 @@ update:
   # download; the system installer fires only when the user confirms.
   ready_message: "A new version has been downloaded. Install it now?"
   ready_title: "Update ready"
+
+# TalkBack's name for the flash button of the camera.
+camera:
+  flash: "Toggle flash"
+
+# The PDF viewer, and an office document that no installed app opens.
+document:
+  install_wps: "Install WPS Office to open this document"
+  page: "PDF page preview"
+  share: "Share PDF"
+  share_failed: "Failed to share document"
+
+# What the person reads in the system's settings of the app.
+notification:
+  channel: "Notifications"
+  channel_silent: "Silent notifications"

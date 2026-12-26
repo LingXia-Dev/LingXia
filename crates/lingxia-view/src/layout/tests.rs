@@ -1185,6 +1185,69 @@ fn row_items_never_shrink_below_their_min_content_width() {
 }
 
 #[test]
+fn a_word_is_cut_in_a_row_only_where_its_style_lets_the_box_shrink() {
+    // Beside a box that does not shrink, 20 px are left: more than a letter, less than a word.
+    let measure = |tag: &str, content: &str, style: &str| {
+        let source = crate::session::tests::source(&format!(
+            "function render(){{const text={content:?};return h('view',{{style:{{flexDirection:'row',width:300,alignItems:'flex-start'}}}},h('{tag}',{{'data-testid':'it',style:{{fontSize:16,{style}}},...('{tag}'==='text'?{{}}:{{value:text,'aria-label':'Note'}})}},'{tag}'==='text'?text:undefined),h('view',{{style:{{width:280,height:10,flexShrink:0}}}}))}}"
+        ));
+        let mut page = crate::ViewSession::new(&source).unwrap();
+        let display = page.layout(400, 800, 1.0).unwrap();
+        let it = display.nodes.iter().find(|node| node.test_id == "it");
+        it.unwrap().bounds
+    };
+    let word = "Internationalization";
+    let whole = measure("text", word, "flexShrink:0");
+    for style in ["", "overflowWrap:'break-word'"] {
+        assert_eq!(
+            measure("text", word, style),
+            whole,
+            "{style}: the whole word"
+        );
+    }
+    for style in [
+        "overflowWrap:'anywhere'",
+        "wordBreak:'break-all'",
+        "overflowWrap:'break-word',minWidth:0",
+    ] {
+        let cut = measure("text", word, style);
+        assert_eq!(cut[2], 20.0, "{style}: as narrow as the row leaves it");
+        assert!(cut[3] > whole[3] * 5.0, "{style}: cut into lines, {cut:?}");
+    }
+    // With `lineClamp`, the lines shown at the longest word's width count, not a word a line.
+    let clamped = measure("text", "To an Internationalization", "lineClamp:2");
+    assert_eq!(clamped[2], whole[2]);
+
+    // Chinese breaks between its characters, an address at its own places, whatever the style.
+    let address = "support@example.com";
+    let full = measure("text", address, "flexShrink:0")[2];
+    let normal = measure("text", address, "")[2];
+    assert!(normal > 20.0 && normal < full, "{normal} of {full}");
+    for (style, narrowest) in [
+        ("", normal),
+        ("overflowWrap:'break-word'", normal),
+        ("overflowWrap:'anywhere'", 20.0),
+        ("wordBreak:'break-all'", 20.0),
+    ] {
+        assert_eq!(
+            measure("text", "请在开始之前仔细阅读", style)[2],
+            20.0,
+            "{style}"
+        );
+        assert_eq!(measure("text", address, style)[2], narrowest, "{style}");
+    }
+
+    // An editor is as narrow as the row leaves it, whatever is typed in it.
+    for style in ["", "overflowWrap:'normal'"] {
+        assert_eq!(
+            measure("textarea", word, &format!("padding:0,{style}"))[2],
+            20.0,
+            "{style}"
+        );
+    }
+}
+
+#[test]
 fn a_shrink_to_fit_row_is_as_wide_as_its_grow_basis_0_text() {
     // A notice bubble: a row (icon, then `grow basis-0` text) in a column that
     // sizes its children to their content. As on the Web, the row takes the

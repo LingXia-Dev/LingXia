@@ -201,10 +201,6 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private long host;
     private static final java.util.Set<GpuView> LIVE = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    /**
-     * Back as a close request: the shown page's topmost dialog or light-dismiss popover closes,
-     * and the back is consumed. False when no page of {@code activity} holds one.
-     */
     public static final int TRANSITION_PUSH = 0, TRANSITION_POP = 1, TRANSITION_FRAME = 2, TRANSITION_END = 3;
     /** The host's push or pop slide of this page: start, each displayed frame at {@code x} px, end. */
     public void transition(int kind, float x) {
@@ -229,6 +225,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (host != 0 && !destroyed) nativeDeclineChromeSnapshot(host);
     }
 
+    /** Back as a close request for this page alone. */
+    public boolean closeRequest() { return host != 0 && !destroyed && nativeCloseRequest(host); }
+
+    /**
+     * Back as a close request: the shown page's topmost dialog or light-dismiss popover closes,
+     * and the back is consumed. False when no page of {@code activity} holds one.
+     */
     public static boolean closeRequest(android.app.Activity activity) {
         for (GpuView view : new java.util.ArrayList<>(LIVE)) {
             // Pages are created on the application context: match the window they are shown in.
@@ -1651,7 +1654,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
     }
 
-    private final class UiSurface extends SurfaceView {
+    private final class UiSurface extends SurfaceView implements com.lingxia.lxapp.FocusReturn {
         private final GpuHighlight.Highlight pressedOverlay = new GpuHighlight.Highlight();
         private final GpuHighlight.Highlight focusOverlay = new GpuHighlight.Highlight();
         private final int slop;
@@ -2088,9 +2091,15 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(focused, direction, previouslyFocusedRect);
             if (destroyed) return;
-            if (!focused) { nativeFocusLeft(host); if (ime != null) ime.clear(true); }
-            else if (!isInTouchMode() && (ime == null || !ime.hasFocus()))
+            if (!focused) { nativeFocusLeft(host); if (ime != null) ime.leave(); }
+            else if (!isInTouchMode() && (ime == null || !ime.isActive()))
                 nativeFocusEntered(host, direction == View.FOCUS_BACKWARD || direction == View.FOCUS_UP);
+        }
+        @Override public void returnFocus() {
+            if (destroyed) return;
+            // First, so that focus without touch goes to this editor and not to the next control.
+            if (active && hasFrame()) ime.comeBack(GpuView.this.frame().generation());
+            requestFocus();
         }
         @Override public boolean dispatchHoverEvent(MotionEvent event) {
             android.view.accessibility.AccessibilityManager manager = (android.view.accessibility.AccessibilityManager)getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
