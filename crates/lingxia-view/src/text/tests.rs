@@ -653,6 +653,13 @@ mod text_overflow {
             display.nodes[2].bounds[2] > 20.0,
             "the label keeps its width"
         );
+        let mut short = records;
+        short[3].text = "::1".into();
+        let short = Renderer::default().layout(&short, 200, 200, 1.0).unwrap();
+        for (node, name) in [(1, "pill"), (3, "value")] {
+            let (long, short) = (display.nodes[node].bounds[3], short.nodes[node].bounds[3]);
+            assert_eq!(long, short, "the {name} is one line high");
+        }
     }
 
     #[test]
