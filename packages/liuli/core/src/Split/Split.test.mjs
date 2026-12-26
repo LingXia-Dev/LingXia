@@ -83,3 +83,9 @@ test("Resizable: the aside's edge drags its width between its bounds, steps with
   screen.adjust(handle(), 'increment');
   assert.equal(aside().props.width, 256, 'a key steps it by 16 pt');
 });
+
+test('The panes show the floor of their page, so a Split in a sheet is no other color than the sheet', async () => {
+  const screen = await renderExample('Split/Split', 'Resizable', regularWide);
+  for (const part of ['resizable', 'resizable-primary', 'resizable-aside'])
+    assert.equal(screen.getByTestId(part).props.background, undefined, part);
+});

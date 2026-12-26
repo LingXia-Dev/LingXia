@@ -298,6 +298,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
+- The bar with an agent's changes, which the document scrolls under, stays `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.
 - A reader shows an agent's changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor's. A change made while no page showed the document is told to the first reader to open it, once.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
 - Dwell is measured per top-level block from scrolling alone: time with the page hidden or the reader away shows as one long `idleMs` stretch, and time since the last scroll is not reported when the page closes.

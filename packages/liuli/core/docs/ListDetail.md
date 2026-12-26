@@ -204,6 +204,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
+- On a phone the detail slides over the list, so both stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`; side by side they take the page's floor.
 - At a fold, a start leaf narrower than 200 pt still gets a 200 pt list, which then reaches past the crease.
 
 Related: Split, Item, NavList.

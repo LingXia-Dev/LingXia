@@ -9,7 +9,7 @@ export const splitParts = {
 
 export const splitRecipe = {
   root: {
-    base: 'grow min-h-0 bg-canvas',
+    base: 'grow min-h-0',
     row: 'flex-row',
     column: 'flex-col',
   },
@@ -18,13 +18,13 @@ export const splitRecipe = {
     tabletop: 'grow shrink basis-0 min-w-0 min-h-0 flex-col border-b border-line',
   },
   aside: {
-    base: 'min-w-0 flex-col bg-canvas',
+    base: 'min-w-0 flex-col',
     side: 'relative shrink-0 border-s border-line',
     stacked: 'grow shrink basis-0 min-h-0 border-t border-line',
     tabletop: 'shrink-0 min-h-0',
   },
   hingeGap: {
-    base: 'shrink-0 bg-canvas',
+    base: 'shrink-0',
   },
   /** A strip over the aside's edge, wider than the rule it lights, so a pointer finds it. */
   handle: {

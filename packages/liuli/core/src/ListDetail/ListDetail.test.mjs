@@ -107,3 +107,14 @@ test("Workspace: the list's edge drags its width between its bounds, leaves the 
   screen.press(screen.getByTestId('workspace-sidebar'));
   assert.equal(screen.queryAll(node => node.testId === 'workspace-handle').length, 0, 'a hidden list has no edge');
 });
+
+test('Side by side the panes show the floor of their page; on a phone, where one slides over the other, both are opaque', async () => {
+  const grounds = async at => {
+    const screen = await renderExample('ListDetail/ListDetail', 'Orders', at);
+    const list = panes(screen, 'orders')[0].props.background;
+    screen.press(screen.getByTestId('order-ord-101'));
+    return [list, panes(screen, 'orders')[1].props.background];
+  };
+  assert.deepEqual(await grounds(wide), [undefined, undefined]);
+  assert.deepEqual(await grounds(phone), ['canvas', 'canvas']);
+});

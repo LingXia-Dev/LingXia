@@ -693,6 +693,7 @@
       ],
       "gaps": [],
       "limits": [
+        "The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.",
         "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
         "A table's header row scrolls with the page; it does not stay pinned.",
@@ -1148,6 +1149,7 @@
       ],
       "gaps": [],
       "limits": [
+        "The bar with an agent's changes, which the document scrolls under, stays `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.",
         "A reader shows an agent's changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor's. A change made while no page showed the document is told to the first reader to open it, once.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
         "Dwell is measured per top-level block from scrolling alone: time with the page hidden or the reader away shows as one long `idleMs` stretch, and time since the last scroll is not reported when the page closes.",

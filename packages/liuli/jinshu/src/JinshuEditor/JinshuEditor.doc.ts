@@ -109,6 +109,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
+    'The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.',
     'History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.',
     '`openAt` brings the block to the nearest edge of the scroll, not to its top.',
     'A table\'s header row scrolls with the page; it does not stay pinned.',
