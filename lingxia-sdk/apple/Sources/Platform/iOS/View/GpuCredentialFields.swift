@@ -59,6 +59,8 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
     private var left: [Field] = []
     /// The keyboard is moving between the page and a field: neither resign blurs the core.
     private(set) var handingOff = false
+    /// The core moved the caret last, so the field takes its selection until it changes its own.
+    private var followsCore = false
 
     init(page: GpuPageView) { self.page = page }
 
@@ -91,11 +93,17 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
     func presented() {
         // AutoFill reads the whole form when a field focuses, so the fields exist beforehand.
         place()
-        if let field = focused, let editor = page.ime.editor, editor.identity == field.identity,
-           field.markedTextRange == nil, field.text != editor.text {
-            field.text = editor.text
+        guard let field = focused, let editor = page.ime.editor, editor.identity == field.identity,
+              field.markedTextRange == nil else { return }
+        if field.text != editor.text { field.text = editor.text }
+        let place = { field.position(from: field.beginningOfDocument, offset: $0) }
+        if followsCore, !editor.awaitingCore,
+           let start = place(min(editor.anchor, editor.focus)), let end = place(max(editor.anchor, editor.focus)) {
+            field.selectedTextRange = field.textRange(from: start, to: end)
         }
     }
+
+    func followCore() { followsCore = focused != nil }
 
     /// One field per credential editor in the presented frame, laid over its rect.
     private func place() {
@@ -218,7 +226,10 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
               let range = field.selectedTextRange else { return }
         let start = field.offset(from: field.beginningOfDocument, to: range.start)
         let end = field.offset(from: field.beginningOfDocument, to: range.end)
-        if (start, end) != (editor.anchor, editor.focus) { _ = editor.select(start, end) }
+        if (start, end) != (min(editor.anchor, editor.focus), max(editor.anchor, editor.focus)), !editor.awaitingCore {
+            followsCore = false
+            _ = editor.select(start, end)
+        }
     }
 
     /// Typing behind a key goes to the field that has the focus afterwards, not to this one.

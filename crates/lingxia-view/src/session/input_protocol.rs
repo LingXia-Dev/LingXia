@@ -164,6 +164,12 @@ impl Request {
     }
 }
 
+/// The key that `edits` of a request are, when an editor's `keys` hear it from there.
+pub(crate) fn key_of(edits: &serde_json::Value) -> Option<crate::interaction::view::Key> {
+    let last = edits.as_array()?.last()?;
+    Edit::from(HostEdit::deserialize(last).ok()?).key()
+}
+
 /// Whether `request` is a well-formed host input request (the platforms' builders are tested against it).
 #[cfg(test)]
 pub(crate) fn parses(request: &str) -> bool {

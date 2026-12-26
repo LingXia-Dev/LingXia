@@ -215,6 +215,8 @@ pub enum Dispatch {
         key: super::Key,
         /// The platform's auto-repeat flag, for what the key does should the page let it pass.
         repeat: Option<bool>,
+        /// A page command binds the key, so let pass it is that command's, not the caret's.
+        commanded: bool,
     },
     /// A key that scrolls and leaves the caret: the editor, or what is around it.
     ScrollEditor { identity: String, key: super::Key },

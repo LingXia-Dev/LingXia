@@ -81,7 +81,7 @@ export interface Screen {
   image(node: WireNode, outcome: "load" | "error", code?: "E_INVALID_ARG" | "E_NOT_FOUND" | "E_NETWORK" | "E_QUOTA" | "E_NOT_SUPPORTED" | "E_INVALID_DATA"): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(node: WireNode, index: number): void;
-  /** A key the editor's `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it, as `onChange` and `onSubmit`. Backspace deletes, and its handler hears it only with the caret at the start and nothing selected. */
+  /** A key the editor's `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it, as `onChange` and `onSubmit`. Backspace, Delete, ArrowLeft and ArrowRight act by themselves away from the edge, and their handlers hear them only there. `event.edge` is told from the text alone: read from left to right, with a line for each line break. */
   key(node: WireNode, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;

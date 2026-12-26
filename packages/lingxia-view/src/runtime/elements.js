@@ -91,8 +91,8 @@ const wheelEvent = ({ dx, dy, shift, alt, meta, ctrl, ...event }) => Object.free
 const boxTags = new Set(['view', 'popover', 'dialog', 'text', 'button', 'vector', 'scroll', 'list', 'canvas', 'image', 'input', 'textarea', 'checkbox', 'switch', 'slider', 'select', 'video', 'webview']);
 // An editor's `keys` take these, `Mod+Shift+<A-Z>` and every `useKeyCommand` chord.
 const editingKeys = new Set([
-  'ArrowUp', 'ArrowDown', 'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
-  'Backspace', 'Tab', 'Shift+Tab',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Shift+ArrowUp', 'Shift+ArrowDown',
+  'Enter', 'Shift+Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete', 'Tab', 'Shift+Tab',
 ]);
 const shiftLetterKey = /^Mod\+Shift\+[A-Y]$/;
 const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both', 'none']);

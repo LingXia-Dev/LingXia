@@ -199,7 +199,7 @@ pub struct ViewSession {
     reveal_input: bool,
     /// The editor keyboard focus is starting, and whether it selects all its text on arrival.
     keyboard_entry: Option<(String, bool)>,
-    /// The last input request was a deletion that the editor's `keys` heard as Backspace.
+    /// The page heard the last input request, as a key or a command.
     key_heard: bool,
     pending_inputs: Option<crate::interaction::input_state::Inputs>,
     input_serial: u64,

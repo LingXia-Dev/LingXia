@@ -1,4 +1,5 @@
 //! Worker-owned text editing. Platform offsets are UTF-16, layout offsets are UTF-8.
+use crate::interaction::view::Key;
 use parley::{FontContext, LayoutContext, editing::PlainEditor};
 use serde::Serialize;
 use std::ops::Range;
@@ -86,13 +87,25 @@ impl Edit {
         }
     }
 
-    /// Whether it is what a platform sends for Backspace.
-    pub(crate) fn deletes_back(&self) -> bool {
-        use super::caret::{Act, Toward};
+    /// The key it is, of those an editor's `keys` hear from the edit a platform sends for them.
+    pub(crate) fn key(&self) -> Option<Key> {
+        use super::caret::{Act, Toward, Unit};
         match self {
-            Self::Move(motion) => motion.act == Act::Delete && motion.toward == Toward::Back,
-            Self::DeleteSurrounding { before, after, .. } => *before > 0 && *after == 0,
-            _ => false,
+            Self::Move(motion) => match (motion.act, motion.toward, motion.unit) {
+                (Act::Delete, Toward::Back, _) => Some(Key::Backspace),
+                (Act::Delete, Toward::Forward, _) => Some(Key::Delete),
+                (Act::Move, Toward::Left, Unit::Character) => Some(Key::Left),
+                (Act::Move, Toward::Right, Unit::Character) => Some(Key::Right),
+                (Act::Extend, Toward::Back, Unit::Line) => Some(Key::ShiftUp),
+                (Act::Extend, Toward::Forward, Unit::Line) => Some(Key::ShiftDown),
+                _ => None,
+            },
+            Self::DeleteSurrounding { before, after, .. } => match (before, after) {
+                (1.., 0) => Some(Key::Backspace),
+                (0, 1..) => Some(Key::Delete),
+                _ => None,
+            },
+            _ => None,
         }
     }
 }

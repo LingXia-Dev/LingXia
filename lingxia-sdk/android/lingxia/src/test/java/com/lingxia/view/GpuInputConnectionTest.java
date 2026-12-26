@@ -98,7 +98,7 @@ public class GpuInputConnectionTest {
         JSONArray batch=c.batches.get(0);
         assertEquals(1,batch.length()); assertEquals(0,batch.getJSONObject(0).getInt("before")); assertEquals(1,batch.getJSONObject(0).getInt("after"));
     }
-    @Test public void backspaceGoesToTheCoreWithNothingLeftToDelete() throws Exception {
+    @Test public void aDeletionGoesToTheCoreWithNothingLeftToDelete() throws Exception {
         Client c=new Client("a",0,0);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertTrue(c.connection.deleteSurroundingText(1,0));
@@ -111,7 +111,8 @@ public class GpuInputConnectionTest {
         assertEquals("a",c.text()); assertTrue(c.connection.commitText("b",1)); assertEquals("ba",c.text());
         c=new Client("a",1,1);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_FORWARD_DEL)));
-        assertTrue("only Backspace",c.batches.isEmpty());
+        JSONObject forward=c.batches.get(0).getJSONObject(0);
+        assertEquals(0,forward.getInt("before")); assertEquals(1,forward.getInt("after")); assertEquals("a",c.text());
         c=new Client("n",0,0); c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.sendKeyEvent(deletion(android.view.KeyEvent.KEYCODE_DEL)));
         assertEquals("a composition keeps its keys",1,c.batches.size());

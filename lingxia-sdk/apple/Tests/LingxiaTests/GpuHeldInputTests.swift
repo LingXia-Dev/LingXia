@@ -90,17 +90,19 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertTrue(ime.waits, "only the core knows what it leaves")
     }
 
-    func testBackspaceGoesToTheCoreWithNothingLeftToDelete() throws {
-        let host = Host()
-        let ime = GpuIme(host: host)
-        ime.presented(try node("a", token: 1, text: "x"), ticket: ime.capture())
-        for _ in 0..<2 { XCTAssertEqual(ime.editor?.deleteKey(forward: false), true) }
-        XCTAssertEqual(host.edits.last, "a: deleteSurrounding")
-        XCTAssertEqual(host.edits.count, 2)
-        XCTAssertEqual(ime.editor?.text, "")
-        XCTAssertFalse(ime.waits, "letters go on")
-        XCTAssertEqual(ime.editor?.replace("n", cursor: 0, composing: true), true)
-        XCTAssertEqual(ime.editor?.deleteKey(forward: false), false, "a composition keeps its keys")
+    func testADeletionGoesToTheCoreWithNothingLeftToDelete() throws {
+        for forward in [false, true] {
+            let host = Host()
+            let ime = GpuIme(host: host)
+            ime.presented(try node("a", token: 1, text: "x"), ticket: ime.capture())
+            if forward { ime.editor?.setSelection(0, 0) }
+            for _ in 0..<2 { XCTAssertEqual(ime.editor?.deleteKey(forward: forward), true) }
+            XCTAssertEqual(host.edits.suffix(2), ["a: deleteSurrounding", "a: deleteSurrounding"])
+            XCTAssertEqual(ime.editor?.text, "")
+            XCTAssertFalse(ime.waits, "letters go on")
+            XCTAssertEqual(ime.editor?.replace("n", cursor: forward ? 1 : 0, composing: true), true)
+            XCTAssertEqual(ime.editor?.deleteKey(forward: forward), false, "a composition keeps its keys")
+        }
     }
 
     func testADeletionIsCountedFromTheCaretAndASelectionGoesAsItIs() throws {

@@ -305,9 +305,9 @@ function pasteEvent(payload, timeStamp) {
 
 // A key an editor's `keys` lists, with the selection it arrived at.
 function keyEvent(payload, timeStamp) {
-  const { key, selection } = JSON.parse(payload);
+  const { key, selection, edge } = JSON.parse(payload);
   return cancelable({
-    key, selection: Object.freeze({ start: selection[0], end: selection[1] }),
+    key, selection: Object.freeze({ start: selection[0], end: selection[1] }), ...(edge ? { edge } : {}),
     timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
   }, `keys.${key}`);
 }

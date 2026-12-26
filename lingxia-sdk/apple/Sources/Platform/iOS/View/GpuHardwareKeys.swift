@@ -141,6 +141,19 @@ extension GpuPageView {
         }
     }
 
+    /// Left, Right or Delete at an end of the text, and Shift with Up or Down.
+    private static func leaves(_ editor: GpuEditorMirror, _ pressed: UIKey) -> Bool {
+        let flags = pressed.modifierFlags.intersection([.command, .control, .alternate, .shift])
+        let caret = editor.anchor == editor.focus
+        let (start, end) = (caret && editor.focus == 0, caret && editor.focus == editor.length)
+        switch pressed.keyCode {
+        case .keyboardLeftArrow, .keyboardRightArrow: return flags.isEmpty && (start || end)
+        case .keyboardDeleteForward: return end
+        case .keyboardUpArrow, .keyboardDownArrow: return flags == .shift
+        default: return false
+        }
+    }
+
     private static func types(_ pressed: UIKey) -> Bool {
         pressed.modifierFlags.isDisjoint(with: [.command, .control]) && GpuKeyRules.types(pressed.characters)
     }
@@ -179,6 +192,7 @@ extension GpuPageView {
             // An editor keeps its keys unless its `keys` list them or the page binds the chord;
             // Tab otherwise leaves it for focus traversal.
             if !offered, editor.marked == nil, let code = Self.editorKey(pressed), gpuPageEditorKey(token, code, repeats) {
+                credentials.followCore()
                 ime.offered { [weak self] in
                     _ = self?.act(on: pressed, repeats: repeats, ours: true, offered: true)
                 }
@@ -188,7 +202,10 @@ extension GpuPageView {
                 editor.history(undo: chord < 0x40_0000)
                 return true
             }
-            if credentials.focused == nil, editor.marked == nil, let moves = Self.caretMoves(pressed) {
+            // A credential field keeps its caret keys, except where an editor's `keys` may hear them.
+            if editor.marked == nil, let moves = Self.caretMoves(pressed),
+               credentials.focused == nil || Self.leaves(editor, pressed) {
+                credentials.followCore()
                 editor.move(moves)
                 return true
             }

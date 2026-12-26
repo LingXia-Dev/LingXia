@@ -325,6 +325,16 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
+  const edgeKeys = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight']);
+  // Where `key` leads when the text has nothing left for it. Which end of a selection moves is not known here.
+  const keyEdge = (key, value, start, end) => {
+    if (edgeKeys.has(key)) {
+      if (start !== end) return undefined;
+      return key === 'Backspace' || key === 'ArrowLeft' ? start === 0 && 'start' : end === value.length && 'end';
+    }
+    if (key === 'ArrowUp' || key === 'Shift+ArrowUp') return !value.slice(0, start).includes('\n') && 'start';
+    return (key === 'ArrowDown' || key === 'Shift+ArrowDown') && !value.slice(end).includes('\n') && 'end';
+  };
   // Where `selectText`, or a key after it, left the caret of a field, while its text stays the same.
   let caret = {};
   const place = (node, value, start, end = start) => { caret = { at: path(node), value, start, end }; };
@@ -421,14 +431,15 @@ function screen(host, view, resolved) {
       ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
       : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    /** A key the editor's `keys` lists: unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; Backspace deletes, and is heard only with the caret at the start and nothing selected. */
+    /** A key the editor's `keys` lists, told its edge from the text alone: read from left to right, with a line for each line break. Unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; away from its edge, Backspace or Delete deletes and Left or Right moves the caret, unheard. */
     key(node, key, { selection } = {}) {
       const value = node.props[wired(node, 'value')] ?? '';
       const [start, end] = selected(node, value, selection);
       const handle = node.props[wired(node, 'onKeyDown')];
       if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
-      const deletes = key === 'Backspace' && end > 0;
-      const outcome = deletes || dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
+      const edge = keyEdge(key, value, start, end);
+      const unheard = edgeKeys.has(key) && !edge;
+      const outcome = unheard || dispatch(host, handle, JSON.stringify({ key, selection: [start, end], ...(edge ? { edge } : {}) }), clock);
       if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
       handlerFailed();
       refresh();
@@ -437,12 +448,15 @@ function screen(host, view, resolved) {
       const target = again(node) ?? node;
       const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
       const multiline = target.tag === 'textarea';
-      if (deletes) {
-        // A caret deletes the whole character before it, as the editor does.
-        const from = start < end ? start : Math.max(0, start - (start > 1 && /[\uDC00-\uDFFF]/.test(value[start - 1]) ? 2 : 1));
-        const left = value.slice(0, from) + value.slice(end);
-        edit(left);
-        place(target, left, from);
+      if (unheard) {
+        // The whole character beside the caret, or what is selected.
+        const back = key === 'Backspace' || key === 'ArrowLeft', deletes = key === 'Backspace' || key === 'Delete';
+        const [from, to] = start < end ? [start, end]
+          : back ? [start - (/[\uDC00-\uDFFF]/.test(value[start - 1]) && start > 1 ? 2 : 1), start]
+          : [start, start + (/[\uD800-\uDBFF]/.test(value[start]) && start + 1 < value.length ? 2 : 1)];
+        const left = deletes ? value.slice(0, from) + value.slice(to) : value;
+        if (deletes) edit(left);
+        place(target, left, deletes || back ? from : to);
       } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
       else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
       return { prevented };

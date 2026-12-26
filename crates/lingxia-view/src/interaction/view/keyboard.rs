@@ -41,6 +41,11 @@ pub enum Key {
     /// `Mod+Enter`, for an editor's `keys` or a page's `useKeyCommand` only, as is the one after it.
     ModEnter,
     ModShiftEnter,
+    /// Delete, and Shift with Up or Down, inside an editor whose `keys` list them; a platform sends
+    /// them as edits.
+    Delete,
+    ShiftUp,
+    ShiftDown,
     /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`); a letter
     /// is upper case. Also a page's `useKeyCommand`.
     Mod(char),
@@ -115,13 +120,17 @@ const NAMED_CHORDS: [(&str, Key); 6] = [
 ];
 
 /// Plain arrows `useKeyCommand` binds: a page's own when nothing focused uses them (a viewer's
-/// previous and next). Never an editor's `keys`: its caret moves with them.
+/// previous and next). An editor's `keys` hear them at the edge of its text.
 const PLAIN_ARROWS: [(&str, Key); 2] = [("ArrowLeft", Key::Left), ("ArrowRight", Key::Right)];
 
 /// The keys an editor's `keys` may list besides every `useKeyCommand` chord and `Mod+Shift+<A-Y>`.
-const EDITING_KEYS: [(&str, Key); 12] = [
+const EDITING_KEYS: [(&str, Key); 17] = [
     ("ArrowUp", Key::Up),
     ("ArrowDown", Key::Down),
+    ("ArrowLeft", Key::Left),
+    ("ArrowRight", Key::Right),
+    ("Shift+ArrowUp", Key::ShiftUp),
+    ("Shift+ArrowDown", Key::ShiftDown),
     ("Enter", Key::Activate),
     ("Shift+Enter", Key::ShiftEnter),
     ("Escape", Key::Escape),
@@ -130,6 +139,7 @@ const EDITING_KEYS: [(&str, Key); 12] = [
     ("PageUp", Key::PageUp),
     ("PageDown", Key::PageDown),
     ("Backspace", Key::Backspace),
+    ("Delete", Key::Delete),
     ("Tab", Key::Tab),
     ("Shift+Tab", Key::ShiftTab),
 ];
@@ -154,13 +164,44 @@ impl Key {
             || (apple && matches!(self, Key::Home | Key::End))
     }
 
+    /// The caret key it is, and whether Shift extends the selection with it.
+    pub(crate) fn caret_key(self) -> Option<(CaretKey, bool)> {
+        Some(match self {
+            Key::Up => (CaretKey::Up, false),
+            Key::Down => (CaretKey::Down, false),
+            Key::Left => (CaretKey::Left, false),
+            Key::Right => (CaretKey::Right, false),
+            Key::ShiftUp => (CaretKey::Up, true),
+            Key::ShiftDown => (CaretKey::Down, true),
+            Key::Backspace => (CaretKey::Backspace, false),
+            Key::Delete => (CaretKey::Delete, false),
+            _ => return None,
+        })
+    }
+
+    /// The key it is with Shift, for those an editor's `keys` name with it.
+    pub(super) fn shifted(self) -> Option<Key> {
+        Some(match self {
+            Key::Tab => Key::ShiftTab,
+            Key::Activate => Key::ShiftEnter,
+            Key::Up => Key::ShiftUp,
+            Key::Down => Key::ShiftDown,
+            _ => return None,
+        })
+    }
+
+    /// An editor's `keys` hear it only where the editor has nothing left for it.
+    pub(crate) fn at_edge_only(self) -> bool {
+        matches!(self, Key::Backspace | Key::Delete | Key::Left | Key::Right)
+    }
+
     /// What the caret does with a listed key, as unlisted; empty for a key that is not its own.
     pub(crate) fn motions(self, apple: bool) -> Vec<Motion> {
+        if let Some((key, extends)) = self.caret_key() {
+            return caret::motions(key, extends, false);
+        }
         let go = Motion::new;
         match self {
-            Key::Up => caret::motions(CaretKey::Up, false, false),
-            Key::Down => caret::motions(CaretKey::Down, false, false),
-            Key::Backspace => caret::motions(CaretKey::Backspace, false, false),
             // Option goes on from a paragraph's edge to the next one's.
             Key::AltUp if apple => vec![
                 go(Unit::Character, Toward::Back, Act::Move),
@@ -674,7 +715,8 @@ impl ViewInteraction {
             .and_then(|input| input.edit.as_ref())
             .is_some_and(|edit| edit.composition.is_some());
         // Backspace is the page's only at the start: elsewhere the editor deletes a whole
-        // character and repeats while held, which a handler cannot. The worker looks again.
+        // character and repeats while held, which a handler cannot. The worker looks again. The
+        // other keys heard only at an edge reach it as the edits their platform makes of them.
         let at_start = editor
             .input
             .as_ref()
@@ -692,7 +734,8 @@ impl ViewInteraction {
             .as_ref()
             .is_some_and(|input| !input.attributes.read_only);
         // Undo is the field's, by whatever way it is asked for: the platform sends it as an edit.
-        if composing || (key == Key::Backspace && !at_start) || (key.history() && edits) {
+        let own = key.at_edge_only() && !(key == Key::Backspace && at_start);
+        if composing || own || (key.history() && edits) {
             return (false, Vec::new());
         }
         if self.editor_key_dispatch(&frame, editor, key, repeat) {
@@ -766,12 +809,12 @@ impl ViewInteraction {
             })
     }
 
-    /// Whether editor `identity` lists Backspace in its `keys`.
-    pub(crate) fn hears_backspace(&self, identity: &str) -> bool {
+    /// Whether editor `identity` lists `key` in its `keys`.
+    pub(crate) fn hears_key(&self, identity: &str, key: Key) -> bool {
         self.frame
             .as_ref()
             .and_then(|frame| frame.nodes[frame.index_of(identity)?].key_map.as_ref())
-            .is_some_and(|(_, keys)| keys.contains(&Key::Backspace))
+            .is_some_and(|(_, keys)| keys.contains(&key))
     }
 
     /// Whether the page hears undo and redo in editor `identity`.
@@ -840,12 +883,14 @@ impl ViewInteraction {
         if key.editor_name().is_none() || !keys.contains(&key) {
             return false;
         }
+        let commanded = !key.bare() && self.binds_key(key);
         self.dispatches.push(super::Dispatch::EditorKey {
             commit: frame.commit,
             handle: *handle,
             identity: editor.identity.to_string(),
             key,
             repeat,
+            commanded,
         });
         true
     }

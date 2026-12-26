@@ -138,8 +138,9 @@ export interface Screen {
   type(element: TestElement, text: string): void;
   /**
    * A key: on a text field, one its `keys` lists, at `selection` (default: where `selectText` left the caret, else the end); unless its handler
-   * calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it. Backspace
-   * deletes, and its handler hears it only with the caret at the start and nothing selected. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
+   * calls `preventDefault()`, Enter submits or breaks the line and Shift+Enter breaks it. Backspace, Delete,
+   * ArrowLeft and ArrowRight act by themselves away from the edge, and their handlers hear them only there.
+   * `event.edge` is told from the text alone: read from left to right, with a line for each line break. Enter on an input without `keys` submits it. Enter or Space presses a button or link; Space
    * flips a checkbox or switch.
    */
   press(element: TestElement, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };

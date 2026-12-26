@@ -284,13 +284,13 @@ final class GpuEditorMirror {
 
     /// Backspace or forward delete. What is selected goes, or the character beside the caret,
     /// counted from there: the core may have changed the text since, so no offset of this one holds.
-    /// A Backspace with nothing to delete here still goes to the core, which hands it to an editor's
-    /// `keys` when there is nothing in its own text either.
+    /// With nothing to delete here it still goes to the core, which hands it to an editor's `keys` when
+    /// there is nothing in its own text either.
     @discardableResult
     func deleteKey(forward: Bool) -> Bool {
         if anchor != focus { return replace("", composing: false, key: true) }
         let range = characterBesideCaret(forward: forward)
-        guard range != nil || (!forward && marked == nil) else { return false }
+        guard range != nil || marked == nil else { return false }
         let points = UInt32(range.map { utf16.substring(with: $0).unicodeScalars.count } ?? 1)
         let edit = Edit.deleteSurrounding(before: forward ? 0 : points, after: forward ? points : 0, codePoints: true)
         guard reserve(composeStart >= 0 ? [.finishComposition, edit] : [edit]) else { return false }

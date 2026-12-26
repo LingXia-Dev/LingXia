@@ -851,14 +851,16 @@ export interface PointerEnterEvent extends TimeStamped {}
 export interface PointerLeaveEvent extends TimeStamped {}
 /**
  * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
- * go to the page. As in the DOM, the editor then handles the key unless the handler calls
- * `event.preventDefault()`, and it does just what it does unlisted: the caret moves, Enter submits
- * or breaks the line, Tab moves focus, a chord runs its `useKeyCommand`. What is typed behind a listed key waits for the
- * frame its handler makes and goes to the field that has focus then, one the handler just built included. A held key
- * repeats; an input method that is composing keeps every key. `Backspace` comes only with the caret at the
- * start and nothing selected; elsewhere the field deletes. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
- * `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from everywhere. A listed `Enter` hears a hardware Return before `onSubmit`;
- * the on-screen keyboard's action key still calls `onSubmit`.
+ * go to the page. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when
+ * it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to
+ * `useKeyCommand`. Read cells in the handler, not values from the render: several keys can arrive before one
+ * render. What is typed behind a listed key waits for the frame its handler makes and goes to the field that has
+ * focus then, one the handler just built included. A held key repeats; an input method that is composing keeps
+ * every key. `Backspace`, `Delete`, `ArrowLeft` and `ArrowRight` are heard only at the edge of the text (`EdgeKeyName`),
+ * deletes by word or line as `Backspace` and `Delete`; elsewhere the field acts by itself. `Mod` is Cmd on Apple
+ * and Ctrl elsewhere, `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from
+ * everywhere. A listed `Enter` hears a hardware Return before `onSubmit`; the on-screen keyboard's action key
+ * still calls `onSubmit`.
  */
 export type EditorKeyName = EditingKeyName | KeyChordName;
 /**
@@ -866,24 +868,36 @@ export type EditorKeyName = EditingKeyName | KeyChordName;
  * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
  */
 export type EditingKeyName =
-  | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
-  | "Backspace" | "Tab" | "Shift+Tab" | `Mod+Shift+${Exclude<KeyLetter, "Z">}`;
+  | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Shift+ArrowUp" | "Shift+ArrowDown"
+  | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
+  | "Backspace" | "Delete" | "Tab" | "Shift+Tab" | `Mod+Shift+${Exclude<KeyLetter, "Z">}`;
 /** A letter key, as a chord names it. */
 export type KeyLetter =
   | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q"
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
-/** A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it, never in an editor. */
+/** A plain arrow `useKeyCommand` takes, a viewer's previous and next: only when nothing focused uses it. In an editor, list it in `keys`, where it is heard at the edge. */
 export type PlainArrowKey = "ArrowLeft" | "ArrowRight";
 /** A key an editor's `keys` lists, before the editor handles it. */
 export interface EditorKeyEvent extends CancelableEvent {
   readonly key: EditorKeyName;
   /** The selection when the key arrived, UTF-16 offsets. */
   readonly selection: { readonly start: number; readonly end: number };
+  /**
+   * The field has nothing left for this key: `start` leads to what is before it in reading order, `end` to what is
+   * after. For ArrowUp and ArrowDown, with Shift too, that is the first and the last line as drawn.
+   */
+  readonly edge?: "start" | "end";
 }
+/** Heard only where the field has nothing left for the key, so `edge` is always there. */
+export type EdgeKeyName = "Backspace" | "Delete" | "ArrowLeft" | "ArrowRight";
+/** An `EdgeKeyName` in an editor's `keys`: nothing is selected, and unprevented it does nothing. */
+export interface EditorEdgeKeyEvent extends EditorKeyEvent { readonly edge: "start" | "end" }
 /** An editor's `keys`: a handler per key it hears before the editor. */
-export type EditorKeys = Partial<Record<EditorKeyName, (event: EditorKeyEvent) => void>>;
+export type EditorKeys = {
+  [K in EditorKeyName]?: (event: K extends EdgeKeyName ? EditorEdgeKeyEvent : EditorKeyEvent) => void;
+};
 /**
  * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
@@ -903,8 +917,7 @@ export interface Rect { readonly x: number; readonly y: number; readonly width: 
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
  * it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.
- * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
- * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
+ * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count); both are absent while the editor is scrolled out.
  * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
  * after the shorthand this selection reveals.
  */

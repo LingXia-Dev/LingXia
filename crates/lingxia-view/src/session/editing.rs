@@ -388,6 +388,28 @@ impl ViewSession {
         edits: &[crate::text::input::Edit],
         submit: bool,
     ) -> Result<Option<crate::InputReply>, String> {
+        self.edits(token, identity, edits, submit, true)
+    }
+
+    /// The edits of a key its `keys` already heard.
+    pub(super) fn edit_heard(
+        &mut self,
+        token: u64,
+        identity: &str,
+        edits: &[crate::text::input::Edit],
+    ) -> Result<Option<crate::InputReply>, String> {
+        self.edits(token, identity, edits, false, false)
+    }
+
+    /// `hears`: the page's `keys` hear a key among them first.
+    fn edits(
+        &mut self,
+        token: u64,
+        identity: &str,
+        edits: &[crate::text::input::Edit],
+        submit: bool,
+        hears: bool,
+    ) -> Result<Option<crate::InputReply>, String> {
         use crate::text::input::Edit;
         self.check_input_active()?;
         if !self.inputs.valid(identity, token) {
@@ -404,6 +426,11 @@ impl ViewSession {
         }
         let mut inputs = self.inputs.clone();
         let mut edits = edits.to_vec();
+        // A keyboard may end its composition with the key; a key the page hears finds none.
+        let key = edits.split_last().and_then(|(last, before)| {
+            let ends = |edit| matches!(edit, &crate::text::input::Edit::FinishComposition);
+            last.key().filter(|_| hears && before.iter().all(ends))
+        });
         // A read-only editor keeps its text: the caret and the selection still move.
         if self.read_only(identity) {
             use crate::text::{caret::Act, input::Edit};
@@ -416,14 +443,9 @@ impl ViewSession {
         if submit {
             edits.push(crate::text::input::Edit::FinishComposition);
         }
-        // A keyboard may end its composition with the key; at the start there is none.
-        let deletes = edits.split_last().is_some_and(|(last, before)| {
-            use crate::text::input::Edit::FinishComposition;
-            last.deletes_back() && before.iter().all(|edit| matches!(edit, FinishComposition))
-        });
-        let at_start = deletes && inputs.at_start(identity);
-        self.key_heard = at_start && self.hear_backspace(identity)?;
-        let mut taken = self.key_heard;
+        let heard = key.map_or(Ok(0), |key| self.hear_edit(identity, key))?;
+        self.key_heard = heard != 0;
+        let mut taken = heard == 2;
         if let Some(handle) = edits
             .iter()
             .find_map(crate::text::input::Edit::history)
@@ -560,6 +582,40 @@ impl ViewSession {
         motion: crate::text::caret::Motion,
     ) -> Result<Option<crate::text::input::Edit>, String> {
         use crate::text::caret::{WINDOWS, resolve};
+        self.on_layout(inputs, identity, |layout, shown, value, state, column| {
+            resolve(motion, layout, shown, value, state, column, WINDOWS)
+        })
+    }
+
+    /// Where `key` leads when editor `identity`, as `inputs` hold it, has nothing left for it.
+    pub(super) fn key_edge(
+        &mut self,
+        inputs: &crate::interaction::input_state::Inputs,
+        identity: &str,
+        key: crate::interaction::view::Key,
+    ) -> Result<Option<crate::text::caret::Edge>, String> {
+        let Some((key, extends)) = key.caret_key() else {
+            return Ok(None);
+        };
+        self.on_layout(inputs, identity, |layout, shown, value, state, _| {
+            crate::text::caret::leads_out(key, extends, layout, shown, value, state)
+        })
+    }
+
+    /// `read` on the layout of editor `identity` as `inputs` hold it, with its state and the
+    /// column its line moves keep.
+    fn on_layout<T>(
+        &mut self,
+        inputs: &crate::interaction::input_state::Inputs,
+        identity: &str,
+        read: impl FnOnce(
+            &parley::Layout<crate::text::RunBrush>,
+            &crate::text::editing::ShownMap,
+            &str,
+            &crate::text::input::Snapshot,
+            Option<f32>,
+        ) -> Option<T>,
+    ) -> Result<Option<T>, String> {
         let Some((state, column)) = inputs.caret(identity) else {
             return Ok(None);
         };
@@ -575,10 +631,7 @@ impl ViewSession {
         };
         if inputs.drawn_as(identity, &input.value, &shaped.shown) {
             let (layout, shown) = (&shaped.layout, &shaped.shown);
-            let value = &input.value;
-            return Ok(resolve(
-                motion, layout, shown, value, &state, column, WINDOWS,
-            ));
+            return Ok(read(layout, shown, &input.value, &state, column));
         }
         // The text is newer than the frame.
         let width = shaped.width;
@@ -590,15 +643,7 @@ impl ViewSession {
         let Some((layout, shown)) = self.renderer.editor_layout(&records, identity, width) else {
             return Ok(None);
         };
-        Ok(resolve(
-            motion,
-            &layout,
-            &shown,
-            &state.text,
-            &state,
-            column,
-            WINDOWS,
-        ))
+        Ok(read(&layout, &shown, &state.text, &state, column))
     }
 
     /// A paste into an editor with `onPaste`: the page hears it first, and the plain text is

@@ -15691,6 +15691,10 @@ ${compose(hook, seen)}`;}
   var editingKeys = /* @__PURE__ */ new Set([
     "ArrowUp",
     "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "Shift+ArrowUp",
+    "Shift+ArrowDown",
     "Enter",
     "Shift+Enter",
     "Escape",
@@ -15699,6 +15703,7 @@ ${compose(hook, seen)}`;}
     "PageUp",
     "PageDown",
     "Backspace",
+    "Delete",
     "Tab",
     "Shift+Tab"
   ]);
@@ -18454,10 +18459,11 @@ ${site}` : ""}`);
     }, "onPaste");
   }
   function keyEvent(payload2, timeStamp) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    const { key, selection } = JSON.parse(payload2);
+    const { key, selection, edge } = JSON.parse(payload2);
     return cancelable({
       key,
       selection: Object.freeze({ start: selection[0], end: selection[1] }),
+      ...edge ? { edge } : {},
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     }, `keys.${key}`);
   }

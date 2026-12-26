@@ -290,8 +290,9 @@ final class GpuInputConnection extends BaseInputConnection {
             : DELETE_KEYS.backspace(targetView,candidate,event.getKeyCode(),event);
         if (!deleted) {
             // Nothing to delete here; the core hands it to an editor's `keys` when its own text has nothing either.
-            if (event.getKeyCode() != KeyEvent.KEYCODE_DEL || composeStart >= 0) return true;
-            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(1,0,true))) return false;
+            if (composeStart >= 0) return true;
+            int back=event.getKeyCode() == KeyEvent.KEYCODE_DEL ? 1 : 0;
+            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(back,1-back,true))) return false;
             changed(); return true;
         }
         int start=android.text.Selection.getSelectionEnd(candidate), end=start+text.length()-candidate.length();

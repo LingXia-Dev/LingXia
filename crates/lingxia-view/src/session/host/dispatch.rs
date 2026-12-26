@@ -455,6 +455,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     identity,
                     key,
                     repeat,
+                    commanded,
                 } => {
                     let left = Arc::new(std::sync::atomic::AtomicBool::new(false));
                     let passed = left.clone();
@@ -462,7 +463,8 @@ impl<A: PlatformAdapter> Inner<A> {
                         page,
                         false,
                         Box::new(move |session| {
-                            let run = session.editor_key(commit, handle, &identity, key)?;
+                            let run =
+                                session.editor_key(commit, handle, &identity, key, commanded)?;
                             passed.store(run.left, Ordering::Release);
                             Ok(run.ran)
                         }),

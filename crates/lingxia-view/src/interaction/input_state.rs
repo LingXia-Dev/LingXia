@@ -900,6 +900,11 @@ impl Inputs {
     pub(crate) fn selection(&self, id: &str) -> Option<[u32; 2]> {
         Some(ordered(self.entries.get(id)?.editor.snapshot().selection))
     }
+    pub(crate) fn composing(&self, id: &str) -> bool {
+        let entry = self.entries.get(id);
+        entry.is_some_and(|entry| entry.editor.snapshot().composition.is_some())
+    }
+
     /// What a paste into editor `id` needs: its `onPaste` handle, whether it keeps line
     /// breaks, whether it is secure, and the UTF-16 range the paste replaces.
     pub(crate) fn paste_target(&self, id: &str) -> Option<(Option<u64>, bool, bool, [u32; 2])> {
@@ -1001,14 +1006,6 @@ impl Inputs {
             self.text_changes += u64::from(next.text() != entry.editor.text());
             entry.editor = std::sync::Arc::new(next);
         }
-    }
-
-    /// Whether the caret stands at the start of editor `id`, with nothing selected or composed.
-    pub(crate) fn at_start(&self, id: &str) -> bool {
-        self.entries.get(id).is_some_and(|entry| {
-            let state = entry.editor.snapshot();
-            state.selection == [0, 0] && state.composition.is_none()
-        })
     }
 
     /// Replace editor `id`'s text as typing would and answer the input to report. The focus stays

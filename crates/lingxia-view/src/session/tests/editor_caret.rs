@@ -428,3 +428,25 @@ fn an_empty_editor_keeps_its_caret_off_its_placeholder() {
     assert_eq!(field.go(Unit::Text, Toward::Forward), 0);
     assert_eq!(field.go(Unit::Character, Toward::Right), 0);
 }
+
+#[test]
+fn marks_beside_the_caret_show_and_are_something_to_delete() {
+    use crate::interaction::view::Key;
+    let mut field = Field::open(
+        "**ab** end",
+        &format!("{AREA},h('span',{{}},s('**'),'ab',s('**')),' end'"),
+    );
+    let edge = |field: &mut Field, offset| {
+        // The last frame hides the marks; the caret comes back beside them without one.
+        field.at(10);
+        field.edit(&[Edit::Selection {
+            anchor: offset,
+            focus: offset,
+        }]);
+        let inputs = field.page.inputs.clone();
+        let edge = field.page.key_edge(&inputs, &field.id, Key::Backspace);
+        edge.unwrap().is_some()
+    };
+    assert!(!edge(&mut field, 2), "the marks are before it");
+    assert!(edge(&mut field, 0));
+}

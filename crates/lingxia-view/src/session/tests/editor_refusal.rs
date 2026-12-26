@@ -36,7 +36,7 @@ impl Field {
     }
 
     /// Sends every one of `batches` before the first is answered.
-    fn at_once(&self, batches: &[Value]) {
+    pub(super) fn at_once(&self, batches: &[Value]) {
         for edits in batches {
             let request = self.request(edits.clone());
             self.bench.host.input(request.to_string(), |_| {});

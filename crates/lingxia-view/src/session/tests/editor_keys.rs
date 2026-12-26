@@ -327,6 +327,17 @@ fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
 }
 
 #[test]
+fn a_listed_chord_the_handler_lets_pass_is_the_page_commands_before_the_carets() {
+    let bench = Bench::with(
+        "test-editor-keys-chord-passed",
+        "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Shift+ArrowDown',say('page'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowDown':say('heard')}}),h('text',{'data-testid':'log'},log.value||'-'))}",
+    );
+    bench.focus("q");
+    assert!(bench.key(Key::ModShiftDown));
+    assert_eq!(bench.text("log"), "heard page ");
+}
+
+#[test]
 fn arrow_chords_run_page_commands_without_an_editor_and_never_move_focus() {
     let bench = Bench::with("test-key-commands-arrow-chords", CHORDS);
     let page_key = |key: Key| {
@@ -475,11 +486,6 @@ const PLAIN_ARROWS: &str = "function render(){const log=useLocal('');const v=use
 #[test]
 fn plain_arrows_run_page_commands_only_when_nothing_focused_uses_them() {
     assert_eq!(Key::from_command_name("ArrowLeft"), Some(Key::Left));
-    assert_eq!(
-        Key::from_editor_name("ArrowRight"),
-        None,
-        "an editor's caret keeps them"
-    );
     let bench = Bench::with("test-key-commands-plain-arrows", PLAIN_ARROWS);
     let page_key = |key: Key| {
         let taken = bench.host.key(key, false, false);
@@ -625,13 +631,7 @@ fn menu_goes_to_the_focused_context_menu_first_and_digits_stay_text_in_an_editor
 
 #[test]
 fn bare_keys_are_never_an_editors_keys() {
-    for name in [
-        "ChannelUp",
-        "MediaPlayPause",
-        "ContextMenu",
-        "1",
-        "ArrowLeft",
-    ] {
+    for name in ["ChannelUp", "MediaPlayPause", "ContextMenu", "1"] {
         assert!(Key::from_command_name(name).is_some(), "{name}");
         assert_eq!(Key::from_editor_name(name), None, "{name}");
     }

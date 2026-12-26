@@ -42,7 +42,7 @@ const AUTOMATION_CLICK: ClickInfo = ClickInfo {
 fn key(name: &str) -> Result<(super::Key, bool), String> {
     use super::Key;
     if let Some(mod_key) = Key::from_editor_name(name)
-        && (mod_key.chord() || mod_key == Key::Backspace)
+        && (mod_key.chord() || matches!(mod_key, Key::Backspace | Key::Delete))
     {
         return Ok((mod_key, false));
     }
@@ -731,13 +731,9 @@ impl ViewInteraction {
             let target = &frame.nodes[node];
             if target.input.is_some() {
                 // A key its `keys` lists goes to the page, as from a hardware keyboard.
-                let editor_key = match key {
-                    super::Key::Tab if shift => super::Key::ShiftTab,
-                    super::Key::Activate if shift => super::Key::ShiftEnter,
-                    _ => key,
-                };
-                if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                    && self.editor_key_dispatch(&frame, target, editor_key, Some(false))
+                let editor_key = if shift { key.shifted() } else { Some(key) };
+                if editor_key
+                    .is_some_and(|key| self.editor_key_dispatch(&frame, target, key, Some(false)))
                 {
                     return Ok(vec![Effect::Dispatch]);
                 }
@@ -781,13 +777,9 @@ impl ViewInteraction {
         {
             // Selectorless key presses (such as `lxdev host key press return`) reach the focused
             // editor's `keys` map and submit path, matching hardware keyboard input.
-            let editor_key = match key {
-                super::Key::Tab if shift => super::Key::ShiftTab,
-                super::Key::Activate if shift => super::Key::ShiftEnter,
-                _ => key,
-            };
-            if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
-                && self.editor_key_dispatch(&frame, editor, editor_key, Some(false))
+            let editor_key = if shift { key.shifted() } else { Some(key) };
+            if editor_key
+                .is_some_and(|key| self.editor_key_dispatch(&frame, editor, key, Some(false)))
             {
                 return Ok(vec![Effect::Dispatch]);
             }

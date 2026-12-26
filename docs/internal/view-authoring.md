@@ -244,9 +244,9 @@ result is shown and its editor reconciled, the platform keeps typed input as it
 came (`InputMethod::hold_input`): while the handler runs and its frame is built,
 at most two seconds for a frame that never comes, one waiting repeat per held key,
 gone with the page or when it leaves the screen. Typing and keys nobody
-takes never enter it. A platform sends its Backspace as a deletion even at the start
-of the text, and the worker, which alone knows the text by then, gives a listed one
-to `keys` when nothing stands before the caret. A listed key let pass is finished in three places in this order: the
+takes never enter it. A platform sends Backspace, Delete, Left, Right and Shift with Up
+or Down as their edits even where they change nothing, and the worker, which alone knows
+the text and its lines by then, gives a listed one to `keys` with its `edge`. A listed key let pass is finished in three places in this order: the
 editor (session), the View (command, overlay, scroll, focus), the platform
 (`editor_key_left`).
 

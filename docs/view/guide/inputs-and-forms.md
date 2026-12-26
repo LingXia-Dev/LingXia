@@ -126,7 +126,7 @@ refuse typing, use `bind`.
 | `autoFocus` | all | focus when it first appears |
 | `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text (Backspace only with the caret at the start and nothing selected; elsewhere the field deletes); the editor then handles the key (Enter submits or breaks the line) unless the handler calls `event.preventDefault()`, as a chat input's Enter that sends must. `event.selection` is where the key arrived; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
+| `keys={{ ArrowUp, ArrowDown, ArrowLeft, ArrowRight, 'Shift+ArrowUp', 'Shift+ArrowDown', Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, 'Shift+Tab', 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text. Unless the handler calls `event.preventDefault()`, a listed key does exactly what it does when it is not listed: the caret moves, Tab moves on, Escape closes the topmost overlay, a chord goes on to `useKeyCommand`. A chat input's Enter that sends must call it, or it also breaks the line. `event.selection` is where the key arrived, and `event.edge` says that the field has nothing left for it (below). Read cells in the handler, not values from the render: several keys can arrive before one render. An input method that is composing keeps every key; `Shift+Enter`, `Mod+Enter` and the arrow keys arrive from hardware keyboards and automation |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
@@ -134,6 +134,43 @@ next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or
 submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount while no other
 editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
 that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
+
+A text of several fields, such as blocks or cells, leaves one for the next at its edge:
+
+```tsx
+import { useEditor, useLocal } from '@lingxia/view';
+
+export function render() {
+  const first = useEditor();
+  const second = useEditor();
+  const upper = useLocal('The tide goes out');
+  const lower = useLocal('and leaves the boats.');
+  return (
+    <page className="p-4 gap-2">
+      <textarea ref={first} bind={upper} aria-label="First verse" className="border border-line-strong" keys={{
+        ArrowDown: event => { if (event.edge) { event.preventDefault(); second.focus(); } },
+        ArrowRight: () => second.focus(),
+      }} />
+      <textarea ref={second} bind={lower} aria-label="Second verse" className="border border-line-strong" keys={{
+        ArrowUp: event => { if (event.edge) { event.preventDefault(); first.focus(); } },
+        ArrowLeft: () => first.focus(),
+      }} />
+    </page>
+  );
+}
+```
+
+| Key | Heard | `edge` | Unprevented |
+| --- | --- | --- | --- |
+| `Backspace`, `Delete`, also by word or line | nothing selected and nothing left to delete that way | always | nothing |
+| `ArrowLeft`, `ArrowRight` | nothing selected and the caret cannot go further that way | always | nothing |
+| `ArrowUp`, `ArrowDown` | on every line | on the first line for Up, the last for Down, as drawn | one line; from the outer line as unlisted |
+| `Shift+ArrowUp`, `Shift+ArrowDown` | on every line | the same, for the moving end | extends the selection the same way |
+| all others | always | none | as unlisted |
+
+`start` leads to what is before the field in reading order, `end` to what is after: in a left-to-right
+paragraph `ArrowLeft` says `start`, in a right-to-left one `end`. In an empty field `edge` follows the key in
+the same way.
 
 On HarmonyOS an input whose `autoComplete` is `username`, `current-password` or `new-password` is
 typed into through the system's own box: letters typed right behind an Enter that moves the focus

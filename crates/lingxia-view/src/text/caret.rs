@@ -288,6 +288,66 @@ pub(crate) fn resolve<B: Brush>(
     })
 }
 
+/// A side of the text in reading order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Edge {
+    Start,
+    End,
+}
+
+/// The side of the text that `key` (with Shift when it `extends`) leads out of, when an editor drawn
+/// in `layout` has nothing left for it: no line for Up or Down, no text for the others.
+pub(crate) fn leads_out<B: Brush>(
+    key: CaretKey,
+    extends: bool,
+    layout: &Layout<B>,
+    shown: &ShownMap,
+    value: &str,
+    state: &Snapshot,
+) -> Option<Edge> {
+    use CaretKey::*;
+    let [anchor, focus] = state.selection;
+    let lines = matches!(key, Up | Down);
+    let forward = match key {
+        Backspace | Up => false,
+        Delete | Down => true,
+        Left => layout.is_rtl(),
+        Right => !layout.is_rtl(),
+        Home | End => return None,
+    };
+    if !lines && anchor != focus {
+        return None;
+    }
+    let edge = if forward { Edge::End } else { Edge::Start };
+    // An empty editor's layout holds its placeholder.
+    if value.is_empty() {
+        return Some(edge);
+    }
+    // A plain move leaves a selection from its edge on that side.
+    let (from, line_end) = match (extends || anchor == focus, forward) {
+        (true, _) => (focus, state.line_end),
+        (false, true) => (anchor.max(focus), true),
+        (false, false) => (anchor.min(focus), false),
+    };
+    let here = cursor(layout, shown.display_byte(value, from)?, line_end);
+    let out = match key {
+        Left => here.previous_visual(layout) == here,
+        Right => here.next_visual(layout) == here,
+        Backspace => here.upstream_cluster(layout).is_none(),
+        Delete => here.downstream_cluster(layout).is_none(),
+        _ => {
+            let [line, count] = caret_line(layout, &here.geometry(layout, 0.0));
+            if forward {
+                line + 1 >= count
+            } else {
+                line == 0
+            }
+        }
+    };
+    out.then_some(edge)
+}
+
 /// Whether the text runs to the right, so that Right goes forward: at the caret for a word, on
 /// its whole line for the line's edges.
 fn rightward<B: Brush>(layout: &Layout<B>, at: Cursor, unit: Unit) -> bool {
