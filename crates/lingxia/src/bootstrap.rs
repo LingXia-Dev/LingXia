@@ -549,6 +549,7 @@ mod tests {
 
     #[test]
     fn seeds_saved_display_language_before_runtime_init() {
+        let _turn = crate::app::language_turn();
         let dir = tempfile::tempdir().expect("temp app data");
         lingxia_service::settings::set_display_language(dir.path(), Some("zh-CN"))
             .expect("save display language");
@@ -564,6 +565,7 @@ mod tests {
 
     #[test]
     fn runner_display_language_override_is_session_scoped() {
+        let _turn = crate::app::language_turn();
         let owner = lxapp::initialize_display_language(
             Some("zh-CN".to_string()),
             &["en-US"],
