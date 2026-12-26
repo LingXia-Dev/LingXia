@@ -106,6 +106,17 @@ final class FloatCardTests: XCTestCase {
         XCTAssertEqual(card.subviews.first?.layer?.borderWidth, 0)
     }
 
+    func testTheRoundCloseButtonSaysWhatItIs() throws {
+        let overlay = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        LxAppSurface.addCloseButton(to: overlay, id: "card", appId: "float-card")
+        let button = try XCTUnwrap(overlay.subviews.first)
+        let element = try XCTUnwrap(NSAccessibility.unignoredDescendant(of: button) as? NSAccessibilityProtocol)
+        XCTAssertTrue(element.isAccessibilityElement())
+        XCTAssertEqual(element.accessibilityRole(), .button)
+        XCTAssertEqual(element.accessibilityLabel(), L10n.string("lx_common_close"))
+        XCTAssertNotEqual(element.accessibilityLabel(), "lx_common_close", "the SDK has the word")
+    }
+
     func testASlowWebPageLeavesTheSpinnerOnTheGroundUntilItDraws() {
         let card = card("float-card")
         card.showsPage = false

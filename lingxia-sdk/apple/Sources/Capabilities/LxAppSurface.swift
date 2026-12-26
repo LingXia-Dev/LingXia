@@ -635,7 +635,7 @@ enum LxAppSurface {
         return true
     }
 
-    private static func addCloseButton(
+    static func addCloseButton(
         to overlay: NSView,
         anchoredTo content: NSView? = nil,
         margin: CGFloat = 12,
@@ -646,6 +646,8 @@ enum LxAppSurface {
         let button = SurfaceActionButton(id: id, appId: appId)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.identifier = NSUserInterfaceItemIdentifier("LingXiaSurfaceCloseButton")
+        // Never drawn: the name a screen reader says.
+        button.title = L10n.string("lx_common_close")
         overlay.addSubview(button, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
             button.trailingAnchor.constraint(equalTo: anchor.trailingAnchor, constant: -margin),
