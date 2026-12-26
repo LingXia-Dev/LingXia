@@ -2,34 +2,7 @@
 
 use std::fmt;
 
-use crate::{Colors, Pack, Problem, ProblemKind, Role};
-
-/// What keeps `pack`, as its author wrote it, from being an lxapp's own theme.
-pub fn check_lxapp(pack: &Pack) -> Vec<Problem> {
-    let set = &pack.appearance;
-    let looks: [(&'static str, Option<&Colors>); 4] = [
-        ("light", Some(&set.light)),
-        ("dark", Some(&set.dark)),
-        ("high-contrast-light", set.high_contrast_light.as_ref()),
-        ("high-contrast-dark", set.high_contrast_dark.as_ref()),
-    ];
-    looks
-        .into_iter()
-        .flat_map(|(look, colors)| {
-            let names = colors.into_iter().flat_map(|colors| colors.keys());
-            names
-                .filter(|name| is_host_only(name))
-                .map(move |name| Problem {
-                    kind: ProblemKind::Flaw,
-                    appearance: look,
-                    places: vec![format!("{look}.{name}")],
-                    message: format!(
-                        "{name} belongs to the host's theme; leave the page's background out, and use surface for what lies on it"
-                    ),
-                })
-        })
-        .collect()
-}
+use crate::{Pack, Role};
 
 /// `pack` without the roles only a host's theme sets.
 pub fn without_host_roles(mut pack: Pack) -> Pack {
@@ -159,26 +132,12 @@ mod tests {
         "light":{"canvas":"#fbf7f0","shell":"#20242c"},"high-contrast-dark":{"shell":"#ffffff"}}}"##;
 
     #[test]
-    fn an_lxapps_theme_with_the_hosts_role_is_refused_in_each_look_that_writes_it() {
-        let pack: Pack = serde_json::from_str(HOST_THEME).unwrap();
-        let problems: Vec<String> = check_lxapp(&pack).iter().map(ToString::to_string).collect();
-        assert_eq!(
-            problems,
-            [
-                "light: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it",
-                "high-contrast-dark: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it",
-            ]
-        );
-        assert_eq!(check_lxapp(&crate::default_pack()), vec![]);
-    }
-
-    #[test]
     fn an_installed_lxapps_theme_with_the_hosts_role_renders_as_if_it_had_none() {
         // The dark shell fails every pair, which would cost the lxapp its whole theme.
         let text = lxapp_pack(HOST_THEME.to_owned());
         let without = without_host_roles(serde_json::from_str(HOST_THEME).unwrap());
         assert_eq!(serde_json::from_str::<Pack>(&text).unwrap(), without);
-        assert_eq!(check_lxapp(&without), vec![]);
+        assert!(!text.contains("shell"));
         assert_eq!(crate::check(&crate::complete(without)), vec![]);
 
         // Anything else is passed on byte for byte.

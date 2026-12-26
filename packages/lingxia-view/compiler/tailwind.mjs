@@ -212,19 +212,6 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
 /** The `@theme` for an app's own colors: `bg-trend-up` lowers to `app.trend-up`. */
 export const appColorTheme = names => names.length ? `@theme inline {\n${names.map(name => `  --color-${name}: role(app.${name});`).join('\n')}\n}` : '';
 
-// Color utilities an app color's name must not already complete.
-const colorUtilities = ['bg', 'text', 'border', 'outline', 'ring', 'divide', 'fill', 'stroke', 'from', 'via', 'to', 'decoration', 'shadow', 'accent', 'caret', 'placeholder'];
-
-/** For each name, the color utility Tailwind already gives a meaning without the app's colors. */
-export async function appColorClashes(names) {
-  const candidates = names.flatMap(name => colorUtilities.map(prefix => `${prefix}-${name}`));
-  const taken = new Set((await compileUtilities(new Set(candidates))).map(rule => rule.name));
-  return names.flatMap(name => {
-    const clash = colorUtilities.map(prefix => `${prefix}-${name}`).find(utility => taken.has(utility));
-    return clash ? [{ name, utility: clash }] : [];
-  });
-}
-
 const colorTheme = names => `@theme inline {\n${names.map(role => `  --color-${role.replace(/^text-/, '')}: role(${role});`).join('\n')}\n}`;
 export const roleTheme = colorTheme(roles);
 // Only so `bg-shell` is refused as a color, by name, rather than as an unknown class. An app's own

@@ -154,7 +154,7 @@ fn a_miss_of_a_color_the_theme_wrote_names_a_value_for_that_color() {
 }
 
 #[test]
-fn a_selection_that_misses_names_one_that_holds_every_pair_or_says_what_to_move() {
+fn a_written_selection_that_misses_names_one_that_holds_every_pair() {
     let selections = |pack: &Pack| -> Vec<String> {
         check(pack)
             .into_iter()
@@ -175,19 +175,66 @@ fn a_selection_that_misses_names_one_that_holds_every_pair_or_says_what_to_move(
         .expect(&messages[0]);
     pack.appearance.dark.insert("selection".into(), nearest);
     assert_eq!(selections(&pack), Vec::<String>::new());
+}
 
+#[test]
+fn a_selection_goes_as_far_as_the_text_on_it_still_reads() {
+    use Appearance::{Dark, Light};
+    for (appearance, colors) in [
+        (Light, &[("text", "#333333")][..]),
+        (Light, &[("text", "#374151")]),
+        (Dark, &[("text", "#d1d5db")]),
+        (Dark, &[("surface", "#1f2937")]),
+        (Dark, &[("surface", "#27272a")]),
+        (Dark, &[("canvas", "#111827"), ("surface", "#1f2937")]),
+        (Dark, &[("text", "#c8ccd4"), ("surface", "#2a2d33")]),
+    ] {
+        let mut pack = default_pack();
+        let set = match appearance {
+            Light => &mut pack.appearance.light,
+            Dark => &mut pack.appearance.dark,
+        };
+        for (role, color) in colors {
+            set.insert((*role).into(), hex(color));
+        }
+        let marked: Vec<Problem> = check(&pack)
+            .into_iter()
+            .filter(|problem| problem.message.contains("selection"))
+            .collect();
+        assert_eq!(marked, vec![], "{colors:?}");
+        for high_contrast in [false, true] {
+            let prefs = Prefs {
+                appearance,
+                high_contrast,
+                ..Prefs::default()
+            };
+            let theme = resolve(&pack, &prefs).unwrap();
+            let selection = theme.color(Role::Selection);
+            let text = contrast(theme.color(Role::Text), selection);
+            let off = [Role::Surface, Role::Canvas]
+                .map(|ground| contrast(selection, theme.color(ground)))
+                .into_iter()
+                .fold(f64::INFINITY, f64::min);
+            assert!(text >= 4.5 && off >= SELECTION_FLOOR, "{colors:?}: {off}");
+            // It gives way to the text only, and only as far as it has to.
+            assert!(off >= 3.0 || text < 4.6, "{colors:?}: {off} and {text}");
+        }
+    }
+}
+
+#[test]
+fn a_selection_without_room_is_about_the_text_and_its_ground() {
     let mut pack = default_pack();
-    pack.appearance.dark.insert("text".into(), hex("#c8ccd4"));
-    pack.appearance
-        .dark
-        .insert("surface".into(), hex("#2a2d33"));
-    let messages = selections(&pack);
-    assert!(!messages.is_empty());
-    for message in messages {
-        assert!(
-            message.contains("; selection follows accent-soft; ")
-                && message.ends_with("move text or surface until text on surface is 13.5:1"),
-            "{message}"
+    pack.appearance.light.insert("text".into(), hex("#6b7280"));
+    let marked: Vec<Problem> = check(&pack)
+        .into_iter()
+        .filter(|problem| matches!(problem.about, About::Marked { .. }))
+        .collect();
+    assert!(!marked.is_empty());
+    for problem in marked {
+        assert_eq!(
+            problem.places,
+            ["light.text", "light.surface", "light.canvas"]
         );
     }
 }
@@ -1052,13 +1099,11 @@ fn hues_and_series_stand_apart_under_any_accent() {
     }
 }
 
-/// The packs that ship: the default and Liuli's warm.
+/// The packs that ship: the default and Liuli's warm, as the CLI makes it of its theme file (a test
+/// there keeps the two equal).
 fn shipped_packs() -> [Pack; 2] {
-    let warm = include_str!("../../../packages/liuli/themes/warm.json");
-    [
-        default_pack(),
-        complete(serde_json::from_str(warm).unwrap()),
-    ]
+    let warm = include_str!("../packs/warm.shipped.json");
+    [default_pack(), serde_json::from_str(warm).unwrap()]
 }
 
 #[test]
@@ -1289,7 +1334,7 @@ fn a_derived_role_a_pack_writes_is_used_as_written_and_held_to_its_pairs() {
             .iter()
             .filter(|problem| problem.starts_with("light: chart-2 on "))
             .count(),
-        2,
+        3,
         "{problems:?}"
     );
 }
@@ -1380,7 +1425,7 @@ fn advice_names_a_status_color_that_reads_as_a_hue() {
     assert_eq!(advise(&default_pack()), Vec::new());
     let lines =
         |pack: &Pack| -> Vec<String> { advise(pack).iter().map(ToString::to_string).collect() };
-    let hue = "light: warning is 3.2 from hue-4; under 5 they read as one color";
+    let hue = "warning and hue-4 look like one color in light";
     assert_eq!(lines(&warm_pack()), [hue]);
     // The accent the engine makes reads as link text wherever one is drawn; a written one may not.
     let mut written = warm_pack();
@@ -1392,28 +1437,16 @@ fn advice_names_a_status_color_that_reads_as_a_hue() {
         lines(&written),
         [
             hue,
-            "light: accent is 4.09:1 on surface-sunken; as link text it needs 4.5:1",
-            "light: accent is 4.15:1 on accent-soft; as link text it needs 4.5:1",
+            "a link in accent is 4.09:1 on surface-sunken in light, less than the 4.5:1 it has elsewhere",
+            "a link in accent is 4.15:1 on accent-soft in light, less than the 4.5:1 it has elsewhere",
         ]
     );
-    // A solid fill lost on the surface is named too.
+    // A solid the theme wrote is wanted as it is, however faint its edge.
     let mut faint = default_pack();
-    faint
-        .appearance
-        .dark
-        .insert("danger-solid".into(), hex("#2a2f3c"));
-    faint
-        .appearance
-        .dark
-        .insert("on-danger-solid".into(), hex("#ffffff"));
-    let advice: Vec<String> = advise(&faint).iter().map(ToString::to_string).collect();
-    assert!(
-        advice
-            .iter()
-            .any(|line| line.starts_with("dark: danger-solid is ")
-                && line.ends_with("on surface; a filled control's edge needs 3.0:1")),
-        "{advice:?}"
-    );
+    for (role, color) in [("danger-solid", "#2a2f3c"), ("on-danger-solid", "#ffffff")] {
+        faint.appearance.dark.insert(role.into(), hex(color));
+    }
+    assert_eq!(advise(&faint), Vec::new());
     assert_eq!(check(&warm_pack()), Vec::new(), "advice is not a failure");
 }
 
@@ -1808,9 +1841,10 @@ fn neutral_soft_is_a_translucent_neutral_that_stands_off_every_floor_in_every_lo
 
 #[test]
 fn every_edge_stands_three_to_one_off_each_floor_under_high_contrast() {
-    let showcase = include_str!("../../../examples/lingxia-showcase/lxapp/theme.json");
+    let green =
+        r##"{ "name": "green", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }"##;
     let mut packs = shipped_packs().to_vec();
-    packs.push(complete(serde_json::from_str(showcase).unwrap()));
+    packs.push(complete(serde_json::from_str(green).unwrap()));
     for pack in packs {
         for appearance in [Appearance::Light, Appearance::Dark] {
             let prefs = Prefs {
@@ -1967,7 +2001,7 @@ fn a_fill_under_an_unreadable_label_names_the_nearest_fill() {
     let mut pack = app_colors_pack();
     let band = pack.colors.get_mut("brand-band").unwrap();
     band.light = hex("#9ec5ff");
-    band.on_color = Some(hex("#ffffff"));
+    band.on_color = Some(LabelColor::Both(hex("#ffffff")));
     let missed = |pack: &Pack| {
         check(pack).into_iter().find(|p| {
             p.appearance == "light"
@@ -2038,16 +2072,79 @@ fn check_refuses_app_color_names_surfaces_and_labels_it_cannot_honor() {
 }
 
 #[test]
-fn a_fill_lost_on_its_surface_is_advice() {
-    let advice: Vec<String> = advise(&app_colors_pack())
-        .iter()
-        .map(ToString::to_string)
-        .collect();
+fn a_fills_label_may_differ_by_look() {
+    let pack = |label: serde_json::Value| -> Result<Pack, serde_json::Error> {
+        let mut pack = serde_json::to_value(default_pack()).unwrap();
+        pack["colors"] = serde_json::json!({
+            "band": { "light": "#1d4ed8", "dark": "#a9c7ff", "use": "fill", "on-color": label }
+        });
+        serde_json::from_value(pack)
+    };
+    let labels = |pack: &Pack| {
+        [Appearance::Light, Appearance::Dark].map(|appearance| {
+            let prefs = Prefs {
+                appearance,
+                ..Prefs::default()
+            };
+            resolve(pack, &prefs).unwrap().app["on-band"]
+        })
+    };
+    let own = pack(serde_json::json!({ "light": "#fefefe", "dark": "#101010" })).unwrap();
+    assert_eq!(labels(&own), [hex("#fefefe"), hex("#101010")]);
+    assert_eq!(check(&own), vec![]);
+    // A look without one gets the ink that reads, as a fill without any does.
+    let light = pack(serde_json::json!({ "light": "#fefefe" })).unwrap();
+    let none = labels(&pack(serde_json::json!({})).unwrap());
+    assert_eq!(labels(&light), [hex("#fefefe"), none[1]]);
+    // The shipped form keeps what it read.
+    for pack in [&own, &light] {
+        let text = serde_json::to_string(pack).unwrap();
+        assert_eq!(&serde_json::from_str::<Pack>(&text).unwrap(), pack);
+    }
+    // One color for both misses in the look it was not picked for.
+    let white = pack(serde_json::json!("#ffffff")).unwrap();
+    let missed = check(&white);
     assert!(
-        advice.iter().any(|a| a.starts_with("dark: brand-band is ")
-            && a.ends_with("on surface; a filled control's edge needs 3.0:1")),
-        "{advice:?}"
+        missed.iter().any(|p| p.appearance == "dark"
+            && matches!(&p.about, About::Pair { ink, ground, .. } if ink == "on-band" && ground == "band")),
+        "{missed:?}"
     );
+    let error = pack(serde_json::json!({ "drak": "#ffffff" })).unwrap_err();
+    assert!(error.to_string().contains("colors.band"), "{error}");
+}
+
+#[test]
+fn one_color_for_both_looks_is_kept_where_it_shows_and_moved_where_it_does_not() {
+    let [light, dark] = [Appearance::Light, Appearance::Dark].map(|appearance| {
+        let prefs = Prefs {
+            appearance,
+            ..Prefs::default()
+        };
+        resolve(&default_pack(), &prefs).unwrap()
+    });
+    let grounds = |theme: &ResolvedTheme| [theme.color(Role::Surface), theme.color(Role::Canvas)];
+    let red = hex("#be2440");
+    let [surface, canvas] = grounds(&light);
+    assert_eq!(fit_status(red, surface, canvas, false), red);
+    let [surface, canvas] = grounds(&dark);
+    let moved = fit_status(red, surface, canvas, true);
+    assert!(contrast(moved, surface) >= 4.5 && contrast(moved, canvas) >= 4.5);
+    assert!(plane_hue(moved, red) < 25.0, "{}", moved.hex());
+
+    let teal = hex("#0f766e");
+    assert_eq!(fit(teal, &grounds(&light), 4.5), teal);
+    for ground in grounds(&dark) {
+        assert!(contrast(fit(teal, &grounds(&dark), 4.5), ground) >= 4.5);
+    }
+
+    let white = hex("#ffffff");
+    assert_eq!(
+        fit_solid(hex("#1d4ed8"), white, &grounds(&light)),
+        hex("#1d4ed8")
+    );
+    let faint = hex("#8a8a8a");
+    let solid = fit_solid(faint, white, &grounds(&light));
+    assert!(contrast(white, solid) >= 4.5, "{}", solid.hex());
 }
 
 #[test]
@@ -2260,37 +2357,6 @@ fn partial_high_contrast_overrides_pin_named_roles_and_boost_the_rest() {
             .iter()
             .any(|p| p.appearance == "high-contrast-light" && p.message.starts_with("accent on ")),
         "{problems:?}"
-    );
-}
-
-#[test]
-fn complete_from_inherits_app_colors_families_space_motion_and_custom_base_roles() {
-    let mut base = warm_pack();
-    base.colors = app_colors_pack().colors;
-    base.typography.family.sans = "Warm Sans".into();
-    base.space.unit = 6.0;
-    base.motion.fast = 110;
-    base.motion.easing = "ease-out".into();
-    base.appearance.light.insert("hue-3".into(), hex("#8a5a2b"));
-    base.appearance.dark.insert("hue-3".into(), hex("#d6a87c"));
-    base.appearance.high_contrast_light =
-        Some(BTreeMap::from([("text-muted".into(), hex("#3b3129"))]));
-
-    let child: Pack = serde_json::from_str(
-        r##"{"name":"child","version":1,"accent":{"seed":"#0f9d58","derive":true}}"##,
-    )
-    .unwrap();
-    let completed = complete_from(child, &base);
-    assert_eq!(check(&completed), Vec::new());
-    assert_eq!(completed.colors.len(), 3);
-    assert_eq!(completed.typography.family.sans, "Warm Sans");
-    assert_eq!(completed.space.unit, 6.0);
-    assert_eq!(completed.motion.fast, 110);
-    assert_eq!(completed.motion.easing, "ease-out");
-    assert_eq!(completed.appearance.light["hue-3"], hex("#8a5a2b"));
-    assert_eq!(
-        completed.appearance.high_contrast_light.as_ref().unwrap()["text-muted"],
-        hex("#3b3129")
     );
 }
 
@@ -2526,34 +2592,6 @@ fn a_written_shell_is_held_to_its_pairs_and_fits_the_derived_accent() {
     );
 }
 
-#[test]
-fn a_theme_with_its_own_canvas_does_not_take_its_bases_shell() {
-    let mut base = default_pack();
-    base.appearance.light.insert("shell".into(), hex("#e4e8f2"));
-    base.appearance.dark.insert("shell".into(), hex("#05070c"));
-    base.appearance.high_contrast_light = Some(BTreeMap::from([("shell".into(), hex("#ffffff"))]));
-    let child = |canvas: Option<&str>| {
-        let mut pack: Pack = serde_json::from_str(r#"{"name":"child","version":1}"#).unwrap();
-        if let Some(canvas) = canvas {
-            pack.appearance.light.insert("canvas".into(), hex(canvas));
-        }
-        complete_from(pack, &base)
-    };
-    let plain = child(None);
-    assert_eq!(look(&plain, LOOKS[0]).color(Role::Shell), hex("#e4e8f2"));
-    assert_eq!(look(&plain, LOOKS[2]).color(Role::Shell), hex("#ffffff"));
-
-    let warm = child(Some("#fbf7f0"));
-    let shell = look(&warm, LOOKS[0]).color(Role::Shell);
-    assert!(plane_hue(shell, hex("#fbf7f0")) < 15.0, "{}", shell.hex());
-    assert_ne!(look(&warm, LOOKS[2]).color(Role::Shell), hex("#ffffff"));
-    assert_eq!(
-        look(&warm, LOOKS[1]).color(Role::Shell),
-        hex("#05070c"),
-        "the look it did not repaint keeps the base's"
-    );
-}
-
 /// A host theme over the default one, its dark look a lighter, tinted shell round a neutral page.
 fn lighter_shell(shell: &str, canvas: &str, surface: &str, line: &str) -> Pack {
     let mut pack = default_pack();
@@ -2682,45 +2720,51 @@ fn picked(hue: u16, saturation: f64, value: f64) -> Rgba {
 
 #[test]
 fn whatever_the_seed_no_reader_takes_two_series_for_one() {
+    let mut misses = Vec::new();
     for (seed, pack) in seeded_packs() {
-        for appearance in [Appearance::Light, Appearance::Dark] {
-            let prefs = Prefs {
-                appearance,
-                ..Prefs::default()
-            };
+        every(|prefs, look| {
             let theme = resolve(&pack, &prefs).unwrap();
-            let label = format!("{seed} {appearance:?}");
+            let label = format!("{seed} {look}");
             assert_eq!(theme.color(Role::Chart1), theme.color(Role::Accent));
             for (at, one) in CHARTS.into_iter().enumerate() {
                 let color = theme.color(one);
-                for ground in [Role::Surface, Role::Canvas] {
+                for ground in [Role::Surface, Role::Canvas, Role::SurfaceOverlay] {
                     let ratio = contrast(color, theme.color(ground));
-                    assert!(
-                        ratio >= 3.0,
-                        "{label}: {} is {ratio:.2}:1 on {}",
-                        one.name(),
-                        ground.name()
-                    );
+                    if ratio < 3.0 {
+                        misses.push(format!(
+                            "{label}: {} is {ratio:.2}:1 on {}",
+                            one.name(),
+                            ground.name()
+                        ));
+                    }
                 }
+                // Eight colors this dark leave no room to part them all.
+                if look == "light high" {
+                    continue;
+                }
+                // The accent is no part of the family and may stand nearer to one under high contrast.
+                let near = if prefs.high_contrast { 7.0 } else { 10.0 };
                 for other in &CHARTS[at + 1..] {
                     let beside = theme.color(*other);
                     let seen = |cone| distance(color.seen_without(cone), beside.seen_without(cone));
                     for (reader, apart, floor) in [
-                        ("any", distance(color, beside), 10.0),
+                        ("any", distance(color, beside), near),
                         ("a red-blind", seen(Cone::Red), ALIKE),
                         ("a green-blind", seen(Cone::Green), ALIKE),
                     ] {
-                        assert!(
-                            apart >= floor,
-                            "{label}: {} and {} are {apart:.1} apart for {reader} reader",
-                            one.name(),
-                            other.name()
-                        );
+                        if apart < floor {
+                            misses.push(format!(
+                                "{label}: {} and {} are {apart:.1} apart for {reader} reader",
+                                one.name(),
+                                other.name()
+                            ));
+                        }
                     }
                 }
             }
-        }
+        });
     }
+    assert_eq!(misses, Vec::<String>::new());
 }
 
 #[test]
@@ -2797,7 +2841,7 @@ fn advice_names_written_chart_colors_a_color_blind_reader_takes_for_one() {
         advise(pack)
             .iter()
             .map(ToString::to_string)
-            .filter(|line| line.contains("-blind reader"))
+            .filter(|line| line.contains("-blind"))
             .collect()
     };
     let mut pack = default_pack();
@@ -2810,10 +2854,10 @@ fn advice_names_written_chart_colors_a_color_blind_reader_takes_for_one() {
         .insert("chart-3".into(), hex("#b04a00"));
     let lines = told(&pack);
     assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with("light: chart-2 #8a6a00 is ")
-                && line.contains(" from chart-3 #b04a00 for a green-blind reader")),
+        lines.iter().any(
+            |line| line.starts_with("chart-2 and chart-3 look like one color to a ")
+                && line.contains("green-blind reader in light")
+        ),
         "{lines:?}"
     );
 }
@@ -2898,22 +2942,20 @@ fn advice_names_grounds_that_look_the_same_or_step_down_in_dark() {
             .collect::<Vec<_>>();
         lines
             .into_iter()
-            .filter(|line| line.contains("lightness") || line.contains("holes"))
+            .filter(|line| line.contains("the same") || line.contains("hole"))
             .collect()
     };
     assert_eq!(
         advice("light", &[("canvas", "#ffffff")]),
-        [
-            "light: surface is 0.000 from canvas in lightness; under 0.015 a card shows only by its edge"
-        ]
+        ["surface and canvas look the same in light, so a card shows only by its edge"]
     );
     assert_eq!(
         advice("dark", &[("canvas", "#181d28"), ("surface", "#0f131a")]),
-        ["dark: surface is darker than canvas; cards will read as holes"]
+        ["surface is darker than canvas in dark, so a card looks like a hole"]
     );
     assert_eq!(
         advice("dark", &[("surface-raised", "#0f131a")]),
-        ["dark: surface-raised is darker than surface; raised cards will read as holes"]
+        ["surface-raised is darker than surface in dark, so a card looks like a hole"]
     );
     // A light page may well be whiter than what is set into it.
     assert_eq!(
@@ -2929,9 +2971,9 @@ fn advice_names_the_text_that_flattens_a_derived_ground() {
     let faint = ensure_contrast(hex("#3a4150"), raised, 3.0);
     pack.appearance.dark.insert("text-faint".into(), faint);
     assert_eq!(check(&pack), vec![]);
-    let flat = "dark: surface-overlay lost its step above surface-raised to keep text-faint readable; lighten text-faint";
+    let flat = "surface-overlay stays close to surface-raised in dark so that text-faint reads on it; make text-faint lighter to leave it room";
     let lines =
-        |advice: Vec<Problem>| -> Vec<String> { advice.iter().map(ToString::to_string).collect() };
+        |advice: Vec<Advice>| -> Vec<String> { advice.iter().map(ToString::to_string).collect() };
     assert_eq!(lines(advise(&pack)), [flat]);
     // An overlay the theme wrote itself was not moved by anything.
     pack.appearance
@@ -2947,16 +2989,14 @@ fn advice_names_the_text_that_flattens_a_derived_ground() {
     assert_eq!(lines(advise(&pack)), Vec::<String>::new());
     let told = lines(advise_host(&pack));
     assert!(
-        matches!(&told[..], [line] if line.starts_with("light: shell is 0.00")
-            && line.ends_with("; darken text-muted to give a derived shell room")),
+        matches!(&told[..], [line] if line.starts_with("shell stays close to canvas in light")
+            && line.ends_with("; make text-muted darker to leave it room")),
         "{told:?}"
     );
     pack.appearance.light.insert("shell".into(), canvas);
     assert_eq!(
         lines(advise_host(&pack)),
-        [
-            "light: shell is 0.000 from canvas in lightness; under 0.015 a page does not stand out from what is around it"
-        ]
+        ["shell and canvas look the same in light, so a page shows only by its edge"]
     );
     assert_eq!(advise_host(&default_pack()), vec![]);
 }
@@ -3017,28 +3057,141 @@ fn what_is_wrong_in_a_theme_file_is_named_with_its_place() {
     );
 }
 
+/// A page shown as a sheet or a float stands on the overlay: what shows on `canvas` shows there.
 #[test]
-fn a_theme_file_may_have_every_field_of_a_pack_and_the_two_of_its_own() {
-    let full: Pack = serde_json::from_str(
-        r##"{ "name": "t", "version": 1, "names": "./names.json", "accent": { "seed": "#365cdd", "derive": true },
-            "colors": { "trend": { "light": "#0f7b3f", "dark": "#5bd28a", "use": "text" } } }"##,
-    )
-    .unwrap();
-    let serde_json::Value::Object(fields) = serde_json::to_value(full).unwrap() else {
-        unreachable!()
-    };
-    for key in fields
-        .keys()
-        .map(String::as_str)
-        .chain(["$schema", "extends"])
-    {
-        assert_eq!(unknown_key(key), None, "{key}");
+fn what_stands_on_a_page_stands_on_a_floating_one() {
+    let mut packs: Vec<(String, Pack)> = shipped_packs()
+        .map(|pack| (pack.name.clone(), pack))
+        .to_vec();
+    packs.extend(seeded_packs().into_iter().step_by(12));
+    assert!(packs.len() >= 12);
+    for (name, pack) in &packs {
+        every(|prefs, look| {
+            let theme = resolve(pack, &prefs).unwrap();
+            for &(role, _, ratio) in CONTRAST.iter().filter(|(_, on, _)| *on == Role::Canvas) {
+                let there = role.under(Role::SurfaceOverlay);
+                let needed = if role == Role::Selection {
+                    SELECTION_FLOOR
+                } else if role == Role::NeutralSoft || !prefs.high_contrast {
+                    f64::from(ratio)
+                } else {
+                    boosted(ratio)
+                };
+                let actual = pair_contrast(&theme, there, Role::SurfaceOverlay);
+                assert!(
+                    actual + 1e-9 >= needed,
+                    "{name} {look}: {} is {actual:.2}:1, needs {needed}:1",
+                    there.name()
+                );
+            }
+        });
+        assert_eq!(check(pack), vec![], "{name}");
     }
-    let why = unknown_key("apearance").unwrap();
+}
+
+#[test]
+fn an_overlay_gives_way_to_a_written_color_and_never_the_color_to_it() {
+    let mut pack = default_pack();
+    let dark = &mut pack.appearance.dark;
+    let written = ensure_contrast(hex("#2563eb"), dark["surface-raised"], 4.5);
+    dark.insert("accent".into(), written);
+    let prefs = Prefs {
+        appearance: Appearance::Dark,
+        ..Prefs::default()
+    };
+    let theme = resolve(&pack, &prefs).unwrap();
+    assert_eq!(theme.color(Role::Accent), written);
+    assert!(contrast(written, theme.color(Role::SurfaceOverlay)) >= 4.5);
+    assert_eq!(check(&pack), vec![]);
+}
+
+#[test]
+fn a_written_color_moves_in_high_contrast_alone_until_every_pair_holds() {
+    let mut pack = default_pack();
+    let written = [(Role::Hue2, "#0d8a7f"), (Role::AccentSolid, "#7c8cf0")];
+    for (role, color) in written {
+        pack.appearance.light.insert(role.name().into(), hex(color));
+    }
+    let light = resolve(&pack, &Prefs::default()).unwrap();
+    let strong = Prefs {
+        high_contrast: true,
+        ..Prefs::default()
+    };
+    let strong = resolve(&pack, &strong).unwrap();
+    for (role, color) in written {
+        assert_eq!(light.color(role), hex(color));
+        assert_ne!(strong.color(role), hex(color), "{}", role.name());
+        let [was, now] = [light.color(role), strong.color(role)].map(Rgba::oklch);
+        assert!((was.h - now.h).abs() < 2.0, "{}", role.name());
+    }
+    assert_eq!(check_high_contrast(&pack), vec![]);
+    // One written for that look is its author's, and `check` proves it.
+    let own = Colors::from([("hue-2".to_owned(), hex("#0d8a7f"))]);
+    pack.appearance.high_contrast_light = Some(own);
     assert!(
-        why.starts_with(
-            "unknown key apearance; did you mean appearance? (a theme has $schema, extends, name"
-        ),
-        "{why}"
+        check(&pack)
+            .iter()
+            .any(|problem| problem.message.starts_with("hue-2 on "))
     );
+}
+
+#[test]
+fn high_contrast_holds_every_pair_whatever_the_seed() {
+    let shipped = shipped_packs().map(|pack| (pack.name.clone(), pack));
+    for (name, pack) in shipped.into_iter().chain(seeded_packs()) {
+        assert_eq!(check_high_contrast(&pack), vec![], "{name}");
+    }
+}
+
+#[test]
+fn only_a_written_text_or_line_moves_a_ground_and_never_onto_its_neighbor() {
+    use Role::{Canvas, Surface, SurfaceRaised, SurfaceSunken};
+    const MOVING: [Role; 5] = [
+        Role::Text,
+        Role::TextMuted,
+        Role::TextFaint,
+        Role::Line,
+        Role::LineStrong,
+    ];
+    let pack = default_pack();
+    for (defaults, dark) in [
+        (&pack.appearance.light, false),
+        (&pack.appearance.dark, true),
+    ] {
+        let mut moved = 0;
+        for role in Role::ALL.iter().filter(|role| !role.is_ground()) {
+            for step in 0..=50 {
+                let tone = Oklch {
+                    l: f64::from(step) / 50.0,
+                    c: 0.0,
+                    h: 0.0,
+                }
+                .rgba(255);
+                let written = Colors::from([(role.name().to_owned(), tone)]);
+                let given = give_way(defaults, &written, dark);
+                let ground = |ground: Role| {
+                    let given = given.iter().find(|given| given.role == ground);
+                    given.map_or(defaults[ground.name()], |given| given.color)
+                };
+                let about = format!("{} {} dark {dark}", role.name(), tone.hex());
+                for (over, under) in [
+                    (Surface, Canvas),
+                    (Surface, SurfaceSunken),
+                    (SurfaceRaised, Surface),
+                ] {
+                    let was = defaults[over.name()].oklch().l - defaults[under.name()].oklch().l;
+                    let now = ground(over).oklch().l - ground(under).oklch().l;
+                    // Half, but for the rounding to a hex color.
+                    assert!(now >= was / 2.0 - 0.002, "{about}: {over:?} on {under:?}");
+                }
+                let grounds = [Canvas, Surface, SurfaceRaised, SurfaceSunken];
+                let own = grounds
+                    .iter()
+                    .all(|&role| ground(role) == defaults[role.name()]);
+                assert!(own || MOVING.contains(role), "{about}");
+                moved += usize::from(!own);
+            }
+        }
+        assert!(moved > 0, "dark {dark}");
+    }
 }

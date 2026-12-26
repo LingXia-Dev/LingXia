@@ -232,6 +232,9 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.lingxia-view-android]
 opt-level = 2
+# Color math by bisection: a check of a theme tries dozens of colors for each that misses.
+[profile.dev.package.lingxia-theme]
+opt-level = 2
 # Keys the View bytecode cache on every page open.
 [profile.dev.package.sha2]
 opt-level = 2

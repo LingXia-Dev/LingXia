@@ -18,12 +18,18 @@ pub fn schema() -> serde_json::Value {
     serde_json::to_value(schema).expect("a schema is JSON")
 }
 
-/// Writes [`EDITOR_SCHEMA`] under `root` when it differs, so the editor checks the file
-/// against the CLI that builds it.
+/// Writes [`EDITOR_SCHEMA`] and the one of `themes/` under `root` when they differ, so the editor
+/// checks the files against the CLI that builds them.
 pub fn write_editor_schema(root: &Path) -> Result<()> {
-    let path = root.join(EDITOR_SCHEMA);
+    crate::theme::write_schema(root)?;
     let text = serde_json::to_string_pretty(&schema())? + "\n";
-    if fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+    write_schema_file(root, EDITOR_SCHEMA, &text)
+}
+
+/// Writes `text` to `file` under `root` unless it is there already.
+pub(crate) fn write_schema_file(root: &Path, file: &str, text: &str) -> Result<()> {
+    let path = root.join(file);
+    if fs::read_to_string(&path).is_ok_and(|current| current == text) {
         return Ok(());
     }
     fs::create_dir_all(path.parent().expect("a relative path with a parent"))?;
@@ -250,7 +256,7 @@ pub struct ColoursInThemeFiles;
 impl<'de> Deserialize<'de> for ColoursInThemeFiles {
     fn deserialize<D: serde::Deserializer<'de>>(_: D) -> Result<Self, D::Error> {
         Err(serde::de::Error::custom(
-            "theme colours come from themes/<id>.json (`lingxia theme new <id> -o themes/<id>.json`)",
+            "theme colours come from themes/<id>.json (`lingxia theme new themes/<id>.json`)",
         ))
     }
 }

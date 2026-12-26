@@ -1,0 +1,1613 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The theme of an lxapp",
+  "type": "object",
+  "additionalProperties": false,
+  "errorMessage": "A theme has no such key.",
+  "properties": {
+    "accent": {
+      "description": "The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.",
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "color",
+          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "patternErrorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "02"
+            }
+          }
+        }
+      ],
+      "defaultSnippets": [
+        {
+          "label": "\"#…\"",
+          "body": "#$1"
+        },
+        {
+          "label": "light and dark",
+          "body": {
+            "light": "#$1",
+            "dark": "#$2"
+          }
+        }
+      ],
+      "suggestSortText": "01"
+    },
+    "colors": {
+      "description": "The other colors, and colors of your own. One color is enough: LingXia makes it work in light and dark. Grounds, lines and text name their look. What you leave out is LingXia's and goes with what you write; what is computed you may still write. A look you name is used exactly; high contrast is made from both and may move it.",
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "description": "The floor of a page, behind everything.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "01"
+        },
+        "surface": {
+          "description": "What lies on the floor: cards, fields, bars.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "02"
+        },
+        "surface-raised": {
+          "description": "A card or panel lifted off a surface.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "03"
+        },
+        "surface-sunken": {
+          "description": "A field or a group set into the page.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "04"
+        },
+        "line": {
+          "description": "Thin separators and card borders.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "05"
+        },
+        "line-strong": {
+          "description": "Borders of what can be touched: fields, checkboxes. 3:1 on its ground.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "06"
+        },
+        "text": {
+          "description": "Text.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ink"
+            }
+          ],
+          "suggestSortText": "07"
+        },
+        "text-muted": {
+          "description": "Secondary text, still to be read.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ink"
+            }
+          ],
+          "suggestSortText": "08"
+        },
+        "text-faint": {
+          "description": "Disabled text and small marks, never words to read.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ink"
+            }
+          ],
+          "suggestSortText": "09"
+        },
+        "danger": {
+          "description": "Errors and what destroys something.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "10"
+        },
+        "success": {
+          "description": "What went well.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "11"
+        },
+        "warning": {
+          "description": "What needs care.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "12"
+        },
+        "info": {
+          "description": "Notices that are neither good nor bad. Left out: a blue, or your accent when that is blue.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "13"
+        },
+        "chart": {
+          "description": "Computed from `accent`. The colors of charts, up to 8 in order.",
+          "defaultSnippets": [
+            {
+              "label": "[\"#…\"]",
+              "body": [
+                "#$1"
+              ]
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": [
+                  "#$1"
+                ],
+                "dark": [
+                  "#$2"
+                ]
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/lists"
+            }
+          ],
+          "suggestSortText": "14"
+        },
+        "hue": {
+          "description": "Computed to stand apart from each other. The colors of tags and avatars, up to 8 in order.",
+          "defaultSnippets": [
+            {
+              "label": "[\"#…\"]",
+              "body": [
+                "#$1"
+              ]
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": [
+                  "#$1"
+                ],
+                "dark": [
+                  "#$2"
+                ]
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/lists"
+            }
+          ],
+          "suggestSortText": "15"
+        },
+        "accent-solid": {
+          "description": "Computed from `accent`. A main button; in dark it is deeper than `accent`.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "16"
+        },
+        "accent-soft": {
+          "description": "Computed from `accent`. The ground of a selected row or a tag.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "17"
+        },
+        "on-accent-soft": {
+          "description": "Computed to read. Text on `accent-soft`.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ink"
+            }
+          ],
+          "suggestSortText": "18"
+        },
+        "focus": {
+          "description": "Computed from `accent`. The ring around what the keyboard is on.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "19"
+        },
+        "surface-overlay": {
+          "description": "Computed from `surface-raised`. Menus, dialogs, sheets, and the floor of a page shown as one.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "20"
+        },
+        "danger-solid": {
+          "description": "Computed from `danger`. A button that destroys something; in dark it is deeper than `danger`.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "21"
+        },
+        "danger-soft": {
+          "description": "Computed from `danger`. The ground of an error.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "22"
+        },
+        "success-soft": {
+          "description": "Computed from `success`. The ground of a success message.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "23"
+        },
+        "warning-soft": {
+          "description": "Computed from `warning`. The ground of a warning.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "24"
+        },
+        "info-soft": {
+          "description": "Computed from `info`. The ground of a notice.",
+          "defaultSnippets": [
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            },
+            {
+              "label": "only light",
+              "body": {
+                "light": "#$1"
+              }
+            },
+            {
+              "label": "only dark",
+              "body": {
+                "dark": "#$1"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/ground"
+            }
+          ],
+          "suggestSortText": "25"
+        },
+        "shadow": {
+          "description": "Black when left out. The color of shadows; each shadow sets its own strength.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "26"
+        },
+        "scrim": {
+          "description": "Computed from `canvas`. What dims the page behind a dialog.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ],
+          "suggestSortText": "27"
+        },
+        "shell": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "Only the theme of an app has shell; an lxapp sets canvas, the floor of its pages."
+        }
+      },
+      "patternProperties": {
+        "^accent$": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "accent stands beside \"colors\", at the top of the file."
+        },
+        "^(light|dark)$": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "The look goes inside the color: \"canvas\": { \"light\": \"#faf6f0\", \"dark\": \"#161210\" }."
+        },
+        "^chart-[1-8]$": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "The colors of charts are one list: \"chart\": [\"#2563eb\", \"#c2410c\"]."
+        },
+        "^hue-[1-8]$": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "The hues are one list: \"hue\": [\"#2563eb\", \"#c2410c\"]."
+        },
+        "^(on-accent|on-danger|on-success|on-warning|selection|media|on-media|knob|success-mark|warning-mark|danger-mark|media-canvas|on-info|info-mark|hue-1-soft|hue-2-soft|hue-3-soft|hue-4-soft|hue-5-soft|hue-6-soft|hue-7-soft|hue-8-soft|on-accent-solid|on-danger-solid|accent-solid-hover|accent-solid-pressed|danger-solid-hover|danger-solid-pressed|neutral-soft|line-on-raised|line-strong-on-raised|line-on-overlay|line-strong-on-overlay|danger-on-raised|danger-on-overlay|chart-1-text|chart-2-text|chart-3-text|chart-4-text|chart-5-text|chart-6-text|chart-7-text|chart-8-text)$": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "Not written: LingXia computes it. `lingxia theme check` says from what."
+        },
+        "^on-(?!(accent|danger|success|warning|media|info|accent-solid|danger-solid|accent-soft)$)": {
+          "description": "The text on your fill of this name. Left out: the text that reads there.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            },
+            {
+              "label": "light and dark",
+              "body": {
+                "light": "#$1",
+                "dark": "#$2"
+              }
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/one"
+            }
+          ]
+        },
+        "^(?!(canvas|surface|surface-raised|surface-sunken|line|line-strong|text|text-muted|text-faint|danger|success|warning|info|chart|hue|accent-solid|accent-soft|on-accent-soft|focus|surface-overlay|danger-solid|danger-soft|success-soft|warning-soft|info-soft|shadow|scrim|on-accent|on-danger|on-success|on-warning|selection|media|on-media|knob|success-mark|warning-mark|danger-mark|media-canvas|on-info|info-mark|hue-1-soft|hue-2-soft|hue-3-soft|hue-4-soft|hue-5-soft|hue-6-soft|hue-7-soft|hue-8-soft|on-accent-solid|on-danger-solid|accent-solid-hover|accent-solid-pressed|danger-solid-hover|danger-solid-pressed|neutral-soft|line-on-raised|line-strong-on-raised|line-on-overlay|line-strong-on-overlay|danger-on-raised|danger-on-overlay|chart-1-text|chart-2-text|chart-3-text|chart-4-text|chart-5-text|chart-6-text|chart-7-text|chart-8-text|shell|(chart|hue)-[1-8])$)(accent|surface|line|text|danger|success|warning|info|chart|hue|shell|media)-": {
+          "not": {},
+          "doNotSuggest": true,
+          "errorMessage": "This name begins with a word of LingXia's. Give it another, such as \"warm-accent\"."
+        },
+        "^(?!(canvas|surface|surface-raised|surface-sunken|line|line-strong|text|text-muted|text-faint|danger|success|warning|info|chart|hue|accent-solid|accent-soft|on-accent-soft|focus|surface-overlay|danger-solid|danger-soft|success-soft|warning-soft|info-soft|shadow|scrim|on-accent|on-danger|on-success|on-warning|selection|media|on-media|knob|success-mark|warning-mark|danger-mark|media-canvas|on-info|info-mark|hue-1-soft|hue-2-soft|hue-3-soft|hue-4-soft|hue-5-soft|hue-6-soft|hue-7-soft|hue-8-soft|on-accent-solid|on-danger-solid|accent-solid-hover|accent-solid-pressed|danger-solid-hover|danger-solid-pressed|neutral-soft|line-on-raised|line-strong-on-raised|line-on-overlay|line-strong-on-overlay|danger-on-raised|danger-on-overlay|chart-1-text|chart-2-text|chart-3-text|chart-4-text|chart-5-text|chart-6-text|chart-7-text|chart-8-text|accent|light|dark|shell)$)(?!(accent|surface|line|text|danger|success|warning|info|chart|hue|shell|media|on)-)[a-z][a-z0-9]*(-[a-z0-9]+)*$": {
+          "description": "A color of your own. Its classes are `bg-`, `text-`, `border-` and its name.",
+          "type": "object",
+          "required": [
+            "use"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "light"
+              ]
+            },
+            {
+              "required": [
+                "dark"
+              ]
+            }
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "02"
+            },
+            "use": {
+              "description": "What it is for; the build checks that it can be read or seen there.",
+              "enum": [
+                "text",
+                "graphic",
+                "fill"
+              ],
+              "enumDescriptions": [
+                "Words. 4.5:1 on its grounds.",
+                "A line, a dot, a bar. 3:1 on its grounds.",
+                "A ground with text on it, which takes `text-on-` and its name."
+              ],
+              "errorMessage": "\"text\", \"graphic\" or \"fill\".",
+              "suggestSortText": "03"
+            },
+            "on": {
+              "description": "What it is drawn on. Left out: canvas and surface. Either one includes surface-overlay, for a page shown as a sheet.",
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "canvas",
+                  "surface",
+                  "surface-raised",
+                  "surface-sunken",
+                  "accent-soft",
+                  "danger-soft",
+                  "success-soft",
+                  "warning-soft",
+                  "surface-overlay",
+                  "media-canvas",
+                  "info-soft",
+                  "hue-1-soft",
+                  "hue-2-soft",
+                  "hue-3-soft",
+                  "hue-4-soft",
+                  "hue-5-soft",
+                  "hue-6-soft",
+                  "hue-7-soft",
+                  "hue-8-soft"
+                ],
+                "errorMessage": "canvas, a surface or a soft color such as accent-soft."
+              },
+              "suggestSortText": "04"
+            }
+          },
+          "errorMessage": "Not a color of LingXia's. If it is your own, write { \"light\": \"#2563eb\", \"use\": \"fill\" }.",
+          "defaultSnippets": [
+            {
+              "label": "light and use",
+              "body": {
+                "light": "#$1",
+                "use": "${2|text,graphic,fill|}"
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": {
+        "not": {},
+        "doNotSuggest": true,
+        "errorMessage": "Not the name of a color: lowercase words with dashes, such as brand-band."
+      },
+      "suggestSortText": "02"
+    },
+    "font": {
+      "description": "The faces of text. \"system\" is the platform's own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sans": {
+          "description": "Text; `font-sans`. A family of your `@font-face`, or \"system\".",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^,]+$",
+          "patternErrorMessage": "One family, or \"system\".",
+          "suggestSortText": "01"
+        },
+        "serif": {
+          "description": "`font-serif`. A family of your `@font-face`, or \"system\".",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^,]+$",
+          "patternErrorMessage": "One family, or \"system\".",
+          "suggestSortText": "02"
+        },
+        "mono": {
+          "description": "Code; `font-mono`. A family of your `@font-face`, or \"system\".",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[^,]+$",
+          "patternErrorMessage": "One family, or \"system\".",
+          "suggestSortText": "03"
+        }
+      },
+      "suggestSortText": "03"
+    },
+    "text-size": {
+      "description": "The sizes of text, each with the height of its line: \"16/24\". The colors of text are in `colors`.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "xs": {
+          "description": "`text-xs`. Default 12/16. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"12/16\"",
+              "body": "${1:12}/${2:16}"
+            }
+          ],
+          "suggestSortText": "01"
+        },
+        "sm": {
+          "description": "`text-sm`. Default 13/18. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"13/18\"",
+              "body": "${1:13}/${2:18}"
+            }
+          ],
+          "suggestSortText": "02"
+        },
+        "base": {
+          "description": "`text-base`. Default 15/22. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"15/22\"",
+              "body": "${1:15}/${2:22}"
+            }
+          ],
+          "suggestSortText": "03"
+        },
+        "lg": {
+          "description": "`text-lg`. Default 17/24. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"17/24\"",
+              "body": "${1:17}/${2:24}"
+            }
+          ],
+          "suggestSortText": "04"
+        },
+        "xl": {
+          "description": "`text-xl`. Default 20/28. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"20/28\"",
+              "body": "${1:20}/${2:28}"
+            }
+          ],
+          "suggestSortText": "05"
+        },
+        "2xl": {
+          "description": "`text-2xl`. Default 24/32. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"24/32\"",
+              "body": "${1:24}/${2:32}"
+            }
+          ],
+          "suggestSortText": "06"
+        },
+        "3xl": {
+          "description": "`text-3xl`. Default 28/34. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"28/34\"",
+              "body": "${1:28}/${2:34}"
+            }
+          ],
+          "suggestSortText": "07"
+        },
+        "4xl": {
+          "description": "`text-4xl`. Default 34/40. A size alone keeps the proportion.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$",
+              "patternErrorMessage": "A size and the height of its line such as \"16/24\", or the size alone.",
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            },
+            {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "errorMessage": "A size and the height of its line such as \"16/24\", or the size alone."
+            }
+          ],
+          "defaultSnippets": [
+            {
+              "label": "\"34/40\"",
+              "body": "${1:34}/${2:40}"
+            }
+          ],
+          "suggestSortText": "08"
+        }
+      },
+      "errorMessage": "Sizes of text by step, such as { \"base\": \"16/24\" }.",
+      "suggestSortText": "04"
+    },
+    "radius": {
+      "description": "How round corners are, in pixels: 0 is square, 10 the default, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { \"lg\": 12 }.",
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24,
+          "errorMessage": "A number of pixels from 0 to 24, or single steps such as { \"lg\": 12 }."
+        },
+        {
+          "description": "Single corners, in pixels.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sm": {
+              "description": "`rounded-sm`: checkboxes. Default 6.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "01"
+            },
+            "md": {
+              "description": "`rounded-md` and `rounded`: segments. Default 8.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "02"
+            },
+            "lg": {
+              "description": "`rounded-lg`: buttons and fields. Default 10.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "03"
+            },
+            "xl": {
+              "description": "`rounded-xl`: cards. Default 14.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "04"
+            },
+            "2xl": {
+              "description": "`rounded-2xl`: dialogs. Default 20.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "05"
+            },
+            "3xl": {
+              "description": "`rounded-3xl`: the largest, such as a sheet. Default 28.",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "suggestSortText": "06"
+            }
+          },
+          "errorMessage": "A number of pixels from 0 to 24, or single steps such as { \"lg\": 12 }."
+        }
+      ],
+      "defaultSnippets": [
+        {
+          "label": "12",
+          "description": "All corners",
+          "body": "^${1:12}"
+        },
+        {
+          "label": "{ \"lg\": 12 }",
+          "description": "Single steps",
+          "body": {
+            "lg": "^${1:12}"
+          }
+        }
+      ],
+      "suggestSortText": "05"
+    },
+    "spacing": {
+      "description": "One step of space, in pixels: `p-4` is four of them. Default 4.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 64,
+      "errorMessage": "A number of pixels, more than 0.",
+      "defaultSnippets": [
+        {
+          "label": "4",
+          "body": "^${1:4}"
+        }
+      ],
+      "suggestSortText": "06"
+    },
+    "duration": {
+      "description": "How long movement takes, in milliseconds.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fast": {
+          "description": "`duration-fast`. Default 150.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "errorMessage": "A number of milliseconds, such as 150.",
+          "defaultSnippets": [
+            {
+              "label": "150",
+              "body": "^${1:150}"
+            }
+          ],
+          "suggestSortText": "01"
+        },
+        "base": {
+          "description": "`duration-base`. Default 200.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "errorMessage": "A number of milliseconds, such as 150.",
+          "defaultSnippets": [
+            {
+              "label": "200",
+              "body": "^${1:200}"
+            }
+          ],
+          "suggestSortText": "02"
+        },
+        "slow": {
+          "description": "`duration-slow`. Default 300.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000,
+          "errorMessage": "A number of milliseconds, such as 150.",
+          "defaultSnippets": [
+            {
+              "label": "300",
+              "body": "^${1:300}"
+            }
+          ],
+          "suggestSortText": "03"
+        }
+      },
+      "suggestSortText": "07"
+    },
+    "ease": {
+      "description": "How movement starts and ends, as in CSS: \"ease-out\" or \"cubic-bezier(0, 0, 0.2, 1)\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "standard": {
+          "description": "`ease-standard`: what changes in place.",
+          "type": "string",
+          "pattern": "^(linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\\([^()]*\\))$",
+          "patternErrorMessage": "As in CSS: \"ease-out\" or \"cubic-bezier(0, 0, 0.2, 1)\".",
+          "suggestSortText": "01"
+        },
+        "enter": {
+          "description": "`ease-enter`: what comes in.",
+          "type": "string",
+          "pattern": "^(linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\\([^()]*\\))$",
+          "patternErrorMessage": "As in CSS: \"ease-out\" or \"cubic-bezier(0, 0, 0.2, 1)\".",
+          "suggestSortText": "02"
+        },
+        "exit": {
+          "description": "`ease-exit`: what leaves.",
+          "type": "string",
+          "pattern": "^(linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\\([^()]*\\))$",
+          "patternErrorMessage": "As in CSS: \"ease-out\" or \"cubic-bezier(0, 0, 0.2, 1)\".",
+          "suggestSortText": "03"
+        }
+      },
+      "suggestSortText": "08"
+    },
+    "extends": {
+      "description": "A theme file to start from, by its path from this one, such as \"./brand.json\". What this file writes wins.",
+      "type": "string",
+      "pattern": "^\\.\\.?/",
+      "patternErrorMessage": "A path from this file, such as \"./brand.json\".",
+      "suggestSortText": "09"
+    },
+    "$schema": {
+      "description": "Gives your editor this help.",
+      "type": "string",
+      "defaultSnippets": [
+        {
+          "body": "./.lingxia/theme.schema.json"
+        }
+      ],
+      "suggestSortText": "10"
+    }
+  },
+  "definitions": {
+    "color": {
+      "type": "string",
+      "format": "color",
+      "errorMessage": "A color such as \"#2563eb\".",
+      "patternErrorMessage": "A color such as \"#2563eb\".",
+      "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
+    },
+    "ground": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "errorMessage": "Name the look, such as { \"light\": \"#ffffff\" }. The other stays LingXia's.",
+      "properties": {
+        "light": {
+          "description": "In light, exactly this. Left out: as if this color were not in the file.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/color"
+            }
+          ],
+          "suggestSortText": "01"
+        },
+        "dark": {
+          "description": "In dark, exactly this. Left out: as if this color were not in the file.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/color"
+            }
+          ],
+          "suggestSortText": "02"
+        }
+      }
+    },
+    "ink": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "errorMessage": "Name the look, such as { \"light\": \"#222222\" }. The other stays LingXia's.",
+      "properties": {
+        "light": {
+          "description": "In light, exactly this. Left out: as if this color were not in the file.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/color"
+            }
+          ],
+          "suggestSortText": "01"
+        },
+        "dark": {
+          "description": "In dark, exactly this. Left out: as if this color were not in the file.",
+          "defaultSnippets": [
+            {
+              "label": "\"#…\"",
+              "body": "#$1"
+            }
+          ],
+          "allOf": [
+            {
+              "$ref": "#/definitions/color"
+            }
+          ],
+          "suggestSortText": "02"
+        }
+      }
+    },
+    "one": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "color",
+          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "patternErrorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "errorMessage": "A color such as \"#2563eb\", or { \"light\": \"#1d4ed8\", \"dark\": \"#8ab4ff\" }.",
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "\"#…\"",
+                  "body": "#$1"
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/color"
+                }
+              ],
+              "suggestSortText": "02"
+            }
+          }
+        }
+      ]
+    },
+    "list": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/color"
+          }
+        ]
+      }
+    },
+    "lists": {
+      "anyOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/color"
+              }
+            ]
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "errorMessage": "Up to 8 colors in order, such as [\"#2563eb\", \"#c2410c\"], or one list for each look.",
+          "properties": {
+            "light": {
+              "description": "In light, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "[\"#…\"]",
+                  "body": [
+                    "#$1"
+                  ]
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/list"
+                }
+              ],
+              "suggestSortText": "01"
+            },
+            "dark": {
+              "description": "In dark, exactly this. Left out: made from the other.",
+              "defaultSnippets": [
+                {
+                  "label": "[\"#…\"]",
+                  "body": [
+                    "#$1"
+                  ]
+                }
+              ],
+              "allOf": [
+                {
+                  "$ref": "#/definitions/list"
+                }
+              ],
+              "suggestSortText": "02"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,4 @@
 {
-  "$schema": "../lxapp/node_modules/@lingxia/view/schemas/theme.schema.json",
-  "name": "showcase",
-  "version": 1,
-  "accent": { "seed": "#0f9d58", "derive": true }
+  "$schema": "../.lingxia/theme.schema.json",
+  "accent": "#0f9d58"
 }

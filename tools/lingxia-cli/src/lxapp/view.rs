@@ -1190,11 +1190,7 @@ mod tests {
         assert_eq!(ship_theme(&project).unwrap(), Value::Null);
 
         let theme = dir.path().join(crate::theme::THEME_PATH);
-        fs::write(
-            &theme,
-            r##"{ "name": "web", "version": 1, "accent": { "seed": "#0f766e", "derive": true } }"##,
-        )
-        .unwrap();
+        fs::write(&theme, r##"{ "accent": "#0f766e" }"##).unwrap();
         let looks = ship_theme(&project).unwrap();
         assert_eq!(looks["light"]["accent"], "#0f766e");
         let shipped = fs::read(project.output_dir.join(crate::theme::THEME_PATH)).unwrap();

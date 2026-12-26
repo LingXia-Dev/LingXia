@@ -49,7 +49,7 @@ impl Rgba {
     }
 
     /// OKLab lightness and the two opponent axes.
-    fn oklab(self) -> [f64; 3] {
+    pub(crate) fn oklab(self) -> [f64; 3] {
         let [r, g, b, _] = self.0.map(|channel| linear(f64::from(channel) / 255.0));
         let l = libm::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
         let m = libm::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -761,7 +761,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
 }
 
 /// The one of `names` that `word` was most likely meant to be, when one is close enough.
-pub(crate) fn closest<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+pub fn closest<'a>(word: &str, names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     names
         .map(|name| (name, levenshtein(word, &name.to_ascii_lowercase())))
         .min_by_key(|(_, score)| *score)

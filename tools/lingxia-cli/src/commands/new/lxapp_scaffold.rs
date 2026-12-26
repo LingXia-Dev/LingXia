@@ -756,7 +756,7 @@ mod tests {
             );
             let theme: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(app.join("theme.json")).unwrap()).unwrap();
-            assert_eq!(theme["accent"]["derive"], true, "{theme}");
+            assert!(theme["accent"].is_string(), "{theme}");
             let manifest: serde_json::Value =
                 serde_json::from_str(&fs::read_to_string(app.join("lxapp.json")).unwrap()).unwrap();
             assert_eq!(

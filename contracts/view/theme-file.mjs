@@ -1,0 +1,200 @@
+// What an editor offers and says in a theme file: the JSON Schemas of an lxapp's `theme.json` and of
+// an app's `themes/<id>.json`. The CLI reads the files itself (tools/lingxia-cli/src/theme/file.rs)
+// and has the last word; a test there holds both to the same keys. Where they differ, no theme people
+// write does: the schema refuses spaces around a value and a ground named twice, the CLI does not.
+
+// VS Code's service ignores what stands beside a `$ref`, sorts by `suggestSortText`, and reads
+// `errorMessage` on a branch of `anyOf`, never on the `anyOf` itself.
+import { groundRoles } from './schema.mjs';
+
+const ref = (name, rest = {}) => ({ ...rest, allOf: [{ $ref: `#/definitions/${name}` }] });
+const sorted = entries => Object.fromEntries(Object.entries(entries)
+  .map(([key, value], at) => [key, { ...value, suggestSortText: String(at + 1).padStart(2, '0') }]));
+const refused = errorMessage => ({ not: {}, doNotSuggest: true, errorMessage });
+
+const COLOR = 'A color such as "#2563eb".';
+const ONE = 'A color such as "#2563eb", or { "light": "#1d4ed8", "dark": "#8ab4ff" }.';
+const NAMED = {
+  ground: 'Name the look, such as { "light": "#ffffff" }. The other stays LingXia\'s.',
+  ink: 'Name the look, such as { "light": "#222222" }. The other stays LingXia\'s.',
+};
+const LIST = 'Up to 8 colors in order, such as ["#2563eb", "#c2410c"], or one list for each look.';
+const RADIUS = 'A number of pixels from 0 to 24, or single steps such as { "lg": 12 }.';
+const SIZE = 'A size and the height of its line such as "16/24", or the size alone.';
+
+// `kind` is how the color is written: `ground` and `ink` name their look, `one` needs one color,
+// `plain` is used in both looks as it is, `list` is up to eight.
+const chosen = {
+  canvas: ['ground', 'The floor of a page, behind everything.'],
+  surface: ['ground', 'What lies on the floor: cards, fields, bars.'],
+  'surface-raised': ['ground', 'A card or panel lifted off a surface.'],
+  'surface-sunken': ['ground', 'A field or a group set into the page.'],
+  line: ['ground', 'Thin separators and card borders.'],
+  'line-strong': ['ground', 'Borders of what can be touched: fields, checkboxes. 3:1 on its ground.'],
+  text: ['ink', 'Text.'],
+  'text-muted': ['ink', 'Secondary text, still to be read.'],
+  'text-faint': ['ink', 'Disabled text and small marks, never words to read.'],
+  danger: ['one', 'Errors and what destroys something.'],
+  success: ['one', 'What went well.'],
+  warning: ['one', 'What needs care.'],
+  info: ['one', 'Notices that are neither good nor bad. Left out: a blue, or your accent when that is blue.'],
+};
+const shell = ['ground', 'Computed from `canvas`. What the app draws around its pages: window, sidebar, rail.'];
+const computed = {
+  chart: ['list', 'Computed from `accent`. The colors of charts, up to 8 in order.'],
+  hue: ['list', 'Computed to stand apart from each other. The colors of tags and avatars, up to 8 in order.'],
+  'accent-solid': ['one', 'Computed from `accent`. A main button; in dark it is deeper than `accent`.'],
+  'accent-soft': ['ground', 'Computed from `accent`. The ground of a selected row or a tag.'],
+  'on-accent-soft': ['ink', 'Computed to read. Text on `accent-soft`.'],
+  focus: ['one', 'Computed from `accent`. The ring around what the keyboard is on.'],
+  'surface-overlay': ['ground', 'Computed from `surface-raised`. Menus, dialogs, sheets, and the floor of a page shown as one.'],
+  'danger-solid': ['one', 'Computed from `danger`. A button that destroys something; in dark it is deeper than `danger`.'],
+  'danger-soft': ['ground', 'Computed from `danger`. The ground of an error.'],
+  'success-soft': ['ground', 'Computed from `success`. The ground of a success message.'],
+  'warning-soft': ['ground', 'Computed from `warning`. The ground of a warning.'],
+  'info-soft': ['ground', 'Computed from `info`. The ground of a notice.'],
+  shadow: ['plain', 'Black when left out. The color of shadows; each shadow sets its own strength.'],
+  scrim: ['plain', 'Computed from `canvas`. What dims the page behind a dialog.'],
+};
+
+/** How a theme file stands to `role`, for the table of roles. */
+export function inTheme(role) {
+  if (role === 'accent' || Object.hasOwn(chosen, role)) return 'yours to choose';
+  const list = role.match(/^(chart|hue)-\d$/);
+  if (list) return `computed, or written in the list \`${list[1]}\``;
+  return Object.hasOwn(computed, role) ? 'computed, may be written' : 'computed';
+}
+
+const single = { label: '"#…"', body: '#$1' };
+const pair = value => ({ label: 'light and dark', body: { light: value(1), dark: value(2) } });
+const alone = (look, value) => ({ label: `only ${look}`, body: { [look]: value(1) } });
+const hex = at => `#$${at}`, series = at => [`#$${at}`];
+const named = [pair(hex), alone('light', hex), alone('dark', hex)];
+const snippets = {
+  ground: named, ink: named, one: [single, pair(hex)], plain: [single, pair(hex)],
+  list: [{ label: '["#…"]', body: series(1) }, pair(series)],
+};
+const definition = { ground: 'ground', ink: 'ink', one: 'one', plain: 'one', list: 'lists' };
+const entry = ([kind, description]) => ref(definition[kind], { description, defaultSnippets: snippets[kind] });
+
+const looks = (value, light, dark, errorMessage) => ({
+  type: 'object', additionalProperties: false, minProperties: 1, errorMessage,
+  properties: sorted({ light: ref(value, { description: light, defaultSnippets: value === 'color' ? [single] : [{ label: '["#…"]', body: series(1) }] }), dark: ref(value, { description: dark, defaultSnippets: value === 'color' ? [single] : [{ label: '["#…"]', body: series(1) }] }) }),
+});
+const color = errorMessage => ({
+  type: 'string', format: 'color', errorMessage, patternErrorMessage: errorMessage,
+  pattern: '^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[a-zA-Z]+|[a-zA-Z][a-zA-Z-]*\\(.*\\))$',
+});
+const kept = look => `In ${look}, exactly this. Left out: as if this color were not in the file.`;
+const made = look => `In ${look}, exactly this. Left out: made from the other.`;
+
+/**
+ * The schema of a theme file, `host`: of an app's. `contract` is the View contract's schema, `pack`
+ * the default theme.
+ */
+export function themeFileSchema(contract, pack, host) {
+  const colors = { ...chosen, ...(host ? { shell } : {}), ...computed };
+  const known = Object.keys(colors).join('|');
+  const word = contract.roles.filter(role => !Object.hasOwn(colors, role.name) && role.name !== 'accent' && role.name !== 'shell'
+    && !/^(chart|hue)-\d$/.test(role.name)).map(role => role.name);
+  const grounds = groundRoles(contract).map(role => role.name);
+  const { scale: sizes, leading: heights } = pack.type, radii = pack.shape.radius, times = pack.motion;
+  const corners = { sm: 'checkboxes', md: 'segments', lg: 'buttons and fields', xl: 'cards', '2xl': 'dialogs', '3xl': 'the largest, such as a sheet' };
+  const family = host ? '"system", or a family that the lxapps wearing this theme declare with `@font-face`.' : 'A family of your `@font-face`, or "system".';
+  const steps = (description, properties, errorMessage) => ({
+    description, type: 'object', additionalProperties: false, properties: sorted(properties), ...(errorMessage ? { errorMessage } : {}),
+  });
+  const face = description => ({ description, type: 'string', minLength: 1, maxLength: 64, pattern: '^[^,]+$', patternErrorMessage: 'One family, or "system".' });
+  const own = {
+    light: ref('color', { description: made('light'), defaultSnippets: [single] }),
+    dark: ref('color', { description: made('dark'), defaultSnippets: [single] }),
+    use: {
+      description: 'What it is for; the build checks that it can be read or seen there.',
+      enum: ['text', 'graphic', 'fill'],
+      enumDescriptions: ['Words. 4.5:1 on its grounds.', 'A line, a dot, a bar. 3:1 on its grounds.', 'A ground with text on it, which takes `text-on-` and its name.'],
+      errorMessage: '"text", "graphic" or "fill".',
+    },
+    on: {
+      description: 'What it is drawn on. Left out: canvas and surface. Either one includes surface-overlay, for a page shown as a sheet.', type: 'array', minItems: 1, uniqueItems: true,
+      items: { enum: grounds, errorMessage: 'canvas, a surface or a soft color such as accent-soft.' },
+    },
+  };
+  const words = 'accent|surface|line|text|danger|success|warning|info|chart|hue|shell|media';
+  const properties = sorted({
+    accent: {
+      description: 'The color of buttons, links and what is selected; charts, tags and soft grounds are computed from it. One color is enough: it is made lighter or darker only where it would not read. A look you name is used exactly as you wrote it.',
+      anyOf: [color(ONE), looks('color', made('light'), made('dark'), ONE)],
+      defaultSnippets: snippets.one,
+    },
+    colors: {
+      description: 'The other colors, and colors of your own. One color is enough: LingXia makes it work in light and dark. Grounds, lines and text name their look. What you leave out is LingXia\'s and goes with what you write; what is computed you may still write. A look you name is used exactly; high contrast is made from both and may move it.',
+      type: 'object',
+      properties: { ...sorted(Object.fromEntries(Object.entries(colors).map(([name, each]) => [name, entry(each)]))), ...(host ? {} : { shell: refused('Only the theme of an app has shell; an lxapp sets canvas, the floor of its pages.') }) },
+      patternProperties: {
+        '^accent$': refused('accent stands beside "colors", at the top of the file.'),
+        '^(light|dark)$': refused('The look goes inside the color: "canvas": { "light": "#faf6f0", "dark": "#161210" }.'),
+        '^chart-[1-8]$': refused('The colors of charts are one list: "chart": ["#2563eb", "#c2410c"].'),
+        '^hue-[1-8]$': refused('The hues are one list: "hue": ["#2563eb", "#c2410c"].'),
+        [`^(${word.join('|')})$`]: refused('Not written: LingXia computes it. `lingxia theme check` says from what.'),
+        [`^on-(?!(${[...word, ...Object.keys(colors)].filter(name => name.startsWith('on-')).map(name => name.slice(3)).join('|')})$)`]:
+          ref('one', { description: 'The text on your fill of this name. Left out: the text that reads there.', defaultSnippets: snippets.plain }),
+        [`^(?!(${known}|${word.join('|')}|shell|(chart|hue)-[1-8])$)(${words})-`]: refused('This name begins with a word of LingXia\'s. Give it another, such as "warm-accent".'),
+        [`^(?!(${known}|${word.join('|')}|accent|light|dark|shell)$)(?!(${words}|on)-)[a-z][a-z0-9]*(-[a-z0-9]+)*$`]: {
+        description: host
+          ? 'A color of your own, for lxapps that start from this file with "extends". The app\'s own window does not use it.'
+          : 'A color of your own. Its classes are `bg-`, `text-`, `border-` and its name.',
+        type: 'object', required: ['use'], anyOf: [{ required: ['light'] }, { required: ['dark'] }], additionalProperties: false,
+        properties: sorted(own),
+        errorMessage: 'Not a color of LingXia\'s. If it is your own, write { "light": "#2563eb", "use": "fill" }.',
+        defaultSnippets: [{ label: 'light and use', body: { light: '#$1', use: '${2|text,graphic,fill|}' } }],
+        },
+      },
+      additionalProperties: refused('Not the name of a color: lowercase words with dashes, such as brand-band.'),
+    },
+    font: steps('The faces of text. "system" is the platform\'s own.', {
+      sans: face(`Text; \`font-sans\`. ${family}`), serif: face(`\`font-serif\`. ${family}`), mono: face(`Code; \`font-mono\`. ${family}`),
+    }),
+    'text-size': steps('The sizes of text, each with the height of its line: "16/24". The colors of text are in `colors`.', Object.fromEntries(Object.keys(sizes).map(step => [step, {
+      description: `\`text-${step}\`. Default ${sizes[step]}/${heights[step]}. A size alone keeps the proportion.`,
+      anyOf: [{ type: 'string', pattern: '^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$', patternErrorMessage: SIZE, errorMessage: SIZE }, { type: 'number', exclusiveMinimum: 0, maximum: 1000, errorMessage: SIZE }],
+      defaultSnippets: [{ label: `"${sizes[step]}/${heights[step]}"`, body: `\${1:${sizes[step]}}/\${2:${heights[step]}}` }],
+    }])), 'Sizes of text by step, such as { "base": "16/24" }.'),
+    radius: {
+      description: 'How round corners are, in pixels: 0 is square, 10 the default, 24 the most. The number is the corner of buttons and fields; the others follow. Or single steps: { "lg": 12 }.',
+      anyOf: [
+        { type: 'number', minimum: 0, maximum: 24, errorMessage: RADIUS },
+        { ...steps('Single corners, in pixels.', Object.fromEntries(Object.entries(corners).map(([step, use]) => [step, {
+          description: `\`rounded-${step}\`${step === 'md' ? ' and `rounded`' : ''}: ${use}. Default ${radii[step]}.`, type: 'number', minimum: 0, maximum: 16384,
+        }]))), errorMessage: RADIUS },
+      ],
+      defaultSnippets: [{ label: '12', description: 'All corners', body: '^${1:12}' }, { label: '{ "lg": 12 }', description: 'Single steps', body: { lg: '^${1:12}' } }],
+    },
+    spacing: { description: 'One step of space, in pixels: `p-4` is four of them. Default 4.', type: 'number', exclusiveMinimum: 0, maximum: 64, errorMessage: 'A number of pixels, more than 0.', defaultSnippets: [{ label: '4', body: '^${1:4}' }] },
+    duration: steps('How long movement takes, in milliseconds.', Object.fromEntries(['fast', 'base', 'slow'].map(step => [step, {
+      description: `\`duration-${step}\`. Default ${times[step]}.`, type: 'number', minimum: 0, maximum: 10000, errorMessage: 'A number of milliseconds, such as 150.',
+      defaultSnippets: [{ label: String(times[step]), body: `^\${1:${times[step]}}` }],
+    }]))),
+    ease: steps('How movement starts and ends, as in CSS: "ease-out" or "cubic-bezier(0, 0, 0.2, 1)".', Object.fromEntries(Object.entries({
+      standard: 'what changes in place', enter: 'what comes in', exit: 'what leaves',
+    }).map(([step, use]) => [step, {
+      description: `\`ease-${step}\`: ${use}.`, type: 'string',
+      pattern: '^(linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\\([^()]*\\))$', patternErrorMessage: 'As in CSS: "ease-out" or "cubic-bezier(0, 0, 0.2, 1)".',
+    }]))),
+    extends: { description: 'A theme file to start from, by its path from this one, such as "./brand.json". What this file writes wins.', type: 'string', pattern: '^\\.\\.?/', patternErrorMessage: 'A path from this file, such as "./brand.json".' },
+    $schema: { description: 'Gives your editor this help.', type: 'string', defaultSnippets: [{ body: `${host ? '..' : '.'}/.lingxia/theme.schema.json` }] },
+  });
+  const list = { type: 'array', minItems: 1, maxItems: 8, errorMessage: LIST, items: ref('color') };
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    title: host ? 'The theme of an app' : 'The theme of an lxapp',
+    type: 'object', additionalProperties: false, errorMessage: 'A theme has no such key.', properties,
+    definitions: {
+      color: color(COLOR),
+      ground: looks('color', kept('light'), kept('dark'), NAMED.ground),
+      ink: looks('color', kept('light'), kept('dark'), NAMED.ink),
+      one: { anyOf: [color(ONE), looks('color', made('light'), made('dark'), ONE)] },
+      list,
+      lists: { anyOf: [list, looks('list', made('light'), made('dark'), LIST)] },
+    },
+  };
+}

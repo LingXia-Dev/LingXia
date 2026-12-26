@@ -465,8 +465,10 @@ fn host_theme_of(template: &InstalledTemplate) -> Result<Option<(PathBuf, lingxi
         return Ok(None);
     };
     let path = resolve_owned_path(&template.root, theme, "host theme")?;
-    let pack = crate::theme::load(Some(&path))
+    let mut pack = crate::theme::load(Some(&path))
         .with_context(|| format!("Host theme of template `{}`", template.slug))?;
+    // Every template may call its file the same; its slug tells them apart in a log.
+    pack.name.clone_from(&template.slug);
     Ok(Some((path, pack)))
 }
 
@@ -1631,12 +1633,10 @@ mod tests {
     #[test]
     fn a_template_names_the_host_theme_its_apps_run_under() {
         let root = tempdir().unwrap();
-        write_host_manifest(
-            root.path(),
-            r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
-        );
+        write_host_manifest(root.path(), r##"{ "accent": "#0067DF" }"##);
         let (_, pack) = host_theme_of(&installed(root.path())).unwrap().unwrap();
-        assert_eq!(pack.name, "harbor");
+        assert_eq!(pack.name, "example-kit");
+        assert_eq!(pack.accent.unwrap().seed.hex(), "#0067df");
 
         let root = tempdir().unwrap();
         write_manifest(root.path());
@@ -1648,7 +1648,7 @@ mod tests {
         let root = tempdir().unwrap();
         write_host_manifest(
             root.path(),
-            r##"{"name":"faint","version":1,"appearance":{"light":{"text":"#f0f0f0"}}}"##,
+            r##"{ "colors": { "text": { "light": "#f0f0f0" } } }"##,
         );
         let error = load_manifest(root.path()).unwrap_err();
         assert!(format!("{error:#}").contains("host theme"), "{error:#}");

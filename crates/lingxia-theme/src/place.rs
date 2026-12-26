@@ -1,40 +1,11 @@
-//! Reads a pack so that what is wrong with it is reported with its place in the file.
+//! Reads a pack so that what is wrong with it is reported with its place in it.
 
 use std::collections::BTreeMap;
 
 use serde::de::{Deserialize, Deserializer, Error};
 use serde_json::Value;
 
-use crate::{AppColor, Appearances, Rgba, color::closest};
-
-/// The top level of a theme file: a pack's fields and the two only its file has.
-const FILE_KEYS: [&str; 12] = [
-    "$schema",
-    "extends",
-    "name",
-    "version",
-    "names",
-    "appearance",
-    "colors",
-    "accent",
-    "type",
-    "shape",
-    "space",
-    "motion",
-];
-
-/// Why a theme file may not have `key` at its top level; `None` when it may.
-pub fn unknown_key(key: &str) -> Option<String> {
-    if FILE_KEYS.contains(&key) {
-        return None;
-    }
-    let meant = closest(key, FILE_KEYS.into_iter())
-        .map_or(String::new(), |name| format!("; did you mean {name}?"));
-    Some(format!(
-        "unknown key {key}{meant} (a theme has {})",
-        FILE_KEYS.join(", ")
-    ))
-}
+use crate::{AppColor, Appearances, LabelColor, Rgba};
 
 fn color_at<E: Error>(place: &str, value: Value) -> Result<Rgba, E> {
     Rgba::deserialize(value).map_err(|why| E::custom(format!("{place}: {why}")))
@@ -50,13 +21,7 @@ pub(crate) fn app_colors<'de, D: Deserializer<'de>>(
     BTreeMap::<String, Value>::deserialize(deserializer)?
         .into_iter()
         .map(|(name, value)| {
-            for look in [
-                "light",
-                "dark",
-                "high-contrast-light",
-                "high-contrast-dark",
-                "on-color",
-            ] {
+            for look in ["light", "dark", "high-contrast-light", "high-contrast-dark"] {
                 if let Some(color) = value.get(look) {
                     color_at::<D::Error>(&format!("colors.{name}.{look}"), color.clone())?;
                 }
@@ -66,6 +31,29 @@ pub(crate) fn app_colors<'de, D: Deserializer<'de>>(
                 .map_err(|why| D::Error::custom(format!("colors.{name}: {why}")))
         })
         .collect()
+}
+
+impl<'de> Deserialize<'de> for LabelColor {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Value::deserialize(deserializer)?;
+        let Value::Object(looks) = value else {
+            return color_at("on-color", value).map(LabelColor::Both);
+        };
+        let (mut light, mut dark) = (None, None);
+        for (look, value) in looks {
+            let slot = match look.as_str() {
+                "light" => &mut light,
+                "dark" => &mut dark,
+                _ => {
+                    return Err(D::Error::custom(format!(
+                        "on-color: unknown look {look}; use light or dark"
+                    )));
+                }
+            };
+            *slot = Some(color_at::<D::Error>(&format!("on-color.{look}"), value)?);
+        }
+        Ok(LabelColor::Looks { light, dark })
+    }
 }
 
 impl<'de> Deserialize<'de> for Appearances {

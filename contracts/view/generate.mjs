@@ -19,6 +19,7 @@ import {
   typedTrait,
 } from './schema.mjs';
 import { docs } from './docs.mjs';
+import { themeFileSchema } from './theme-file.mjs';
 import { webgpuStream } from './webgpu.mjs';
 import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
 import { genericFamilies } from '../../packages/lingxia-view/src/style/font.js';
@@ -386,91 +387,6 @@ function surfaceRoles(schema) {
 function ground_(key) {
   const found = key.match(/^([a-z][a-z0-9-]*)(?:\/(\d{1,2}) over ([a-z][a-z0-9-]*))?$/);
   return found && { role: found[1], percent: found[2] && Number(found[2]), under: found[3] };
-}
-
-/** JSON Schema for a theme file, so editors complete role names and flag bad colors. */
-function themeSchema(schema) {
-  // Hover and pressed shades come from their solid fill, an internal role from the one it stands for; a theme writes neither.
-  const roles = schema.roles.filter(role => !role.internal && !/-solid-(hover|pressed)$/.test(role.name));
-  const color = { type: 'string', minLength: 1 };
-  const look = {
-    type: 'object',
-    additionalProperties: false,
-    properties: Object.fromEntries(roles.map(role => [role.name, { ...color, description: role.doc }])),
-  };
-  const steps = family => {
-    const keys = schema.scales.filter(scale => scale.family === family).map(scale => scale.pack.split('.').pop());
-    return { type: 'object', additionalProperties: false, properties: Object.fromEntries(keys.map(key => [key, { type: 'number', minimum: 0 }])) };
-  };
-  const looks = ['light', 'dark', 'high-contrast-light', 'high-contrast-dark'];
-  const out = {
-    $schema: 'http://json-schema.org/draft-07/schema#',
-    title: 'LingXia theme',
-    type: 'object',
-    required: ['name', 'version'],
-    additionalProperties: false,
-    properties: {
-      $schema: { type: 'string' },
-      name: { type: 'string', minLength: 1 },
-      version: { const: 1 },
-      extends: { type: 'string', minLength: 1, description: '`default`, or the id of another theme beside this one; filled in at build.' },
-      names: { type: 'string', minLength: 1, description: 'A design system\'s names for the steps, written into the generated tokens: a names map file (`./names.json`), or a package whose package.json declares `lingxia.names`.' },
-      appearance: {
-        type: 'object',
-        additionalProperties: false,
-        properties: Object.fromEntries(looks.map(name => [name, { $ref: '#/definitions/look' }])),
-      },
-      colors: {
-        type: 'object',
-        maxProperties: 32,
-        additionalProperties: {
-          type: 'object',
-          required: ['light', 'dark', 'use'],
-          additionalProperties: false,
-          properties: {
-            ...Object.fromEntries(looks.map(name => [name, color])),
-            use: { enum: ['graphic', 'text', 'fill'] },
-            on: { type: 'array', items: { enum: groundRoles(schema).map(role => role.name) } },
-            'on-color': color,
-          },
-        },
-      },
-      accent: {
-        type: 'object',
-        required: ['seed'],
-        additionalProperties: false,
-        properties: { seed: color, derive: { type: 'boolean' } },
-      },
-      type: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          family: {
-            type: 'object', additionalProperties: false,
-            description: 'The faces sans-serif, serif and monospace draw in: a family the lxapp declares with @font-face, or "system".',
-            properties: Object.fromEntries(['sans', 'serif', 'mono'].map(slot => [slot, { type: 'string', minLength: 1, maxLength: 64, pattern: '^[^,]+$' }])),
-          },
-          scale: steps('type'), leading: steps('leading'),
-        },
-      },
-      shape: { type: 'object', additionalProperties: false, properties: { radius: steps('radius') } },
-      space: { type: 'object', additionalProperties: false, properties: { unit: { type: 'number', exclusiveMinimum: 0 } } },
-      motion: {
-        type: 'object',
-        additionalProperties: false,
-        properties: {
-          fast: { type: 'integer', minimum: 0 },
-          base: { type: 'integer', minimum: 0 },
-          slow: { type: 'integer', minimum: 0 },
-          easing: { type: 'string' },
-          enter: { type: 'string' },
-          exit: { type: 'string' },
-        },
-      },
-    },
-    definitions: { look },
-  };
-  return `${JSON.stringify(out, null, 2)}\n`;
 }
 
 function themeRust(schema) {
@@ -1769,10 +1685,13 @@ export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
   const api = (await readFile(join(contractsRoot, 'api.d.ts'), 'utf8')).replace(/\r\n/g, '\n');
+  const pack = JSON.parse(await readFile(join(repositoryRoot, 'crates/lingxia-theme/packs/default.json'), 'utf8'));
+  const themeFile = host => `${JSON.stringify(themeFileSchema(schema, pack, host), null, 2)}\n`;
   const generated = {
     'crates/lingxia-view/src/protocol/generated.rs': rust(schema),
     'crates/lingxia-theme/src/generated.rs': themeRust(schema),
-    'packages/lingxia-view/schemas/theme.schema.json': themeSchema(schema),
+    'tools/lingxia-cli/schemas/lxapp-theme.schema.json': themeFile(false),
+    'tools/lingxia-cli/schemas/host-theme.schema.json': themeFile(true),
     'crates/lingxia-lxapp/src/page/view_limits.rs': lxappLimits(schema),
     'packages/lingxia-view/src/generated/wire.js': wire(schema),
     'packages/lingxia-view/src/generated/testing.js': testingFields(schema),

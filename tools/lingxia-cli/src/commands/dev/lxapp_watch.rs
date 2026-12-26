@@ -452,17 +452,14 @@ fn run_watch(
         }
         None => None,
     };
-    for dir in host_themes.iter().flat_map(HostThemes::folders) {
-        // Where an lxapp's watch covers it already, a second one would end the first.
-        if roots.iter().any(|root| root.path == dir)
-            || subtrees.iter().any(|subtree| dir.starts_with(subtree))
-        {
-            continue;
-        }
-        if let Err(err) = watcher.watch(&dir, RecursiveMode::NonRecursive) {
-            eprintln!("⚠ lxapp watch: {}: {err}", dir.display());
-        }
-    }
+    let mut theme_dirs: BTreeSet<PathBuf> = BTreeSet::new();
+    refresh_theme_dirs(
+        &mut watcher,
+        &roots,
+        host_themes.as_ref(),
+        &subtrees,
+        &mut theme_dirs,
+    );
     let mut host_theme_dirty = false;
 
     let outputs: Vec<PathBuf> = roots
@@ -634,6 +631,14 @@ fn run_watch(
                         .map(|root| root.app_id.clone())
                         .collect();
                     if of_host || !of_lxapps.is_empty() {
+                        // The save may start it from another file.
+                        refresh_theme_dirs(
+                            &mut watcher,
+                            &roots,
+                            host_themes.as_ref(),
+                            &subtrees,
+                            &mut theme_dirs,
+                        );
                         host_theme_dirty |= of_host;
                         themes_dirty.extend(of_lxapps);
                         continue;
@@ -1684,45 +1689,111 @@ fn regenerate_native(app_id: &str, dir: &Path, type_checks: &mut TypeChecks) {
     }
 }
 
-/// The lxapp's own `theme.json`, at its root, or a theme it extends.
+/// The lxapp's own `theme.json`, at its root, or a file it extends, wherever that lies.
 pub(super) fn is_lxapp_theme(root: &Path, path: &Path) -> bool {
+    is_json(path) && theme_files(&root.join(crate::theme::THEME_PATH)).contains(path)
+}
+
+fn is_json(path: &Path) -> bool {
     path.extension().is_some_and(|ext| ext == "json")
-        && path.starts_with(root)
-        && crate::theme::files(&root.join(crate::theme::THEME_PATH))
-            .iter()
-            .any(|file| file == path)
+}
+
+/// The files of the theme at `path`, as events name them: with their folders resolved.
+fn theme_files(path: &Path) -> BTreeSet<PathBuf> {
+    crate::theme::files(path)
+        .iter()
+        .map(|file| {
+            let file = strip_verbatim_prefix(file);
+            match (file.parent().map(dunce::canonicalize), file.file_name()) {
+                (Some(Ok(dir)), Some(name)) => dir.join(name),
+                _ => file.to_path_buf(),
+            }
+        })
+        .collect()
+}
+
+/// Watches every folder a theme is read from that no other watch covers.
+fn refresh_theme_dirs(
+    watcher: &mut RecommendedWatcher,
+    roots: &[WatchRoot],
+    host_themes: Option<&HostThemes>,
+    subtrees: &BTreeSet<PathBuf>,
+    dirs: &mut BTreeSet<PathBuf>,
+) {
+    let of_lxapps = roots
+        .iter()
+        .flat_map(|root| folders_of(&root.path.join(crate::theme::THEME_PATH)));
+    let wanted = of_lxapps.chain(host_themes.into_iter().flat_map(HostThemes::folders));
+    for dir in wanted.collect::<BTreeSet<_>>() {
+        // A second watch would end the first.
+        if dirs.contains(&dir)
+            || roots.iter().any(|root| root.path == dir)
+            || subtrees.iter().any(|subtree| dir.starts_with(subtree))
+        {
+            continue;
+        }
+        match watcher.watch(&dir, RecursiveMode::NonRecursive) {
+            Ok(()) => {
+                dirs.insert(dir);
+            }
+            Err(err) => eprintln!("⚠ lxapp watch: {}: {err}", dir.display()),
+        }
+    }
+}
+
+/// The folders of a theme's files: folders, as an editor may save by replacing the file.
+fn folders_of(theme: &Path) -> BTreeSet<PathBuf> {
+    theme_files(theme)
+        .iter()
+        .filter_map(|file| file.parent())
+        .filter(|dir| dir.is_dir())
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 /// Where a session's host theme is saved.
 enum HostThemes {
-    /// The `--host-theme` file, and each theme it extends.
+    /// The `--host-theme` file, and each it extends.
     File(PathBuf),
-    /// The project's `themes/`: any `.json` file directly in it.
+    /// The project's `themes/`: any `.json` file directly in it, and each one of them extends.
     Dir(PathBuf),
 }
 
 impl HostThemes {
-    fn holds(&self, path: &Path) -> bool {
+    fn themes(&self) -> Vec<PathBuf> {
         match self {
-            Self::File(file) => crate::theme::files(file)
-                .iter()
-                .any(|own| path == strip_verbatim_prefix(own)),
-            Self::Dir(dir) => {
-                path.parent() == Some(dir) && path.extension().is_some_and(|ext| ext == "json")
-            }
+            Self::File(file) => vec![file.clone()],
+            Self::Dir(dir) => fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| Some(entry.ok()?.path()))
+                .filter(|path| is_json(path))
+                .collect(),
         }
     }
 
-    /// The folders to watch: folders, as an editor may save by replacing the file.
-    fn folders(&self) -> Vec<PathBuf> {
-        let folders = match self {
-            // A theme is extended from beside the file and from `themes/` there.
-            Self::File(file) => file.parent().map_or(Vec::new(), |dir| {
-                vec![dir.to_path_buf(), dir.join("themes")]
-            }),
-            Self::Dir(dir) => vec![dir.clone()],
-        };
-        folders.into_iter().filter(|dir| dir.is_dir()).collect()
+    fn holds(&self, path: &Path) -> bool {
+        is_json(path)
+            && (matches!(self, Self::Dir(dir) if path.parent() == Some(dir))
+                || self
+                    .themes()
+                    .iter()
+                    .any(|theme| theme_files(theme).contains(path)))
+    }
+
+    /// The folders to watch, `themes/` before it has a file included.
+    fn folders(&self) -> BTreeSet<PathBuf> {
+        let mut folders: BTreeSet<PathBuf> = self
+            .themes()
+            .iter()
+            .flat_map(|theme| folders_of(theme))
+            .collect();
+        if let Self::Dir(dir) = self
+            && dir.is_dir()
+        {
+            folders.insert(dir.clone());
+        }
+        folders
     }
 }
 
@@ -1901,25 +1972,39 @@ mod tests {
         assert!(is_lxapp_theme(root, &root.join("theme.json")));
         assert!(!is_lxapp_theme(root, &root.join("pages/theme.json")));
         let dir = tempfile::tempdir().unwrap();
-        let app = dir.path();
-        write(&app.join("theme.json"), r#"{"extends":"brand"}"#);
-        write(&app.join("themes/brand.json"), r#"{"extends":"missing"}"#);
-        write(&app.join("themes/other.json"), "{}");
-        assert!(is_lxapp_theme(app, &app.join("themes/brand.json")));
-        assert!(is_lxapp_theme(app, &app.join("themes/missing.json")));
-        assert!(!is_lxapp_theme(app, &app.join("themes/other.json")));
+        let project = dunce::canonicalize(dir.path()).unwrap();
+        let (app, shared) = (project.join("app"), project.join("shared"));
+        write(
+            &app.join("theme.json"),
+            r#"{ "extends": "../shared/brand.json" }"#,
+        );
+        write(
+            &shared.join("brand.json"),
+            r#"{ "extends": "./missing.json" }"#,
+        );
+        write(&shared.join("other.json"), "{}");
+        assert!(is_lxapp_theme(&app, &shared.join("brand.json")));
+        assert!(is_lxapp_theme(&app, &shared.join("missing.json")));
+        assert!(!is_lxapp_theme(&app, &shared.join("other.json")));
         let themes = HostThemes::Dir("/p/themes".into());
         assert!(themes.holds(Path::new("/p/themes/brand.json")));
         assert!(!themes.holds(Path::new("/p/themes/notes.md")));
         assert!(!themes.holds(Path::new("/p/lxapp/themes/brand.json")));
         let named = HostThemes::File(app.join("theme.json"));
         assert!(named.holds(&app.join("theme.json")));
-        assert!(named.holds(&app.join("themes/brand.json")), "it extends it");
-        assert!(!named.holds(&app.join("themes/other.json")));
+        assert!(named.holds(&shared.join("brand.json")), "it extends it");
+        assert!(!named.holds(&shared.join("other.json")));
         assert!(!named.holds(&app.join("lxapp.json")));
-        assert_eq!(named.folders(), [app.to_path_buf(), app.join("themes")]);
-        let nested = HostThemes::File(app.join("themes/other.json"));
-        assert_eq!(nested.folders(), [app.join("themes")], "only what is there");
+        assert_eq!(named.folders(), BTreeSet::from([app, shared.clone()]));
+        let folder = project.join("themes");
+        write(
+            &folder.join("ocean.json"),
+            r#"{ "extends": "../shared/other.json" }"#,
+        );
+        let themes = HostThemes::Dir(folder.clone());
+        assert!(themes.holds(&shared.join("other.json")));
+        assert!(!themes.holds(&shared.join("brand.json")));
+        assert_eq!(themes.folders(), BTreeSet::from([folder, shared]));
     }
 
     #[test]

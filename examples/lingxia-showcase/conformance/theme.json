@@ -1,6 +1,4 @@
 {
-  "name": "lingxia-conformance",
-  "version": 1,
-  "names": "@liulidesign/core",
-  "accent": { "seed": "#0f9d58", "derive": true }
+  "$schema": "./.lingxia/theme.schema.json",
+  "accent": "#0f9d58"
 }

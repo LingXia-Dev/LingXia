@@ -777,38 +777,32 @@ test('a palette class and a hex style are colors; dark: on a role and a malforme
   });
 });
 
-test("an app's own colors from theme.json are classes and style values; other names fail listing them", async () => {
-  const theme = JSON.stringify({ name: 'h', version: 1, colors: {
-    'trend-up': { light: '#0f7b3f', dark: '#5bd28a', use: 'text' },
-    'brand-band': { light: '#1d4ed8', dark: '#1e40af', use: 'fill' },
-  } });
+test("an app's own colors are classes and style values; other names fail listing them", async () => {
+  const colors = { surface: '#ffffff', 'app.brand-band': '#1d4ed8', 'app.on-brand-band': '#ffffff', 'app.trend-up': '#0f7b3f' };
   const page = `export function render() { return <view className="bg-brand-band border-trend-up"><text className="text-on-brand-band">A</text><text style={{ color: 'app.trend-up/40' }}>B</text></view>; }`;
-  await project({ 'theme.json': theme, 'page.tsx': page }, async (root, build) => {
+  await project({ 'page.tsx': page }, async root => {
+    const build = () => buildPages(root, ['page.tsx'], join(root, 'dist'), {}, { messages: null, inputsRecord: join(root, 'inputs.json'), chunks: false, looks: { light: colors, dark: colors } });
     await build();
     await load(root);
     const view = tree(describePage());
     assert.equal(view.props.background, 'app.brand-band');
     assert.equal(view.props.borderColor, 'app.trend-up');
     assert.deepEqual(view.children.map(child => child.props.color), ['app.on-brand-band', 'app.trend-up/40']);
-    const fails = async (source, message) => {
-      await writeFile(join(root, 'page.tsx'), source);
-      await assert.rejects(build(), error => { assert.ok(error.message.includes(message), error.message); return true; });
-    };
-    await fails(`export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`,
-      `VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colors: app.trend-up, app.brand-band, app.on-brand-band`);
-    await writeFile(join(root, 'theme.json'), JSON.stringify({ name: 'h', version: 1, colors: { center: { light: '#0f7b3f', dark: '#5bd28a', use: 'graphic' } } }));
-    await fails(page, 'theme.json: VIEW_COLOR: color center would make bg-center, which Tailwind already defines; rename it');
+    await writeFile(join(root, 'page.tsx'), `export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`);
+    await assert.rejects(build(), error => {
+      assert.ok(error.message.includes(`VIEW_COLOR: color: app.trend-down is not in this app's theme; this app's colors: app.brand-band, app.on-brand-band, app.trend-up`), error.message);
+      return true;
+    });
   });
 });
 
 test('text on a gradient over an app color names its pair and reads against every stop in each look', async () => {
-  const theme = JSON.stringify({ name: 'h', version: 1, colors: { 'brand-band': { light: '#1d4ed8', dark: '#1e40af', use: 'fill' } } });
   const page = className => `export function render() { return <view className="${className}"><text>A</text></view>; }`;
   const looks = {
     light: { 'app.brand-band': '#1d4ed8', 'app.on-brand-band': '#ffffff', accent: '#2a55e0', 'accent-soft': '#fff6a0', text: '#172033' },
     dark: { 'app.brand-band': '#1e40af', 'app.on-brand-band': '#e6e9f0', accent: '#1e3a8a', 'accent-soft': '#1e3a8a', text: '#e6e9f0' },
   };
-  await project({ 'theme.json': theme, 'page.tsx': page('bg-linear-to-r from-brand-band to-accent text-on-brand-band') }, async root => {
+  await project({ 'page.tsx': page('bg-linear-to-r from-brand-band to-accent text-on-brand-band') }, async root => {
     const build = options => buildPages(root, ['page.tsx'], join(root, 'dist'), {}, { messages: null, inputsRecord: join(root, 'inputs.json'), looks, ...options });
     await build();
     const fails = async (className, message) => {

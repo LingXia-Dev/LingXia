@@ -148,6 +148,35 @@ function viewPackageDigest() {
 
 const digestOf = path => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
 
+// What the lxapp's theme makes of each color; the CLI writes it beside the page types.
+const LOOKS = '.lingxia/theme/looks.json';
+
+/**
+ * The looks and the files they come from. Which own colors there are, the theme files say, so that one just added
+ * works at once; what each is, the looks say, once the CLI wrote them.
+ */
+function themeLooks(root) {
+  const made = existsSync(join(root, LOOKS)) ? JSON.parse(readFileSync(join(root, LOOKS), 'utf8')) : null;
+  const files = [LOOKS], names = [];
+  for (let path = join(root, 'theme.json'); path && !files.includes(relative(root, path));) {
+    files.push(relative(root, path));
+    if (!existsSync(path)) break;
+    // Some editors begin a file with a byte order mark.
+    const theme = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''));
+    for (const [name, color] of Object.entries(theme.colors ?? {})) {
+      if (!color?.use) continue;
+      names.push(`app.${name}`);
+      if (color.use === 'fill') names.push(`app.on-${name}`);
+    }
+    path = typeof theme.extends === 'string' ? resolve(dirname(path), theme.extends) : null;
+  }
+  const looks = Object.fromEntries(Object.entries(made ?? { light: {} }).map(([look, colors]) => [look, {
+    ...Object.fromEntries(Object.entries(colors).filter(([name]) => !name.startsWith('app.'))),
+    ...Object.fromEntries(names.map(name => [name, colors[name] ?? null])),
+  }]));
+  return { looks, files };
+}
+
 async function built(root, entry, messages) {
   const { buildPages } = await import('../../compiler/index.mjs');
   const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
@@ -161,11 +190,12 @@ async function built(root, entry, messages) {
   const out = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-'));
   try {
     // One self-contained module: the test host evaluates it without a chunk loader.
-    const result = await buildPages(root, [entry], out, {}, { chunks: false, messages, inputsRecord: join(out, 'gpu-inputs.json') });
+    const { looks, files: themeFiles } = themeLooks(root);
+    const result = await buildPages(root, [entry], out, {}, { chunks: false, messages, looks, inputsRecord: join(out, 'gpu-inputs.json') });
     const module = await readFile(join(out, entry.replace(/\.[jt]sx?$/, '.js')), 'utf8');
     if (cached) {
       // An installed package is outside the inputs; its version moves with package.json.
-      const files = [...Object.values(result.inputs ?? {}).flat(), 'package.json'];
+      const files = [...Object.values(result.inputs ?? {}).flat(), 'package.json', ...themeFiles];
       const inputs = Object.fromEntries(files.map(path => [path, digestOf(resolve(root, path))]));
       // Another test process may write the same record: each writes its own file, then renames.
       await mkdir(dir, { recursive: true });

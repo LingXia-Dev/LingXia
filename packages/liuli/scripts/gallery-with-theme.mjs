@@ -46,6 +46,6 @@ writeFileSync(join(gallery, 'theme.json'), `${JSON.stringify(theme, null, 2)}\n`
 const manifestPath = join(gallery, 'lxapp.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 manifest.appId = `${manifest.appId}-${name}`;
-manifest.appName = `${manifest.appName} (${theme.name})`;
+manifest.appName = `${manifest.appName} (${name})`;
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 console.log(gallery);
