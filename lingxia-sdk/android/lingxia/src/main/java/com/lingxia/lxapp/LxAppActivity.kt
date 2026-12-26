@@ -624,8 +624,10 @@ class LxAppActivity : AppCompatActivity() {
 
     /** Back in what lies over the page, topmost first: `UI_EVENT_RESULT_*`, or null when none took it. */
     private fun backInLayers(): Int? {
-        // The panel lies over everything else in the window.
-        if (TabBarOverflowSheet.handleBack(this)) return NativeApi.UI_EVENT_RESULT_HANDLED
+        // Either lies over everything else in the window.
+        if (CapsuleMenuBottomSheet.handleBack(this) || TabBarOverflowSheet.handleBack(this)) {
+            return NativeApi.UI_EVENT_RESULT_HANDLED
+        }
         if (LxAppBrowser.isShowing()) {
             // Before the page's own layers, as on Harmony.
             Log.d(TAG, "BackPress: dispatching to LxAppBrowser")
