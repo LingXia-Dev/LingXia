@@ -15,73 +15,57 @@ globalThis.LxAppSvc = class { constructor(app) { globalThis.app = app; } };
   return (script) => vm.runInContext(script, context);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const link = `{ scene: 8003, url: 'https://x.example/showcase/detail?id=7', path: 'pages/home/index', query: { id: '7' } }`;
+const link = `{ request: { link: { url: 'https://x.example/showcase/detail?id=7', path: '', query: { id: '7' } }, page: null, params: { id: '7' } }, asked: null }`;
 
-// Cold: onOpen runs after onLaunch settles. Before the deadline its target is the first page,
-// which the host opens; nothing is navigated.
+// A launch asks onLaunch, then onOpen with what was asked; a page of onLaunch's own ends it.
 {
   const run = world();
   const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`globalThis.order = [];
+  run(`globalThis.order = []; globalThis.first = undefined;
 __registerApp({
-  async onLaunch() { order.push('launch'); await Promise.resolve(); order.push('launched'); },
-  onOpen(link) { order.push('open'); return { page: 'detail', params: { id: link.query.id } }; },
+  async onLaunch({ link }) { order.push('launch'); await Promise.resolve(); order.push('launched'); return first; },
+  onOpen({ link }) { order.push('open'); return { page: 'detail', params: { id: link.query.id } }; },
 });`);
-  run(`app.onLaunch({ ...${link}, launchDeadline: Date.now() + 60000 }).then((first) => { globalThis.first = first; })`);
-  await settle();
+  const launch = async () => {
+    run(`order = []; app.onLaunch(${link}).then((answer) => { globalThis.answer = answer; })`);
+    await settle();
+  };
+  await launch();
   assert.deepEqual(json('order'), ['launch', 'launched', 'open']);
-  assert.deepEqual(json('first'), { page: 'detail', params: { id: '7' } });
-  assert.deepEqual(json('went'), []);
+  assert.deepEqual(json('answer'), { page: 'detail', params: { id: '7' } });
+  run(`first = { page: 'onboarding' }`);
+  await launch();
+  assert.deepEqual(json('order'), ['launch', 'launched']);
+  assert.deepEqual(json('answer'), { page: 'onboarding' });
+  assert.deepEqual(json('went'), [], 'the host opens the first page');
 }
 
-// Cold, past the deadline: the start page opens, and the target is navigated to once it shows.
-{
-  const run = world();
-  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`__registerApp({ onOpen(link) { return { page: 'detail', params: { id: link.query.id } }; } });`);
-  run(`app.onLaunch(${link}).then((first) => { globalThis.first = first; })`);
-  await settle();
-  assert.equal(json('first'), 'start');
-  assert.deepEqual(json('went'), []);
-  run(`app.onShow({})`);
-  await settle();
-  assert.deepEqual(json('went'), [{ page: 'detail', params: { id: '7' } }]);
-}
-
-// Warm: onOpen runs from onShow; a show without a link and an empty return navigate nowhere.
-{
-  const run = world();
-  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`globalThis.shows = 0;
-__registerApp({ onShow() { shows += 1; }, onOpen(link) { return link.query.id === '7' ? { tab: 'home' } : undefined; } });`);
-  run(`app.onShow({ reason: 'foreground' })`);
-  run(`app.onShow({ scene: 8003, url: 'https://x.example/', query: {} })`);
-  await settle();
-  assert.deepEqual(json('went'), []);
-  run(`app.onShow(${link})`);
-  await settle();
-  assert.deepEqual(json('went'), [{ tab: 'home' }]);
-  assert.equal(run('shows'), 3, 'the app hook still runs');
-}
-
-// onLaunch gets only `{ link }`; onShow gets the landing page's params, without the link fields.
+// Each hook gets what its type says: onLaunch `{ link }`, onOpen the request, frozen.
 {
   const run = world();
   const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
   run(`globalThis.seen = [];
 __registerApp({
-  onLaunch(...args) { seen.push(['launch', args.length, Object.keys(args[0]), args[0].link.query.id]); },
-  onShow(args) { seen.push(['show', args]); },
-  onOpen() {},
+  onLaunch(...args) { seen.push(args); },
+  onOpen(...args) { seen.push(args, Object.isFrozen(args[0])); },
 });`);
-  run(`app.onLaunch(${link})`);
+  run(`globalThis.wire = ${link}; app.onLaunch(wire)`);
   await settle();
-  run(`app.onShow(${link})`);
+  const { request } = json('wire');
+  assert.deepEqual(json('seen'), [[{ link: request.link }], [request], true]);
+}
+
+// The host has a target followed that it did not open itself.
+{
+  const run = world();
+  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
+  run(`lx.nav.go = (...args) => { went.push(args); }; __registerApp({});`);
+  run(`__lxFollow({ page: 'cart', reuse: true }, 'onOpen', false); __lxFollow({ tab: 'home' }, 'onLaunch', true)`);
   await settle();
-  assert.deepEqual(json('seen'), [
-    ['launch', 1, ['link'], '7'],
-    ['show', { params: { id: '7' } }],
-  ]);
+  assert.deepEqual(json('went'), [[{ page: 'cart' }, { reuse: true }]]);
+  run(`app.onShow({ reason: 'open' })`);
+  await settle();
+  assert.deepEqual(json('went[1]'), [{ tab: 'home' }], 'after the first show');
 }
 
 // An App takes hooks only, and __registerDefinedApp checks the brand.
@@ -133,7 +117,7 @@ __registerApp({
   },
   async onLaunch() { throw new Error('launch'); },
 });`);
-  run(`app.onLaunch().then((first) => { globalThis.launchDecided = first; })`);
+  run(`app.onLaunch({ request: null }).then((first) => { globalThis.launchDecided = first; })`);
   run(`const page = { name: 'home', instance: 'p1' };
 const hook = (message) => ({ error: new Error(message), source: { kind: 'hook', hook: 'every' } });
 __LX_REPORT_FAILURE__(hook('flaky'), page);
@@ -176,8 +160,9 @@ for (let i = 0; i < 25; i += 1) __LX_REPORT_FAILURE__({ error: new Error('e' + i
   const run = world();
   run(`globalThis.logged = []; console.error = (...args) => logged.push(args.map(String).join(' '));
 __registerApp({ onOpen() { throw new Error('bad link'); } });`);
-  run(`app.onShow({ scene: 8003, url: 'https://x.example/', path: 'p', query: {} })`);
+  run(`app.onOpen(${link}).then((answer) => { globalThis.answer = answer; })`);
   await settle();
+  assert.equal(run('answer'), 'handled', 'nothing asked for opens');
   const logged = JSON.parse(run('JSON.stringify(logged)'));
   assert.equal(logged.length, 1);
   console.error = realError;

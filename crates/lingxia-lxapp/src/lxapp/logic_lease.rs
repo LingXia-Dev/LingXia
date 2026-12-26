@@ -213,7 +213,6 @@ impl LxApp {
         if self.session.is_cancelled() {
             self.session.revive();
         }
-        let launched = self.logic_launched();
         let unseen = !self.presented.load(Ordering::SeqCst)
             && !matches!(
                 self.status(),
@@ -230,9 +229,6 @@ impl LxApp {
             // Shown since `unseen` was read: `mark_shown` may have cleared the mark already.
             if self.presented.load(Ordering::SeqCst) {
                 self.windowless_start.store(0, Ordering::SeqCst);
-            }
-            if !launched {
-                self.launched_before_open.store(true, Ordering::SeqCst);
             }
         }
         self.ensure_app_launch_dispatched()

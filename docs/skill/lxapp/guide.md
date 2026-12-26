@@ -214,11 +214,15 @@ import { session } from './logic/session';
 
 export default defineApp({
   async onLaunch() {
-    // Once per Logic start. May return the first page; a cold App Link goes to `onOpen`.
+    // Once per Logic start. May return the first page.
     const loaded = await session.ready;  // { ok: true } or { ok: false, error }; never rejects
     if (!loaded.ok) console.warn('session not restored', loaded.error);
   },
-  onShow({ reason }) {},  // also onHide, onScreenshot, onOpen, onError
+  onOpen({ page }) {
+    // A page, params or a link was asked for; it opens by itself unless this answers another.
+    if (page === 'orders' && !session.get().userId) return { page: 'sign-in' };
+  },
+  // also onShow, onHide, onScreenshot, onError
 });
 ```
 

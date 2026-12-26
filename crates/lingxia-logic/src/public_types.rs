@@ -35,24 +35,28 @@ rong::js_api! {
     id: string;
 } | CanceledResult"###;
 
-        /// What `defineApp({...})` takes: the lxapp's lifecycle hooks.
+        /// What `defineApp({...})` takes: the lxapp's lifecycle hooks. What is asked for opens by
+        /// itself. `onOpen` hears it first and may answer something else. `onShow` and `onHide`
+        /// only say whether a person can see the lxapp, strictly in turn.
         type AppConfig = r###"{
     /**
      * Runs once when the lxapp starts, before its first page. A returned page or tab is the
-     * first page (signed out → onboarding), and the cold `link` then skips `onOpen`. Decide
-     * locally: with a cold link's `onOpen` it holds the launch screen at most 1.5 s, after which
-     * the start page opens and a late target is navigated to.
+     * first page (signed out → onboarding), and `onOpen` is then not asked. Decide locally: with
+     * `onOpen` it holds the launch screen at most 1.5 s, and a late target is navigated to.
      */
     onLaunch?: (launch: LaunchInfo) => NavTarget | void | Promise<NavTarget | void>;
     /**
-     * An App Link from outside: cold, when `onLaunch` returned nothing, before the first page
-     * (its target is the first page); warm, before `onShow`. Turn its untrusted strings into a
-     * target here; returning nothing opens the start page cold and stays where the app is warm.
+     * A page, params or a link was asked of the lxapp: an App Link, a notification,
+     * `lx.nav.go({ app, page })`. The page asked for waits for the answer. Nothing opens it, a
+     * target opens in its place, `'handled'` opens no more. One that throws opens nothing.
+     *
+     * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
+     * after 1.5 s, and a late answer is then followed.
      */
-    onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
-    /** Runs each time the lxapp comes to the front. */
+    onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
+    /** A person can see the lxapp now. */
     onShow?: (event: AppShowEvent) => unknown;
-    /** Runs each time the lxapp leaves the front. */
+    /** A person can no longer see it. Save here: there may be no second one before it ends. */
     onHide?: (event: AppHideEvent) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
     onScreenshot?: () => unknown;
@@ -181,7 +185,22 @@ rong::js_api! {
     link: OpenLink | null;
 }"###;
 
-        /// An inbound App Link, as `App.onOpen` receives it.
+        /// What `App` `onOpen` hears. Bringing the lxapp up with neither page, params nor link
+        /// asks for nothing.
+        type OpenRequest = r###"{
+    /** The App Link it came by, or `null`. */
+    link: OpenLink | null;
+    /** The page that opens when `onOpen` answers nothing; `null` when none was named. */
+    page: string | null;
+    /** That page's params, or a link's query; `{}` without any. From outside, they are untrusted. */
+    params: PageParams;
+}"###;
+
+        /// What `App` `onOpen` returns: nothing, a target in place of the page asked for (`reuse`
+        /// as in `lx.nav.go`), or `'handled'`.
+        type OpenAnswer = r###"NavTarget | (PageTarget & { reuse: true }) | 'handled' | void"###;
+
+        /// An inbound App Link.
         type OpenLink = r###"{
     /** The link exactly as the OS delivered it. Untrusted. */
     url: string;
@@ -195,10 +214,6 @@ rong::js_api! {
         type AppShowEvent = r###"{
     /** It was opened, another lxapp gave back the front, or the whole app came to the foreground. */
     reason: 'open' | 'switchBack' | 'foreground';
-    /** The name of the page a link or switch-back lands on. */
-    page?: string;
-    /** That page's params. */
-    params?: PageParams;
 }"###;
 
         /// Why the lxapp can no longer be seen, as `App` `onHide` receives it.
@@ -246,7 +261,7 @@ rong::js_api! {
         /// lxapp as `lx.nav.go` takes it, or `{ activate }`, `{ route }`,
         /// `{ appLink }`. One destination per target; a mix is a parameter error.
         /// An lxapp already open, such as docked as an aside, comes back where it
-        /// is, and `page` and `params` reach its App `onShow` (`reason: 'switchBack'`).
+        /// is, and the page opens there: see `App` `onOpen`.
         type HostTarget = r###"PageTarget | (TabTarget & { params?: never }) | Omit<AppTarget, 'channel' | 'version'> | ActivateTarget | RouteTarget | AppLinkTarget"###;
 
         /// A target that only brings the product forward.

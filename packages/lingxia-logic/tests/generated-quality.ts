@@ -107,9 +107,9 @@ const notifyPermission: Promise<PermissionState> = lx.device.permission.get('not
 void lx.device.permission.get('microphone');
 const hostOs: HostOs = lx.host.info.os;
 const deviceOs: HostOs = lx.device.info.os;
-const showEvent: AppShowEvent = { reason: "switchBack", page: "home", params: { id: 7 } };
-// @ts-expect-error an App Link reaches `onOpen`; `onShow` carries no scene
-const sceneEvent: AppShowEvent = { reason: "foreground", scene: 8003 };
+const showEvent: AppShowEvent = { reason: "switchBack" };
+// @ts-expect-error a page asked for reaches `onOpen`; `onShow` only says that it is seen
+const pageEvent: AppShowEvent = { reason: "switchBack", page: "home" };
 // @ts-expect-error an lxapp is shown when it opens, never hidden
 const hideEvent: AppHideEvent = { reason: "open" };
 // @ts-expect-error binding-layer class names are not part of the public contract
@@ -152,7 +152,7 @@ export type GeneratedQualityGate = [
   typeof hostOs,
   typeof deviceOs,
   typeof showEvent,
-  typeof sceneEvent,
+  typeof pageEvent,
   typeof hideEvent,
   _NoJsVideoContext,
   typeof videoSize,

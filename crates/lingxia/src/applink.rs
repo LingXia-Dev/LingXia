@@ -1,5 +1,5 @@
 use lingxia_service::applink::AppLinkTarget;
-use lxapp::{LxAppStartupOptions, Scene};
+use lxapp::LxAppStartupOptions;
 
 pub(crate) fn install_handler() {
     lingxia_service::applink::register_handler(open_target);
@@ -31,7 +31,6 @@ fn open_target(target: AppLinkTarget) -> i32 {
     let options = LxAppStartupOptions::new(&target.path)
         .set_query(target.query)
         .set_release_type(release_type)
-        .set_scene(Scene::AppLink)
         .set_link_url(target.url);
 
     std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {

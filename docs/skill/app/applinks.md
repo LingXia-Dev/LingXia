@@ -34,32 +34,30 @@ Do not put a store URL in `appLinks.hosts`: those hosts open this app.
 ## Product URLs
 
 `https://app.example.com/app/auth/reset-password?code=…&email=…` reaches
-`App.onOpen` as `{ url, path: "", query: { code, email } }`: `url` is the link
-exactly as delivered, fragment included. Nothing is consumed or rewritten, and
-the link always opens home.
+`App.onOpen` as `{ link: { url, path: "", query: { code, email } }, page: null, params }`:
+`url` is the link exactly as delivered, fragment included, and `params` its query. Nothing is
+consumed or rewritten, and the link always opens home.
 
 ```ts
 import { defineApp } from '@lingxia/logic';
 
 export default defineApp({
-  // Cold (before the first page, when onLaunch returned nothing) and warm (before onShow).
-  onOpen(link) {
+  onOpen({ link }) {
+    if (!link) return;  // a page asked for by a notification or another lxapp opens by itself
     const { pathname, searchParams } = new URL(link.url);
     // Route from an allowlist: `url` can come from a scanned code, a push payload, or any email.
     if (pathname === '/app/auth/reset-password') {
       return { page: 'reset', params: { code: searchParams.get('code') ?? '' } };
     }
-    // Nothing returned: the start page when cold, stay where the app is when warm.
+    // Nothing returned: this link names no page, so the app starts, or stays, where it is.
   },
 });
 ```
 
-Cold, the returned page or tab is the first page; `onLaunch({ link })` can
-return its own instead (signed out → onboarding), and then `onOpen` is skipped.
-The two together hold the launch screen at most 1.5 s, then the start page
-opens and a late target is navigated to. Warm, the target is navigated to.
-`onShow` does not see the link. Never feed a query value straight into
-`lx.nav.go` as a page name.
+A [`/lxapp/open`](#the-lxapp-namespace) link names a page, which `onOpen` gets as `page` and which
+opens unless it answers something else. When it answers, what a failure and a late answer do, and
+`onLaunch({ link })`: [Lifecycle](../lxapp/lifecycle.md#app-hooks). Never feed a query value
+straight into `lx.nav.go` as a page name.
 
 ## Well-known files
 

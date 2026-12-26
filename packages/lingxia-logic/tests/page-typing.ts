@@ -32,10 +32,10 @@ getApp;
 App;
 
 defineApp({
-  onOpen(link) {
-    const from: string = link.url;
-    if (link.query.id) return { page: 'detail', params: { id: link.query.id } };
-    return from ? { tab: 'home' } : undefined;
+  async onOpen({ link, page, params }) {
+    if (link?.query.id) return { page: 'detail', params: { id: link.query.id } };
+    if (page === null) return Object.keys(params).length ? 'handled' : undefined;
+    return page.startsWith('home') ? { tab: 'home' } : { page: 'detail', params: { id: '1' }, reuse: true };
   },
 });
 
@@ -55,6 +55,6 @@ defineApp({
 });
 
 defineApp({
-  // @ts-expect-error onOpen returns a navigation target, not a page name
+  // @ts-expect-error onOpen answers a navigation target, not a page name
   onOpen: () => 'detail',
 });

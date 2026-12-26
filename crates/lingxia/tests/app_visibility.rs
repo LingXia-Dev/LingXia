@@ -24,8 +24,11 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
         const hear = what => { globalThis.heard.push(what); };
         __registerApp({
             onLaunch() { globalThis.launches = (globalThis.launches ?? 0) + 1; },
-            onOpen(link) { hear(`link ${link.url}`); },
-            onShow(e) { globalThis.shownPage = e.page; hear(`show ${e.reason}` + (e.params?.id ? ` ${e.params.id}` : "")); },
+            onOpen({ link, params }) {
+                hear("asked " + (link ? link.url : params.id));
+                return "handled";
+            },
+            onShow(e) { hear(`show ${e.reason}`); },
             onHide(e) { hear(`hide ${e.reason}`); },
         });
         __registerPage("pages/home/index", {
@@ -224,10 +227,10 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     hears(HOME, &NOTHING).await;
     hears(OTHER, &NOTHING).await;
 
-    // Opened again, the lxapp hears of it once, with what it was opened with.
+    // Opened again, the lxapp hears what is asked of it, and then that it is seen.
     opens(OTHER, "?id=7");
     hears(HOME, &LEFT).await;
-    hears(OTHER, &["show switchBack 7"]).await;
+    hears(OTHER, &["asked 7", "show switchBack"]).await;
     presses_row(HOME);
     presses_row(OTHER);
     presses_row(HOME);
@@ -235,30 +238,29 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     assert!(app(HOME).is_shown() && !app(OTHER).is_shown());
     heard(HOME).await;
 
-    // A host that asks again for the page in front says nothing new, but a link waiting to be
-    // told goes with it, once.
+    // A host that asks again for the page in front says nothing new. A link is told once, and
+    // where the lxapp is in front already it hears nothing else.
     asks_again(HOME);
     hears(HOME, &NOTHING).await;
     let link = || {
         lxapp::LxAppStartupOptions::new(&format!("{PAGE}?id=9"))
-            .set_scene(lxapp::Scene::AppLink)
             .set_link_url("https://example.com/9".into())
     };
-    // Without `onShow` where it joins a show just made.
-    let told = |heard: Vec<String>| {
-        let links = heard.iter().filter(|what| what.starts_with("link"));
-        assert_eq!(links.count(), 1, "{heard:?}");
-    };
+    let by_link = "asked https://example.com/9";
     let platform = store().platform();
+    presses_row(OTHER);
+    heard(OTHER).await;
     platform.fail("show_lxapp", lingxia::Error::internal("no window"));
     assert!(lxapp::open_lxapp(HOME, link()).is_err());
     platform.succeed("show_lxapp");
-    presented(HOME);
-    told(heard(HOME).await);
+    opens(HOME, "");
+    let told = heard(HOME).await;
+    assert!(!told.iter().any(|what| what == by_link), "{told:?}");
+    heard(OTHER).await;
     lxapp::open_lxapp(HOME, link()).unwrap();
     presented(HOME);
     asks_again(HOME);
-    told(heard(HOME).await);
+    hears(HOME, &[by_link]).await;
 
     // With a browser tab in front no lxapp can be seen, whatever the host says of the last one.
     app(HOME)
@@ -297,7 +299,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     hears(OTHER, &BACK).await;
     hears(HOME, &NOTHING).await;
 
-    // So is an open, a first one too, with what it was opened with and the link it came by.
+    // So is an open, a first one too. What is asked meanwhile is heard at once, in order.
     presses_row(HOME);
     heard(HOME).await;
     heard(OTHER).await;
@@ -306,9 +308,9 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     opens(OTHER, "?id=2");
     opens(OTHER, "?id=3");
     asks_again(OTHER);
-    hears(OTHER, &NOTHING).await;
+    hears(OTHER, &["asked 2", "asked 3"]).await;
     app(HOME).host_window_seen(true);
-    hears(OTHER, &["show switchBack 3"]).await;
+    hears(OTHER, &BACK).await;
     app(HOME).host_window_seen(false);
     heard(OTHER).await;
     opens(LATE, "");
@@ -324,11 +326,9 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     app(LATE).set_active_main();
     presented(LATE);
     opens(LATE, "?id=4");
-    hears(LATE, &NOTHING).await;
+    hears(LATE, &[by_link, "asked 4"]).await;
     app(HOME).host_window_seen(true);
-    let links = heard(LATE).await;
-    assert_eq!(links.last().unwrap(), "show switchBack 4", "{links:?}");
-    told(links);
+    hears(LATE, &BACK).await;
 
     // The one a close leaves in front hears of it when it can be seen, too.
     app(HOME).host_window_seen(false);
@@ -379,9 +379,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     closes(LATE);
     hears(LATE, &["hide close"]).await;
     opens(LATE, "?id=8");
-    hears(LATE, &["show open 8"]).await;
-    let page = app(LATE).eval_logic("globalThis.shownPage".into()).await;
-    assert_eq!(page.unwrap(), "home");
+    hears(LATE, &["asked 8", "show open"]).await;
     // By a link, which leaves nothing behind for the open after it.
     let opens_link = || {
         lxapp::open_lxapp(LATE, link()).unwrap();
@@ -391,7 +389,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     closes(LATE);
     hears(LATE, &["hide close"]).await;
     opens_link();
-    hears(LATE, &["link https://example.com/9", "show open 9"]).await;
+    hears(LATE, &[by_link, "show open"]).await;
     closes(LATE);
     hears(LATE, &["hide close"]).await;
     opens(LATE, "");
@@ -399,15 +397,14 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     assert_eq!(launches(LATE).await, 1);
     assert_eq!(page_id(LATE), serde_json::Value::Null);
 
-    // Closed together with its Logic it launches again, and `onShow` has nothing to add.
+    // Closed together with its Logic it launches again, and is asked the same way.
     ends(LATE).await;
     opens(LATE, "?id=8");
-    hears(LATE, &["show open"]).await;
+    hears(LATE, &["asked 8", "show open"]).await;
     assert_eq!(launches(LATE).await, 1);
-    assert_eq!(page_id(LATE), "8");
     ends(LATE).await;
     opens_link();
-    hears(LATE, &["link https://example.com/9", "show open"]).await;
+    hears(LATE, &[by_link, "show open"]).await;
     assert_eq!(launches(LATE).await, 1);
     closes(LATE);
     presses_row(OTHER);
@@ -453,7 +450,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
             opens(HOME, "");
         }
         hears(HOME, &NOTHING).await;
-        hears(OTHER, &NOTHING).await;
+        hears(OTHER, &["asked 5"]).await;
         app(HOME).close_surface(&cover, "programmatic").unwrap();
         if returns {
             hears(HOME, &BACK).await;
@@ -461,7 +458,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
             presses_row(OTHER);
             hears(HOME, &LEFT).await;
         }
-        hears(OTHER, &["show switchBack 5"]).await;
+        hears(OTHER, &BACK).await;
         presses_row(HOME);
         hears(HOME, &BACK).await;
         hears(OTHER, &LEFT).await;
@@ -608,8 +605,6 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     hears(LATE, &NOTHING).await;
     app(HOME).host_window_seen(true);
     hears(LATE, &["show open", "page show"]).await;
-    let page = app(LATE).current_page().unwrap();
-    assert_eq!(page.automation_state().query["id"], "6");
 
     // A close takes the page with it, so a reopen nobody sees yet is heard once it is seen.
     closes(LATE);
@@ -617,16 +612,16 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     app(HOME).host_window_seen(false);
     opens(LATE, "");
     hears(LATE, &NOTHING).await;
-    // A page that was not shown is not hidden either, nor is one twice.
+    // One that was not shown is not hidden either, nor is one twice.
     closes(LATE);
-    hears(LATE, &["hide close"]).await;
+    hears(LATE, &NOTHING).await;
     opens(LATE, "");
     app(HOME).host_window_seen(true);
     hears(LATE, &["show open", "page show"]).await;
     presses_row(HOME);
     hears(LATE, &left).await;
     closes(LATE);
-    hears(LATE, &["hide close"]).await;
+    hears(LATE, &NOTHING).await;
     // Only an open one takes its Logic with it, which makes room for the next.
     opens(LATE, "");
     ends(LATE).await;

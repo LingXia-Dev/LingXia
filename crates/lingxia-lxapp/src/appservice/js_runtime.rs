@@ -3,10 +3,13 @@ use crate::bridge::{self, AppServiceCommand};
 use crate::error::EvalError;
 use crate::lx;
 use crate::lxapp::LxApp;
+use crate::lxapp::launch::{Answer, Taken};
 use crate::{debug, error, info, warn};
 use lingxia_error::code;
 
-use rong::{JSContext, JSResult, JSRuntime, JSValue, RongJSError, Source, error::HostError};
+use rong::{
+    JSContext, JSObject, JSResult, JSRuntime, JSValue, RongJSError, Source, error::HostError,
+};
 use rong_console as console;
 use rong_http as http;
 
@@ -258,6 +261,7 @@ static NEXT_LOGIC_CONTEXT: AtomicU64 = AtomicU64::new(1);
 fn begin_logic_context(lxapp: &LxApp) -> u64 {
     let context = NEXT_LOGIC_CONTEXT.fetch_add(1, Ordering::Relaxed);
     lxapp.logic_context.store(context, Ordering::SeqCst);
+    lxapp.set_on_open(None);
     context
 }
 
@@ -289,7 +293,7 @@ pub fn register_logic_visibility_observer(observer: fn(&JSContext, bool)) {
 }
 
 // Handles a typed AppService event
-/// Runs an App hook; for `onLaunch`, returns the first page it chose as JSON.
+/// Runs an App hook; `onLaunch` and `onOpen` return what they answered as JSON.
 async fn handle_app_service_event(
     worker_id: usize,
     ctx: &JSContext,
@@ -332,9 +336,9 @@ async fn handle_app_service_event(
         }
     };
 
-    if event == AppServiceEvent::OnLaunch {
-        return match svc.call_launch(ctx, args).await {
-            Ok(target) => (target != "null").then_some(target),
+    if matches!(event, AppServiceEvent::OnLaunch | AppServiceEvent::OnOpen) {
+        return match svc.call_answering(ctx, event, args).await {
+            Ok(answer) => Some(answer),
             Err(e) => {
                 let error = thrown_error(ctx, e);
                 error!(
@@ -367,6 +371,61 @@ async fn handle_app_service_event(
         }
     }
     None
+}
+
+/// Gives what `onLaunch` or `onOpen` answered to the open that waits for it, else follows it.
+async fn take_answer(
+    ctx: &JSContext,
+    lxapp: &Arc<LxApp>,
+    event: AppServiceEvent,
+    question: Option<String>,
+    answer: Option<String>,
+) {
+    let question: serde_json::Value = question
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let answer = Answer::from_json(answer);
+    let gate = question["gate"].as_u64();
+    let taken = match gate {
+        Some(gate) => lxapp.launch_gate.record(gate, &answer),
+        None => Taken::Late {
+            asked: event == AppServiceEvent::OnOpen,
+        },
+    };
+    if event == AppServiceEvent::OnLaunch {
+        // Its start-up work, and any navigation it awaited, is done.
+        lxapp.launch_settled.send_replace(true);
+    }
+    let Taken::Late { asked } = taken else {
+        return;
+    };
+    match answer {
+        Answer::Handled => {}
+        Answer::Asked if asked => lxapp.open_asked(question["asked"].as_str().map(str::to_owned)),
+        Answer::Asked => {}
+        Answer::Target(target) => {
+            // Logic that started with no page goes there once the first one shows.
+            let windowless = event == AppServiceEvent::OnLaunch && gate.is_none();
+            if !windowless && !takes_pages(lxapp).await {
+                return;
+            }
+            if let Ok(go) = ctx.global().get::<_, rong::JSFunc>("__lxFollow")
+                && let Ok(target) = JSObject::from_json_string(ctx, &target)
+            {
+                let _ = go.call::<_, JSValue>(None, (target, event.as_str(), windowless));
+            }
+        }
+    }
+}
+
+/// [`LxApp::takes_pages`], waited for off this thread, whose runtime keeps no time.
+async fn takes_pages(lxapp: &Arc<LxApp>) -> bool {
+    let (tx, rx) = oneshot::channel();
+    let app = lxapp.clone();
+    std::mem::drop(crate::executor::spawn(async move {
+        let _ = tx.send(app.takes_pages().await);
+    }));
+    rx.await.unwrap_or(false)
 }
 
 pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_error::Error> {
@@ -1276,15 +1335,14 @@ async fn handle_service_message(
                     // If an app handler awaits network/IO, blocking here can starve bridge handshake
                     // and other view messages, causing "Handshake timeout" even when transport is OK.
                     let appid = lxapp.appid.clone();
-                    let launched = (event == AppServiceEvent::OnLaunch).then(|| lxapp.clone());
                     context_lifecycle::spawn(ctx, move |ctx| async move {
-                        let target =
+                        let answers =
+                            matches!(event, AppServiceEvent::OnLaunch | AppServiceEvent::OnOpen);
+                        let question = args.clone().filter(|_| answers);
+                        let answer =
                             handle_app_service_event(worker_id, &ctx, appid, event, args).await;
-                        // onLaunch's promise has settled: its start-up work
-                        // (and any navigation it awaited) is done.
-                        if let Some(lxapp) = launched {
-                            lxapp.launch_gate.record(target);
-                            lxapp.launch_settled.send_replace(true);
+                        if answers {
+                            take_answer(&ctx, &lxapp, event, question, answer).await;
                         }
                     });
                 }

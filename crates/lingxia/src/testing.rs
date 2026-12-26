@@ -621,6 +621,11 @@ mod store {
             self.0.load_page(appid).await
         }
 
+        /// Makes the views `appid`'s pages wait for, which lets its Logic navigate to them.
+        pub async fn make_views(&self, appid: &str) -> crate::Result<()> {
+            self.0.make_views(appid).await
+        }
+
         /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.
         pub fn cover(&self, appid: &str, page: &str) -> crate::Result<String> {
             self.0.cover(appid, page)

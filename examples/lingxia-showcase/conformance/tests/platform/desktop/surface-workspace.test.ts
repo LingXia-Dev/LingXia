@@ -4795,15 +4795,15 @@ interface MovedHandleState {
   closes: string[];
 }
 
-/** The last App `onShow` Chat's Logic saw, as its `lxapp.ts` records it. */
-async function chatLastShow(
-  t: Fixture,
-): Promise<{ reason?: string; page?: string; params?: Record<string, string> } | null> {
+type ChatAsked = { page: string | null; params: Record<string, string> };
+
+/** What Chat's `onOpen` heard last, as its `lxapp.ts` records it. */
+async function chatAsked(t: Fixture): Promise<ChatAsked | null> {
   return t.automation.lxapp('lingxia-showcase-web').logic.eval(() => {
     const probe = (globalThis as unknown as {
-      showcaseAppState?: { lastShow?: { reason?: string; page?: string; params?: Record<string, string> } };
+      showcaseAppState?: { asked?: { page: string | null; params: Record<string, string> } };
     }).showcaseAppState;
-    return probe?.lastShow ?? null;
+    return probe?.asked ?? null;
   });
 }
 
@@ -4895,12 +4895,15 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
       return layout.activeMainId === 'lingxia-showcase-web' && !chatAsideSlot(layout) ? layout : undefined;
     }, 'Chat moved into the main');
     expect(switcherIds(mainLayout).includes('lingxia-showcase-web')).toBeTruthy();
-    const shownInMain = await waitForValue(async () => {
-      const last = await chatLastShow(t);
-      return last?.params?.step === 'main' ? last : undefined;
-    }, 'Chat App onShow for the move into main');
-    expect(shownInMain.reason).toBe('switchBack');
-    expect(shownInMain.page).toBe('about');
+    const askedInMain = await waitForValue(async () => {
+      const asked = await chatAsked(t);
+      return asked?.params.step === 'main' ? asked : undefined;
+    }, 'Chat asked for a page as it moved into main');
+    expect(askedInMain.page).toBe('about');
+    await waitForValue(async () => {
+      const { currentPage } = await t.automation.lxapp('lingxia-showcase-web').info();
+      return currentPage?.startsWith('pages/about/') || undefined;
+    }, 'Chat shows the page it was asked for');
 
     const toAside = await move({ placement: 'aside', edge: 'end', query: { step: 'aside' } });
     expect(toAside).toEqual({
@@ -4913,11 +4916,11 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
         : undefined;
     }, 'Chat moved back into the aside');
     expect(asideLayout.mains.includes('lingxia-showcase-web')).toBeFalsy();
-    const shownInAside = await waitForValue(async () => {
-      const last = await chatLastShow(t);
-      return last?.params?.step === 'aside' ? last : undefined;
-    }, 'Chat App onShow for the move into the aside');
-    expect(shownInAside.reason).toBe('switchBack');
+    const askedInAside = await waitForValue(async () => {
+      const asked = await chatAsked(t);
+      return asked?.params.step === 'aside' ? asked : undefined;
+    }, 'Chat asked for params as it moved into the aside');
+    expect(askedInAside.page).toBe(null);
   } finally {
     await app.logic.eval(() => {
       const globals = globalThis as unknown as OpenAppMoveGlobals;

@@ -881,6 +881,7 @@ mod switching {
             let app = manager.ensure_lxapp(appid.to_string(), reopen.release_type)?;
             app.open(
                 LxAppStartupOptions::new(&reopen.path)
+                    .start_only()
                     .set_release_type(reopen.release_type)
                     .set_open_mode(reopen.open_mode)
                     .set_panel_id(reopen.panel_id.clone())

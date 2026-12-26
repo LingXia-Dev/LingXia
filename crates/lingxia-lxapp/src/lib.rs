@@ -226,7 +226,7 @@ pub use provider::{
     register_lxapp_registry_provider, register_provider,
 };
 pub use startup::{
-    LxAppStartupOptions, Scene, append_page_query, parse_channel, parse_optional_channel,
+    LxAppStartupOptions, append_page_query, parse_channel, parse_optional_channel,
     parse_requested_channel,
 };
 pub use update::{

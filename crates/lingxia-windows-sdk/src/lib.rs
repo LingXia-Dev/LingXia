@@ -671,7 +671,7 @@ fn open_home_app_target(
     page: Option<&str>,
     query: Option<&serde_json::Value>,
 ) -> std::result::Result<(), String> {
-    let options = lxapp::LxAppStartupOptions::for_page(page, query)?;
+    let options = lxapp::LxAppStartupOptions::for_page(page, query)?.start_only();
     lxapp::open_lxapp(appid, options)
         .map(|_| ())
         .map_err(|error| error.to_string())

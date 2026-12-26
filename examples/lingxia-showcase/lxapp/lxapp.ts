@@ -108,17 +108,16 @@ export default defineApp({
     // Not awaited: the first page's onLoad waits for onLaunch.
     void lookUpPublicIp();
   },
-  onShow(event) {
+  onShow() {
     appState.lifecycle.shows++;
     appState.lifecycle.last = 'show';
-    appState.lifecycle.lastShow = event;
   },
   onHide() {
     appState.lifecycle.hides++;
     appState.lifecycle.last = 'hide';
   },
-  onOpen(link: OpenLink) {
-    return targetOfLink(link);
+  onOpen({ link }) {
+    return link ? targetOfLink(link) : undefined;
   },
 });
 

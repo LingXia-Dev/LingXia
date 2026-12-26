@@ -20,8 +20,7 @@ impl LxAppSvc {
 
         app_svc.assign_funcs(&obj)?;
         if let Ok(app) = crate::lxapp::LxApp::from_ctx(&ctx) {
-            app.launch_gate
-                .set_links_through_on_open(obj.get::<_, JSFunc>("onOpen").is_ok());
+            app.set_on_open(Some(obj.get::<_, JSFunc>("onOpen").is_ok()));
         }
 
         // Bind this AppSvc instance to the LxApp runtime context associated with ctx.
@@ -76,9 +75,14 @@ impl LxAppSvc {
         Ok(())
     }
 
-    /// Runs `onLaunch` and returns the first page it settled on, as JSON (`null` for none).
-    pub async fn call_launch(&self, ctx: &JSContext, args: Option<String>) -> JSResult<String> {
-        let Some(func) = self.event_handlers.get(&AppServiceEvent::OnLaunch) else {
+    /// Runs `onLaunch` or `onOpen` and returns what it settled on, as JSON (`null` for nothing).
+    pub async fn call_answering(
+        &self,
+        ctx: &JSContext,
+        event: AppServiceEvent,
+        args: Option<String>,
+    ) -> JSResult<String> {
+        let Some(func) = self.event_handlers.get(&event) else {
             return Ok("null".to_string());
         };
         let args_obj = args
@@ -174,17 +178,16 @@ mod rejection_tests {
 }
 
 #[cfg(all(test, feature = "js-appservice"))]
-mod launch_destination_tests {
+mod failure_tests {
     use rong::{JSEngine, Source};
 
-    /// Runs `script` after App.js with stubbed `LxAppSvc`/`lx.nav.go`; returns `log` as JSON.
+    /// Runs `script` after App.js with a stubbed `LxAppSvc`; returns `log` as JSON.
     fn run(script: &str) -> String {
         let runtime = <rong::RongJS as JSEngine>::runtime();
         let ctx = runtime.context();
         ctx.eval::<()>(Source::from_bytes(
             "globalThis.log = []; globalThis.LxAppSvc = class {}; \
-             globalThis.__LX_SESSION_ENDED__ = () => false; \
-             globalThis.lx = { nav: { go: (t) => { log.push(['go', t]); return { opened: Promise.resolve() }; } } };",
+             globalThis.__LX_SESSION_ENDED__ = () => false;",
         ))
         .unwrap();
         ctx.eval::<()>(Source::from_bytes(include_str!("scripts/App.js")))
@@ -194,142 +197,6 @@ mod launch_destination_tests {
             runtime.run_pending_jobs();
         }
         ctx.eval(Source::from_bytes("JSON.stringify(log)")).unwrap()
-    }
-
-    const LINK: &str = "{ scene: 8003, url: 'https://x.app/reset?c=1', path: '', query: { c: '1' }, launchDeadline: Date.now() + 60000 }";
-
-    fn launch(config: &str, options: &str) -> String {
-        run(&format!(
-            "const app = __registerApp({config}); \
-             app.onLaunch(JSON.stringify({options})).then((d) => {{ log.push(['decided', d]); app.onShow('{{}}'); }});"
-        ))
-    }
-
-    #[test]
-    fn on_launch_target_is_the_first_page_and_skips_on_open() {
-        let log = launch(
-            "{ onLaunch: ({ link }) => (log.push(['link', link.url]), { page: 'onboarding' }), onOpen: () => log.push(['onOpen']) }",
-            LINK,
-        );
-        assert_eq!(
-            log,
-            r#"[["link","https://x.app/reset?c=1"],["decided",{"page":"onboarding"}]]"#
-        );
-    }
-
-    #[test]
-    fn a_cold_link_reaches_on_open_before_the_first_page() {
-        let log = launch(
-            "{ onOpen: (link) => ({ page: 'reset', params: link.query }) }",
-            LINK,
-        );
-        assert_eq!(log, r#"[["decided",{"page":"reset","params":{"c":"1"}}]]"#);
-        let log = launch("{ onOpen: () => {} }", LINK);
-        assert_eq!(log, r#"[["decided","start"]]"#);
-    }
-
-    #[test]
-    fn without_a_link_or_target_the_requested_page_stays() {
-        let log = launch(
-            "{ onLaunch() {}, onOpen: () => log.push(['onOpen']) }",
-            "{ scene: 1001, launchDeadline: Date.now() + 60000 }",
-        );
-        assert_eq!(log, r#"[["decided",null]]"#);
-    }
-
-    #[test]
-    fn late_or_foreign_targets_open_after_the_first_page() {
-        let log = launch(
-            "{ onLaunch: () => ({ page: 'late' }) }",
-            "{ scene: 1001, launchDeadline: Date.now() - 1 }",
-        );
-        assert_eq!(log, r#"[["decided",null],["go",{"page":"late"}]]"#);
-        let log = launch("{ onOpen: () => ({ url: 'https://x.app' }) }", LINK);
-        assert_eq!(
-            log,
-            r#"[["decided","start"],["go",{"url":"https://x.app"}]]"#
-        );
-    }
-
-    #[test]
-    fn a_throwing_on_launch_opens_the_start_page_and_still_routes_the_link() {
-        let log = launch(
-            "{ onLaunch() { throw new Error('boom'); }, onOpen: () => ({ page: 'reset' }), onError: (f) => log.push(['onError', f.source.hook]) }",
-            LINK,
-        );
-        assert!(log.starts_with(r#"[["decided","start"]"#), "{log}");
-        assert!(log.contains(r#"["go",{"page":"reset"}]"#), "{log}");
-        assert!(log.contains(r#"["onError","onLaunch"]"#), "{log}");
-    }
-
-    /// A warm link after the first show: `again` runs before the link's `onShow`.
-    fn warm(config: &str, again: &str) -> String {
-        run(&format!(
-            "const app = __registerApp({config}); \
-             app.onLaunch('{{}}').then(() => {{ app.onShow('{{}}'); log.length = 0; {again} \
-             app.onShow(JSON.stringify({LINK})); }});"
-        ))
-    }
-
-    const ORDERED: &str = "{ onOpen: (link) => (log.push(['onOpen', link.url]), { page: 'reset' }), \
-                           onShow: () => log.push(['onShow']) }";
-
-    #[test]
-    fn a_warm_link_in_front_calls_on_open_then_on_show_once() {
-        let log = warm(ORDERED, "");
-        assert_eq!(
-            log,
-            r#"[["onOpen","https://x.app/reset?c=1"],["onShow"],["go",{"page":"reset"}]]"#
-        );
-    }
-
-    #[test]
-    fn a_warm_link_from_the_background_calls_on_open_then_on_show_once() {
-        let log = warm(
-            "{ onOpen: (link) => (log.push(['onOpen', link.url]), { page: 'reset' }), \
-               onShow: () => log.push(['onShow']), onHide: () => log.push(['onHide']) }",
-            "app.onHide('{}');",
-        );
-        assert_eq!(
-            log,
-            r#"[["onHide"],["onOpen","https://x.app/reset?c=1"],["onShow"],["go",{"page":"reset"}]]"#
-        );
-    }
-
-    /// A link that joins the show which just brought the app forward.
-    const REPEAT: &str = "{ scene: 8003, url: 'https://x.app/reset?c=1', path: '', query: { c: '1' }, repeat: true }";
-
-    #[test]
-    fn a_link_joining_this_foreground_reaches_on_open_without_a_second_on_show() {
-        let log = run(&format!(
-            "const app = __registerApp({ORDERED}); \
-             app.onLaunch('{{}}').then(() => {{ app.onShow('{{}}'); log.length = 0; \
-             app.onShow(JSON.stringify({REPEAT})); }});"
-        ));
-        assert_eq!(
-            log,
-            r#"[["onOpen","https://x.app/reset?c=1"],["go",{"page":"reset"}]]"#
-        );
-    }
-
-    #[test]
-    fn without_on_open_a_joining_link_reaches_on_show_without_its_marker() {
-        let log = run(&format!(
-            "const app = __registerApp({{ onShow: (o) => log.push(['onShow', !('path' in o) && !('repeat' in o)]) }}); \
-             app.onLaunch('{{}}').then(() => {{ app.onShow('{{}}'); log.length = 0; \
-             app.onShow(JSON.stringify({REPEAT})); }});"
-        ));
-        assert_eq!(log, r#"[["onShow",true]]"#);
-    }
-
-    #[test]
-    fn a_throwing_warm_on_open_is_reported_and_on_show_still_runs() {
-        let log = warm(
-            "{ onOpen() { log.push(['onOpen']); throw new Error('boom'); }, \
-               onShow: () => log.push(['onShow']), onError: (f) => log.push(['onError', f.source.hook]) }",
-            "",
-        );
-        assert_eq!(log, r#"[["onOpen"],["onShow"],["onError","onOpen"]]"#);
     }
 
     #[test]

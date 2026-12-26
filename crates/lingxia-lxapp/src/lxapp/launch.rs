@@ -1,127 +1,190 @@
-//! The launch destination: `App.onLaunch`, then a cold link's `App.onOpen`, may name the first
-//! page. A cold open waits for that decision, at most [`LAUNCH_DECISION_BUDGET`], before the
-//! host shows a page.
+//! The first page: `App.onLaunch`, then `App.onOpen` for what was asked, may name it. An open of
+//! an lxapp that is not open waits for that answer, at most [`DECISION_BUDGET`], before the host
+//! shows a page.
 
 use super::LxApp;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-/// How long `onLaunch` plus a cold link's `onOpen` may hold the launch face.
-pub(crate) const LAUNCH_DECISION_BUDGET: Duration = Duration::from_millis(1500);
-/// Logic stops offering a first page at the deadline; the host waits this much longer for it.
-const HANDOFF_GRACE: Duration = Duration::from_millis(100);
+/// How long `onLaunch` plus `onOpen` may hold the launch face.
+const DECISION_BUDGET: Duration = Duration::from_millis(1500);
 
-/// The decision Logic reports when `onLaunch` settles: a target's JSON, or none.
+/// What an App hook answered to what an open asks for.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Answer {
+    /// Nothing: what was asked for opens.
+    Asked,
+    /// The lxapp dealt with it, or the hook failed: nothing asked for opens.
+    Handled,
+    /// A `NavTarget` as JSON, in place of the page asked for.
+    Target(String),
+}
+
+impl Answer {
+    /// From what App.js returned, as JSON.
+    pub(crate) fn from_json(json: Option<String>) -> Self {
+        match json.as_deref() {
+            None | Some("null") => Self::Asked,
+            Some(r#""handled""#) => Self::Handled,
+            Some(target) => Self::Target(target.to_string()),
+        }
+    }
+
+    /// Whether it can be the first page of an lxapp, which another lxapp or a URL cannot.
+    fn can_be_first(&self) -> bool {
+        let Self::Target(target) = self else {
+            return true;
+        };
+        serde_json::from_str::<serde_json::Value>(target).is_ok_and(|target| {
+            (target.get("page").is_some() || target.get("tab").is_some())
+                && target.get("app").is_none()
+                && target.get("url").is_none()
+        })
+    }
+}
+
+/// The answer the open under way waits for.
 #[derive(Default)]
 pub(crate) struct LaunchGate {
-    decision: Mutex<Option<Option<String>>>,
+    state: Mutex<GateState>,
     decided: Condvar,
-    /// The app defines `onOpen`, so a cold link opens the start page unless a hook picks one.
-    links_through_on_open: AtomicBool,
+}
+
+#[derive(Default)]
+struct GateState {
+    last: u64,
+    /// The open that waits, until it has its answer or gives up.
+    waits: Option<u64>,
+    answer: Option<Answer>,
+    /// The open that gave up showed the start page in place of the page asked for.
+    withheld: Option<u64>,
+}
+
+/// What became of an answer.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Taken {
+    /// The open that waited for it shows the first page by it.
+    Yes,
+    /// It is to be followed once the lxapp is open. `asked`: also when it is [`Answer::Asked`],
+    /// as the page asked for has not opened.
+    Late { asked: bool },
 }
 
 impl LaunchGate {
-    pub(crate) fn reset(&self) {
-        *self.lock() = None;
+    /// An open starts to wait; the number goes with the question.
+    pub(crate) fn begin(&self) -> u64 {
+        let mut state = self.lock();
+        state.last += 1;
+        state.waits = Some(state.last);
+        state.answer = None;
+        state.last
     }
 
-    pub(crate) fn set_links_through_on_open(&self, owned: bool) {
-        self.links_through_on_open.store(owned, Ordering::Relaxed);
-    }
-
-    pub(crate) fn record(&self, target: Option<String>) {
-        *self.lock() = Some(target);
+    /// Nothing will answer: the open goes on at once.
+    pub(crate) fn abandon(&self) {
+        self.lock().waits = None;
         self.decided.notify_all();
     }
 
-    /// The decision, or `None` when it did not come by `deadline`.
-    fn wait_until(&self, deadline: Instant) -> Option<Option<String>> {
-        let mut decision = self.lock();
-        while decision.is_none() {
-            let left = deadline.saturating_duration_since(Instant::now());
+    pub(crate) fn record(&self, gate: u64, answer: &Answer) -> Taken {
+        let mut state = self.lock();
+        if state.waits != Some(gate) {
+            let asked = state.withheld == Some(gate);
+            return Taken::Late { asked };
+        }
+        state.waits = None;
+        let first = answer.can_be_first();
+        state.answer = Some(if first {
+            answer.clone()
+        } else {
+            Answer::Handled
+        });
+        self.decided.notify_all();
+        if first {
+            Taken::Yes
+        } else {
+            Taken::Late { asked: false }
+        }
+    }
+
+    /// The answer, or `None` when it did not come in time. `withholds`, read then, says whether
+    /// the page asked for stays closed.
+    fn wait(&self, give_up: Instant, withholds: impl Fn() -> bool) -> Option<Answer> {
+        let mut state = self.lock();
+        let gate = state.waits;
+        while state.waits.is_some() {
+            let left = give_up.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return None;
+                break;
             }
-            decision = self
+            state = self
                 .decided
-                .wait_timeout(decision, left)
+                .wait_timeout(state, left)
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .0;
         }
-        decision.clone()
+        state.waits = None;
+        let answer = state.answer.take();
+        if answer.is_none() && withholds() {
+            state.withheld = gate;
+        }
+        answer
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Option<String>>> {
-        self.decision
+    fn lock(&self) -> std::sync::MutexGuard<'_, GateState> {
+        self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
-/// When Logic must have decided, as `Date.now()` reads it, and when the host gives up.
-pub(crate) fn launch_deadline() -> (u64, Instant) {
-    let epoch_ms = SystemTime::now()
-        .checked_add(LAUNCH_DECISION_BUDGET)
-        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
-        .map(|at| at.as_millis() as u64)
-        .unwrap_or_default();
-    (
-        epoch_ms,
-        Instant::now() + LAUNCH_DECISION_BUDGET + HANDOFF_GRACE,
-    )
-}
-
 impl LxApp {
     /// The first page Logic chose, as a page path and query; `None` keeps the page asked for.
-    /// `cold_link` says the open carries an App Link, which `onOpen` owns when the app has one.
-    pub(crate) fn await_launch_destination(
+    /// `asks` says the open asks for something, `names_page` that it names a page.
+    pub(crate) fn await_first_page(
         &self,
-        give_up: Instant,
-        cold_link: bool,
+        asks: bool,
+        names_page: bool,
     ) -> Option<(String, String)> {
-        let start_page = || Some((self.initial_route(), String::new()));
-        let owned_link = cold_link
-            && self
-                .launch_gate
-                .links_through_on_open
-                .load(Ordering::Relaxed);
-        let Some(decision) = self.launch_gate.wait_until(give_up) else {
+        // Logic that has yet to run lxapp.ts may still have an `onOpen`: the page waits for it.
+        let withholds = || match self.has_on_open() {
+            Some(has) => asks && has,
+            None => names_page,
+        };
+        let start_page = || withholds().then(|| (self.initial_route(), String::new()));
+        let Some(answer) = self
+            .launch_gate
+            .wait(Instant::now() + DECISION_BUDGET, withholds)
+        else {
             crate::warn!(
-                "App.onLaunch and the launch link's App.onOpen did not decide within {} ms; opening the start page",
-                LAUNCH_DECISION_BUDGET.as_millis()
+                "App.onLaunch and App.onOpen did not decide within {} ms; opening the start page",
+                DECISION_BUDGET.as_millis()
             )
             .with_appid(self.appid.clone());
-            return if owned_link { start_page() } else { None };
+            return start_page();
         };
-        let target = decision?;
+        let target = match answer {
+            Answer::Asked => return None,
+            Answer::Handled => return start_page(),
+            Answer::Target(target) => target,
+        };
         match first_page(&target, |name| self.find_page_path_by_name(name)) {
-            Ok(Destination::Page(path, query)) => Some((path, query)),
-            Ok(Destination::Start) => start_page(),
+            Ok(page) => Some(page),
             Err(reason) => {
                 crate::warn!("launch destination ignored: {reason}").with_appid(self.appid.clone());
-                if owned_link { start_page() } else { None }
+                start_page()
             }
         }
     }
 }
 
-#[derive(Debug, PartialEq)]
-enum Destination {
-    Page(String, String),
-    Start,
-}
-
-/// A `{ page | tab, params? }` target as a page path and query; `"start"` is the start page.
+/// A `{ page | tab, params? }` target as a page path and query.
 fn first_page(
     target: &str,
     page_path: impl Fn(&str) -> Option<String>,
-) -> Result<Destination, String> {
+) -> Result<(String, String), String> {
     let value: serde_json::Value =
         serde_json::from_str(target).map_err(|error| format!("{target}: {error}"))?;
-    if value == "start" {
-        return Ok(Destination::Start);
-    }
     let Some(name) = value
         .get("page")
         .or_else(|| value.get("tab"))
@@ -138,7 +201,7 @@ fn first_page(
         }
         _ => String::new(),
     };
-    Ok(Destination::Page(path, query))
+    Ok((path, query))
 }
 
 #[cfg(test)]
@@ -150,6 +213,10 @@ mod tests {
         (name == "onboarding" || name == "home").then(|| format!("pages/{name}/index"))
     }
 
+    fn page(name: &str) -> Answer {
+        Answer::Target(format!(r#"{{"page":"{name}"}}"#))
+    }
+
     #[test]
     fn a_page_or_tab_target_names_the_first_page() {
         assert_eq!(
@@ -157,41 +224,52 @@ mod tests {
                 r#"{"page":"onboarding","params":{"step":2,"from":"link"}}"#,
                 pages
             ),
-            Ok(Destination::Page(
+            Ok((
                 "pages/onboarding/index".to_string(),
                 "from=link&__lxparams=%7B%22step%22%3A2%7D".to_string()
             ))
         );
         assert_eq!(
             first_page(r#"{"tab":"home"}"#, pages),
-            Ok(Destination::Page(
-                "pages/home/index".to_string(),
-                String::new()
-            ))
+            Ok(("pages/home/index".to_string(), String::new()))
         );
-        assert_eq!(first_page(r#""start""#, pages), Ok(Destination::Start));
         assert!(first_page(r#"{"page":"missing"}"#, pages).is_err());
-        assert!(first_page(r#"{"url":"https://example.com"}"#, pages).is_err());
     }
 
     #[test]
-    fn the_gate_waits_for_the_decision_or_the_deadline() {
+    fn an_open_takes_its_own_answer_and_leaves_a_late_one_to_be_followed() {
+        let now = || Instant::now();
         let gate = Arc::new(LaunchGate::default());
-        assert_eq!(
-            gate.wait_until(Instant::now() + Duration::from_millis(20)),
-            None
-        );
+        let first = gate.begin();
         let recorder = Arc::clone(&gate);
-        std::thread::spawn(move || {
+        let answers = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(10));
-            recorder.record(Some(r#"{"page":"home"}"#.to_string()));
+            recorder.record(first, &page("home"))
         });
-        assert_eq!(
-            gate.wait_until(Instant::now() + Duration::from_secs(5)),
-            Some(Some(r#"{"page":"home"}"#.to_string()))
-        );
-        gate.reset();
-        gate.record(None);
-        assert_eq!(gate.wait_until(Instant::now()), Some(None));
+        let waited = gate.wait(now() + Duration::from_secs(5), || true);
+        assert_eq!(waited, Some(page("home")));
+        assert_eq!(answers.join().unwrap(), Taken::Yes);
+
+        // Given up on: what was asked is still to open, unless it opened then.
+        for withholds in [true, false] {
+            let late = gate.begin();
+            let waited = gate.wait(now() + Duration::from_millis(20), || withholds);
+            assert_eq!(waited, None);
+            let taken = gate.record(late, &Answer::Asked);
+            assert_eq!(taken, Taken::Late { asked: withholds });
+        }
+
+        // The answer to an earlier open is not taken for the next one's.
+        let (earlier, next) = (gate.begin(), gate.begin());
+        let taken = gate.record(earlier, &page("onboarding"));
+        assert_eq!(taken, Taken::Late { asked: false });
+        assert_eq!(gate.record(next, &Answer::Asked), Taken::Yes);
+        assert_eq!(gate.wait(now(), || true), Some(Answer::Asked));
+
+        // A URL is no first page: the lxapp opens, and then it is gone to.
+        let url = Answer::from_json(Some(r#"{"url":"https://example.com"}"#.into()));
+        let elsewhere = gate.begin();
+        assert_eq!(gate.record(elsewhere, &url), Taken::Late { asked: false });
+        assert_eq!(gate.wait(now(), || true), Some(Answer::Handled));
     }
 }

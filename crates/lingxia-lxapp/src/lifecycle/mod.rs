@@ -7,6 +7,7 @@ use std::hash::Hash;
 pub enum AppServiceEvent {
     // Lifecycle
     OnLaunch,
+    OnOpen,
     OnShow,
     OnHide,
     OnFocusChange,
@@ -36,6 +37,7 @@ impl AppServiceEvent {
     pub fn as_str(&self) -> &'static str {
         match self {
             AppServiceEvent::OnLaunch => "onLaunch",
+            AppServiceEvent::OnOpen => "onOpen",
             AppServiceEvent::OnShow => "onShow",
             AppServiceEvent::OnHide => "onHide",
             AppServiceEvent::OnFocusChange => "onFocusChange",
@@ -46,6 +48,7 @@ impl AppServiceEvent {
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "onLaunch" => Some(AppServiceEvent::OnLaunch),
+            "onOpen" => Some(AppServiceEvent::OnOpen),
             "onShow" => Some(AppServiceEvent::OnShow),
             "onHide" => Some(AppServiceEvent::OnHide),
             "onFocusChange" => Some(AppServiceEvent::OnFocusChange),

@@ -519,8 +519,8 @@ const APP_HOOKS: readonly string[] = ['onLaunch', 'onOpen', 'onShow', 'onHide', 
  *
  * export default defineApp({
  *   onLaunch() {},
- *   onOpen(link) {
- *     return link.query.id ? { page: 'detail', params: { id: link.query.id } } : undefined;
+ *   onOpen({ page }) {
+ *     return page === 'checkout' && !session.get().userId ? { page: 'sign-in' } : undefined;
  *   },
  * });
  * ```

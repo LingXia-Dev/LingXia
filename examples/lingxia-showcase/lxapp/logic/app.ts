@@ -1,4 +1,4 @@
-import { defineStore, type AppShowEvent } from '@lingxia/logic';
+import { defineStore } from '@lingxia/logic';
 
 /** Lifecycle counts the App and home page keep for `lxdev test`, which reads them as `globalThis.showcaseAppState`. */
 export const appState = {
@@ -9,8 +9,6 @@ export const appState = {
     last: '',
     pageHides: 0,
     pageShows: 0,
-    /** The last App `onShow` event, for reopen probes in specs. */
-    lastShow: undefined as AppShowEvent | undefined,
   },
 };
 (globalThis as Record<string, unknown>).showcaseAppState = appState;

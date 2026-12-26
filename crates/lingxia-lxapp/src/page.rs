@@ -1947,6 +1947,21 @@ impl PageInstance {
         self.notify_bridge_ready();
     }
 
+    #[cfg(feature = "testing")]
+    pub(crate) fn test_view_waits(&self) -> bool {
+        let ready = self.inner.webview_ready_rx.lock();
+        ready.is_ok_and(|rx| rx.borrow().is_none())
+    }
+
+    /// Says its view is up, where a test has none to make.
+    #[cfg(feature = "testing")]
+    pub(crate) fn complete_test_view(&self) {
+        self.mark_webview_ready(WebviewSetupResult {
+            result: Ok(()),
+            removed_after_failure: false,
+        });
+    }
+
     pub(crate) fn notify_bridge_ready(&self) {
         let mut events_to_fire: Vec<(PageLifecycleEvent, Option<String>)> = Vec::new();
         {

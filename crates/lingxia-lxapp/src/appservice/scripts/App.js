@@ -130,39 +130,45 @@ function registerApp(appConfig) {
     throw new TypeError("App: onError is a function: onError(failure) { … }");
   }
   for (const name of ["onShow", "onHide", "onScreenshot"]) reportingHook(appInstance, name);
-  hideLinkFields(appInstance);
-  const firstShown = onFirstShow(appInstance);
-  decideLaunchDestination(appInstance, appConfig, firstShown);
-  if (typeof appConfig.onOpen === "function") routeWarmLinksThroughOnOpen(appInstance, appConfig);
+  followAfterFirstShow(appInstance);
+  answerOpens(appInstance);
 
   new LxAppSvc(appInstance);
   __APP_INSTANCE__ = appInstance;
   return appInstance;
 }
 
-
-function appLink(options) {
-  if (typeof options === "string") options = JSON.parse(options);
-  if (!options || options.scene !== 8003) return null;
-  return { url: options.url || "", path: options.path || "", query: options.query || {} };
+// What an open asks is `{ request, asked, gate }`: hooks read `request`; the host opens the page
+// at `asked` when they answer nothing, and waits for the answer to `gate`.
+function readRequest(wire) {
+  const { request } = typeof wire === "string" ? JSON.parse(wire) : wire;
+  return request && Object.freeze(request);
 }
 
-// `onOpen(link)`, run now so it precedes the `onShow` that follows; a throw or rejection is
-// reported. Resolves to its target or nothing.
-function callOnOpen(appInstance, appConfig, link) {
-  return new Promise((resolve) => resolve(appConfig.onOpen(link)))
-    .catch((error) => {
-      failures({ error, source: { kind: "app", hook: "onOpen" } }, null);
-      return undefined;
+// `onOpen` answers a target, "handled", or nothing, which opens what was asked. One that fails
+// opens nothing of it. `onLaunch` goes first: with a page of its own `onOpen` is not asked.
+function answerOpens(appInstance) {
+  const { onLaunch, onOpen } = appInstance;
+  const report = (hook) => (error) => failures({ error, source: { kind: "app", hook } }, null);
+  const ask = (request) => Promise.resolve()
+    .then(() => onOpen(request))
+    .then((answer) => answer || null, (error) => {
+      report("onOpen")(error);
+      return "handled";
     });
+  if (typeof onOpen === "function") appInstance.onOpen = (wire) => ask(readRequest(wire));
+  appInstance.onLaunch = (wire) => {
+    const request = readRequest(wire);
+    return Promise.resolve()
+      .then(() => (onLaunch ? onLaunch(Object.freeze({ link: request ? request.link : null })) : null))
+      .catch(report("onLaunch"))
+      .then((target) => target || (request && typeof onOpen === "function" ? ask(request) : null));
+  };
 }
 
-function navigateTo(target, hook) {
-  Promise.resolve(lx.nav.go(target)).catch((error) => console.error(`App.${hook} target failed:`, error));
-}
-
-// Settles at the first `onShow`, when the first page is on screen.
-function onFirstShow(appInstance) {
+// The host calls `__lxFollow` with a target it did not open itself; `afterShow` is for one chosen
+// before the lxapp had a page.
+function followAfterFirstShow(appInstance) {
   let shown;
   const firstShown = new Promise((resolve) => (shown = resolve));
   const onShow = appInstance.onShow;
@@ -170,78 +176,14 @@ function onFirstShow(appInstance) {
     shown();
     return onShow ? onShow(...args) : undefined;
   };
-  return firstShown;
-}
-
-// `onLaunch` resolves to the launch decision the host waits for until `launchDeadline`: a page
-// or tab target is the first page; "start" is the start page, chosen when `onOpen` owns the
-// link; `null` keeps the page the host was asked for. The app's `onLaunch({ link })` decides
-// first, then a cold link's `onOpen`. Anything else (another app, a URL, an answer after the
-// deadline, the link after a throwing `onLaunch`) is navigated to once the first page is up.
-function decideLaunchDestination(appInstance, appConfig, firstShown) {
-  const onLaunch = appInstance.onLaunch;
-  const ownsLinks = typeof appConfig.onOpen === "function";
-  appInstance.onLaunch = function (options) {
-    if (typeof options === "string") options = JSON.parse(options);
-    const deadline = options && typeof options.launchDeadline === "number" ? options.launchDeadline : 0;
-    const link = appLink(options);
-    const fallback = link && ownsLinks ? "start" : null;
-    const settle = (target, hook) => {
-      if (!target) return fallback;
-      const firstPage = (target.page || target.tab) && !target.app && !target.url;
-      if (firstPage && Date.now() <= deadline) return target;
-      firstShown.then(() => navigateTo(target, hook));
-      return fallback;
-    };
-    const openLink = () => callOnOpen(appInstance, appConfig, link);
-    return Promise.resolve()
-      .then(() => (onLaunch ? onLaunch(Object.freeze({ link })) : undefined))
-      .then(
-        (target) => {
-          if (target || !fallback) return settle(target, "onLaunch");
-          return openLink().then((opened) => settle(opened, "onOpen"));
-        },
-        (error) => {
-          failures({ error, source: { kind: "app", hook: "onLaunch" } }, null);
-          if (fallback) openLink().then((opened) => opened && firstShown.then(() => navigateTo(opened, "onOpen")));
-          return fallback;
-        },
-      );
+  globalThis.__lxFollow = (target, hook, afterShow) => {
+    const { reuse, ...to } = target;
+    const go = () => Promise.resolve()
+      .then(() => (reuse ? lx.nav.go(to, { reuse }) : lx.nav.go(to)))
+      .catch((error) => console.error(`App.${hook} target failed:`, error));
+    if (afterShow) firstShown.then(go);
+    else go();
   };
-}
-
-// A warm App Link reaches `onOpen` before `onShow`; a returned target is navigated to. A link
-// that joins the show that just brought the app forward (`repeat`) reaches `onOpen` alone.
-function routeWarmLinksThroughOnOpen(appInstance, appConfig) {
-  const onShow = appInstance.onShow;
-  appInstance.onShow = function (options) {
-    if (typeof options === "string") options = JSON.parse(options);
-    const link = appLink(options);
-    if (link) {
-      callOnOpen(appInstance, appConfig, link).then((target) => {
-        if (target) navigateTo(target, "onOpen");
-      });
-    }
-    if (link && options.repeat) return undefined;
-    return onShow ? onShow(options) : undefined;
-  };
-}
-
-// The link fields feed `onOpen` and `onLaunch({ link })`; `onShow` sees where it lands, not how
-// the link was delivered.
-function hideLinkFields(appInstance) {
-  const onShow = appInstance.onShow;
-  if (typeof onShow === "function") {
-    appInstance.onShow = function (options) {
-      if (typeof options === "string") options = JSON.parse(options);
-      if (options && typeof options === "object") {
-        // The wire's `path`/`query` stay for warm links; the hook gets the page's name and params.
-        const { scene: _scene, url: _url, repeat: _repeat, path: _path, query, ...shown } = options;
-        options = query && Object.keys(query).length > 0 ? { ...shown, params: query } : shown;
-      }
-      return onShow(options);
-    };
-  }
 }
 
 const APP_BRAND = Symbol.for("lingxia.app");

@@ -31,6 +31,7 @@ pub(crate) fn open(surface_id: &str, edge: &str) -> bool {
             lxapp::open_lxapp(
                 &appid,
                 lxapp::LxAppStartupOptions::new(&path)
+                    .start_only()
                     .set_release_type(channel)
                     .set_open_mode(LxAppOpenMode::Panel)
                     .set_panel_id(surface_id.clone()),

@@ -109,11 +109,11 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
 
     app.set_status(LxAppSessionStatus::Closed);
     app.open_settled();
-    // Its Logic stays for a while and does not launch again, so the next open has to tell it all.
-    app.open_shown.store(false, Ordering::SeqCst);
-    app.held_shows().clear();
-    app.launched_before_open
-        .store(app.logic_launched(), Ordering::SeqCst);
+    app.held_show().take();
+    app.state
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .asked = None;
     release_lxapp_window(app, reason);
     app.clear_transient_files();
     app.platform.clear_lxapp_appearance(&app.appid);
@@ -172,6 +172,7 @@ impl LxApp {
     /// Finish close bookkeeping after AppService shutdown has already begun.
     pub(crate) fn complete_programmatic_close(self: &Arc<Self>, session_id: u64) {
         if finalize_lxapp_close(self, session_id, "programmatic") {
+            self.open_shown.store(false, Ordering::SeqCst);
             self.sync_host_ui();
         }
     }
@@ -211,21 +212,8 @@ impl LxAppDelegate for LxApp {
         });
 
         let mut resolved_path = resolved.internal_path();
-        let options_untold = std::mem::take(&mut self.state.lock().unwrap().options_untold);
-        // A host can ask for the page an open just made once more while it mounts it.
-        let nothing_new = was_already_opened
-            && (self.is_shown() || self.holds_show())
-            && !options_untold
-            && previous_appid == self.appid
-            && resolved.query.as_deref().is_none_or(str::is_empty)
-            && current_path.as_deref() == Some(resolved_path.as_str());
+        let page_ready = std::mem::take(&mut self.state.lock().unwrap().first_page_ready);
         self.mark_shown();
-        // Logic launched with no page already ran onLaunch: this open's query or link
-        // reaches it through onShow, as a reopen's does.
-        let replay_launch_options = was_already_opened
-            || self
-                .launched_before_open
-                .swap(false, std::sync::atomic::Ordering::SeqCst);
 
         // An aside opens beside the main and a sheet over it: neither hides
         // the previously active app nor becomes the current one on the
@@ -256,7 +244,7 @@ impl LxAppDelegate for LxApp {
         if !was_already_opened {
             // An open gave its page the params already, and a host reports the bare path. Without
             // one the page may be left from before a close, with the params of then.
-            let page = options_untold
+            let page = page_ready
                 .then(|| self.get_page(&resolved_path))
                 .flatten()
                 .unwrap_or_else(|| self.get_or_create_page(&resolved_path));
@@ -308,7 +296,7 @@ impl LxAppDelegate for LxApp {
             // The host says which page it shows. One that is nowhere on the stack is asked for by
             // host code, which opened the lxapp at it by itself.
             if !self.get_page_stack_paths().contains(&resolved_path) {
-                self.state.lock().unwrap().asked_page = Some(raw_url);
+                self.ask_by_host(&raw_url);
             }
             resolved_path = current_path;
         } else {
@@ -333,35 +321,13 @@ impl LxAppDelegate for LxApp {
             manager.cancel_delayed_destroy(&self.appid);
         }
 
-        // App-level onShow still fires here (app layer), independent of page service readiness.
-        // Cold AppLink already went out on onLaunch (`scene` consumed). Replay
-        // query/scene only on re-entry so a `scene === 8003` handler does not hop twice.
-        let options = self.state.lock().unwrap().startup_options.clone();
-        let mut args = if replay_launch_options {
-            options.launch_options_value()
+        self.tell_asked();
+        let reason = if was_already_opened {
+            crate::lifecycle::AppServiceEventReason::SwitchBack
         } else {
-            serde_json::json!({})
+            crate::lifecycle::AppServiceEventReason::Open
         };
-        if let serde_json::Value::Object(map) = &mut args {
-            self.name_shown_page(map);
-            map.insert(
-                "reason".to_string(),
-                serde_json::to_value(if was_already_opened {
-                    crate::lifecycle::AppServiceEventReason::SwitchBack
-                } else {
-                    crate::lifecycle::AppServiceEventReason::Open
-                })
-                .unwrap_or_else(|_| serde_json::Value::String("unknown".to_string())),
-            );
-        }
-        if !nothing_new {
-            let args_str = serde_json::to_string(&args).ok();
-            let _ = self.appservice_notify(AppServiceEvent::OnShow, args_str);
-            self.consume_app_link_scene();
-        }
-        if was_already_opened {
-            self.open_asked_page();
-        }
+        let _ = self.appservice_notify(AppServiceEvent::OnShow, Some(reason.to_args()));
         self.trigger_home_update_check_once();
 
         if self.has_pending_restart_request()
@@ -407,6 +373,7 @@ impl LxAppDelegate for LxApp {
 
         // Native close callbacks arrive while Logic is still alive.
         notify_lxapp_close(self);
+        self.open_shown.store(false, Ordering::SeqCst);
         self.sync_host_ui();
     }
 
