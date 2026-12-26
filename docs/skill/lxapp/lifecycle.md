@@ -159,6 +159,12 @@ page instance. They advance independently.
 - **`onLaunch` may pick the start page,** which shows when nothing asked for
   opens: return a page or tab target (local decisions only). Closed and opened again with its
   Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.
+- **Home's `onLaunch` may run before home is ever seen,** when a link opened another lxapp and the
+  host shows a plugin page over it. The start page it picks and `onShow` come when home opens;
+  a toast, dialog or surface it asks for before fails with `appClosed`; uncaught, that ends
+  `onLaunch` for good. Ask in `onShow`.
+  The picked page may be out of date by then: a sign-in page checks in `onLoad` whether somebody has
+  signed in meanwhile, and goes on.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.

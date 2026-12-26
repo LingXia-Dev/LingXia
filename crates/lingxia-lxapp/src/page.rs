@@ -1186,7 +1186,9 @@ impl PageInstance {
                     };
                     let page = PageInstance::from_inner(inner);
                     let lxapp = page.owning_lxapp();
-                    if lxapp.status() == LxAppSessionStatus::Closed {
+                    if lxapp.status() == LxAppSessionStatus::Closed
+                        && !lxapp.serves_native_plugin_page_unopened()
+                    {
                         return None.into();
                     }
                     lxapp.handle_lingxia_request(&page, req).into()

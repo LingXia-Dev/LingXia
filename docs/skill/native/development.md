@@ -475,8 +475,12 @@ match sign_in.wait().await {
 }
 ```
 
+- `open` may be called during launch: it waits for the first lxapp on screen. When a link started the
+  app in another lxapp, the page opens over that one; of home only `onLaunch` runs, no page and no `onShow`.
+- Home's `onLaunch` finishes before the page opens: never wait for the page there, or `open` fails after 15 s.
 - An error of `open` means the page never opened. Try again after `E_INVALID_STATE`, `E_NETWORK`
-  or `E_INTERNAL`. `E_ABORT` is a cancel while it opened; other codes stay.
+  or `E_INTERNAL`, and after `E_QUOTA` once an lxapp is closed. `E_ABORT` is a cancel while it opened;
+  other codes stay.
 - `Canceled` means it was open and ended without a value. A View that fails once the page is open
   shows its own "try again" and ends nothing.
 - Back on a phone, and the iPhone's edge swipe, go to the page's `useBackHandler` first. Not taken, they

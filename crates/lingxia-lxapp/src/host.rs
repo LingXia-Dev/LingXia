@@ -519,7 +519,7 @@ impl AppResourceGrants {
                 LxAppSessionStatus::Closed
                     | LxAppSessionStatus::Closing
                     | LxAppSessionStatus::Restarting
-            )
+            ) && !app.serves_native_plugin_page_unopened()
         {
             return Err(lingxia_error::Error::not_found(
                 "lxapp resource scope no longer matches its native session",
@@ -3135,6 +3135,44 @@ mod tests {
             get_host_for_caller("ext_privilege.scan", &caller).is_none(),
             "a closed session holds no privilege"
         );
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn a_home_that_never_opened_grants_only_while_native_code_has_a_plugin_page_open() {
+        let grants = |home: bool| {
+            let (root, app) = session_with(true, |app| app.is_home_lxapp = home);
+            app.set_status(LxAppSessionStatus::Closed);
+            app.logic_context.store(7, Ordering::SeqCst);
+            let scope = AppScope::from_lxapp(&app);
+            (root, app, move || {
+                scope.resource_grants().live_owner().is_ok()
+            })
+        };
+        let (_root, app, granted) = grants(true);
+        assert!(!granted(), "no page");
+        let (flow, _ended) = app
+            .begin_native_plugin_flow("com.test.account", true)
+            .unwrap();
+        assert!(granted());
+        for status in [LxAppSessionStatus::Closing, LxAppSessionStatus::Restarting] {
+            app.set_status(status);
+            assert!(!granted(), "{status:?}");
+        }
+        app.set_status(LxAppSessionStatus::Closed);
+        app.logic_context.store(0, Ordering::SeqCst);
+        assert!(!granted(), "its Logic ended");
+        app.logic_context.store(7, Ordering::SeqCst);
+        assert!(granted());
+        let canceled = crate::lxapp::PluginFlowResult::Canceled;
+        app.end_native_plugin_flow("com.test.account", flow, canceled);
+        assert!(!granted(), "the page closed");
+
+        let (_root, guest, granted) = grants(false);
+        let _flow = guest
+            .begin_native_plugin_flow("com.test.account", true)
+            .unwrap();
+        assert!(!granted(), "only home");
     }
 
     #[test]

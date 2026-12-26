@@ -1785,6 +1785,10 @@ pub struct LxApp {
     pub(crate) native_plugin_flows:
         Mutex<std::collections::HashMap<String, plugin_page::NativePluginFlow>>,
 
+    /// Opens of such a page for which this home, not open itself, launches.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) native_plugin_opens: std::sync::atomic::AtomicUsize,
+
     /// Last reported `lx.nav.current` per plugin id.
     pub(crate) plugin_nav_currents:
         Mutex<std::collections::HashMap<String, page_instance_host::NavCurrent>>,
@@ -3011,12 +3015,10 @@ impl LxApp {
         let termination = self.executor.terminate_app_svc(self.clone_arc());
         self.lxapp_states.clear();
         crate::host::release_extension_states(&self.appid, self.session_id());
-        self.app_launch_dispatched.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
         self.open_settled();
         self.held_show().take();
-        self.launch_settled.send_replace(false);
-        self.launch_gate.reset();
+        self.forget_launch();
         if self.current_open_region() == Some(LxAppOpenRegion::Sheet) {
             notify_sheet_closed(&self.appid, "programmatic");
         }
@@ -3117,6 +3119,8 @@ impl LxApp {
             active_plugin_flow: Mutex::new(None),
             #[cfg(feature = "js-appservice")]
             native_plugin_flows: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "js-appservice")]
+            native_plugin_opens: Default::default(),
             plugin_nav_currents: Mutex::new(std::collections::HashMap::new()),
         }
     }
@@ -4196,6 +4200,26 @@ impl LxApp {
         matches!(self.status(), LxAppSessionStatus::Opened)
     }
 
+    /// Whether what its Logic asks to show (a toast, a dialog, a surface) may come on screen.
+    pub fn may_show(&self) -> bool {
+        self.is_opened() || self.shows_native_plugin_page_unopened()
+    }
+
+    #[cfg(not(feature = "js-appservice"))]
+    pub(crate) fn serves_native_plugin_page_unopened(&self) -> bool {
+        false
+    }
+
+    #[cfg(not(feature = "js-appservice"))]
+    fn shows_native_plugin_page_unopened(&self) -> bool {
+        false
+    }
+
+    #[cfg(not(feature = "js-appservice"))]
+    pub(crate) fn front_native_plugin_page(&self) -> Option<String> {
+        None
+    }
+
     pub(crate) fn is_plugin_id_declared(&self, plugin_id: &str) -> bool {
         self.config()
             .plugins
@@ -5005,6 +5029,13 @@ impl LxApp {
         Ok(())
     }
 
+    /// The next Logic of this instance runs `App.onLaunch` again.
+    fn forget_launch(&self) {
+        self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.launch_settled.send_replace(false);
+        self.launch_gate.reset();
+    }
+
     /// Held while an open or a move presents this lxapp.
     fn lock_presentation(&self) -> Presenting<'_> {
         let lock = self
@@ -5054,12 +5085,10 @@ impl LxApp {
     /// app that is open out of sight keeps its open show as told: what brings it
     /// back is a return, which its page hears too.
     fn relaunch_logic(&self) -> Result<(), lingxia_error::Error> {
-        self.app_launch_dispatched.store(false, Ordering::SeqCst);
+        self.forget_launch();
         if !self.is_opened() || self.is_shown() {
             self.open_shown.store(false, Ordering::SeqCst);
         }
-        self.launch_settled.send_replace(false);
-        self.launch_gate.reset();
         self.ensure_app_launch_dispatched()?;
         if self.is_opened() && self.is_shown() {
             self.appservice_notify(

@@ -197,6 +197,10 @@ name = "plugin_page"
 required-features = ["testing", "standard", "webview"]
 
 [[test]]
+name = "plugin_page_over_link"
+required-features = ["testing", "standard", "webview"]
+
+[[test]]
 name = "web_document_window"
 required-features = ["testing", "standard", "webview"]
 
