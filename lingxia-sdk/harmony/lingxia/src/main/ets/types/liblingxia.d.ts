@@ -407,8 +407,8 @@ declare module 'liblingxia.so' {
    * Handle UI events from ArkTS
    * @param appid - LxApp ID
    * @param eventType - UI event type enum
-   * @param data - Event data (e.g., tab index, action name)
-   * @returns true if handled successfully, false otherwise
+   * @param data - Event data (e.g., tab index, action name; for Back the float it was pressed in)
+   * @returns true if handled; false otherwise, and where Back sends the app to the background
    */
   export function onLxappEvent(appid: string, eventType: UiEventType, data: string): boolean;
 

@@ -5,8 +5,9 @@ use lingxia_platform::harmony::camera;
 #[cfg(feature = "webview")]
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
-    CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
-    PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
+    CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventResult, LxAppUiEventType,
+    OrientationConfig, PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind,
+    SceneId,
 };
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::Object;
@@ -932,8 +933,10 @@ pub fn on_lxapp_event(appid: String, event_type: UiEventType, data: String) -> b
     };
 
     lxapp::try_get(&appid)
-        .map(|lxapp| lxapp.on_lxapp_event(ui_event_type, data))
-        .unwrap_or(false)
+        // False for `BackgroundHost` too: Back left unhandled is what sends the app there.
+        .is_some_and(|lxapp| {
+            lxapp.on_lxapp_event_result(ui_event_type, data) == LxAppUiEventResult::Handled
+        })
 }
 
 /// Handle AppLink URL by processing the path without host
