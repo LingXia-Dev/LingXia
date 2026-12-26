@@ -2626,8 +2626,9 @@ impl LxApp {
                 .map(|page| SurfaceContent::Page {
                     webtag: page.webtag().key().to_string(),
                 })
+                // Its View failed at once, which removed it.
                 .ok_or_else(|| {
-                    lingxia_error::Error::not_found(format!(
+                    lingxia_error::Error::internal(format!(
                         "surface page instance is gone: {page_instance_id}"
                     ))
                 }),
@@ -2974,13 +2975,31 @@ impl LxApp {
         role.unwrap_or(opened_as) == lingxia_surface::Role::Float && !covers_window
     }
 
+    /// The page surface `id` hosts.
+    pub(crate) fn surface_page(&self, id: &str) -> Option<crate::page::PageInstance> {
+        let page = {
+            let state = self.state.lock().ok()?;
+            let surfaces = state.surfaces.lock().ok()?;
+            surfaces.get(id)?.content_page_instance_id.clone()?
+        };
+        self.get_page_by_instance_id_str(&page)
+    }
+
+    /// The surface that hosts page `page_instance_id`.
+    pub(crate) fn surface_of_page(&self, page_instance_id: &str) -> Option<String> {
+        let state = self.state.lock().ok()?;
+        let surfaces = state.surfaces.lock().ok()?;
+        surfaces
+            .iter()
+            .find(|(_, record)| {
+                record.content_page_instance_id.as_deref() == Some(page_instance_id)
+            })
+            .map(|(id, _)| id.clone())
+    }
+
     /// Tell the page surface `id` hosts whether it floats.
     fn push_surface_floats(&self, id: &str) {
-        let page = self.state.lock().ok().and_then(|state| {
-            let surfaces = state.surfaces.lock().ok()?;
-            surfaces.get(id)?.content_page_instance_id.clone()
-        });
-        if let Some(page) = page.and_then(|id| self.get_page_by_instance_id_str(&id)) {
+        if let Some(page) = self.surface_page(id) {
             page.push_floats();
         }
     }

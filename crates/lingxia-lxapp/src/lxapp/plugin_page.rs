@@ -1,13 +1,11 @@
-//! Plugin pages that native code opens on the home lxapp, independent of `lx.plugin.open`.
+//! Pages of a plugin that native code opens over every lxapp: a sign-in, a payment confirmation.
 //!
-//! A provider (an identity provider's sign-in page, a payment confirmation) opens a page of a
-//! plugin the home lxapp declares, over whatever lxapp is in front, and gets the page's result
-//! back in Rust. The page runs in home's Logic context like any other page of that plugin; the
-//! flow neither needs home on screen nor occupies home's own `lx.plugin.open` slot.
+//! The home lxapp declares the plugin; which lxapp is in front makes no difference. The page runs
+//! in home's Logic, as any other page of that plugin, and answers with `lx.plugin.close(value)`.
 
 use super::{
     LxApp, NEXT_PLUGIN_FLOW_ID, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
-    PluginFlowResolution, SurfaceKind, SurfacePosition,
+    PluginFlowResult, SurfaceKind, SurfacePosition,
 };
 use crate::page::PageVisit;
 use lingxia_platform::traits::ui::WindowChrome;
@@ -20,30 +18,84 @@ use tokio::sync::oneshot;
 const HOME_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const HOME_READY_POLL: Duration = Duration::from_millis(25);
 
-/// How a native-opened plugin page is presented.
+/// Where [`open`] shows a plugin's page. All three lie over whatever lxapp is in front, which hears
+/// no `onHide`: it is covered, not left.
+///
+/// On a phone, Back and the iPhone's edge swipe go to the page's `useBackHandler` first. What it does
+/// not take closes a `Sheet` or a `Drawer`, after `useConfirmLeave`; over a `Cover`, Back sends the
+/// app to the background, and the swipe does nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum NativePagePresentation {
-    /// Covers the whole window above every lxapp. The user cannot dismiss it; only the page
-    /// (`lx.plugin.close`) or its opener ends it. Opened before the launch face lifts, it is
-    /// the first content the user sees.
+pub enum PluginPagePlacement {
+    /// The whole window, on a desktop with its sidebar and title bar. The person cannot dismiss
+    /// it; the page ends it (`lx.plugin.close`), or its opener. Opened before the launch screen
+    /// lifts, it is the first thing the person sees.
     Cover,
-    /// A bottom sheet the user can dismiss, which cancels the flow.
+    /// A bottom sheet, `height_ratio` of the window high. The person can dismiss it.
     Sheet { height_ratio: f64 },
-    /// A full-height panel on the left edge of the whole window, `width` points wide, at least
-    /// 240. A press beside it, or Escape the page does not use, dismisses it, which cancels the
-    /// flow. For desktop windows.
+    /// A full-height panel on the left edge, `width` points wide, at least 240. It is measured on
+    /// the whole window and covers the sidebar too; an lxapp's own drawer stays in its area. A
+    /// press beside it dismisses it, and so does Escape, unless the page uses it. For desktop
+    /// windows.
     Drawer { width: f64 },
 }
 
-/// A page of a home-declared plugin to open natively.
-#[derive(Debug, Clone)]
-pub struct NativePluginPageRequest {
-    pub plugin_id: String,
-    /// Page name or path inside the plugin; `None` opens the plugin's first page.
-    pub page: Option<String>,
-    /// Raw query string handed to the page (`a=1&b=2`).
-    pub query: Option<String>,
-    pub presentation: NativePagePresentation,
+/// The page [`open`] shows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PluginPageRequest {
+    plugin_id: String,
+    page: Option<String>,
+    query: Option<String>,
+}
+
+impl PluginPageRequest {
+    /// The first page of the plugin with this `lxPluginId`.
+    pub fn new(plugin_id: impl Into<String>) -> Self {
+        Self {
+            plugin_id: plugin_id.into(),
+            page: None,
+            query: None,
+        }
+    }
+
+    /// Another page of the plugin, by its name in `lxplugin.json`.
+    pub fn page(mut self, name: impl Into<String>) -> Self {
+        self.page = Some(name.into());
+        self
+    }
+
+    /// What the page's `onLoad` receives, with its JSON types, as `params` of `lx.plugin.open` are:
+    /// a struct or a map. `E_INVALID_ARG` for anything else, or too much of it (8 KiB).
+    pub fn params(mut self, params: &impl serde::Serialize) -> Result<Self, lingxia_error::Error> {
+        let params = serde_json::to_value(params)
+            .map_err(|error| lingxia_error::Error::invalid_arg(format!("page params: {error}")))?;
+        let query = crate::append_page_query(String::new(), &params)
+            .map_err(lingxia_error::Error::invalid_arg)?;
+        self.query = query.strip_prefix('?').map(str::to_string);
+        Ok(self)
+    }
+}
+
+/// How an open page ended, in the words of `lx.plugin.open`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PluginPageResult {
+    /// The page finished with `lx.plugin.close(value)`.
+    Ok(serde_json::Value),
+    /// It was open and ended without a value: the person dismissed it, the page called
+    /// `lx.plugin.close()`, or its window or the home lxapp closed. A page that could not be opened
+    /// is an error of [`open`] instead.
+    Canceled,
+}
+
+impl From<PluginFlowResult> for PluginPageResult {
+    fn from(result: PluginFlowResult) -> Self {
+        match result {
+            // `lx.plugin.close` took only what parses.
+            PluginFlowResult::Ok(json) => {
+                serde_json::from_str(&json).map_or(Self::Canceled, Self::Ok)
+            }
+            PluginFlowResult::Canceled => Self::Canceled,
+        }
+    }
 }
 
 pub(crate) struct NativePluginFlow {
@@ -51,97 +103,106 @@ pub(crate) struct NativePluginFlow {
     pub surface_id: Option<String>,
     pub page_instance_id: Option<String>,
     pub cover: bool,
-    pub settle_tx: Option<oneshot::Sender<PluginFlowResolution>>,
+    pub settle_tx: Option<oneshot::Sender<PluginFlowResult>>,
 }
 
-/// An open native plugin page. Dropping it closes the page and cancels the flow.
-pub struct NativePluginPage {
+/// Ends its flow when it goes: with the page native code holds, or with an open that was given up.
+struct FlowHold {
     app: Arc<LxApp>,
     plugin_id: String,
     flow_id: u64,
-    surface_id: String,
-    page_instance_id: String,
-    page: PageVisit,
-    settled: oneshot::Receiver<PluginFlowResolution>,
 }
 
-impl NativePluginPage {
-    /// The lxapp hosting the page (home).
-    pub fn host(&self) -> &Arc<LxApp> {
-        &self.app
+impl Drop for FlowHold {
+    fn drop(&mut self) {
+        self.app
+            .end_native_plugin_flow(&self.plugin_id, self.flow_id, PluginFlowResult::Canceled);
     }
+}
 
-    pub fn plugin_id(&self) -> &str {
-        &self.plugin_id
-    }
+/// An open page of a plugin. Dropping it closes the page.
+#[must_use = "dropping it closes the page"]
+pub struct PluginPage {
+    flow: FlowHold,
+    page_instance_id: String,
+    page: PageVisit,
+    settled: oneshot::Receiver<PluginFlowResult>,
+}
 
-    pub fn surface_id(&self) -> &str {
-        &self.surface_id
-    }
-
-    /// The page's instance id in the host lxapp, which automation addresses it by.
-    pub fn page_instance_id(&self) -> &str {
-        &self.page_instance_id
-    }
-
-    /// The page, to give it something of native code's: good for as long as the flow is open, over
-    /// a restart of the host lxapp's Logic too.
+impl PluginPage {
+    /// The page, to give it something of native code's, such as a web document. Good for as long
+    /// as the page is open, over a restart of the home lxapp's Logic too.
     pub fn page(&self) -> PageVisit {
         self.page.clone()
     }
 
-    /// Resolves when the page ends: `Closed(json)` from `lx.plugin.close(result)`, `Canceled`
-    /// when the user dismissed it or it was closed without a result.
-    pub async fn wait(&mut self) -> PluginFlowResolution {
+    /// How the page ended. Dropping the future loses nothing: ask again.
+    ///
+    /// A page whose View fails once it is open has not ended: it shows the failure with a way to
+    /// try again, and this goes on waiting until the page finishes or the person dismisses it.
+    pub async fn wait(&mut self) -> PluginPageResult {
         (&mut self.settled)
             .await
-            .unwrap_or(PluginFlowResolution::Canceled)
+            .unwrap_or(PluginFlowResult::Canceled)
+            .into()
     }
 
-    /// Close the page now (same as dropping the handle).
+    /// Closes the page, as dropping it does. The plugin is not told why: a page closed after native
+    /// code finished what it was for looks canceled to it.
     pub fn close(self) {}
-}
 
-impl Drop for NativePluginPage {
-    fn drop(&mut self) {
-        self.app.end_native_plugin_flow(
-            &self.plugin_id,
-            self.flow_id,
-            PluginFlowResolution::Canceled,
-        );
+    #[doc(hidden)]
+    pub fn host(&self) -> &Arc<LxApp> {
+        &self.flow.app
+    }
+
+    #[doc(hidden)]
+    pub fn page_instance_id(&self) -> &str {
+        &self.page_instance_id
     }
 }
 
-/// Open a page of a plugin the home lxapp declares, over whatever is in front.
+/// Opens a page of a plugin the home lxapp declares, over whatever is in front, and answers once
+/// the page is there. One page per plugin at a time.
 ///
-/// Waits for home to be open with a page (at most [`HOME_READY_TIMEOUT`]), so a provider may
-/// call it during launch. One native flow per plugin id at a time.
-pub async fn open_home_plugin_page(
-    request: NativePluginPageRequest,
-) -> Result<NativePluginPage, lingxia_error::Error> {
+/// It waits 15 s for the home lxapp to have a page, so it may be called during launch. Dropping the
+/// future, as a time limit does, closes a page that is on its way.
+///
+/// An error means that the page never opened. Worth another try:
+///
+/// - `E_INVALID_STATE`: the home lxapp was not there in time, or a page of this plugin is open
+/// - `E_INTERNAL`: the page or its View could not be made
+///
+/// `E_ABORT` is a [`Canceled`](PluginPageResult::Canceled) that came early: the page was closed
+/// while it opened, as a person dismisses a sheet. Another try does not help with `E_NOT_FOUND`,
+/// the home lxapp declares no such plugin or the plugin has no such page, and `E_NOT_SUPPORTED`,
+/// this host has no home lxapp.
+pub async fn open(
+    request: PluginPageRequest,
+    placement: PluginPagePlacement,
+) -> Result<PluginPage, lingxia_error::Error> {
     let home_id = lingxia_host_config::home_app_id()
         .ok_or_else(|| lingxia_error::Error::not_supported("the host has no home lxapp"))?;
-    let opening = (request.presentation == NativePagePresentation::Cover)
-        .then(crate::page::OpeningCover::begin);
+    let opening = (placement == PluginPagePlacement::Cover).then(crate::page::OpeningCover::begin);
     let app = wait_for_home(home_id).await?;
-    let page = app.open_native_plugin_page(request).await?;
+    let page = app.open_native_plugin_page(request, placement).await?;
     if let Some(opening) = opening {
         opening.opened();
     }
     Ok(page)
 }
 
-/// End the open native page of `plugin_id` on home, as its opener dropping it would: the flow
-/// resolves canceled. `false` when none is open.
-pub fn close_home_plugin_page(plugin_id: &str) -> bool {
+/// Ends the open page of `plugin_id`, as its opener dropping it would; `false` when none is open.
+#[doc(hidden)]
+pub fn close(plugin_id: &str) -> bool {
     lingxia_host_config::home_app_id()
         .and_then(super::try_get)
-        .is_some_and(|app| app.close_native_plugin_flow(plugin_id, PluginFlowResolution::Canceled))
+        .is_some_and(|app| app.close_native_plugin_flow(plugin_id, PluginFlowResult::Canceled))
 }
 
-/// End every open native plugin page on home, as [`close_home_plugin_page`] does each; answers
-/// how many were open.
-pub fn close_home_plugin_pages() -> usize {
+/// Ends every open page as [`close`] does each; answers how many were open.
+#[doc(hidden)]
+pub fn close_all() -> usize {
     let Some(app) = lingxia_host_config::home_app_id().and_then(super::try_get) else {
         return 0;
     };
@@ -153,13 +214,14 @@ pub fn close_home_plugin_pages() -> usize {
         .cloned()
         .collect();
     ids.iter()
-        .filter(|id| app.close_native_plugin_flow(id, PluginFlowResolution::Canceled))
+        .filter(|id| app.close_native_plugin_flow(id, PluginFlowResult::Canceled))
         .count()
 }
 
 /// The native plugin page in front: the most recently opened one whose page is mounted. It is
 /// modal over the whole window, so it is what the user sees, whichever lxapp is current.
-pub fn front_home_plugin_page() -> Option<(Arc<LxApp>, String)> {
+#[doc(hidden)]
+pub fn front() -> Option<(Arc<LxApp>, String)> {
     let app = lingxia_host_config::home_app_id().and_then(super::try_get)?;
     let page = app
         .native_plugin_flows
@@ -193,8 +255,9 @@ async fn wait_for_home(home_id: &str) -> Result<Arc<LxApp>, lingxia_error::Error
 impl LxApp {
     async fn open_native_plugin_page(
         self: Arc<Self>,
-        request: NativePluginPageRequest,
-    ) -> Result<NativePluginPage, lingxia_error::Error> {
+        request: PluginPageRequest,
+        placement: PluginPagePlacement,
+    ) -> Result<PluginPage, lingxia_error::Error> {
         let plugin_id = request.plugin_id.trim().to_string();
         if !self.is_plugin_id_declared(&plugin_id) {
             let declared: Vec<String> = self
@@ -211,24 +274,23 @@ impl LxApp {
         }
         let rel_path = self.native_plugin_page_path(&plugin_id, request.page.as_deref())?;
         let base_path = crate::plugin::build_plugin_page_path(&plugin_id, &rel_path);
-        let query = request
-            .query
-            .as_deref()
-            .map(str::trim)
-            .filter(|query| !query.is_empty())
-            .map(str::to_string);
+        let query = request.query;
         let target_url = match &query {
             Some(query) => format!("{base_path}?{query}"),
             None => base_path.clone(),
         };
         self.ensure_page_exists(&target_url)?;
 
-        let cover = request.presentation == NativePagePresentation::Cover;
+        let cover = placement == PluginPagePlacement::Cover;
         let (flow_id, settled) = self.begin_native_plugin_flow(&plugin_id, cover)?;
+        let flow = FlowHold {
+            app: self.clone(),
+            plugin_id: plugin_id.clone(),
+            flow_id,
+        };
         let surface_id = format!("native-plugin:{plugin_id}:{flow_id}");
-        let surface_request =
-            native_surface_request(surface_id.clone(), base_path, query, request.presentation);
-        let chrome = native_chrome(request.presentation);
+        let surface_request = native_surface_request(surface_id, base_path, query, placement);
+        let chrome = native_chrome(placement);
 
         let (mounted_tx, mounted_rx) = oneshot::channel();
         let job_app = self.clone();
@@ -242,37 +304,18 @@ impl LxApp {
                 }));
             }))
         });
-        let mounted = match started {
-            Ok(()) => mounted_rx.await.unwrap_or_else(|_| {
-                Err(lingxia_error::Error::invalid_state(
-                    "home Logic is not running",
-                ))
-            }),
-            Err(error) => Err(error),
-        };
-        let page_instance_id = match mounted {
-            Ok(page_instance_id) => page_instance_id,
-            Err(error) => {
-                self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
-                return Err(error);
-            }
-        };
-
-        let Some(page) = self
+        started?;
+        let page_instance_id = mounted_rx.await.unwrap_or_else(|_| {
+            Err(lingxia_error::Error::invalid_state(
+                "home Logic is not running",
+            ))
+        })?;
+        let page = self
             .get_page_by_instance_id_str(&page_instance_id)
             .map(|page| page.visit())
-        else {
-            self.end_native_plugin_flow(&plugin_id, flow_id, PluginFlowResolution::Canceled);
-            return Err(lingxia_error::Error::new(
-                lingxia_error::code::ABORT,
-                "the page was closed while it opened",
-            ));
-        };
-        Ok(NativePluginPage {
-            app: self,
-            plugin_id,
-            flow_id,
-            surface_id,
+            .ok_or_else(closed_while_opening)?;
+        Ok(PluginPage {
+            flow,
             page_instance_id,
             page,
             settled,
@@ -331,11 +374,24 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<String, lingxia_error::Error> {
+        let waits = |flow: &NativePluginFlow| flow.flow_id == flow_id;
+        if !self.any_native_plugin_flow(waits) {
+            return Err(closed_while_opening());
+        }
         let opened = self.open_host_page_surface(request, chrome)?;
         let surface_id = opened.id.clone();
+        let page = opened
+            .page_instance_id
+            .as_deref()
+            .and_then(|id| self.get_page_by_instance_id_str(id));
         let failed = |message: String| {
+            let broken = page.as_ref().is_some_and(|page| page.failed_to_set_up());
+            let error = match self.has_surface(&surface_id) || broken {
+                true => lingxia_error::Error::internal(message),
+                false => closed_while_opening(),
+            };
             let _ = self.close_surface(&surface_id, "failed");
-            lingxia_error::Error::internal(message)
+            error
         };
         let Some(page_instance_id) = opened.page_instance_id.clone() else {
             return Err(failed(format!(
@@ -343,8 +399,19 @@ impl LxApp {
             )));
         };
         // Bound before the page can render, so its first frame is what lifts the launch face.
-        if self.attach_native_plugin_surface(flow_id, &surface_id, &page_instance_id) {
-            crate::page::bind_launch_cover(&page_instance_id);
+        match self.attach_native_plugin_surface(flow_id, &surface_id, &page_instance_id) {
+            Some(true) => {
+                crate::page::bind_launch_cover(&page_instance_id);
+                // Its opener may have given up meanwhile, on another thread.
+                if !self.is_native_plugin_cover(&surface_id) {
+                    crate::page::release_launch_cover(&page_instance_id);
+                }
+            }
+            Some(false) => {}
+            None => {
+                let _ = self.close_surface(&surface_id, "programmatic");
+                return Err(closed_while_opening());
+            }
         }
         let page_path = opened
             .page_path
@@ -391,7 +458,7 @@ impl LxApp {
         &self,
         plugin_id: &str,
         cover: bool,
-    ) -> Result<(u64, oneshot::Receiver<PluginFlowResolution>), lingxia_error::Error> {
+    ) -> Result<(u64, oneshot::Receiver<PluginFlowResult>), lingxia_error::Error> {
         let mut flows = self
             .native_plugin_flows
             .lock()
@@ -416,23 +483,37 @@ impl LxApp {
         Ok((flow_id, rx))
     }
 
-    /// Records the presented surface; true when the flow is a cover.
+    /// Records the presented surface and answers whether the flow is a cover; `None` when it
+    /// ended before its surface was there.
     pub(super) fn attach_native_plugin_surface(
         &self,
         flow_id: u64,
         surface_id: &str,
         page_instance_id: &str,
-    ) -> bool {
+    ) -> Option<bool> {
         let mut flows = self
             .native_plugin_flows
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        let Some(flow) = flows.values_mut().find(|flow| flow.flow_id == flow_id) else {
-            return false;
-        };
+        let flow = flows.values_mut().find(|flow| flow.flow_id == flow_id)?;
         flow.surface_id = Some(surface_id.to_string());
         flow.page_instance_id = Some(page_instance_id.to_string());
-        flow.cover
+        Some(flow.cover)
+    }
+
+    /// Whether `surface_id` is a cover, which only its page or its opener ends.
+    pub(crate) fn is_native_plugin_cover(&self, surface_id: &str) -> bool {
+        self.any_native_plugin_flow(|flow| {
+            flow.cover && flow.surface_id.as_deref() == Some(surface_id)
+        })
+    }
+
+    fn any_native_plugin_flow(&self, is: impl Fn(&NativePluginFlow) -> bool) -> bool {
+        self.native_plugin_flows
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .any(is)
     }
 
     /// Ends the flow (if it is still `flow_id`), settles its waiter and closes its page.
@@ -440,7 +521,7 @@ impl LxApp {
         &self,
         plugin_id: &str,
         flow_id: u64,
-        resolution: PluginFlowResolution,
+        result: PluginFlowResult,
     ) {
         let taken = {
             let mut flows = self
@@ -454,7 +535,7 @@ impl LxApp {
             }
         };
         if let Some(flow) = taken {
-            self.finish_native_plugin_flow(flow, resolution, true);
+            self.finish_native_plugin_flow(flow, result, true);
         }
     }
 
@@ -467,7 +548,7 @@ impl LxApp {
             .map(|flow| (flow.flow_id, flow.surface_id.is_some()))
     }
 
-    fn close_native_plugin_flow(&self, plugin_id: &str, resolution: PluginFlowResolution) -> bool {
+    fn close_native_plugin_flow(&self, plugin_id: &str, result: PluginFlowResult) -> bool {
         let taken = self
             .native_plugin_flows
             .lock()
@@ -475,7 +556,7 @@ impl LxApp {
             .remove(plugin_id);
         match taken {
             Some(flow) => {
-                self.finish_native_plugin_flow(flow, resolution, true);
+                self.finish_native_plugin_flow(flow, result, true);
                 true
             }
             None => false,
@@ -496,18 +577,18 @@ impl LxApp {
             plugin_id.and_then(|plugin_id| flows.remove(&plugin_id))
         };
         if let Some(flow) = taken {
-            self.finish_native_plugin_flow(flow, PluginFlowResolution::Canceled, false);
+            self.finish_native_plugin_flow(flow, PluginFlowResult::Canceled, false);
         }
     }
 
     fn finish_native_plugin_flow(
         &self,
         mut flow: NativePluginFlow,
-        resolution: PluginFlowResolution,
+        result: PluginFlowResult,
         close_surface: bool,
     ) {
         if let Some(tx) = flow.settle_tx.take() {
-            let _ = tx.send(resolution);
+            let _ = tx.send(result);
         }
         if flow.cover
             && let Some(page_instance_id) = flow.page_instance_id.as_deref()
@@ -520,6 +601,13 @@ impl LxApp {
     }
 }
 
+fn closed_while_opening() -> lingxia_error::Error {
+    lingxia_error::Error::new(
+        lingxia_error::code::ABORT,
+        "the page was closed while it opened",
+    )
+}
+
 fn list_or_none(names: &[String]) -> String {
     if names.is_empty() {
         "none".to_string()
@@ -529,10 +617,10 @@ fn list_or_none(names: &[String]) -> String {
 }
 
 /// `Full` lies over a desktop host's sidebar and title bar too, which stay usable under a sheet.
-pub(super) fn native_chrome(presentation: NativePagePresentation) -> WindowChrome {
-    match presentation {
-        NativePagePresentation::Cover | NativePagePresentation::Drawer { .. } => WindowChrome::Full,
-        NativePagePresentation::Sheet { .. } => WindowChrome::System,
+pub(super) fn native_chrome(placement: PluginPagePlacement) -> WindowChrome {
+    match placement {
+        PluginPagePlacement::Cover | PluginPagePlacement::Drawer { .. } => WindowChrome::Full,
+        PluginPagePlacement::Sheet { .. } => WindowChrome::System,
     }
 }
 
@@ -540,15 +628,15 @@ pub(super) fn native_surface_request(
     surface_id: String,
     base_path: String,
     query: Option<String>,
-    presentation: NativePagePresentation,
+    placement: PluginPagePlacement,
 ) -> PageSurfaceRequest {
     let request = PageSurfaceRequest::new(
         surface_id,
         PageSurfaceTarget::Page(PageTarget::Path(base_path)),
     )
     .query(query.map(PageQueryInput::Raw));
-    match presentation {
-        NativePagePresentation::Cover => request
+    match placement {
+        PluginPagePlacement::Cover => request
             .kind(SurfaceKind::Overlay)
             .role(lingxia_surface::Role::Float)
             .width_ratio(1.0)
@@ -559,7 +647,7 @@ pub(super) fn native_surface_request(
                 dismiss: lingxia_surface::FloatDismiss::Manual,
                 modal: true,
             }),
-        NativePagePresentation::Sheet { height_ratio } => request.sheet(height_ratio),
-        NativePagePresentation::Drawer { width } => request.drawer(width),
+        PluginPagePlacement::Sheet { height_ratio } => request.sheet(height_ratio),
+        PluginPagePlacement::Drawer { width } => request.drawer(width),
     }
 }

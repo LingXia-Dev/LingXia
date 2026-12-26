@@ -319,6 +319,9 @@ pub mod terminal {
         ThemeStore, resolve_font,
     };
 }
+/// A page of a plugin over every lxapp, opened by native code.
+#[cfg(feature = "standard")]
+pub mod plugin_page;
 /// Host app update helpers and update event types.
 pub mod update;
 /// Sign-in, payment or consent at an outside site, ended by a callback URL.

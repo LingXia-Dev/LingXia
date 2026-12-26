@@ -23,6 +23,7 @@ import { PersonActs } from '../../PersonActs';
 import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
+import { backInSurface } from './SurfaceBack';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './SurfaceChrome';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
@@ -275,7 +276,14 @@ struct LingXiaFloatSurfacePage {
   }
 
   onBackPress(): boolean {
-    FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
+    const layout = this.layout;
+    const close = (): void => FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
+    if (layout !== null && !backInSurface(layout, close)) {
+      // Unhandled, Back would close this window and not the app behind it.
+      Lingxia.context?.moveAbilityToBackground().catch((error: Error) => {
+        LxLog.e(TAG, `moveAbilityToBackground failed: ${error}`);
+      });
+    }
     return true;
   }
 

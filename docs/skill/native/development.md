@@ -454,6 +454,32 @@ return (
 - A `PageVisit` is good until the page leaves or closes, also when Logic restarts under it
   (documents granted before end `Closed`: grant again).
 
+### Plugin pages
+
+A sign-in or payment page of yours over every lxapp is a page of a plugin that the home lxapp
+declares, opened from Rust:
+
+```rust
+use lingxia::plugin_page::{self, PluginPagePlacement, PluginPageRequest, PluginPageResult};
+
+let request = PluginPageRequest::new("com.example.account").page("signin").params(&SignIn { attempt: 2 })?;
+let mut sign_in = plugin_page::open(request, PluginPagePlacement::Cover).await?; // or `Sheet`, `Drawer`
+match sign_in.wait().await {
+    PluginPageResult::Ok(value) => finish(value), // `lx.plugin.close(value)`
+    PluginPageResult::Canceled => {}
+}
+```
+
+- An error of `open` means the page never opened. Try again after `E_INVALID_STATE`
+  or `E_INTERNAL`. `E_ABORT` is a cancel while it opened; other codes stay.
+- `Canceled` means it was open and ended without a value. A View that fails once the page is open
+  shows its own "try again" and ends nothing.
+- Back on a phone, and the iPhone's edge swipe, go to the page's `useBackHandler` first. Not taken, they
+  close a `Sheet` or `Drawer`; a `Cover` stays, and Back sends the app to the background.
+- `web_document::grant(&sign_in.page(), request)` gives the open page a document.
+- Dropping `sign_in`, or `open` while it runs (a time limit), closes it, and the plugin sees a cancel, after a
+  success too: let the page finish itself where it should know.
+
 ### DTO types
 
 - TS names are serde's wire names: put `#[serde(rename_all = "camelCase")]` on

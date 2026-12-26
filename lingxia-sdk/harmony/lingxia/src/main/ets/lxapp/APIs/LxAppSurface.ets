@@ -11,6 +11,7 @@ import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewIn
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
 import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './surface/SurfaceChrome';
+import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
@@ -437,12 +438,16 @@ export class LxAppSurface {
 	    return result;
 	  }
 
-  public static closeTopmostVisible(reason: string): boolean {
+  /** Back in the top surface, see [backInSurface]; undefined when none is up. */
+  public static back(): boolean | undefined {
     const layout = LxAppSurface.getActiveLayout();
-    if (!layout) {
-      return false;
-    }
-    return LxAppSurface.close(layout.id, layout.appId, reason);
+    return layout ? LxAppSurface.backIn(layout) : undefined;
+  }
+
+  public static backIn(layout: SurfaceLayoutConfig): boolean {
+    return backInSurface(layout, () => {
+      LxAppSurface.close(layout.id, layout.appId, 'user');
+    });
   }
 
 	  /**
@@ -1140,7 +1145,7 @@ export struct SurfaceManager {
         }
         // Drill-in asides/windows get a page-like Back affordance. A full-screen
         // float draws no SDK chrome — the lxapp owns its own close UI and the
-        // system back gesture (closeTopmostVisible) is the escape hatch.
+        // system back gesture goes to its page.
         if (surface.isVisible && this.shouldUseFullscreenWindow(surface) && surface.role !== ROLE_FLOAT) {
           this.buildFullscreenBackButton(surface)
         }
@@ -1386,7 +1391,7 @@ export struct SurfaceManager {
       .zIndex(3)
       .hitTestBehavior(HitTestMode.Default)
       .onClick(() => {
-        LxAppSurface.close(surface.id, surface.appId, 'user');
+        LxAppSurface.backIn(surface);
       })
   }
 

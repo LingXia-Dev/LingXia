@@ -2463,6 +2463,16 @@ impl PageInstance {
         }
     }
 
+    /// Whether this page's first View could not be made, which removed the page.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) fn failed_to_set_up(&self) -> bool {
+        self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
+            rx.borrow()
+                .as_ref()
+                .is_some_and(|setup| setup.removed_after_failure)
+        })
+    }
+
     /// Whether the WebView is attached and its document loaded.
     pub(crate) fn webview_ready_now(&self) -> bool {
         self.inner.webview_ready_rx.lock().is_ok_and(|rx| {

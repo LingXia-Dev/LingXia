@@ -128,6 +128,8 @@ pub use lxapp::device_region::{
     DeviceRegion, device_region, device_region_snapshot, update_device_region,
     weekday_from_sunday_first,
 };
+#[cfg(feature = "js-appservice")]
+pub use lxapp::plugin_page;
 #[cfg(feature = "dev")]
 pub use lxapp::set_dev_bundle_preparer;
 pub use lxapp::set_num_workers;
@@ -142,7 +144,7 @@ pub use lxapp::{
     LxAppOpenRegion, LxAppRuntimeInfo, LxAppRuntimePageInfo, LxAppRuntimeSurfaceInfo,
     LxAppSecurityPrivilege, ManagedNativeSurface, ModalPickerGuard, PageDefinition,
     PageInstanceEvent, PageInstanceRuntimeInfo, PageOwner, PageQueryInput, PageSurface,
-    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResolution,
+    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResult,
     PresentationKind, ResolvedPage, SceneId, ShellPresence, ShellPresentation,
     ShellSurfaceIdentity, SurfaceKind, SurfacePosition, SurfaceRole,
     add_display_language_effective_listener, await_page_webview, await_page_webview_then,
@@ -188,11 +190,6 @@ pub use lxapp::{
 pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
-};
-#[cfg(feature = "js-appservice")]
-pub use lxapp::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
-    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
 };
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;

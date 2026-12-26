@@ -565,7 +565,10 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   float a tap outside would close. One with `dismiss: 'none'` stays, but for the window of a web
   document native code owns, which it closes. A held key closes one.
 - System Back and edge-swipe Back on a touch host act on the topmost region: an
-  overlaid slot is dismissed whole (§9.2) before the main's stack pops.
+  overlaid slot is dismissed whole (§9.2) before the main's stack pops. In a float they go to its
+  page: an open dialog, then a back handler or leave guard takes them, else the float closes. A
+  float that shows a web document closes at once. A cover asks only its page's back handler and
+  stays; Back then backgrounds the host, and the edge swipe of iOS does nothing.
 
 ### 5.7 Where each host puts the slots
 

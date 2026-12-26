@@ -1,12 +1,13 @@
 //! `plugin`: open a home-declared plugin's page the way host native code does
-//! (`open_home_plugin_page`), so a plugin playground and device tests reach
+//! (`plugin_page::open`), so a plugin playground and device tests reach
 //! covers, sheets and drawers from JS.
 
 use crate::resolve::js_object_to_json;
 use crate::{PRIV_AUTOMATION, PRIV_HOST, auto_err, error, host_automation_authority};
-use lxapp::{
-    LxApp, NativePagePresentation, NativePluginPage, NativePluginPageRequest, PluginFlowResolution,
+use lxapp::plugin_page::{
+    self, PluginPage, PluginPagePlacement, PluginPageRequest, PluginPageResult,
 };
+use lxapp::{LxApp, PluginFlowResult};
 use rong::{
     Class, HostError, JSContext, JSObject, JSResult, JSValue, Promise, PropertyDescriptor,
     RongJSError, function::Optional, js_class, js_method,
@@ -116,7 +117,7 @@ fn callback_url(options: &JSObject) -> JSResult<String> {
 fn native_page_request(
     plugin_id: &str,
     options: &Value,
-) -> Result<NativePluginPageRequest, String> {
+) -> Result<(PluginPageRequest, PluginPagePlacement), String> {
     let plugin_id = plugin_id.trim();
     if plugin_id.is_empty() {
         return Err("plugin.openNative: pluginId must not be empty".into());
@@ -135,26 +136,24 @@ fn native_page_request(
             "plugin.openNative: unknown option '{key}'; it takes page, params, placement"
         ));
     }
-    let page = match options.get("page") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(page)) if !page.trim().is_empty() => Some(page.trim().to_string()),
+    let mut request = PluginPageRequest::new(plugin_id);
+    match options.get("page") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(page)) if !page.trim().is_empty() => request = request.page(page.trim()),
         Some(_) => return Err("plugin.openNative: page must be a non-empty string".into()),
-    };
-    let query = match options.get("params") {
-        None | Some(Value::Null) => None,
-        Some(Value::Object(params)) => params_query(params)?,
+    }
+    match options.get("params") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(params)) => request = with_params(request, params)?,
         Some(_) => return Err("plugin.openNative: params must be an object".into()),
-    };
-    Ok(NativePluginPageRequest {
-        plugin_id: plugin_id.to_string(),
-        page,
-        query,
-        presentation: placement(options.get("placement"))?,
-    })
+    }
+    Ok((request, placement(options.get("placement"))?))
 }
 
-/// Encoded exactly as `lx.plugin.open` params are, so the page reads them the same way.
-fn params_query(params: &Map<String, Value>) -> Result<Option<String>, String> {
+fn with_params(
+    request: PluginPageRequest,
+    params: &Map<String, Value>,
+) -> Result<PluginPageRequest, String> {
     if let Some((key, _)) = params
         .iter()
         .find(|(_, value)| !matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)))
@@ -163,13 +162,14 @@ fn params_query(params: &Map<String, Value>) -> Result<Option<String>, String> {
             "plugin.openNative: params.{key} must be a string, number or boolean"
         ));
     }
-    let url = lxapp::append_page_query(String::new(), &Value::Object(params.clone()))?;
-    Ok(url.strip_prefix('?').map(str::to_string))
+    request
+        .params(params)
+        .map_err(|error| format!("plugin.openNative: {}", error.message()))
 }
 
-fn placement(value: Option<&Value>) -> Result<NativePagePresentation, String> {
-    let sheet = |height_ratio| NativePagePresentation::Sheet { height_ratio };
-    let drawer = |width| NativePagePresentation::Drawer { width };
+fn placement(value: Option<&Value>) -> Result<PluginPagePlacement, String> {
+    let sheet = |height_ratio| PluginPagePlacement::Sheet { height_ratio };
+    let drawer = |width| PluginPagePlacement::Drawer { width };
     let invalid = || {
         "plugin.openNative: placement must be 'cover', 'sheet', 'drawer', \
          { sheet: { heightRatio } } or { drawer: { width } }"
@@ -178,7 +178,7 @@ fn placement(value: Option<&Value>) -> Result<NativePagePresentation, String> {
     match value {
         None | Some(Value::Null) => Ok(sheet(DEFAULT_SHEET_HEIGHT_RATIO)),
         Some(Value::String(name)) => match name.as_str() {
-            "cover" => Ok(NativePagePresentation::Cover),
+            "cover" => Ok(PluginPagePlacement::Cover),
             "sheet" => Ok(sheet(DEFAULT_SHEET_HEIGHT_RATIO)),
             "drawer" => Ok(drawer(DEFAULT_DRAWER_WIDTH)),
             _ => Err(invalid()),
@@ -245,7 +245,7 @@ impl OpenPages {
 
 /// Watch `page` until it settles or its handle closes it; the page is dropped (closed) either way,
 /// before `settled` is answered.
-fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandle {
+fn track(ctx: &JSContext, mut page: PluginPage) -> JSNativePluginPageHandle {
     let pages = OpenPages::of(ctx);
     let id = pages.last_id.get() + 1;
     pages.last_id.set(id);
@@ -256,15 +256,15 @@ fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandl
     let app_id = page.host().appid.clone();
     let instance_id = page.page_instance_id().to_string();
     ctx.spawn_task(async move {
-        let resolution = {
+        let result = {
             let settled = std::pin::pin!(page.wait());
             match futures::future::select(settled, close_rx).await {
-                futures::future::Either::Left((resolution, _)) => resolution,
-                futures::future::Either::Right(_) => PluginFlowResolution::Canceled,
+                futures::future::Either::Left((result, _)) => result,
+                futures::future::Either::Right(_) => PluginPageResult::Canceled,
             }
         };
         drop(page);
-        let _ = settled_tx.send(Some(resolution));
+        let _ = settled_tx.send(Some(result));
         if let Some(registry) = registry.upgrade() {
             registry.borrow_mut().remove(&id);
         }
@@ -278,14 +278,12 @@ fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandl
 }
 
 /// What the page settled with, once it has been dropped; canceled if its watcher is gone.
-async fn settled(
-    mut settled: watch::Receiver<Option<PluginFlowResolution>>,
-) -> PluginFlowResolution {
+async fn settled(mut settled: watch::Receiver<Option<PluginPageResult>>) -> PluginPageResult {
     match settled.wait_for(Option::is_some).await {
-        Ok(resolution) => resolution.clone(),
+        Ok(result) => result.clone(),
         Err(_) => None,
     }
-    .unwrap_or(PluginFlowResolution::Canceled)
+    .unwrap_or(PluginPageResult::Canceled)
 }
 
 #[js_class(clone)]
@@ -309,14 +307,14 @@ impl JSPluginDriver {
     #[js_method(rename = "closeNative")]
     fn close_native(&self, ctx: JSContext, plugin_id: String) -> JSResult<bool> {
         require_open_privilege(&ctx)?;
-        Ok(lxapp::close_home_plugin_page(plugin_id.trim()))
+        Ok(plugin_page::close(plugin_id.trim()))
     }
 
     /// End every open native plugin page, whoever opened it; answers how many were open.
     #[js_method(rename = "closeAllNative")]
     fn close_all_native(&self, ctx: JSContext) -> JSResult<u32> {
         require_open_privilege(&ctx)?;
-        Ok(u32::try_from(lxapp::close_home_plugin_pages()).unwrap_or(u32::MAX))
+        Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
     /// Show `url` in a sheet over home, as a host shows a web sign-in, and resolve with the
@@ -363,19 +361,21 @@ impl JSPluginDriver {
             Some(options) => js_object_to_json(&options)?,
             None => Value::Null,
         };
-        let request = native_page_request(&plugin_id, &options).map_err(invalid_arg)?;
-        let page = lxapp::open_home_plugin_page(request)
+        let (request, placement) =
+            native_page_request(&plugin_id, &options).map_err(invalid_arg)?;
+        let page = plugin_page::open(request, placement)
             .await
             .map_err(open_err)?;
         let handle = track(&ctx, page);
-        let resolution = settled(handle.settled.clone());
+        let ended = settled(handle.settled.clone());
         let result_ctx = ctx.clone();
-        let result =
-            Promise::from_future(
-                &ctx,
-                None,
-                async move { resolution.await.to_js(&result_ctx) },
-            )?;
+        let result = Promise::from_future(&ctx, None, async move {
+            match ended.await {
+                PluginPageResult::Ok(value) => PluginFlowResult::Ok(value.to_string()),
+                PluginPageResult::Canceled => PluginFlowResult::Canceled,
+            }
+            .to_js(&result_ctx)
+        })?;
         let instance = Class::lookup::<JSNativePluginPageHandle>(&ctx)?.instance(handle);
         // An own read-only property, so every read answers the same promise.
         instance.define_property(
@@ -477,7 +477,7 @@ pub(crate) struct JSNativePluginPageHandle {
     id: u64,
     app_id: String,
     instance_id: String,
-    settled: watch::Receiver<Option<PluginFlowResolution>>,
+    settled: watch::Receiver<Option<PluginPageResult>>,
 }
 
 #[js_class(rename = "NativePluginPageHandle")]
@@ -519,52 +519,47 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn request(options: Value) -> Result<NativePluginPageRequest, String> {
+    fn request(options: Value) -> Result<(PluginPageRequest, PluginPagePlacement), String> {
         native_page_request("com.example.account", &options)
+    }
+
+    fn account() -> PluginPageRequest {
+        PluginPageRequest::new("com.example.account")
     }
 
     #[test]
     fn defaults_to_the_first_page_in_a_sheet() {
-        let request = request(Value::Null).unwrap();
-        assert_eq!(request.plugin_id, "com.example.account");
-        assert_eq!(request.page, None);
-        assert_eq!(request.query, None);
-        assert_eq!(
-            request.presentation,
-            NativePagePresentation::Sheet {
-                height_ratio: DEFAULT_SHEET_HEIGHT_RATIO
-            }
-        );
+        let sheet = PluginPagePlacement::Sheet {
+            height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
+        };
+        assert_eq!(request(Value::Null), Ok((account(), sheet)));
     }
 
     #[test]
     fn placements_take_names_or_sized_objects() {
-        let presentation = |placement: Value| {
-            request(json!({ "placement": placement })).map(|request| request.presentation)
+        let shown = |placement: Value| {
+            request(json!({ "placement": placement })).map(|(_, placement)| placement)
         };
+        assert_eq!(shown(json!("cover")), Ok(PluginPagePlacement::Cover));
         assert_eq!(
-            presentation(json!("cover")),
-            Ok(NativePagePresentation::Cover)
-        );
-        assert_eq!(
-            presentation(json!("drawer")),
-            Ok(NativePagePresentation::Drawer {
+            shown(json!("drawer")),
+            Ok(PluginPagePlacement::Drawer {
                 width: DEFAULT_DRAWER_WIDTH
             })
         );
         assert_eq!(
-            presentation(json!({ "sheet": { "heightRatio": 0.5 } })),
-            Ok(NativePagePresentation::Sheet { height_ratio: 0.5 })
+            shown(json!({ "sheet": { "heightRatio": 0.5 } })),
+            Ok(PluginPagePlacement::Sheet { height_ratio: 0.5 })
         );
         assert_eq!(
-            presentation(json!({ "sheet": {} })),
-            Ok(NativePagePresentation::Sheet {
+            shown(json!({ "sheet": {} })),
+            Ok(PluginPagePlacement::Sheet {
                 height_ratio: DEFAULT_SHEET_HEIGHT_RATIO
             })
         );
         assert_eq!(
-            presentation(json!({ "drawer": { "width": 360 } })),
-            Ok(NativePagePresentation::Drawer { width: 360.0 })
+            shown(json!({ "drawer": { "width": 360 } })),
+            Ok(PluginPagePlacement::Drawer { width: 360.0 })
         );
         for bad in [
             json!("float"),
@@ -575,31 +570,17 @@ mod tests {
             json!({ "sheet": {}, "drawer": {} }),
             json!(3),
         ] {
-            assert!(
-                presentation(bad.clone()).is_err(),
-                "{bad} is not a placement"
-            );
+            assert!(shown(bad.clone()).is_err(), "{bad} is not a placement");
         }
     }
 
     #[test]
-    fn params_encode_as_plugin_open_params() {
-        let query = request(json!({ "params": { "mode": "sign in", "step": 2, "fresh": true } }))
-            .unwrap()
-            .query
-            .unwrap();
-        assert_eq!(
-            Some(query.clone()),
-            lxapp::append_page_query(
-                String::new(),
-                &json!({ "mode": "sign in", "step": 2, "fresh": true })
-            )
-            .unwrap()
-            .strip_prefix('?')
-            .map(str::to_string)
-        );
-        assert!(query.starts_with("mode=sign%20in&"), "{query}");
-        assert_eq!(request(json!({ "params": {} })).unwrap().query, None);
+    fn params_are_plain_values() {
+        let params = json!({ "mode": "sign in", "step": 2, "fresh": true });
+        let (with, _) = request(json!({ "params": params })).unwrap();
+        assert_eq!(with, account().params(&params).unwrap());
+        assert_ne!(with, account());
+        assert_eq!(request(json!({ "params": {} })).unwrap().0, account());
         assert!(request(json!({ "params": { "nested": { "a": 1 } } })).is_err());
         assert!(request(json!({ "params": { "gone": null } })).is_err());
     }
@@ -613,12 +594,7 @@ mod tests {
         );
         assert!(request(json!({ "page": "" })).is_err());
         assert!(request(json!("manage")).is_err());
-        assert_eq!(
-            request(json!({ "page": " manage " }))
-                .unwrap()
-                .page
-                .as_deref(),
-            Some("manage")
-        );
+        let (manage, _) = request(json!({ "page": " manage " })).unwrap();
+        assert_eq!(manage, account().page("manage"));
     }
 }

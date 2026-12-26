@@ -612,32 +612,7 @@ class LxAppActivity : AppCompatActivity() {
                 this,
                 LxAppSystemBackCallback(
                     activity = this,
-                    closeOverlay = {
-                        if (TabBarOverflowSheet.handleBack(this@LxAppActivity)) {
-                            // The panel lies over everything else in the window.
-                            true
-                        } else if (LxAppBrowser.isShowing()) {
-                            // Before the page's own layers, as on Harmony.
-                            Log.d(TAG, "BackPress: dispatching to LxAppBrowser")
-                            LxAppBrowser.handleBack()
-                            true
-                        } else if (LxAppSurface.closeTopUser()) {
-                            Log.d(TAG, "BackPress: closing top surface")
-                            true
-                        } else if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
-                            Log.d(TAG, "BackPress: dispatched to SheetRegion")
-                            true
-                        } else if (com.lingxia.view.GpuView.closeRequest(this@LxAppActivity)) {
-                            // A GPU page's open dialog or popover takes back before the page leaves.
-                            true
-                        } else if (aside.overlay) {
-                            // A side panel over the main is put away whole; its apps stay open.
-                            aside.collapse()
-                            true
-                        } else {
-                            false
-                        }
-                    },
+                    overlayBack = ::backInLayers,
                     dispatchBack = {
                         mainPane.currentWebView?.visibility = View.VISIBLE
                         NativeApi.onLxappEvent(appId, NativeApi.UI_EVENT_BACK_PRESS, "")
@@ -645,6 +620,34 @@ class LxAppActivity : AppCompatActivity() {
                 ),
             )
         }
+    }
+
+    /** Back in what lies over the page, topmost first: `UI_EVENT_RESULT_*`, or null when none took it. */
+    private fun backInLayers(): Int? {
+        // The panel lies over everything else in the window.
+        if (TabBarOverflowSheet.handleBack(this)) return NativeApi.UI_EVENT_RESULT_HANDLED
+        if (LxAppBrowser.isShowing()) {
+            // Before the page's own layers, as on Harmony.
+            Log.d(TAG, "BackPress: dispatching to LxAppBrowser")
+            LxAppBrowser.handleBack()
+            return NativeApi.UI_EVENT_RESULT_HANDLED
+        }
+        LxAppSurface.back()?.let { result ->
+            Log.d(TAG, "BackPress: in the top surface, result $result")
+            return result
+        }
+        if (sheet?.isShowing() == true && sheet?.handleBackPress() == true) {
+            Log.d(TAG, "BackPress: dispatched to SheetRegion")
+            return NativeApi.UI_EVENT_RESULT_HANDLED
+        }
+        // A GPU page's open dialog or popover takes back before the page leaves.
+        if (com.lingxia.view.GpuView.closeRequest(this)) return NativeApi.UI_EVENT_RESULT_HANDLED
+        // A side panel over the main is put away whole; its apps stay open.
+        if (aside.overlay) {
+            aside.collapse()
+            return NativeApi.UI_EVENT_RESULT_HANDLED
+        }
+        return null
     }
 
     fun openWebFileChooser(

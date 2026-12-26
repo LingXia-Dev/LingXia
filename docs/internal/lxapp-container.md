@@ -95,12 +95,15 @@ flowchart LR
   (10 pages) fails before mutating query/opener state; `redirectTo` cannot target a
   tab page; public View navigation routes require configured page names and reject raw paths.
 - **Native-opened plugin pages**: a provider opens a page of a plugin that *home* declares with
-  `open_home_plugin_page`, as a `Cover` (the host's whole window, sidebar and title bar included, not
+  `lingxia::plugin_page::open`, as a `Cover` (the host's whole window, sidebar and title bar included, not
   user-dismissable), a `Sheet`, or a `Drawer` (a panel of fixed width at the left edge of the whole
   window, the rest of it dimmed; a press beside the panel or Escape closes it; for desktop windows).
   The dimmed ground comes at once, the panel with its page's first frame, or after 1 s with a
   small system spinner that goes when the page has drawn. A float
-  opened over either is laid out over the window too. Nothing under them is reached by pointer,
+  opened over either is laid out over the window too. On a phone, Back in one of the three is a
+  `BackPress` with its surface id: a back handler of the page takes it, else a `Sheet` or `Drawer`
+  closes and a `Cover` answers `BackgroundHost`. The flow ends with the opener's future or
+  `PluginPage`, and a page mounted after that closes at once. Nothing under them is reached by pointer,
   keyboard or a screen reader: the host window (macOS `LxAppWindow.cover`, Windows
   `window_host/cover.rs`) hands the keyboard on. Its buttons, edges, minimizing and maximizing stay
   the host's. A launch waits for a `Cover`, never for a `Drawer`. The

@@ -29,7 +29,7 @@ never touched its API.
 | Logic extensions | none: an app reaches Logic through `#[lingxia::native]` routes (`sync` for an answer in place) | `LxLogicExtension` stays inside the runtime and first-party providers. |
 | Runtime types | `LxApp`, surface and page request types, provider traits (`lingxia::provider`) | Only types an author legitimately needs; no runtime orchestration types. |
 | Product domains | `app`, `assets`, `device`, `file`, `media`, `splash`, `update`, `task`, `wifi`, `location`, `network`, `navigation`, `log` | Grouped by what they do, not by owning crate. |
-| Opt-in products | `web_document` (`webview`, on by default), `embedded_browser` (`browser-runtime`, which needs `webview`), `terminal` (`terminal-runtime`), `capture`, `automation_runtime`, `product_cli`, `dev` (`devtool`) | Each behind its feature, so a product build without it carries none of the code. |
+| Opt-in products | `plugin_page` (`standard`, on by default), `web_document` (`webview`, on by default), `embedded_browser` (`browser-runtime`, which needs `webview`), `terminal` (`terminal-runtime`), `capture`, `automation_runtime`, `product_cli`, `dev` (`devtool`) | Each behind its feature, so a product build without it carries none of the code. |
 
 ## Framework routes
 

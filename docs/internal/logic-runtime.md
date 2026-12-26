@@ -112,7 +112,7 @@ whoever opened it still waits for it**:
   served by the new one.
 
 Native code decides which side it is on by where its opener runs: `ctx.spawn_task` ends with the
-Logic context, and drops the `NativePluginPage` it holds; `rong::spawn_local` belongs to the worker
+Logic context, and drops the `PluginPage` it holds; `rong::spawn_local` belongs to the worker
 thread and goes on.
 
 ---

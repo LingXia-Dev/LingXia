@@ -2130,10 +2130,13 @@ enum LxAppSurface {
         private let modal: Bool
         /// The strip above a web document native code owns, which the close button lies in.
         private let hasStrip: Bool
+        /// The lxapp page shown here; nil for a web document.
+        private let page: LxAppHostView?
 
         init(
             id: String,
             appId: String,
+            page: LxAppHostView?,
             contentFrame: CGRect,
             fillsScreen: Bool,
             usesDrillInChrome: Bool,
@@ -2144,6 +2147,7 @@ enum LxAppSurface {
         ) {
             self.id = id
             self.appId = appId
+            self.page = page
             self.contentFrame = contentFrame
             self.fillsScreen = fillsScreen
             self.usesDrillInChrome = usesDrillInChrome
@@ -2179,10 +2183,9 @@ enum LxAppSurface {
                 view.addGestureRecognizer(tap)
             }
 
-            // A drill-in aside has an iOS-style way back. Full-screen floats
-            // keep the edge swipe as a safety path.
-            if fillsScreen {
-                let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(closeFromEdgeSwipe(_:)))
+            // The edge swipe is Back: a page is asked first, wherever it floats.
+            if fillsScreen || page != nil {
+                let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backFromEdgeSwipe(_:)))
                 edge.edges = .left
                 view.addGestureRecognizer(edge)
             }
@@ -2219,8 +2222,7 @@ enum LxAppSurface {
             }
 
             // Full-screen surfaces have no host chrome. Adaptive asides get a
-            // page-like Back affordance; immersive floats keep the edge swipe
-            // as a safety path when no close button was requested.
+            // page-like Back affordance; immersive floats have the edge swipe.
             if usesDrillInChrome {
                 let action = UIButton(type: .system)
                 action.translatesAutoresizingMaskIntoConstraints = false
@@ -2233,7 +2235,7 @@ enum LxAppSurface {
                 action.layer.shadowRadius = 8
                 action.layer.shadowOffset = CGSize(width: 0, height: 2)
                 action.accessibilityLabel = "Back"
-                action.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
+                action.addTarget(self, action: #selector(goBack), for: .touchUpInside)
                 view.addSubview(action)
                 NSLayoutConstraint.activate([
                     action.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
@@ -2290,12 +2292,20 @@ enum LxAppSurface {
             _ = LxAppSurface.close(id: id, appId: appId, reason: "user")
         }
 
-        @objc private func closeFromEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        /// The page's open dialog takes it, then the page; the runtime closes what does not stay.
+        @objc private func goBack() {
+            guard let page else { return closeFullScreen() }
+            if !page.closeRequest() {
+                _ = onLxappEvent(appId, LxAppEvent.backPress, id)
+            }
+        }
+
+        @objc private func backFromEdgeSwipe(_ gesture: UIScreenEdgePanGestureRecognizer) {
             guard gesture.state == .ended else { return }
             let translation = gesture.translation(in: view).x
             let velocity = gesture.velocity(in: view).x
             if translation > max(view.bounds.width * 0.2, 80) || velocity > 700 {
-                _ = LxAppSurface.close(id: id, appId: appId, reason: "user")
+                goBack()
             }
         }
 
@@ -2375,6 +2385,10 @@ enum LxAppSurface {
                 && widthRatio >= 0.999
                 && heightRatio >= 0.999)
 
+        var hostView: LxAppHostView?
+        if case .page = content {
+            hostView = LxAppHostView(controller: LxAppActiveHost.activeController ?? LxAppController())
+        }
         let containerFrame = windowScene.screen.bounds
         let contentFrame = isFullScreenSurface
             ? containerFrame
@@ -2389,6 +2403,7 @@ enum LxAppSurface {
         let controller = PopupViewController(
             id: id,
             appId: appId,
+            page: hostView,
             contentFrame: contentFrame,
             fillsScreen: isFullScreenSurface,
             usesDrillInChrome: usesDrillInChrome,
@@ -2405,18 +2420,16 @@ enum LxAppSurface {
         window.rootViewController = controller
 
         let pageInstanceId: String
-        let hostView: LxAppHostView?
         let webView: WKWebView?
         let navigationDelegate: WKNavigationDelegate?
         var browserTabId: String?
 
         switch content {
         case .page(let instanceId, let path):
+            guard let lxHostView = hostView else { return false }
             browserTabId = nil
             pageInstanceId = instanceId
 
-            let activeController = LxAppActiveHost.activeController ?? LxAppController()
-            let lxHostView = LxAppHostView(controller: activeController)
             lxHostView.translatesAutoresizingMaskIntoConstraints = false
             controller.contentView.addSubview(lxHostView)
             pinToEdges(lxHostView, in: controller.contentView)
@@ -2431,7 +2444,6 @@ enum LxAppSurface {
                     "dynamicSurfaceId": .string(id),
                 ]
             )
-            hostView = lxHostView
             webView = nil
             navigationDelegate = nil
             Task { @MainActor in
@@ -2445,7 +2457,6 @@ enum LxAppSurface {
 
         case .url(let urlString):
             pageInstanceId = ""
-            hostView = nil
             guard let opened = makeURLContent(
                 id: id,
                 appId: appId,

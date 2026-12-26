@@ -211,8 +211,8 @@ pub fn grant(
 ///
 /// On a desktop the window shows and hides with `app`, and runs on while hidden. Opened while
 /// something else is in front, a browser tab say, it starts unseen and shows once `app` is there.
-/// Over a page native code laid on the window with `open_home_plugin_page`, it shows above that
-/// page and closes with it.
+/// Over a page of [`plugin_page::open`](crate::plugin_page::open) it shows above that page and
+/// closes with it.
 ///
 /// Its cookies are those of a granted document. A link that wants a new window opens in the system
 /// browser, and one to another app opens that app. The person closing the window, or `app`, ends

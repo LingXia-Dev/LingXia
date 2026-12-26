@@ -92,13 +92,13 @@ mod logic_lease {
 pub mod localized_text;
 mod messages;
 pub(crate) mod metadata;
-#[cfg(feature = "js-appservice")]
-mod native_plugin;
 pub mod navbar;
 pub mod page_chrome;
 pub(crate) mod page_discard;
 mod page_instance_host;
 mod permissions;
+#[cfg(feature = "js-appservice")]
+pub mod plugin_page;
 pub(crate) mod registry;
 #[cfg(all(test, feature = "js-appservice"))]
 mod restart_tests;
@@ -160,11 +160,6 @@ pub use lingxia_surface::Role as SurfaceRole;
 pub use lingxia_update::Channel;
 #[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
-#[cfg(feature = "js-appservice")]
-pub use native_plugin::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
-    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
-};
 pub use runtime_bootstrap::dev_session_active as is_dev_session;
 pub use runtime_bootstrap::init;
 pub use runtime_bootstrap::runner_active as is_runner;
@@ -1543,24 +1538,24 @@ pub enum AppSessionClass {
     ControlSurface,
 }
 
-/// Resolution of an `lx.plugin.open` flow when its pages leave the host stack.
+/// How the flow of a plugin's page ended, as `lx.plugin.open` answers it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PluginFlowResolution {
-    /// Ended via `lx.plugin.close(result)` with JSON-serialized `result`.
-    Closed(String),
+pub enum PluginFlowResult {
+    /// `lx.plugin.close(value)`: the value as Logic's JSON text, whose key order JS keeps.
+    Ok(String),
     /// Ended via user Back on the entry page, `lx.plugin.close()`, host navigation, or app close.
     Canceled,
 }
 
 #[cfg(feature = "js-appservice")]
-impl PluginFlowResolution {
+impl PluginFlowResult {
     /// What a flow settles with in JS (`lx.plugin.open`): `{ status: 'ok', value }` or
     /// `{ status: 'canceled' }`.
     pub fn to_js(&self, ctx: &JSContext) -> JSResult<rong::JSValue> {
         use rong::JsonToJSValue;
         let result = rong::JSObject::new(ctx);
         match self {
-            Self::Closed(json) => {
+            Self::Ok(json) => {
                 result.set("status", "ok")?;
                 result.set("value", json.as_str().json_to_js_value(ctx)?)?;
             }
@@ -1582,7 +1577,7 @@ pub(crate) struct ActivePluginFlow {
     pub plugin_id: String,
     pub carrier: PluginFlowCarrier,
     pub opening: bool,
-    pub settle_tx: Option<tokio::sync::oneshot::Sender<PluginFlowResolution>>,
+    pub settle_tx: Option<tokio::sync::oneshot::Sender<PluginFlowResult>>,
 }
 
 static NEXT_PLUGIN_FLOW_ID: AtomicU64 = AtomicU64::new(1);
@@ -1719,7 +1714,7 @@ pub struct LxApp {
     /// Native-opened plugin pages, keyed by plugin id; independent of `active_plugin_flow`.
     #[cfg(feature = "js-appservice")]
     pub(crate) native_plugin_flows:
-        Mutex<std::collections::HashMap<String, native_plugin::NativePluginFlow>>,
+        Mutex<std::collections::HashMap<String, plugin_page::NativePluginFlow>>,
 
     /// Last reported `lx.nav.current` per plugin id.
     pub(crate) plugin_nav_currents:
@@ -4350,8 +4345,7 @@ impl LxApp {
     pub fn begin_plugin_flow(
         &self,
         plugin_id: &str,
-    ) -> Result<(u64, tokio::sync::oneshot::Receiver<PluginFlowResolution>), lingxia_error::Error>
-    {
+    ) -> Result<(u64, tokio::sync::oneshot::Receiver<PluginFlowResult>), lingxia_error::Error> {
         if !self.is_plugin_id_declared(plugin_id) {
             return Err(lingxia_error::Error::not_found(format!(
                 "Plugin not configured: {plugin_id}"
@@ -4503,7 +4497,7 @@ impl LxApp {
         &self,
         plugin_id: &str,
         flow_id: u64,
-        resolution: PluginFlowResolution,
+        result: PluginFlowResult,
     ) -> Result<bool, lingxia_error::Error> {
         let taken = {
             let mut active = self
@@ -4521,13 +4515,13 @@ impl LxApp {
         };
         let Some(mut flow) = taken else {
             #[cfg(feature = "js-appservice")]
-            self.end_native_plugin_flow(plugin_id, flow_id, resolution);
+            self.end_native_plugin_flow(plugin_id, flow_id, result);
             #[cfg(not(feature = "js-appservice"))]
             let _ = plugin_id;
             return Ok(false);
         };
         if let Some(tx) = flow.settle_tx.take() {
-            let _ = tx.send(resolution);
+            let _ = tx.send(result);
         }
         match flow.carrier {
             PluginFlowCarrier::Stack { base_stack_len } => {
@@ -4570,7 +4564,7 @@ impl LxApp {
             return Ok(false);
         };
         if let Some(tx) = flow.settle_tx.take() {
-            let _ = tx.send(PluginFlowResolution::Canceled);
+            let _ = tx.send(PluginFlowResult::Canceled);
         }
         if let PluginFlowCarrier::Stack { base_stack_len } = flow.carrier {
             let stack_len = self.get_page_stack_size();
@@ -4606,7 +4600,7 @@ impl LxApp {
         if let Some(mut flow) = taken
             && let Some(tx) = flow.settle_tx.take()
         {
-            let _ = tx.send(PluginFlowResolution::Canceled);
+            let _ = tx.send(PluginFlowResult::Canceled);
         }
     }
 
@@ -4633,7 +4627,7 @@ impl LxApp {
         if let Some(mut flow) = taken
             && let Some(tx) = flow.settle_tx.take()
         {
-            let _ = tx.send(PluginFlowResolution::Canceled);
+            let _ = tx.send(PluginFlowResult::Canceled);
         }
     }
 
@@ -8448,22 +8442,19 @@ mod manifest_reload_tests {
         let floats = |view: &FactoryEndpoint| view.3.lock().unwrap().last() == Some(&true);
         let close = |opened: PageSurface| app.close_surface(&opened.id, "programmatic").unwrap();
 
-        for (name, presentation, over_others) in [
-            ("cover", NativePagePresentation::Cover, false),
-            (
-                "drawer",
-                NativePagePresentation::Drawer { width: 320.0 },
-                true,
-            ),
+        use plugin_page::PluginPagePlacement;
+        for (name, placement, over_others) in [
+            ("cover", PluginPagePlacement::Cover, false),
+            ("drawer", PluginPagePlacement::Drawer { width: 320.0 }, true),
             (
                 "sheet",
-                NativePagePresentation::Sheet { height_ratio: 0.6 },
+                PluginPagePlacement::Sheet { height_ratio: 0.6 },
                 true,
             ),
         ] {
-            let chrome = native_plugin::native_chrome(presentation);
+            let chrome = plugin_page::native_chrome(placement);
             let request =
-                native_plugin::native_surface_request(id(name), other.into(), None, presentation);
+                plugin_page::native_surface_request(id(name), other.into(), None, placement);
             let opened = app.open_host_page_surface(request, chrome).unwrap();
             assert_eq!(floats(&view(&opened)), over_others, "{name}");
             close(opened);
@@ -9434,14 +9425,14 @@ mod manifest_reload_tests {
             .close_plugin_flow(
                 "com.example.pay",
                 flow_id,
-                PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into()),
+                PluginFlowResult::Ok(r#"{"status":"paid","txId":"tx1"}"#.into()),
             )
             .expect("close flow");
         assert!(popped);
         assert_eq!(app.get_page_stack_size(), 1);
         assert_eq!(
             rx.blocking_recv().unwrap(),
-            PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into())
+            PluginFlowResult::Ok(r#"{"status":"paid","txId":"tx1"}"#.into())
         );
 
         // Opening another flow and shrinking stack back to host page resolves Canceled.
@@ -9464,7 +9455,7 @@ mod manifest_reload_tests {
         }
         app.mark_plugin_flow_opened(flow2);
         app.pop_from_page_stack();
-        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResult::Canceled);
 
         // Surface-backed flow (float/window): rejects stack nav, ignores host stack nav,
         // and settles Canceled when its surface closes.
@@ -9481,7 +9472,7 @@ mod manifest_reload_tests {
         app.check_plugin_flow_after_surface_closed("other-surface");
         assert!(rx3.is_empty());
         app.check_plugin_flow_after_surface_closed("plugin-flow:com.example.pay:3");
-        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResult::Canceled);
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
     }
@@ -9550,40 +9541,46 @@ mod manifest_reload_tests {
             app.begin_native_plugin_flow("com.example.account", false)
                 .is_err()
         );
-        assert!(app.attach_native_plugin_surface(flow, "native:1", "page-1"));
+        assert_eq!(
+            app.attach_native_plugin_surface(flow, "native:1", "page-1"),
+            Some(true)
+        );
 
         // With no `lx.plugin.open` flow of its own, `lx.plugin.close` ends the native one.
         let popped = app
             .close_plugin_flow(
                 "com.example.account",
                 app.front_plugin_flow("com.example.account").unwrap(),
-                PluginFlowResolution::Closed(r#"{"ok":true}"#.into()),
+                PluginFlowResult::Ok(r#"{"ok":true}"#.into()),
             )
             .unwrap();
         assert!(!popped);
         assert_eq!(
             rx.blocking_recv().unwrap(),
-            PluginFlowResolution::Closed(r#"{"ok":true}"#.into())
+            PluginFlowResult::Ok(r#"{"ok":true}"#.into())
         );
 
         // Its surface closing by any path cancels it; an unrelated surface does not.
         let (flow2, rx2) = app
             .begin_native_plugin_flow("com.example.account", false)
             .expect("begin native flow 2");
-        assert!(!app.attach_native_plugin_surface(flow2, "native:2", "page-2"));
+        assert_eq!(
+            app.attach_native_plugin_surface(flow2, "native:2", "page-2"),
+            Some(false)
+        );
         app.check_plugin_flow_after_surface_closed("other-surface");
         assert!(rx2.is_empty());
         app.check_plugin_flow_after_surface_closed("native:2");
-        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResult::Canceled);
 
         // Ending a stale flow id leaves the current flow alone.
         let (flow3, rx3) = app
             .begin_native_plugin_flow("com.example.account", false)
             .expect("begin native flow 3");
-        app.end_native_plugin_flow("com.example.account", flow2, PluginFlowResolution::Canceled);
+        app.end_native_plugin_flow("com.example.account", flow2, PluginFlowResult::Canceled);
         assert!(rx3.is_empty());
-        app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResolution::Canceled);
-        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+        app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResult::Canceled);
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResult::Canceled);
 
         // The host opens a page over the plugin's own flow: close ends the page in front.
         let account = "com.example.account";
@@ -9603,7 +9600,7 @@ mod manifest_reload_tests {
         app.attach_native_plugin_surface(over, "native:4", "page-4");
         let front = app.front_plugin_flow(account).unwrap();
         assert_eq!(front, over);
-        let signed_in = PluginFlowResolution::Closed(r#""signed in""#.into());
+        let signed_in = PluginFlowResult::Ok(r#""signed in""#.into());
         app.close_plugin_flow(account, front, signed_in.clone())
             .unwrap();
         assert_eq!(over_rx.blocking_recv().unwrap(), signed_in);

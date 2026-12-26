@@ -586,7 +586,6 @@ internal object LxAppSurface {
         }
         overlay.addView(surface)
         // Drill-in asides/windows are page-like, so they get a Back affordance.
-        // A full-screen float keeps system Back as a safety path.
         if (fillsScreen && usesDrillInChrome) {
             overlay.addView(createFullScreenEdgeSwipeView(activity, request))
             val backButton = createFullScreenBackButton(activity, request)
@@ -739,9 +738,7 @@ internal object LxAppSurface {
             contentDescription = "Back"
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                close(request.id, request.appId, "user")
-            }
+            setOnClickListener { back(request.id) }
         }
     }
 
@@ -808,7 +805,7 @@ internal object LxAppSurface {
                         val deltaX = event.rawX - downX
                         val deltaY = abs(event.rawY - downY)
                         if (deltaX > minDistance && deltaX > deltaY * 1.5f) {
-                            close(request.id, request.appId, "user")
+                            back(request.id)
                         }
                         true
                     }
@@ -819,13 +816,35 @@ internal object LxAppSurface {
         }
     }
 
-    /** The top surface that Back closes; a side panel's tabs collapse with the panel instead. */
+    /**
+     * Back in the top surface: `UI_EVENT_RESULT_*`, or null when none is up. A side panel's tabs
+     * collapse with the panel instead.
+     */
     @JvmStatic
-    fun closeTopUser(): Boolean {
+    fun back(): Int? {
         val entry = synchronized(stateLock) {
             entries.values.lastOrNull { !it.inAside && it.overlay.visibility == View.VISIBLE }
-        } ?: return false
-        return close(entry.id, entry.appId, "user")
+        } ?: return null
+        return back(entry)
+    }
+
+    private fun back(id: String) {
+        val entry = synchronized(stateLock) { entries[id] } ?: return
+        back(entry)
+    }
+
+    /** The page's open dialog takes it, then the page itself; the runtime knows what follows. */
+    private fun back(entry: Entry): Int {
+        val page = entry.contentView as? GpuPage
+        if (page?.closeRequest() == true) return NativeApi.UI_EVENT_RESULT_HANDLED
+        val result = if (entry.pageInstanceId == null) {
+            NativeApi.UI_EVENT_RESULT_UNHANDLED
+        } else {
+            NativeApi.onLxappEvent(entry.appId, NativeApi.UI_EVENT_BACK_PRESS, entry.id)
+        }
+        if (result != NativeApi.UI_EVENT_RESULT_UNHANDLED) return result
+        close(entry.id, entry.appId, "user")
+        return NativeApi.UI_EVENT_RESULT_HANDLED
     }
 
     private fun closeEntry(id: String, appId: String, reason: String, notifyNative: Boolean = true): Boolean {

@@ -187,8 +187,8 @@ internal object NativeApi {
      * Handle UI events from the UI layer
      * @param appId The ID of the app
      * @param eventType The type of UI event (use UI_EVENT_* constants)
-     * @param data Event-specific data (e.g., tab index, button name)
-     * @return UI_EVENT_RESULT_*; only system Back at the home root requests BACKGROUND_HOST
+     * @param data Event-specific data (e.g., tab index, button name; for Back the float it was pressed in)
+     * @return UI_EVENT_RESULT_*; only system Back at the home root or in a cover requests BACKGROUND_HOST
      */
     @JvmStatic
     external fun onLxappEvent(appId: String, eventType: Int, data: String): Int
