@@ -12,7 +12,7 @@ Scaffold with `lingxia new -t lxplugin <name> [--languages en,zh-CN]`.
 ```
 
 ```ts
-const pay = await requirePlugin('pay'); // from '@lingxia/logic'; typed from the plugin's api.d.ts
+const pay = await requirePlugin('pay'); // from '@lingxia/logic'; typed from the plugin's source folder, or its api.d.ts
 const result = await pay.confirm({ amount: 12 });
 ```
 

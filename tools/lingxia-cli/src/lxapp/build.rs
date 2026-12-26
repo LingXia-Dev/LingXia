@@ -372,7 +372,9 @@ fn emit_plugin_declarations(project: &Project) -> Result<()> {
             ts_dir,
             &ts_entry,
             &project.output_dir,
-        );
+            None,
+        )
+        .map(drop);
     }
     fs::write(
         project.output_dir.join("api.d.ts"),

@@ -30,6 +30,7 @@ pub(crate) fn run(root: &Path) -> Result<Vec<String>> {
     let mut problems = super::boundary::problems(root);
     let checked = run_checker(root)?;
     problems.extend(unlisted_sources(root, &problems, checked));
+    problems.extend(super::page_types::plugins::problems(root)?);
     Ok(problems)
 }
 
@@ -78,7 +79,8 @@ fn unlisted(line: &str) -> Option<(&str, &str)> {
 }
 
 /// The `@lingxia` type packages the project resolves: each one's name, version and every
-/// `.d.ts` in it, hashed. Outside the project's own inputs, so `tsc -b` would not notice them.
+/// `.d.ts` in it, hashed, and the types made from its plugins' source. Outside the project's
+/// own inputs, so `tsc -b` would not notice them.
 fn framework_fingerprint(root: &Path) -> String {
     use sha2::Digest;
     fn declarations(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -112,6 +114,7 @@ fn framework_fingerprint(root: &Path) -> String {
         .map(|entry| entry.path())
         .collect();
     packages.sort();
+    packages.push(root.join(".lingxia/plugins"));
     for package in packages {
         let Ok(dir) = std::fs::canonicalize(&package) else {
             continue;
