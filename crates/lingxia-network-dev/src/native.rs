@@ -208,6 +208,16 @@ fn rule_error(error: &serde_json::Value) -> lingxia_error::Error {
     }
 }
 
+/// The real route's error as `ctx.call` rejects with it: a handler that lets it through
+/// fails its caller as the route would.
+fn route_error(error: &lingxia_error::Error) -> rong::HostError {
+    let host = rong::HostError::new(error.static_code(), error.message().to_string());
+    match error.data() {
+        Some(data) => host.with_data(lxapp::error_data_from_json(data)),
+        None => host,
+    }
+}
+
 fn text(value: &serde_json::Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "null".into())
 }
@@ -390,11 +400,7 @@ async fn run(
                                         "ctx.call reaches a call route, not a stream",
                                     )
                                     .into()),
-                                    Err(err) => Err(rong::HostError::new(
-                                        err.static_code(),
-                                        err.message().to_string(),
-                                    )
-                                    .into()),
+                                    Err(err) => Err(route_error(&err).into()),
                                 }
                             }
                         })?,
@@ -526,6 +532,22 @@ mod tests {
                 .contains("add 'native notes.list' to mocks/index.ts"),
             "{}",
             error.message()
+        );
+    }
+
+    #[test]
+    fn a_real_routes_error_keeps_its_code_and_data() {
+        let data = serde_json::json!({ "id": 7, "by": { "name": "Ada" } });
+        let host = super::route_error(
+            &lingxia_error::Error::new("LOCKED", "in use").with_data(data.clone()),
+        );
+        let back = lxapp::rong_error(host.into());
+        assert_eq!((back.code(), back.message()), ("LOCKED", "in use"));
+        assert_eq!(back.data(), Some(&data));
+        assert!(
+            super::route_error(&lingxia_error::Error::new("LOCKED", "in use"))
+                .data
+                .is_none()
         );
     }
 

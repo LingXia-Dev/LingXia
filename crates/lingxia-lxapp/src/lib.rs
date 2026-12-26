@@ -110,7 +110,7 @@ pub use cache::touch_access_time;
 pub use delegate::{LxAppDelegate, LxAppUiEventResult, LxAppUiEventType};
 pub use error::EvalError;
 #[cfg(feature = "js-appservice")]
-pub use error::rong_error;
+pub use error::{error_data_from_json, rong_error};
 pub use lifecycle::{AppServiceEvent, AppServiceEventReason, PageLifecycleEvent};
 pub use lingxia_platform::traits::ui::WindowChrome;
 pub use lingxia_surface;

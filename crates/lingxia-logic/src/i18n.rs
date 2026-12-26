@@ -1,7 +1,5 @@
 use crate::I18nKey;
-use rong::{HostError, RongJSError, error::ErrorData};
-use serde_json::Value;
-use std::collections::BTreeMap;
+use rong::{HostError, RongJSError};
 
 /// Get localized string for a given key
 ///
@@ -65,32 +63,8 @@ pub fn host_error(error: &lingxia_error::Error) -> HostError {
         host = host.with_reason(reason.to_string());
     }
     match error.data() {
-        Some(data) => host.with_data(error_data_from_json(data)),
+        Some(data) => host.with_data(lxapp::error_data_from_json(data)),
         None => host,
-    }
-}
-
-fn error_data_from_json(value: &Value) -> ErrorData {
-    match value {
-        Value::Null => ErrorData::Null,
-        Value::Bool(value) => ErrorData::Bool(*value),
-        Value::Number(value) => {
-            if let Some(value) = value.as_i64() {
-                ErrorData::from(value)
-            } else if let Some(value) = value.as_u64() {
-                ErrorData::from(value)
-            } else {
-                ErrorData::from(value.as_f64().unwrap_or_default())
-            }
-        }
-        Value::String(value) => ErrorData::String(value.clone()),
-        Value::Array(values) => ErrorData::Array(values.iter().map(error_data_from_json).collect()),
-        Value::Object(values) => ErrorData::Object(
-            values
-                .iter()
-                .map(|(key, value)| (key.clone(), error_data_from_json(value)))
-                .collect::<BTreeMap<_, _>>(),
-        ),
     }
 }
 
@@ -178,6 +152,7 @@ pub fn js_refused_error(code: &'static str, error: impl Into<lingxia_error::Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rong::error::ErrorData;
 
     /// The table, the generated `LxErrorReason`, `LxReasonByCode` and the catalogue's codes
     /// are one list.
