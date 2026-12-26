@@ -1,5 +1,7 @@
 use crate::protocol::env::{self, Environment};
+use lingxia_theme::ThemeLooks;
 use serde::Deserialize;
+use std::sync::Arc;
 
 /// Environment the runtime pushes and the platform cannot measure; each kind keeps its newest revision.
 #[derive(Default)]
@@ -11,9 +13,8 @@ pub(super) struct HostEnvironment {
     surface: Option<(u64, SurfaceContext)>,
     /// The capsule's box over the page, or `None` under a navigation bar.
     chrome: Option<(u64, Option<Capsule>)>,
-    /// The lxapp's theme pack, resolved into palette pushes for light, dark and their
-    /// high-contrast variants.
-    theme: Option<(u64, [serde_json::Value; 4], serde_json::Value)>,
+    /// The lxapp's theme in its four looks, shared by the pages that wear it, and its scales push.
+    theme: Option<(u64, Arc<ThemeLooks>, serde_json::Value)>,
     /// The View's last run read a host-context key, so a surface push must rebuild it.
     ignores_host_context: bool,
     /// The View's last run did not depend on the appearance, so a theme change only repaints.
@@ -502,12 +503,16 @@ impl HostEnvironment {
             });
         }
         // A palette the platform pushes (the host's theme) wins over the lxapp's own pack.
-        if let Some((_, palettes, _)) = &self.theme
+        if let Some((revision, looks, _)) = &self.theme
             && env.palette.is_none()
         {
-            let look = usize::from(env.appearance == env::Appearance::Dark)
-                + 2 * usize::from(env.high_contrast == Some(true));
-            env.palette = Some(palettes[look].clone());
+            let dark = env.appearance == env::Appearance::Dark;
+            env.palette = Some(palette(
+                looks,
+                *revision,
+                dark,
+                env.high_contrast == Some(true),
+            ));
         }
         if let Some((_, _, scales)) = &self.theme
             && env.scales.is_none()
@@ -537,46 +542,36 @@ impl HostEnvironment {
     }
 }
 
-/// The pack's palette pushes and its scales push, at `revision`. A push may hand over an installed
-/// theme, so it is held to no more than one: its flaws are drawn.
+/// The pack's looks and its scales push, at `revision`. A push may hand over an installed theme, so
+/// it is held to no more than one: its flaws are drawn.
 fn theme(
     pack: lingxia_theme::Pack,
     revision: u64,
-) -> Result<(u64, [serde_json::Value; 4], serde_json::Value), String> {
-    let pack =
-        lingxia_theme::installed(pack).map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
-    let scales = crate::protocol::scales::Scales::from_pack(&pack, revision)?;
-    Ok((revision, palettes(&pack, revision)?, scales.push()))
+) -> Result<(u64, Arc<ThemeLooks>, serde_json::Value), String> {
+    let looks = lingxia_theme::installed_looks(pack)
+        .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))?;
+    let scales = crate::protocol::scales::Scales::from_pack(looks.pack(), revision)?;
+    Ok((revision, looks, scales.push()))
 }
 
-/// The completed pack resolved for each look by the resolver host chrome uses, as palette pushes:
-/// light, dark, high-contrast light, high-contrast dark.
-fn palettes(pack: &lingxia_theme::Pack, revision: u64) -> Result<[serde_json::Value; 4], String> {
-    let resolve = |appearance, high_contrast| {
-        let prefs = lingxia_theme::Prefs {
-            appearance,
-            high_contrast,
-            ..Default::default()
-        };
-        lingxia_theme::resolve(pack, &prefs)
-            .map(|theme| {
-                let colors: Vec<String> = theme.palette.iter().map(|color| color.hex()).collect();
-                let app: serde_json::Map<String, serde_json::Value> = theme
-                    .app
-                    .iter()
-                    .map(|(name, color)| (name.clone(), color.hex().into()))
-                    .collect();
-                serde_json::json!({ "revision": revision, "colors": colors, "app": app })
-            })
-            .map_err(|error| format!("VIEW_ENVIRONMENT: {error}"))
-    };
-    use lingxia_theme::Appearance::{Dark, Light};
-    Ok([
-        resolve(Light, false)?,
-        resolve(Dark, false)?,
-        resolve(Light, true)?,
-        resolve(Dark, true)?,
-    ])
+/// One look as a palette push, from the same resolution host chrome paints with.
+fn palette(
+    looks: &ThemeLooks,
+    revision: u64,
+    dark: bool,
+    high_contrast: bool,
+) -> serde_json::Value {
+    let colors: Vec<String> = looks
+        .palette(dark, high_contrast)
+        .iter()
+        .map(|color| color.hex())
+        .collect();
+    let app: serde_json::Map<String, serde_json::Value> = looks
+        .app_colors(dark, high_contrast)
+        .iter()
+        .map(|(name, color)| (name.clone(), color.hex().into()))
+        .collect();
+    serde_json::json!({ "revision": revision, "colors": colors, "app": app })
 }
 
 impl<A: crate::platform::PlatformAdapter> super::Inner<A> {
@@ -851,6 +846,18 @@ mod tests {
     }
 
     #[test]
+    fn a_second_page_takes_the_looks_the_first_one_resolved() {
+        let key = "two-pages-worker";
+        let pack = json!({"name": "two-pages", "version": 1,
+            "accent": {"seed": "#b4236a", "derive": true}});
+        lingxia_theme::set_app_pack(key, serde_json::from_value(pack).ok());
+        let [first, second] =
+            [(); 2].map(|()| HostEnvironment::for_worker(Some(key)).theme.unwrap().1);
+        lingxia_theme::set_app_pack(key, None);
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
     fn a_packs_app_colours_ride_the_palette_push_for_each_look() {
         let mut host = HostEnvironment::default();
         let pack = json!({"kind": "theme", "revision": 1, "pack": {"name": "brand", "version": 1,
@@ -883,7 +890,7 @@ mod tests {
             host.apply(&mut env);
             env
         };
-        let palettes = host.theme.as_ref().unwrap().1.clone();
+        let looks = host.theme.as_ref().unwrap().1.clone();
 
         assert!(host.update(&pin(json!("dark"))).unwrap());
         assert!(!host.update(&pin(json!("dark"))).unwrap(), "unchanged");
@@ -893,7 +900,7 @@ mod tests {
             json!({"appearance": "light", "palette": {"revision": 9, "colors": []}}),
         );
         assert_eq!(env.appearance, env::Appearance::Dark);
-        assert_eq!(env.palette.as_ref(), Some(&palettes[1]));
+        assert_eq!(env.palette.as_ref(), Some(&palette(&looks, 1, true, false)));
         let chrome = crate::platform::HostChrome::from_environment(&env, false);
         assert!(chrome.dark, "system glyphs follow the pinned look");
         assert_eq!(
@@ -903,12 +910,15 @@ mod tests {
         );
         // The pin chooses dark; the user's contrast still chooses its high-contrast form.
         let high = applied(&host, json!({"appearance": "light", "highContrast": true}));
-        assert_eq!(high.palette.as_ref(), Some(&palettes[3]));
+        assert_eq!(high.palette.as_ref(), Some(&palette(&looks, 1, true, true)));
 
         assert!(host.update(&pin(json!(null))).unwrap());
         let env = applied(&host, json!({"appearance": "light"}));
         assert_eq!(env.appearance, env::Appearance::Light);
-        assert_eq!(env.palette.as_ref(), Some(&palettes[0]));
+        assert_eq!(
+            env.palette.as_ref(),
+            Some(&palette(&looks, 1, false, false))
+        );
 
         assert!(host.update(&pin(json!("auto"))).is_err());
     }

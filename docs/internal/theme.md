@@ -202,6 +202,8 @@ The environment carries two internal keys, taken out before the View sees the sn
   high-contrast forms) and pushes the one matching `appearance` and `highContrast`.
 - `scales`: `{ revision, values }`, one value per slot. Without a push, the built-in scale values.
 
+A pack is checked and resolved once (`installed_looks`, kept by the pack's text); every page of it takes the same looks.
+
 Precedence: a value the platform's measured environment carries wins;
 else the host theme update (a revision and a pack, `installed`, then resolved); else the lxapp's
 pack seeded at session start. Older revisions are ignored.

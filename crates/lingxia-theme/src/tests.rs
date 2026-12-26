@@ -2633,7 +2633,7 @@ fn rows_on_a_ground_show_and_read_on_every_kind_of_shell() {
             .filter(|message| message.contains("shell"))
             .collect();
         assert_eq!(shell, Vec::<String>::new());
-        let looks = ThemeLooks::resolve(pack).unwrap();
+        let looks = ThemeLooks::resolve(pack.clone()).unwrap();
         for (appearance, strong) in LOOKS {
             let dark = appearance == Appearance::Dark;
             for ground in [Role::Shell, Role::SurfaceOverlay] {
@@ -2668,7 +2668,7 @@ fn rows_on_a_ground_show_and_read_on_every_kind_of_shell() {
 #[test]
 fn a_selected_row_keeps_the_hue_of_a_tinted_shell() {
     let pack = lighter_shell("#1e2c43", "#17191c", "#222427", "#33363a");
-    let row = ThemeLooks::resolve(&pack)
+    let row = ThemeLooks::resolve(pack.clone())
         .unwrap()
         .on_ground(Role::Shell, true, false)
         .selected;
@@ -2677,11 +2677,11 @@ fn a_selected_row_keeps_the_hue_of_a_tinted_shell() {
 
 #[test]
 fn the_page_card_has_an_edge_only_where_the_shell_does_not_part_from_it() {
-    let default = ThemeLooks::resolve(&default_pack()).unwrap();
+    let default = ThemeLooks::resolve(default_pack()).unwrap();
     let line = default.role(Role::Line, false, false);
     assert_eq!(default.page_edge(false, false), Some(line));
     let slate = lighter_shell("#24303f", "#16191d", "#212529", "#30353b");
-    let slate = ThemeLooks::resolve(&slate).unwrap();
+    let slate = ThemeLooks::resolve(slate).unwrap();
     assert_eq!(slate.page_edge(true, false), None);
     assert_eq!(
         slate.page_edge(true, true),

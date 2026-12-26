@@ -27,7 +27,7 @@ pub use fit::{fit, fit_solid, fit_status, label_on};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use give::{Given, Why, give_way, gives_way};
 pub use ground::GroundSteps;
-pub use looks::{ThemeLooks, looks};
+pub use looks::{ThemeLooks, installed_looks, looks};
 pub use lxapp::{HostRoleUse, host_role_use, lxapp_pack, without_host_roles};
 
 /// The pack shipped when a host names none.
