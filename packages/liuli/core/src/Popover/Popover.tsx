@@ -1,4 +1,4 @@
-import { cx, useId, type Child, type Editor, type ElementHandle } from '@lingxia/view';
+import { cx, useId, useRef, type Child, type Editor, type ElementHandle } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { wired } from '../internal/trigger';
@@ -130,6 +130,14 @@ export function Popover({
 }: PopoverProps) {
   const id = useId();
   const onInterest = openOn === 'interest';
+  // Whether this opening has placed the focus: later changes of the panel's size leave it alone.
+  const isPlaced = useRef(false);
+  if (open === false) isPlaced.current = false;
+  const placeFocus = () => {
+    if (!initialFocus || isPlaced.current) return;
+    isPlaced.current = true;
+    initialFocus.focus();
+  };
   if (disabled) return <>{children}</>;
   return (
     <>
@@ -145,7 +153,9 @@ export function Popover({
         aria-modal={modal || undefined}
         autoFocus={initialFocus !== false || modal ? undefined : false}
         open={open}
-        onOpenChange={next => { if (next && initialFocus) initialFocus.focus(); onOpenChange?.(next); }}
+        onOpenChange={next => { if (next) { isPlaced.current = false; placeFocus(); } onOpenChange?.(next); }}
+        // Opened by the app, it has no handler to place the focus in before it is on the page.
+        onLayout={open && initialFocus ? placeFocus : undefined}
         anchor={anchor}
         data-testid={testId && `${testId}-panel`}
         // With no trigger the panel is all there is to mark.

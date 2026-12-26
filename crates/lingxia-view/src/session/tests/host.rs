@@ -7836,6 +7836,8 @@ mod failed_first_frame;
 mod failed_page;
 #[path = "fixed_in_popover.rs"]
 mod fixed_in_popover;
+#[path = "focused_row.rs"]
+mod focused_row;
 #[path = "handler_failure.rs"]
 mod handler_failure;
 #[path = "hint_in_control.rs"]

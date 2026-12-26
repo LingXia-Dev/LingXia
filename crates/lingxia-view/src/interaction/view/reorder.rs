@@ -425,17 +425,46 @@ impl ViewInteraction {
         vec![Effect::Dispatch]
     }
 
-    /// The `<List>` rows reorder input keeps built outside their windows: a lifted row, and the
-    /// place a key moves a row to.
-    pub fn pinned_rows(&self) -> HashMap<String, usize> {
-        let mut pinned = HashMap::new();
+    /// The `<List>` rows kept built outside their windows: a lifted row, the place a key moves a
+    /// row to, and the row with the focus.
+    pub fn pinned_rows(&self) -> HashMap<String, Vec<usize>> {
+        let mut pinned: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut pin = |list: &str, row| pinned.entry(list.to_owned()).or_default().push(row);
         if let Some((list, row)) = self.reorder.pinned() {
-            pinned.insert(list.to_owned(), row);
+            pin(list, row);
         }
         if let Some(moving) = &self.reorder_moving
             && let Some(list) = &moving.list
         {
-            pinned.insert(list.clone(), moving.to);
+            pin(list, moving.to);
+        }
+        if let Some(frame) = &self.frame {
+            let editing = |node: &NodeSnapshot| {
+                (node.input.as_ref()).is_some_and(|input| input.edit_token.is_some())
+            };
+            let focused = [
+                self.keyboard_focus,
+                frame.nodes.iter().position(|node| editing(node)),
+            ];
+            for mut at in focused.into_iter().flatten() {
+                if at >= frame.nodes.len() {
+                    continue;
+                }
+                // The row it is in, and the row that one's list is in.
+                loop {
+                    if let Some(row) = frame.nodes[at].list_row
+                        && let Some(list) = frame.enclosing(at, |i| frame.nodes[i].scroll.is_some())
+                        && let Some(scroll) = &frame.nodes[list].scroll
+                    {
+                        pin(&scroll.id, row as usize);
+                    }
+                    let Some(outer) = frame.enclosing(at, |i| frame.nodes[i].list_row.is_some())
+                    else {
+                        break;
+                    };
+                    at = outer;
+                }
+            }
         }
         pinned
     }

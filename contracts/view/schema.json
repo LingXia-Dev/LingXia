@@ -357,7 +357,7 @@
     {"id": 282, "key": "onDrop", "wire": "onDrop", "kind": "handle", "tags": ["view"]},
     {"id": 283, "key": "onDropOver", "wire": "onDropOver", "kind": "handle", "tags": ["view"]},
     {"id": 284, "key": "menuTrigger", "wire": "menuTrigger", "kind": "flag", "tags": ["button", "link"]},
-    {"id": 285, "key": "listPinnedSpacer", "wire": "pinnedSpacer", "kind": "list-extent", "tags": ["list"]},
+    {"id": 285, "key": "listGaps", "wire": "gaps", "kind": "list-extents", "tags": ["list"]},
     {"id": 286, "key": "reorderFixed", "wire": "reorderFixed", "kind": "flag", "tags": ["view"]},
     {"id": 287, "key": "shorthand", "wire": "shorthandGroup", "kind": "shorthand-group", "tags": ["span"], "parent": ["textarea", "input"]},
     {"id": 288, "key": "cursor", "wire": "cursor", "kind": "cursor"},

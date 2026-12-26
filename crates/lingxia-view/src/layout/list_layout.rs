@@ -14,52 +14,87 @@ pub(crate) struct Request {
     end: usize,
     leading: f64,
     trailing: f64,
-    /// A row the engine pins outside the window, built too: one lifted to reorder, or one a key
-    /// moved; `pinned_spacer` is the extent of the rows between it and the window.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pinned: Option<usize>,
-    #[serde(rename = "pinnedSpacer", skip_serializing_if = "Option::is_none")]
-    pinned_spacer: Option<f64>,
+    /// The rows the engine pins outside the window, in order, built too: a lifted one, the one with
+    /// the focus.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pinned: Vec<usize>,
+    /// The extent of the unbuilt rows at each break in the built ones, in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    gaps: Vec<f64>,
 }
 
 impl Request {
-    fn matches(&self, other: &Self) -> bool {
-        self.start == other.start
-            && self.end == other.end
-            && self.pinned == other.pinned
-            && (self.leading as f32 - other.leading as f32).abs() < 0.01
-            && (self.trailing as f32 - other.trailing as f32).abs() < 0.01
+    fn window(rows: std::ops::Range<usize>, metrics: &ListMetrics) -> Self {
+        let (leading, trailing) = metrics.spacers(rows.clone());
+        Self {
+            start: rows.start,
+            end: rows.end,
+            leading,
+            trailing,
+            pinned: Vec::new(),
+            gaps: Vec::new(),
+        }
     }
 
-    /// Also build row `pinned`: next to the window it widens it, apart from it the spacers split
-    /// around it.
-    fn pinning(mut self, metrics: &ListMetrics, pinned: Option<usize>) -> Self {
-        let Some(keep) = pinned.filter(|keep| *keep < metrics.len() && self.start < self.end)
-        else {
+    /// The built rows, in runs without a break.
+    fn runs(&self) -> Vec<std::ops::Range<usize>> {
+        let split = self.pinned.partition_point(|row| *row < self.start);
+        let single = |row: &usize| *row..*row + 1;
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for next in (self.pinned[..split].iter().map(single))
+            .chain(std::iter::once(self.start..self.end))
+            .chain(self.pinned[split..].iter().map(single))
+        {
+            match runs.last_mut() {
+                Some(last) if last.end == next.start => last.end = next.end,
+                _ => runs.push(next),
+            }
+        }
+        runs
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        let near = |a: &f64, b: &f64| (*a as f32 - *b as f32).abs() < 0.01;
+        self.runs() == other.runs()
+            && near(&self.leading, &other.leading)
+            && near(&self.trailing, &other.trailing)
+            && self.gaps.len() == other.gaps.len()
+            && (self.gaps.iter().zip(&other.gaps)).all(|(a, b)| near(a, b))
+    }
+
+    /// Also build the rows `pinned`: next to the window they widen it, apart from it the spacers
+    /// split around them.
+    fn pinning(self, metrics: &ListMetrics, pinned: Option<&Vec<usize>>) -> Self {
+        let Some(pinned) = pinned.filter(|_| self.start < self.end) else {
             return self;
         };
-        let before = |row: usize| metrics.spacers(row..row).0;
-        if keep + 1 == self.start {
-            self.start = keep;
-            self.leading = before(keep);
-        } else if keep == self.end {
-            self.end = keep + 1;
-            self.trailing = metrics.spacers(0..keep + 1).1;
-        } else if keep < self.start {
-            self.pinned_spacer = Some(before(self.start) - before(keep + 1));
-            self.leading = before(keep);
-            self.pinned = Some(keep);
-        } else if keep > self.end {
-            self.pinned_spacer = Some(before(keep) - before(self.end));
-            self.trailing = metrics.spacers(0..keep + 1).1;
-            self.pinned = Some(keep);
+        let (mut start, mut end) = (self.start, self.end);
+        let mut apart: Vec<usize> = pinned.clone();
+        apart.retain(|row| *row < metrics.len() && !(start..end).contains(row));
+        apart.sort_unstable();
+        apart.dedup();
+        if apart.is_empty() {
+            return self;
         }
-        self
+        while let Some(at) = (apart.iter()).position(|row| row + 1 == start || *row == end) {
+            let row = apart.remove(at);
+            (start, end) = (start.min(row), end.max(row + 1));
+        }
+        let mut next = Self::window(start..end, metrics);
+        next.pinned = apart;
+        let runs = next.runs();
+        let before = |row: usize| metrics.spacers(row..row).0;
+        next.leading = before(runs[0].start);
+        next.trailing = metrics.spacers(0..runs[runs.len() - 1].end).1;
+        next.gaps = (runs.windows(2))
+            .map(|pair| before(pair[1].start) - before(pair[0].end))
+            .collect();
+        next
     }
 }
 
 /// Rows the engine pins built, by list id.
-pub(crate) type Pinned = HashMap<String, usize>;
+pub(crate) type Pinned = HashMap<String, Vec<usize>>;
 
 #[derive(Clone)]
 pub(crate) struct ListState {
@@ -217,7 +252,7 @@ pub(crate) fn anchor_windows(
         windows.insert(
             id.clone(),
             request(state, [node.bounds, node.visible_bounds], target)?
-                .pinning(&state.metrics, pinned.get(id).copied()),
+                .pinning(&state.metrics, pinned.get(id)),
         );
         offsets.insert(id.clone(), target);
     }
@@ -258,8 +293,8 @@ fn request_with(
         end: window.rows.end,
         leading: window.leading,
         trailing: window.trailing,
-        pinned: None,
-        pinned_spacer: None,
+        pinned: Vec::new(),
+        gaps: Vec::new(),
     })
 }
 
@@ -279,7 +314,7 @@ pub(crate) fn scroll_windows(
         };
         // At rest: a moving animation never shifts a window.
         let at_rest = display.at_rest(index);
-        let pin = pinned.get(&scroll.id).copied();
+        let pins = pinned.get(&scroll.id);
         let needed = request_with(
             state,
             at_rest,
@@ -287,18 +322,16 @@ pub(crate) fn scroll_windows(
             f64::from(at_rest[1][3]) * KEEP_SLACK,
         )?;
         let kept = &state.window;
-        let (leading, trailing) = state.metrics.spacers(kept.start..kept.end);
         let next = if kept.start < kept.end
-            && kept.pinned.is_none()
-            && pin.is_none()
             && kept.start <= needed.start
             && kept.end >= needed.end
-            && (leading - kept.leading).abs() < 0.01
-            && (trailing - kept.trailing).abs() < 0.01
+            && Request::window(kept.start..kept.end, &state.metrics)
+                .pinning(&state.metrics, pins)
+                .matches(kept)
         {
             kept.clone()
         } else {
-            request(state, at_rest, scroll.offset)?.pinning(&state.metrics, pin)
+            request(state, at_rest, scroll.offset)?.pinning(&state.metrics, pins)
         };
         changed |= !next.matches(&state.window);
         windows.insert(scroll.id.clone(), next);
@@ -313,6 +346,7 @@ pub(crate) fn reconcile(
     display: &mut DisplayList,
     lists: &mut Lists,
     offsets: &mut HashMap<String, f32>,
+    committed: &Lists,
     pinned: &Pinned,
     moves: &HashMap<String, bool>,
     placements: &mut HashMap<String, crate::scene::node::Placement>,
@@ -359,8 +393,8 @@ pub(crate) fn reconcile(
                         end: 0,
                         leading: 0.0,
                         trailing: 0.0,
-                        pinned: None,
-                        pinned_spacer: None,
+                        pinned: Vec::new(),
+                        gaps: Vec::new(),
                     },
                     anchor: None,
                     request_seq: 0,
@@ -383,6 +417,19 @@ pub(crate) fn reconcile(
         }
         state.padding = padding;
         let keys = record.get(field::LIST_ITEM_KEYS);
+        let mut pins = pinned.get(&id).cloned();
+        // They count in the rows of the last frame: the place stays built, and the item that was in
+        // it, wherever it is now.
+        let shown = committed.get(&id).and_then(|list| list.keys.as_ref());
+        if let (Some(pins), Some(old), Some(new)) = (&mut pins, shown, keys)
+            && old != new
+        {
+            let (old, new) = (decode_item_keys(old)?, decode_item_keys(new)?);
+            let moved: Vec<usize> = (pins.iter())
+                .filter_map(|row| new.iter().position(|key| Some(key) == old.get(*row)))
+                .collect();
+            pins.extend(moved);
+        }
         position = match (&state.keys, keys) {
             // At its start a list keeps none, as in CSS: rows added at the top show.
             (Some(old), Some(new)) if old != new && position > 0.0 => {
@@ -512,24 +559,33 @@ pub(crate) fn reconcile(
             changed = true;
         }
         let mut desired = request(state, [node.bounds, node.visible_bounds], target)?
-            .pinning(&state.metrics, pinned.get(&id).copied());
-        // A pinned row apart from the window is the one whose neighbour is not the next row.
-        let mut built: Vec<usize> = rows.iter().map(|r| r.0).collect();
-        let mut keep = None;
-        if built.len() > 1 && built[1] != built[0] + 1 {
-            keep = Some(built.remove(0));
-        } else if built.len() > 1 && built[built.len() - 1] != built[built.len() - 2] + 1 {
-            keep = built.pop();
+            .pinning(&state.metrics, pins.as_ref());
+        // The window is the longest run of the rows built; the others are pinned.
+        let mut runs: Vec<std::ops::Range<usize>> = Vec::new();
+        for (row, _) in rows.iter().copied() {
+            match runs.last_mut() {
+                Some(last) if last.end == row => last.end += 1,
+                _ => runs.push(row..row + 1),
+            }
         }
-        let start = built.first().copied().unwrap_or(desired.start);
-        let end = built.last().map(|r| r + 1).unwrap_or(start);
+        let window = (runs.iter())
+            .max_by_key(|run| run.len())
+            .cloned()
+            .unwrap_or(desired.start..desired.start);
+        let gaps = record
+            .get(field::LIST_GAPS)
+            .and_then(|gaps| gaps.as_array());
         let actual = Request {
-            start,
-            end,
             leading: record.number(field::LIST_LEADING).unwrap_or(0.0) as f64,
             trailing: record.number(field::LIST_TRAILING).unwrap_or(0.0) as f64,
-            pinned: keep,
-            pinned_spacer: None,
+            pinned: (runs.into_iter().flatten())
+                .filter(|row| !window.contains(row))
+                .collect(),
+            gaps: gaps.map_or_else(Vec::new, |gaps| {
+                gaps.iter().filter_map(|gap| gap.as_f64()).collect()
+            }),
+            start: window.start,
+            end: window.end,
         };
         // A rendered window that still covers the visible rows with slack, no more than a
         // few rows wider than a fresh one, with spacers that still fit the measurements, is
@@ -540,15 +596,13 @@ pub(crate) fn reconcile(
             target,
             f64::from(node.visible_bounds[3]) * KEEP_SLACK,
         )?;
-        let (leading, trailing) = state.metrics.spacers(actual.start..actual.end);
         if !moved
-            && actual.pinned.is_none()
-            && desired.pinned.is_none()
             && actual.start <= needed.start
             && actual.end >= needed.end
             && actual.end - actual.start <= desired.end - desired.start + SPARE_ROWS
-            && (leading - actual.leading).abs() < 0.01
-            && (trailing - actual.trailing).abs() < 0.01
+            && Request::window(actual.start..actual.end, &state.metrics)
+                .pinning(&state.metrics, pins.as_ref())
+                .matches(&actual)
         {
             desired = actual.clone();
         }

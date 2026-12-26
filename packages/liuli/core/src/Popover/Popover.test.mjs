@@ -148,6 +148,59 @@ test('openOn="interest" on a Link mid-sentence shows the panel on interest and o
   assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
 });
 
+test('initialFocus takes the focus when the app opens the panel too, once for each opening', async () => {
+  const screen = await renderPage(`
+    import { useElement, useLocal } from '@lingxia/view';
+    import { Popover } from '@liulidesign/core/Popover';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      const open = useLocal(false), rename = useElement();
+      return <page>
+        <button id="toggle" data-testid="toggle" keepFocus onClick={() => open.set(!open.value)}>Toggle</button>
+        <Popover anchor="toggle" title="List" open={open.value} onOpenChange={next => open.set(next)} initialFocus={rename} data-testid="list"
+          content={<><Button label="Close" /><Button label="Rename" ref={rename} data-testid="rename" /></>} />
+      </page>;
+    }
+  `);
+  const asked = () => screen.getByTestId('rename').props.focusRequest ?? 0;
+  const toggle = () => screen.press(screen.getByTestId('toggle'));
+  const laidOut = height => screen.layout(screen.getByTestId('list-panel'), { width: 200, height });
+  toggle();
+  laidOut(80);
+  const first = asked();
+  assert.ok(first > 0, 'the panel is on the page');
+  laidOut(120);
+  assert.equal(asked(), first, 'a panel that grows leaves the focus where the person put it');
+  toggle();
+  toggle();
+  laidOut(80);
+  assert.ok(asked() > first);
+});
+
+test('a close the app refuses is no new opening: the focus stays where the person put it', async () => {
+  const screen = await renderPage(`
+    import { useElement } from '@lingxia/view';
+    import { Popover } from '@liulidesign/core/Popover';
+    import { Button } from '@liulidesign/core/Button';
+    export function render() {
+      const rename = useElement();
+      return <page>
+        <button id="anchor"><text>List</text></button>
+        <Popover anchor="anchor" title="List" open onOpenChange={() => {}} initialFocus={rename} data-testid="list"
+          content={<Button label="Rename" ref={rename} data-testid="rename" />} />
+      </page>;
+    }
+  `);
+  const asked = () => screen.getByTestId('rename').props.focusRequest ?? 0;
+  const laidOut = height => screen.layout(screen.getByTestId('list-panel'), { width: 200, height });
+  laidOut(80);
+  const first = asked();
+  assert.ok(first > 0);
+  screen.escape();
+  laidOut(120);
+  assert.equal(asked(), first);
+});
+
 test('openOn="interest": disabled leaves the words as they are, with no panel; open shows it from code', async () => {
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';

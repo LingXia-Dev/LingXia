@@ -53,7 +53,7 @@ fn in_viewport(host: &ViewHost<Fake>, id: &str) -> bool {
 }
 
 /// The reader's precise wheel over the List, in device pixels; a positive `dy` scrolls up.
-fn wheel(host: &ViewHost<Fake>, dy: f32) {
+pub(super) fn wheel(host: &ViewHost<Fake>, dy: f32) {
     let node = host
         .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"list\"]"}))
         .unwrap();

@@ -44,15 +44,15 @@ test('a List hears its drop by item index, and builds a lifted row apart from it
   dispatch(list().props.onReorder, JSON.stringify({ fromIndex: 2, toIndex: 30 }), 9);
   assert.deepEqual(seen, [{ fromIndex: 2, toIndex: 30, timeStamp: 9 }]);
   // The row stays built before the window, the rows between it and the window as one extent.
-  nodes = decode(prepare(page, { env: {} }, { [list().props.listId]: at(20, 24, { leading: 80, pinned: 2, pinnedSpacer: 680 }) })); commit();
+  nodes = decode(prepare(page, { env: {} }, { [list().props.listId]: at(20, 24, { leading: 80, pinned: [2], gaps: [680] }) })); commit();
   assert.deepEqual(rows(nodes), [2, 20, 21, 22, 23]);
-  assert.equal(list().props.listPinnedSpacer, 680);
-  nodes = decode(prepareWindows({ [list().props.listId]: at(0, 4, { trailing: 40 * 29, pinned: 33, pinnedSpacer: 29 * 40 }) })); commit();
-  assert.deepEqual(rows(nodes), [0, 1, 2, 3, 33], 'after the window it comes last');
+  assert.deepEqual(list().props.listGaps, [680]);
+  nodes = decode(prepareWindows({ [list().props.listId]: at(10, 12, { leading: 80, trailing: 240, pinned: [2, 30, 33], gaps: [280, 720, 80] }) })); commit();
+  assert.deepEqual(rows(nodes), [2, 10, 11, 30, 33], 'several, each in its place');
   nodes = decode(prepareWindows({ [list().props.listId]: at(0, 4) })); commit();
   assert.deepEqual(rows(nodes), [0, 1, 2, 3]);
-  assert.equal(list().props.listPinnedSpacer, undefined, 'dropped, the window is whole again');
-  assert.throws(() => prepareWindows({ [list().props.listId]: at(0, 4, { pinned: 2, pinnedSpacer: 0 }) }), /VIEW_LIST: invalid window/);
+  assert.equal(list().props.listGaps, undefined, 'dropped, the window is whole again');
+  assert.throws(() => prepareWindows({ [list().props.listId]: at(0, 4, { pinned: [2], gaps: [0] }) }), /VIEW_LIST: invalid window/);
   discard();
 });
 

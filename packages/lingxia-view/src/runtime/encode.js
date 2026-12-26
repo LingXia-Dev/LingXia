@@ -240,10 +240,10 @@ export function encodeTree(tree, windows) {
       if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 ||
           window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) ||
           ![window.leading, window.trailing].every(v => Number.isFinite(v) && v >= 0 && v <= 1638400000) ||
-          (window.pinned !== undefined && (!Number.isSafeInteger(window.pinned) || window.pinned < 0 || (window.pinned >= window.start && window.pinned < window.end) ||
-            !(Number.isFinite(window.pinnedSpacer) && window.pinnedSpacer >= 0 && window.pinnedSpacer <= 1638400000)))) throw Error('VIEW_LIST: invalid window');
+          window.pinned?.some((row, at) => !Number.isSafeInteger(row) || row < 0 || (row >= window.start && row < window.end) || row <= window.pinned[at - 1]) ||
+          window.gaps?.some(v => !(Number.isFinite(v) && v >= 0 && v <= 1638400000))) throw Error('VIEW_LIST: invalid window');
       // A full render may shrink the list before native can reconcile its old window.
-      if (window.end > props.count || window.pinned >= props.count) window = initialWindow(props.count);
+      if (window.end > props.count || window.pinned?.at(-1) >= props.count) window = initialWindow(props.count);
       const typography = node.list.rowSource ? JSON.stringify(node.typography ?? null) : undefined;
       if (node.list.reusable && node.list.reusable.typography === typography) {
         node.list.cache = new Map(node.list.reusable.rows);
@@ -267,7 +267,7 @@ export function encodeTree(tree, windows) {
       node.list.previousCount = props.count;
       node.list.window = { ...window };
       put('listId', identity); put('listCount', props.count); put('listLeading', window.leading); put('listTrailing', window.trailing);
-      if (window.pinned !== undefined) put('listPinnedSpacer', window.pinnedSpacer);
+      if (window.gaps) put('listGaps', window.gaps);
       if (props.itemKeys !== undefined) {
         const { bytes } = keyPayload(props.itemKeys);
         itemKeyBytes += bytes;
@@ -349,12 +349,13 @@ function inTreeOrder(interests, tree) {
 function writeRows(node, window, index, depth, write) {
   if (node.list.seeded) { for (const row of node.list.seeded) dropRow(row); node.list.seeded = null; }
   const visibleKeys = new Set();
-  // A row the engine pins (lifted, or moved by a key) stays built apart from the window, in its place in the row order.
-  const { pinned } = window;
-  const built = i => (i >= window.start && i < window.end) || i === pinned;
+  // Rows the engine pins (lifted, moved by a key, focused) stay built apart from the window, in their place in the row order.
+  const pinned = window.pinned ?? [];
+  const built = i => (i >= window.start && i < window.end) || pinned.includes(i);
   for (const [i, row] of node.list.cache) if (!built(i)) { dropRow(row); node.list.cache.delete(i); node.list.pure.delete(i); }
   const rows = Array.from({ length: window.end - window.start }, (_, at) => window.start + at);
-  if (pinned !== undefined) pinned < window.start ? rows.unshift(pinned) : rows.push(pinned);
+  rows.unshift(...pinned.filter(i => i < window.start));
+  rows.push(...pinned.filter(i => i >= window.end));
   for (const i of rows) {
     const cells = new Map(); render.collectors.push(cells);
     try {

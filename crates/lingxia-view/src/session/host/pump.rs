@@ -187,7 +187,7 @@ struct Request {
     rebuild: bool,
     revision: u64,
     offsets: HashMap<String, f32>,
-    pinned_rows: HashMap<String, usize>,
+    pinned_rows: HashMap<String, Vec<usize>>,
     /// Regions the reader or a reveal moved that no presented frame shows yet, each with
     /// whether it is at its bottom.
     scroll_moves: HashMap<String, bool>,

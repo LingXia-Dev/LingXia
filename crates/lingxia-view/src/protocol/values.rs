@@ -605,10 +605,13 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 .is_some_and(|n| n <= crate::layout::list::MAX_ROWS as u64),
             "VIEW_LIST: invalid count",
         ),
-        field::LIST_LEADING | field::LIST_TRAILING | field::LIST_PINNED_SPACER => ensure(
+        field::LIST_LEADING | field::LIST_TRAILING => {
+            ensure(list_extent(value), "VIEW_LIST: invalid extent")
+        }
+        field::LIST_GAPS => ensure(
             value
-                .as_f64()
-                .is_some_and(|v| v.is_finite() && (0.0..=1_638_400_000.0).contains(&v)),
+                .as_array()
+                .is_some_and(|gaps| gaps.iter().all(list_extent)),
             "VIEW_LIST: invalid extent",
         ),
         field::LIST_ANCHOR => list_anchor(value),
@@ -863,6 +866,12 @@ fn transition(value: &Value) -> Result<(), String> {
             && easing,
         "VIEW_TRANSITION: invalid transition",
     )
+}
+
+fn list_extent(value: &Value) -> bool {
+    value
+        .as_f64()
+        .is_some_and(|v| v.is_finite() && (0.0..=1_638_400_000.0).contains(&v))
 }
 
 fn list_anchor(value: &Value) -> Result<(), String> {

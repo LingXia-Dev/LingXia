@@ -274,10 +274,10 @@ the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
   move (input, automation, a key or assistive focus reveal, a snap settle toward
   a goal input set) and counts the region once a frame requested at or after
   that revision presents; every other change is `layout`.
-- The interaction pins at most one row per list outside its window (a lifted
-  `onReorder` row, or the place a key move goes to): the window request carries
-  it as `pinned`, and the rows between it and the window lay out as one
-  `listPinnedSpacer`. Reorder places on a list are row indices; a list's lift
+- The interaction pins rows of a list outside its window (the row with the
+  focus, a lifted `onReorder` row, the place a key move goes to): the window
+  request carries them as `pinned`, and the unbuilt rows at each break in the
+  built ones lay out as one spacer, `listGaps` in order. Reorder places on a list are row indices; a list's lift
   ends only when the lifted row's key leaves `from`.
 - A scroll that is not a list keeps the first node it shows in place when layout
   above it changes, through the list's own row metrics (that node and its siblings are

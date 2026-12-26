@@ -518,14 +518,16 @@ impl Renderer {
                 nodes.push(kept.spacer(&identities[parent], 0, leading)?);
                 nodes.extend(items.iter().map(|item| ids[*item]));
                 // A row kept apart from the window stands off it by the rows between.
-                if let Some(between) = record.number(field::LIST_PINNED_SPACER) {
+                if let Some(gaps) = record.get(field::LIST_GAPS).and_then(|g| g.as_array()) {
                     let row = |item: &usize| records[*item].number(field::LIST_ROW_INDEX);
-                    if let Some(at) = items
+                    let breaks = items
                         .windows(2)
-                        .position(|pair| row(&pair[1]) != row(&pair[0]).map(|r| r + 1.0))
-                    {
-                        let spacer = kept.spacer(&identities[parent], 2, between)?;
-                        nodes.insert(at + 2, spacer);
+                        .enumerate()
+                        .filter(|(_, pair)| row(&pair[1]) != row(&pair[0]).map(|r| r + 1.0));
+                    for (nth, ((at, _), gap)) in breaks.zip(gaps).enumerate() {
+                        let height = gap.as_f64().unwrap_or(0.0) as f32;
+                        let spacer = kept.spacer(&identities[parent], 2 + nth, height)?;
+                        nodes.insert(at + 2 + nth, spacer);
                     }
                 }
                 let trailing = record.number(field::LIST_TRAILING).unwrap_or(0.0);
