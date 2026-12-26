@@ -178,15 +178,15 @@ fn empty_no_content_response_has_null_body() {
 
 /// Drive the real Logic `fetch` wrapper in a Rong context against the
 /// process route table.
-mod interceptor {
+pub(crate) mod interceptor {
     use super::super::*;
     use rong::{Rong, RongJS};
 
     const APPID: &str = "network-interceptor-test";
     const RUN: &str = "network-interceptor-run";
 
-    /// Tests that count the process call log take turns.
-    pub(super) fn serial() -> std::sync::MutexGuard<'static, ()> {
+    /// Tests that count the process call log, or need the Inspector on or off, take turns.
+    pub(crate) fn serial() -> std::sync::MutexGuard<'static, ()> {
         static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
         SERIAL
             .lock()
@@ -911,6 +911,109 @@ ${{error && error.stack}}` }});
         );
         registry::with_registry(|routes| {
             routes.mocks.sets.retain(|set| set.appid != APP);
+        });
+    }
+
+    #[test]
+    fn the_inspector_hears_every_mocked_call_once_and_when_it_ends() {
+        let _serial = serial();
+        const APP: &str = "network-inspector-mocks";
+        const OWNER: &str = "network-inspector-mocks-run";
+        let events: Arc<std::sync::Mutex<Vec<Value>>> = Arc::default();
+        let heard = events.clone();
+        observer::set_inspector_tap(Some(Arc::new(move |event: Value| {
+            if event["owner"] == APP {
+                heard.lock().unwrap().push(event);
+            }
+        })));
+        let out = eval_with_interceptor(
+            APP,
+            OWNER,
+            r#"(async () => {
+          const keys = ['GET **/json', 'GET **/throws', 'GET **/invalid', 'GET **/hang',
+            'GET **/played', 'GET **/open', 'GET **/unread', 'GET **/body', 'GET **/canceled', 'GET **/left'];
+          __mockLoad(`({
+            'GET **/json': { json: { ok: true } },
+            'GET **/throws': () => { throw new Error('nope'); },
+            'GET **/invalid': () => ({ sse: [{ data: 1, delayMs: 5 }] }),
+            'GET **/hang': { hang: true },
+            'GET **/played': { sse: [{ data: 1 }, { delayMs: 60 }, { data: 2 }, { drop: true }] },
+            'GET **/open': { sse: [{ data: 1 }] },
+            'GET **/unread': { sse: [{ data: 1 }] },
+            'GET **/body': { sse: [{ data: 1 }] },
+            'GET **/canceled': { sse: [{ data: 1 }] },
+            'GET **/left': { hang: true },
+          })`, keys, JSON.stringify({ mock: 'all' }));
+          const url = (name) => 'https://api.test/' + name;
+          const once = { reconnect: { enabled: false } };
+          const ask = async (name, init) => { try { await fetch(url(name), init); } catch (_) {} };
+          await ask('json');
+          await ask('throws');
+          await ask('invalid');
+          const abort = new AbortController();
+          setTimeout(() => abort.abort(), 30);
+          await ask('hang', { signal: abort.signal });
+          for await (const _ of new Rong.SSE(url('played'), once)) {}
+          const open = new Rong.SSE(url('open'), once);
+          await open.next();
+          open.close();
+          const unread = new Rong.SSE(url('unread'), once);
+          unread.close();
+          const stop = new AbortController();
+          const streamed = await fetch(url('body'), { signal: stop.signal });
+          const first = await streamed.body.getReader().read();
+          if (first.done) return 'an open stream is read as it plays';
+          stop.abort();
+          const reader = (await fetch(url('canceled'))).body.getReader();
+          await reader.read();
+          await reader.cancel();
+          ask('left');
+          await new Promise(resolve => setTimeout(resolve, 50));
+          return 'done';
+        })()"#,
+        );
+        // A page's `fetch` runs the same handlers and reports itself.
+        let view = registry::with_registry(|routes| {
+            routes
+                .calls
+                .begin(APP, "fetch", "GET", "https://api.test/view", false)
+        });
+        report_mocked(view, Err("mocked for a page"));
+        observer::set_inspector_tap(None);
+        assert_eq!(out, "done");
+
+        let events = events.lock().unwrap();
+        let outcomes = |name: &str| -> Vec<&str> {
+            let url = format!("https://api.test/{name}");
+            let of: Vec<_> = events.iter().filter(|event| event["url"] == url).collect();
+            assert!(
+                of.iter().all(|event| event["id"] == of[0]["id"]),
+                "{name}: one row"
+            );
+            of.iter()
+                .map(|event| event["outcome"].as_str().unwrap())
+                .collect()
+        };
+        assert_eq!(outcomes("json"), ["completed"]);
+        assert_eq!(outcomes("throws"), ["failed"]);
+        assert_eq!(outcomes("invalid"), ["failed"]);
+        assert_eq!(outcomes("hang"), ["inFlight", "aborted"]);
+        for name in ["played", "open", "unread", "canceled"] {
+            assert_eq!(outcomes(name), ["inFlight", "completed"], "{name}");
+        }
+        assert_eq!(outcomes("body"), ["inFlight", "aborted"]);
+        assert_eq!(outcomes("left"), ["inFlight", "aborted"], "context closed");
+        assert_eq!(outcomes("view"), Vec::<&str>::new());
+        let played = events
+            .iter()
+            .rfind(|event| event["url"] == "https://api.test/played")
+            .unwrap();
+        assert!(played["durationMs"].as_f64().unwrap() >= 60.0, "{played}");
+        drop(events);
+        clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+            routes.calls.forget_app(APP);
         });
     }
 
@@ -3045,7 +3148,10 @@ mod view_fetch_steering {
         ViewFetchResponse {
             status: 200,
             content_type: Some("application/json".into()),
+            request_headers: Vec::new(),
+            headers: vec![("content-type".into(), "application/json".into())],
             body: body.as_bytes().to_vec(),
+            ttfb: None,
         }
     }
 

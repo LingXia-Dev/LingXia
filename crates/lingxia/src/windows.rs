@@ -19,9 +19,18 @@ use lxapp::LxAppDelegate;
 
 #[path = "ffi/windows/gpu_page.rs"]
 mod gpu_page;
+#[cfg(feature = "devtool")]
+#[path = "ffi/windows/inspector.rs"]
+mod inspector;
 #[cfg(feature = "standard")]
 #[path = "ffi/windows/overlay.rs"]
 mod overlay;
+
+/// Open or focus the standalone Runner Inspector window.
+#[cfg(feature = "devtool")]
+pub fn open_inspector() -> Result<(), String> {
+    inspector::open()
+}
 
 type AppVisibilityKey = (String, Option<u64>);
 static WINDOWS_APP_VISIBLE_WEBTAGS: LazyLock<Mutex<HashMap<AppVisibilityKey, HashSet<String>>>> =

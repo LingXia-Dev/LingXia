@@ -301,6 +301,8 @@ fn blocked_failed_aborted_and_unread_requests() {
 
 #[test]
 fn an_event_stream_keeps_its_frames_and_shows_in_flight() {
+    // With the Inspector on, bodies outlive the recording.
+    let _serial = crate::tests::interceptor::serial();
     let mut state = recording(Some(APP));
     let start = start_event(5, Some(APP), "sse", "https://a.test/events");
     let NetworkEvent::RequestStart(started) = &start else {
@@ -630,7 +632,7 @@ fn a_live_feed_streams_events_and_keeps_bodies_without_a_recording() {
 
     let now = Instant::now();
     state.watch(true, now);
-    assert!(state.wants_bodies());
+    assert!(state.reads_bodies());
     assert!(state.dev.is_none(), "watching never starts a recording");
     let backlog = state.watch.as_mut().unwrap().drain();
     assert_eq!(backlog[0]["type"], "end");
@@ -698,10 +700,10 @@ fn a_live_feed_ends_when_nobody_renews_it() {
     let mut state = State::new();
     let now = Instant::now();
     state.watch(false, now);
-    assert!(state.wants_bodies());
+    assert!(state.reads_bodies());
     state.expire_watch(now + WATCH_LEASE + Duration::from_millis(1));
     assert!(state.watch.is_none());
-    assert!(!state.wants_bodies());
+    assert!(!state.reads_bodies());
 }
 
 #[test]
@@ -760,4 +762,83 @@ fn an_event_split_across_chunks_is_timed_by_its_last_byte() {
     end(&mut state, 7, NetworkOutcome::Completed);
     let record = &state.stop(DEV_SESSION_OWNER).unwrap().requests[0];
     assert_eq!(record["events"], json!([{ "data": "z" }]));
+}
+
+#[test]
+fn a_pages_fetch_is_recorded_as_its_lxapps_own() {
+    let mut state = recording(Some(APP));
+    let owner = format!("{}{APP}", lingxia_transfer::VIEW_FETCH_NETWORK_OWNER_PREFIX);
+    state.apply(
+        start_event(1, Some(&owner), "download", "https://api.example/page"),
+        false,
+        0,
+    );
+    let record = &state.in_flight[&1];
+    assert_eq!(record.owner.as_deref(), Some(APP));
+    assert!(record.view_fetch);
+    assert!(record.recorder.is_some());
+}
+
+#[test]
+fn a_recording_keeps_no_more_of_a_picture_than_its_cap() {
+    let mut state = recording(None);
+    fetch(&mut state, 1, "https://a.test/big.png");
+    // As far as the Inspector follows one.
+    state.in_flight.get_mut(&1).unwrap().body_limit = MAX_INSPECTOR_IMAGE_BYTES;
+    let mut record = state.in_flight.remove(&1).unwrap();
+    record.response_headers = vec![("content-type".into(), "image/png".into())];
+    let picture = vec![7u8; capture::MAX_BINARY_BODY_BYTES * 4];
+    record.response_chunk(&picture, Instant::now());
+    assert_eq!(record.response_body.len(), picture.len());
+    assert!(record.inspector_end()["responseBodyTruncated"].is_null());
+
+    let recording = state.dev.as_mut().unwrap();
+    recording.push(record);
+    assert_eq!(recording.body_bytes, capture::MAX_BINARY_BODY_BYTES);
+    let report = &state.stop(DEV_SESSION_OWNER).unwrap().requests[0];
+    assert_eq!(report["responseBodyTruncated"], true);
+}
+
+#[test]
+fn only_the_inspectors_event_carries_the_request_as_it_went_out() {
+    let mut state = recording(Some(APP));
+    let body = br#"{ "b": 1.0, "a": "hi" }"#;
+    fetch(&mut state, 1, "https://api.test/me?token=abc");
+    request_chunk(&mut state, 1, Bytes::from_static(body));
+    let record = state.in_flight[&1].clone();
+    let exact = record.inspector_end()["exact"].take();
+    assert_eq!(exact["url"], "https://api.test/me?token=abc");
+    let headers = exact["headers"].as_array().unwrap();
+    assert!(headers.contains(&json!(["authorization", "Bearer sk-live"])));
+    assert_eq!(exact["body"], BASE64.encode(body));
+    assert_eq!(exact["bodyMasked"], false);
+    let report = record.to_json().to_string();
+    assert!(
+        !report.contains("sk-live") && !report.contains("abc"),
+        "{report}"
+    );
+
+    // A masked body says so; one cut short is not to be sent again.
+    let mut secret = record.clone();
+    secret.request_body = br#"{"password":"p"}"#.to_vec();
+    secret.request_bytes = secret.request_body.len() as u64;
+    assert_eq!(secret.inspector_end()["exact"]["bodyMasked"], true);
+    let mut cut = record;
+    cut.request_bytes += 1;
+    assert!(cut.inspector_end()["exact"].is_null());
+}
+
+#[test]
+fn json_that_looks_like_a_stand_in_is_marked_as_the_apps_own() {
+    let mut out = json!({});
+    put_body(
+        &mut out,
+        "requestBody",
+        br#"{"base64":"aGk="}"#,
+        Some("application/json"),
+    );
+    assert_eq!(out["requestBodyLiteral"], true);
+    put_body(&mut out, "responseBody", &[0xff, 0xfe], None);
+    assert!(out["responseBody"]["base64"].is_string());
+    assert!(out["responseBodyLiteral"].is_null());
 }

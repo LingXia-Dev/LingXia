@@ -59,6 +59,10 @@ pub mod user_cache {
 /// Prefix of a host subsystem's network owner, so it never collides with an appid.
 pub const HOST_NETWORK_OWNER_PREFIX: &str = "host:";
 
+/// Prefix of the owner of a GPU page's `fetch`: `host:view-fetch:<appid>`. The network observer
+/// reports it as the lxapp's own and marks it for the Inspector, which hears of it from the page.
+pub const VIEW_FETCH_NETWORK_OWNER_PREFIX: &str = "host:view-fetch:";
+
 /// Attribute the requests `future` sends to `owner` (an appid, or
 /// `host:<subsystem>`) in a development host's network observer.
 pub async fn scope_network_owner<F: std::future::Future>(owner: &str, future: F) -> F::Output {

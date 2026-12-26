@@ -63,6 +63,27 @@ mod util;
 #[cfg(feature = "dev-bridge")]
 pub use bridge::start_dev_session_bridge_from_env;
 
+/// Start background telemetry capture for the Runner Inspector (logs, View
+/// fetches, and live Logic network traffic). Idempotent; safe to call at
+/// Runner startup before any Inspector window is opened.
+#[cfg(feature = "devtool")]
+pub fn start_runner_inspector() {
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        target_os = "windows"
+    ))]
+    {
+        lingxia::inspector::start();
+        #[cfg(feature = "test-runtime")]
+        lingxia_network_dev::observer::set_inspector_tap(Some(std::sync::Arc::new(|event| {
+            lingxia::inspector::ingest_network_event(event);
+        })));
+    }
+}
+
 /// What this build's features turn on: the `lingxia dev` session bridge, the product's
 /// local control endpoint, or nothing. `lingxia::host!` calls it in every host.
 pub fn install_host_services() {
