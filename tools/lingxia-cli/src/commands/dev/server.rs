@@ -386,8 +386,10 @@ pub(crate) struct DevServerState {
     companion_scenario_lock: Mutex<()>,
     /// Mock selection owners the companion holds (`dev`, `test:<run>`).
     companion_mock_owners: Mutex<std::collections::HashSet<String>>,
-    /// Orders mock reset/selection changes and terminal cleanup.
+    /// Orders a test run's mock changes and terminal cleanup.
     companion_mock_lock: Mutex<()>,
+    /// The same for the `dev` owner, whose switch may wait for a rebuild.
+    companion_dev_mock_lock: Mutex<()>,
     /// Owners whose cleanup was rejected or timed out. A later test must not
     /// run against companion state whose precedence is unknown.
     companion_cleanup_failed: Mutex<std::collections::HashSet<String>>,
@@ -690,6 +692,7 @@ impl DevServerState {
             companion_scenario_lock: Mutex::new(()),
             companion_mock_owners: Mutex::new(std::collections::HashSet::new()),
             companion_mock_lock: Mutex::new(()),
+            companion_dev_mock_lock: Mutex::new(()),
             companion_cleanup_failed: Mutex::new(std::collections::HashSet::new()),
             mocks: Mutex::new(Vec::new()),
             mocks_gated: AtomicBool::new(false),
@@ -1807,6 +1810,10 @@ impl DevServerState {
                 .clear_companion_owner(lingxia_control_protocol::scenario::DEV_OWNER.to_string());
             companion
                 .drop_companion_mock_owner(lingxia_control_protocol::mock::DEV_OWNER.to_string());
+        });
+        // Apart from `dev`, whose drop waits for a switch still rebuilding.
+        let companion = state.clone();
+        std::thread::spawn(move || {
             for run_id in released {
                 let owner = lingxia_control_protocol::scenario::test_owner(&run_id);
                 companion.clear_companion_owner(owner.clone());

@@ -7,15 +7,27 @@
 //! when its test run ends or the runtime connection drops.
 
 use super::DevServerState;
-use lingxia_control_protocol::ControlResponse;
 use lingxia_control_protocol::dev_session::{DevSessionMessage, capabilities};
 use lingxia_control_protocol::methods::session::companion as method;
-use lingxia_control_protocol::mock::companion as mock;
+use lingxia_control_protocol::mock::{DEV_OWNER, companion as mock};
 use lingxia_control_protocol::scenario::companion as protocol;
+use lingxia_control_protocol::{ControlError, ControlResponse};
 use std::time::Duration;
 
 /// How long a companion may take to install or report rules.
 const COMPANION_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long setting or dropping the `dev` selection waits: the companion may
+/// rebuild its handlers. Below the 120 s its client waits. A test run keeps the short
+/// wait, which its own start and teardown limits rely on.
+const DEV_SWITCH_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn answer_timeout(forward: &str, owner: Option<&str>) -> Duration {
+    if forward == mock::SET && owner == Some(DEV_OWNER) {
+        DEV_SWITCH_TIMEOUT
+    } else {
+        COMPANION_TIMEOUT
+    }
+}
 
 pub(super) const NO_COMPANION: &str = "this dev session has no companion \
      (its project's template declares none), so nothing answers function rules";
@@ -95,12 +107,10 @@ impl DevServerState {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
         });
-        let _mock_guard = matches!(forward, mock::SET | mock::RESET).then(|| {
-            self.companion_mock_lock
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-        });
-        match link.request(forward, params, COMPANION_TIMEOUT) {
+        let _mock_guard = matches!(forward, mock::SET | mock::RESET)
+            .then(|| self.lock_companion_mock(owner.as_deref()));
+        let answer = link.request(forward, params, answer_timeout(forward, owner.as_deref()));
+        match answer {
             Ok(result) => {
                 if let Some(owner) = owner {
                     if forward == protocol::USE {
@@ -118,11 +128,26 @@ impl DevServerState {
                 }
                 DevSessionMessage::success(id, result)
             }
-            Err(error) => DevSessionMessage::Response(ControlResponse {
-                id,
-                result: None,
-                error: Some(error),
-            }),
+            Err(error) => {
+                if forward == mock::SET
+                    && let Some(owner) = owner
+                {
+                    self.note_failed_switch(owner, &error);
+                }
+                DevSessionMessage::Response(ControlResponse {
+                    id,
+                    result: None,
+                    error: Some(error),
+                })
+            }
+        }
+    }
+
+    /// A switch nobody confirmed may still apply: hold its owner, so the
+    /// session's end drops it like any other.
+    fn note_failed_switch(&self, owner: String, error: &ControlError) {
+        if error.code == method::TIMEOUT {
+            self.lock_companion_mock_owners().insert(owner);
         }
     }
 
@@ -132,6 +157,18 @@ impl DevServerState {
         self.companion_owners
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Orders the mock changes of one owner. The developer's has its own lock:
+    /// a switch that waits for a rebuild must not hold up a run's start or
+    /// teardown, which have 20 s.
+    fn lock_companion_mock(&self, owner: Option<&str>) -> std::sync::MutexGuard<'_, ()> {
+        let lock = if owner == Some(DEV_OWNER) {
+            &self.companion_dev_mock_lock
+        } else {
+            &self.companion_mock_lock
+        };
+        lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn lock_companion_mock_owners(
@@ -180,10 +217,7 @@ impl DevServerState {
     /// test run ended, or (for `dev`) the runtime connection dropped.
     /// Keep ownership until the companion confirms the change.
     pub(super) fn drop_companion_mock_owner(&self, owner: String) {
-        let _mock_guard = self
-            .companion_mock_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _mock_guard = self.lock_companion_mock(Some(&owner));
         let tracked = self.lock_companion_mock_owners().contains(&owner);
         if !tracked && !owner.starts_with("test:") {
             return;
@@ -195,7 +229,11 @@ impl DevServerState {
             return;
         }
         let params = serde_json::json!({ "owner": owner, "mode": "default" });
-        match link.request(mock::SET, Some(params), COMPANION_TIMEOUT) {
+        match link.request(
+            mock::SET,
+            Some(params),
+            answer_timeout(mock::SET, Some(&owner)),
+        ) {
             Ok(_) => {
                 self.lock_companion_mock_owners().remove(&owner);
                 self.note_companion_cleanup("mock", &owner, true);
@@ -256,7 +294,6 @@ mod tests {
     use super::*;
     use crate::commands::dev::companion::DevCompanion;
     use crate::commands::dev::server::SessionLogWriter;
-    use lingxia_control_protocol::ControlError;
     use lingxia_control_protocol::dev_session::DevSessionMessage;
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
@@ -544,6 +581,48 @@ mod tests {
         );
         assert!(!state.lock_companion_owners().contains("dev"));
         drop(companion);
+    }
+
+    #[test]
+    fn only_the_developers_switch_waits_for_a_rebuild() {
+        assert_eq!(
+            answer_timeout(mock::SET, Some("dev")),
+            Duration::from_secs(60)
+        );
+        for (forward, owner) in [
+            (mock::SET, Some("test:run-1")),
+            (mock::RESET, Some("dev")),
+            (mock::STATUS, None),
+            (protocol::USE, Some("dev")),
+        ] {
+            assert_eq!(
+                answer_timeout(forward, owner),
+                COMPANION_TIMEOUT,
+                "{forward}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_waiting_switch_does_not_hold_up_a_run() {
+        let state = state();
+        let _switch = state.lock_companion_mock(Some("dev"));
+        assert!(state.companion_dev_mock_lock.try_lock().is_err());
+        drop(state.lock_companion_mock(Some("test:run-1")));
+    }
+
+    #[test]
+    fn a_switch_without_an_answer_is_dropped_with_the_session() {
+        let error = |code: &str| ControlError {
+            code: code.into(),
+            message: String::new(),
+            data: None,
+        };
+        let state = state();
+        state.note_failed_switch("dev".into(), &error(mock::INVALID_TARGETS));
+        assert!(!state.lock_companion_mock_owners().contains("dev"));
+        state.note_failed_switch("dev".into(), &error(method::TIMEOUT));
+        assert!(state.lock_companion_mock_owners().contains("dev"));
     }
 
     #[test]

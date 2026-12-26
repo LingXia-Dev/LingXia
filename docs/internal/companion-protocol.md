@@ -51,8 +51,8 @@ companion's stdin and reads `response` frames (same `id`) from its stdout,
 interleaved with its `event_batch` frames. Frames are the dev-session wire
 messages, one JSON object per line. The companion keeps a
 request loop running after `session.prepare`; stdin EOF is the shutdown
-signal. The server waits up to 15 s for an answer (a `mock.set` may take
-seconds); a late answer is dropped.
+signal. The server waits up to 15 s for an answer, 60 s for the `dev` owner's
+`mock.set`, which may rebuild handlers; a late answer is dropped.
 
 Clients never talk to the companion directly. They send
 `session.companion.<method>` to the dev server, which strips the prefix and
