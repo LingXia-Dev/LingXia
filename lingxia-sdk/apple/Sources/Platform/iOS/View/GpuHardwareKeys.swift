@@ -184,6 +184,10 @@ extension GpuPageView {
                 }
                 return true
             }
+            if let chord = Self.chordCode(pressed), chord & 0x1F_FFFF == 0x5A {
+                editor.history(undo: chord < 0x40_0000)
+                return true
+            }
             if credentials.focused == nil, editor.marked == nil, let moves = Self.caretMoves(pressed) {
                 editor.move(moves)
                 return true

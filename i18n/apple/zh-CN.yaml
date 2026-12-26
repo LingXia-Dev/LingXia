@@ -34,6 +34,8 @@ app:
   about: "关于{app}"
   quit: "退出{app}"
   edit: "编辑"
+  undo: "撤销"
+  redo: "重做"
   window: "窗口"
   minimize: "最小化"
   zoom: "缩放"

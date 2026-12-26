@@ -37,6 +37,8 @@ app:
   about: "About {app}"
   quit: "Quit {app}"
   edit: "Edit"
+  undo: "Undo"
+  redo: "Redo"
   window: "Window"
   minimize: "Minimize"
   zoom: "Zoom"

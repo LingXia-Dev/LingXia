@@ -161,6 +161,10 @@ export interface Screen {
   selectText(element: TestElement, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. */
   paste(element: TestElement, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Undo asked for in an editor: its `onUndo` hears it. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
+  undo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Redo asked for in an editor; as `undo`. */
+  redo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Files dragged from the desktop and dropped: `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */

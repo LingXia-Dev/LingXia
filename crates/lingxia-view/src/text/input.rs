@@ -77,6 +77,15 @@ pub enum Edit {
 }
 
 impl Edit {
+    /// `Some(redo)` for an undo or a redo.
+    pub(crate) fn history(&self) -> Option<bool> {
+        match self {
+            Self::Undo => Some(false),
+            Self::Redo => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether it is what a platform sends for Backspace.
     pub(crate) fn deletes_back(&self) -> bool {
         use super::caret::{Act, Toward};
@@ -505,7 +514,8 @@ impl Editor {
         }
     }
 
-    fn preedit_changed(&self) -> bool {
+    /// Whether an undo takes back what is being composed.
+    pub(crate) fn preedit_changed(&self) -> bool {
         self.history
             .pending
             .as_ref()

@@ -321,11 +321,11 @@ final class GpuEditorMirror {
         return true
     }
 
-    /// The mirror keeps no history: undo and redo wait for the core's state.
+    /// The mirror keeps no history: undo and redo wait for the core's state. The page may have steps
+    /// this side does not know of, so the core is always asked.
     @discardableResult
     func history(undo: Bool) -> Bool {
-        guard !closed, !awaitingCore, undo ? canUndo : canRedo, reserve([undo ? .undo : .redo])
-        else { return false }
+        guard reserve([undo ? .undo : .redo]) else { return false }
         awaitingCore = true
         changed()
         return true

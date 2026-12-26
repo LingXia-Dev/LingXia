@@ -313,6 +313,8 @@ export async function render(page, view, options) {
     blur: (element, options) => wire.blur(nodeOf(element), options),
     selectText: (element, ...rest) => wire.selectText(nodeOf(element), ...rest),
     paste: act('paste'),
+    undo: act('undo'),
+    redo: act('redo'),
     drop: act('drop'),
     dragOver: act('dragOver'),
     image: (element, ...rest) => wire.image(nodeOf(element), ...rest),

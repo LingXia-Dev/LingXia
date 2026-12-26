@@ -7822,6 +7822,8 @@ mod close_request;
 mod combobox_semantics;
 #[path = "context_menu.rs"]
 mod context_menu;
+#[path = "editor_commands.rs"]
+mod editor_commands;
 #[path = "editor_hold.rs"]
 mod editor_hold;
 #[path = "editor_keys.rs"]

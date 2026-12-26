@@ -50,14 +50,14 @@ public class GpuInputConnectionTest {
             assertEquals(3,c.connection.focus()); assertTrue(c.connection.commitText("x",1)); assertEquals("onex two",c.text());
         }
     }
-    @Test public void historyShortcutsRespectCapabilitiesAndClosedConnections() throws Exception {
+    @Test public void historyShortcutsAskTheCoreWhateverStepsTheMenusOffer() throws Exception {
         Client c=new Client("hi",2,2);
         android.view.KeyEvent undo=new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,android.view.KeyEvent.META_CTRL_ON);
-        assertFalse(c.connection.sendKeyEvent(undo));
-        c.connection.acceptFrame(0,state("hi",2,2).put("canUndo",true));
+        assertFalse(c.connection.canUndo());
         c.connection.beginBatchEdit(); assertFalse(c.connection.sendKeyEvent(undo)); c.connection.endBatchEdit();
         assertTrue(c.connection.sendKeyEvent(undo));
-        c.connection.acknowledge(1,state("",0,0).put("canRedo",true));
+        assertEquals("undo",c.batches.get(0).getJSONObject(0).getString("op"));
+        c.connection.acknowledge(1,state("",0,0));
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,
             android.view.KeyEvent.META_CTRL_ON|android.view.KeyEvent.META_SHIFT_ON)));
         assertEquals("redo",c.batches.get(1).getJSONObject(0).getString("op"));
@@ -219,8 +219,6 @@ public class GpuInputConnectionTest {
         android.content.ClipData data=android.content.ClipData.newPlainText("",new android.text.SpannableString("first"));
         data.addItem(new android.content.ClipData.Item("second")); clipboard().setPrimaryClip(data);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_V,0,android.view.KeyEvent.META_CTRL_ON)));
-        assertEquals("first\nsecond",c.text());
-        assertFalse(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_Z,0,android.view.KeyEvent.META_CTRL_ON)));
         assertEquals("first\nsecond",c.text());
     }
     private static JSONObject state(String text,int anchor,int focus) throws Exception {

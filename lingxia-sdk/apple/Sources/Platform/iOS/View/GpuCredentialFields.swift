@@ -38,6 +38,9 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         var secret = false
         /// Backspace with nothing before the caret, which changes no text here.
         var backspaceAtStart: (() -> Void)?
+        /// The editor's undo, not this mirror's own.
+        var history: UndoManager?
+        override var undoManager: UndoManager? { history }
         override func deleteBackward() {
             if markedTextRange == nil, let range = selectedTextRange, range.isEmpty,
                offset(from: beginningOfDocument, to: range.start) == 0 {
@@ -170,6 +173,7 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         field.isAccessibilityElement = false
         field.accessibilityElementsHidden = true
         field.addTarget(self, action: #selector(changed(_:)), for: .editingChanged)
+        field.history = page.textInput.undoManager
         field.backspaceAtStart = { [weak page] in page?.textInput.deleteBackward() }
         page.addSubview(field)
         fields[identity] = field

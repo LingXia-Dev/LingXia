@@ -308,6 +308,12 @@ pub enum Dispatch {
         commit: CommitTicket,
         identity: String,
     },
+    /// Automation's undo or redo in a text editor.
+    EditorHistory {
+        commit: CommitTicket,
+        identity: String,
+        redo: bool,
+    },
     /// Automation's `blur()`, or keyboard focus moving off the editor: the session blurs it
     /// when it holds focus.
     BlurEditor { identity: String },

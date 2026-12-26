@@ -199,6 +199,23 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         if let editor = ime.editor { _ = editor.selectAll() } else { _ = gpuPageSelectAllText(token) }
     }
 
+    /// ⌘Z or ⇧⌘Z as `chordCode` numbers them.
+    static func historyChord(undo: Bool) -> Int64 { (undo ? 0x20_0000 : 0x40_0000) + 0x5A }
+
+    @objc func undo(_ sender: Any?) { askHistory(undo: true) }
+    @objc func redo(_ sender: Any?) { askHistory(undo: false) }
+
+    /// Undo or redo from a menu: the editor's, or else the page's command.
+    private func askHistory(undo: Bool) {
+        if ime.waits, ime.hold({ [weak self] in self?.askHistory(undo: undo) }) { return }
+        let chord = Self.historyChord(undo: undo)
+        guard let editor = ime.editor else {
+            _ = gpuPageKey(token, chord, false, false)
+            return
+        }
+        if !offerEditorKey(chord, false) { editor.history(undo: undo) }
+    }
+
     // MARK: NSTextInputClient
 
     private static func string(_ value: Any) -> String {
@@ -361,6 +378,15 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         default:
             break
         }
+    }
+}
+
+extension GpuPageView: NSMenuItemValidation {
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        let undo = item.action == #selector(undo(_:))
+        guard undo || item.action == #selector(redo(_:)) else { return true }
+        let own = ime.editor.map { undo ? $0.canUndo : $0.canRedo } ?? false
+        return own || (ime.editor == nil || ime.input?.readOnly == true) && bindsKey(Self.historyChord(undo: undo))
     }
 }
 

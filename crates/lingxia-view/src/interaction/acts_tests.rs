@@ -49,6 +49,7 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
             on_input: None,
             on_submit: None,
             on_paste: None,
+            hears_history: false,
             edit: None,
             edit_token: None,
             geometry: None,

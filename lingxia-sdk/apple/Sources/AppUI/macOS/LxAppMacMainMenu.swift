@@ -2,7 +2,7 @@
 import AppKit
 
 /// The menu bar every host gets: About and Quit, plus the Edit and Window
-/// menus. AppKit routes ⌘Q, ⌘C/⌘V/⌘X/⌘A, and ⌘M only through menu items, so
+/// menus. AppKit routes ⌘Q, ⌘Z/⇧⌘Z, ⌘C/⌘V/⌘X/⌘A, and ⌘M only through menu items, so
 /// without them those shortcuts never reach the app or a focused WebView.
 /// A host that built its own `NSApp.mainMenu` keeps it.
 @MainActor
@@ -52,6 +52,9 @@ enum LxAppMacMainMenu {
 
         // Nil targets: the first responder (a WebView or text field) handles them.
         let editMenu = NSMenu(title: L10n.AppMenu.edit)
+        editMenu.addItem(withTitle: L10n.AppMenu.undo, action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: L10n.AppMenu.redo, action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
         editMenu.addItem(withTitle: L10n.AppMenu.cut, action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: L10n.AppMenu.copy, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: L10n.AppMenu.paste, action: #selector(NSText.paste(_:)), keyEquivalent: "v")

@@ -85,6 +85,8 @@ public enum L10n {
         public static var minimize: String { L10n.string("lx_app_minimize") }
         public static var zoom: String { L10n.string("lx_app_zoom") }
         public static var bringAllToFront: String { L10n.string("lx_app_bring_all_to_front") }
+        public static var undo: String { L10n.string("lx_app_undo") }
+        public static var redo: String { L10n.string("lx_app_redo") }
         public static var cut: String { L10n.string("lx_menu_cut") }
         public static var copy: String { L10n.string("lx_menu_copy") }
         public static var paste: String { L10n.string("lx_menu_paste") }

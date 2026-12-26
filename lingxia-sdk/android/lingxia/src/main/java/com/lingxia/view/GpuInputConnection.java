@@ -375,7 +375,8 @@ final class GpuInputConnection extends BaseInputConnection {
         if (closed || awaitsCore()) return false;
         if (action == android.R.id.undo || action == android.R.id.redo) {
             boolean undo=action == android.R.id.undo;
-            if (!(undo ? canUndo() : canRedo()) || !reserve((undo ? GpuFrame.InputEdit.undo() : GpuFrame.InputEdit.redo()))) return false;
+            // The page may have steps this side does not know of, so the core is always asked.
+            if (depth != 0 || !reserve(undo ? GpuFrame.InputEdit.undo() : GpuFrame.InputEdit.redo())) return false;
             // The mirror has no history. Do not calculate edits against its old selection.
             historyPending=true; changed(); return true;
         }

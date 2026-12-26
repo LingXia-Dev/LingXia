@@ -232,6 +232,58 @@ export function render() {
   event.selection.end, …)`; otherwise the plain text goes in. macOS pastes pictures and files, iOS
   pictures; on the other platforms `files` stays empty.
 
+### An undo of your own
+
+`onUndo` and `onRedo` hear undo and redo in the field, from a key, a menu, the selection bar or a
+gesture. Unprevented, the field takes back its own typing; a page that keeps its own steps prevents both:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const text = useLocal('');
+  const past = useLocal<string[]>([]);
+  const next = useLocal<string[]>([]);
+  return (
+    <page className="p-4 gap-2">
+      <textarea
+        value={text.value}
+        onChange={value => { past.set([...past.value, text.value]); next.set([]); text.set(value); }}
+        aria-label="Note"
+        canUndo={past.value.length > 0}
+        onUndo={event => {
+          event.preventDefault();
+          const last = past.value[past.value.length - 1];
+          if (last === undefined) return;
+          past.set(past.value.slice(0, -1));
+          next.set([...next.value, text.value]);
+          text.set(last);
+        }}
+        canRedo={next.value.length > 0}
+        onRedo={event => {
+          event.preventDefault();
+          const last = next.value[next.value.length - 1];
+          if (last === undefined) return;
+          next.set(next.value.slice(0, -1));
+          past.set([...past.value, text.value]);
+          text.set(last);
+        }}
+        className="border border-line-strong"
+      />
+    </page>
+  );
+}
+```
+
+- Take every undo, or say exactly which you leave to the field. While an input method composes, the
+  field takes back the composition and the handler is not called. If the handler throws, the field does
+  nothing. A rejection comes too late for that: an `async` handler calls `event.preventDefault()` before
+  anything that may fail.
+- `canUndo` and `canRedo` say whether the menus offer the command, grayed or left out. A key press always
+  reaches the handler, so the handler copes with nothing to undo.
+- A password field hears undo and redo. In a read-only field undo is the page's:
+  [`useKeyCommand('Mod+Z', …)`](interaction.md#key-commands), as with nothing focused.
+
 ## Numbers, dates and times
 
 With `type="number"`, `min`, `max` and `step` clamp and snap the text when the editor blurs or

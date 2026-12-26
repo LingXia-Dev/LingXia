@@ -500,6 +500,15 @@ impl<A: PlatformAdapter> Inner<A> {
                     true,
                     Box::new(move |session| session.submit_editor(commit, &identity)),
                 ),
+                Dispatch::EditorHistory {
+                    commit,
+                    identity,
+                    redo,
+                } => self.activate(
+                    page,
+                    true,
+                    Box::new(move |session| session.history_editor(commit, &identity, redo)),
+                ),
                 Dispatch::ContextMenu {
                     commit,
                     handle,

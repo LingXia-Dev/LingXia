@@ -46,7 +46,7 @@ import { deniedGlobal } from './worker-scope.mjs';
 import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, peerTokenPackages, viewPackage } from './packages.mjs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
-import { elements, kindOf, style as styleTable, commonProps, limits } from '../src/generated/contract.js';
+import { elements, kindOf, style as styleTable, commonProps, limits, authoringRules } from '../src/generated/contract.js';
 import { classElementProblem, appliesTo, gridProblem, gridRefuses, tagHint, styleValueProblem } from '../src/style/hints.js';
 import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
@@ -372,6 +372,7 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
   const file = parsedFile ?? parseSource(filename, source);
   const checker = sourceChecker(file);
   const isListTag = listTagOf(file);
+  const isKeyCommand = viewCallee(file, 'useKeyCommand');
   const hookByFn = collectHookCallers(file, checker);
   const hookHelperCalls = new Map();
   const problems = [];
@@ -408,6 +409,12 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
 
   const visit = node => {
     if (isTypeNode(node)) return;
+    if (node.type === 'CallExpression' && node.arguments[0] && isKeyCommand(node.callee)) {
+      for (const literal of stringLiterals(checker, node.arguments[0])) {
+        const refused = authoringRules.key.useKeyCommand, key = literalText(literal);
+        if (has(refused, key)) reportNode(literal, `VIEW_KEY_COMMAND: ${refused[key]}`);
+      }
+    }
     if (
       node.type === 'AssignmentExpression' &&
       node.operator === '=' &&
@@ -1148,16 +1155,16 @@ function listTagOf(file) {
   return tag => named.get(tag) === 'List' || (/^[^.]+\.List$/.test(tag) && namespaces.has(tag.split('.')[0]));
 }
 
-/** Whether a callee is `cx` from `@lingxia/view` in `file`, under any local or namespace name. */
-function cxCallee(file) {
+/** Whether a callee is `name` from `@lingxia/view` in `file`, under any local or namespace name. */
+function viewCallee(file, name) {
   const imports = viewImports(file);
-  const named = new Set([...imports.named].filter(([, imported]) => imported === 'cx').map(([local]) => local));
+  const named = new Set([...imports.named].filter(([, imported]) => imported === name).map(([local]) => local));
   const namespaces = imports.namespaces;
   return callee =>
     callee.type === 'Identifier'
       ? named.has(callee.name)
       : callee.type === 'MemberExpression' && !callee.computed && callee.object.type === 'Identifier' &&
-        namespaces.has(callee.object.name) && callee.property.name === 'cx';
+        namespaces.has(callee.object.name) && callee.property.name === name;
 }
 
 // Identifier and shorthand keys of `cx` maps are class names no string literal spells; a computed key is run-time.
@@ -1203,7 +1210,7 @@ function analyze(path, contents, label, id, loader, dev, appColors, logic = true
   analysisMisses++;
   const file = parseSource(path, contents);
   const names = new Set();
-  const cx = cxCallee(file);
+  const cx = viewCallee(file, 'cx');
   const collect = node => {
     // The page's `config` is chrome the CLI reads, never class names.
     if (pageConfig(node) || isTypeNode(node)) return;

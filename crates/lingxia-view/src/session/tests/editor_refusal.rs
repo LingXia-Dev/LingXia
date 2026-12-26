@@ -4,15 +4,15 @@ use super::*;
 use crate::interaction::view::Key;
 use serde_json::{Value, json};
 
-struct Field {
-    bench: Bench,
+pub(super) struct Field {
+    pub(super) bench: Bench,
     identity: Value,
     token: Value,
 }
 
 impl Field {
     /// A page with one editor of `props`, focused; `v` is its cell, `log` a second one.
-    fn open(name: &'static str, start: &str, props: &str) -> Self {
+    pub(super) fn open(name: &'static str, start: &str, props: &str) -> Self {
         let page = format!(
             "function render(){{const v=useLocal('{start}'),log=useLocal('');const say=s=>log.set(log.value+s+' ');return h('page',{{}},h('textarea',{{'data-testid':'q','aria-label':'Q',{props}}}),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'cell'}},v.value||'-'))}}"
         );
@@ -31,7 +31,7 @@ impl Field {
     }
 
     /// The editor's state in the reply.
-    fn edit(&self, edits: Value) -> Value {
+    pub(super) fn edit(&self, edits: Value) -> Value {
         self.bench.ask(self.request(edits))["state"].clone()
     }
 
@@ -44,22 +44,22 @@ impl Field {
         self.bench.settle();
     }
 
-    fn state(&self) -> Value {
+    pub(super) fn state(&self) -> Value {
         let query = json!({"op":"query","identity":self.identity,"token":self.token});
         self.bench.ask(query)["state"].clone()
     }
 
-    fn log(&self) -> String {
+    pub(super) fn log(&self) -> String {
         self.bench.text("log")
     }
 
-    fn holds(&self) -> Vec<Hold> {
+    pub(super) fn holds(&self) -> Vec<Hold> {
         let log = self.bench.host.adapter().log.lock().unwrap();
         log.holds.iter().map(|(hold, _)| *hold).collect()
     }
 }
 
-fn typed(text: &str) -> Value {
+pub(super) fn typed(text: &str) -> Value {
     json!({"op":"replace","text":text,"cursor":1,"composing":false})
 }
 

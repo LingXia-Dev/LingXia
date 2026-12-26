@@ -339,6 +339,23 @@ impl ViewSession {
             .is_some())
     }
 
+    /// Undo or redo in an editor as its platform's key would, focusing it first.
+    pub fn history_editor(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        identity: &str,
+        redo: bool,
+    ) -> Result<bool, String> {
+        use crate::text::input::Edit;
+        let Some(focused) = self.focus_input(generation, identity)? else {
+            return Ok(false);
+        };
+        let edit = if redo { Edit::Redo } else { Edit::Undo };
+        Ok(self
+            .edit_input(focused.token, identity, &[edit], false)?
+            .is_some())
+    }
+
     /// Blur whichever editor holds focus, as the platform's blur does. False when none does.
     pub fn blur_focused_editor(&mut self) -> Result<bool, String> {
         let Some(identity) = self.inputs.focused().map(str::to_owned) else {
@@ -371,9 +388,19 @@ impl ViewSession {
         edits: &[crate::text::input::Edit],
         submit: bool,
     ) -> Result<Option<crate::InputReply>, String> {
+        use crate::text::input::Edit;
         self.check_input_active()?;
         if !self.inputs.valid(identity, token) {
             return Ok(None);
+        }
+        // A command the page hears answers for itself alone, not for the edits it came with.
+        let command = |edit: &Edit| edit.history().is_some();
+        let (before, edits) = edits.split_at(edits.iter().position(command).unwrap_or(0));
+        if before
+            .iter()
+            .any(|edit| !matches!(edit, Edit::FinishComposition))
+        {
+            self.edit_input(token, identity, before, false)?;
         }
         let mut inputs = self.inputs.clone();
         let mut edits = edits.to_vec();
@@ -396,7 +423,17 @@ impl ViewSession {
         });
         let at_start = deletes && inputs.at_start(identity);
         self.key_heard = at_start && self.hear_backspace(identity)?;
-        let committed = if self.key_heard {
+        let mut taken = self.key_heard;
+        if let Some(handle) = edits
+            .iter()
+            .find_map(crate::text::input::Edit::history)
+            .and_then(|redo| inputs.history_handler(identity, redo))
+        {
+            let outcome = self.hear_command(handle, identity)?;
+            self.key_heard = outcome != 0;
+            taken = outcome == 2;
+        }
+        let committed = if taken {
             None
         } else {
             self.apply_edits(&mut inputs, identity, &edits)?

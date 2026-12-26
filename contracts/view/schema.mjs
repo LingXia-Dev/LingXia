@@ -31,11 +31,11 @@ const tagList = tags => tags.map(tag => `${/^[aeiou]/.test(tag) ? 'an' : 'a'} <$
 
 /** schema.json `rules` with every default message filled in: what the runtime, the compiler and the docs read. */
 export function rules(schema, common) {
-  const { role = {}, elementRole = {}, prop = {}, run = {}, trait = {}, exclusive = {} } = schema.rules ?? {};
+  const { role = {}, elementRole = {}, prop = {}, run = {}, trait = {}, exclusive = {}, key = {} } = schema.rules ?? {};
   const kinds = new Set(Object.keys(schema.elements));
   const known = (where, tags) => { for (const tag of tags ?? []) if (!kinds.has(tag)) throw Error(`schema.json: rules.${where} names unknown element ${tag}`); };
   const roles = new Set(schema.options.role);
-  const out = { role: {}, elementRole: {}, prop: {}, run: {}, trait: {}, exclusive: {} };
+  const out = { role: {}, elementRole: {}, prop: {}, run: {}, trait: {}, exclusive: {}, key };
   const rolesKnown = (where, list) => { for (const name of list ?? []) if (!roles.has(name)) throw Error(`schema.json: rules.${where} names unknown role ${name}`); };
   for (const [name, list] of Object.entries(role)) {
     if (!roles.has(name)) throw Error(`schema.json: rules.role names unknown role ${name}`);

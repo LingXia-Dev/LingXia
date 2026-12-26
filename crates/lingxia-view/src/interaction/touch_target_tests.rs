@@ -38,6 +38,7 @@ fn field(identity: &str, bounds: [f32; 4]) -> NodeSnapshot {
         on_input: None,
         on_submit: None,
         on_paste: None,
+        hears_history: false,
         edit: None,
         edit_token: None,
         geometry: None,

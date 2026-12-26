@@ -50,6 +50,9 @@ struct Entry {
     on_input: Option<u64>,
     on_submit: Option<u64>,
     on_paste: Option<u64>,
+    /// `onUndo` and `onRedo`, and whether the page offers each: its steps, not the editor's.
+    on_history: [Option<u64>; 2],
+    offers_history: [bool; 2],
     /// A `<textarea>`: a paste keeps its line breaks.
     multiline: bool,
     secure: bool,
@@ -60,6 +63,24 @@ struct Entry {
 }
 
 impl Entry {
+    /// The editor as the platform and the menus see it: a page that hears undo says what it offers,
+    /// except for a composition, which the editor takes back itself.
+    fn state(&self) -> crate::text::input::Snapshot {
+        let mut state = self.editor.snapshot();
+        if !self.editor.preedit_changed() {
+            let own = [&mut state.can_undo, &mut state.can_redo];
+            for (own, (handler, offered)) in own
+                .into_iter()
+                .zip(self.on_history.iter().zip(self.offers_history))
+            {
+                if handler.is_some() {
+                    *own = offered;
+                }
+            }
+        }
+        state
+    }
+
     fn drawn_as(&self, value: &str, shown: Option<&crate::text::editing::ShownMap>) -> bool {
         self.editor.text() == value
             && shown.is_none_or(|shown| {
@@ -350,6 +371,8 @@ impl Inputs {
                         on_input: None,
                         on_submit: None,
                         on_paste: None,
+                        on_history: [None; 2],
+                        offers_history: [true; 2],
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
@@ -391,6 +414,15 @@ impl Inputs {
                 .iter()
                 .find(|(id, _)| *id == field::ON_PASTE)
                 .and_then(|(_, v)| v.as_u64());
+            entry.on_history = [field::ON_UNDO, field::ON_REDO].map(|handler| {
+                record
+                    .fields
+                    .iter()
+                    .find(|(id, _)| *id == handler)
+                    .and_then(|(_, v)| v.as_u64())
+            });
+            entry.offers_history =
+                [field::CAN_UNDO, field::CAN_REDO].map(|can| record.number(can) != Some(0.0));
             entry.multiline = record.tag == tag::TEXTAREA;
             entry.secure = record.number(field::SECURE) == Some(1.0);
             if entry.editor.uncontrolled() != controlled.is_none() {
@@ -601,7 +633,7 @@ impl Inputs {
             }
             if let (Some(input), Some(entry)) = (&mut node.input, self.entries.get(&*node.identity))
             {
-                let snapshot = entry.editor.snapshot();
+                let snapshot = entry.state();
                 input.scroll_offset = if snapshot.focused {
                     entry.scroll_offset
                 } else {
@@ -859,7 +891,7 @@ impl Inputs {
     pub fn reply(&self, id: &str, needs_view_render: bool) -> InputReply {
         InputReply {
             token: self.token,
-            state: self.entries[id].editor.snapshot(),
+            state: self.entries[id].state(),
             needs_view_render,
             moved_to: None,
         }
@@ -874,6 +906,13 @@ impl Inputs {
         let entry = self.entries.get(id)?;
         let selection = ordered(entry.editor.snapshot().selection);
         Some((entry.on_paste, entry.multiline, entry.secure, selection))
+    }
+
+    /// The handler editor `id` has for undo or `redo`; `None` while a composition is what an undo
+    /// takes back.
+    pub(crate) fn history_handler(&self, id: &str, redo: bool) -> Option<u64> {
+        let entry = self.entries.get(id)?;
+        entry.on_history[usize::from(redo)].filter(|_| !entry.editor.preedit_changed())
     }
 
     pub fn handler(&self, id: &str, submit: bool) -> Option<u64> {

@@ -1696,6 +1696,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
         handled
     }
 
+    /// Whether the page's `useKeyCommand` binds `key` now.
+    pub fn binds_key(&self, key: Key) -> bool {
+        self.inner.main().interaction.binds_key(key)
+    }
+
     /// A platform close request (Android back): the topmost dialog or light-dismiss popover
     /// closes and the request is consumed; false when none is open.
     pub fn close_request(&self) -> bool {

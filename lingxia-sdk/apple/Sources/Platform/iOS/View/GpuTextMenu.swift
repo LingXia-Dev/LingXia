@@ -128,8 +128,8 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
                 }
             }
         case .selectAll: _ = editor.selectAll()
-        case .undo: editor.history(undo: true)
-        case .redo: editor.history(undo: false)
+        case .undo: askHistory(undo: true)
+        case .redo: askHistory(undo: false)
         }
     }
 }

@@ -537,6 +537,9 @@ pub struct InputSnapshot {
     pub on_submit: Option<u64>,
     /// `onPaste`: the platform sends a paste with its flavours instead of inserting the text.
     pub on_paste: Option<u64>,
+    /// `onUndo` and `onRedo` hear what the editor would take back.
+    #[serde(skip)]
+    pub hears_history: bool,
     /// Attributes the platform input connection maps onto its IME and autofill.
     #[serde(flatten)]
     pub attributes: EditorAttributes,

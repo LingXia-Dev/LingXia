@@ -486,8 +486,9 @@ a key first:
   list or tree keeps its arrows, and a menu, list or tree takes a digit as type-ahead; `ContextMenu`
   opens an `onContextMenu` at or around the focus first. The page gets what focus leaves. Nothing
   runs while an input method composes or the picker is open; your own modal dialog does not stop
-  it, so pass `enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own
-  shortcuts (⌘Q).
+  it, so pass `enabled`. Plain ⌘A, C, V, X and Y stay with editing, and the host keeps its own
+  shortcuts (⌘Q). In a field, undo is the field's; use its `onUndo`. `useKeyCommand('Mod+Shift+Z')`
+  is redo: outside Apple, Ctrl+Y runs it too. `enabled: false` grays the Edit menu entry.
 - **Remote and media keys always reach the page**, as they mean nothing to focus: `ColorF0Red` …
   `ColorF3Blue`, `ChannelUp`, `ChannelDown`, `Info`, `Guide`, `Subtitle`, and `MediaPlayPause`,
   `MediaPlay`, `MediaPause`, `MediaStop`, `MediaTrackNext`, `MediaTrackPrevious`,

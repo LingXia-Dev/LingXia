@@ -164,6 +164,8 @@ final class GpuPageView: NSView {
     /// Paused between requested frames; follows the display the view is on.
     private var vsyncLink: AnyObject?
 
+    /// Whether the page's `useKeyCommand` binds a key now.
+    lazy var bindsKey: (_ code: Int64) -> Bool = { [token] in gpuPageBindsKey(token, $0) }
     /// Offers the page a key of its focused editor; true when it took it.
     lazy var offerEditorKey: (_ code: Int64, _ repeats: Bool) -> Bool = { [token] in gpuPageEditorKey(token, $0, $1) }
 
@@ -751,6 +753,17 @@ final class GpuPageView: NSView {
         }
         if waits { return }
         press(event)
+    }
+
+    /// Undo and redo are entries of the Edit menu too, which is asked after this view: a grayed one
+    /// would swallow the key.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, let chord = Self.chordCode(event),
+              chord == Self.historyChord(undo: true) || chord == Self.historyChord(undo: false),
+              !gpuPageInputBlocked(token), ime.waits || ime.editor != nil || bindsKey(chord)
+        else { return super.performKeyEquivalent(with: event) }
+        keyDown(with: event)
+        return true
     }
 
     /// `offered`: the page heard the key in its editor and let it pass.

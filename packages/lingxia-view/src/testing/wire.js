@@ -340,6 +340,17 @@ function screen(host, view, resolved) {
     refresh();
   };
   const json = (node, prop, payload) => fire(node, prop, JSON.stringify(payload));
+  // A command a field hears before it acts. What the field then does by itself is not played: a page
+  // test keeps no typing history.
+  const editorCommand = (name, node, { selection } = {}) => {
+    const handle = node.props[name];
+    if (!handle) throw Error(`${label(node)} has no ${name}`);
+    const outcome = dispatch(host, handle, JSON.stringify({ selection: selected(node, node.props[wired(node, 'value')] ?? '', selection) }), clock);
+    if (!outcome) throw Error(`${label(node)} refused ${name}`);
+    handlerFailed();
+    refresh();
+    return { prevented: outcome === 'prevented' };
+  };
   return {
     get root() { return nodes[0]; },
     get nodes() { return nodes; },
@@ -391,6 +402,8 @@ function screen(host, view, resolved) {
       }
       return { prevented };
     },
+    undo: (node, at) => editorCommand('onUndo', node, at),
+    redo: (node, at) => editorCommand('onRedo', node, at),
     submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
     toggle(node, checked) {
       const was = node.props.checked === 1;

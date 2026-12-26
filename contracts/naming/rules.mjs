@@ -132,8 +132,8 @@ export const physical = new Map([
 export const facts = new Map([
   ['Env.canDock', 'the window can dock to a screen edge'],
   ['Video.canSeek', 'the player accepts seeks'],
-  ['canUndo', 'the editor has a step to undo'],
-  ['canRedo', 'the editor has a step to redo'],
+  ['canUndo', 'there is a step to undo'],
+  ['canRedo', 'there is a step to redo'],
   ['hasMore', 'the source has rows beyond those loaded'],
   ['hasMedia', 'the message carries a picture or video'],
   ['canSaveAs', 'the source supplies a saveAs handler'],
@@ -227,6 +227,8 @@ export const sharedEvents = new Map([
   ['onTimeUpdate', ['VideoTimeEvent', 'the media events that carry the playback time']],
   ['onSeeked', ['VideoTimeEvent', 'the media events that carry the playback time']],
   ['onPointer', ['PointerInputEvent', "the web's PointerEvent has another shape"]],
+  ['onUndo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onRedo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 

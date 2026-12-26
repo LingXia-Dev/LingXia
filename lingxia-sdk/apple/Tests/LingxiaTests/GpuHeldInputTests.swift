@@ -80,6 +80,16 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertEqual(host.invalidated, 1, "what was typed stands")
     }
 
+    func testUndoAsksTheCoreWhateverStepsAreKnownHere() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "x"), ticket: ime.capture())
+        type("y", ime)
+        XCTAssertEqual(ime.editor?.history(undo: true), true, "at once, behind a letter still on its way")
+        XCTAssertEqual(host.edits, ["a: y", "a: undo"])
+        XCTAssertTrue(ime.waits, "only the core knows what it leaves")
+    }
+
     func testBackspaceGoesToTheCoreWithNothingLeftToDelete() throws {
         let host = Host()
         let ime = GpuIme(host: host)
@@ -302,6 +312,34 @@ final class GpuHeldInputTests: XCTestCase {
         page.ime.keyLeft()
         XCTAssertEqual(next.keys, [48])
         XCTAssertNil(page.ime.editor)
+    }
+
+    func testTheEditMenuOffersUndoAsTheFieldOrElseThePageDoes() throws {
+        let page = GpuPageView(token: -1)
+        let undo = NSMenuItem(title: "", action: #selector(GpuPageView.undo(_:)), keyEquivalent: "z")
+        page.bindsKey = { _ in false }
+        XCTAssertFalse(page.validateMenuItem(undo))
+        page.bindsKey = { $0 == GpuPageView.historyChord(undo: true) }
+        XCTAssertTrue(page.validateMenuItem(undo))
+        page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
+        XCTAssertFalse(page.validateMenuItem(undo), "the field has no step, and undo is the field's")
+    }
+
+    func testCommandZIsThePagesBeforeAMenuEntryCanSwallowIt() throws {
+        let page = GpuPageView(token: -1)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 9, height: 9), styleMask: [], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = page
+        XCTAssertTrue(window.makeFirstResponder(page))
+        let press = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "z", charactersIgnoringModifiers: "z", isARepeat: false, keyCode: 6))
+        page.bindsKey = { _ in false }
+        XCTAssertFalse(page.performKeyEquivalent(with: press), "nothing here undoes")
+        page.offerEditorKey = { _, _ in false }
+        page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
+        XCTAssertTrue(page.performKeyEquivalent(with: press))
+        XCTAssertEqual(page.ime.editor?.awaitingCore, true)
     }
 
     func testTheTextSystemsCaretCommandsAreTheCoresMoves() {

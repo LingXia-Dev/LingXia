@@ -98,6 +98,21 @@ fn input_behind_a_key_waits_for_an_editor_that_was_there_all_along() {
 }
 
 #[test]
+fn input_behind_an_undo_waits_for_the_editor_its_handler_leads_to() {
+    for (name, op, handlers) in [("test-hold-undo", "undo", "onUndo:go,onRedo:go")] {
+        let page = format!(
+            "function render(){{const next=useEditor();const go=e=>{{e.preventDefault();next.focus()}};return h('page',{{}},h('textarea',{{'data-testid':'a',value:'x',autoFocus:true,'aria-label':'A',{handlers}}}),h('textarea',{{'data-testid':'b',value:'',ref:next,'aria-label':'B'}}))}}"
+        );
+        let bench = open(name, &page);
+        let (identity, token) = bench.focus("a");
+        bench.ask(serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":[{"op":op}]}));
+        bench.settle();
+        let next = node(&bench, "b")["identity"].as_str().unwrap().to_owned();
+        assert_eq!(focused_at(&bench)[1..], [(Hold::End, Some(next))], "{op}");
+    }
+}
+
+#[test]
 fn input_behind_return_waits_where_submitting_may_move_the_focus() {
     let page = "function render(){const next=useEditor();return h('page',{},h('input',{'data-testid':'a',value:'',autoFocus:true,'aria-label':'A',onSubmit(){next.focus()}}),h('input',{'data-testid':'b',value:'',ref:next,'aria-label':'B'}))}";
     let bench = open("test-hold-submit", page);

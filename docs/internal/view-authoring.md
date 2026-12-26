@@ -32,7 +32,7 @@ Handler naming, checked there: `onChange`, `onChangeEnd` and `on<Prop>Change`,
 where `<prop>` is a prop of the same element, take the bare value. Every other
 `on<X>` takes one exported `<X>Event` (or `<Element><X>Event`, as
 `ImageLoadEvent`) extending `TimeStamped`. Shared types are the exceptions:
-`FocusChangeEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
+`FocusChangeEvent`, `EditorCommandEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
 `WheelInputEvent`, which keep their names because the web's `PointerEvent` and
 `WheelEvent` have other shapes. A callback the element waits on is
 `<x>Action` (`scrollEdgeAction`): it takes the same one `<X>Event` and may

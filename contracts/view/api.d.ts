@@ -296,7 +296,8 @@ export interface Editor extends ElementMembers {
   /**
    * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret). A focused editor shows it
    * on the next frame; an unfocused one keeps it for its next focus. An editor the same handler's
-   * render brings on takes it as it arrives, checked against the text it opens with.
+   * render brings on takes it as it arrives, checked against the text it opens with. In a handler that
+   * also changes the value, it applies to the new value.
    */
   setSelection(start: number, end: number): void;
   /**
@@ -867,8 +868,7 @@ export interface PointerLeaveEvent extends TimeStamped {}
  * frame its handler makes and goes to the field that has focus then, one the handler just built included. A held key
  * repeats; an input method that is composing keeps every key. `Backspace` comes only with the caret at the
  * start and nothing selected; elsewhere the field deletes. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
- * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
- * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
+ * `Alt` is Option on Apple. Undo and redo are no keys: `onUndo` and `onRedo` hear them from everywhere. A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.
  */
 export type EditorKeyName = EditingKeyName | KeyChordName;
@@ -878,7 +878,7 @@ export type EditorKeyName = EditingKeyName | KeyChordName;
  */
 export type EditingKeyName =
   | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
-  | "Backspace" | "Tab" | "Shift+Tab" | `Mod+Shift+${KeyLetter}`;
+  | "Backspace" | "Tab" | "Shift+Tab" | `Mod+Shift+${Exclude<KeyLetter, "Z">}`;
 /** A letter key, as a chord names it. */
 export type KeyLetter =
   | "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q"
@@ -966,6 +966,11 @@ export interface PasteEvent extends CancelableEvent {
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
+}
+/** A command a text field hears before it acts: from a key, a menu, the selection bar or a gesture. */
+export interface EditorCommandEvent extends CancelableEvent {
+  /** The selection when the command arrived, UTF-16 offsets. */
+  readonly selection: { readonly start: number; readonly end: number };
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
@@ -1116,7 +1121,7 @@ export declare function useBackHandler(onBack: () => void, options?: { enabled?:
 export type KeyDigit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
 /** The ten digit keys, to bind all of them in one `useKeyCommand`. */
 export declare const DIGIT_KEYS: readonly KeyDigit[];
-/** A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing. */
+/** A key `useKeyCommand` binds after `Mod+`; A, C, V, X and Y stay with editing, and Z binds as undo and redo alone. */
 export type KeyCommandKey =
   | "Enter" | "B" | "D" | "E" | "F" | "G" | "H" | "I" | "J" | "K" | "L" | "M" | "N" | "O" | "P" | "Q" | "R" | "S" | "T" | "U" | "W"
   | KeyDigit | "/" | "," | ".";
@@ -1139,7 +1144,7 @@ export type MediaKeyName =
   | "MediaPlayPause" | "MediaPlay" | "MediaPause" | "MediaStop" | "MediaTrackNext" | "MediaTrackPrevious"
   | "MediaFastForward" | "MediaRewind" | "MediaRecord";
 /** A page key command: a chord, or a key bound alone (the Menu key is `ContextMenu`). */
-export type KeyCommandName = KeyChordName | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
+export type KeyCommandName = KeyChordName | "Mod+Z" | "Mod+Shift+Z" | PlainArrowKey | "ContextMenu" | KeyDigit | RemoteKeyName | MediaKeyName;
 /** A key as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow"; a remote key `["CH+"]`, "Channel Up". */
 export interface KeyCaps { readonly keys: readonly string[]; readonly label: string }
 /** `useKeyCommand`'s options. */
@@ -1155,6 +1160,8 @@ export interface KeyCommandOptions {
  * key-up: a command is a press. The newest mounted binding of a key wins.
  * - A keyboard key (a chord, `ArrowLeft`/`ArrowRight`, a digit, `ContextMenu`) goes to the focus first:
  *   an editor, a slider, a menu, list or tree, an `onContextMenu`. The page gets what focus leaves.
+ * - In a field, undo is the field's; use its `onUndo`. `useKeyCommand("Mod+Shift+Z")` is redo: outside
+ *   Apple, Ctrl+Y runs it too. `enabled: false` grays the Edit menu entry.
  * - A remote or media key means nothing to focus and always reaches the page. A media key no binding
  *   takes goes to the full-screen video, else to the video or `lx.audio` player playing with sound,
  *   else to the one that last did. A video takes it only while its page shows and its box is in view;

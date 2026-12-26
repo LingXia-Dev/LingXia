@@ -202,7 +202,7 @@ impl ViewSession {
         })
     }
 
-    /// [`Self::dispatch_call`] for a key or paste: 2 when the handler prevented the host's
+    /// [`Self::dispatch_call`] for a key, a command or a paste: 2 when the handler prevented the host's
     /// own edit, 1 when one ran, 0 when none did.
     pub(super) fn dispatch_cancelable(
         &self,
@@ -680,9 +680,22 @@ impl ViewSession {
     /// Calls the `keys` handler of editor `identity` with `key` and the selection it arrives at;
     /// the answer is [`Self::dispatch_cancelable`]'s.
     fn hear_key(&mut self, handle: u64, identity: &str, key: Key) -> Result<i32, String> {
-        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
-        let payload =
-            serde_json::json!({ "key": key.editor_name(), "selection": [start, end] }).to_string();
+        let selection = self.inputs.selection(identity).unwrap_or([0, 0]);
+        self.hear(
+            handle,
+            serde_json::json!({ "key": key.editor_name(), "selection": selection }),
+        )
+    }
+
+    /// Calls the handler of a command asked for in editor `identity`; the answer is
+    /// [`Self::dispatch_cancelable`]'s.
+    pub(super) fn hear_command(&mut self, handle: u64, identity: &str) -> Result<i32, String> {
+        let selection = self.inputs.selection(identity).unwrap_or([0, 0]);
+        self.hear(handle, serde_json::json!({ "selection": selection }))
+    }
+
+    fn hear(&mut self, handle: u64, payload: serde_json::Value) -> Result<i32, String> {
+        let payload = payload.to_string();
         let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
         let time = self.event_time();
         self.send_loudness()?;

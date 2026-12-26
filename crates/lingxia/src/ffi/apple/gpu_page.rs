@@ -158,6 +158,10 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageEditorKey")]
         fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool;
 
+        // Whether the page's `useKeyCommand` binds the key now, for a menu entry to gray without it.
+        #[swift_bridge(swift_name = "gpuPageBindsKey")]
+        fn gpu_page_binds_key(token: i64, key: i64) -> bool;
+
         // Keyboard focus moved into the page (`entered`, `backward` when by Shift-Tab) or out.
         #[swift_bridge(swift_name = "gpuPageFocus")]
         fn gpu_page_focus(token: i64, entered: bool, backward: bool);
@@ -984,6 +988,16 @@ fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool {
         handled = page.host().editor_key_repeating(key, Some(repeating))
     });
     handled
+}
+
+fn gpu_page_binds_key(token: i64, key: i64) -> bool {
+    use lingxia_view_apple::lingxia_view::interaction::view::Key;
+    let Some(key) = Key::from_code(key) else {
+        return false;
+    };
+    let mut bound = false;
+    with_page(token, |page| bound = page.host().binds_key(key));
+    bound
 }
 
 fn gpu_page_focus(token: i64, entered: bool, backward: bool) {

@@ -8,9 +8,10 @@ import { hapticTurn, resetHaptic } from './haptic.js';
 import { sited } from './errors.js';
 import { mark, unmark, KEYS } from './host-words.js';
 import { mediaClaim, mediaKey } from './video.js';
+import { authoringRules } from '../generated/contract.js';
 
-// A, C, V, X, Y and Z stay with editing (select all, copy, paste, cut, redo, undo); with Shift,
-// C and V are free (copy-as, paste as plain text).
+// A, C, V, X and Y stay with editing (select all, copy, paste, cut, redo); with Shift, C and V are
+// free (copy-as, paste as plain text). Mod+Z and Mod+Shift+Z are the page's while no field edits.
 const commandKeys = 'BDEFGHIJKLMNOPQRSTUW0123456789/,.';
 const shiftCommandKeys = `${commandKeys}CV`;
 const name = /^(?:Mod\+(Shift\+)?(Enter|.)|(Mod\+Shift|Alt)\+Arrow(Up|Down)|Arrow(Left|Right))$/;
@@ -67,17 +68,18 @@ function capsOn(chord, os) {
 export function isCommandChord(chord) {
   if (typeof chord === 'string' && bare(chord)) return true;
   const match = typeof chord === 'string' ? chord.match(name) : null;
-  return !!match && (match[2] === undefined || match[2] === 'Enter' || (match[1] ? shiftCommandKeys : commandKeys).includes(match[2]));
+  return !!match && (match[2] === undefined || match[2] === 'Enter' || match[2] === 'Z' || (match[1] ? shiftCommandKeys : commandKeys).includes(match[2]));
 }
 
-/** True when an editor's `keys` may list `chord`: every command but the keys bound alone (the plain arrows move its caret). */
+/** True when an editor's `keys` may list `chord`: every command but undo and redo, which a field hears as `onUndo` and `onRedo`, and the keys bound alone (the plain arrows move its caret). */
 export function isEditorChord(chord) {
-  return isCommandChord(chord) && !bare(chord) && !/^Arrow(Left|Right)$/.test(chord);
+  return isCommandChord(chord) && !bare(chord) && !/^(?:Arrow(?:Left|Right)|Mod\+(?:Shift\+)?Z)$/.test(chord);
 }
 
 function check(chord) {
+  if (Object.hasOwn(authoringRules.key.useKeyCommand, chord)) throw Error(`VIEW_KEY_COMMAND: ${authoringRules.key.useKeyCommand[chord]}`);
   if (!isCommandChord(chord))
-    throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, ContextMenu, a digit, a RemoteKeyName or a MediaKeyName; got ${JSON.stringify(chord)}`);
+    throw Error(`VIEW_KEY_COMMAND: a key is "Mod+<key>" or "Mod+Shift+<key>", <key> Enter or one of ${commandKeys.split('').join(' ')} (and C or V with Shift), Mod+Z or Mod+Shift+Z, Mod+Shift+ or Alt+ with ArrowUp or ArrowDown, a plain ArrowLeft or ArrowRight, ContextMenu, a digit, a RemoteKeyName or a MediaKeyName; got ${JSON.stringify(chord)}`);
 }
 
 /** In render: the key caps and spoken name of `key` on this platform, for a key shown away from its `useKeyCommand`. */

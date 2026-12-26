@@ -746,6 +746,9 @@ impl ViewInteraction {
                 {
                     return Ok(effects);
                 }
+                if self.editor_history(&frame, target, key) {
+                    return Ok(vec![Effect::Dispatch]);
+                }
                 if let Some(effects) = self.key_command(&frame, key, Some(false)) {
                     return Ok(effects);
                 }
@@ -788,6 +791,9 @@ impl ViewInteraction {
             {
                 return Ok(vec![Effect::Dispatch]);
             }
+            if self.editor_history(&frame, editor, key) {
+                return Ok(vec![Effect::Dispatch]);
+            }
             // As from a hardware keyboard: a chord the editor does not list goes to the page's
             // key commands, which `key` refuses while an editor is focused.
             let composing = editor
@@ -814,6 +820,28 @@ impl ViewInteraction {
             return Err(format!("Element not interactable: {name} had no effect"));
         }
         Ok(effects)
+    }
+
+    /// Undo or redo pressed in an editor that takes edits, as its platform's key would ask for it.
+    fn editor_history(
+        &mut self,
+        frame: &super::PresentedFrame,
+        editor: &crate::scene::node::NodeSnapshot,
+        key: super::Key,
+    ) -> bool {
+        let edits = editor
+            .input
+            .as_ref()
+            .is_some_and(|input| input.enabled && !input.attributes.read_only);
+        let asked = key.history() && edits;
+        if asked {
+            self.dispatches.push(super::Dispatch::EditorHistory {
+                commit: frame.commit,
+                identity: editor.identity.to_string(),
+                redo: key == super::Key::ModShift('Z'),
+            });
+        }
+        asked
     }
 
     fn select_option(

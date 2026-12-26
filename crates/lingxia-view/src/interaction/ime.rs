@@ -237,6 +237,7 @@ mod tests {
             on_input: None,
             on_submit: None,
             on_paste: None,
+            hears_history: false,
             attributes,
             edit: None,
             edit_token: None,

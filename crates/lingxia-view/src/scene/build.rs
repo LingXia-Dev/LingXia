@@ -2156,6 +2156,7 @@ impl Renderer {
                             .iter()
                             .find(|(id, _)| *id == field::ON_PASTE)
                             .and_then(|(_, v)| v.as_u64()),
+                        hears_history: record.fields.iter().any(|(id, _)| *id == field::ON_UNDO),
                         attributes: crate::scene::node::EditorAttributes {
                             max_length: record.number(field::MAX_LENGTH).map(|n| n as u32),
                             auto_complete: record.string(field::AUTO_COMPLETE).map(str::to_owned),

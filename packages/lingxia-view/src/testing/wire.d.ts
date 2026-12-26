@@ -87,6 +87,10 @@ export interface Screen {
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. */
   paste(node: WireNode, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Undo asked for in an editor: its `onUndo` hears it. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
+  undo(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Redo asked for in an editor; as `undo`. */
+  redo(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
