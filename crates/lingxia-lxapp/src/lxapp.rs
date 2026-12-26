@@ -1151,7 +1151,7 @@ impl LxApps {
             .get(&app.appid)
             .is_some_and(|current| Arc::ptr_eq(current.value(), app));
         if is_current {
-            self.remove_from_stack(&app.appid);
+            self.vacate_stack(&app.appid);
             self.cancel_delayed_destroy(&app.appid);
         }
         let completion = app.shutdown_with_completion(never_shown)?;
@@ -1166,10 +1166,11 @@ impl LxApps {
 
     /// Completely destroy an LxApp (shutdown + removal from manager and stack).
     fn destroy_lxapp_with_options(&self, appid: &str, skip_hide: bool) {
+        // Before the hide, on which the host shows what is current.
+        self.vacate_stack(appid);
         if let Some(app_arc) = self.lxapps.get(appid) {
             let _ = app_arc.shutdown_with_options(skip_hide);
         }
-        self.remove_from_stack(appid);
         self.lxapps.remove(appid);
     }
 
@@ -1385,24 +1386,75 @@ impl LxApps {
     /// Remove a closing app from the navigation stack and show the one it leaves current, which
     /// its open switched away from.
     pub(crate) fn leave_stack(&self, appid: &str) {
-        let revealed = {
-            let Ok(mut stack) = self.lxapp_stack.lock() else {
-                return;
-            };
-            let was_current = stack.back().is_some_and(|top| top == appid);
-            stack.retain(|id| id != appid);
-            if was_current {
-                stack.back().cloned()
-            } else {
-                None
-            }
-        };
-        if let Some(app) = revealed.and_then(|id| self.lxapps.get(&id).map(|app| app.clone())) {
+        self.reveal(self.vacate_stack(appid));
+    }
+
+    fn reveal(&self, appid: Option<String>) {
+        if let Some(app) = appid.and_then(|id| self.lxapps.get(&id).map(|app| app.clone())) {
             app.show_revealed();
         }
     }
 
-    /// Remove a specific app from the navigation stack
+    /// Remove an app that goes away from the navigation stack; answers the one it leaves current.
+    /// When it was the last, home is current: an app started by a link never opened home, and the
+    /// host opens what is current here once it has hidden the other.
+    pub(crate) fn vacate_stack(&self, appid: &str) -> Option<String> {
+        self.take_off_stack(appid, self.home_to_fall_back_on(appid))
+    }
+
+    /// Remove an app that closes for its restart. It comes back itself, so home does not take its
+    /// place in between.
+    pub(crate) fn leave_stack_to_restart(&self, appid: &str) {
+        self.reveal(self.take_off_stack(appid, None));
+    }
+
+    /// `when_empty` is current when no other app is left.
+    fn take_off_stack(&self, appid: &str, when_empty: Option<String>) -> Option<String> {
+        let mut stack = self.lxapp_stack.lock().ok()?;
+        let was_current = stack.back().is_some_and(|top| top == appid);
+        let listed = stack.len();
+        stack.retain(|id| id != appid);
+        if stack.is_empty() && listed > 0 {
+            stack.extend(when_empty);
+            return None;
+        }
+        was_current.then(|| stack.back().cloned()).flatten()
+    }
+
+    fn home_to_fall_back_on(&self, closing: &str) -> Option<String> {
+        self.lxapps
+            .iter()
+            .find(|app| app.is_home_lxapp && app.appid != closing && !app.session.is_cancelled())
+            .map(|app| app.appid.clone())
+            .filter(|home| self.admission.admits(home))
+    }
+
+    /// `appid` did not come back from its restart. The host found nothing to show when it hid the
+    /// old session, unless another app was below, so home opens now.
+    fn open_home_after_failed_restart(&self, appid: &str) {
+        let comes = self.lxapps.get(appid).is_some_and(|app| {
+            matches!(
+                app.status(),
+                LxAppSessionStatus::Opening | LxAppSessionStatus::Opened
+            )
+        });
+        if comes {
+            return;
+        }
+        self.vacate_stack(appid);
+        let home = (self.peek_lxapp_stack())
+            .or_else(|| self.home_to_fall_back_on(appid))
+            .and_then(|id| self.lxapps.get(&id).map(|app| app.clone()))
+            .filter(|app| app.is_home_lxapp && app.status() == LxAppSessionStatus::Closed);
+        if let Some(home) = home
+            && let Err(error) = home.open(LxAppStartupOptions::new(""))
+        {
+            error!("Failed to open home after a failed restart: {}", error).with_appid(appid);
+        }
+    }
+
+    /// Remove an app from the navigation stack that is about to be pushed again or to live on
+    /// elsewhere. One that goes away takes [`Self::vacate_stack`].
     pub(crate) fn remove_from_stack(&self, appid: &str) {
         if let Ok(mut stack) = self.lxapp_stack.lock() {
             stack.retain(|id| id != appid);
@@ -6038,6 +6090,7 @@ impl LxApp {
                     Err(e) => {
                         error!("Failed to recreate lxapp after restart: {}", e)
                             .with_appid(appid.clone());
+                        manager.open_home_after_failed_restart(&appid);
                         return;
                     }
                 };
@@ -6051,6 +6104,7 @@ impl LxApp {
                     .set_sheet(sheet);
                 if let Err(e) = new_app.open(options) {
                     error!("Failed to start lxapp after restart: {}", e);
+                    manager.open_home_after_failed_restart(&appid);
                 }
             }
             // Status will be driven back to Opened by on_lxapp_opened delegate after reopen.
@@ -6902,6 +6956,67 @@ mod delayed_destroy_tests {
             "the last start page going ends the close it held off"
         );
         manager.retire_lxapp(&appid).unwrap();
+    }
+
+    #[test]
+    fn the_last_lxapp_to_close_leaves_home_current() {
+        let _host = crate::headless_views();
+        let runtime = class_test_runtime();
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
+        let home = format!("app.lingxia.link-home.{}", Uuid::new_v4());
+        let mut app = LxApp::_new(
+            home.clone(),
+            runtime.clone(),
+            LxAppWorkers::init(1).unwrap(),
+            Channel::Release,
+            AppSessionClass::ControlApp,
+        );
+        app.is_home_lxapp = true;
+        manager.lxapps.insert(home.clone(), Arc::new(app));
+        let [first, second, third] = ["first", "second", "third"].map(|name| {
+            let appid = format!("app.lingxia.link-{name}.{}", Uuid::new_v4());
+            register_synthetic_lxapp(appid.clone());
+            manager.ensure_lxapp(appid, Channel::Release).unwrap()
+        });
+
+        // A link started the app here: home was never opened.
+        manager.push_lxapp_stack(first.appid.clone());
+        manager.push_lxapp_stack(second.appid.clone());
+        manager.leave_stack(&second.appid);
+        assert_eq!(manager.peek_lxapp_stack(), Some(first.appid.clone()));
+        manager.leave_stack(&first.appid);
+        assert_eq!(manager.peek_lxapp_stack(), Some(home.clone()));
+        assert!(
+            !manager.lxapps.get(&home).unwrap().is_opened(),
+            "the host opens it, as at a start"
+        );
+
+        // A second report of the same close changes nothing, nor does home's own.
+        manager.leave_stack(&first.appid);
+        assert_eq!(manager.peek_lxapp_stack(), Some(home.clone()));
+        manager.leave_stack(&home);
+        assert_eq!(manager.peek_lxapp_stack(), None);
+
+        // One that was not in front takes nothing's place.
+        manager.leave_stack(&first.appid);
+        assert_eq!(manager.peek_lxapp_stack(), None);
+
+        // Uninstalled, or retired, while in front.
+        manager.push_lxapp_stack(first.appid.clone());
+        manager.destroy_lxapp_with_options(&first.appid, true);
+        assert_eq!(manager.peek_lxapp_stack(), Some(home.clone()));
+        manager.leave_stack(&home);
+        manager.push_lxapp_stack(second.appid.clone());
+        manager.retire_lxapp(&second.appid).unwrap();
+        assert_eq!(manager.peek_lxapp_stack(), Some(home.clone()));
+        manager.leave_stack(&home);
+
+        // Not while the host ends its lxapps.
+        manager.push_lxapp_stack(third.appid.clone());
+        manager.admission.block(Default::default()).unwrap();
+        manager.leave_stack(&third.appid);
+        assert_eq!(manager.peek_lxapp_stack(), None);
+        manager.retire_lxapp(&third.appid).unwrap();
     }
 
     #[test]
