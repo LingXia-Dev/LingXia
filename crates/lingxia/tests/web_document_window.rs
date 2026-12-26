@@ -51,7 +51,14 @@ fn store() -> &'static lingxia::testing::TestStore {
                 std::fs::create_dir_all(view.parent().unwrap()).unwrap();
                 std::fs::write(view, "export {};").unwrap();
             }
-            let logic = r#"__registerApp({}); __registerPage("pages/home/index", { data: {} });"#;
+            let logic = r#"
+                globalThis.heard = [];
+                __registerApp({});
+                __registerPage("pages/home/index", {
+                    data: {},
+                    onShow() { globalThis.heard.push("show"); },
+                    onHide() { globalThis.heard.push("hide"); },
+                });"#;
             std::fs::write(dir.join("logic.js"), logic).unwrap();
             let pages: Vec<_> = pages
                 .iter()
@@ -90,6 +97,24 @@ fn closes(appid: &str) {
     let closed = app(HOME).close_main_surface(appid, "user");
     assert_eq!(closed.removed(), [appid]);
     app(appid).on_lxapp_closed(app(appid).session_id());
+}
+
+/// The first page of `appid` hears `what` since the last call, and nothing more.
+async fn page_hears(appid: &str, what: &[&str]) {
+    let heard = async || {
+        let heard = app(appid).eval_logic("globalThis.heard".into()).await;
+        heard.unwrap()
+    };
+    for _ in 0..100 {
+        if heard().await != json!([]) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(heard().await, json!(what), "{appid}");
+    let cleared = app(appid).eval_logic("globalThis.heard = []".into()).await;
+    cleared.unwrap();
 }
 
 /// The two lxapps in the one window, home in front.
@@ -246,10 +271,26 @@ async fn over_a_cover_of_the_hosts_it_shows_and_closes_with_the_cover() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_closed_lxapp_ends_its_sign_in() {
     let window = Window::new();
-    window.brings(OTHER);
-    let sign_in = SignIn::over(OTHER);
-    closes(OTHER);
-    assert!(closed(sign_in.ends().await));
+    for by_capsule in [false, true] {
+        opens(OTHER);
+        window.brings(OTHER);
+        if KEEPS_PAGE {
+            // The page stays loaded over a close.
+            if !by_capsule {
+                store().load_page(OTHER).await.unwrap();
+            }
+            page_hears(OTHER, &["show"]).await;
+        }
+        let sign_in = SignIn::over(OTHER);
+        if by_capsule {
+            app(OTHER).on_lxapp_event(LxAppUiEventType::CapsuleClick, "close".into());
+        }
+        closes(OTHER);
+        assert!(closed(sign_in.ends().await), "by capsule: {by_capsule}");
+        if KEEPS_PAGE {
+            page_hears(OTHER, &["hide"]).await;
+        }
+    }
 }
 
 /// A document `page` shows, and its end.

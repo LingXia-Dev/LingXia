@@ -71,13 +71,20 @@ pub trait LxAppDelegate {
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool;
 }
 
-/// The window's share of a close: its pages, its region and a sheet above it.
-fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
-    // Recall reuses the cached instance but pushes its landing page anew.
-    // Native/back closes must discard history just like capsule close does.
+/// Hides the page in front and discards the history: a recall reuses the cached pages but pushes
+/// its landing page anew.
+fn leave_pages(app: &LxApp) {
+    if let Ok(page) = app.current_page() {
+        page.hide_at_close();
+    }
     if let Err(error) = app.leave_page_stack() {
         error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
     }
+}
+
+/// The window's share of a close: its pages, its region and a sheet above it.
+fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
+    leave_pages(app);
     // The session stays warm, and a sign-in in it would run on where nobody can see it.
     app.close_callback_windows(CloseReason::AppClosed);
     let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
@@ -564,10 +571,7 @@ impl LxApp {
                     return self.navigate_to_initial_route();
                 }
 
-                // Clear page stack when closing app
-                if let Err(e) = self.leave_page_stack() {
-                    error!("Failed to clear page stack: {}", e).with_appid(self.appid.clone());
-                }
+                leave_pages(self);
                 if let Some(manager) = lxapp::get_lxapps_manager() {
                     manager.remove_from_stack(&self.appid);
                 }

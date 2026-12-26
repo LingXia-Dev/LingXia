@@ -716,6 +716,10 @@ export struct LxAppNavigation {
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
     this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    if (!alreadyShown && current.appId === appId && current.webTag === webtag) {
+      // The container keeps the page it had, so nothing else reports it.
+      LxAppContainer.notifyForeground(appId);
+    }
     // `opened` settles on this: the sheet laid out and done rising, not the open taken.
     const presented = (): void => this.afterLayout(() => {
       if (sheet && sessionId > 0) {

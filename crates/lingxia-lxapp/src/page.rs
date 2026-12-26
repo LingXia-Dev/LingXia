@@ -1369,6 +1369,22 @@ impl PageInstance {
         }
     }
 
+    /// Its lxapp's window goes, which no host reports for the page: one that heard `onShow` hears
+    /// `onHide`, and none counts as shown any more.
+    pub(crate) fn hide_at_close(&self) {
+        let heard_show = {
+            let mut state = self.inner.state.lock().unwrap();
+            let heard_show = state.event == Some(PageLifecycleEvent::OnShow);
+            if !heard_show {
+                state.visibility = Visibility::Hidden;
+            }
+            heard_show
+        };
+        if heard_show {
+            self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+        }
+    }
+
     /// Marks the document departing; `blank_document` also swaps a WebView's
     /// document for an inert one. A GPU View is always parked.
     pub(crate) fn park_view(&self, blank_document: bool) {

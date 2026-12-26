@@ -71,7 +71,7 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
 | Opened again after it was closed, its Logic still alive | `onShow` with `page`/`params`, no `onLaunch` | `lxapp` | `open` |
 | Desktop: its main left for another main (sidebar, `lx.nav`, a browser tab), or entered again | `onHide` / `onShow` with `page` | `lxapp` | `switchAway` / `switchBack` |
 | Mobile: another lxapp opened over it | `onHide` | `lxapp` | `switchAway` |
-| Closed | `onHide` | `lxapp` | `close` |
+| Closed | `onHide`; if its Logic stays alive, the page in front gets its own first | `lxapp` | `close` |
 | Host app went to background / came back (desktop: minimized, hidden, on another desktop or behind a locked screen; losing focus is not hiding) | `onHide` / `onShow` | `host` | `background` / `foreground` |
 | Screenshot, where the platform reports it | `onScreenshot` | — | — |
 
