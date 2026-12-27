@@ -25,9 +25,10 @@
   (subpath (string-append (param "OWN_HOME") "/Library/LaunchAgents"))
   (regex (string-append "^" (regex-quote (param "OWN_HOME")) "/\\.(z|bash|profile|login)[^/]*$")))
 
-; No Keychain, no window, no clipboard, no screen.
+; No Keychain, no window, no clipboard, no screen. com.apple.SecurityServer stays open: .NET's TLS
+; fails without it, and the runner cannot reach GitHub. It would hand out the Mac's own keychain too.
+(deny file-read* (subpath "/Library/Keychains"))
 (deny mach-lookup
-  (global-name "com.apple.SecurityServer")
   (global-name "com.apple.securityd.xpc")
   (global-name "com.apple.secd")
   (global-name-prefix "com.apple.windowserver")

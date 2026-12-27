@@ -100,7 +100,7 @@ machines. Nothing built on our Mac is released.
 - Whoever has write access to the repository can run code on it.
 - The hook on the Mac refuses forks, bots, `main`, other workflows and other jobs, and ends the
   runner's worker, because GitHub's runner goes on with some steps after a hook that fails.
-- Jobs run as `ci`, a user for them alone, in a sandbox (`sandbox.sb`): no other home, no Keychain,
+- Jobs run as `ci`, a user for them alone, in a sandbox (`sandbox.sb`): no other home, no keychain,
   no window, outward only port 443, and nothing served. A firewall rule keeps `ci` from the Mac's own
   services and the home network; without it no job is taken. The processes a job leaves are ended.
 - Kept build output and the home of `ci` are shared by all pull requests. That is why no job there
