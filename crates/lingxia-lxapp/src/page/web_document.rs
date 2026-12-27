@@ -218,10 +218,10 @@ pub fn grant(
 /// though Windows, and iOS before 18.4, let nobody refuse their file picker.
 ///
 /// `E_INVALID_ARG` for a URL it cannot use, `E_INVALID_STATE` while `app` is closed (`appClosed`) or
-/// the system cannot show the window over it (`appNotShown`): on Android, while `app` is not on
-/// screen. iOS and HarmonyOS show it over the lxapp that is. At a cold start of an Android host it
-/// waits for the first screen, and ends as [`WebDocumentEnd::Unavailable`] when none of `app` came
-/// within ten seconds.
+/// the system cannot show the window over it (`appNotShown`): on Android, while an `app` other than
+/// home is not on screen. iOS and HarmonyOS show it over the lxapp that is. At a cold start of an
+/// Android host it waits for the first screen, and ends as [`WebDocumentEnd::Unavailable`] when none
+/// that it may show over came within ten seconds.
 pub fn open(app: &LxApp, request: WebDocumentRequest) -> Result<WebDocument, lingxia_error::Error> {
     let (start_url, callback) = request.checked()?;
     let (callback, result) = CallbackWait::new(callback);

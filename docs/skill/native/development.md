@@ -463,7 +463,7 @@ return (
 **No page of yours to show it in, or only a WebView page:** `web_document::open(&app, request)?.wait().await?` shows the
 document in a window of the system's choice, a sheet on phones and tablets, a dialog on desktops, with a
 close button. Closing it is `E_ABORT`. On a desktop it shows, hides and closes with `app`; opened
-behind a browser tab or another lxapp it starts unseen. On Android an `app` that is not on screen gets
+behind a browser tab or another lxapp it starts unseen. On Android an `app` other than home that is not on screen gets
 `E_INVALID_STATE` (`appNotShown`). It keeps the same rules, but a link for a new window opens in the
 system browser.
 

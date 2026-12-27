@@ -24,7 +24,7 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
-/** What the runtime is told of closed surfaces; every other native call answers nothing. */
+/** A runtime that notes what it is told of closed surfaces; most of its other calls answer nothing. */
 @Implements(NativeApi::class)
 class RuntimeStandIn {
     companion object {
@@ -34,6 +34,10 @@ class RuntimeStandIn {
         @Implementation
         fun onSurfaceClosed(appId: String, id: String, reason: String): Boolean =
             closed.add("$appId $id $reason")
+
+        @JvmStatic
+        @Implementation
+        fun getDisplayLanguage(): String = "en"
     }
 }
 
@@ -53,6 +57,7 @@ class ColdStartSignInTest {
         LxAppSurface.close("sign-in", "home", "user")
         idle()
         LxApp.setCurrentActivity(null)
+        LxApp.homeAppId = null
     }
 
     private fun idle(seconds: Long = 0) =
@@ -115,6 +120,22 @@ class ColdStartSignInTest {
         assertTrue(present())
         assertEquals(0, comesUp("other").childCount)
         assertEquals(listOf("home sign-in failed"), RuntimeStandIn.closed)
+    }
+
+    @Test
+    fun theOneOfHomeShowsOverAnyLxapp() {
+        LxApp.homeAppId = "home"
+        assertTrue(present())
+        idle(1)
+        val content = comesUp("other")
+        assertEquals(1, content.childCount)
+
+        LxAppSurface.close("sign-in", "home", "user")
+        idle()
+        RuntimeStandIn.closed.clear()
+        assertTrue(present())
+        idle()
+        assertEquals(emptyList<String>(), RuntimeStandIn.closed)
     }
 
     @Test
