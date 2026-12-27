@@ -58,6 +58,7 @@ fn open(
         Presenter::with_fallback(context, source, width, height)
     }))
     .unwrap_or_else(|panic| {
+        super::sentinel::abandoned();
         let message = panic
             .downcast_ref::<&str>()
             .copied()

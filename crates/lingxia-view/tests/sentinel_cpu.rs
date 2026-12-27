@@ -79,6 +79,11 @@ fn a_blocked_driver_sends_the_page_to_the_cpu_without_touching_its_window() {
         surfaces::Route::Cpu
     );
     assert_eq!(sentinel::fallback(), Some(Fallback::Driver));
+    let webgpu = lingxia_view::webgpu::adapter::published().err();
+    assert!(
+        webgpu.is_some_and(|why| why.contains("known to crash")),
+        "requestAdapter() resolves at once, with the reason"
+    );
     assert!(
         send0(layer, c"device").is_null(),
         "the window was never bound to the blocked backend"
