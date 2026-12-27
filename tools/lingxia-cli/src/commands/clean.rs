@@ -1,6 +1,6 @@
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig};
 use crate::host_assets;
-use crate::lxapp::Project;
+use crate::lxapp::{LXAPP_OUTPUT, PLUGIN_OUTPUT, Project};
 use crate::platform::detector::PlatformType;
 use crate::platform::{self, resolve_cargo_target_dir};
 use crate::project_context::ProjectContext;
@@ -159,11 +159,11 @@ fn clean_lxapp_project(
         remove_path(&project.output_dir, quiet, &mut report.removed)?;
     } else {
         if project_root.join("lxapp.json").exists() {
-            remove_path(&project_root.join("dist"), quiet, &mut report.removed)?;
+            remove_path(&project_root.join(LXAPP_OUTPUT), quiet, &mut report.removed)?;
         }
         if project_root.join("lxplugin.json").exists() {
             remove_path(
-                &project_root.join("dist-plugin"),
+                &project_root.join(PLUGIN_OUTPUT),
                 quiet,
                 &mut report.removed,
             )?;
@@ -230,7 +230,12 @@ fn clean_resource_bundles(
             .filter(|s| !s.is_empty())
         {
             let bundle_dir = project_root.join(path);
-            remove_path(&bundle_dir.join("dist"), quiet, &mut report.removed)?;
+            let output = if bundle.is_lxapp() {
+                LXAPP_OUTPUT
+            } else {
+                PLUGIN_OUTPUT
+            };
+            remove_path(&bundle_dir.join(output), quiet, &mut report.removed)?;
             // Its caches: native routes, View compiles, i18n bundles.
             clean_lingxia_state(&bundle_dir, quiet, &mut report.removed)?;
             let node_modules = bundle_dir.join("node_modules");
@@ -481,9 +486,12 @@ mod tests {
                 "app:\n  projectName: host\n  productName: Host\n  productVersion: 1.0.0\n",
                 "  packageId: com.example.host\n  platforms: [android]\n  controlAppId: home\nandroid: {}\n",
                 "resources:\n  bundles:\n    - type: lxapp\n      appId: home\n      path: apps/home\n",
+                "    - type: lxplugin\n      lxPluginId: com.example.account\n      path: apps/account\n",
             ),
         );
         let bundle = temp.path().join("apps/home");
+        let plugin = temp.path().join("apps/account");
+        write(&plugin.join("dist-plugin/lxplugin.json"), "{}");
         write(&bundle.join("dist/index.js"), "");
         write(&bundle.join(".lingxia/native-client-cache.json"), "{}");
         write(&bundle.join("node_modules/pkg/index.js"), "");
@@ -493,6 +501,7 @@ mod tests {
         clean_resource_bundles(temp.path(), &config, false, true, &mut report).unwrap();
 
         assert!(!bundle.join("dist").exists());
+        assert!(!plugin.join("dist-plugin").exists());
         assert!(!bundle.join(".lingxia").exists());
         assert!(bundle.join("node_modules/pkg/index.js").is_file());
         assert_eq!(report.skipped, vec![bundle.join("node_modules")]);
