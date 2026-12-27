@@ -1119,6 +1119,14 @@ unsafe fn current_history_item(webview: *mut AnyObject) -> Option<Retained<AnyOb
     }
 }
 
+unsafe fn current_history_url(webview: *mut AnyObject) -> Option<String> {
+    unsafe {
+        let item = current_history_item(webview)?;
+        let url: Option<Retained<NSURL>> = msg_send![&*item, URL];
+        Some(url?.absoluteString()?.to_string())
+    }
+}
+
 fn submit_back_forward(webtag: &WebTag, native_view_id: NativeWebViewId, webview: *mut AnyObject) {
     let can_go_back: objc2::runtime::Bool = unsafe { msg_send![webview, canGoBack] };
     let can_go_forward: objc2::runtime::Bool = unsafe { msg_send![webview, canGoForward] };
@@ -1748,20 +1756,6 @@ impl LingXiaNavigationDelegate {
         }
     }
 
-    fn extract_source_page_url(&self, webview: *mut AnyObject) -> Option<String> {
-        unsafe {
-            if webview.is_null() {
-                return None;
-            }
-            let current_url: *mut AnyObject = msg_send![webview, URL];
-            if current_url.is_null() {
-                return None;
-            }
-            let absolute: *mut AnyObject = msg_send![current_url, absoluteString];
-            Self::nsstring_ptr_to_string(absolute)
-        }
-    }
-
     fn extract_download_request_from_navigation_response(
         &self,
         webview: *mut AnyObject,
@@ -1823,7 +1817,8 @@ impl LingXiaNavigationDelegate {
                 mime_type,
                 content_length,
                 suggested_filename,
-                source_page_url: self.extract_source_page_url(webview),
+                // The view's own address is that of the file already.
+                source_page_url: current_history_url(webview),
                 cookie: None,
             })
         }

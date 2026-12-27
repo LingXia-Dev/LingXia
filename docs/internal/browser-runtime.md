@@ -58,7 +58,10 @@ flowchart LR
   `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs
   are numbered past every earlier document of the same tab (or page instance), so a ref never names
   an element of a later document; a change to the script's ops changes both hosts.
-- **Downloads**: owned by `lingxia-transfer` as browser-owned downloads. Any change to the
+- **Downloads**: owned by `lingxia-transfer` as browser-owned downloads. A file is asked for once
+  more, with the cookies the tab's own store has for its address, without the `SameSite=Strict` ones
+  when the page it is asked from may be another site's; a redirect to another origin
+  drops them, no event carries them, and an ephemeral tab's are not kept for a retry. Any change to the
   browser download network policy pauses all active browser downloads under the same lock that
   guards task network capture so downloads cannot leak over direct connections.
 

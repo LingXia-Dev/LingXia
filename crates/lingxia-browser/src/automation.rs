@@ -12,7 +12,7 @@ use crate::types::{
 use lingxia_webview::runtime::find_webview as find_managed_webview;
 use lingxia_webview::{
     NetworkCaptureSnapshot, UserAgentOverride, WebView, WebViewController, WebViewCookie,
-    WebViewCookieSetRequest,
+    WebViewCookieSameSite, WebViewCookieSetRequest,
 };
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -596,6 +596,46 @@ pub async fn browser_clear_network_capture(tab_id: &str) -> Result<(), BrowserAu
         .map_err(BrowserAutomationError::from)
 }
 
+/// The `Cookie` header the tab's own store has for `url`, asked for from the page at `from`.
+pub(crate) async fn browser_cookie_header(
+    tab_id: &str,
+    url: &str,
+    from: Option<&str>,
+) -> Option<String> {
+    let cookies = browser_tab_webview(tab_id).ok()?.list_cookies().await;
+    cookie_header(cookies.ok()?, url, from)
+}
+
+fn cookie_header(mut cookies: Vec<WebViewCookie>, url: &str, from: Option<&str>) -> Option<String> {
+    let (host, path) = cookie_filter_context_for_url(url)?;
+    let secure = crate::policy::extract_url_scheme(url).as_deref() == Some("https");
+    let from = from.and_then(cookie_filter_context_for_url);
+    cookies.retain(|cookie| {
+        (secure || !cookie.secure)
+            && cookie_matches_url(cookie, &host, &path)
+            && (cookie.same_site != Some(WebViewCookieSameSite::Strict)
+                || from
+                    .as_ref()
+                    .is_none_or(|(from, _)| surely_one_site(from, &host, cookie)))
+    });
+    // The more specific path first, as servers expect of two with one name.
+    cookies.sort_by_key(|cookie| std::cmp::Reverse(cookie.path.len()));
+    let pairs: Vec<String> = cookies
+        .iter()
+        .map(|cookie| format!("{}={}", cookie.name, cookie.value))
+        .collect();
+    (!pairs.is_empty()).then(|| pairs.join("; "))
+}
+
+/// Without the list of public suffixes two names beside each other stay strangers, unless the
+/// cookie is set for both.
+fn surely_one_site(from: &str, host: &str, cookie: &WebViewCookie) -> bool {
+    let within = |name: &str, of: &str| name == of || name.ends_with(&format!(".{of}"));
+    within(from, host)
+        || within(host, from)
+        || (!cookie.host_only && within(from, cookie.domain.trim_start_matches('.')))
+}
+
 fn cookie_filter_context_for_url(url: &str) -> Option<(String, String)> {
     let uri = url.parse::<http::Uri>().ok()?;
     let host = normalize_cookie_host(uri.host()?);
@@ -842,5 +882,65 @@ mod tests {
             "sub.example.com",
             "/foo/bar"
         ));
+    }
+
+    #[test]
+    fn a_download_goes_out_with_the_cookies_of_its_address_alone() {
+        let cookie = |name: &str, domain: &str, path: &str, secure: bool| WebViewCookie {
+            name: name.to_string(),
+            value: "1".to_string(),
+            domain: domain.to_string(),
+            path: path.to_string(),
+            host_only: !domain.starts_with('.'),
+            secure,
+            http_only: true,
+            session: true,
+            expires_unix_ms: None,
+            same_site: None,
+        };
+        let store = vec![
+            cookie("wide", ".example.com", "/", false),
+            cookie("login", "files.example.com", "/", true),
+            cookie("near", "files.example.com", "/private", false),
+            cookie("parent", "example.com", "/", false),
+            cookie("sibling", "www.example.com", "/", false),
+            cookie("elsewhere", "files.example.com", "/admin", false),
+            cookie("stranger", "notexample.com", "/", false),
+        ];
+        let header = |url: &str| cookie_header(store.clone(), url, None);
+
+        assert_eq!(
+            header("https://files.example.com/private/bill.pdf?id=1").as_deref(),
+            Some("near=1; wide=1; login=1")
+        );
+        assert_eq!(
+            header("http://files.example.com/bill.pdf").as_deref(),
+            Some("wide=1")
+        );
+        assert_eq!(header("https://cdn.example.net/bill.pdf"), None);
+        assert_eq!(header("blob:https://files.example.com/0f3e"), None);
+
+        let strict = [
+            cookie("own", "files.example.com", "/", false),
+            cookie("shared", ".example.com", "/", false),
+        ]
+        .map(|cookie| WebViewCookie {
+            same_site: Some(WebViewCookieSameSite::Strict),
+            ..cookie
+        });
+        let from = |page| {
+            let url = "https://files.example.com/bill.pdf";
+            cookie_header(strict.to_vec(), url, page)
+        };
+        assert_eq!(from(None).as_deref(), Some("own=1; shared=1"));
+        assert_eq!(
+            from(Some("https://example.com/")).as_deref(),
+            Some("own=1; shared=1")
+        );
+        assert_eq!(
+            from(Some("https://www.example.com/")).as_deref(),
+            Some("shared=1")
+        );
+        assert_eq!(from(Some("https://stranger.example.net/")), None);
     }
 }

@@ -2,10 +2,11 @@
 //! downloads, and mapping runtime errors into the downloads error model.
 
 use crate::BUILTIN_BROWSER_APPID;
+use crate::automation::browser_cookie_header;
 use crate::policy::extract_url_scheme;
 use crate::tabs::{
-    browser_tab_exists, browser_tab_info, ensure_browser_lxapp, normalize_optional_string,
-    normalize_runtime_tab_id, tab_waits_for_callback,
+    browser_tab_exists, browser_tab_info, browser_tab_is_ephemeral, ensure_browser_lxapp,
+    normalize_optional_string, normalize_runtime_tab_id, tab_waits_for_callback,
 };
 use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
@@ -133,8 +134,9 @@ fn notice(
 fn publish_browser_download_event(
     file_name: &mut Option<String>,
     event_name: &str,
-    payload: serde_json::Value,
+    mut payload: serde_json::Value,
 ) {
+    drop_cookie(&mut payload);
     // The desktops show downloads in the bar of the window.
     if cfg!(any(
         target_os = "android",
@@ -148,6 +150,12 @@ fn publish_browser_download_event(
     }
     let payload_str = Some(payload.to_string());
     let _ = publish_app_event(BUILTIN_BROWSER_APPID, event_name, payload_str);
+}
+
+fn drop_cookie(payload: &mut serde_json::Value) {
+    if let Some(fields) = payload.as_object_mut() {
+        fields.remove("cookie");
+    }
 }
 
 /// The platform's report of a download, as transfer takes it.
@@ -167,8 +175,15 @@ fn source(request: DownloadRequest) -> transfer::runtime::DownloadSource {
 pub(crate) async fn browser_download_resource(
     owner: Arc<LxApp>,
     tab_id: String,
-    request: DownloadRequest,
+    mut request: DownloadRequest,
 ) {
+    let keeps_cookie = !browser_tab_is_ephemeral(&tab_id);
+    // WebKit and WebView2 name the file without what they would ask for it with.
+    if request.cookie.is_none() {
+        let shown = || browser_tab_info(&tab_id).and_then(|tab| tab.current_url);
+        let from = request.source_page_url.clone().or_else(shown);
+        request.cookie = browser_cookie_header(&tab_id, &request.url, from.as_deref()).await;
+    }
     let task_id = Uuid::new_v4().to_string();
     let url = request.url.clone();
     let cancel_rx = transfer::runtime::register_active_download(&task_id);
@@ -201,7 +216,11 @@ pub(crate) async fn browser_download_resource(
         &task_id,
         &tab_id_for_event,
         cancel_rx,
-        |event_name, payload| {
+        |event_name, mut payload| {
+            // Such a tab leaves nothing behind; its download is not retried with the sign-in.
+            if !keeps_cookie {
+                drop_cookie(&mut payload);
+            }
             if let Err(err) = transfer::runtime::record_bridge_event(
                 &owner.platform.app_data_dir(),
                 event_name,
