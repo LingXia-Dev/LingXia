@@ -162,8 +162,8 @@ page instance. They advance independently.
 - **`onLaunch` may pick the start page,** which shows when nothing asked for
   opens: return a page or tab target (local decisions only). Closed and opened again with its
   Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.
-- **Logic can start alone**, for control or a plugin page. Dialogs, sheets, toasts and page surfaces then fail with `appClosed`. Ask in `onShow`.
-  A page picked then may be stale when home opens. Control Logic can still open other apps, declared surfaces and URLs.
+- **Logic can start alone**, for control or a plugin page. Without a window, page UI (including location prompts and toasts) fails with `appClosed`. Ask in `onShow`.
+  A page picked then may be stale when home opens. Control Logic can still open other lxapps, declared surfaces and URLs.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
@@ -182,10 +182,10 @@ page instance. They advance independently.
 4. First page: `onLoad(params)` → `onShow` → `onReady`.
 
 Back leaves the host at a home start page. From a requested page or an `onOpen` answer it goes home.
-While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
-Stack moves (`go`, `open`, `reset`) fail with `E_INVALID_STATE` until then.
-A dialog, action sheet, surface, URL or another lxapp brings up the start page at once. A late choice opens over it.
-A toast waits for whichever page comes first. `onLoad` still waits for `onLaunch`.
+At startup, stack moves fail with `E_INVALID_STATE` while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+After the decision, moves wait for the first page.
+Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+A late choice opens over it. A toast waits for the first page. `onLoad` still waits for `onLaunch`.
 
 On macOS a tray, a main with `launch: false` or a guest launch main can show its page before the choice.
 

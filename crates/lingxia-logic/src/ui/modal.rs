@@ -65,10 +65,7 @@ async fn show_modal(
     (options, signal): (JSModalOptions, Option<JSObject>),
 ) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    crate::task_object::abortable(&ctx, signal.clone(), async {
-        super::ensure_may_show(&lxapp, "modal")?.await
-    })
-    .await?;
+    super::wait_for_prompt(&ctx, &lxapp, "modal", signal.as_ref()).await?;
     let owner = super::owner_end(&lxapp);
     show_modal_until(ctx, (options, signal), owner).await
 }

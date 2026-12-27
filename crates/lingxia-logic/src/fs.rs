@@ -114,6 +114,7 @@ async fn open_file_with_viewer(
     request: OpenFile,
     viewer: OpenFileViewer,
 ) -> JSResult<()> {
+    crate::ui::ensure_may_show(lxapp, "openFile")?.await?;
     let runtime = &*lxapp.platform;
     // One scope for `Auto`: the in-app viewer may refuse the type before it reads a booked
     // answer, and the system viewer it falls back to is the one that shows.
@@ -632,6 +633,7 @@ async fn run_file_picker(
         crate::file_handle::resolve_start_in_path(&lxapp, plugin_id, opts.start_in, api_name)?;
     let filters = dialog_filters(opts.filters, api_name)?;
 
+    crate::ui::wait_for_prompt(ctx, &lxapp, api_name, opts.signal.as_ref()).await?;
     let request = PickFiles {
         multiple,
         filters,
@@ -740,6 +742,7 @@ async fn pick_directory_scoped(
         "pick.directory",
     )?;
 
+    crate::ui::wait_for_prompt(&ctx, &lxapp, "pick.directory", opts.signal.as_ref()).await?;
     let request = PickDirectory {
         title: None,
         start_in,

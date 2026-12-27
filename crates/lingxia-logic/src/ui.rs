@@ -46,6 +46,18 @@ pub(crate) async fn wait_for_open(lxapp: &LxApp, what: &str) -> JSResult<()> {
     Ok(())
 }
 
+pub(crate) async fn wait_for_prompt(
+    ctx: &JSContext,
+    lxapp: &LxApp,
+    what: &'static str,
+    signal: Option<&JSObject>,
+) -> JSResult<()> {
+    crate::task_object::abortable(ctx, signal.cloned(), async {
+        ensure_may_show(lxapp, what)?.await
+    })
+    .await
+}
+
 pub(crate) fn ensure_may_show(
     lxapp: &LxApp,
     what: &'static str,

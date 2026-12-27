@@ -105,10 +105,7 @@ pub(crate) async fn action_sheet(
     destructive: bool,
     signal: Option<JSObject>,
 ) -> Result<Option<usize>, RongJSError> {
-    crate::task_object::abortable(ctx, signal.clone(), async {
-        super::ensure_may_show(lxapp, "actionSheet")?.await
-    })
-    .await?;
+    super::wait_for_prompt(ctx, lxapp, "actionSheet", signal.as_ref()).await?;
     let work = hooked_action_sheet(lxapp, item_list, destructive);
     let owner = super::owner_end(lxapp);
     super::dismissable(ctx, signal, owner, work, || {

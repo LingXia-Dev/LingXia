@@ -271,6 +271,9 @@ export interface LxAppApi {
 
 /** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
 /**
+ * At startup, stack moves fail with `E_INVALID_STATE` while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+ * After the decision, moves wait for the first page.
+ *
  * Stack moves (`go` to a page or tab, `open` to a page, `back`, `reset`, a handle's `close`) run
  * one at a time in the order issued, each on the stack the earlier ones left. A move identical to
  * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
@@ -290,13 +293,13 @@ export interface NavApi {
    * ```
    * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} No page to move from yet, a failed open (`'appClosed'`), a tab already on the stack (`'tabAlreadyOpen'`), ten pages stacked (`'stackFull'`), or 8 moves waiting. In `onLaunch` or `onOpen`, return the page instead.
+   * @throws {E_INVALID_STATE} No page to move from yet, a failed open (`'appClosed'`), a tab already on the stack (`'tabAlreadyOpen'`), ten pages stacked (`'stackFull'`), or 8 moves waiting.
    */
   go<N extends ConfiguredPageName>(target: PageTarget<N>, options?: GoOptions): Promise<void>;
   /**
    * Switch tabs; `params` become the tab's params and reach its `onParams`, or `onLoad` on the first visit.
    * @throws {E_NOT_FOUND} An undeclared tab.
-   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`). In `onLaunch` or `onOpen`, return the page instead.
+   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`).
    */
   go<T extends TabName>(target: TabTarget<T>): Promise<void>;
   /**
@@ -325,7 +328,7 @@ export interface NavApi {
    * ```
    * @throws {E_INVALID_ARG} `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
    * @throws {E_NOT_FOUND} A page the app does not declare.
-   * @throws {E_INVALID_STATE} No page to move from yet, or 8 moves waiting. In `onLaunch` or `onOpen`, return the page instead.
+   * @throws {E_INVALID_STATE} No page to move from yet, or 8 moves waiting.
    *   On `opened`, this app's pending open failed (`'appClosed'`), a tab is already on the stack (`'tabAlreadyOpen'`) or ten pages are stacked (`'stackFull'`).
    */
   open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
@@ -391,7 +394,7 @@ export interface NavApi {
    * Clear the stack and start at a page or tab; every discarded page's result settles canceled.
    * @throws {E_INVALID_ARG} A target that is neither `{ page }` nor `{ tab }`.
    * @throws {E_NOT_FOUND} A page or tab the app does not declare.
-   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`). In `onLaunch` or `onOpen`, return the page instead.
+   * @throws {E_INVALID_STATE} No page to move from yet, or this app's pending open failed (`'appClosed'`).
    */
   reset<N extends ConfiguredPageName, T extends TabName>(target: PageTarget<N> | TabTarget<T>): Promise<void>;
   /**

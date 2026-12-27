@@ -4,6 +4,7 @@ import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.lingxia.app.NativeApi
+import com.lingxia.lxapp.APIs.media.PreviewMediaPayload
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.LxAppActivity
 import com.lingxia.lxapp.LxAppPane
@@ -29,6 +30,12 @@ import java.time.Duration
 class RuntimeStandIn {
     companion object {
         val closed = mutableListOf<String>()
+        val callbacks = mutableListOf<String>()
+
+        @JvmStatic
+        @Implementation
+        fun onCallback(id: Long, success: Boolean, data: String): Boolean =
+            callbacks.add("$id $success $data")
 
         @JvmStatic
         @Implementation
@@ -50,6 +57,7 @@ class ColdStartSignInTest {
     fun noActivityYet() {
         LxApp.setCurrentActivity(null)
         RuntimeStandIn.closed.clear()
+        RuntimeStandIn.callbacks.clear()
     }
 
     @After
@@ -80,6 +88,43 @@ class ColdStartSignInTest {
         LxApp.setCurrentActivity(activity)
         idle()
         return activity.findViewById(android.R.id.content)
+    }
+
+    @Test
+    fun aSheetWithoutAnActivityRefusesTheOpen() {
+        assertFalse(LxApp.show("guest", "tag", 1L, 2, ""))
+    }
+
+    @Test
+    fun aPickerWaitsForTheActivityBeforeReportingAnUnsupportedFolder() {
+        assertTrue(LxAppFile.chooseDirectory(null, null, 42L))
+        idle(1)
+        assertTrue(RuntimeStandIn.callbacks.isEmpty())
+        comesUp("home")
+        idle(11)
+        assertEquals(listOf("42 false 6000"), RuntimeStandIn.callbacks)
+    }
+
+    @Test
+    fun aPickerTimesOutOnceIfNoActivityComes() {
+        assertTrue(LxAppFile.chooseDirectory(null, null, 42L))
+        idle(11)
+        assertEquals(listOf("42 false 1000"), RuntimeStandIn.callbacks)
+        comesUp("home")
+        assertEquals(1, RuntimeStandIn.callbacks.size)
+    }
+
+    @Test
+    fun closingAPreviewWhileItWaitsAnswersOnce() {
+        val image = PreviewMediaPayload("image.jpg", 0, null, null, null)
+        LxAppMedia.previewMedia(arrayOf(image), 0, "manual", false, 42L)
+        idle(1)
+        assertTrue(RuntimeStandIn.callbacks.isEmpty())
+        LxAppMedia.closePreview(42L)
+        assertTrue(RuntimeStandIn.callbacks.single().contains("interrupted"))
+        comesUp("home")
+        idle(11)
+        assertEquals(1, RuntimeStandIn.callbacks.size)
     }
 
     @Test

@@ -1161,8 +1161,11 @@ impl Location for FakePlatform {
         &self,
         _config: LocationRequest,
     ) -> impl Future<Output = Result<Position, Error>> + Send {
-        let result = self.unanswered("current_location");
-        async move { result }
+        let result = self.other("current_location");
+        async move {
+            result?;
+            Position::from_native(r#"{"latitude":12.5,"longitude":-45.25}"#)
+        }
     }
 }
 

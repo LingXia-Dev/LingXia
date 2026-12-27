@@ -1630,6 +1630,7 @@ pub(crate) async fn pick_editable_file_scoped(
     signal: Option<JSObject>,
 ) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    crate::ui::wait_for_prompt(ctx, &lxapp, "pick.file", signal.as_ref()).await?;
     let request = OpenFileHandle {
         filters,
         start_in,
@@ -1761,6 +1762,7 @@ pub(crate) async fn pick_save_file_scoped(
         ));
     }
 
+    crate::ui::wait_for_prompt(&ctx, &lxapp, "pick.saveFile", signal.as_ref()).await?;
     let mut staged_guard: Option<PathBuf> = None;
     let payload_digest: Box<dyn FnOnce() -> Option<String>>;
     let payload = if let Some(from_v) = from_val {

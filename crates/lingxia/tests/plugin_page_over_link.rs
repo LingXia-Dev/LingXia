@@ -88,6 +88,7 @@ fn package(dir: &Path, appid: &str, on_launch: &str) {
             ("lxapp.json", &manifest.to_string()),
             ("pages/home/index.js", "export {};"),
             ("pages/welcome/index.js", "export {};"),
+            ("poster.jpg", ""),
             ("logic.js", &logic),
         ],
     );
@@ -390,6 +391,122 @@ async fn a_launch_dialog_brings_up_the_start_page_and_hears_the_answer() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn launch_prompts_release_the_hold_but_wait_for_the_first_page() {
+    for (call, method) in [
+        ("lx.pick.file()", "pick_files"),
+        ("lx.device.location()", "current_location"),
+        ("lx.share({ text: 'hello' })", "share"),
+        ("lx.openFile('lxapp.json')", "preview_file"),
+    ] {
+        let launch = format!("await {call}.catch(() => {{}}); hear('done');");
+        let phone = starts(&launch).await;
+        let platform = phone.store.platform();
+        let before = platform.calls_to(method).len();
+        platform.fail("permission", lingxia::Error::internal("permission unknown"));
+        let start = std::time::Instant::now();
+        let opened = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new(""));
+        platform.succeed("permission");
+        opened.unwrap();
+        assert!(start.elapsed() < Duration::from_secs(1), "{call}");
+        assert_eq!(platform.calls_to(method).len(), before, "{call}");
+        reports(HOME, "");
+        heard(HOME, "done").await;
+        assert_eq!(platform.calls_to(method).len(), before + 1, "{call}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn granted_location_leaves_launch_free_to_choose_the_first_page() {
+    use lingxia_platform::fake::Call;
+
+    let launch = r#"
+        await lx.device.location();
+        return { page: "welcome" };
+    "#;
+    let phone = starts(launch).await;
+    let platform = phone.store.platform();
+    let before = platform.calls_to("current_location").len();
+    let home = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+    assert_eq!(platform.calls_to("current_location").len(), before + 1);
+    let shows = platform.calls_to("show_lxapp");
+    assert!(matches!(shows.last(), Some(Call::ShowApp { app, page, .. })
+        if app == HOME && page.contains(":pages/welcome/index.js")));
+    reports(HOME, "pages/welcome/index.js");
+    assert_eq!(home.get_page_stack_paths(), ["pages/welcome/index.js"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn logic_alone_can_read_an_already_granted_location() {
+    let launch = r#"
+        const { latitude, longitude } = await lx.device.location();
+        hear([latitude, longitude]);
+        hear("done");
+    "#;
+    let phone = starts(launch).await;
+    phone.store.start_logic(HOME).unwrap();
+    assert_eq!(
+        heard(HOME, "done").await,
+        json!(["launch", [12.5, -45.25], "done"])
+    );
+    assert!(!app(HOME).is_opened());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn logic_alone_cannot_prompt_over_another_app() {
+    let launch = r#"
+        const calls = [
+            lx.pick.file(), lx.device.location(), lx.share({ text: "hello" }),
+            lx.openFile("lxapp.json"), lx.media.preview("poster.jpg")
+        ];
+        const errors = await Promise.all(calls.map(call => call.catch(e => e.reason)));
+        hear(errors.join(" "));
+    "#;
+    let phone = starts(launch).await;
+    opens(LINKED);
+    let platform = phone.store.platform();
+    let count = || {
+        [
+            "pick_files",
+            "current_location",
+            "share",
+            "preview_file",
+            "preview_media",
+        ]
+        .map(|method| platform.calls_to(method).len())
+    };
+    let before = count();
+    platform.fail("permission", lingxia::Error::permission_denied("location"));
+    phone.store.start_logic(HOME).unwrap();
+    heard(HOME, &["appClosed"; 5].join(" ")).await;
+    platform.succeed("permission");
+    assert_eq!(count(), before);
+    assert_eq!(current(), LINKED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sheet_that_cannot_show_releases_its_waiting_calls() {
+    let launch = r#"
+        const calls = [lx.pick.file(), lx.ui.confirm("continue?")];
+        const errors = await Promise.all(calls.map(call => call.catch(e => e.reason)));
+        hear(errors.join(" "));
+    "#;
+    let phone = starts(launch).await;
+    opens(LINKED);
+    let platform = phone.store.platform();
+    let options = lxapp::LxAppStartupOptions::new("")
+        .set_open_mode(lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet)
+        .set_sheet(Some(Default::default()));
+    platform.fail("show_lxapp", lingxia::Error::invalid_state("no activity"));
+    let opened = app(LINKED).navigate_to(HOME.into(), options);
+    platform.succeed("show_lxapp");
+    assert!(opened.is_err());
+    heard(HOME, "appClosed appClosed").await;
+    assert!(dialogs().is_empty());
+    opens(HOME);
+    assert!(app(HOME).is_opened());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn control_logic_can_navigate_without_ever_opening_home() {
     use lingxia_platform::fake::Call;
     use lingxia_platform::traits::links::OpenUrlTarget;
@@ -560,6 +677,8 @@ async fn a_dialog_can_be_aborted_before_the_host_reports_the_page() {
         const code = error => error.code;
         const answers = await Promise.all([
             lx.ui.confirm("continue?", { signal }).catch(code),
+            lx.pick.file({ signal }).catch(code),
+            lx.media.preview("poster.jpg", { signal }).catch(code),
             lx.ui.actionSheet({ items: [{ id: "a", label: "A" }], signal }).catch(code),
         ]);
         hear(answers.join(" "));
@@ -567,8 +686,9 @@ async fn a_dialog_can_be_aborted_before_the_host_reports_the_page() {
     let _phone = starts(launch).await;
     let home = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
     home.eval_logic("cancel(); true".into()).await.unwrap();
-    let aborted = heard(HOME, "E_ABORT E_ABORT").await;
-    assert_eq!(aborted, json!(["launch", "E_ABORT E_ABORT"]));
+    let expected = ["E_ABORT"; 4].join(" ");
+    let aborted = heard(HOME, &expected).await;
+    assert_eq!(aborted, json!(["launch", expected]));
     reports(HOME, "");
     heard(HOME, "show open").await;
     assert!(dialogs().is_empty());

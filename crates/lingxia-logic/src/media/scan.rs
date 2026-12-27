@@ -46,6 +46,7 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     let scan_types = parse_scan_types(opts.formats)?;
     let only_from_camera = opts.only_from_camera.unwrap_or(true);
 
+    crate::ui::wait_for_prompt(&ctx, &lxapp, "pick.code", opts.signal.as_ref()).await?;
     let request = ScanCodeRequest {
         scan_types,
         only_from_camera,

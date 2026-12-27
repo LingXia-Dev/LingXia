@@ -42,20 +42,22 @@ rong::js_api! {
     /**
      * Runs once before pages load. Return the start page or tab here. If this hook throws or is late,
      * the declared or initial page remains the start page.
-     * While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
-     * A dialog, action sheet, surface, URL or another lxapp brings up the start page at once.
-     * A late choice opens over it. A toast waits for whichever page comes first.
-     * If Logic runs without the lxapp opening, dialogs, sheets, toasts and page surfaces fail with
-     * `appClosed`. Ask in `onShow`. Control Logic can still open other apps, declared surfaces and URLs.
+     * At startup, stack moves fail while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+     * After the decision, moves wait for the first page.
+     * Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+     * A late choice opens over it. A toast waits for the first page.
+     * Without a window, page UI (including location prompts and toasts) fails with `appClosed`. Ask in `onShow`.
+     * Control Logic can still open other lxapps, declared surfaces and URLs.
      */
     onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
      * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
      * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
      * `'handled'` to open nothing. If it throws, nothing asked for opens. An open lxapp comes forward as it is.
-     * While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
-     * A dialog, action sheet, surface, URL or another lxapp brings up the start page at once.
-     * A late choice opens over it. A toast waits for whichever page comes first.
+     * At startup, stack moves fail while `onLaunch` and `onOpen` decide (up to 1.5 s together): return the page instead.
+     * After the decision, moves wait for the first page.
+     * Anything shown over a page brings up the start page at once, as do other lxapps, declared surfaces and URLs.
+     * A late choice opens over it. A toast waits for the first page.
      */
     onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
     /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */

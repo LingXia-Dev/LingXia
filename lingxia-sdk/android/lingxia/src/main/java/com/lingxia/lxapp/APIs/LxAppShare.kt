@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.LxApp
@@ -28,9 +29,9 @@ internal object LxAppShare {
         filesJson: String,
         callbackId: Long,
     ): Boolean {
-        val activity = LxApp.getCurrentActivity()
-        if (activity == null) {
-            LxLog.w(TAG, "share: current activity is null")
+        val context = LxApp.getCurrentActivity() ?: Lingxia.applicationContext()
+        if (context == null) {
+            LxLog.w(TAG, "share: no context available")
             NativeApi.onCallback(callbackId, false, "1000")
             return false
         }
@@ -55,7 +56,7 @@ internal object LxAppShare {
         val uris = ArrayList<Uri>()
         val mimeTypes = ArrayList<String>()
         for (path in files) {
-            val shareFile = resolveShareFile(activity, path)
+            val shareFile = resolveShareFile(context, path)
             if (shareFile == null) {
                 LxLog.w(TAG, "share: file is not readable: $path")
                 NativeApi.onCallback(callbackId, false, "1000")
@@ -105,7 +106,11 @@ internal object LxAppShare {
             }
         }
         return try {
-            activity.runOnUiThread {
+            LxApp.withCurrentActivity { activity ->
+                if (activity == null) {
+                    NativeApi.onCallback(callbackId, false, "1000")
+                    return@withCurrentActivity
+                }
                 try {
                     grantReadPermissions(intent, uris)
                     grantReadPermissions(chooser, uris)

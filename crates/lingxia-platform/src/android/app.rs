@@ -457,15 +457,15 @@ impl NativeHost for Platform {
         };
         let bridge_class: &JClass = super::get_cached_class(super::CachedClass::LxApp)
             .map_err(|e| Error::internal(e.to_string()))?;
-        with_env(|env| -> Result<(), Error> {
+        let accepted = with_env(|env| -> Result<bool, Error> {
             let appid_jstring = env.new_string(&appid)?;
             let webtag_jstring = env.new_string(&webtag)?;
             let panel_jstring = env.new_string(&mode_payload)?;
 
-            env.call_static_method(
+            let result = env.call_static_method(
                 bridge_class,
                 jni_str!("show"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;)V"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;)Z"),
                 &[
                     JValue::Object(&appid_jstring),
                     JValue::Object(&webtag_jstring),
@@ -474,9 +474,13 @@ impl NativeHost for Platform {
                     JValue::Object(&panel_jstring),
                 ],
             )?;
-            Ok(())
+            Ok(result.z()?)
         })
-        .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))
+        .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))?;
+        if !accepted {
+            return Err(Error::invalid_state("No activity to present the sheet"));
+        }
+        Ok(())
     }
 
     fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {

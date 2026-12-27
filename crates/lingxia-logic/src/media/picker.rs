@@ -64,10 +64,10 @@ async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JS
     let camera = CameraSettings::from_media_option(opts.camera)?;
     let routes = media_routes(&sources, mode, camera_available(&ctx))?;
     let signal = opts.signal.clone();
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    crate::ui::wait_for_prompt(&ctx, &lxapp, "pick.media", signal.as_ref()).await?;
     // Held from the source sheet to the picker's answer, so two calls never stack either.
-    let picker = LxApp::from_ctx(&ctx)?
-        .begin_modal_picker()
-        .map_err(crate::i18n::js_error)?;
+    let picker = lxapp.begin_modal_picker().map_err(crate::i18n::js_error)?;
     let route = if routes.len() > 1 {
         match choose_route(&ctx, &routes, signal.clone()).await? {
             Some(route) => route,
@@ -189,6 +189,8 @@ async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSO
     if !camera_available(&ctx) {
         return Err(camera_unavailable("pick.capture"));
     }
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    crate::ui::wait_for_prompt(&ctx, &lxapp, "pick.capture", options.signal.as_ref()).await?;
     let camera = CameraSettings::new(options.facing, options.max_duration_ms);
     let picked = abortable_pick(
         &ctx,
