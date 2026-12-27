@@ -1528,6 +1528,54 @@ impl Desktop {
 }
 
 #[test]
+fn page_startup_only_the_surfaces_that_left_with_the_host_return() {
+    use crate::{CloseReason, PageInstanceEvent};
+    let desktop = Desktop::new();
+    let app = &desktop.home.app;
+    app.push_to_page_stack(&app.get_page(PATH).unwrap())
+        .unwrap();
+    app.set_active_main();
+    let float = desktop.float("page");
+    let hidden = desktop.float("hidden");
+    let cover = desktop.cover();
+    let show = |id: &str| {
+        let page = app.surface_page(id).unwrap();
+        app.notify_page_instance(&page.instance_id(), PageInstanceEvent::Mounted)
+            .unwrap();
+        app.notify_page_instance(&page.instance_id(), PageInstanceEvent::Visible)
+            .unwrap();
+        page
+    };
+    let hide = |page: &PageInstance| {
+        let event = PageInstanceEvent::Hidden {
+            reason: CloseReason::Programmatic,
+        };
+        app.notify_page_instance(&page.instance_id(), event)
+            .unwrap();
+    };
+    let (first, second, top) = (show(&float), show(&hidden), show(&cover));
+    hide(&second);
+    app.move_pages_with_host(false, true);
+    app.move_pages_with_host(false, true);
+    assert!(!first.is_visible() && !second.is_visible() && !top.is_visible());
+    hide(&first);
+    app.move_pages_with_host(true, true);
+    assert!(!first.is_visible() && !second.is_visible() && top.is_visible());
+
+    show(&float);
+    app.move_pages_with_host(false, true);
+    desktop.other.app.set_active_main();
+    app.move_pages_with_host(true, false);
+    assert!(!first.is_visible() && top.is_visible());
+    app.move_pages_with_host(false, false);
+    assert!(!top.is_visible());
+    app.set_active_main();
+    app.move_pages_with_host(true, true);
+    assert!(!first.is_visible() && top.is_visible());
+    desktop.close(&[&float, &hidden, &cover]);
+}
+
+#[test]
 fn page_startup_another_lxapp_in_front_hides_a_page_s_float_and_not_the_hosts() {
     use crate::lxapp::host_class::HostClass;
     let desktop = Desktop::new();

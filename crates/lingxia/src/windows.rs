@@ -250,7 +250,7 @@ fn install_lifecycle_bridge() {
     }));
     lingxia_windows_contract::set_host_window_seen_handler(Arc::new(|seen| {
         if let Some(app) = lingxia_host_config::home_app_id().and_then(lxapp::try_get) {
-            app.front_main_seen(seen);
+            app.host_window_seen(seen);
         }
     }));
 }

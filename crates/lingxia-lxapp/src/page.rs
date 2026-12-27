@@ -524,6 +524,7 @@ pub struct PageState {
     entry: EntryPhase,
     /// What the container wants, and whether `onShow` has caught up with it.
     visibility: Visibility,
+    returns_with_host: bool,
     /// Tracks whether the current WebView document has completed its bridge handshake.
     bridge_ready: bool,
     /// Logic-enabled pages must wait for AppService bridge readiness before onLoad.
@@ -773,6 +774,7 @@ impl PageInstance {
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
             visibility: Visibility::Hidden,
+            returns_with_host: false,
             bridge_ready: false,
             requires_bridge_ready,
             ready_dispatched: false,
@@ -1389,16 +1391,31 @@ impl PageInstance {
     /// Its lxapp's window goes, which no host reports for the page: one that heard `onShow` hears
     /// `onHide`, and none counts as shown any more.
     pub(crate) fn hide_at_close(&self) {
-        let heard_show = {
+        self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+    }
+
+    /// Remember the instance even if its first show is still waiting for load.
+    pub(crate) fn move_with_host(&self, seen: bool, on_screen: bool) {
+        let mut events = Vec::new();
+        {
             let mut state = self.inner.state.lock().unwrap();
-            let heard_show = state.event == Some(PageLifecycleEvent::OnShow);
-            if !heard_show {
-                state.visibility = Visibility::Hidden;
-            }
-            heard_show
-        };
-        if heard_show {
-            self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+            let event = if seen {
+                if !std::mem::take(&mut state.returns_with_host) || !on_screen {
+                    return;
+                }
+                PageLifecycleEvent::OnShow
+            } else {
+                if !on_screen || state.visibility == Visibility::Hidden {
+                    return;
+                }
+                PageLifecycleEvent::OnHide
+            };
+            Self::collect_lifecycle_events(&mut state, event, &mut events);
+            state.returns_with_host = !seen;
+        }
+        self.fire_lifecycle_events(events);
+        if seen {
+            self.mark_active();
         }
     }
 
@@ -1884,6 +1901,9 @@ impl PageInstance {
         ));
 
         state.visibility = Visibility::Hidden;
+        if event == PageLifecycleEvent::OnHide && state.event != Some(PageLifecycleEvent::OnShow) {
+            return;
+        }
         if event == PageLifecycleEvent::OnUnload {
             Self::forget_given(state);
         }
@@ -2290,6 +2310,12 @@ impl PageInstance {
         event: PageLifecycleEvent,
         events_to_fire: &mut Vec<(PageLifecycleEvent, Option<String>)>,
     ) {
+        if matches!(
+            event,
+            PageLifecycleEvent::OnShow | PageLifecycleEvent::OnHide | PageLifecycleEvent::OnUnload
+        ) {
+            state.returns_with_host = false;
+        }
         // OnPullDownRefresh is a simple event that fires immediately without state tracking
         if event == PageLifecycleEvent::OnPullDownRefresh {
             events_to_fire.push((event, None));
@@ -4433,6 +4459,7 @@ mod tests {
             render_status: PageRenderStatus::Unstarted,
             entry: EntryPhase::Idle,
             visibility: Visibility::Hidden,
+            returns_with_host: false,
             bridge_ready: false,
             requires_bridge_ready: true,
             ready_dispatched: false,
@@ -4959,6 +4986,24 @@ mod tests {
             &mut Vec::new(),
         );
         assert_eq!(delivered.entry, EntryPhase::Loaded);
+    }
+
+    #[test]
+    fn a_hide_before_load_cancels_the_pending_show_without_a_hook() {
+        use PageLifecycleEvent::*;
+        let mut state = test_page_state();
+        state.render_status = PageRenderStatus::Started;
+        assert!(step(&mut state, OnHide).is_empty());
+        assert!(step(&mut state, OnLoad).is_empty());
+        assert!(step(&mut state, OnShow).is_empty());
+        assert!(step(&mut state, OnHide).is_empty());
+        state.bridge_ready = true;
+        assert_eq!(told(&step(&mut state, OnReady)), [r#"onLoad {}"#]);
+        assert_eq!(told(&step(&mut state, OnShow)), ["onShow"]);
+        assert_eq!(told(&step(&mut state, OnHide)), ["onHide"]);
+        assert!(step(&mut state, OnHide).is_empty());
+        assert_eq!(told(&step(&mut state, OnUnload)), ["onUnload"]);
+        assert!(step(&mut state, OnHide).is_empty());
     }
 
     #[test]

@@ -89,7 +89,7 @@ enum FrontNews {
     Left(String),
     Entered(String),
     /// The window went out of sight with this lxapp in front, or came back.
-    WindowSeen(String, bool),
+    WindowSeen(Option<String>, bool),
 }
 
 /// The lxapps somebody looks at from outside the window; `None` is all of them.
@@ -618,11 +618,9 @@ impl WindowSurfaceController {
             if front.main.is_none() {
                 return false;
             }
-            if changed && !front.shown_later {
-                let app = front.app().cloned();
-                front
-                    .untold
-                    .extend(app.map(|app| FrontNews::WindowSeen(app, seen)));
+            if changed {
+                let app = front.app().filter(|_| !front.shown_later).cloned();
+                front.untold.push_back(FrontNews::WindowSeen(app, seen));
             }
             front.show_if_seen();
         }
@@ -666,8 +664,7 @@ impl WindowSurfaceController {
                     }
                 }
                 Some(FrontNews::WindowSeen(app, seen)) => {
-                    let _ = crate::lxapp::notify_lxapp_host_visibility(&app, seen);
-                    crate::lxapp::notify_current_page_host_visibility(&app, seen);
+                    crate::lxapp::runtime_ops::tell_host_seen(app.as_deref(), seen);
                 }
             }
         }
@@ -1140,7 +1137,6 @@ impl WindowSurfaceController {
     }
 
     /// Whether an lxapp off screen took the float `id` with it.
-    #[cfg(feature = "webview")]
     fn is_float_hidden(&self, id: &str) -> bool {
         let plan = self.manager.lock().unwrap().presentation_plan();
         plan.floats
@@ -3667,8 +3663,9 @@ impl LxApp {
     /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
     /// so does every one shown beside or over it.
     pub fn host_window_seen(&self, seen: bool) {
-        let front_told = self.front_main_seen(seen);
-        crate::lxapp::runtime_ops::tell_host_seen(&self.appid, seen, front_told);
+        if !self.front_main_seen(seen) {
+            crate::lxapp::notify_host_seen(&self.appid, seen);
+        }
     }
 
     /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,
@@ -3691,7 +3688,7 @@ impl LxApp {
             }
     }
 
-    /// [`Self::host_window_seen`] for the lxapp in front only. `false` when there is none.
+    /// Queue the window change in order with main switches. `false` without a desktop main.
     pub fn front_main_seen(&self, seen: bool) -> bool {
         self.has_desktop_window()
             && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen)
@@ -4175,7 +4172,6 @@ impl LxApp {
     }
 
     /// Whether the person can see surface `id`: it is shown, and so is the lxapp a float is of.
-    #[cfg(feature = "webview")]
     pub(crate) fn is_surface_on_screen(&self, id: &str) -> bool {
         self.shell_surface_visible(id) == Some(true)
             && !window_controller(PRIMARY_WINDOW, &self.platform).is_float_hidden(id)

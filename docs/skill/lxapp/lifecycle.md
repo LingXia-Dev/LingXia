@@ -205,7 +205,7 @@ Other tab pages may be preloaded but get no hook until first selected.
 | `lx.nav.reset` | New instance: `onLoad` → `onShow` → `onReady` | Every loaded page, tabs included: `onUnload` |
 | Page asked of an open lxapp, its params as they are there | As a `reuse` | Each page above it: `onUnload` |
 | The same with other params | New instance: `onLoad` → `onShow` → `onReady`. A tab is switched to: as `go({ tab })` | `onHide`, `data` kept |
-| Host background / foreground | `onShow` | `onHide` |
+| Host background / foreground | The same pages return with `onShow` | Every visible page, including surfaces, gets `onHide` after its first `onShow` |
 | Desktop aside collapsed / restored (the lxapp is docked as an aside) | `onShow`, `data` kept | `onHide` |
 
 - **`onParams` or a new page.** A notification or link reaches `onParams` only on a tab, or with the
@@ -230,6 +230,6 @@ Other tab pages may be preloaded but get no hook until first selected.
   page (video, camera) are paused and resumed with it, as they are for a main
   page. Maximizing an aside over the main fires nothing, for the aside or for
   the main underneath: both keep their frames and stay shown.
-- **Surface pages** get `onHide` then `onUnload` as soon as the surface
-  closes. `hide()` keeps the page (only `onHide`); under memory pressure the
+- **Surface pages** get `onUnload` on close, with `onHide` first if shown.
+  `hide()` keeps the page (only `onHide`); under memory pressure the
   host may unload a hidden one, and its handle closes with `reclaimed`.

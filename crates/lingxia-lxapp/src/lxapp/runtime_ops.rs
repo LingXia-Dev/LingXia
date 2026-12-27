@@ -468,13 +468,12 @@ pub fn mark_lxapp_active(appid: &str) -> bool {
 }
 
 /// The whole app left the screen or came back to it. A host names the lxapp in front; the ones
-/// shown beside, over or under it hear so too, each with its page.
+/// shown beside, over or under it hear so too, each with its visible pages.
 pub fn notify_host_seen(appid: &str, seen: bool) {
-    tell_host_seen(appid, seen, false);
+    tell_host_seen(Some(appid), seen);
 }
 
-/// `front_told`: the main in front of a desktop window heard of it already.
-pub(crate) fn tell_host_seen(appid: &str, seen: bool, front_told: bool) {
+pub(crate) fn tell_host_seen(appid: Option<&str>, seen: bool) {
     let Some(manager) = super::runtime_registry::get_lxapps_manager() else {
         return;
     };
@@ -482,13 +481,17 @@ pub(crate) fn tell_host_seen(appid: &str, seen: bool, front_told: bool) {
         .map(|entry| entry.value().clone())
         .collect();
     for app in apps {
-        let on_screen = app.moves_with_host(seen);
-        let named = app.appid == appid;
-        if !(named || on_screen) || app.is_desktop_main() && (front_told || !named) {
-            continue;
+        let named = appid == Some(app.appid.as_str());
+        let moves = (app.moves_with_host(seen) && !app.is_desktop_main()) || named;
+        if !seen {
+            app.move_pages_with_host(false, moves);
         }
-        let _ = notify_lxapp_host_visibility(&app.appid, seen);
-        app.move_page_with_host(seen);
+        if moves {
+            let _ = notify_lxapp_host_visibility(&app.appid, seen);
+        }
+        if seen {
+            app.move_pages_with_host(true, moves && app.is_shown());
+        }
     }
 }
 

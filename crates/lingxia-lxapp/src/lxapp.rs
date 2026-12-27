@@ -1777,9 +1777,8 @@ pub struct LxApp {
     /// The last of `onShow` and `onHide` this session heard was `onShow`.
     shown: AtomicBool,
     show_turn: Mutex<()>,
-    /// It left the screen with the whole app, and its page too: both return with it.
+    /// It left the screen with the whole app and returns with it.
     returns_with_host: AtomicBool,
-    page_returns_with_host: AtomicBool,
     /// This session's open has sent its `onShow`; a host foreground before it is that same show.
     pub(crate) open_shown: AtomicBool,
     /// An open is under way and sends the `onShow` itself.
@@ -3178,7 +3177,6 @@ impl LxApp {
             shown: AtomicBool::new(true),
             show_turn: Mutex::new(()),
             returns_with_host: AtomicBool::new(false),
-            page_returns_with_host: AtomicBool::new(false),
             open_shown: AtomicBool::new(false),
             show_due: AtomicBool::new(false),
             held_show: Mutex::new(None),
