@@ -303,6 +303,11 @@ pub trait HostEvents {
     fn command_webview(&self, _web_id: &str, _command: crate::scene::webview::WebViewCommand) {}
     /// Main thread: tear down all `<webview>` mounts on page reload, park or dispose.
     fn clear_webviews(&self) {}
+    /// Main thread: whether the page has a way to show a `<video>`. Without one its videos fail,
+    /// so the page can say so.
+    fn shows_video(&self) -> bool {
+        true
+    }
 }
 
 /// Monotonic time for animation and presentation scheduling. Any thread.

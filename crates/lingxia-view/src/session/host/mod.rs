@@ -462,6 +462,8 @@ struct Main<F> {
     next_fetch: u64,
     /// When the players' states were last turned into events.
     video_flushed: Option<Duration>,
+    /// The page was told that it cannot show its videos.
+    videos_unshown: bool,
     /// When playback time last reached the page, and the scroll revision seen then.
     video_time_flushed: Option<Duration>,
     video_scroll_revision: u64,
@@ -838,6 +840,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     fetches: Default::default(),
                     next_fetch: 0,
                     video_flushed: None,
+                    videos_unshown: false,
                     video_time_flushed: None,
                     video_scroll_revision: 0,
                     motion_clock: MotionClock::default(),

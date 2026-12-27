@@ -44,9 +44,21 @@ pub struct AppleAdapter {
     orientation: std::sync::Mutex<Option<lingxia_view::scene::video::Orientation>>,
     /// A window overlay: frames leave clear what the page does not draw.
     pub(crate) see_through: AtomicBool,
+    /// The view asked for a Metal presenter.
+    pub(crate) asked_gpu: AtomicBool,
 }
 
 impl AppleAdapter {
+    /// Whether the GPU draws the page: only then do web views and videos show in it.
+    fn composes(&self) -> bool {
+        #[cfg(feature = "gpu")]
+        let composes = *self.target.lock().unwrap_or_else(|p| p.into_inner())
+            != lingxia_view::renderer::surfaces::Target::Unavailable;
+        #[cfg(not(feature = "gpu"))]
+        let composes = false;
+        composes
+    }
+
     pub(crate) fn new(token: i64, shell: Arc<dyn Shell>) -> Self {
         Self {
             token,
@@ -72,6 +84,7 @@ impl AppleAdapter {
             chrome_snapshot: Default::default(),
             orientation: Default::default(),
             see_through: Default::default(),
+            asked_gpu: Default::default(),
         }
     }
 
@@ -641,13 +654,12 @@ impl HostEvents for AppleAdapter {
     fn debug(&self, message: &str) {
         log::debug!(target: "lingxia_view", "{message}");
     }
+    fn shows_video(&self) -> bool {
+        // A frame before the view asked for the GPU says nothing about it.
+        self.composes() || (cfg!(feature = "gpu") && !self.asked_gpu.load(Ordering::Acquire))
+    }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
-        #[cfg(feature = "gpu")]
-        let unavailable = *self.target.lock().unwrap_or_else(|p| p.into_inner())
-            == lingxia_view::renderer::surfaces::Target::Unavailable;
-        #[cfg(not(feature = "gpu"))]
-        let unavailable = true;
-        if unavailable {
+        if !self.composes() {
             if let Some(host) = self.host.get().and_then(WeakViewHost::upgrade) {
                 host.refuse_webviews(
                     mounts,

@@ -1085,6 +1085,9 @@ impl HostEvents for HarmonyAdapter {
     fn command_webview(&self, web_id: &str, command: lingxia_view::WebViewCommand) {
         self.shell.command_webview(self.token, web_id, command);
     }
+    fn shows_video(&self) -> bool {
+        *lock(&self.target) != Target::Unavailable
+    }
     fn clear_webviews(&self) {
         if self.texture.swap(false, Ordering::AcqRel) {
             let token = self.token;

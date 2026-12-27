@@ -1277,6 +1277,7 @@ impl Page {
         let tree = composition::tree(self.hwnd);
         let existing = adapter.gpu.load(Ordering::Acquire);
         *adapter.target.lock().unwrap_or_else(|p| p.into_inner()) = Target::Waiting;
+        adapter.asked_gpu.store(true, Ordering::Release);
         let host = self.host.downgrade();
         let dispatcher = adapter.dispatcher;
         let started = std::time::Instant::now();

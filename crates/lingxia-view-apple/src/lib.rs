@@ -319,6 +319,7 @@ impl Page {
         use lingxia_view::renderer::surfaces::{self, Target};
         use std::sync::atomic::Ordering;
         let adapter = self.host.adapter();
+        adapter.asked_gpu.store(true, Ordering::Release);
         // UIKit and AppKit give up a view's layer only on the main thread.
         let Some(layer) = surface::AppleLayer::of_view(view) else {
             let error = "the view has no CAMetalLayer".to_owned();
