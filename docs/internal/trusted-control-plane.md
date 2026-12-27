@@ -78,7 +78,8 @@ as its tab owner and for host chrome's system pages, and the Control app's
 `lx.control.workspace.open({ app }, { placement })` reaches Terminal Settings or the browser through
 `ControlAppOnly` shell open-host routes. An lxapp that asks for one of those ids itself,
 from its Logic or from a page, is refused by `ensure_ordinary_app_target`, so a guest cannot
-start one as a `StandardApp` session.
+start one as a `StandardApp` session. App Links and notifications that target those ids are
+refused by the same check.
 
 ## Which class reaches which audience
 

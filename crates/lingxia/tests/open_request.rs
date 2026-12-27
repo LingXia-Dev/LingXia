@@ -299,15 +299,19 @@ fn stands<'a>(appid: &'a str, expected: &'a [&'a str]) -> impl Future<Output = (
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
-    let _alone = alone().await;
+async fn installed_without_sessions() {
     for appid in RESERVED.into_iter().chain([CHAT]) {
         // Its first start installs it; an app with a session is not asked for again.
         store().make_live(appid).unwrap();
         ends(appid).await;
         assert!(lxapp::try_get(appid).is_none(), "{appid} is still live");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
+    let _alone = alone().await;
+    installed_without_sessions().await;
     lxapp::host::register_builtin_routes();
     let host = lingxia::test_host!();
     let page = host.page();
@@ -325,6 +329,51 @@ async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
     }
     asks(CHAT).await.unwrap();
     app(CHAT);
+    ends(CHAT).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_notification_route_opens_an_lxapp_but_none_that_only_the_host_opens() {
+    use lingxia::navigation::{NavigationRoutes, NavigationTarget, lxapp_page_route};
+    use lingxia_service::navigation::{self, NavigationRequest};
+
+    let _alone = alone().await;
+    installed_without_sessions().await;
+    store().make_live(HOME).unwrap();
+    let mut routes = NavigationRoutes::new();
+    for appid in RESERVED.into_iter().chain([CHAT]) {
+        routes.add(lxapp_page_route(appid, appid, "chat")).unwrap();
+    }
+    navigation::install(routes).unwrap();
+    navigation::mark_ready();
+    let (said, mut feedback) = tokio::sync::mpsc::unbounded_channel();
+    navigation::install_feedback_handler(move |error| {
+        let _ = said.send(error.clone());
+    });
+    let tap = |appid: &str| {
+        let target = NavigationTarget::route(appid);
+        navigation::dispatch(NavigationRequest::from_notification(target, "message")).unwrap();
+    };
+    for appid in RESERVED {
+        tap(appid);
+        let answer = tokio::time::timeout(Duration::from_secs(5), feedback.recv()).await;
+        let class = lxapp::try_get(appid).map(|app| app.app_session_class());
+        assert_eq!(class, None, "{appid} got a session: {answer:?}");
+        let refusal = answer.unwrap().unwrap();
+        assert!(refusal.message().contains(appid), "{refusal}");
+        assert!(refusal.message().contains("reserved"), "{refusal}");
+    }
+    let shows = || store().platform().calls_to("show_lxapp").len();
+    let before = shows();
+    tap(CHAT);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while shows() == before {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(presented(CHAT), "pages/chat/index");
     ends(CHAT).await;
 }
 
