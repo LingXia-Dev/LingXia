@@ -103,6 +103,12 @@ protocol NavigationBarProtocol: AnyObject {
 
 /// Embedded navigation button for navbar
 struct NavigationButton: View {
+    @State private var names = Names()
+
+    private struct Names {
+        let back = L10n.string("lx_common_back")
+        let home = L10n.string("lx_navbar_home")
+    }
     let isBackButton: Bool
     let tintColor: Color
     let isEnabled: Bool
@@ -126,6 +132,10 @@ struct NavigationButton: View {
             buttonContent
         }
         .frame(width: 44, height: 44)
+        .accessibilityLabel(Text(verbatim: accessibleName))
+        .onReceive(NotificationCenter.default.publisher(for: Lingxia.displayLanguageDidChangeNotification)) { _ in
+            names = Names()
+        }
         .hostChrome(isBackButton ? "Back" : (title?.isEmpty == false ? title! : "Home"),
                     press: isEnabled ? action : nil)
         .buttonStyle(.plain)
@@ -139,6 +149,11 @@ struct NavigationButton: View {
         }, perform: {})
         .background(Color.clear)
         .cornerRadius(8)
+    }
+
+    var accessibleName: String {
+        if let title, !title.isEmpty { return title }
+        return isBackButton ? names.back : names.home
     }
 
     @ViewBuilder

@@ -1,8 +1,8 @@
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Lingxia } from '../../../app/Lingxia';
-import { floorColor } from '../../HostRole';
-import type { SurfaceLayoutConfig } from './SurfaceModel';
+import { floorColor, hostRole } from '../../HostRole';
+import type { SurfaceDimensions, SurfaceLayoutConfig } from './SurfaceModel';
 
 /** The strip above a web document native code owns; the close button's touch area too. */
 const DOCUMENT_STRIP_HEIGHT = 48;
@@ -45,6 +45,21 @@ export function followSafeTop(context: UIContext, tell: (safeTop: number) => voi
 /** The card of a float: the floor of what it holds; `revision` is the theme's, for a component to follow. */
 export function floatFloor(layout: SurfaceLayoutConfig, dark: boolean, revision: number): ResourceColor {
   return floorColor(layout.appId, layout.id, dark, revision) || (dark ? '#2C2C2E' : '#FFFFFF');
+}
+
+/** Drawn above the page. An app sheet has only its top edge exposed. */
+export function surfaceLine(dark: boolean, _revision: number, frame?: SurfaceDimensions): BorderOptions {
+  const color = hostRole('line-on-overlay', dark) || (dark ? '#3A3A3C' : '#E0E0E0');
+  if (!frame) return { width: { top: '1px' }, color };
+  return {
+    width: {
+      left: frame.leftVp > 0 ? '1px' : 0,
+      top: frame.topVp > 0 ? '1px' : 0,
+      right: frame.leftVp < frame.screenWidthVp - frame.widthVp ? '1px' : 0,
+      bottom: frame.topVp < frame.screenHeightVp - frame.heightVp ? '1px' : 0
+    },
+    color
+  };
 }
 
 /** Shared close control for in-tree and sub-window surface presentations. */

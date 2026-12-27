@@ -15,7 +15,6 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LxLog } from '../../../app/LxLog';
 import { window } from '@kit.ArkUI';
-import { display } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
@@ -25,8 +24,8 @@ import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewIn
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { backInSurface } from './SurfaceBack';
 import { backClosesKeyboard } from '../../../view/SoftKeyboard';
-import type { SurfaceLayoutConfig } from './SurfaceModel';
-import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './SurfaceChrome';
+import type { SurfaceDimensions, SurfaceLayoutConfig } from './SurfaceModel';
+import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, surfaceLine, SurfaceCloseButton } from './SurfaceChrome';
 import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../../WebJsDialogs';
 import { surfaceAnswers, WebPermissions } from '../../WebPermissions';
 import { localizedString } from '../../../app/DisplayLanguageResources';
@@ -46,6 +45,8 @@ const FLOAT_CORNER_RADIUS = 16;
 interface FloatSurfaceWindowEntry {
   win: window.Window;
   layout: SurfaceLayoutConfig;
+  onFrame: (frame: SurfaceDimensions) => void;
+  sizing?: Promise<void>;
   /** Told by the content page: the window shows, or is hidden with its content alive. */
   onSight: (inSight: boolean) => void;
 }
@@ -113,10 +114,34 @@ export class FloatSurfaceWindowManager {
     return FloatSurfaceWindowManager.entries.get(key)?.layout ?? null;
   }
 
-  public static watchSight(key: string, onSight: (inSight: boolean) => void): void {
+  public static watch(key: string, onFrame: (frame: SurfaceDimensions) => void,
+    onSight: (inSight: boolean) => void): void {
     const entry = FloatSurfaceWindowManager.entries.get(key);
     if (entry) {
+      entry.onFrame = onFrame;
       entry.onSight = onSight;
+    }
+  }
+
+  private static async fit(win: window.Window): Promise<void> {
+    const rect = Lingxia.windowStage!.getMainWindowSync().getWindowProperties().windowRect;
+    await win.resize(rect.width, rect.height);
+    await win.moveWindowTo(rect.left, rect.top);
+  }
+
+  public static resize(key: string, frame: SurfaceDimensions): void {
+    const entry = FloatSurfaceWindowManager.entries.get(key);
+    if (!entry) return;
+    entry.onFrame(frame);
+    // Window operations must wait for content, and a slow resize must not win over a later turn.
+    if (entry.sizing) {
+      entry.sizing = entry.sizing.then(async () => {
+        if (FloatSurfaceWindowManager.entries.get(key) === entry) {
+          await FloatSurfaceWindowManager.fit(entry.win);
+        }
+      }).catch((error: Error) => {
+        hilog.warn(DOMAIN, TAG, `float resize failed: ${error}`);
+      });
     }
   }
 
@@ -129,6 +154,7 @@ export class FloatSurfaceWindowManager {
     const existing = FloatSurfaceWindowManager.entries.get(key);
     if (existing) {
       existing.layout = layout;
+      existing.onFrame(layout.frame);
       return FloatSurfaceWindowManager.show(key);
     }
     const stage = Lingxia.windowStage;
@@ -145,15 +171,15 @@ export class FloatSurfaceWindowManager {
         isModal: false,
         zLevel: 1,
       });
-      FloatSurfaceWindowManager.entries.set(key, { win, layout, onSight: () => {} });
+      const entry: FloatSurfaceWindowEntry = { win, layout, onSight: () => {}, onFrame: () => {} };
+      FloatSurfaceWindowManager.entries.set(key, entry);
       FloatSurfaceWindowManager.pendingKey = key;
       await win.loadContentByName(FLOAT_ROUTE);
       // Full-screen: the content page draws the dim mask + the float rect, so
       // tap-outside-to-close matches the in-tree presentation. Window calls
       // must come AFTER loadContentByName or they throw "window state abnormal".
-      const displayInfo = display.getDefaultDisplaySync();
-      await win.resize(displayInfo.width, displayInfo.height);
-      await win.moveWindowTo(0, 0);
+      entry.sizing = FloatSurfaceWindowManager.fit(win);
+      await entry.sizing;
       await win.setWindowBackgroundColor('#00000000');
       await win.showWindow();
       await DevServiceMarkWindow.raise();
@@ -270,7 +296,9 @@ struct LingXiaFloatSurfacePage {
       LxLog.e(TAG, `float page has no layout key=${this.lxFloatKey}`);
     } else {
       const id = this.layout.id;
-      FloatSurfaceWindowManager.watchSight(this.lxFloatKey, (inSight: boolean) => {
+      FloatSurfaceWindowManager.watch(this.lxFloatKey, (frame: SurfaceDimensions) => {
+        if (this.layout) this.layout.frame = frame;
+      }, (inSight: boolean) => {
         this.inSight = inSight;
         this.webDialogs.sees(id, inSight);
       });
@@ -366,7 +394,7 @@ struct LingXiaFloatSurfacePage {
   }
 
   private isFullscreen(): boolean {
-    return this.layout?.fullWidth === true && this.layout?.fullHeight === true;
+    return this.layout?.frame.fullWidth === true && this.layout?.frame.fullHeight === true;
   }
 
   /** 0 without a strip. */
@@ -375,7 +403,7 @@ struct LingXiaFloatSurfacePage {
     if (!layout || !hasDocumentStrip(layout)) {
       return 0;
     }
-    return documentTopVp(this.isFullscreen() ? 0 : layout.topVp, this.safeTop);
+    return documentTopVp(this.isFullscreen() ? 0 : layout.frame.topVp, this.safeTop);
   }
 
   private cardColor(): ResourceColor {
@@ -525,21 +553,32 @@ struct LingXiaFloatSurfacePage {
             })
           }
         }
-        .width(this.isFullscreen() ? '100%' : `${this.layout!.widthVp}vp`)
-        .height(this.isFullscreen() ? '100%' : `${this.layout!.heightVp}vp`)
-        .position(this.isFullscreen() ? { x: 0, y: 0 } : { x: this.layout!.leftVp, y: this.layout!.topVp })
+        .width(this.isFullscreen() ? '100%' : `${this.layout!.frame.widthVp}vp`)
+        .height(this.isFullscreen() ? '100%' : `${this.layout!.frame.heightVp}vp`)
+        .position(this.isFullscreen() ? { x: 0, y: 0 } : { x: this.layout!.frame.leftVp, y: this.layout!.frame.topVp })
         .padding({ top: this.documentTop() })
         .backgroundColor(this.cardColor())
         .borderRadius(this.isFullscreen() ? 0 : FLOAT_CORNER_RADIUS)
         .clip(!this.isFullscreen())
+        .shadow(this.isFullscreen() ? { radius: 0, color: Color.Transparent } :
+          { radius: 18, color: '#2E000000', offsetY: 4 })
+        if (!this.isFullscreen()) {
+          Column()
+            .width(this.layout!.frame.widthVp)
+            .height(this.layout!.frame.heightVp)
+            .position({ x: this.layout!.frame.leftVp, y: this.layout!.frame.topVp })
+            .border(surfaceLine(this.stripDark, this.rolesRevision, this.layout!.frame))
+            .borderRadius(FLOAT_CORNER_RADIUS)
+            .hitTestBehavior(HitTestMode.None)
+        }
         if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
           WebJsDialogHost({ dialogs: this.webDialogs })
         }
         if (this.layout!.closeButton) {
           SurfaceCloseButton({
             documentTop: this.documentTop(),
-            surfaceRightVp: this.isFullscreen() ? this.layout!.screenWidthVp : this.layout!.leftVp + this.layout!.widthVp,
-            surfaceTopVp: this.isFullscreen() ? 0 : this.layout!.topVp,
+            surfaceRightVp: this.isFullscreen() ? this.layout!.frame.screenWidthVp : this.layout!.frame.leftVp + this.layout!.frame.widthVp,
+            surfaceTopVp: this.isFullscreen() ? 0 : this.layout!.frame.topVp,
             onPressed: () => {
               FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
             }

@@ -14,6 +14,7 @@ import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
 import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
+import { surfaceLine } from './APIs/surface/SurfaceChrome';
 import { AsidePart, AsideRegion, AsideRegionModel, AsideState, LayerFrame, NO_FRAME } from './AsideRegion';
 import { MediaPreviewOverlay, MediaPreviewOverlayManager } from './APIs/media/MediaPreviewOverlay';
 import { CameraCaptureOverlay, CameraCaptureOverlayManager } from './APIs/media/CameraCaptureOverlay';
@@ -1062,6 +1063,14 @@ export struct LxAppNavigation {
           .height('100%')
         }, (appId: string) => appId)
 
+        if (this.guest(index).sheet) {
+          Column()
+            .width('100%')
+            .height('100%')
+            .border(surfaceLine(this.appearanceDark, this.hostRoles))
+            .borderRadius({ topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP })
+            .hitTestBehavior(HitTestMode.None)
+        }
         // The grabber only marks the drag band; touches pass to the bar under it.
         Column()
           .width(SHEET_GRABBER_WIDTH_VP)
@@ -1078,6 +1087,8 @@ export struct LxAppNavigation {
         ? sheetSurface(this.guest(index).appId, this.appearanceDark, this.hostRoles) : Color.White)
       .borderRadius(this.guest(index).sheet ? { topLeft: SHEET_CORNER_VP, topRight: SHEET_CORNER_VP } : 0)
       .clip(true)
+      .shadow(this.guest(index).sheet ? { radius: 18, color: '#2E000000', offsetY: 0 } :
+        { radius: 0, color: Color.Transparent })
       .expandSafeArea(
         [SafeAreaType.SYSTEM],
         this.guest(index).sheet ? [SafeAreaEdge.BOTTOM] : [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]

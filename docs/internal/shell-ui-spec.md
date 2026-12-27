@@ -551,8 +551,9 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   only the host's own cover and drawer take the whole window. Its ground comes at once, dimmed
   when modal; the float comes with its first content, or after 1 s with a spinner, from the edge it lies at
   (centred: it fades in).
-- On macOS a float that touches no side of what it lies over has a soft shadow and a hairline, the
-  theme's line on an overlay. One that touches a side has neither. Windows gives it the system's.
+- Each exposed side of a float or sheet has a soft shadow and a one-pixel hairline above the
+  page in the host theme's current `line-on-overlay`. A side flush with its region has neither.
+  Windows uses the system frame.
 - A press on the ground closes a float that a tap outside closes, and does nothing else. A press on the
   sidebar never closes one. Under a modal float the card gets no press, no key and no screen
   reader; the sidebar and the window's buttons work.
@@ -1134,8 +1135,8 @@ notifications — are on `lx.host`, never on `lx.control`.
   sheet whatever its position. A window defaults to 960 × 720 dp/pt, clamped
   to the work area. Sizes are hints, clamped by
   admission (§4.3); a non-finite, negative or malformed size fails with
-  `E_INVALID_ARG`, while too little room degrades instead of failing. On Android and
-  iOS a float is placed again when its window changes size; on HarmonyOS it keeps its first place.
+  `E_INVALID_ARG`, while too little room degrades instead of failing. On a touch host,
+  a float is placed again from its original hints when its window changes size.
 - `interaction.closeButton` adds the standard circular close control. Over a web document native
   code owns it lies in a strip of its own, 48 high, below the status bar and the notch; the float
   keeps its size and the document gets the rest. Over anything else it lies on the content.

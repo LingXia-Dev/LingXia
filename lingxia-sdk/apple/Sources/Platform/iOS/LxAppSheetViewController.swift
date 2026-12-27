@@ -49,6 +49,7 @@ internal final class LxAppSheetViewController: UIViewController,
     var sheetOptions: LxAppSheetOptions
     let contentController: LxAppViewController
 
+    private let line = CALayer()
     private let onDismiss: (String, UInt64, Bool) -> Void
     /// The instance id of the page it shows; empty for the one its lxapp shows.
     private var shownPage = ""
@@ -101,9 +102,16 @@ internal final class LxAppSheetViewController: UIViewController,
         registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
             (controller: LxAppSheetViewController, _) in controller.updateFloor()
         }
-        view.clipsToBounds = true
-
         addChild(contentController)
+        // Only the inner view clips, so the shadow can extend above the sheet.
+        for layer in [view.layer, contentController.view.layer] {
+            layer.cornerRadius = LxAppSheetMetrics.cornerRadius
+            layer.cornerCurve = .continuous
+            layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        }
+        view.layer.shadowOpacity = 0.18
+        view.layer.shadowRadius = 16
+        view.layer.shadowOffset = .zero
         contentController.view.translatesAutoresizingMaskIntoConstraints = false
         contentController.view.clipsToBounds = true
         view.addSubview(contentController.view)
@@ -116,8 +124,16 @@ internal final class LxAppSheetViewController: UIViewController,
         contentController.didMove(toParent: self)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard let container = view.superview else { return }
+        let corners = FloatCorners(region: container.bounds, card: view.frame, clip: nil)
+        corners.placeLine(line, on: view.layer, scale: traitCollection.displayScale)
+    }
+
     /// The sheet is the floor of the page it shows, seen until that draws.
     @objc private func updateFloor() {
+        line.borderColor = LxAppAppearanceRegistry.surfaceLine(appId: appId)
         view.backgroundColor = WebViewManager.floor(appId: appId, shown: shownPage)
             ?? LxAppAppearanceRegistry.overlayColors.surface
     }

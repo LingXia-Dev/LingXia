@@ -10,6 +10,21 @@ final class FloatCardTests: XCTestCase {
         FloatCard(appId: appId, surfaceId: "card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12)
     }
 
+    func testPercentFloatAlignsBothEdgesInItsOwnWindow() {
+        let region = NSRect(x: -900.5, y: 40, width: 901, height: 623)
+        let half = region.insetBy(dx: region.width / 4, dy: region.height / 4)
+        for scale: CGFloat in [1, 2] {
+            let card = LxAppSurface.alignedFloat(half, in: region, scale: scale)
+            for distance in [card.minX - region.minX, card.minY - region.minY, card.width, card.height] {
+                XCTAssertEqual(distance * scale, (distance * scale).rounded())
+            }
+            XCTAssertEqual(card.midX, half.midX, accuracy: 0.5 / scale)
+            XCTAssertEqual(card.midY, half.midY, accuracy: 0.5 / scale)
+            XCTAssertEqual(card.width, half.width, accuracy: 1 / scale)
+            XCTAssertEqual(card.height, half.height, accuracy: 1 / scale)
+        }
+    }
+
     func testADocumentStartsUnderTheStripAlsoAfterAResize() {
         let card = FloatCard(
             appId: "float-card", surfaceId: "card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12,
@@ -83,7 +98,9 @@ final class FloatCardTests: XCTestCase {
         XCTAssertGreaterThan(layer.shadowOpacity, 0)
         XCTAssertFalse(layer.masksToBounds, "it would cut the shadow")
         XCTAssertEqual(layer.shadowPath?.boundingBox, card.bounds)
-        XCTAssertGreaterThan(page.borderWidth, 0)
+        let line = try XCTUnwrap(page.sublayers?.last)
+        XCTAssertGreaterThan(line.borderWidth, 0)
+        XCTAssertEqual(line.mask?.frame, page.bounds)
         XCTAssertTrue(page.masksToBounds)
 
         card.setFrameSize(NSSize(width: 500, height: 320))
@@ -99,12 +116,18 @@ final class FloatCardTests: XCTestCase {
         }
     }
 
-    func testACardThatTouchesItsRegionHasNoEdge() {
+    func testTheLineLeavesOnlyTheFlushSideAndACoverHasNoEdge() throws {
         let card = card("float-card")
-        lie(card, room: 300)
         lie(card, room: 0)
+        let line = try XCTUnwrap(card.subviews.first?.layer?.sublayers?.last)
+        let clip = try XCTUnwrap(line.mask?.frame)
+        XCTAssertGreaterThan(clip.minX, 0)
+        XCTAssertEqual(clip.maxX, card.bounds.maxX)
+        XCTAssertEqual(clip.height, card.bounds.height)
+        XCTAssertGreaterThan(try XCTUnwrap(card.layer?.shadowOpacity), 0)
+        card.take(FloatCorners(region: card.frame, card: card.frame, clip: nil))
         XCTAssertEqual(card.layer?.shadowOpacity, 0)
-        XCTAssertEqual(card.subviews.first?.layer?.borderWidth, 0)
+        XCTAssertEqual(line.borderWidth, 0)
     }
 
     func testTheRoundCloseButtonSaysWhatItIs() throws {

@@ -1,5 +1,4 @@
-#if os(macOS)
-import AppKit
+import Foundation
 import ObjectiveC
 
 /// Observes for as long as the object it is attached to lives.
@@ -33,6 +32,9 @@ extension NSObjectProtocol where Self: NSObject {
         onLanguageChange(apply)
     }
 }
+
+#if os(macOS)
+import AppKit
 
 extension NSButton {
     /// The name a screen reader says for a button that shows only a picture.

@@ -10,9 +10,9 @@ import { endWebDocument, incognitoScripts, leaveWebDocument, loadWebDocument } f
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
-import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './surface/SurfaceChrome';
+import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, surfaceLine, SurfaceCloseButton } from './surface/SurfaceChrome';
 import { backInSurface } from './surface/SurfaceBack';
-import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
+import { SurfaceDimensions, SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../WebJsDialogs';
 import { surfaceAnswers, WebPermissions } from '../WebPermissions';
@@ -39,18 +39,6 @@ enum CornerMaskPosition {
   TopRight = 1,
   BottomLeft = 2,
   BottomRight = 3
-}
-
-interface SurfaceDimensions {
-  screenWidthVp: number;
-  screenHeightVp: number;
-  widthVp: number;
-  heightVp: number;
-  leftVp: number;
-  topVp: number;
-  bottomInset: number;
-  fullWidth: boolean;
-  fullHeight: boolean;
 }
 
 interface SurfacePlanAside {
@@ -83,6 +71,15 @@ export class LxAppSurface {
   public static appearanceDarkForWebTag(webTag: string): boolean {
     const appId = extractWebTag(webTag)?.appId ?? '';
     return LxAppSurface.appearanceByApp.get(appId) ?? false;
+  }
+
+  public static resizeFloats(width: number, height: number): void {
+    LxAppSurface.layouts.forEach((layout: SurfaceLayoutConfig, key: string) => {
+      if (layout.role !== ROLE_FLOAT) return;
+      const frame = layout.measure(width, height);
+      FloatSurfaceWindowManager.resize(key, frame);
+      layout.frame = frame;
+    });
   }
 
   public static setManagerRef(manager: SurfaceManager): void {
@@ -146,16 +143,12 @@ export class LxAppSurface {
     // window's size.
     const inAside = role === ROLE_ASIDE && content === CONTENT_URL;
     const position = normalizePosition(positionValue);
-    const dimensions = computeDimensions(
-      parseSize(widthValue),
-      parseSize(heightValue),
-      parseRatio(widthRatioValue),
-      parseRatio(heightRatioValue),
-      position,
-      kind,
-      role,
-      inAside
-    );
+    const width = parseSize(widthValue);
+    const height = parseSize(heightValue);
+    const widthRatio = parseRatio(widthRatioValue);
+    const heightRatio = parseRatio(heightRatioValue);
+    const measure = (w: number, h: number): SurfaceDimensions =>
+      computeDimensions(width, height, widthRatio, heightRatio, position, kind, role, inAside, w, h);
 
     let browserTabId = '';
     if (content === CONTENT_URL) {
@@ -180,16 +173,9 @@ export class LxAppSurface {
 	      closeButton: closeButtonValue === 'true',
 	      dismissOnOutside: dismissOnOutsideValue === 'true',
 	      modal: modalValue === 'true',
-	      screenWidthVp: dimensions.screenWidthVp,
-	      screenHeightVp: dimensions.screenHeightVp,
-	      widthVp: dimensions.widthVp,
-      heightVp: dimensions.heightVp,
-      leftVp: dimensions.leftVp,
-      topVp: dimensions.topVp,
       position,
-      bottomInset: dimensions.bottomInset,
-      fullWidth: dimensions.fullWidth,
-	      fullHeight: dimensions.fullHeight,
+      measure,
+      frame: openingFrame(LxAppSurface.managerRef.getUIContext(), measure),
 	      ephemeralWebData: ephemeralWebDataValue === 'true',
 	      urlCallback,
         browserTabId,
@@ -364,8 +350,8 @@ export class LxAppSurface {
     LxAppSurface.layouts.forEach((layout: SurfaceLayoutConfig) => {
       const key = LxAppSurface.surfaceKey(layout.id, layout.appId);
       if (
-        layout.fullWidth &&
-        layout.fullHeight &&
+        layout.frame.fullWidth &&
+        layout.frame.fullHeight &&
         LxAppSurface.visibleSurfaceKeys.has(key) &&
         !desiredIds.has(layout.id)
       ) {
@@ -678,6 +664,20 @@ function hostOf(url: string): string {
   return host.startsWith('www.') ? host.substring(4) : host;
 }
 
+function openingFrame(context: UIContext, measure: (width: number, height: number) => SurfaceDimensions): SurfaceDimensions {
+  try {
+    const rect = Lingxia.windowStage?.getMainWindowSync().getWindowProperties().windowRect;
+    if (rect && rect.width > 0 && rect.height > 0) {
+      return measure(context.px2vp(rect.width), context.px2vp(rect.height));
+    }
+    const info = display.getDefaultDisplaySync();
+    return measure(context.px2vp(info.width), context.px2vp(info.height));
+  } catch (error) {
+    hilog.warn(DOMAIN, TAG, `failed to read window metrics: ${error}`);
+    return measure(360, 640);
+  }
+}
+
 function computeDimensions(
   widthValue: number,
   heightValue: number,
@@ -686,18 +686,10 @@ function computeDimensions(
   position: SurfacePosition,
   kind: number,
   role: number,
-  inAside: boolean
+  inAside: boolean,
+  screenWidth: number,
+  screenHeight: number
 ): SurfaceDimensions {
-  let screenWidth = 360;
-  let screenHeight = 640;
-  try {
-    const displayInfo = display.getDefaultDisplaySync();
-    const density = displayInfo.densityPixels || 1;
-    screenWidth = Math.max(1, displayInfo.width / density);
-    screenHeight = Math.max(1, displayInfo.height / density);
-  } catch (error) {
-    hilog.warn(DOMAIN, TAG, `failed to read display metrics: ${error}`);
-  }
   // The side panel sizes its children; they never take the full-screen treatment.
   if (inAside) {
     return {
@@ -856,16 +848,9 @@ function surfaceRenderState(layout: SurfaceLayoutConfig, isVisible: boolean, pag
     closeButton: layout.closeButton,
     dismissOnOutside: layout.dismissOnOutside,
     modal: layout.modal,
-    screenWidthVp: layout.screenWidthVp,
-    screenHeightVp: layout.screenHeightVp,
-    widthVp: layout.widthVp,
-    heightVp: layout.heightVp,
-    leftVp: layout.leftVp,
-    topVp: layout.topVp,
     position: layout.position,
-    bottomInset: layout.bottomInset,
-    fullWidth: layout.fullWidth,
-    fullHeight: layout.fullHeight,
+    measure: layout.measure,
+    frame: layout.frame,
     ephemeralWebData: layout.ephemeralWebData,
     urlCallback: layout.urlCallback,
     browserTabId: layout.browserTabId,
@@ -914,14 +899,41 @@ export struct SurfaceManager {
     }
   }
 
+  private mainWindow: window.Window | undefined = undefined;
+  private resized = (size: window.Size): void => {
+    if (size.width <= 0 || size.height <= 0) return;
+    const context = this.getUIContext();
+    const width = context.px2vp(size.width);
+    const height = context.px2vp(size.height);
+    LxAppSurface.resizeFloats(width, height);
+    if (this.surfaces.some((surface: SurfaceRenderState) => surface.role === ROLE_FLOAT)) {
+      this.surfaces = this.surfaces.map((surface: SurfaceRenderState): SurfaceRenderState => {
+        if (surface.role === ROLE_FLOAT) surface.frame = surface.measure(width, height);
+        return surface;
+      });
+      this.syncFullscreenMode();
+    }
+  };
+
   aboutToAppear() {
     LxAppSurface.setManagerRef(this);
+    try {
+      this.mainWindow = Lingxia.windowStage?.getMainWindowSync();
+      this.mainWindow?.on('windowSizeChange', this.resized);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `cannot follow window size: ${error}`);
+    }
     addWebViewUiCallback(this.webViewUiCallback);
     this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
   }
 
   aboutToDisappear() {
     LxAppSurface.clearManagerRef(this);
+    try {
+      this.mainWindow?.off('windowSizeChange', this.resized);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `cannot stop following window size: ${error}`);
+    }
     this.stopSafeTop();
     removeWebViewUiCallback(this.webViewUiCallback);
     this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
@@ -963,7 +975,7 @@ export struct SurfaceManager {
       this.attachUrlSurface(state);
     }
     this.syncFullscreenMode();
-    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : state.url} frame=${state.leftVp},${state.topVp},${state.widthVp},${state.heightVp}`);
+    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : state.url} frame=${state.frame.leftVp},${state.frame.topVp},${state.frame.widthVp},${state.frame.heightVp}`);
     return true;
   }
 
@@ -1145,28 +1157,48 @@ export struct SurfaceManager {
     return this.aside.shown && this.aside.active === surface.id;
   }
 
+  // ForEach keeps the page mounted by id. Read its latest frame from the observed array.
+  private frameOf(surface: SurfaceRenderState): SurfaceDimensions {
+    return this.findSurface(surface.id, surface.appId)?.frame ?? surface.frame;
+  }
+
   @Builder
   private WindowSurfaceLayer(surface: SurfaceRenderState): void {
     if ((surface.content === CONTENT_URL && surface.isVisible && (!surface.browserTabId || surface.pageWebTag.length > 0)) || (surface.content === CONTENT_PAGE && surface.pageWebTag.length > 0)) {
       Stack() {
         if (surface.isVisible && (surface.modal || surface.dismissOnOutside)) {
-          this.buildMaskLayer(surface)
+          ForEach([this.frameOf(surface)], (frame: SurfaceDimensions) => {
+            this.buildMaskLayer(surface, frame)
+          }, (frame: SurfaceDimensions) => JSON.stringify(frame))
         }
         Column() {
           this.SurfaceContent(surface)
         }
-        .width(surface.isVisible ? (surface.widthVp > 0 ? `${surface.widthVp}vp` : '90%') : 1)
-        .height(surface.isVisible ? (surface.heightVp > 0 ? `${surface.heightVp}vp` : '60%') : 1)
+        .width(surface.isVisible ? this.frameOf(surface).widthVp : 1)
+        .height(surface.isVisible ? this.frameOf(surface).heightVp : 1)
         .padding({ top: this.documentTop(surface) })
         .backgroundColor(this.cardColor(surface))
         .borderRadius(this.getBorderRadius(surface))
         .clip(!this.shouldUseFullscreenWindow(surface))
+        .shadow(this.shouldUseFullscreenWindow(surface) ? { radius: 0, color: Color.Transparent } :
+          { radius: 18, color: '#2E000000', offsetY: 4 })
         .visibility(Visibility.Visible)
         .hitTestBehavior(surface.isVisible ? HitTestMode.Default : HitTestMode.None)
-        .position({ x: surface.isVisible ? surface.leftVp : -10000, y: surface.isVisible ? surface.topVp : -10000 })
+        .position({ x: surface.isVisible ? this.frameOf(surface).leftVp : -10000, y: surface.isVisible ? this.frameOf(surface).topVp : -10000 })
         .zIndex(1)
         if (surface.isVisible && !this.shouldUseFullscreenWindow(surface)) {
-          this.buildCornerMaskLayer(surface)
+          ForEach([this.frameOf(surface)], (frame: SurfaceDimensions) => {
+            this.buildCornerMaskLayer(surface, frame)
+            Column()
+              .width(frame.widthVp)
+              .height(frame.heightVp)
+              .position({ x: frame.leftVp, y: frame.topVp })
+              .border(surfaceLine(FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId),
+                this.rolesRevision + this.appearanceRevision, frame))
+              .borderRadius(this.getBorderRadius(surface))
+              .hitTestBehavior(HitTestMode.None)
+              .zIndex(2)
+          }, (frame: SurfaceDimensions) => JSON.stringify(frame))
         }
         // Drill-in asides/windows get a page-like Back affordance. A full-screen
         // float draws no SDK chrome — the lxapp owns its own close UI and the
@@ -1346,12 +1378,12 @@ export struct SurfaceManager {
   }
 
   @Builder
-  private buildMaskLayer(surface: SurfaceRenderState): void {
+  private buildMaskLayer(surface: SurfaceRenderState, frame: SurfaceDimensions): void {
     Stack() {
-      this.buildMaskBlock(surface, 0, 0, surface.screenWidthVp, surface.topVp)
-      this.buildMaskBlock(surface, 0, surface.topVp + surface.heightVp, surface.screenWidthVp, this.getBottomMaskHeight(surface))
-      this.buildMaskBlock(surface, 0, surface.topVp, surface.leftVp, surface.heightVp)
-      this.buildMaskBlock(surface, surface.leftVp + surface.widthVp, surface.topVp, this.getRightMaskWidth(surface), surface.heightVp)
+      this.buildMaskBlock(surface, 0, 0, frame.screenWidthVp, frame.topVp)
+      this.buildMaskBlock(surface, 0, frame.topVp + frame.heightVp, frame.screenWidthVp, this.getBottomMaskHeight(frame))
+      this.buildMaskBlock(surface, 0, frame.topVp, frame.leftVp, frame.heightVp)
+      this.buildMaskBlock(surface, frame.leftVp + frame.widthVp, frame.topVp, this.getRightMaskWidth(frame), frame.heightVp)
     }
     .width('100%')
     .height('100%')
@@ -1381,9 +1413,9 @@ export struct SurfaceManager {
     SurfaceCloseButton({
       documentTop: this.documentTop(surface),
       surfaceRightVp: this.shouldUseFullscreenWindow(surface)
-        ? surface.screenWidthVp
-        : surface.leftVp + surface.widthVp,
-      surfaceTopVp: this.shouldUseFullscreenWindow(surface) ? 0 : surface.topVp,
+        ? this.frameOf(surface).screenWidthVp
+        : this.frameOf(surface).leftVp + this.frameOf(surface).widthVp,
+      surfaceTopVp: this.shouldUseFullscreenWindow(surface) ? 0 : this.frameOf(surface).topVp,
       onPressed: () => {
         LxAppSurface.close(surface.id, surface.appId, 'user');
       }
@@ -1391,18 +1423,18 @@ export struct SurfaceManager {
   }
 
   @Builder
-  private buildCornerMaskLayer(surface: SurfaceRenderState): void {
+  private buildCornerMaskLayer(surface: SurfaceRenderState, frame: SurfaceDimensions): void {
     if (this.shouldMaskTopLeftCorner(surface)) {
-      this.buildCornerMaskBlock(surface.leftVp, surface.topVp, CornerMaskPosition.TopLeft)
+      this.buildCornerMaskBlock(frame.leftVp, frame.topVp, CornerMaskPosition.TopLeft)
     }
     if (this.shouldMaskTopRightCorner(surface)) {
-      this.buildCornerMaskBlock(this.getCornerMaskRight(surface), surface.topVp, CornerMaskPosition.TopRight)
+      this.buildCornerMaskBlock(this.getCornerMaskRight(frame), frame.topVp, CornerMaskPosition.TopRight)
     }
     if (this.shouldMaskBottomLeftCorner(surface)) {
-      this.buildCornerMaskBlock(surface.leftVp, this.getCornerMaskBottom(surface), CornerMaskPosition.BottomLeft)
+      this.buildCornerMaskBlock(frame.leftVp, this.getCornerMaskBottom(frame), CornerMaskPosition.BottomLeft)
     }
     if (this.shouldMaskBottomRightCorner(surface)) {
-      this.buildCornerMaskBlock(this.getCornerMaskRight(surface), this.getCornerMaskBottom(surface), CornerMaskPosition.BottomRight)
+      this.buildCornerMaskBlock(this.getCornerMaskRight(frame), this.getCornerMaskBottom(frame), CornerMaskPosition.BottomRight)
     }
   }
 
@@ -1522,12 +1554,12 @@ export struct SurfaceManager {
     return false;
   }
 
-  private getCornerMaskRight(surface: SurfaceRenderState): number {
-    return surface.leftVp + surface.widthVp - SURFACE_CORNER_RADIUS;
+  private getCornerMaskRight(frame: SurfaceDimensions): number {
+    return frame.leftVp + frame.widthVp - SURFACE_CORNER_RADIUS;
   }
 
-  private getCornerMaskBottom(surface: SurfaceRenderState): number {
-    return surface.topVp + surface.heightVp - SURFACE_CORNER_RADIUS;
+  private getCornerMaskBottom(frame: SurfaceDimensions): number {
+    return frame.topVp + frame.heightVp - SURFACE_CORNER_RADIUS;
   }
 
   private shouldMaskTopLeftCorner(surface: SurfaceRenderState): boolean {
@@ -1546,19 +1578,19 @@ export struct SurfaceManager {
     return surface.position === SurfacePosition.Center || surface.position === SurfacePosition.Top || surface.position === SurfacePosition.Left;
   }
 
-  private getRightMaskWidth(surface: SurfaceRenderState): number {
-    return Math.max(0, surface.screenWidthVp - surface.leftVp - surface.widthVp);
+  private getRightMaskWidth(frame: SurfaceDimensions): number {
+    return Math.max(0, frame.screenWidthVp - frame.leftVp - frame.widthVp);
   }
 
-  private getBottomMaskHeight(surface: SurfaceRenderState): number {
-    return Math.max(0, surface.screenHeightVp - surface.topVp - surface.heightVp);
+  private getBottomMaskHeight(frame: SurfaceDimensions): number {
+    return Math.max(0, frame.screenHeightVp - frame.topVp - frame.heightVp);
   }
 
   private getBorderRadius(surface: SurfaceRenderState): BorderRadiuses {
     if (surface.inAside || this.shouldUseFullscreenWindow(surface)) {
       return { topLeft: 0, topRight: 0, bottomLeft: 0, bottomRight: 0 };
     }
-    if (surface.widthVp > 0 && surface.heightVp > 0) {
+    if (surface.frame.widthVp > 0 && surface.frame.heightVp > 0) {
       switch (surface.position) {
         case SurfacePosition.Bottom:
           return { topLeft: SURFACE_CORNER_RADIUS, topRight: SURFACE_CORNER_RADIUS, bottomLeft: 0, bottomRight: 0 };
@@ -1594,7 +1626,7 @@ export struct SurfaceManager {
     if (!hasDocumentStrip(surface)) {
       return 0;
     }
-    return documentTopVp(this.shouldUseFullscreenWindow(surface) ? 0 : surface.topVp, this.safeTop);
+    return documentTopVp(this.shouldUseFullscreenWindow(surface) ? 0 : this.frameOf(surface).topVp, this.safeTop);
   }
 
   private cardColor(surface: SurfaceRenderState): ResourceColor {
@@ -1607,7 +1639,8 @@ export struct SurfaceManager {
   }
 
   private shouldUseFullscreenWindow(surface: SurfaceRenderState): boolean {
-    return surface.fullWidth && surface.fullHeight;
+    const frame = this.frameOf(surface);
+    return frame.fullWidth && frame.fullHeight;
   }
 
   private hasVisibleFullscreenSurface(): boolean {

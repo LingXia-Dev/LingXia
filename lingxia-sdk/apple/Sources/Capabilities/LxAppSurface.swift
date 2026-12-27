@@ -1705,6 +1705,7 @@ enum LxAppSurface {
             entry.floatAnchorObservers += [
                 observe(NSWindow.didResizeNotification, window),
                 observe(NSWindow.didMoveNotification, window),
+                observe(NSWindow.didChangeBackingPropertiesNotification, window),
             ]
         }
     }
@@ -1760,7 +1761,20 @@ enum LxAppSurface {
                 height: surfaceFrame.maxY - bottomBleed.frame.minY
             )
         }
-        return (bottomBleed ?? contentContext, surfaceFrame)
+        let context = bottomBleed ?? contentContext
+        let scale = context.parentWindow?.backingScaleFactor ?? window?.backingScaleFactor
+            ?? NSScreen.main?.backingScaleFactor ?? 1
+        return (context, alignedFloat(surfaceFrame, in: context.frame, scale: scale))
+    }
+
+    static func alignedFloat(_ frame: NSRect, in region: NSRect, scale: CGFloat) -> NSRect {
+        func pixel(_ value: CGFloat, from origin: CGFloat) -> CGFloat {
+            origin + ((value - origin) * scale).rounded() / scale
+        }
+        let x = pixel(frame.minX, from: region.minX)
+        let y = pixel(frame.minY, from: region.minY)
+        return NSRect(x: x, y: y, width: pixel(frame.maxX, from: region.minX) - x,
+                      height: pixel(frame.maxY, from: region.minY) - y)
     }
 
     /// Whether a float, not shown yet or `window`, lies above one that covers the whole window.
@@ -2118,10 +2132,12 @@ enum LxAppSurface {
         }
     }
 
-    private final class PopupViewController: UIViewController, UIGestureRecognizerDelegate {
+    final class PopupViewController: UIViewController, UIGestureRecognizerDelegate {
         let id: String
         let appId: String
         let contentView = UIView()
+        private let shadow = CALayer()
+        private let line = CALayer()
         /// Where the content goes: all of `contentView`, or what the strip leaves of it.
         let contentHost: UIView
         private let placement: FloatPlacement
@@ -2197,6 +2213,11 @@ enum LxAppSurface {
                 view.addGestureRecognizer(edge)
             }
 
+            contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
+            contentView.layer.masksToBounds = true
+            shadow.shadowRadius = 16
+            shadow.shadowOffset = CGSize(width: 0, height: 4)
+            view.layer.addSublayer(shadow)
             placeContent()
             updateFloor()
             NotificationCenter.default.addObserver(
@@ -2204,8 +2225,6 @@ enum LxAppSurface {
             registerForTraitChanges([UITraitUserInterfaceStyle.self, HostRolesTrait.self]) {
                 (controller: PopupViewController, _) in controller.updateFloor()
             }
-            contentView.layer.cornerRadius = fillsScreen ? 0 : LxAppSurface.transientCornerRadius
-            contentView.layer.masksToBounds = true
             contentView.isUserInteractionEnabled = true
             view.addSubview(contentView)
             if hasStrip { layOutStrip() }
@@ -2217,7 +2236,7 @@ enum LxAppSurface {
                 close.tintColor = .white
                 close.backgroundColor = UIColor.black.withAlphaComponent(0.45)
                 close.layer.cornerRadius = 16
-                close.accessibilityLabel = "Close"
+                close.followLanguage { $0.accessibilityLabel = L10n.string("lx_common_close") }
                 close.addTarget(self, action: #selector(closeFullScreen), for: .touchUpInside)
                 view.addSubview(close)
                 NSLayoutConstraint.activate([
@@ -2246,7 +2265,7 @@ enum LxAppSurface {
                 action.layer.shadowOpacity = 0.12
                 action.layer.shadowRadius = 8
                 action.layer.shadowOffset = CGSize(width: 0, height: 2)
-                action.accessibilityLabel = "Back"
+                action.followLanguage { $0.accessibilityLabel = L10n.string("lx_common_back") }
                 action.addTarget(self, action: #selector(goBack), for: .touchUpInside)
                 view.addSubview(action)
                 NSLayoutConstraint.activate([
@@ -2267,6 +2286,16 @@ enum LxAppSurface {
         private func placeContent() {
             let frame = fillsScreen ? view.bounds : placement.frame(in: view.bounds)
             if contentView.frame != frame { contentView.frame = frame }
+            let corners = FloatCorners(region: view.bounds, card: frame, clip: nil)
+            contentView.layer.maskedCorners = corners.card
+            corners.placeLine(line, on: contentView.layer, scale: traitCollection.displayScale)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            shadow.frame = frame
+            shadow.shadowOpacity = corners.room > 0 ? 0.18 : 0
+            shadow.shadowPath = UIBezierPath(
+                roundedRect: shadow.bounds, cornerRadius: contentView.layer.cornerRadius).cgPath
+            CATransaction.commit()
         }
 
         /// The document starts below the strip, and the strip below the status bar and the notch.
@@ -2292,6 +2321,7 @@ enum LxAppSurface {
         /// The card is the floor of what it holds, seen until that draws, and in the strip. A web
         /// address expects the browser's.
         @objc private func updateFloor() {
+            line.borderColor = LxAppAppearanceRegistry.surfaceLine(appId: appId)
             guard page != nil || hasStrip else {
                 contentView.backgroundColor = .systemBackground
                 return

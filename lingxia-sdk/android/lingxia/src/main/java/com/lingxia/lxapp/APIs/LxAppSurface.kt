@@ -26,6 +26,7 @@ import android.widget.ImageView
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.lxapp.CoverLayout
+import com.lingxia.lxapp.SurfaceLine
 import com.lingxia.lxapp.DevServiceMark
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.GpuPage
@@ -100,6 +101,7 @@ internal object LxAppSurface {
         val inAside: Boolean = false,
         /** The card, in the colour of what it holds. */
         val ground: GradientDrawable? = null,
+        val line: SurfaceLine? = null,
         var windowSnapshot: ImmersiveWindowUi.Snapshot? = null,
     )
 
@@ -564,6 +566,11 @@ internal object LxAppSurface {
                     }
                 }
             }
+            if (!fillsScreen) {
+                foreground = SurfaceLine(this, cornerRadiusPx, seatedSheet).apply {
+                    setStroke(1, OverlayPalette.of(activity).separator)
+                }
+            }
             clipToOutline = Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP
             // Full-screen drill-in surfaces are page-like, not cards. Keeping a
             // card elevation here can place the WebView above the back affordance
@@ -634,6 +641,7 @@ internal object LxAppSurface {
             modal = request.modal,
             immersive = immersive,
             ground = ground,
+            line = surface.foreground as? SurfaceLine,
         )
         synchronized(stateLock) {
             entries[request.id] = entry
@@ -1271,6 +1279,7 @@ internal object LxAppSurface {
     fun restyleFloors(activity: Activity) {
         synchronized(stateLock) { entries.values.toList() }.forEach { entry ->
             entry.ground?.setColor(floorColor(activity, entry.appId, entry.id))
+            entry.line?.setStroke(1, OverlayPalette.of(activity).separator)
         }
     }
 
