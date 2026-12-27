@@ -15,7 +15,7 @@ import { WebViewManager } from './WebViewBridge';
 /** What the runtime, which every platform asks, says of a dialog that may show. */
 export interface AdmittedDialog {
   title: string;
-  /** Owed once, when the dialog is gone. */
+  /** Counts the dialog that is gone as one of a row. */
   closed: () => void;
 }
 
@@ -172,7 +172,10 @@ export class WebJsDialogs {
     }
     const dialog: OpenWebJsDialog = new OpenWebJsDialog((given: WebJsDialogAnswer) => {
       this.open.delete(dialog);
-      admitted.closed();
+      // Who typed a password is not being held in a row of dialogs, wrong as it may be.
+      if (login === undefined || !given.accepted) {
+        admitted.closed();
+      }
       answer(given);
     });
     this.open.set(dialog, view);
