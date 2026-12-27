@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Args, Clone)]
 pub struct DesktopOptions {
     /// Acknowledge destructive commands like `window close` (or set
-    /// LXDEV_DESKTOP_ALLOW_DESTRUCTIVE=1)
+    /// LXDEV_ALLOW_DESTRUCTIVE=1)
     #[arg(long, global = true)]
     allow_destructive: bool,
     #[command(subcommand)]

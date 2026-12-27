@@ -370,6 +370,10 @@ pub fn key_press(name: &str, mods: &[Modifier], target: Option<u32>) -> Result<A
         CGEvent::set_flags(Some(&down), flags);
     }
     post_key(&down, route)?;
+    // A sheet or a file dialog of another app drops a key released in the same moment.
+    if let Route::System(_) = route {
+        flush();
+    }
     let up = CGEvent::new_keyboard_event(source().as_deref(), code, false)
         .ok_or_else(|| Error::Failed("could not create keyboard event".into()))?;
     if !flags.is_empty() {

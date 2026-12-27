@@ -131,18 +131,34 @@ fn own_topmost_at(windows: &[HitWindow], x: i32, y: i32, own: u32) -> Option<u32
 pub(super) fn key_window() -> Result<u32> {
     on_main(|| unsafe {
         let app = shared_app()?;
-        let mut window: *mut AnyObject = msg_send![app, keyWindow];
-        if window.is_null() {
-            window = msg_send![app, mainWindow];
-        }
-        if window.is_null() {
+        let window = keyboard_target::<Retained<AnyObject>>(
+            msg_send![app, modalWindow],
+            msg_send![app, keyWindow],
+            msg_send![app, mainWindow],
+            |window| msg_send![&**window, attachedSheet],
+        );
+        let Some(window) = window else {
             return Err(Error::NotFound(
                 "this app has no key window to take keyboard input".into(),
             ));
-        }
-        let number: isize = msg_send![window, windowNumber];
+        };
+        let number: isize = msg_send![&*window, windowNumber];
         Ok(number as u32)
     })
+}
+
+#[cfg(feature = "input")]
+fn keyboard_target<T>(
+    modal: Option<T>,
+    key: Option<T>,
+    main: Option<T>,
+    sheet: impl Fn(&T) -> Option<T>,
+) -> Option<T> {
+    let mut window = modal.or(key).or(main)?;
+    while let Some(child) = sheet(&window) {
+        window = child;
+    }
+    Some(window)
 }
 
 unsafe fn shared_app() -> Result<*mut AnyObject> {
@@ -423,6 +439,22 @@ unsafe fn post(event: &AnyObject) -> Result<()> {
 mod tests {
     use super::{HitWindow, own_topmost_at};
     use crate::model::Rect;
+
+    #[cfg(feature = "input")]
+    #[test]
+    fn keyboard_follows_the_blocking_dialog_and_its_sheets() {
+        use super::keyboard_target;
+        let sheet = |id: &u32| match id {
+            1 => Some(2),
+            2 => Some(3),
+            _ => None,
+        };
+        assert_eq!(keyboard_target(None, None, Some(1), sheet), Some(3));
+        assert_eq!(keyboard_target(None, Some(4), Some(1), sheet), Some(4));
+        assert_eq!(keyboard_target(Some(5), Some(1), Some(1), sheet), Some(5));
+        assert_eq!(keyboard_target(Some(1), Some(4), None, sheet), Some(3));
+        assert_eq!(keyboard_target(None, None, None, sheet), None);
+    }
 
     fn window(id: u32, pid: u32, bounds: (i32, i32, i32, i32), on_top: bool) -> HitWindow {
         HitWindow {

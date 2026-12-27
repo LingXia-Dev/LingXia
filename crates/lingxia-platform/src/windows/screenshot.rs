@@ -951,10 +951,7 @@ impl NativeWindowRaise for Platform {
     ) -> Result<WindowInfo, Error> {
         let window = self.resolve_app_window(window_id).await?;
         raise_window(&window.id, focus)?;
-        list_app_windows()?
-            .into_iter()
-            .find(|listed| listed.id == window.id)
-            .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
+        raised_window(list_app_windows()?, &window.id, focus)
     }
 
     async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
@@ -975,6 +972,20 @@ impl NativeWindowRaise for Platform {
         raise_window(&window.id, false)?;
         Ok(Some(reason))
     }
+}
+
+fn raised_window(windows: Vec<WindowInfo>, id: &str, focus: bool) -> Result<WindowInfo, Error> {
+    let window = windows
+        .into_iter()
+        .find(|listed| listed.id == id)
+        .ok_or_else(|| Error::internal(format!("window {id} closed")))?;
+    // The fresh listing compares each handle with GetForegroundWindow.
+    if focus && !window.focused {
+        return Err(Error::internal(
+            "The system refused to give the requested window foreground focus.",
+        ));
+    }
+    Ok(window)
 }
 
 /// A window's id as the desktop backend writes it (`0x` and the HWND in hex), so an app's own
@@ -1018,7 +1029,28 @@ fn raise_window(id: &str, focus: bool) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_automation_window, window_handle, window_id_of};
+    use super::{WindowInfo, is_automation_window, raised_window, window_handle, window_id_of};
+
+    #[test]
+    fn raising_and_focusing_have_different_postconditions() {
+        let windows = || {
+            ["0x1", "0x2"]
+                .map(|id| WindowInfo {
+                    id: id.into(),
+                    title: String::new(),
+                    focused: id == "0x2",
+                    main: id == "0x1",
+                    visible: true,
+                    width: 800,
+                    height: 600,
+                })
+                .to_vec()
+        };
+        assert!(raised_window(windows(), "0x1", true).is_err());
+        assert!(raised_window(windows(), "0x1", false).is_ok());
+        assert!(raised_window(windows(), "0x2", true).unwrap().focused);
+        assert!(raised_window(windows(), "0x3", false).is_err());
+    }
 
     #[test]
     fn an_app_window_id_is_the_desktop_backends() {

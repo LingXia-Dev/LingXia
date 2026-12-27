@@ -1,6 +1,7 @@
 import Foundation
 #if os(macOS)
 import AppKit
+import WebKit
 import QuartzCore
 import CLingXiaRustAPI
 
@@ -897,7 +898,7 @@ struct GpuHostChrome {
 @objc(LingXiaGpuCapture)
 public final class GpuCapture: NSObject {
     @objc(overlayContentView:into:)
-    public static func overlay(_ contentView: NSView, into rep: NSBitmapImageRep) {
+    public static func overlay(_ contentView: NSView, into rep: NSBitmapImageRep) -> String? {
         GpuPages.overlay(contentView, into: rep)
     }
 }
@@ -1231,14 +1232,23 @@ public enum GpuPages {
     }
 
     /// Draw each GPU page of `contentView`'s window over its cached bitmap, at the page's frame.
-    @MainActor static func overlay(_ contentView: NSView, into rep: NSBitmapImageRep) {
-        guard let context = NSGraphicsContext(bitmapImageRep: rep) else { return }
+    @MainActor static func overlay(_ contentView: NSView, into rep: NSBitmapImageRep) -> String? {
+        // The view cache cannot read the web process's layers, even when it draws the chrome.
+        @MainActor func showsWebContent(_ view: NSView) -> Bool {
+            guard !view.isHidden, view.alphaValue > 0, !view.bounds.isEmpty else { return false }
+            return view is WKWebView || view.subviews.contains { showsWebContent($0) }
+        }
+        if showsWebContent(contentView) { return "the view cache cannot capture web content" }
+        guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
+            return "the view cache has no drawing context"
+        }
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         NSGraphicsContext.current = context
         for view in views.values where view.window === contentView.window && !view.isHiddenOrHasHiddenAncestor {
             // Recovery chrome over the page is part of the window's own bitmap.
-            guard !view.recoveryCovers, let image = view.lastFrame() else { continue }
+            guard !view.recoveryCovers, !view.bounds.isEmpty else { continue }
+            guard let image = view.lastFrame() else { return "a visible GPU page has no frame" }
             let frame = view.convert(view.bounds, to: contentView)
             let rect = contentView.isFlipped
                 ? CGRect(x: frame.minX, y: contentView.bounds.height - frame.maxY, width: frame.width, height: frame.height)
@@ -1254,8 +1264,11 @@ public enum GpuPages {
             cg.restoreGState()
             drawViewsAbove(view, upTo: contentView)
         }
-        GpuOverlays.capture(over: contentView, into: context.cgContext)
+        guard GpuOverlays.capture(over: contentView, into: context.cgContext) else {
+            return "a visible GPU overlay has no frame"
+        }
         context.flushGraphics()
+        return nil
     }
 
     /// Chrome stacked over a page (a simulated device's bars) covers its frame on screen too.

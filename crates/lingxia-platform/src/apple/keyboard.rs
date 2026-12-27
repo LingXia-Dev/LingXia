@@ -52,19 +52,14 @@ async fn perform_app_keyboard_macos(
         _ => None,
     };
     let action = request.action;
-    if let AppKeyboardAction::Press { key, .. } = &action {
-        resolve_key(key).map_err(Error::invalid_arg)?;
-    }
-
-    let (tx, rx) = oneshot::channel::<Result<String, String>>();
+    let (tx, rx) = oneshot::channel();
 
     DispatchQueue::main().exec_async(move || {
         let _ = tx.send(perform_app_keyboard_on_main(target_window_number, &action));
     });
 
     let window_id = match timeout(KEYBOARD_TIMEOUT, rx).await {
-        Ok(Ok(Ok(id))) => id,
-        Ok(Ok(Err(err))) => return Err(Error::internal(err)),
+        Ok(Ok(result)) => result?,
         Ok(Err(_)) => {
             return Err(Error::internal(
                 "app keyboard request was canceled".to_string(),
@@ -86,7 +81,7 @@ async fn perform_app_keyboard_macos(
 fn perform_app_keyboard_on_main(
     target_window_number: Option<i64>,
     action: &AppKeyboardAction,
-) -> Result<String, String> {
+) -> Result<String, Error> {
     use super::mouse::resolve_window;
     use objc2::runtime::AnyObject;
     use objc2::{class, msg_send};
@@ -95,25 +90,25 @@ fn perform_app_keyboard_on_main(
         let app_class = class!(NSApplication);
         let app: *mut AnyObject = msg_send![app_class, sharedApplication];
         if app.is_null() {
-            return Err("NSApplication.sharedApplication is null".to_string());
+            return Err(Error::internal("NSApplication.sharedApplication is null"));
         }
 
         let Some(window) = resolve_window(app, target_window_number) else {
-            return match target_window_number {
-                Some(id) => Err(format!("no NSWindow with windowNumber={} in this app", id)),
-                None => Err("no NSWindow available for keyboard input".to_string()),
-            };
+            return Err(Error::internal(match target_window_number {
+                Some(id) => format!("no NSWindow with windowNumber={} in this app", id),
+                None => "no NSWindow available for keyboard input".to_string(),
+            }));
         };
         let window_number: isize = msg_send![window, windowNumber];
 
-        // Key events need a key window, not one in front; hand activation back to the app the
-        // user was in.
+        // Restore another app's activation without undoing a shortcut that hid this app.
+        let active: bool = msg_send![app, isActive];
         let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
         let previous: *mut AnyObject = msg_send![workspace, frontmostApplication];
         let _: () = msg_send![window, makeKeyWindow];
         let result = dispatch_action(window, action);
         let current: *mut AnyObject = msg_send![workspace, frontmostApplication];
-        if !previous.is_null() && current != previous {
+        if !active && !previous.is_null() && current != previous {
             let _: bool = msg_send![previous, activateWithOptions: 0usize];
         }
         result?;
@@ -126,7 +121,7 @@ fn perform_app_keyboard_on_main(
 fn dispatch_action(
     window: *mut objc2::runtime::AnyObject,
     action: &AppKeyboardAction,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     use objc2_app_kit::NSEventModifierFlags;
 
     match action {
@@ -154,10 +149,10 @@ fn dispatch_action(
             Ok(())
         }
         AppKeyboardAction::Press { key, modifiers } => {
-            let (key_code, characters) = resolve_key(key)?;
-            let flags = modifier_flags(modifiers);
-            post_key(window, key_code, characters, flags, true)?;
-            post_key(window, key_code, characters, flags, false)
+            let (key_code, characters, flags) =
+                resolve_press(key, modifiers).map_err(Error::invalid_arg)?;
+            post_key(window, key_code, &characters, flags, true)?;
+            post_key(window, key_code, &characters, flags, false)
         }
     }
 }
@@ -165,7 +160,7 @@ fn dispatch_action(
 /// Maps a key name to its macOS virtual keycode and the character it emits
 /// (so `insertText:`/key bindings on the focused control fire correctly).
 #[cfg(target_os = "macos")]
-fn resolve_key(name: &str) -> Result<(u16, &'static str), String> {
+fn named_key(name: &str) -> Result<(u16, &'static str), String> {
     Ok(match name.to_ascii_lowercase().as_str() {
         "return" | "enter" => (36, "\r"),
         "tab" => (48, "\t"),
@@ -176,8 +171,53 @@ fn resolve_key(name: &str) -> Result<(u16, &'static str), String> {
         "right" => (124, "\u{f703}"),
         "down" => (125, "\u{f701}"),
         "up" => (126, "\u{f700}"),
+        "home" => (115, "\u{f729}"),
+        "end" => (119, "\u{f72b}"),
+        "pageup" => (116, "\u{f72c}"),
+        "pagedown" => (121, "\u{f72d}"),
         other => return Err(format!("unknown key name: {other}")),
     })
+}
+
+#[cfg(target_os = "macos")]
+fn resolve_press(
+    key: &str,
+    modifiers: &[AppKeyboardModifier],
+) -> Result<(u16, String, objc2_app_kit::NSEventModifierFlags), String> {
+    use objc2_app_kit::NSEventModifierFlags as Flags;
+
+    let mut flags = modifier_flags(modifiers);
+    let mut chars = key.chars();
+    if let (Some(ch), None) = (chars.next(), chars.next()) {
+        let layout = layout::keys();
+        let ch = if modifiers.is_empty() {
+            ch
+        } else {
+            ch.to_ascii_lowercase()
+        };
+        let &(code, shift) = layout
+            .get(&ch)
+            .ok_or_else(|| format!("unknown key name: {key}"))?;
+        if shift {
+            flags |= Flags::Shift;
+        }
+        let ch = if flags.contains(Flags::Shift) {
+            layout
+                .iter()
+                .find_map(|(&c, &k)| (k == (code, true)).then_some(c))
+                .unwrap_or(ch)
+        } else {
+            ch
+        };
+        return Ok((code, ch.to_string(), flags));
+    }
+    let (code, text) = named_key(key)?;
+    let text = if code == 48 && flags.contains(Flags::Shift) {
+        "\u{19}"
+    } else {
+        text
+    };
+    Ok((code, text.to_owned(), flags))
 }
 
 #[cfg(target_os = "macos")]
@@ -203,7 +243,7 @@ fn post_key(
     characters: &str,
     modifiers: objc2_app_kit::NSEventModifierFlags,
     is_down: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     use super::mouse::send_event_to_window;
     use objc2::msg_send;
     use objc2_app_kit::{NSEvent, NSEventType};
@@ -229,9 +269,16 @@ fn post_key(
             false,
             key_code,
         )
-        .ok_or_else(|| "failed to create key event".to_string())?;
+        .ok_or_else(|| Error::internal("failed to create key event"))?;
 
-        send_event_to_window(window, event.as_ref());
+        // AppKit looks up menu key equivalents in the application before dispatch to the window.
+        if modifiers.contains(objc2_app_kit::NSEventModifierFlags::Command) {
+            let app: *mut objc2::runtime::AnyObject =
+                msg_send![objc2::class!(NSApplication), sharedApplication];
+            let _: () = msg_send![app, sendEvent: &*event];
+        } else {
+            send_event_to_window(window, event.as_ref());
+        }
     }
 
     Ok(())
@@ -246,12 +293,12 @@ fn post_layout_key(
     ch: char,
     shift: bool,
     is_down: bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     use objc2_app_kit::NSEvent;
     use objc2_core_graphics::{CGEvent, CGEventFlags};
 
-    let event =
-        CGEvent::new_keyboard_event(None, code, is_down).ok_or("failed to create key event")?;
+    let event = CGEvent::new_keyboard_event(None, code, is_down)
+        .ok_or_else(|| Error::internal("failed to create key event"))?;
     let flags = if shift {
         CGEventFlags::MaskShift
     } else {
@@ -262,7 +309,8 @@ fn post_layout_key(
     let units = ch.encode_utf16(&mut units);
     unsafe {
         CGEvent::keyboard_set_unicode_string(Some(&event), units.len() as _, units.as_ptr());
-        let ns = NSEvent::eventWithCGEvent(&event).ok_or("failed to convert key event")?;
+        let ns = NSEvent::eventWithCGEvent(&event)
+            .ok_or_else(|| Error::internal("failed to convert key event"))?;
         super::mouse::send_event_to_window(window, ns.as_ref());
     }
     Ok(())
@@ -375,8 +423,34 @@ mod tests {
     #[link(name = "Carbon", kind = "framework")]
     unsafe extern "C" {}
 
+    /// The system aborts a process that reads the layout on two threads at once.
+    static LAYOUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn shortcuts_use_the_current_layout_and_explicit_modifiers() {
+        use super::{AppKeyboardModifier::*, resolve_press};
+        use objc2_app_kit::NSEventModifierFlags as Flags;
+
+        let _turn = LAYOUT.lock().unwrap();
+        let h = super::layout::keys()[&'h'].0;
+        assert_eq!(
+            resolve_press("H", &[Command]).unwrap(),
+            (h, "h".into(), Flags::Command)
+        );
+        assert_eq!(
+            resolve_press("h", &[Shift, Command]).unwrap(),
+            (h, "H".into(), Flags::Command | Flags::Shift)
+        );
+        assert_eq!(
+            resolve_press("Tab", &[Shift]).unwrap(),
+            (48, "\u{19}".into(), Flags::Shift)
+        );
+        assert!(resolve_press("unknown", &[Command]).is_err());
+    }
+
     #[test]
     fn the_current_layout_types_letters_and_their_capitals() {
+        let _turn = LAYOUT.lock().unwrap();
         let keys = super::layout::keys();
         for ch in 'a'..='z' {
             let (code, shift) = keys[&ch];

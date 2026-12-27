@@ -65,8 +65,11 @@ The simulated device and display language, Runner sessions only.
 The session's native host windows, chrome, feedback overlay (toasts and
 dialogs) and real OS gestures.
 
-- `host focus` brings the window to the front; the app raises its own window,
-  so no Accessibility grant is needed.
+- `host focus` brings the window forward without an Accessibility grant.
+  On Windows it fails if the system keeps another window in front.
+- `host pointer scroll --dy` scrolls down for positive values and up for negative ones.
+- Use `host key press h --modifier meta` for Command+H and `host key press tab --modifier shift` for Shift+Tab.
+- `host gesture swipe --window` takes window content coordinates. Start over the view to scroll.
 - Screenshot JSON returns `window_id`, content size and pixel scale. Pointer
   coordinates are content pixels on Windows and content points on macOS;
   divide Retina screenshot positions by the scale.

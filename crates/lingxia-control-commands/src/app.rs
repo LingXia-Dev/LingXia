@@ -67,7 +67,7 @@ pub enum AppCommand {
 pub enum KeyCommand {
     /// Type literal text into the focused control
     Type(KeyTypeOptions),
-    /// Press a named key (return, tab, escape, delete, space, arrows)
+    /// Press a key with optional modifiers
     Press(KeyPressOptions),
 }
 
@@ -85,7 +85,7 @@ pub struct KeyTypeOptions {
 
 #[derive(Args, Clone)]
 pub struct KeyPressOptions {
-    /// Key name: return, tab, escape, delete, space, left, right, up, down
+    /// A single character or a named key (return, tab, escape, delete, space, arrows)
     key: String,
     /// Modifier keys held during the press (repeatable: ctrl, shift, alt, meta)
     #[arg(long = "modifier", value_enum)]
@@ -209,7 +209,7 @@ pub struct PointerScrollOptions {
     /// Horizontal scroll delta in platform window-content units
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dx: f64,
-    /// Vertical scroll delta in platform window-content units
+    /// Vertical scroll delta in platform window-content units (positive scrolls down)
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dy: f64,
     #[command(flatten)]

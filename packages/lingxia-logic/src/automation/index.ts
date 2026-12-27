@@ -1660,9 +1660,9 @@ export interface PageDriver {
     page?: string;
   }): Promise<number>;
   /**
-   * Resolves once the GPU page took a pointer input past `after` and committed what it did,
-   * as a semantic act returns.
-   * @throws {E_TIMEOUT} No input reached the page (the press was lost), or it did not settle.
+   * Waits for the press past `after` to end and its effects to commit. A release
+   * taken by another view holds the page for at most 300 ms.
+   * @throws {E_TIMEOUT} No input reached the page, or it did not settle.
    * @throws {E_NOT_SUPPORTED} A WebView page.
    */
   settle(options: PageSettleOptions): Promise<void>;
@@ -4418,7 +4418,7 @@ export interface PointerDragOptions extends WindowRef {
 export interface PointerScrollOptions extends PointerAtOptions {
   /** Horizontal scroll delta in page pixels. */
   dx?: number;
-  /** Vertical scroll delta in page pixels. */
+  /** Vertical scroll delta in page pixels. Positive scrolls down. */
   dy?: number;
 }
 
@@ -4755,7 +4755,7 @@ export interface KeyTypeOptions extends WindowRef {
 
 /** Options of `key.press`. */
 export interface KeyPressOptions extends WindowRef {
-  /** Key name: `return`, `tab`, `escape`, `delete`, `space`, arrows. */
+  /** A printable character or a named key (`return`, `tab`, `escape`, `delete`, `space`, arrows). */
   key: string;
   /** Modifiers held during the key. */
   modifiers?: readonly KeyModifier[];

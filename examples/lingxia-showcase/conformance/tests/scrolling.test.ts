@@ -1,5 +1,21 @@
 import { expect, test } from '@lingxia/test';
+import { rawAutomation } from '@lingxia/test/runner';
 import { openDemo } from './open-demo';
+
+test('a window swipe scrolls the list under its starting point', { covers: ['view:scroll'], start: openDemo('edges') }, async (t) => {
+  const os = globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLowerCase();
+  if (os !== 'macos' && os !== 'windows') t.skip('needs a desktop trackpad');
+  const list = t.app.view.testId('lab-edges-scroll');
+  const state = t.app.view.testId('lab-edges-state');
+  await list.scrollIntoView();
+  await expect(state).toHaveAttribute('data-state', 'start=true end=false');
+  const box = await list.boundingBox();
+  const { windowPoint: [x, y] } = await rawAutomation().lxapp().page.gesture.receiver({
+    x: box.x + box.width / 2, y: box.y + box.height / 2,
+  });
+  await t.app.gesture.swipe({ from: [x, y], to: [x, y - 40] });
+  await expect(state).toHaveAttribute('data-state', 'start=false end=false');
+});
 
 test('a long list filters as its field is typed in, takes a tap on a row and a fling to its end', { covers: ['view:input', 'view:list'], start: openDemo('filter') }, async (t) => {
   const view = t.app.view;

@@ -156,9 +156,9 @@ page instance. They advance independently.
 - **Moving between aside and main does not restart.** Dragging an aside's tab
   onto the sidebar, clicking its Pin, or `lx.control.workspace.open({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
-  kept; the previous main gets `onHide` (`switchAway`). Desktop only: mobile
-  hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
-  the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
+  kept; the previous main gets `onHide` (`switchAway`). Only iPhone and iPad
+  reject moves with `E_NOT_SUPPORTED`. The root main and an app already open in
+  the other role return `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
 - **`onLaunch` may pick the start page,** which shows when nothing asked for
   opens: return a page or tab target (local decisions only). Closed and opened again with its
   Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.

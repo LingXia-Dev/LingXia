@@ -217,6 +217,7 @@ mod mac {
         scale: (f64, f64),
         last: (f64, f64),
         cursor: Option<(f64, f64)>,
+        window_scroll: bool,
         scrolled: bool,
         began: Instant,
     }
@@ -817,6 +818,7 @@ mod mac {
     #[derive(Clone, Copy)]
     enum Scroll {
         Phase(u32),
+        WindowPhase(u32),
         Momentum(u32),
     }
 
@@ -867,7 +869,7 @@ mod mac {
             CGEvent::set_double_value_field(Some(&event), field(96), dy);
             CGEvent::set_double_value_field(Some(&event), field(97), dx);
             let (scroll, momentum) = match phase {
-                Scroll::Phase(p) => (p, 0),
+                Scroll::Phase(p) | Scroll::WindowPhase(p) => (p, 0),
                 Scroll::Momentum(p) => (0, p),
             };
             CGEvent::set_integer_value_field(Some(&event), field(99), i64::from(scroll));
@@ -883,13 +885,9 @@ mod mac {
                 },
             );
             let ns = NSEvent::eventWithCGEvent(&event).ok_or("failed to convert scroll event")?;
-            if let Scroll::Momentum(_) = phase {
-                // NSWindow.sendEvent drops synthesized momentum-phase scrolls, so they
-                // go to the view under the point, as the window routed the gesture.
-                let frame: *mut AnyObject = msg_send![content, superview];
-                let host = if frame.is_null() { content } else { frame };
-                let hit: *mut AnyObject = msg_send![host, hitTest: point];
-                let view = if hit.is_null() { content } else { hit };
+            if matches!(phase, Scroll::WindowPhase(_) | Scroll::Momentum(_)) {
+                // A synthesized scroll has no window. Hit-test its anchor as for a pointer wheel.
+                let view = super::super::mouse::view_at(content, point).unwrap_or(content);
                 let ptr = ns.as_ref() as *const NSEvent as *mut AnyObject;
                 let _: () = msg_send![view, scrollWheel: ptr];
             } else {
@@ -1022,11 +1020,43 @@ mod mac {
                 "a mouse gesture cannot be cancelled; end it with up",
             ));
         }
+        let window_scroll = continued.map_or(
+            input == GestureInput::Trackpad
+                && matches!(request.target, GestureTarget::Window { .. }),
+            |held| held.window_scroll,
+        );
+        let scroll_phase = move |phase| {
+            if window_scroll {
+                Scroll::WindowPhase(phase)
+            } else {
+                Scroll::Phase(phase)
+            }
+        };
         let (window, origin, scale) = match continued {
             Some(held) => (held.window, held.origin, held.scale),
             None => {
                 let target = request.target.clone();
-                on_main(move || resolve_target(&target)).await?
+                let anchor = points.first().map(|p| (p.x, p.y));
+                on_main(move || {
+                    let resolved = resolve_target(&target)?;
+                    let Some((x, y)) = anchor.filter(|_| window_scroll) else {
+                        return Ok(resolved);
+                    };
+                    let (host, content) = content_view_of(resolved.0)?;
+                    let point = content_point_to_window_point(content, x, y)?;
+                    // A popup covering the first point owns the whole swipe, including momentum.
+                    unsafe {
+                        let (child, _) = receiving_window(host, point);
+                        if child == host {
+                            return Ok(resolved);
+                        }
+                        let screen = msg_send![host, convertPointToScreen: point];
+                        let (_, local) = point_from_screen(child, screen)?;
+                        let number: isize = msg_send![child, windowNumber];
+                        Ok((number as i64, (local.0 - x, local.1 - y), resolved.2))
+                    }
+                })
+                .await?
             }
         };
         let started = Instant::now();
@@ -1065,7 +1095,7 @@ mod mac {
                     } else {
                         CHANGED
                     };
-                    post_scroll(window, cx, cy, dx, dy, Scroll::Phase(phase)).map(|_| true)
+                    post_scroll(window, cx, cy, dx, dy, scroll_phase(phase)).map(|_| true)
                 }
             })
             .await?;
@@ -1086,6 +1116,7 @@ mod mac {
                         scale,
                         last: (x, y),
                         cursor,
+                        window_scroll,
                         scrolled: continued.is_some_and(|held| held.scrolled) || events > 0,
                         began,
                     },
@@ -1116,7 +1147,7 @@ mod mac {
                         } else {
                             ENDED
                         };
-                        post_scroll(window, cx, cy, 0.0, 0.0, Scroll::Phase(phase))
+                        post_scroll(window, cx, cy, 0.0, 0.0, scroll_phase(phase))
                     }
                 })
                 .await?;

@@ -69,12 +69,13 @@ public enum GpuOverlays {
     }
 
     /// Draw the overlays over `contentView`'s window into a capture of that content view.
-    @MainActor static func capture(over contentView: NSView, into context: CGContext) {
+    @MainActor static func capture(over contentView: NSView, into context: CGContext) -> Bool {
         for host in hosts.values where host.parent === contentView.window && host.window.isVisible {
-            guard let image = host.view.lastFrame(), let parent = host.parent else { continue }
+            guard let image = host.view.lastFrame(), let parent = host.parent else { return false }
             let rect = contentView.convert(parent.convertFromScreen(host.window.frame), from: nil)
             context.draw(image, in: rect)
         }
+        return true
     }
 }
 

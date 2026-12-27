@@ -71,7 +71,7 @@ pub(crate) async fn take_app_screenshot_with_info(
 
 /// Bring a host app window in front of other apps' windows, activating the
 /// app and making the window key. The app raises its own window, so this
-/// needs no Accessibility permission. macOS only for now.
+/// needs no Accessibility permission.
 pub(crate) async fn focus_app_window(
     window_id: Option<&str>,
 ) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
@@ -142,8 +142,14 @@ pub(crate) async fn perform_app_keyboard(
     // the platform's input path for both.
     #[cfg(feature = "devtool")]
     if let Some(app) = lxapp::try_get(&lxapp::get_current_lxapp().0) {
+        // AppKit handles window and menu shortcuts. The in-process path takes Shift alone.
+        use lingxia_platform::traits::keyboard::{AppKeyboardAction, AppKeyboardModifier};
+        let native_chord = cfg!(target_os = "macos")
+            && matches!(&request.action, AppKeyboardAction::Press { modifiers, .. }
+                if modifiers.iter().any(|m| *m != AppKeyboardModifier::Shift));
         let target_overlay = request.window_id.as_deref() == Some("overlay")
-            || (matches!(request.window_id.as_deref(), None | Some("focused"))
+            || (!native_chord
+                && matches!(request.window_id.as_deref(), None | Some("focused"))
                 && lxapp::automation::feedback_state(&app)
                     .get("focused")
                     .and_then(|v| v.as_bool())
@@ -156,11 +162,11 @@ pub(crate) async fn perform_app_keyboard(
                 modifier_reliability: None,
             });
         }
-        // A GPU page takes keys in-process: the platform path makes the window key and front.
         if matches!(
             request.window_id.as_deref(),
             None | Some("focused") | Some("main")
-        ) && lxapp::automation::page_is_gpu(&app, None)
+        ) && !native_chord
+            && lxapp::automation::page_is_gpu(&app, None)
         {
             lxapp::automation::gpu_page_keyboard(&app, &request.action).await?;
             let window =

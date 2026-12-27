@@ -150,13 +150,33 @@ fn post_wheel_message(
     unsafe {
         let _ = ClientToScreen(target, &mut screen);
     }
-    let delta = (amount * f64::from(WHEEL_DELTA)) as i16;
-    let wparam = WPARAM((delta as u16 as usize) << 16);
+    let wparam = wheel_param(message, amount);
     let lparam = LPARAM(((screen.y as isize) << 16) | (screen.x as isize & 0xFFFF));
     unsafe {
         WindowsAndMessaging::PostMessageW(Some(target), message, wparam, lparam)
             .map_err(|err| Error::internal(format!("PostMessageW failed: {err}")))
     }
+}
+
+fn wheel_param(message: u32, amount: f64) -> WPARAM {
+    // Positive wheel units go up on the vertical axis and right on the horizontal axis.
+    let units = if message == WindowsAndMessaging::WM_MOUSEWHEEL {
+        -amount
+    } else {
+        amount
+    };
+    let delta = (units * f64::from(WHEEL_DELTA)) as i16;
+    WPARAM((delta as u16 as usize) << 16)
+}
+
+#[test]
+fn positive_scroll_goes_down_and_right_without_modifier_keys() {
+    use WindowsAndMessaging::{WM_MOUSEHWHEEL, WM_MOUSEWHEEL};
+    let down = wheel_param(WM_MOUSEWHEEL, 1.0);
+    assert_eq!(down.0 & 0xffff, 0);
+    assert_eq!((down.0 >> 16) as i16, -120);
+    assert_eq!((wheel_param(WM_MOUSEWHEEL, -0.5).0 >> 16) as i16, 60);
+    assert_eq!((wheel_param(WM_MOUSEHWHEEL, 1.0).0 >> 16) as i16, 120);
 }
 
 /// Walks `ChildWindowFromPointEx` down from `window` to the deepest child
