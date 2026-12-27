@@ -434,7 +434,7 @@ object Lingxia {
         ownerAppId: String = "",
         ownerSessionId: Long = 0L
     ): String {
-        Log.d(TAG, "launchWithUrl called with URI: $uri, target: $target")
+        Log.d(TAG, "launchWithUrl called with a ${schemeOf(uri)} address, target: $target")
         // Mobile uses a single in-app browser experience: "self",
         // "new_browser_tab" and "aside" all open there; an aside tab carries
         // the aside flag so compact chrome applies its one-row group policy.
@@ -461,7 +461,7 @@ object Lingxia {
                     )
                     activity.runOnUiThread {
                         if (!launchExternalUrl(activity, uri, 0)) {
-                            Log.w(TAG, "No external handler for URL: $uri")
+                            Log.w(TAG, "No external handler for a ${schemeOf(uri)} address")
                         }
                     }
                     return ""
@@ -478,7 +478,7 @@ object Lingxia {
                     )
                     activity.runOnUiThread {
                         if (!launchExternalUrl(activity, uri, 0)) {
-                            Log.w(TAG, "No external handler for URL: $uri")
+                            Log.w(TAG, "No external handler for a ${schemeOf(uri)} address")
                         }
                     }
                     return ""
@@ -497,7 +497,7 @@ object Lingxia {
         if (activity != null) {
             activity.runOnUiThread {
                 if (!launchExternalUrl(activity, uri, 0)) {
-                    Log.w(TAG, "No external handler for URL: $uri")
+                    Log.w(TAG, "No external handler for a ${schemeOf(uri)} address")
                 }
             }
             return ""
@@ -507,7 +507,7 @@ object Lingxia {
             return ""
         }
         if (!launchExternalUrl(ctx, uri, 0)) {
-            Log.w(TAG, "No external handler for URL: $uri")
+            Log.w(TAG, "No external handler for a ${schemeOf(uri)} address")
         }
         return ""
     }
@@ -543,6 +543,9 @@ object Lingxia {
             false
         }
     }
+
+    /** All of [uri] a log may hold: such an address may carry a token. */
+    private fun schemeOf(uri: String) = uri.substringBefore(':', "") + ":"
 
     private fun launchExternalUrl(context: Context, uri: String, depth: Int): Boolean {
         if (depth > 2) return false
@@ -586,7 +589,7 @@ object Lingxia {
             false
         } catch (e: Exception) {
             // Its message may name the whole address.
-            LxLog.e(TAG, "Failed to open a ${uri.substringBefore(':')}: address: ${e.javaClass.simpleName}")
+            LxLog.e(TAG, "Failed to open a ${schemeOf(uri)} address: ${e.javaClass.simpleName}")
             false
         }
     }
