@@ -161,6 +161,10 @@ browser:
   copy_link_address: "复制链接"
   copy_image: "复制图片"
   download_image: "下载图片"
+  download_media: "下载媒体文件"
+  download_linked_file: "下载链接的文件"
+  download_pdf: "下载 PDF"
+  download_file: "下载文件"
   image_not_copied: "无法复制图片"
 
 # 下拉刷新的读屏播报（移动端原生壳）

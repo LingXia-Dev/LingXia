@@ -161,6 +161,10 @@ browser:
   copy_link_address: "Copy Link"
   copy_image: "Copy Image"
   download_image: "Download Image"
+  download_media: "Download Media"
+  download_linked_file: "Download Linked File"
+  download_pdf: "Download PDF"
+  download_file: "Download File"
   image_not_copied: "Couldn't copy the image"
 
 # Pull-to-refresh screen-reader announcements (native shells)
