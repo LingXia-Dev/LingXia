@@ -1569,7 +1569,7 @@ impl LxApp {
             if self.enters_unseen() {
                 if by_open {
                     if !self.told_shown() {
-                        *held = join_shows(held.take(), payload_json);
+                        *held = payload_json;
                     }
                     self.open_settled();
                     self.opening_moved.send_replace(());
@@ -1581,10 +1581,6 @@ impl LxApp {
         if show.is_none() {
             return self.tell_app_service(event, payload_json, reveal);
         }
-        let show = match by_open {
-            true => join_shows(show, payload_json),
-            false => show,
-        };
         self.tell_app_service(AppServiceEvent::OnShow, show, false)?;
         if !by_open {
             crate::lxapp::notify_current_page_host_visibility(&self.appid, true);
@@ -1629,7 +1625,7 @@ impl LxApp {
     fn tell_app_service(
         &self,
         event: AppServiceEvent,
-        payload_json: Option<String>,
+        mut payload_json: Option<String>,
         reveal: bool,
     ) -> Result<(), lingxia_error::Error> {
         let mut returns = false;
@@ -1672,6 +1668,15 @@ impl LxApp {
                     drop(turn);
                     self.tell_due_page_show();
                     return Ok(());
+                }
+                if !by_host {
+                    // Whoever tells it, and in whichever order: the first show is the open, and
+                    // every later one a return.
+                    let reason = match opened {
+                        true => crate::lifecycle::AppServiceEventReason::SwitchBack,
+                        false => crate::lifecycle::AppServiceEventReason::Open,
+                    };
+                    payload_json = Some(reason.to_args());
                 }
                 returns = opened && !by_host && self.is_desktop_main();
             }
@@ -2007,10 +2012,20 @@ impl LxApp {
 
     /// This lxapp's main came to the front of a desktop window that can be seen.
     pub(crate) fn enter_front(&self) {
-        // The one entrance an open causes is told by that open.
-        if !self.open_settled() && self.is_opened() {
+        // The one entrance an open causes is told by that open. Locked, so that an open nobody
+        // could see until now has left its show by then, or finds that it can be seen.
+        let told_by_open = {
+            let _held = self.held_show();
+            self.open_settled()
+        };
+        if !told_by_open && self.is_opened() {
             self.show_revealed();
         }
+    }
+
+    /// An open begins that sends its `onShow` itself.
+    pub(crate) fn expect_show(&self) {
+        self.show_due.store(true, Ordering::SeqCst);
     }
 
     /// The open under way told its show, ended without one, or caused its entrance: from here on
@@ -2028,14 +2043,6 @@ fn is_by_host(payload: Option<&str>) -> bool {
 fn reason_of(payload: Option<&str>) -> Option<String> {
     let args = serde_json::from_str::<serde_json::Value>(payload?).ok()?;
     args.get("reason")?.as_str().map(str::to_owned)
-}
-
-/// The one show to tell once an lxapp can be seen. The session's first stays its first.
-fn join_shows(held: Option<String>, next: Option<String>) -> Option<String> {
-    match held {
-        Some(held) if reason_of(Some(&held)).as_deref() == Some("open") => Some(held),
-        _ => next,
-    }
 }
 
 fn leave_outcome(position: Option<usize>, depth: usize, pinned: bool, closed: bool) -> Leave {

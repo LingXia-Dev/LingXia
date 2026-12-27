@@ -5492,7 +5492,7 @@ impl LxApp {
         let open = self.is_opened() && self.current_page().is_ok();
         let opening = self.status() == LxAppSessionStatus::Opening;
         if open || !claimed && (opening || !names_page) {
-            self.show_due.store(true, Ordering::SeqCst);
+            self.expect_show();
             return self.reenter(options).inspect_err(|_| {
                 self.open_settled();
                 if claimed {
@@ -5510,7 +5510,7 @@ impl LxApp {
             self.session.revive();
         }
         let asked_by_opener = options.opener.is_some();
-        self.show_due.store(true, Ordering::SeqCst);
+        self.expect_show();
         let result = self.open_claimed(options);
         if result.is_err() {
             self.open_settled();
