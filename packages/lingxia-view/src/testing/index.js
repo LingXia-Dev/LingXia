@@ -1,34 +1,29 @@
 // The authors' test entry: elements by role, name, text and test id, acted on with the device
 // tests' verbs. Built on the wire screen; nothing here exposes a wire node or field name.
+import { authoringRules, options } from '../generated/contract.js';
 import { defaultEnv, render as renderWire, textOf } from './wire.js';
 
 export { defaultEnv };
 
-// The roles `getByRole` finds: `LocatorRole` in @lingxia/test, kept equal by a test.
-const roles = Object.freeze(['button', 'link', 'heading', 'textbox', 'checkbox', 'switch', 'radio', 'radiogroup',
-  'slider', 'img', 'list', 'listitem', 'dialog', 'alert', 'status', 'combobox', 'menu', 'menuitem', 'progressbar',
-  'alertdialog', 'group', 'tooltip', 'tablist', 'tab', 'tabpanel', 'toolbar', 'tree', 'treeitem', 'listbox', 'option',
-  'menuitemcheckbox', 'menuitemradio']);
+// A spinbutton adds stepping to a text field, which still projects as a textbox.
+const authored = new Set(options.role.filter(role => role !== 'spinbutton'));
+const roles = Object.freeze(['button', 'link', 'textbox', 'checkbox', 'switch', 'slider', ...authored]);
 const known = new Set(roles);
 
 // Mirrors the engine's semantic projection (crates/lingxia-view/src/semantics/projection.rs).
 // Authored roles a button or link keeps; any other role on one reads as a button.
-const controlRoles = new Set(['gridcell', 'columnheader', 'rowheader', 'option', 'menuitem', 'tab', 'radio', 'treeitem',
-  'menuitemcheckbox', 'menuitemradio', 'combobox']);
+const controlRoles = new Set(authoringRules.elementRole.button.roles);
 // Named only by a label; their content is not their name.
 const labelOnly = new Set(['img', 'slider', 'radiogroup', 'list', 'dialog', 'alertdialog', 'group', 'combobox', 'grid',
   'listbox', 'menu', 'tablist', 'tabpanel', 'toolbar', 'tree', 'row', 'progressbar', 'video', 'webview', 'scroll']);
 // Named by a label, else by their text.
 const labelFirst = new Set(['heading', 'listitem', 'alert', 'status', 'tooltip', 'gridcell', 'columnheader', 'rowheader',
   'option', 'menuitem', 'tab', 'treeitem', 'menuitemcheckbox', 'menuitemradio']);
-const authored = new Set(['heading', 'list', 'listitem', 'dialog', 'alert', 'grid', 'gridcell', 'columnheader', 'rowheader',
-  'listbox', 'option', 'menu', 'menuitem', 'progressbar', 'combobox', 'alertdialog', 'group', 'tooltip', 'img', 'tablist',
-  'tab', 'tabpanel', 'radiogroup', 'radio', 'toolbar', 'tree', 'treeitem', 'row', 'menuitemcheckbox', 'menuitemradio']);
 const interactive = new Set(['button', 'link', 'checkbox', 'switch', 'input', 'textarea', 'select', 'slider']);
 const composed = new Set(['button', 'checkbox', 'switch']);
 const editors = new Set(['input', 'textarea']);
 
-/** The engine's role for a node, including the ones `getByRole` does not take (`scroll`, `video`, `grid`, …); null for text and plain views. */
+/** The engine's role for a node, including the ones `getByRole` does not take (`scroll`, `video`, `webview`); null for text and plain views. */
 function engineRole(node) {
   const { tag, props } = node;
   const role = props.role;
