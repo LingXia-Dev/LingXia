@@ -33,13 +33,29 @@ impl<A: PlatformAdapter> Inner<A> {
             }
             main.snapshot.is_some().then_some(hold_time)
         };
-        let Some(hold_time) = presented else {
-            return;
-        };
+        if let Some(hold_time) = presented {
+            self.video_events(hold_time, None);
+        }
+    }
+
+    /// No refresh ticks for a page that cannot show its videos, so each of its frames looks
+    /// whether one of them has to fail.
+    pub(super) fn videos_on_present(self: &Arc<Self>) {
+        let shown = self.adapter.shows_video();
+        if std::mem::replace(&mut self.main().videos_unshown, !shown) || !shown {
+            self.video_events(false, Some(shown));
+        }
+    }
+
+    /// Players' news to the page, after `shown`: whether it can show them from now on.
+    fn video_events(self: &Arc<Self>, hold_time: bool, shown: Option<bool>) {
         let page = self.lifecycle.page();
         self.work(
             Guard::Page(page),
             move |inner, session| {
+                if let Some(shown) = shown {
+                    crate::renderer::video_shown(session.video_scope(), shown);
+                }
                 if !session.dispatch_video_events(hold_time)? {
                     return Ok(None);
                 }

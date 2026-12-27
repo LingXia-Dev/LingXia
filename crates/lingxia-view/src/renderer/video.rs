@@ -777,6 +777,10 @@ fn backoff(tries: u32) -> Duration {
 /// Asks the opener for `key`'s player: one open per key at a time, a repeat folding into the
 /// one in flight, and a key reopening without ever showing a frame backing off.
 fn request(key: &str, state: &mut State, reason: Reason) {
+    if unshown(key) {
+        *state = State::Failed(no_picture());
+        return;
+    }
     let delay = {
         let mut flights = flights();
         if let Some(again) = flights.open.get_mut(key) {
@@ -1620,6 +1624,55 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
 /// Scopes of pages that are hidden: their players hold still and keep their place.
 static HIDDEN: LazyLock<Mutex<HashMap<u64, Instant>>> = LazyLock::new(Default::default);
 
+/// Scopes of pages that cannot show a video: theirs fail rather than play unseen.
+static UNSHOWN: LazyLock<Mutex<std::collections::HashSet<u64>>> = LazyLock::new(Default::default);
+
+fn unshown(key: &str) -> bool {
+    scope_of(key).is_some_and(|scope| {
+        UNSHOWN
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&scope)
+    })
+}
+
+fn no_picture() -> VideoError {
+    VideoError::new(
+        "VIDEO_UNSUPPORTED",
+        "this device shows no video while the page draws without the graphics card",
+    )
+}
+
+/// Whether the page of `scope` can show a video. Its players fail when it cannot, and open again
+/// when it can.
+pub(crate) fn set_shown(scope: u64, shown: bool) {
+    {
+        let mut scopes = UNSHOWN.lock().unwrap_or_else(|p| p.into_inner());
+        let changed = if shown {
+            scopes.remove(&scope)
+        } else {
+            scopes.insert(scope)
+        };
+        if !changed {
+            return;
+        }
+    }
+    for (key, entry) in players()
+        .iter_mut()
+        .filter(|(key, entry)| !entry.web && scope_of(key) == Some(scope))
+    {
+        if !shown {
+            cancel_switch(entry);
+            entry.pending.clear();
+            silence(key, entry);
+            set_state(entry, State::Failed(no_picture()));
+        } else if matches!(entry.state, State::Failed(_)) {
+            set_state(entry, State::Opening);
+            request(key, &mut entry.state, Reason::Retry);
+        }
+    }
+}
+
 /// How long a hidden page keeps its paused decoders; after it they close, leaving stills.
 const HIDDEN_IDLE: Duration = Duration::from_secs(30);
 
@@ -1814,6 +1867,10 @@ pub(crate) fn forget(scope: u64) {
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .remove(&scope);
+    UNSHOWN
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(&scope);
     let ours = |key: &String| scope_of(key) == Some(scope);
     stills().retain(|(key, _)| !ours(key));
     sources().retain(|key, _| !ours(key));
@@ -1930,6 +1987,9 @@ fn open_player(key: &str) {
         source.url(quality.as_deref()).to_owned()
     });
     if !url.is_empty() && current.as_deref() != Some(url.as_str()) {
+        return;
+    }
+    if unshown(key) {
         return;
     }
     let mut wake = false;

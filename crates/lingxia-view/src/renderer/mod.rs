@@ -96,6 +96,11 @@ pub(crate) fn video_hidden(scope: u64, hidden: bool) {
     video::set_hidden(scope, hidden);
 }
 
+/// Whether the page of video scope `scope` can show a video.
+pub(crate) fn video_shown(scope: u64, shown: bool) {
+    video::set_shown(scope, shown);
+}
+
 /// Memory runs low: hidden pages' video decoders close now.
 pub(crate) fn video_release_hidden() {
     video::release_hidden();
