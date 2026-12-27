@@ -3,11 +3,11 @@
 import { render, page, outsideRender } from './state.js';
 import { local, cellOf, hookKey, siteName, editorText, editorWrite } from './hooks.js';
 import { reveal } from './reveal.js';
-import { noteRead } from './memo.js';
+import { noteRead, noteRef } from './memo.js';
 import { marksDropped } from './dropped.js';
 
 const sources = new WeakMap(), kinds = new WeakMap();
-let attached = new Set();
+let attached = new Map();
 const pendingFocus = new Set(), pendingSelection = new Set(), pendingScroll = new Set();
 // Page-wide, so an editor mounting with a handle's request can tell a new one from one it predates.
 let selectionSeq = 0;
@@ -30,7 +30,7 @@ export function elementMembers(cell, describe) {
       touch(cell);
     } },
     reveal: { enumerable: true, value(options) {
-      if (reach('reveal')) reveal(cell.elementId, options);
+      if (reach('reveal')) reveal(attached.get(cell).id, options);
     } },
   };
 }
@@ -243,17 +243,16 @@ export function attachRef(tag, props, wire, binding, canvasMode) {
   if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'VIEW_CANVAS: a useCanvas handle attaches to one <canvas>' : `VIEW_REF: a ${kind === 'editor' ? 'useEditor' : kind === 'list' ? 'useList' : 'useElement'} handle attaches to one element`);
   // The editor's text as this render gives it: its cell, or the controlled value and onChange.
   if (kind === 'editor') cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
-  for (const refs of [candidate.refs, ...render.frames.map(frame => frame.refs)]) refs.set(cell, true);
-  noteRead(cell);
-  cell.elementId = props.id ?? cell.elementName;
+  const ref = { cell, id: props.id ?? cell.elementName };
+  noteRef(ref);
   if (props.id === undefined) wire('elementId', cell.elementName);
-  return cell;
+  return ref;
 }
 
 /** The handles the committed page attached. */
 export function commitRefs(refs) {
   const before = attached;
-  attached = new Set(refs.keys());
+  attached = refs;
   // A request whose element did not come with the commit lapses, so a later mount does not take it.
   for (const cell of pendingFocus) if (!attached.has(cell)) {
     cell.focusCount -= 1;
@@ -264,7 +263,7 @@ export function commitRefs(refs) {
   }
   pendingFocus.clear();
   // A handle leaves its focus requests behind with its element: a later mount starts clean.
-  for (const cell of before) if (!attached.has(cell)) { cell.focusLeft = cell.focusCount; cell.scroll = undefined; }
+  for (const cell of before.keys()) if (!attached.has(cell)) { cell.focusLeft = cell.focusCount; cell.scroll = undefined; }
   for (const cell of pendingSelection) if (!attached.has(cell)) {
     cell.selection = undefined;
     if (!cell.warned && marksDropped()) {
@@ -283,4 +282,4 @@ export function commitRefs(refs) {
   }
   pendingScroll.clear();
 }
-export function resetRefs() { attached = new Set(); pendingFocus.clear(); pendingSelection.clear(); pendingScroll.clear(); }
+export function resetRefs() { attached = new Map(); pendingFocus.clear(); pendingSelection.clear(); pendingScroll.clear(); }

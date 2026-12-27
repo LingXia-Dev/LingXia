@@ -1533,6 +1533,7 @@ ${trace2}`);
   }
   var rowLayers = /* @__PURE__ */ new WeakMap();
   function dropRow(node) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (node.ref && render.candidate.refs.get(node.ref.cell) === node.ref) render.candidate.refs.delete(node.ref.cell);
     const layer = rowLayers.get(node);
     if (layer) dropRowLayer(layer);
     if (node.list) for (const row of node.list.cache.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;dropRow(row);}
@@ -1848,6 +1849,7 @@ ${trace2}`);
     const record3 = render.recall?.get(scope2);
     if (!record3 || record3.tag !== tag || tag.__lxVolatile || !sameView(record3.view, viewStamp(render.view)) || !sameEnv(record3.env, render.view)) return void 0;
     if (record3.layer && !layerStill(record3.layer)) return void 0;
+    for (const [cell, ref2] of record3.refs) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.committed?.refs.get(cell) !== ref2 || render.candidate.refs.has(cell)) return void 0;}
     const dirty2 = render.candidate?.dirty;
     for (const cell of record3.reads) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
     for (const cell of record3.cells.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
@@ -1856,6 +1858,7 @@ ${trace2}`);
     if (record3.layer) replayLayer(record3.layer);
     const fresh2 = { ...record3, props, children, parent, arena: currentArena(), result: record3.lists ? reuseResult(record3.result) : record3.result };
     keep(fresh2);
+    for (const ref2 of record3.refs.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;noteRef(ref2);}
     const frame = render.frames[render.frames.length - 1];
     if (frame) {
       frame.nested.push(fresh2);
@@ -1902,7 +1905,6 @@ ${trace2}`);
     render.candidate.memo.set(record3.scope, record3);
     for (const [key, entry] of record3.closures) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.closures?.set(key, entry);}
     for (const [cell, entry] of record3.canvases) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.canvases.set(cell, entry);}
-    for (const cell of record3.refs.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.refs.set(cell, true);}
     for (const [identity2, view2] of record3.webViews) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.webViews.set(identity2, view2);}
     for (const nested of record3.nested) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;keep(nested);}
   }
@@ -1916,6 +1918,11 @@ ${trace2}`);
     render.cellReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.reads.add(cell);
+  }
+  function noteRef(ref2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    noteRead(ref2.cell);
+    render.candidate.refs.set(ref2.cell, ref2);
+    for (const frame of render.frames) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;frame.refs.set(ref2.cell, ref2);}
   }
   function noteWebView(identity2, view2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     render.candidate.webViews.set(identity2, view2);
@@ -6708,7 +6715,7 @@ ${compose(hook, seen)}`;}
   // src/runtime/element.js
   var sources = /* @__PURE__ */ new WeakMap();
   var kinds = /* @__PURE__ */ new WeakMap();
-  var attached = /* @__PURE__ */ new Set();
+  var attached = /* @__PURE__ */ new Map();
   var pendingFocus = /* @__PURE__ */ new Set();
   var pendingSelection = /* @__PURE__ */ new Set();
   var pendingScroll = /* @__PURE__ */ new Set();
@@ -6733,7 +6740,7 @@ ${compose(hook, seen)}`;}
         touch(cell);
       } },
       reveal: { enumerable: true, value(options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        if (reach2("reveal")) reveal(cell.elementId, options3);
+        if (reach2("reveal")) reveal(attached.get(cell).id, options3);
       } }
     };
   }
@@ -6897,15 +6904,14 @@ ${compose(hook, seen)}`;}
     const { candidate } = render;
     if (candidate.refs.has(cell)) throw Error(kind === "canvas" ? "VIEW_CANVAS: a useCanvas handle attaches to one <canvas>" : `VIEW_REF: a ${kind === "editor" ? "useEditor" : kind === "list" ? "useList" : "useElement"} handle attaches to one element`);
     if (kind === "editor") cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
-    for (const refs of [candidate.refs, ...render.frames.map((frame) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return frame.refs})]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;refs.set(cell, true);}
-    noteRead(cell);
-    cell.elementId = props.id ?? cell.elementName;
+    const ref2 = { cell, id: props.id ?? cell.elementName };
+    noteRef(ref2);
     if (props.id === void 0) wire("elementId", cell.elementName);
-    return cell;
+    return ref2;
   }
   function commitRefs(refs) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const before = attached;
-    attached = new Set(refs.keys());
+    attached = refs;
     for (const cell of pendingFocus) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
       cell.focusCount -= 1;
       if (!cell.warned && marksDropped()) {
@@ -6914,7 +6920,7 @@ ${compose(hook, seen)}`;}
       }
     }}
     pendingFocus.clear();
-    for (const cell of before) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
+    for (const cell of before.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
       cell.focusLeft = cell.focusCount;
       cell.scroll = void 0;
     }}
@@ -6937,7 +6943,7 @@ ${compose(hook, seen)}`;}
     pendingScroll.clear();
   }
   function resetRefs() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    attached = /* @__PURE__ */ new Set();
+    attached = /* @__PURE__ */ new Map();
     pendingFocus.clear();
     pendingSelection.clear();
     pendingScroll.clear();
@@ -16415,7 +16421,10 @@ ${compose(hook, seen)}`;}
         interestTrigger(props, identity2, parent.popovers ?? [], true);
         wire("interestFor", props.interestFor);
       }
-      refCell = props.ref === void 0 ? void 0 : attachRef(tag, props, wire, binding, tag === "canvas" ? canvasKind(props, canvasCell(props, identity2)) : void 0);
+      if (props.ref !== void 0) {
+        result2.ref = attachRef(tag, props, wire, binding, tag === "canvas" ? canvasKind(props, canvasCell(props, identity2)) : void 0);
+        refCell = result2.ref.cell;
+      }
       if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire("focusRequest", refCell.focusCount);
       if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
       if (tag === "scroll" && props.snapIndex !== void 0) {
