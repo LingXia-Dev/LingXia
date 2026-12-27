@@ -4367,6 +4367,29 @@ pub(crate) fn restore_maximized_aside_from_keyboard() -> bool {
         .is_some_and(|owner| owner.restore_shell_maximized_slot())
 }
 
+/// Alt+Left: pops the page stack of the side panel or of the main area, where the page there
+/// offers Back. Returns whether it did.
+pub(crate) fn go_back_from_keyboard(in_side_panel: bool) -> bool {
+    #[cfg(feature = "browser-runtime")]
+    if !in_side_panel && let Some(tab_id) = presented_browser_tab() {
+        browser_go_back(&tab_id);
+        return true;
+    }
+    let app = if in_side_panel {
+        lxapp_aside_active_app()
+    } else {
+        active_main_lxapp_id().and_then(|appid| lxapp::try_get(&appid))
+    };
+    app.is_some_and(|app| {
+        let offers = (app.current_page())
+            .is_ok_and(|page| app.get_navbar_state(&page.path()).show_back_button);
+        if offers {
+            let _ = app.on_lxapp_event(LxAppUiEventType::NavigationClick, "back".to_string());
+        }
+        offers
+    })
+}
+
 /// The lxapp the lxapp aside slot is showing, if any.
 fn lxapp_aside_active_app() -> Option<Arc<LxApp>> {
     let owner = lxapp::try_get(&shell_owner_appid()?)?;

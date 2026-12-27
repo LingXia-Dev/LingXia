@@ -1,4 +1,4 @@
-//! What a page did with an Escape. WebView2 reports a key before the page has it, and says
+//! What a page did with an Escape or an Alt+Left. WebView2 reports a key before the page has it, and says
 //! nothing afterwards; the host asks the page then, through DevTools, as a tab has no messages.
 
 use super::*;
@@ -7,19 +7,23 @@ use std::time::Instant;
 /// A page that has not answered within this time had a use for the key.
 const ANSWER: Duration = Duration::from_secs(1);
 
-/// Notes whether the page's code, an open dialog, a popover or a search field used an Escape.
+/// Notes whether the page's code, an open dialog, a popover or a search field used an Escape, and
+/// whether its code or a field used an Alt+Left.
 /// The question may come before the key or after it.
 const RECORDER: &str = r#"(() => {
     if (window !== window.top) return;
     const fresh = it => it && performance.now() - it.at < 1000;
     let asked = null, answer = null;
     window.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || !event.isTrusted) return;
+        const back = event.key === 'ArrowLeft' && event.altKey;
+        if (!(back || event.key === 'Escape') || !event.isTrusted) return;
         let used = event.repeat || event.isComposing
-            || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+            || event.shiftKey || event.ctrlKey || event.altKey !== back || event.metaKey;
         try {
-            used = used || !!document.querySelector(':modal, :popover-open')
-                || (event.target.type === 'search' && !!event.target.value);
+            const [target] = event.composedPath();
+            used = used || !!document.querySelector(':modal, :popover-open') || (back
+                ? target.isContentEditable || target.matches('input, textarea, select')
+                : event.target.type === 'search' && !!event.target.value);
         } catch (_) {}
         setTimeout(() => {
             const unused = !used && !event.defaultPrevented;
@@ -33,15 +37,15 @@ const RECORDER: &str = r#"(() => {
         else asked = { at: performance.now(), tell };
         answer = null;
     });
-    Object.defineProperty(window, '__LingXiaEscapeUnused', { value: ask });
+    Object.defineProperty(window, '__LingXiaKeyUnused', { value: ask });
 })();"#;
 
 /// Before its first page has come a view shows a blank one without the recorder, which has no use
 /// for a key.
-const QUESTION: &str = "window.__LingXiaEscapeUnused ? window.__LingXiaEscapeUnused() \
+const QUESTION: &str = "window.__LingXiaKeyUnused ? window.__LingXiaKeyUnused() \
     : location.href === 'about:blank'";
 
-pub(crate) fn install_escape_recorder(webview: &ICoreWebView2) -> StdResult<()> {
+pub(crate) fn install_key_recorder(webview: &ICoreWebView2) -> StdResult<()> {
     let webview = webview.clone();
     AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
         Box::new(move |handler| unsafe {
@@ -56,11 +60,13 @@ pub(crate) fn install_escape_recorder(webview: &ICoreWebView2) -> StdResult<()> 
     .map(|_| ())
 }
 
-/// Escape was pressed in the page and goes on to it; the host hears when it had no use for it.
-pub(crate) fn ask_about_escape(
+/// One of the two was pressed in the page and goes on to it; `unused` hears of it with the page's
+/// window when the page had no use for it.
+pub(crate) fn ask_about_key(
     webview: &ICoreWebView2,
     webtag: WebTag,
     native_view_id: NativeWebViewId,
+    unused: fn(isize),
 ) {
     let pressed = Instant::now();
     let answered =
@@ -70,7 +76,7 @@ pub(crate) fn ask_about_escape(
                 && says_unused(&answer)
                 && let Some(page) = current_native_callback_webview(&webtag, native_view_id)
             {
-                unused_escape(page.inner.parent_window());
+                unused(page.inner.parent_window());
             }
             Ok(())
         }));

@@ -803,7 +803,14 @@ final class GpuPageView: NSView {
             && !event.modifierFlags.contains(.option)
         guard let key, plain || chord, !gpuPageInputBlocked(token),
               gpuPageKey(token, chord ? key + 10 : key, event.modifierFlags.contains(.shift), event.isARepeat)
-        else { return super.keyDown(with: event) }
+        else {
+            // Backspace is Back: what lies over the page goes before the page does, and a key held
+            // down goes one step.
+            if event.keyCode == 51,
+               event.modifierFlags.isDisjoint(with: [.shift, .command, .control, .option]),
+               event.isARepeat || gpuPageCloseRequest(token) { return }
+            return super.keyDown(with: event)
+        }
     }
     override func mouseDragged(with event: NSEvent) { send(1, event) }
     override func mouseUp(with event: NSEvent) {

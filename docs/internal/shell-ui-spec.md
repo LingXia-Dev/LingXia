@@ -561,10 +561,11 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 
 - Back acts on the page stack of the region that has focus: an aside page pops
   its own stack, never the main's.
-- The keyboard Back (Backspace on macOS) is taken only when the page left the
-  key unhandled, so an editable element keeps deleting text. Windows has no
-  keyboard Back: Backspace is not a Back key there, and WebView2 gives the
-  shell no unhandled-key path that would spare typing.
+- The keyboard Back is Backspace on macOS and Alt+Left on Windows. A text field
+  with the focus keeps it. In a View page it closes an open dialog or popover
+  first, and a page cannot bind it. A WebView page keeps it while it has a modal
+  open or when it prevents the key's default. A browser tab goes back in its own
+  history. A float has no keyboard Back.
 - Cmd+Option+\ (Ctrl+Alt+\ on Windows) collapses the side panel or restores it
   (as an overlay when it cannot dock), wherever focus is. Focus moves into the
   aside page when it returns and back to the main when it goes.

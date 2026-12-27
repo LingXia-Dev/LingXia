@@ -387,6 +387,12 @@ pub trait WindowsHostBackend: Send + Sync {
         false
     }
 
+    /// Alt+Left in `window`, a host window or a page in it, that nothing there used: the page's
+    /// own lxapp goes a page back. False when that page offers no Back.
+    fn go_back(&self, _window: isize) -> bool {
+        false
+    }
+
     fn present_webview_as_group_main(&self, _webtag: &WebTag, _group_key: String) -> StdResult<()> {
         unsupported_operation("present_webview_as_group_main")
     }
@@ -617,6 +623,11 @@ pub fn close_front_float(window: isize) -> bool {
     BACKEND
         .get()
         .is_some_and(|backend| backend.close_front_float(window))
+}
+
+/// See [`WindowsHostBackend::go_back`].
+pub fn go_back(window: isize) -> bool {
+    BACKEND.get().is_some_and(|backend| backend.go_back(window))
 }
 
 fn backend() -> StdResult<&'static Arc<dyn WindowsHostBackend>> {

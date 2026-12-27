@@ -111,6 +111,12 @@ pub(super) fn is_float(window: HWND) -> bool {
         .any(|float| float.window == hwnd_handle(window))
 }
 
+/// Whether `window` is a float or lies in one.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn is_in_float(window: HWND) -> bool {
+    is_float(root_of(window))
+}
+
 /// Whether `window` is laid out over its host's whole window: a cover, or a float over one.
 pub(super) fn spans_window(window: HWND) -> bool {
     rules::spans_window(&floats(host_of(window)), hwnd_handle(window))

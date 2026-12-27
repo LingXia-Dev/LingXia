@@ -116,6 +116,9 @@ static PRIMARY_HOST_WINDOW: OnceLock<Mutex<Option<isize>>> = OnceLock::new();
 static NATIVE_MAIN_WINDOWS: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
 static RETIRING_HOST_WINDOWS: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
 static FOCUSED_HOST_PANEL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+/// The sidebar was pressed after the terminal: Alt+Left is for the page again.
+#[cfg(feature = "shell-chrome")]
+static SIDEBAR_PRESSED_LAST: AtomicBool = AtomicBool::new(false);
 thread_local! {
     static HOST_LAYOUT_BATCH_DEPTH: Cell<u32> = const { Cell::new(0) };
     static HOST_LAYOUT_BATCH_PENDING: Cell<bool> = const { Cell::new(false) };
@@ -694,6 +697,10 @@ impl WindowsWebViewNativeViewHost for PlatformNativeViewHost {
         cover::close_front_float(cover::host_of(hwnd_from_handle(window)));
     }
 
+    fn unused_back(&self, window: isize) {
+        go_back(hwnd_from_handle(window));
+    }
+
     fn create_webview_parent(&self, webtag: &WebTag) -> StdResult<WindowsWebViewNativeView> {
         create_webview_parent_window(webtag)
     }
@@ -842,6 +849,10 @@ impl WindowsHostBackend for WindowsHostBackendImpl {
 
     fn close_front_float(&self, window: isize) -> bool {
         cover::close_front_float(cover::host_of(hwnd_from_handle(window)))
+    }
+
+    fn go_back(&self, window: isize) -> bool {
+        go_back(hwnd_from_handle(window))
     }
 
     fn present_webview_as_group_main(&self, webtag: &WebTag, group_key: String) -> StdResult<()> {
@@ -7961,6 +7972,42 @@ pub(crate) fn focus_active_main_webview() {
     }
 }
 
+/// Alt+Left in `window` that nothing there used: the side panel or the main area it lies in goes a
+/// page back. A float has no page stack.
+fn go_back(window: HWND) -> bool {
+    #[cfg(feature = "shell-chrome")]
+    {
+        if cover::is_in_float(window) || cover::has_cover_up(window) {
+            return false;
+        }
+        let pages: Vec<(String, String)> = WEBVIEW_PANELS
+            .get()
+            .and_then(|panels| panels.lock().ok())
+            .map(|panels| {
+                (panels.iter())
+                    .map(|(id, panel)| (id.clone(), panel.webtag_key.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let side_panel = pages.into_iter().find(|(_, key)| {
+            window_handle_for_key(key).is_some_and(|page| {
+                page == window || unsafe { WindowsAndMessaging::IsChild(page, window) }.as_bool()
+            })
+        });
+        let in_side_panel = match side_panel {
+            // A browser in the side panel has only its own history.
+            Some((id, _)) if id != lingxia_windows_contract::ASIDE_PANEL_ID => return false,
+            panel => panel.is_some(),
+        };
+        crate::shell::go_back_from_keyboard(in_side_panel)
+    }
+    #[cfg(not(feature = "shell-chrome"))]
+    {
+        let _ = window;
+        false
+    }
+}
+
 /// Whether `webtag_key` is the page shown by a maximized aside slot.
 pub(crate) fn webtag_is_maximized_aside(webtag_key: &str) -> bool {
     WEBVIEW_PANELS
@@ -8044,6 +8091,8 @@ fn mark_panel_visible(panel_id: &str, visible: bool) {
 }
 
 fn focus_host_panel(panel_id: &str) {
+    #[cfg(feature = "shell-chrome")]
+    SIDEBAR_PRESSED_LAST.store(false, Ordering::Relaxed);
     let focused = FOCUSED_HOST_PANEL.get_or_init(|| Mutex::new(None));
     if let Ok(mut focused) = focused.lock() {
         *focused = Some(panel_id.to_string());
@@ -10184,6 +10233,9 @@ fn handle_chrome_left_down(hwnd: HWND, point: (i32, i32)) -> bool {
     sidebar_peek::close(hwnd);
     #[cfg(feature = "shell-chrome")]
     {
+        if point_over_sidebar(hwnd, point) {
+            SIDEBAR_PRESSED_LAST.store(true, Ordering::Relaxed);
+        }
         if begin_sidebar_resize_drag(hwnd, point) {
             unsafe {
                 let _ = SetCapture(hwnd);
@@ -12915,6 +12967,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     return LRESULT(0);
                 }
+                #[cfg(feature = "shell-chrome")]
+                if is_first_alt_left(wparam, lparam) && !host_panel_keeps_back() && go_back(hwnd) {
+                    return LRESULT(0);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WM_LINGXIA_RUN_CALLBACK => {
@@ -13146,6 +13202,15 @@ fn is_first_escape(msg: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
         && [VK_SHIFT, VK_CONTROL].map(|key| key_is_down(key.0 as i32)) == [false; 2]
 }
 
+/// Alt+Left by itself. A key held down goes back one page, not to the first.
+#[cfg(feature = "shell-chrome")]
+fn is_first_alt_left(wparam: WPARAM, lparam: LPARAM) -> bool {
+    wparam.0 == usize::from(windows::Win32::UI::Input::KeyboardAndMouse::VK_LEFT.0)
+        && lparam.0 & (1 << 30) == 0
+        && [VK_MENU, VK_SHIFT, VK_CONTROL].map(|key| key_is_down(key.0 as i32))
+            == [true, false, false]
+}
+
 fn invoke_close_handler(webtag_key: &str) -> bool {
     let handler = webview_close_handler(webtag_key);
     if let Some(handler) = handler {
@@ -13245,7 +13310,12 @@ fn handle_host_panel_key_message(msg: u32, wparam: WPARAM) -> bool {
         alt: key_is_down(VK_MENU.0 as i32),
         character,
     };
-    handler(event)
+    let used = handler(event);
+    #[cfg(feature = "shell-chrome")]
+    if used {
+        SIDEBAR_PRESSED_LAST.store(false, Ordering::Relaxed);
+    }
+    used
 }
 
 fn key_is_down(vk: i32) -> bool {
@@ -13302,6 +13372,13 @@ fn focused_input_host_panel() -> Option<String> {
         return Some(panel_id);
     }
     visible_input_host_panels().into_iter().next()
+}
+
+/// Typing reaches a visible terminal from anywhere in the window. Back does so only until the
+/// sidebar is pressed.
+#[cfg(feature = "shell-chrome")]
+fn host_panel_keeps_back() -> bool {
+    !SIDEBAR_PRESSED_LAST.load(Ordering::Relaxed) && focused_input_host_panel().is_some()
 }
 
 fn visible_input_host_panels() -> Vec<String> {
@@ -14263,6 +14340,47 @@ mod corner_paint_tests {
 #[cfg(test)]
 mod tests {
     #[cfg(feature = "shell-chrome")]
+    #[cfg(feature = "shell-chrome")]
+    #[test]
+    fn a_press_in_the_sidebar_takes_back_from_the_terminal() {
+        use super::*;
+        let panel = "back-key-test";
+        let taken = std::sync::Arc::new(AtomicBool::new(false));
+        let takes = taken.clone();
+        lingxia_windows_contract::set_host_panel_input_handler(
+            panel,
+            std::sync::Arc::new(move |_| takes.load(Ordering::Relaxed)),
+        );
+        (HOST_PANELS.get_or_init(Default::default).lock().unwrap()).insert(
+            panel.into(),
+            HostPanelEntry {
+                title: String::new(),
+                body: String::new(),
+                position: WindowsPanelPosition::Bottom,
+                requested_size: None,
+                docked: true,
+                maximized: false,
+                show_maximize: false,
+            },
+        );
+        mark_panel_visible(panel, true);
+        focus_host_panel(panel);
+        assert!(host_panel_keeps_back());
+        SIDEBAR_PRESSED_LAST.store(true, Ordering::Relaxed);
+        assert!(!host_panel_keeps_back());
+        let typed =
+            || handle_host_panel_key_message(WindowsAndMessaging::WM_CHAR, WPARAM('a' as usize));
+        assert!(!typed());
+        assert!(!host_panel_keeps_back());
+        taken.store(true, Ordering::Relaxed);
+        assert!(typed());
+        assert!(host_panel_keeps_back());
+        mark_panel_visible(panel, false);
+        assert!(!host_panel_keeps_back());
+        HOST_PANELS.get().unwrap().lock().unwrap().remove(panel);
+        lingxia_windows_contract::clear_host_panel_input_handler(panel);
+    }
+
     #[test]
     fn a_rail_popup_goes_with_the_window_that_hides() {
         use super::*;

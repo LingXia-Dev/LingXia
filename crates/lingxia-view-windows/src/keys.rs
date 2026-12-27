@@ -98,6 +98,11 @@ pub(crate) fn named_chord(vk: u16, held: Held) -> Option<i64> {
     }
 }
 
+/// Alt+Left, which goes a page back where the page and its text fields leave it.
+pub(crate) fn is_back(vk: u16, held: Held) -> bool {
+    vk == VK_LEFT && held.alt && !held.ctrl && !held.shift
+}
+
 /// Ctrl or Ctrl+Shift with a printable key: `MOD_BASE`, or `MOD_SHIFT_BASE` with Shift, plus the
 /// key's unshifted character. Not with Alt, so AltGr characters stay text.
 pub(crate) fn chord(vk: u16, held: Held, layout: Option<char>) -> Option<i64> {
@@ -251,6 +256,8 @@ mod tests {
         assert_eq!(named_chord(VK_UP, alt_shift), None);
         assert_eq!(named_chord(VK_DOWN, ALT_GR), None);
         assert_eq!(named_chord(VK_LEFT, ALT), None);
+        assert!(is_back(VK_LEFT, ALT) && !is_back(VK_LEFT, alt_shift));
+        assert!(!is_back(VK_LEFT, ALT_GR) && !is_back(VK_LEFT, Held::default()));
     }
 
     #[test]

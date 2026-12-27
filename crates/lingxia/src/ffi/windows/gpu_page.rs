@@ -419,6 +419,9 @@ impl Shell for Bridge {
     fn unused_escape(&self, window: isize) -> bool {
         lingxia_windows_contract::close_front_float(window)
     }
+    fn unused_back(&self, window: isize) -> bool {
+        lingxia_windows_contract::go_back(window)
+    }
     fn restart(&self, token: i64, connection: u64) -> bool {
         gpu_page::restart(token, connection)
     }

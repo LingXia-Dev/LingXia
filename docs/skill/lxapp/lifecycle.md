@@ -218,6 +218,9 @@ Other tab pages may be preloaded but get no hook until first selected.
   hosts may reclaim a hidden lxapp's inactive tab. `data` survives; the next
   show brings `onShow` and a new `onReady`, but no `onLoad`. Do not keep state
   only in the View.
+- **Alt+Left on Windows and Backspace on macOS go back a page** where the page offers Back, unless a
+  text field has the focus. In a View page they close an open dialog or popover first, and no key
+  command can take them; a WebView page keeps them by preventing the key's default.
 - **A collapsed aside hides its page.** On desktop the user can collapse the
   aside an lxapp is docked in (the slot control, or Cmd+Option+\ / Ctrl+Alt+\).
   The page it was showing gets `onHide`; restoring the aside with that page

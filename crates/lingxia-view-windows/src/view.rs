@@ -797,10 +797,18 @@ fn handle(
             let repeat = if again { 1 << 30 } else { 0 };
             key(page, code, held_keys(), repeat).then_some(LRESULT(1))
         }
-        // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest (Alt alone,
-        // Alt+Space, Alt+F4, mnemonics) the system's.
+        // Alt chords arrive as system keys: Alt+Up/Down are the page's, Alt+Left is Back, the rest
+        // (Alt alone, Alt+Space, Alt+F4, mnemonics) the system's.
         WM_SYSKEYDOWN => {
             let vk = wparam.0 as u16;
+            if crate::keys::is_back(vk, held_keys()) {
+                // What lies over the page goes before the page does.
+                let taken = !repeats(lparam.0)
+                    && !host.adapter().ime.connected()
+                    && (host.close_request() || host.adapter().shell.unused_back(page.hwnd()));
+                page.input.borrow_mut().alt_chord |= taken;
+                return taken.then_some(LRESULT(0));
+            }
             crate::keys::named_chord(vk, held_keys())?;
             press(page, Typed::key(vk, lparam.0, true))
         }

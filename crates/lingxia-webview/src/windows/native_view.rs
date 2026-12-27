@@ -64,6 +64,9 @@ pub trait WindowsWebViewNativeViewHost: Send + Sync {
     /// Escape the user pressed in a page that lies in `window` and had no use for it.
     fn unused_escape(&self, _window: isize) {}
 
+    /// Alt+Left the user pressed in a page that lies in `window` and had no use for it.
+    fn unused_back(&self, _window: isize) {}
+
     /// Whether the user can get at the WebView in `window`; false behind a cover.
     fn within_reach(&self, _window: isize) -> bool {
         true
@@ -586,6 +589,12 @@ pub(crate) fn within_host_reach(window: HWND) -> bool {
 pub(crate) fn unused_escape(window: isize) {
     if let Some(host) = NATIVE_VIEW_HOST.get() {
         host.unused_escape(window);
+    }
+}
+
+pub(crate) fn unused_back(window: isize) {
+    if let Some(host) = NATIVE_VIEW_HOST.get() {
+        host.unused_back(window);
     }
 }
 

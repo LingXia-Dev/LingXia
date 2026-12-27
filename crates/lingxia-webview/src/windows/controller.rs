@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_LEFT};
 
 pub(crate) const WEBVIEW_SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSER_EMULATION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -1231,10 +1231,28 @@ fn build_ui_state(
                                     if key == u32::from(VK_ESCAPE.0)
                                         && let Some(controller) = controller
                                     {
-                                        ask_about_escape(
+                                        ask_about_key(
                                             &controller.CoreWebView2()?,
                                             accelerator_tag.clone(),
                                             native_view_id,
+                                            unused_escape,
+                                        );
+                                    }
+                                } else if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
+                                    && let Some(controller) = controller
+                                {
+                                    let mut key = 0;
+                                    args.VirtualKey(&mut key)?;
+                                    let webview = controller.CoreWebView2()?;
+                                    let mut own_history = windows::core::BOOL::default();
+                                    webview.CanGoBack(&mut own_history)?;
+                                    // With a history of its own the page goes back by itself.
+                                    if key == u32::from(VK_LEFT.0) && !own_history.as_bool() {
+                                        ask_about_key(
+                                            &webview,
+                                            accelerator_tag.clone(),
+                                            native_view_id,
+                                            unused_back,
                                         );
                                     }
                                 }
@@ -1259,7 +1277,7 @@ fn build_ui_state(
             let inject_platform_baseline = effective_options.rules().platform_baseline;
             install_document_scripts(&webview, inject_platform_baseline)?;
         }
-        install_escape_recorder(&webview)?;
+        install_key_recorder(&webview)?;
         if effective_options.rules().embed_mailbox {
             install_embed_mailbox(&webview)?;
         }
