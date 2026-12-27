@@ -32,6 +32,7 @@ case $address in
     [[ ! -e $FAKE/cancel-fails ]] || { rm "$FAKE/cancel-fails"; exit 22; }
     echo cancel >>"$FAKE/cancelled" ;;
   */workflows/ci.yml/runs\?status=in_progress*) cat "$FAKE/runs" 2>/dev/null || exit 22 ;;
+  */workflows/ci.yml/runs\?status=queued*) cat "$FAKE/runs-queued" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
   */runs/*/jobs\?*) run=${address%/jobs*}; cat "$FAKE/jobs-${run##*/}" 2>/dev/null || exit 22 ;;
 esac
 CURL
@@ -88,6 +89,12 @@ asked=macos && picks '' # it is given a token
 asked=build-cli-macos
 jobs 2 Other in_progress lingxia-mac && picks '' # it works
 jobs 2 Other queued lingxia-mac && picks '' # it is to work
+jobs 2
+jobs 3 Other in_progress lingxia-mac Lint queued ubuntu-latest
+picks build-cli-macos
+echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued" && picks '' # it works, for a run called queued
+echo '<html>' >"$work/runs-queued" && picks ''
+drop "$work/runs-queued"
 drop "$work/jobs-2" && picks ''
 echo '<html>' >"$work/jobs-2" && picks ''
 echo '<html>' >"$work/runs" && picks ''
@@ -192,7 +199,12 @@ grep -q 'waited [12]s' "$work/log" || fail "a Mac gone for a moment ends the run
 grep -q 'waited [56]s' "$work/log" && fail "a Mac that is gone is waited for as if it worked"
 grep -q 'gh run rerun 1 --failed -R o/r' "$work/log" || fail "nobody is told how the run goes on"
 grep -q 'mac-runner.sh down' "$work/log" || fail "nobody is told how to keep the next runs from it"
-# It works for another run.
+# It works for another run, whatever GitHub calls that run.
+jobs 3 Theirs in_progress lingxia-mac
+echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued"
+watches && fail "a job is waited for without end"
+grep -q 'waited [56]s' "$work/log" || fail "a job behind one of a queued run is not waited for"
+drop "$work/runs-queued"
 jobs 2 Theirs in_progress lingxia-mac
 : >"$work/cancel-fails"
 watches && fail "a job is waited for without end"
