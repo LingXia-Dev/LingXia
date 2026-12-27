@@ -242,6 +242,14 @@ impl Sentinel {
         self.end(&mut state, adapter);
     }
 
+    /// GPU work gave up on a panic: whatever was on probation did not crash.
+    pub fn abandoned(&self) {
+        let mut state = self.state();
+        if let Some(adapter) = state.record.probation.clone() {
+            self.end(&mut state, &adapter);
+        }
+    }
+
     fn end(&self, state: &mut State, adapter: &str) {
         if state.record.probation.as_deref() != Some(adapter) {
             return;
@@ -328,6 +336,13 @@ pub fn presented(adapter: &str) {
 pub fn released(adapter: &str) {
     if let Some(sentinel) = INSTALLED.get() {
         sentinel.released(adapter);
+    }
+}
+
+/// GPU work gave up on a panic, which is no crash.
+pub fn abandoned() {
+    if let Some(sentinel) = INSTALLED.get() {
+        sentinel.abandoned();
     }
 }
 

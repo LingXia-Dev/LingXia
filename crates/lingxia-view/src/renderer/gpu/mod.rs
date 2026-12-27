@@ -34,6 +34,13 @@ pub use zeroed::create_texture;
 static SOFTWARE_ADAPTER: AtomicBool = AtomicBool::new(false);
 static VIRTUAL_ADAPTER: AtomicBool = AtomicBool::new(false);
 
+/// Whether the adapter draws in software. DXGI does not always flag WARP as such, and its Basic
+/// Render Driver name identifies it on those machines too.
+pub(crate) fn software(info: &wgpu::AdapterInfo) -> bool {
+    matches!(info.device_type, wgpu::DeviceType::Cpu)
+        || info.name.contains("Microsoft Basic Render Driver")
+}
+
 pub(crate) fn is_software_adapter() -> bool {
     SOFTWARE_ADAPTER.load(Ordering::Relaxed)
 }
@@ -80,24 +87,6 @@ impl Context {
             .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
-    /// Whether the crash sentinel refuses every adapter this context offers, and there is one.
-    fn every_adapter_blocked(&self) -> Result<bool, String> {
-        let adapters = {
-            let context = self.lock()?;
-            pollster::block_on(context.instance.enumerate_adapters(wgpu::Backends::all()))
-        };
-        Ok(!adapters.is_empty()
-            && adapters.iter().all(|adapter| {
-                crate::renderer::sentinel::blocked(&adapter_record(&adapter.get_info()))
-            }))
-    }
-
-    /// Only a context without a device checks adapters: a device here already passed the
-    /// sentinel.
-    fn probes_adapters(&self) -> Result<bool, String> {
-        Ok(self.device_count()? == 0)
-    }
-
     pub fn device_count(&self) -> Result<usize, String> {
         Ok(self.lock()?.devices.len())
     }
@@ -130,27 +119,14 @@ impl Context {
     /// page's draw does not compile every pipeline. False when there was nothing to warm.
     pub fn warm(&self) -> Result<bool, String> {
         // Without a sentinel a driver that crashes compiling would crash every launch.
-        if !crate::renderer::sentinel::installed()
-            || !self.probes_adapters()?
-            || self.every_adapter_blocked()?
-        {
+        if !crate::renderer::sentinel::installed() || self.device_count()? > 0 {
             return Ok(false);
         }
         let mut devices = self.lock()?;
-        let Ok(adapter) = pollster::block_on(wgpu::util::initialize_adapter_from_env_or_default(
-            &devices.instance,
-            None,
-        )) else {
+        let Ok(device_id) = pollster::block_on(devices.device(None)) else {
             return Ok(false);
         };
-        let record = adapter_record(&adapter.get_info());
-        if !crate::renderer::sentinel::arm(&record) {
-            return Ok(false);
-        }
-        let Some(device_id) = pollster::block_on(devices.open(adapter)) else {
-            crate::renderer::sentinel::released(&record);
-            return Ok(false);
-        };
+        let record = devices.devices[device_id].record();
         let device = devices.devices[device_id].device.clone();
         let queue = devices.devices[device_id].queue.clone();
         drop(devices);
@@ -178,9 +154,8 @@ impl Context {
     }
 }
 
-/// Prefix of the error for an adapter whose driver crashed a previous process: the page draws
-/// on the CPU.
-pub const DRIVER_BLOCKED: &str = "VIEW_SURFACE: GPU driver failed during a previous launch";
+/// The error when the crash sentinel leaves no graphics card: the page draws on the CPU.
+pub const DRIVER_BLOCKED: &str = "VIEW_SURFACE: the graphics driver is known to crash";
 
 /// One frame being drawn into a presenter's target slot, with the drawing state it borrowed.
 pub(crate) struct PrepareJob {
@@ -770,6 +745,15 @@ impl SurfaceSource {
         Self::Window(Arc::new(move || window.clone().into()))
     }
 
+    /// The backends that can draw into it.
+    fn backends(&self) -> wgpu::Backends {
+        match self {
+            #[cfg(windows)]
+            Self::Visual(_) => wgpu::Backends::DX12,
+            _ => wgpu::Backends::all(),
+        }
+    }
+
     fn create(&self, instance: &wgpu::Instance) -> Result<wgpu::Surface<'static>, String> {
         match self {
             Self::Window(target) => instance.create_surface(target()),
@@ -870,19 +854,14 @@ impl Presenter {
         Self::with_context(Context::default(), source, width, height)
     }
 
-    /// On `context`'s adapter, or [`DRIVER_BLOCKED`] when the crash sentinel refuses it and the
-    /// page draws on the CPU.
+    /// On `context`'s adapter, or [`DRIVER_BLOCKED`] when the crash sentinel leaves no graphics
+    /// card that fits and the page draws on the CPU.
     pub fn with_fallback(
         context: Context,
         source: SurfaceSource,
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
-        // A refused driver must not touch the window: a surface bound and dropped again can
-        // leave it unusable for the CPU frames that replace it.
-        if context.probes_adapters()? && context.every_adapter_blocked()? {
-            return Err(DRIVER_BLOCKED.to_string());
-        }
         let mut presenter = Self::with_context(context, source.clone(), width, height)?;
         presenter.target = Some(source);
         Ok(presenter)
@@ -898,10 +877,7 @@ impl Presenter {
         let mut shared = context.lock()?;
         let surface = pollster::block_on(shared.create_surface(&source, width, height))?;
         let info = shared.devices[surface.dev_id].adapter().get_info();
-        // DXGI does not always flag WARP with DXGI_ADAPTER_FLAG_SOFTWARE, and its
-        // Basic Render Driver name identifies it on those machines too.
-        let software = matches!(info.device_type, wgpu::DeviceType::Cpu)
-            || info.name.contains("Microsoft Basic Render Driver");
+        let software = software(&info);
         if software {
             SOFTWARE_ADAPTER.store(true, Ordering::Relaxed);
         }
@@ -916,9 +892,6 @@ impl Presenter {
             wgpu::Backend::Dx12 => "vello-dx12",
             _ => "vello-gpu",
         };
-        if !crate::renderer::sentinel::arm(&adapter) {
-            return Err(format!("{DRIVER_BLOCKED}: {adapter}"));
-        }
         let device_id = surface.dev_id;
         drop(shared);
         let renderer = context.renderer(device_id).inspect_err(|_| {
@@ -965,7 +938,7 @@ impl Presenter {
     /// A presenter with no surface, for capture tests.
     #[cfg(test)]
     fn headless(context: Context) -> Result<Self, String> {
-        let device_id = pollster::block_on(context.lock()?.device(None)).ok_or("no GPU adapter")?;
+        let device_id = pollster::block_on(context.lock()?.device(None))?;
         let renderer = context.renderer(device_id)?;
         Ok(Self {
             surface: None,
@@ -2247,20 +2220,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_context_without_a_device_probes_adapters() {
-        let context = Context::with_backends(wgpu::Backends::empty());
-        assert_eq!(context.probes_adapters(), Ok(true));
-    }
-
-    #[test]
-    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
-    fn a_shared_context_with_a_device_never_probes_adapters() {
-        let context = Context::default();
-        pollster::block_on(context.lock().unwrap().device(None)).expect("GPU adapter required");
-        assert_eq!(context.clone().probes_adapters(), Ok(false));
-    }
-
-    #[test]
     #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
     fn shared_context_reuses_device_after_original_owner_is_dropped() {
         let first = Context::default();
@@ -2273,7 +2232,7 @@ mod tests {
         assert_eq!(second.device_count().unwrap(), 1);
         {
             let mut context = second.lock().unwrap();
-            assert_eq!(pollster::block_on(context.device(None)), Some(id));
+            assert_eq!(pollster::block_on(context.device(None)), Ok(id));
             assert_eq!(context.devices.len(), 1);
         }
         drop(second);

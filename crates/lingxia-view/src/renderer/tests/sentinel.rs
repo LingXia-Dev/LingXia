@@ -77,9 +77,15 @@ fn a_crash_on_probation_blocks_that_adapter_on_every_later_launch() {
 fn failed_attach_releases_probation_without_blocking() {
     let disk = Disk::default();
     let sentinel = Sentinel::new(Box::new(disk.clone()));
-    assert!(sentinel.arm(ADRENO));
-    sentinel.released(ADRENO);
-    assert_eq!(disk.read(), None);
+    // An error, and a panic that does not say whose.
+    for give_up in [
+        |s: &Sentinel| s.released(ADRENO),
+        |s: &Sentinel| s.abandoned(),
+    ] {
+        assert!(sentinel.arm(ADRENO));
+        give_up(&sentinel);
+        assert_eq!(disk.read(), None);
+    }
     assert!(sentinel.arm(ADRENO));
     assert_eq!(sentinel.fallback(), None);
 }

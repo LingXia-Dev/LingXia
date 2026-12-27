@@ -459,10 +459,14 @@ rendered as one surface-sized texture (8.5 MB at 1080x1962). It counts against t
 page's budget only while visible and animating, and the presenter drops it when the
 page hides or the system reports memory pressure.
 A driver crash during pipeline compilation cannot be caught: the renderer's driver sentinel
-records the adapter (backend, ids, driver, renderer release) before its first
-compile and clears it after the first GPU frame presents. An adapter a dead
-process left on record, or a known-crashing driver, is never used again: the page draws on
-the CPU renderer, and the window is never bound to the refused driver. Platforms supply only the
+records the adapter (backend, ids, driver, renderer release) before its device opens and clears it
+after the first GPU frame presents. An adapter dead processes left on record, or one with a
+known-crashing driver, is refused. `Devices::device` is the one place that asks: it takes the next
+graphics card that fits the window, and that one serves WebGPU too. With none left the page draws on
+the CPU renderer, and the window never gets a surface: a software adapter such as WARP takes seconds
+per page frame. It draws only where it was the first choice.
+wgpu still asks a refused driver what it can do when it lists the adapters, and the terminal's own
+GPU code chooses for itself. Platforms supply only the
 store and report when the surface hides and shows, so a process killed in the background
 is not taken for a driver crash.
 `env.renderer.fallback` is `"driver"` while a blocked adapter is in effect.

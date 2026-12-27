@@ -459,6 +459,8 @@ function engineLimitsPage(schema) {
     'decodable and its GPU memory bounded, and page code cannot act on them.', '',
     limitTable(schema, key => engineLimits.has(key)), '',
     `Wire ABI: ${schema.viewAbi}. Highest field id: ${schema.fields.length - 1}.`, '',
+    'A graphics driver that crashes while the adapters are listed is not caught: wgpu asks each driver what it',
+    'can do then, before one is chosen and put on record.', '',
     '## Dev-session globals', '',
     'An isolate created while a `lingxia dev` session is attached also has these globals. They exist only',
     'there; a page must not depend on them, and production isolates are created without them.', '',
