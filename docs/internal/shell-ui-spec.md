@@ -551,6 +551,8 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   only the host's own cover and drawer take the whole window. Its ground comes at once, dimmed
   when modal; the float comes with its first content, or after 1 s with a spinner, from the edge it lies at
   (centred: it fades in).
+- On Windows the window's buttons over a cover lie on a plate in the window's colour, so they are
+  readable on any picture. Over a drawer, which only dims the window, they have none.
 - Each exposed side of a float or sheet has a soft shadow and a one-pixel hairline above the
   page in the host theme's current `line-on-overlay`. A side flush with its region has neither.
   Windows uses the system frame.

@@ -858,6 +858,12 @@ pub(super) fn leaves_caption_in_sight(host: HWND) -> bool {
     draws_own_frame(host) && drawer_in_front(host).is_some()
 }
 
+/// Whether the page of a cover lies where `host` draws its caption.
+#[cfg(feature = "shell-chrome")]
+pub(super) fn hides_caption(host: HWND) -> bool {
+    wants_caption(host) && drawer_in_front(host).is_none()
+}
+
 #[cfg(feature = "shell-chrome")]
 fn drawer_in_front(host: HWND) -> Option<FloatingOverlay> {
     floating_overlays(host)
