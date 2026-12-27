@@ -17,7 +17,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
 import android.webkit.CookieManager;
-import android.webkit.DownloadListener;
 import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
@@ -1642,52 +1641,52 @@ public class LingXiaWebView extends WebView {
             setDownloadListener(null);
             return;
         }
-        setDownloadListener(new DownloadListener() {
-            @Override
-            public void onDownloadStart(
-                    String url,
-                    String userAgent,
-                    String contentDisposition,
-                    String mimeType,
-                    long contentLength
-            ) {
-                if (url == null || url.trim().isEmpty()) {
-                    Log.w(TAG, "Ignored download callback with empty URL");
-                    return;
-                }
-                if (!hasDownloadHandler()) {
-                    Log.i(TAG, "Download suppressed without handler, url=" + loggable(url));
-                    return;
-                }
+        setDownloadListener(this::requestDownload);
+    }
 
-                // A blocked download is reported by URL; its cookies stay here.
-                String cookie = null;
-                if (rules().downloads) {
-                    try {
-                        cookie = CookieManager.getInstance().getCookie(url);
-                    } catch (Throwable e) {
-                        Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url), e);
-                    }
-                }
+    /** Hands a file over, with what it takes to fetch it. */
+    protected void requestDownload(
+            String url,
+            String userAgent,
+            String contentDisposition,
+            String mimeType,
+            long contentLength
+    ) {
+        if (url == null || url.trim().isEmpty()) {
+            Log.w(TAG, "Ignored download callback with empty URL");
+            return;
+        }
+        if (!hasDownloadHandler()) {
+            Log.i(TAG, "Download suppressed without handler, url=" + loggable(url));
+            return;
+        }
 
-                try {
-                    onDownloadRequested(
-                        getAppId() != null ? getAppId() : "",
-                        getCurrentPath() != null ? getCurrentPath() : "",
-                        getSessionId(),
-                        getNativeViewId(),
-                        url,
-                        userAgent != null ? userAgent : "",
-                        contentDisposition != null ? contentDisposition : "",
-                        mimeType != null ? mimeType : "",
-                        contentLength,
-                        cookie != null ? cookie : ""
-                    );
-                } catch (Throwable t) {
-                    Log.e(TAG, "Failed to dispatch onDownloadRequested", t);
-                }
+        // A blocked download is reported by URL; its cookies stay here.
+        String cookie = null;
+        if (rules().downloads) {
+            try {
+                cookie = CookieManager.getInstance().getCookie(url);
+            } catch (Throwable e) {
+                Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url), e);
             }
-        });
+        }
+
+        try {
+            onDownloadRequested(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId(),
+                url,
+                userAgent != null ? userAgent : "",
+                contentDisposition != null ? contentDisposition : "",
+                mimeType != null ? mimeType : "",
+                contentLength,
+                cookie != null ? cookie : ""
+            );
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to dispatch onDownloadRequested", t);
+        }
     }
 
     public void postMessageToWebView(String message) {

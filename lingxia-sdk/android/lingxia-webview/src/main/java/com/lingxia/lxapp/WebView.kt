@@ -44,6 +44,13 @@ internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
         if (hasWhiteGround()) setBackgroundColor(Color.WHITE) else WebViews.layFloor(this, this)
     }
 
+    override fun openInNewWindow(url: String) {
+        handleNewWindowRequest(url)
+    }
+
+    override fun download(url: String) =
+        requestDownload(url, settings.userAgentString, null, null, -1L)
+
     override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
     private var pullClaimedGesture = false
 

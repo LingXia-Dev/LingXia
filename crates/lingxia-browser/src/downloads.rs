@@ -232,6 +232,35 @@ pub(crate) async fn browser_download_resource(
     }
 }
 
+/// Fetches `source` into `file` over the network downloads take, and records nothing of it.
+#[cfg(target_os = "android")]
+pub(crate) async fn fetch(
+    source: transfer::runtime::DownloadSource,
+    file: &std::path::Path,
+    max_bytes: u64,
+) -> Result<(), String> {
+    let id = Uuid::new_v4().to_string();
+    let cancel_rx = transfer::runtime::register_active_download(&id);
+    let root = file.parent().unwrap_or(file).to_path_buf();
+    let task =
+        transfer::runtime::DownloadTask::for_browser(source, root, Some(rong::get_user_agent()))
+            .with_target_path(file.to_path_buf())
+            .with_behavior(transfer::runtime::DownloadBehavior {
+                max_bytes: Some(max_bytes),
+                ..Default::default()
+            });
+    let result = match task_network(task, &id) {
+        Ok(task) => {
+            transfer::runtime::run_browser_download_task(task, &id, "", cancel_rx, |_, _| {})
+                .await
+                .map_err(|failure| failure.error)
+        }
+        Err(error) => Err(error.to_string()),
+    };
+    unregister_browser_download(&id);
+    result
+}
+
 fn map_lxapp_error_to_downloads(err: impl Into<lingxia_error::Error>) -> transfer::DownloadsError {
     use lingxia_error::code;
     let err = err.into();

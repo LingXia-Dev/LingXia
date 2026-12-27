@@ -40,6 +40,8 @@ class PageFloorTest {
         override fun personGoes() = Unit
         override fun resume() = Unit
         override fun stepBack() = 0
+        override fun openInNewWindow(url: String) = Unit
+        override fun download(url: String) = Unit
         override fun layFloor() = WebViews.layFloor(this, this)
         override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
         val floor get() = (background as ColorDrawable).color

@@ -69,10 +69,10 @@ pub(crate) use runtime::{
 };
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{clear_active, discard, reactivate};
+#[cfg(target_os = "android")]
+pub(crate) use runtime::{copy_image, navigate, reload, tab_failed_url};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{download, navigate, reload, tab_exists, update_tab};
-#[cfg(target_os = "android")]
-pub(crate) use runtime::{navigate, reload, tab_failed_url};
 #[cfg(all(target_env = "ohos", not(any(target_os = "ios", target_os = "macos"))))]
 pub(crate) use runtime::{navigate, reload, tab_failed_url};
 #[cfg(any(target_os = "ios", target_os = "macos"))]

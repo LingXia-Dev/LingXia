@@ -409,6 +409,10 @@ internal object NativeApi {
     @JvmStatic
     external fun browserTabReload(tabId: String): Boolean
 
+    /** Puts an image of the tab's page on the clipboard; [cookie] is empty without one. */
+    @JvmStatic
+    external fun browserCopyImage(tabId: String, url: String, userAgent: String, cookie: String)
+
     /**
      * Sync Rust-side active browser tab after switching native chrome.
      */

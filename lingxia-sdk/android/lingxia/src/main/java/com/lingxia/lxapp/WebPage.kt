@@ -31,6 +31,10 @@ interface WebPage {
     fun layFloor()
     /** How far its `goBack` goes; 0 without a page before. */
     fun stepBack(): Int
+    /** As a link of the page that asks for a new window. */
+    fun openInNewWindow(url: String)
+    /** As a link of the page to a file. */
+    fun download(url: String)
     var pullToRefreshCallback: ((MotionEvent) -> Boolean)?
 }
 

@@ -645,6 +645,7 @@ internal object LxAppBrowser {
             }
             false
         }
+        WebTargetMenu.install(managedWebView, tabId)
         activeWebView = managedWebView
         activeWebViewTabId = tabId
         updateAddressBar(initialUrl.ifEmpty { activeUrl() })

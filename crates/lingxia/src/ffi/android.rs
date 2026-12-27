@@ -2031,6 +2031,31 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabReload(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Puts an image of the tab's page on the clipboard. It is fetched on the way.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserCopyImage(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+    url: JString,
+    user_agent: JString,
+    cookie: JString,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let tab_id: String = tab_id.try_to_string(env)?.to_string();
+        let url: String = url.try_to_string(env)?.to_string();
+        let user_agent: String = user_agent.try_to_string(env)?.to_string();
+        let cookie: String = cookie.try_to_string(env)?.to_string();
+        let given = |text: String| (!text.is_empty()).then_some(text);
+        if let Err(e) = crate::browser::copy_image(&tab_id, &url, given(user_agent), given(cookie))
+        {
+            error!("[Android] browserCopyImage failed: {}", e);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabActivate(
     mut env: EnvUnowned,

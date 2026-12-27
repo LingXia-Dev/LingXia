@@ -3,6 +3,8 @@ pub mod page;
 mod automation;
 mod chooser;
 mod downloads;
+#[cfg(any(target_os = "android", test))]
+mod image;
 mod policy;
 mod tabs;
 mod types;
@@ -579,6 +581,18 @@ pub fn start_download(
         source_page_url,
         cookie,
     )
+}
+
+/// Puts the image at `url`, an http(s) or `data:` address, on the clipboard.
+#[cfg(target_os = "android")]
+pub fn copy_image(
+    tab_id: &str,
+    url: &str,
+    user_agent: Option<String>,
+    cookie: Option<String>,
+) -> Result<(), lingxia_error::Error> {
+    let page = tabs::browser_tab_info(tab_id).and_then(|tab| tab.current_url);
+    image::copy_image(url, user_agent, page, cookie)
 }
 
 #[doc(hidden)]

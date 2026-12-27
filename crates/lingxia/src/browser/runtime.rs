@@ -619,6 +619,22 @@ pub(crate) fn update_tab(tab_id: &str, current_url: Option<&str>, title: Option<
     }
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn copy_image(
+    tab_id: &str,
+    url: &str,
+    user_agent: Option<String>,
+    cookie: Option<String>,
+) -> Result<(), lingxia_error::Error> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::copy_image(tab_id, url, user_agent, cookie);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = (tab_id, url, user_agent, cookie);
+        unavailable()
+    }
+}
+
 #[cfg_attr(not(any(target_os = "ios", target_os = "macos")), allow(dead_code))]
 pub(crate) fn download(
     tab_id: &str,
