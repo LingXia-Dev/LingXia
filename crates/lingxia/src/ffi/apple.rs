@@ -21,6 +21,13 @@ mod bridge {
         pub cache_dir: String,
     }
 
+    // What a server's question for a user name and a password says.
+    #[swift_bridge(swift_repr = "struct")]
+    pub struct LoginQuestion {
+        pub title: String,
+        pub message: String,
+    }
+
     // NavigationBar state for Swift
     #[swift_bridge(swift_repr = "struct")]
     pub struct NavigationBarState {
@@ -668,6 +675,9 @@ mod bridge {
 
         #[swift_bridge(swift_name = "urlSurfaceDialogTitle")]
         fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String;
+
+        #[swift_bridge(swift_name = "loginQuestion")]
+        fn login_question(scheme: &str, host: &str, port: isize, page: &str) -> LoginQuestion;
 
         #[swift_bridge(swift_name = "urlSurfaceDialogClosed")]
         fn url_surface_dialog_closed(surface_id: &str);
@@ -1720,6 +1730,26 @@ pub fn url_surface_dialog_title(surface_id: &str, frame_url: &str) -> String {
         String::new()
     };
     title
+}
+
+/// See [`lingxia_webview::platform::apple::login_question`].
+pub fn login_question(
+    scheme: &str,
+    host: &str,
+    port: isize,
+    page: &str,
+) -> self::bridge::LoginQuestion {
+    #[cfg(feature = "webview")]
+    let (title, message) = {
+        let question = lingxia_webview::platform::apple::login_question(scheme, host, port, page);
+        (question.title, question.message)
+    };
+    #[cfg(not(feature = "webview"))]
+    let (title, message) = {
+        let _ = (scheme, host, port, page);
+        Default::default()
+    };
+    self::bridge::LoginQuestion { title, message }
 }
 
 /// See [`lxapp::url_surface_dialog_closed`].

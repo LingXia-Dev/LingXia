@@ -2896,39 +2896,67 @@ extension LxAppSurface {
         }
 
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
-            ask(over: webView, .alert, message, by: frame) { _, _ in completionHandler() }
+            ask(over: webView, .alert, message, by: Self.asker(frame)) { _, _, _ in completionHandler() }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
-            ask(over: webView, .confirm, message, by: frame) { accepted, _ in completionHandler(accepted) }
+            ask(over: webView, .confirm, message, by: Self.asker(frame)) { accepted, _, _ in completionHandler(accepted) }
         }
 
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
-            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: frame) { accepted, text in
+            ask(over: webView, .prompt, prompt, defaultText: defaultText, by: Self.asker(frame)) { accepted, text, _ in
                 completionHandler(accepted ? text ?? "" : nil)
             }
         }
 
-        private func ask(
-            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
-            defaultText: String? = nil, by frame: WKFrameInfo,
-            answer: @escaping @MainActor (Bool, String?) -> Void
-        ) {
+        /// A server's user name and password; certificates are WebKit's to judge. Refused, the page
+        /// the server has for that shows.
+        func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping @MainActor @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            let space = challenge.protectionSpace
+            let logins = [
+                NSURLAuthenticationMethodDefault, NSURLAuthenticationMethodHTTPBasic,
+                NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM,
+            ]
+            guard !space.isProxy(), logins.contains(space.authenticationMethod) else {
+                return completionHandler(.performDefaultHandling, nil)
+            }
+            let page = webView.url?.absoluteString ?? ""
+            let question = loginQuestion(space.protocol ?? "", space.host, space.port, page)
+            ask(
+                over: webView, .login, question.message.toString(), by: page,
+                title: question.title.toString()
+            ) { accepted, user, password in
+                guard accepted, let user, let password else {
+                    return completionHandler(.performDefaultHandling, nil)
+                }
+                completionHandler(
+                    .useCredential, URLCredential(user: user, password: password, persistence: .forSession))
+            }
+        }
+
+        private static func asker(_ frame: WKFrameInfo) -> String {
             let origin = frame.securityOrigin
-            let asker = origin.host.isEmpty
+            return origin.host.isEmpty
                 ? frame.request.url?.absoluteString ?? ""
                 : "\(origin.protocol)://\(origin.host)"
-            let title = urlSurfaceDialogTitle(surfaceId, asker).toString()
-            guard !title.isEmpty else { return answer(false, nil) }
+        }
+
+        private func ask(
+            over webView: WKWebView, _ kind: WebDialog.Kind, _ message: String,
+            defaultText: String? = nil, by asker: String, title: String? = nil,
+            answer: @escaping @MainActor (Bool, String?, String?) -> Void
+        ) {
+            let host = urlSurfaceDialogTitle(surfaceId, asker).toString()
+            guard !host.isEmpty else { return answer(false, nil, nil) }
             let key = UUID()
             let surfaceId = surfaceId
             let dialog = WebDialog.show(
-                over: webView, kind: kind.rawValue, title: title, message: message,
+                over: webView, kind: kind.rawValue, title: title ?? host, message: message,
                 defaultText: defaultText
-            ) { [weak self] accepted, text in
+            ) { [weak self] accepted, text, password in
                 self?.dialogs[key] = nil
                 urlSurfaceDialogClosed(surfaceId)
-                answer(accepted, text)
+                answer(accepted, text, password)
             }
             // The answer comes by itself when nothing could be shown.
             dialogs[key] = dialog

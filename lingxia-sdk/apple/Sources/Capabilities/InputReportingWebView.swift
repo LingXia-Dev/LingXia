@@ -26,6 +26,8 @@ func personActsAreHidden() -> Bool {
 
 /// A web view that tells its navigation delegate, which may be one of Rust's, when the person acts.
 class InputReportingWebView: WKWebView {
+    static let movedToWindow = Notification.Name("LingXiaWebViewMovedToWindow")
+
     fileprivate func personActed() {
         let personActed = #selector(PersonActDelegate.personActed)
         guard let delegate = navigationDelegate as? NSObject, delegate.responds(to: personActed)
@@ -34,6 +36,11 @@ class InputReportingWebView: WKWebView {
     }
 
     #if os(macOS)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.post(name: Self.movedToWindow, object: self)
+    }
+
     override func mouseDown(with event: NSEvent) {
         personActed()
         super.mouseDown(with: event)
@@ -76,6 +83,7 @@ class InputReportingWebView: WKWebView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil, tap.view == nil { addGestureRecognizer(tap) }
+        NotificationCenter.default.post(name: Self.movedToWindow, object: self)
     }
 
     @objc private func tapped() {

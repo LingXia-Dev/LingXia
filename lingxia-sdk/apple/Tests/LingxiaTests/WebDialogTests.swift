@@ -8,6 +8,7 @@ final class WebDialogTests: XCTestCase {
     private struct Answered: Equatable {
         let accepted: Bool
         let text: String?
+        var password: String?
     }
 
     @MainActor
@@ -29,8 +30,8 @@ final class WebDialogTests: XCTestCase {
         func show(_ kind: WebDialog.Kind, message: String = "Leave?",
                   text: String? = nil) -> WebDialog? {
             WebDialog.show(over: view, kind: kind.rawValue, title: "login.example",
-                           message: message, defaultText: text) { [self] accepted, text in
-                answers.append(Answered(accepted: accepted, text: text))
+                           message: message, defaultText: text) { [self] accepted, text, password in
+                answers.append(Answered(accepted: accepted, text: text, password: password))
             }
         }
     }
@@ -74,6 +75,23 @@ final class WebDialogTests: XCTestCase {
         XCTAssertEqual(page.answers, [Answered(accepted: true, text: "edited")])
     }
 
+    func testALoginAnswersWithTheNameAndThePassword() throws {
+        let page = Page()
+        defer { page.window.close() }
+        let dialog = try XCTUnwrap(page.show(
+            .login, message: "lx_browser_ask_login_elsewhere\nlx_browser_login_unprotected"))
+        let fields = try XCTUnwrap(dialog.alert.accessoryView?.subviews as? [NSTextField])
+        XCTAssertEqual(fields.count, 2)
+        XCTAssertTrue(fields[1] is NSSecureTextField)
+        XCTAssertEqual(
+            dialog.alert.informativeText,
+            L10n.string("lx_browser_ask_login_elsewhere") + "\n\n" + L10n.string("lx_browser_login_unprotected"))
+        fields[0].stringValue = "guest"
+        fields[1].stringValue = "secret"
+        dialog.alert.buttons[0].performClick(nil)
+        XCTAssertEqual(page.answers, [Answered(accepted: true, text: "guest", password: "secret")])
+    }
+
     func testEveryDialogOfAPageComesDownUnanswered() throws {
         let page = Page()
         defer { page.window.close() }
@@ -89,6 +107,34 @@ final class WebDialogTests: XCTestCase {
         let page = Page()
         page.window.orderOut(nil)
         XCTAssertNil(page.show(.alert))
+    }
+
+    func testALoginWaitsUntilItsPageIsOnTheScreen() async throws {
+        let page = Page()
+        defer { page.window.close() }
+        let view = InputReportingWebView(frame: page.view.frame)
+        var answers: [Bool] = []
+        func ask(_ kind: WebDialog.Kind) -> NSObject? {
+            WebDialog.ask(over: view, kind: kind.rawValue, title: "https://login.example",
+                          message: "lx_browser_ask_login", defaultText: nil) { accepted, _, _ in
+                answers.append(accepted)
+            }
+        }
+        XCTAssertNil(ask(.confirm), "its page stands still until it is answered")
+
+        let taken = try XCTUnwrap(ask(.login))
+        taken.perform(NSSelectorFromString("dismiss"))
+        let waiting = try XCTUnwrap(ask(.login))
+        XCTAssertTrue(page.window.sheets.isEmpty)
+        // A dialog thrown away answers a moment later.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(answers, [], "nobody has answered yet")
+
+        page.view.addSubview(view)
+        XCTAssertEqual(page.window.sheets.count, 1)
+        waiting.perform(NSSelectorFromString("dismiss"))
+        XCTAssertEqual(answers, [false])
+        XCTAssertTrue(page.window.sheets.isEmpty)
     }
 
     func testALongMessageLeavesTheButtonsOnTheScreen() {

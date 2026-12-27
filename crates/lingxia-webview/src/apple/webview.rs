@@ -30,9 +30,10 @@ use block2::{Block, RcBlock, StackBlock};
 use dispatch2::DispatchQueue;
 use http::{Method, Response, StatusCode};
 use objc2::rc::Weak;
-use objc2::runtime::{AnyObject, NSObject, ProtocolObject};
+use objc2::runtime::{AnyObject, NSObject, ProtocolObject, Sel};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, class, define_class, msg_send, rc::Retained,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, class, define_class, msg_send,
+    rc::Retained, sel,
 };
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use objc2_core_foundation::{CFRetained, CGPoint, CGRect};
@@ -40,7 +41,10 @@ use objc2_foundation::{
     NSArray, NSDate, NSDictionary, NSError, NSHTTPCookie, NSHTTPCookieDomain, NSHTTPCookieExpires,
     NSHTTPCookieName, NSHTTPCookieOriginURL, NSHTTPCookiePath, NSHTTPCookiePropertyKey,
     NSHTTPCookieSameSitePolicy, NSHTTPCookieSecure, NSHTTPCookieValue, NSNumber, NSObjectProtocol,
-    NSPoint, NSRect, NSSize, NSString, NSURL, NSURLRequest,
+    NSPoint, NSRect, NSSize, NSString, NSURL, NSURLAuthenticationMethodDefault,
+    NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest,
+    NSURLAuthenticationMethodNTLM, NSURLCredential, NSURLCredentialPersistence, NSURLRequest,
+    NSURLSessionAuthChallengeDisposition,
 };
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentWorld, WKNavigation, WKNavigationDelegate, WKNavigationType,
@@ -686,6 +690,52 @@ fn complete_open_panel_request(completion_ptr: usize, value: *mut AnyObject) {
     handler.call((value,));
 }
 
+/// Sends a message without arguments that WebKit's objects only pass on: no method stands for it,
+/// so `msg_send!` panics in a debug build.
+///
+/// # Safety
+/// `object` answers `selector` with an object of type `T` or nil.
+unsafe fn forwarded<T: Message>(object: &AnyObject, selector: Sel) -> Option<Retained<T>> {
+    unsafe { Retained::retain(forwarded_value::<*mut T>(object, selector)) }
+}
+
+/// As [`forwarded`], for an answer of type `T`: a pointer or a number.
+unsafe fn forwarded_value<T: Copy>(object: &AnyObject, selector: Sel) -> T {
+    let send: unsafe extern "C-unwind" fn(*const AnyObject, Sel) -> T =
+        unsafe { std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn()) };
+    unsafe { send(object, selector) }
+}
+
+/// What to ask for the server that wants a user name and a password in a view at `page`. `None`
+/// for a proxy, and for certificates, which are WebKit's to judge.
+///
+/// # Safety
+/// `challenge` is an `NSURLAuthenticationChallenge`, or WebKit's stand-in for one.
+unsafe fn login_asked(challenge: &AnyObject, page: &str) -> Option<js_dialog::LoginQuestion> {
+    unsafe {
+        let space = forwarded::<AnyObject>(challenge, sel!(protectionSpace))?;
+        let method = forwarded::<NSString>(&space, sel!(authenticationMethod))?;
+        let asks = [
+            NSURLAuthenticationMethodDefault,
+            NSURLAuthenticationMethodHTTPBasic,
+            NSURLAuthenticationMethodHTTPDigest,
+            NSURLAuthenticationMethodNTLM,
+        ]
+        .contains(&&*method);
+        // Nil unless a proxy asks.
+        let proxy = forwarded::<NSString>(&space, sel!(proxyType));
+        if !asks || proxy.is_some() {
+            return None;
+        }
+        Some(js_dialog::login_question(
+            &forwarded::<NSString>(&space, sel!(protocol))?.to_string(),
+            &forwarded::<NSString>(&space, sel!(host))?.to_string(),
+            forwarded_value(&space, sel!(port)),
+            page,
+        ))
+    }
+}
+
 /// Whose name a dialog carries: the host of the asking frame's origin, else what its URL says.
 fn frame_title(frame: *mut AnyObject) -> String {
     let Some(frame) = (unsafe { (frame as *const objc2_web_kit::WKFrameInfo).as_ref() }) else {
@@ -1310,6 +1360,10 @@ define_class!(
                     NativeSignal::LocationChanged { url },
                 );
             }
+            // What the document before asked goes with it.
+            if let Some(managed) = current_native_callback_webview(webtag, native_view_id) {
+                managed.inner.dismiss_js_dialogs();
+            }
             // Commit evidence: the displayed document was replaced.
             normalizer::submit(
                 webtag,
@@ -1377,6 +1431,63 @@ define_class!(
                 self.ivars().native_view_id,
                 _navigation,
                 error,
+            );
+        }
+
+        #[unsafe(method(webView:didReceiveAuthenticationChallenge:completionHandler:))]
+        fn did_receive_authentication_challenge(
+            &self,
+            webview: *mut AnyObject,
+            challenge: &AnyObject,
+            completion_handler: *mut AnyObject,
+        ) {
+            let handler = unsafe {
+                &*(completion_handler
+                    as *const Block<
+                        dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential),
+                    >)
+            }
+            .copy();
+            // WebKit's own way: the page the server has for who does not sign in.
+            let refuse = |handler: &Block<
+                dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential),
+            >| {
+                handler.call((
+                    NSURLSessionAuthChallengeDisposition::PerformDefaultHandling,
+                    std::ptr::null_mut(),
+                ));
+            };
+            let ivars = self.ivars();
+            let managed = current_native_callback_webview(&ivars.webtag, ivars.native_view_id);
+            // The address on its way, while one is.
+            let page = source_page_url_from_webview(webview).unwrap_or_default();
+            let Some((managed, question)) =
+                managed.zip(unsafe { login_asked(challenge, &page) })
+            else {
+                refuse(&handler);
+                return;
+            };
+            managed.inner.ui_delegate.show_js_dialog(
+                webview,
+                DialogKind::Login,
+                &NSString::from_str(&question.message),
+                std::ptr::null_mut(),
+                &question.title,
+                Box::new(move |accepted, user, password| {
+                    let (Some(user), Some(password), true) = (user, password, accepted) else {
+                        refuse(&handler);
+                        return;
+                    };
+                    let credential = NSURLCredential::credentialWithUser_password_persistence(
+                        user,
+                        password,
+                        NSURLCredentialPersistence::ForSession,
+                    );
+                    handler.call((
+                        NSURLSessionAuthChallengeDisposition::UseCredential,
+                        Retained::as_ptr(&credential).cast_mut(),
+                    ));
+                }),
             );
         }
 
@@ -2018,8 +2129,8 @@ define_class!(
                 DialogKind::Alert,
                 message,
                 std::ptr::null_mut(),
-                frame,
-                Box::new(move |_, _| handler.call(())),
+                &frame_title(frame),
+                Box::new(move |_, _, _| handler.call(())),
             );
         }
 
@@ -2039,8 +2150,10 @@ define_class!(
                 DialogKind::Confirm,
                 message,
                 std::ptr::null_mut(),
-                frame,
-                Box::new(move |accepted, _| handler.call((objc2::runtime::Bool::new(accepted),))),
+                &frame_title(frame),
+                Box::new(move |accepted, _, _| {
+                    handler.call((objc2::runtime::Bool::new(accepted),))
+                }),
             );
         }
 
@@ -2060,8 +2173,8 @@ define_class!(
                 DialogKind::Prompt,
                 prompt,
                 default_text,
-                frame,
-                Box::new(move |accepted, text| {
+                &frame_title(frame),
+                Box::new(move |accepted, text, _| {
                     let empty = NSString::new();
                     let text = accepted.then(|| text.unwrap_or(&empty));
                     handler.call((text.map_or(std::ptr::null_mut(), |text| {
@@ -2241,7 +2354,7 @@ impl LingXiaUIDelegate {
         kind: DialogKind,
         message: &NSString,
         default_text: *mut AnyObject,
-        frame: *mut AnyObject,
+        title: &str,
         answer: js_dialog::Answer,
     ) {
         let Some(managed) = self
@@ -2249,38 +2362,43 @@ impl LingXiaUIDelegate {
             .filter(|managed| managed.admit_js_dialog())
         else {
             log::info!(
-                "Apple answered a JavaScript {kind:?} unseen webtag={}",
+                "Apple answered a dialog unseen kind={kind:?} webtag={}",
                 self.ivars().webtag
             );
-            answer(false, None);
+            answer(false, None, None);
             return;
         };
         let dialogs = &self.ivars().dialogs;
         let owner = Arc::downgrade(&managed);
-        let id = dialogs.open(Box::new(move |accepted, text| {
-            if let Some(owner) = owner.upgrade() {
+        let id = dialogs.open(Box::new(move |accepted, text, password| {
+            // Who typed a password is not being held in a row of dialogs, wrong as it may be.
+            let signed_in = kind == DialogKind::Login && accepted;
+            if let Some(owner) = owner.upgrade().filter(|_| !signed_in) {
                 owner.js_dialog_closed();
             }
-            answer(accepted, text);
+            answer(accepted, text, password);
         }));
         let delegate = Weak::new(self);
         let shown = unsafe {
             js_dialog::show(
                 webview,
                 kind,
-                &frame_title(frame),
+                title,
                 message,
                 default_text,
-                move |accepted, text| {
+                move |accepted, text, password| {
                     if let Some(delegate) = delegate.load() {
-                        delegate.ivars().dialogs.answer(id, accepted, text);
+                        delegate
+                            .ivars()
+                            .dialogs
+                            .answer(id, accepted, text, password);
                     }
                 },
             )
         };
         match shown {
             Some(dismiss) => dialogs.shown(id, dismiss),
-            None => dialogs.answer(id, false, None),
+            None => dialogs.answer(id, false, None, None),
         }
     }
 
@@ -5350,6 +5468,73 @@ mod tests {
         ));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Other));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Reload));
+    }
+
+    define_class!(
+        /// Passes every message on, as WebKit's challenge and its protection space do.
+        #[unsafe(super(NSObject))]
+        #[name = "LingXiaTestStandIn"]
+        #[ivars = Retained<AnyObject>]
+        struct StandIn;
+
+        impl StandIn {
+            #[unsafe(method(forwardingTargetForSelector:))]
+            fn target(&self, _selector: Sel) -> *mut AnyObject {
+                Retained::as_ptr(self.ivars()).cast_mut()
+            }
+        }
+    );
+
+    impl StandIn {
+        fn of(object: Retained<AnyObject>) -> Retained<AnyObject> {
+            use objc2::AnyThread;
+            let this = Self::alloc().set_ivars(object);
+            let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+            unsafe { Retained::cast_unchecked(this) }
+        }
+    }
+
+    #[test]
+    fn a_certificate_or_a_proxy_is_no_question_for_a_login() {
+        use objc2::{AnyThread, rc::Allocated};
+        use objc2_foundation::{
+            NSURLAuthenticationMethodServerTrust, NSURLCredential, NSURLProtectionSpace,
+        };
+        let asking = |method: &NSString, proxy: bool| unsafe {
+            let host = NSString::from_str("intranet.example");
+            let kind = NSString::from_str("https");
+            let space: Retained<NSURLProtectionSpace> = if proxy {
+                msg_send![NSURLProtectionSpace::alloc(), initWithProxyHost: &*host, port: 443isize,
+                    type: &*kind, realm: None::<&NSString>, authenticationMethod: method]
+            } else {
+                msg_send![NSURLProtectionSpace::alloc(), initWithHost: &*host, port: 8443isize,
+                    protocol: &*kind, realm: None::<&NSString>, authenticationMethod: method]
+            };
+            let challenge: Allocated<AnyObject> =
+                msg_send![class!(NSURLAuthenticationChallenge), alloc];
+            let challenge: Retained<AnyObject> = msg_send![
+                challenge,
+                initWithProtectionSpace: &*space,
+                proposedCredential: None::<&NSURLCredential>,
+                previousFailureCount: 0isize,
+                failureResponse: None::<&AnyObject>,
+                error: None::<&NSError>,
+                sender: &*NSObject::new()
+            ];
+            login_asked(&StandIn::of(challenge), "https://intranet.example/")
+                .map(|question| (question.title, question.message))
+        };
+        unsafe {
+            assert_eq!(
+                asking(NSURLAuthenticationMethodHTTPBasic, false),
+                Some((
+                    "https://intranet.example:8443".to_string(),
+                    "lx_browser_ask_login".to_string()
+                ))
+            );
+            assert_eq!(asking(NSURLAuthenticationMethodHTTPBasic, true), None);
+            assert_eq!(asking(NSURLAuthenticationMethodServerTrust, false), None);
+        }
     }
 
     #[test]

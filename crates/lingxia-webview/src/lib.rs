@@ -380,8 +380,9 @@ pub mod platform {
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     pub mod apple {
         pub use crate::apple::{
-            BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL,
+            BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL, LoginQuestion,
             configure_user_agent_override_for_webviews, keep_responsive_for_development,
+            login_question,
         };
     }
 

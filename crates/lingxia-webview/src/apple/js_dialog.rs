@@ -1,5 +1,5 @@
-//! `alert`, `confirm` and `prompt` of a WKWebView. The SDK's `LingXiaWebDialog` draws them;
-//! this side owns the answers, since WebKit raises when one is missing or given twice.
+//! `alert`, `confirm` and `prompt` of a WKWebView, and the login a server asks for. The SDK's
+//! `LingXiaWebDialog` draws them; this side owns the answers, since WebKit raises when one is missing or given twice.
 
 use std::cell::{Cell, RefCell};
 
@@ -9,16 +9,53 @@ use objc2::runtime::{AnyClass, AnyObject, Bool};
 use objc2::{msg_send, sel};
 use objc2_foundation::{NSInteger, NSString};
 
+use crate::js_dialog::login_server;
+
 /// Numbered as `LingXiaWebDialog` reads them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DialogKind {
     Alert = 0,
     Confirm = 1,
     Prompt = 2,
+    /// Its message is a [`LoginQuestion`]'s.
+    Login = 3,
 }
 
-/// Whether OK was pressed, and the text a prompt held then.
-pub(super) type Answer = Box<dyn FnOnce(bool, Option<&NSString>)>;
+/// Whether OK was pressed, the text a prompt held then (a login's user name), and a login's
+/// password.
+pub(super) type Answer = Box<dyn FnOnce(bool, Option<&NSString>, Option<&NSString>)>;
+
+/// What a login says.
+pub struct LoginQuestion {
+    pub title: String,
+    /// The keys of its sentences, one a line; the SDK has the words.
+    pub message: String,
+}
+
+/// `host` asks in a view at `page`. WebKit tells its scheme and port, too, so a server that is not
+/// the page's is named in full like any other.
+pub fn login_question(scheme: &str, host: &str, port: isize, page: &str) -> LoginQuestion {
+    let authority = if host.contains(':') && !host.starts_with('[') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    };
+    let server = login_server(host, &format!("{scheme}://{authority}:{port}"));
+    let asks = if login_server(host, page).elsewhere {
+        "lx_browser_ask_login_elsewhere"
+    } else {
+        "lx_browser_ask_login"
+    };
+    let message = if server.unprotected {
+        format!("{asks}\nlx_browser_login_unprotected")
+    } else {
+        asks.to_string()
+    };
+    LoginQuestion {
+        title: server.name,
+        message,
+    }
+}
 
 struct OpenDialog {
     id: u64,
@@ -52,7 +89,13 @@ impl OpenDialogs {
         }
     }
 
-    pub(super) fn answer(&self, id: u64, accepted: bool, text: Option<&NSString>) {
+    pub(super) fn answer(
+        &self,
+        id: u64,
+        accepted: bool,
+        text: Option<&NSString>,
+        password: Option<&NSString>,
+    ) {
         let dialog = {
             let mut open = self.open.borrow_mut();
             open.iter()
@@ -60,7 +103,7 @@ impl OpenDialogs {
                 .map(|index| open.remove(index))
         };
         if let Some(dialog) = dialog {
-            (dialog.answer)(accepted, text);
+            (dialog.answer)(accepted, text, password);
         }
     }
 
@@ -72,7 +115,7 @@ impl OpenDialogs {
             if let Some(dismiss) = dialog.dismiss {
                 dismiss();
             }
-            (dialog.answer)(false, None);
+            (dialog.answer)(false, None, None);
         }
     }
 }
@@ -88,16 +131,19 @@ pub(super) unsafe fn show(
     title: &str,
     message: &NSString,
     default_text: *mut AnyObject,
-    answer: impl Fn(bool, Option<&NSString>) + 'static,
+    answer: impl Fn(bool, Option<&NSString>, Option<&NSString>) + 'static,
 ) -> Option<Box<dyn FnOnce()>> {
     let class = AnyClass::get(c"LingXiaWebDialog")?;
     let selector = sel!(showOver:kind:title:message:defaultText:answer:);
     if !class.metaclass().responds_to(selector) {
         return None;
     }
-    let block = RcBlock::new(move |accepted: Bool, text: *mut NSString| {
-        answer(accepted.as_bool(), unsafe { text.as_ref() });
-    });
+    let block = RcBlock::new(
+        move |accepted: Bool, text: *mut NSString, password: *mut NSString| {
+            let (text, password) = unsafe { (text.as_ref(), password.as_ref()) };
+            answer(accepted.as_bool(), text, password);
+        },
+    );
     let title = NSString::from_str(title);
     let dialog: Option<Retained<AnyObject>> = unsafe {
         msg_send![
@@ -122,13 +168,43 @@ mod tests {
     use std::rc::Rc;
 
     #[test]
+    fn a_login_names_its_server_and_says_what_is_unusual() {
+        let asked = |scheme: &str, host: &str, port, page: &str| {
+            let question = login_question(scheme, host, port, page);
+            (question.title, question.message)
+        };
+        let says = |title: &str, keys: &[&str]| (title.to_string(), keys.join("\n"));
+        assert_eq!(
+            asked("https", "bank.test", 443, "https://bank.test/a"),
+            says("https://bank.test", &["lx_browser_ask_login"])
+        );
+        assert_eq!(
+            asked("http", "img.test", 8080, "https://bank.test/a"),
+            says(
+                "http://img.test:8080",
+                &[
+                    "lx_browser_ask_login_elsewhere",
+                    "lx_browser_login_unprotected"
+                ]
+            )
+        );
+        assert_eq!(
+            asked("http", "::1", 81, "http://[::1]:81/"),
+            says(
+                "http://[::1]:81",
+                &["lx_browser_ask_login", "lx_browser_login_unprotected"]
+            )
+        );
+    }
+
+    #[test]
     fn an_open_dialog_answers_once_whoever_ends_it() {
         let dialogs = OpenDialogs::default();
         let log = Rc::new(RefCell::new(Vec::new()));
         let ask = |name: &'static str| {
             let answers = log.clone();
-            let id = dialogs.open(Box::new(move |accepted, text| {
-                let text = text.map(|text| text.to_string());
+            let id = dialogs.open(Box::new(move |accepted, text, password| {
+                let text = text.or(password).map(|text| text.to_string());
                 answers.borrow_mut().push((name, accepted, text));
             }));
             let removed = log.clone();
@@ -140,18 +216,21 @@ mod tests {
         };
 
         let pressed = ask("pressed");
-        dialogs.answer(pressed, true, Some(&NSString::from_str("typed")));
+        dialogs.answer(pressed, true, Some(&NSString::from_str("typed")), None);
+        let login = ask("login");
+        dialogs.answer(login, true, None, Some(&NSString::from_str("secret")));
         let below = ask("below");
         ask("above");
         dialogs.dismiss_all();
-        dialogs.answer(pressed, false, None);
-        dialogs.answer(below, true, None);
+        dialogs.answer(pressed, false, None, None);
+        dialogs.answer(below, true, None, None);
         dialogs.dismiss_all();
 
         assert_eq!(
             *log.borrow(),
             [
                 ("pressed", true, Some("typed".to_string())),
+                ("login", true, Some("secret".to_string())),
                 ("above", false, Some("off".to_string())),
                 ("above", false, None),
                 ("below", false, Some("off".to_string())),
