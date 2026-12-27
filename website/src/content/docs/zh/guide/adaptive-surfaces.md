@@ -14,7 +14,7 @@ sidebar:
 | 内容键 | 打开什么 | 角色 |
 |---|---|---|
 | `lxapp` | 按 `appId` 打开一个 lxapp（可指定 `page` 和 `query`） | `main`、`aside`、`float` |
-| `url` | 应用内浏览器页面；需要 `capabilities.browser` | macOS/Windows 上可为 `main`；除 macOS 外的平台可为 `aside`；macOS 上在运行时用 `lx.nav.open({ url }, { placement: 'aside' })` 打开浏览器侧栏 |
+| `url` | 应用内浏览器页面（需要 `capabilities.browser`） | 仅可在 macOS 和 Windows 上声明为 `main`。所有平台都可在运行时用 `lx.nav.open({ url }, { placement: 'aside' })` 打开浏览器侧栏。 |
 | `native` | `terminal` 或 `browser`，仅 macOS/Windows | `terminal`：`main` 或 `aside`；`browser`：`main` |
 
 角色描述的是关系，而不是某个平台控件：
