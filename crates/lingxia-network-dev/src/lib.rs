@@ -2040,6 +2040,11 @@ const MOCK_RUNNER: &str = r#"(function (host) {
   return runner;
 })"#;
 
+/// Whether routes, scenarios, mocks, recordings and the live list pass `appid` by.
+pub(crate) fn left_alone(appid: &str) -> bool {
+    lxapp::plugin_page::is_registered_owner(appid)
+}
+
 /// Which app a Logic context belongs to and whether its network policy
 /// admits a host.
 pub(crate) struct LogicTarget {
@@ -2681,9 +2686,12 @@ pub fn install_logic_fetch_interceptor(ctx: &JSContext) -> JSResult<()> {
         JSFunc::new(ctx, |ctx: JSContext| {
             let target = logic_target(&ctx).map(|target| target.appid);
             async move {
-                target.ok_or_else(|| {
+                let appid = target.ok_or_else(|| {
                     auto_err("E_INVALID_STATE: dev mocks require an lxapp context")
                 })?;
+                if left_alone(&appid) {
+                    return Ok(());
+                }
                 dev::wait_for_mocks().await.map_err(auto_err)
             }
         })?,

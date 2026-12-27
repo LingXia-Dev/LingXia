@@ -842,3 +842,28 @@ fn json_that_looks_like_a_stand_in_is_marked_as_the_apps_own() {
     assert!(out["responseBody"]["base64"].is_string());
     assert!(out["responseBodyLiteral"].is_null());
 }
+
+#[test]
+fn the_registered_plugin_owner_is_in_no_recording_and_no_list() {
+    let owner = crate::tests::registered_owner();
+    let page = format!(
+        "{}{owner}",
+        lingxia_transfer::VIEW_FETCH_NETWORK_OWNER_PREFIX
+    );
+    let mut state = recording(None);
+    state.watch(false, Instant::now());
+    for (id, from) in [(1, owner), (2, page.as_str()), (3, APP)] {
+        let url = "https://api.example.com/token";
+        state.apply(start_event(id, Some(from), "fetch", url), false, 0);
+        head(&mut state, id, 200, &[("content-type", "application/json")]);
+        chunk(&mut state, id, b"{}");
+        end(&mut state, id, NetworkOutcome::Completed);
+    }
+    assert_eq!(state.recent.len(), 1);
+    assert_eq!(state.stop(DEV_SESSION_OWNER).unwrap().requests.len(), 1);
+    let shown = state.watch.as_mut().unwrap().drain();
+    assert!(
+        !shown.is_empty() && shown.iter().all(|event| event["id"] == 3),
+        "{shown:?}"
+    );
+}

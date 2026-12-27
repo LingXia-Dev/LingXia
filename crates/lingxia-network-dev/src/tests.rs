@@ -1,6 +1,17 @@
 use super::*;
 use serde_json::json;
 
+/// The process's registered plugin owner; every other test's lxapp is another one.
+pub(crate) fn registered_owner() -> &'static str {
+    const OWNER: &str = "test.plugin-owner";
+    static REGISTER: std::sync::Once = std::sync::Once::new();
+    REGISTER.call_once(|| {
+        let key = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw".to_string();
+        lxapp::plugin_page::register_owner(OWNER, "com.example.account", "^1.0.0", &[key]).unwrap();
+    });
+    OWNER
+}
+
 fn handler(value: Value) -> Result<RouteAction, String> {
     parse_handler_value(&value, None)
 }
