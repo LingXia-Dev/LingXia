@@ -408,6 +408,7 @@ final class BrowserTabCoordinator: NSObject {
     /// and therefore collapse to a no-op.
     func synchronizeTabsFromCore() {
         applyStartPresentation()
+        applyErrorPage()
         let data = Data(browserTabIdsJson().toString().utf8)
         guard let coreTabIDs = try? JSONDecoder().decode([String].self, from: data) else {
             return
@@ -733,9 +734,10 @@ final class BrowserTabCoordinator: NSObject {
             }
         }
 
-        canGoBackObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] webView, _ in
+        canGoBackObservation = webView.observe(\.canGoBack, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in
-                self?.updateBackButtonState(canGoBack: webView.canGoBack)
+                guard let self else { return }
+                self.updateBackButtonState(canGoBack: self.hasPageBefore)
             }
         }
 
@@ -997,7 +999,6 @@ final class BrowserTabCoordinator: NSObject {
             if #available(macOS 13.3, *) {
                 webView.isInspectable = true
             }
-            webView.allowsBackForwardNavigationGestures = true
             showBrowserView()
             attachWebViewToContainer(webView)
             activeWebView = webView
@@ -1005,7 +1006,7 @@ final class BrowserTabCoordinator: NSObject {
             addressField.stringValue = displayableURL(
                 logicalURL(for: tabId, webViewURL: webView.url?.absoluteString)
             )
-            updateBackButtonState(canGoBack: webView.canGoBack)
+            updateBackButtonState(canGoBack: hasPageBefore)
             applyStartPresentation()
             return
         }
@@ -1031,8 +1032,8 @@ final class BrowserTabCoordinator: NSObject {
     // MARK: - Navigation Actions
 
     @objc private func backClicked() {
-        guard let webView = activeWebView, webView.canGoBack else { return }
-        webView.goBack()
+        guard let webView = activeWebView, let activeTabId else { return }
+        webView.goBack(inTab: tabIdString(activeTabId))
         syncAddressFieldSoon(for: webView)
     }
 
@@ -1579,7 +1580,7 @@ final class BrowserTabCoordinator: NSObject {
         }
         compactBrowserBar.update(
             address: displayableURL(rawURL),
-            canGoBack: interacted && (activeWebView?.canGoBack ?? false),
+            canGoBack: interacted && hasPageBefore,
             canGoForward: interacted && (activeWebView?.canGoForward ?? false),
             canReload: activeWebView != nil,
             tabs: tabIds.map { id in
@@ -1603,8 +1604,23 @@ final class BrowserTabCoordinator: NSObject {
         closeTab(id: id)
     }
 
+    private var hasPageBefore: Bool {
+        guard let activeWebView, let activeTabId else { return false }
+        return activeWebView.canGoBack(inTab: tabIdString(activeTabId))
+    }
+
+    /// The error page has the address that failed, and another page before it.
+    private func applyErrorPage() {
+        guard let activeWebView, let activeTabId else { return }
+        syncAddressField(logicalURL(for: activeTabId, webViewURL: activeWebView.url?.absoluteString))
+        updateBackButtonState(canGoBack: hasPageBefore)
+    }
+
     private func updateBackButtonState(canGoBack: Bool) {
         NavButtonState.apply(backButton, enabled: canGoBack && activeTabInteracted())
+        if let activeTabId {
+            activeWebView?.swipesBetweenPages(true, inTab: tabIdString(activeTabId))
+        }
         refreshCompactBrowserBar()
     }
 
@@ -1625,7 +1641,7 @@ final class BrowserTabCoordinator: NSObject {
         guard let id = activeTabId, !interactedTabs.contains(id) else { return }
         interactedTabs.insert(id)
         if let webView = activeWebView {
-            updateBackButtonState(canGoBack: webView.canGoBack)
+            updateBackButtonState(canGoBack: hasPageBefore)
             updateForwardButtonState(canGoForward: webView.canGoForward)
         }
     }
@@ -1667,11 +1683,11 @@ final class BrowserTabCoordinator: NSObject {
 
     private func logicalURL(for tabId: String, webViewURL: String?) -> String {
         let raw = webViewURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // The load-error document sits at about:blank; the tab keeps the URL that failed.
+        // The load-error document sits at about:blank; the core keeps the URL that failed.
         if raw.isEmpty || raw.caseInsensitiveCompare("about:blank") == .orderedSame {
             // At its start the tab has no address, whatever it showed before.
             if browserTabAtStart(tabIdString(tabId)) { return "" }
-            return lastObservedURLs[tabId] ?? ""
+            return browserTabFailedUrl(tabIdString(tabId))?.toString() ?? lastObservedURLs[tabId] ?? ""
         }
         return raw
     }

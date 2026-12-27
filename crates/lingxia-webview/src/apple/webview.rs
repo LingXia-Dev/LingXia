@@ -3817,6 +3817,25 @@ impl WebViewController for WebViewInner {
         Ok(())
     }
 
+    /// The SDK's Back button takes the same way.
+    fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
+        let webview_retained_addr = self.retain_webview_for_dispatch();
+        let failed_url = failed_url.to_string();
+        DispatchQueue::main().exec_async(move || unsafe {
+            let (webview, _) = dispatched_webview(webview_retained_addr);
+            if webview
+                .class()
+                .responds_to(objc2::sel!(lingxiaGoBackFromErrorPageOf:))
+            {
+                let failed_url = NSString::from_str(&failed_url);
+                let _: () = msg_send![&*webview, lingxiaGoBackFromErrorPageOf: &*failed_url];
+            } else {
+                let _: *mut AnyObject = msg_send![&*webview, goBack];
+            }
+        });
+        Ok(())
+    }
+
     fn stop_loading(&self) -> Result<(), WebViewError> {
         let webview_retained_addr = self.retain_webview_for_dispatch();
         DispatchQueue::main().exec_async(move || unsafe {

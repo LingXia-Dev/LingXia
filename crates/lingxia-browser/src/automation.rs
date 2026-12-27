@@ -466,7 +466,10 @@ pub fn browser_set_user_agent_override(
 pub fn browser_go_back(tab_id: &str) -> Result<(), BrowserAutomationError> {
     let webview = browser_tab_webview(tab_id)?;
     webview.person_goes();
-    webview.go_back()?;
+    match crate::tabs::browser_tab_failed_url(tab_id) {
+        Some(url) => webview.go_back_from_error(&url)?,
+        None => webview.go_back()?,
+    }
     Ok(())
 }
 

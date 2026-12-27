@@ -2411,6 +2411,10 @@ impl WebView {
         self.inner.go_back()
     }
 
+    pub fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
+        self.inner.go_back_from_error(failed_url)
+    }
+
     pub fn stop_loading(&self) -> Result<(), WebViewError> {
         self.inner.stop_loading()
     }
@@ -2594,6 +2598,10 @@ impl WebViewController for WebView {
 
     fn go_back(&self) -> Result<(), WebViewError> {
         self.inner.go_back()
+    }
+
+    fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
+        self.inner.go_back_from_error(failed_url)
     }
 
     fn stop_loading(&self) -> Result<(), WebViewError> {

@@ -170,9 +170,7 @@ final class DockedBrowser: NSObject {
         let point = webContainer.convert(event.locationInWindow, from: nil)
         guard webContainer.bounds.contains(point) else { return }
         tab.userInteracted = true
-        if let webView = tab.webView {
-            updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
-        }
+        updateBackForward()
     }
 
     /// The active tab's surface id, so the surface layer can re-anchor the shell
@@ -383,10 +381,8 @@ final class DockedBrowser: NSObject {
                 WebViewManager.attachWebViewToContainer(webView, container: webContainer)
             }
             webView.window?.makeFirstResponder(webView)
-            updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
-        } else {
-            updateBackForward(canGoBack: false, canGoForward: false)
         }
+        updateBackForward()
         updateTabStripSelection()
     }
 
@@ -428,7 +424,6 @@ final class DockedBrowser: NSObject {
 
     private func attach(_ webView: WKWebView, to tab: Tab) {
         if #available(macOS 13.3, *) { webView.isInspectable = true }
-        webView.allowsBackForwardNavigationGestures = true
         tab.webView = webView
         observe(webView, tab: tab)
         if tab.surfaceId == activeSurfaceId {
@@ -454,16 +449,16 @@ final class DockedBrowser: NSObject {
                 self.updateTabButtonTitle(tab)
             }
         }
-        tab.backObs = webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self, weak tab] webView, _ in
+        tab.backObs = webView.observe(\.canGoBack, options: [.initial, .new]) { [weak self, weak tab] _, _ in
             Task { @MainActor in
                 guard let self, let tab, !self.torn, tab.surfaceId == self.activeSurfaceId else { return }
-                self.updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
+                self.updateBackForward()
             }
         }
-        tab.forwardObs = webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self, weak tab] webView, _ in
+        tab.forwardObs = webView.observe(\.canGoForward, options: [.initial, .new]) { [weak self, weak tab] _, _ in
             Task { @MainActor in
                 guard let self, let tab, !self.torn, tab.surfaceId == self.activeSurfaceId else { return }
-                self.updateBackForward(canGoBack: webView.canGoBack, canGoForward: webView.canGoForward)
+                self.updateBackForward()
             }
         }
     }
@@ -484,13 +479,21 @@ final class DockedBrowser: NSObject {
         }
     }
 
-    private func updateBackForward(canGoBack: Bool, canGoForward: Bool) {
+    /// The error page has another page before it than WebKit says; see `WKWebView.goBack(inTab:)`.
+    func updateBackForward() {
+        let tab = activeTab()
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
-        let interacted = activeTab()?.userInteracted ?? false
-        NavButtonState.apply(backButton, enabled: canGoBack && interacted)
-        NavButtonState.apply(forwardButton, enabled: canGoForward && interacted)
+        let interacted = tab?.userInteracted ?? false
+        NavButtonState.apply(backButton, enabled: hasPageBefore && interacted)
+        NavButtonState.apply(forwardButton, enabled: (tab?.webView?.canGoForward ?? false) && interacted)
+        if let tab { tab.webView?.swipesBetweenPages(true, inTab: tab.browserTabId) }
         refreshCompactBrowserBar()
+    }
+
+    private var hasPageBefore: Bool {
+        guard let tab = activeTab(), let webView = tab.webView else { return false }
+        return webView.canGoBack(inTab: tab.browserTabId)
     }
 
     private func refreshCompactBrowserBar() {
@@ -499,7 +502,7 @@ final class DockedBrowser: NSObject {
         let interacted = activeTab()?.userInteracted ?? false
         compactBrowserBar.update(
             address: "",
-            canGoBack: interacted && (webView?.canGoBack ?? false),
+            canGoBack: interacted && hasPageBefore,
             canGoForward: interacted && (webView?.canGoForward ?? false),
             canReload: webView != nil,
             tabs: tabs.map { tab in
@@ -646,7 +649,7 @@ final class DockedBrowser: NSObject {
         ])
 
         compactBrowserBar = compactBar
-        updateBackForward(canGoBack: false, canGoForward: false)
+        updateBackForward()
         setCompactProjection(compactProjection)
     }
 
@@ -779,8 +782,8 @@ final class DockedBrowser: NSObject {
     // MARK: - Actions
 
     @objc private func backClicked() {
-        guard let webView = activeTab()?.webView, webView.canGoBack else { return }
-        webView.goBack()
+        guard let tab = activeTab() else { return }
+        tab.webView?.goBack(inTab: tab.browserTabId)
     }
 
     @objc private func forwardClicked() {

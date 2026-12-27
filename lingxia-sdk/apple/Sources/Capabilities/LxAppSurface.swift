@@ -1241,6 +1241,7 @@ enum LxAppSurface {
             // A docked aside's tabs belong to its DockedBrowser; ask it once.
             if let browser = entry.dockedBrowser, !seenBrowsers.contains(ObjectIdentifier(browser)) {
                 seenBrowsers.append(ObjectIdentifier(browser))
+                browser.updateBackForward()
                 for surfaceId in browser.surfaceIdsWhoseBrowserTabIsGone(tabExists: tabExists) {
                     if let owner = entries[surfaceId] {
                         closing.append((surfaceId, owner.appId, "user"))

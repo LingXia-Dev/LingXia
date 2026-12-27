@@ -530,7 +530,12 @@ pub(crate) fn reload(tab_id: &str) -> bool {
     }
 }
 
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos"
+))]
 pub(crate) fn tab_failed_url(tab_id: &str) -> Option<String> {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::tab_failed_url(tab_id);

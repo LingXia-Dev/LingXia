@@ -600,6 +600,10 @@ mod bridge {
         #[swift_bridge(swift_name = "browserTabAtStart")]
         fn browser_tab_at_start(tab_id: &str) -> bool;
 
+        // The address that failed or crashed, while the error page stands for it.
+        #[swift_bridge(swift_name = "browserTabFailedUrl")]
+        fn browser_tab_failed_url(tab_id: &str) -> Option<String>;
+
         // Whether the start page over the tab takes focus now; the request is consumed.
         #[swift_bridge(swift_name = "browserTakeStartFocus")]
         fn browser_take_start_focus(tab_id: &str) -> bool;
@@ -1625,6 +1629,12 @@ pub fn open_user_new_browser_tab(appid: &str, session_id: u64) -> Option<String>
 pub fn browser_tab_at_start(tab_id: &str) -> bool {
     ffi_catch_unwind!("browser_tab_at_start", false, || {
         crate::browser::tab_at_start(tab_id)
+    })
+}
+
+pub fn browser_tab_failed_url(tab_id: &str) -> Option<String> {
+    ffi_catch_unwind!("browser_tab_failed_url", None, || {
+        crate::browser::tab_failed_url(tab_id)
     })
 }
 
