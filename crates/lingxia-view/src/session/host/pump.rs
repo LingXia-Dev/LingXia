@@ -136,6 +136,38 @@ fn frame_gap_past(
     (owed > threshold).then_some(owed)
 }
 
+/// Where a frame owed since `owed_from` for `owed` spent it. What no stage accounts for, the
+/// built frame waited for the main thread to take it. A frame begun before it was owed (the page
+/// was hidden then) has stages that say nothing of the wait.
+fn gap_account(
+    owed_from: Duration,
+    owed: Duration,
+    requested: Duration,
+    timing: &FrameTiming,
+) -> String {
+    let whole = owed.as_millis();
+    if requested < owed_from {
+        return format!(
+            "frame gap {whole} ms: stages unknown, the frame was begun before the page was shown"
+        );
+    }
+    let ms = |us: u64| us / 1000;
+    let behind = requested - owed_from;
+    let stages = timing.queue_us + timing.worker_us + timing.wait_us + timing.main_us;
+    let untaken = micros(owed.saturating_sub(behind)).saturating_sub(stages);
+    let [scene, encode, submit, present] = timing.gpu_us.map(ms);
+    format!(
+        "frame gap {whole} ms: behind the frame before {}, to the worker {}, building {}, to the main thread {}, to vsync {}, to the screen {} (main thread at work {}; gpu: scene {scene}, encode {encode}, submit {submit}, present {present})",
+        behind.as_millis(),
+        ms(timing.queue_us),
+        ms(timing.worker_us),
+        ms(untaken),
+        ms(timing.wait_us),
+        ms(timing.main_us),
+        ms(timing.main_work_us),
+    )
+}
+
 /// The gap logic at a fixed 1 s threshold; each platform's `FRAME_GAP` differs.
 #[cfg(test)]
 fn frame_gap(
@@ -1625,8 +1657,14 @@ impl<A: PlatformAdapter> Inner<A> {
                     )
                 })
                 .flatten()
+                .map(|owed| (pacing.demand.max(main.shown_at), owed))
         };
-        if let Some(owed) = gap {
+        if let Some((owed_from, owed)) = gap {
+            log::info!(
+                target: "lingxia_view",
+                "{}",
+                gap_account(owed_from, owed, pacing.requested, &timing)
+            );
             self.adapter.frame_gap(owed);
         }
         {
@@ -1833,7 +1871,7 @@ impl<A: PlatformAdapter> Inner<A> {
 
 #[cfg(test)]
 mod frame_gap_tests {
-    use super::frame_gap;
+    use super::{FrameTiming, frame_gap, gap_account};
     use std::time::Duration;
 
     fn ms(ms: u64) -> Duration {
@@ -1847,6 +1885,38 @@ mod frame_gap_tests {
             Some(ms(1_500))
         );
         assert_eq!(frame_gap(ms(1_000), ms(0), None, ms(2_000)), None);
+    }
+
+    #[test]
+    fn time_no_stage_took_was_the_main_threads() {
+        let timing = FrameTiming {
+            queue_us: 20_000,
+            worker_us: 80_000,
+            wait_us: 10_000,
+            main_us: 40_000,
+            ..Default::default()
+        };
+        let account = gap_account(ms(100), ms(1_400), ms(150), &timing);
+        assert!(account.contains("behind the frame before 50,"), "{account}");
+        assert!(account.contains("to the main thread 1200,"), "{account}");
+    }
+
+    #[test]
+    fn time_hidden_is_no_stage_of_a_gap() {
+        // Asked for at 1 s while hidden, shown at 5 s, on screen at 6.2 s.
+        let account =
+            |requested| gap_account(ms(5_000), ms(1_200), requested, &FrameTiming::default());
+        let begun_shown = account(ms(5_000));
+        assert!(
+            begun_shown.contains("behind the frame before 0,"),
+            "{begun_shown}"
+        );
+        assert!(
+            begun_shown.contains("to the main thread 1200,"),
+            "{begun_shown}"
+        );
+        let begun_hidden = account(ms(1_000));
+        assert!(begun_hidden.contains("stages unknown"), "{begun_hidden}");
     }
 
     #[test]
