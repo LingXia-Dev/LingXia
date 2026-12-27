@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.LxAppActivity
+import com.lingxia.lxapp.accessibleName
 import com.lingxia.lxapp.getWebTag
 import org.json.JSONArray
 import org.json.JSONObject
@@ -234,7 +235,7 @@ internal object LxAppGesture {
                 }
                 // A pressable container (a dialog, its backdrop) lists the controls inside it.
                 if (view.isClickable && !hasClickableChild(view) && here != "page" && (scope.isEmpty() || scope == here)) {
-                    val label = view.contentDescription?.toString()?.takeIf { it.isNotBlank() } ?: texts(view)
+                    val label = view.accessibleName() ?: texts(view)
                     if (label.isNotBlank()) {
                         val at = IntArray(2).also { view.getLocationOnScreen(it) }
                         out.put(JSONObject()

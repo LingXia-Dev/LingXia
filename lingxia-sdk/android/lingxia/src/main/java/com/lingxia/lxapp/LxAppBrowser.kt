@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -371,7 +372,7 @@ internal object LxAppBrowser {
         val density = activity.resources.displayMetrics.density
         palette = currentPalette()
 
-        val container = FrameLayout(activity).apply {
+        val container = CoverLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -487,7 +488,7 @@ internal object LxAppBrowser {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(palette.text)
             setHintTextColor(palette.hint)
-            hint = "Enter address"
+            hint = Lingxia.localizedString(activity, R.string.lx_browser_address_placeholder)
             setSingleLine(true)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.MIDDLE
@@ -514,7 +515,7 @@ internal object LxAppBrowser {
                 }
             }
         }
-        val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, 32, palette.secondaryIcon) {
+        val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.secondaryIcon) {
             activeWebView?.reload()
             scheduleChromeRefreshSoon()
         }
@@ -534,26 +535,26 @@ internal object LxAppBrowser {
                 1f
             )
         }
-        val backBtn = createIconButton(activity, R.drawable.icon_back, 32, palette.secondaryIcon) {
+        val backBtn = createIconButton(activity, R.drawable.icon_back, R.string.lx_common_back, 32, palette.secondaryIcon) {
             navigateBack()
         }
-        val fwdBtn = createIconButton(activity, R.drawable.icon_forward, 32, palette.secondaryIcon) {
+        val fwdBtn = createIconButton(activity, R.drawable.icon_forward, R.string.lx_common_forward, 32, palette.secondaryIcon) {
             navigateForward()
         }
-        val plusBtn = createIconButton(activity, R.drawable.icon_plus, 34, palette.icon) {
+        val plusBtn = createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, palette.icon) {
             openNewTab(activity)
         }
         val tabsBtn = createTabsButton(activity) {
             showTabSwitcher(activity)
         }
-        val menuBtn = createIconButton(activity, R.drawable.icon_menu, 34, palette.icon) { anchor ->
+        val menuBtn = createIconButton(activity, R.drawable.icon_menu, R.string.lx_capsule_more, 34, palette.icon) { anchor ->
             showOverflowMenu(activity, anchor)
         }
-        val closeBtn = createIconButton(activity, R.drawable.icon_close_x, 34, palette.icon) {
+        val closeBtn = createIconButton(activity, R.drawable.icon_close_x, R.string.lx_common_close, 34, palette.icon) {
             dismiss()
         }
 
-        val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, 32, palette.icon) {
+        val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.icon) {
             activeWebView?.reload()
             scheduleChromeRefreshSoon()
         }
@@ -919,7 +920,7 @@ internal object LxAppBrowser {
             )
         }
         header.addView(TextView(activity).apply {
-            text = "Tabs"
+            text = Lingxia.localizedString(activity, R.string.lx_browser_tabs)
             setTextColor(palette.title)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -927,7 +928,7 @@ internal object LxAppBrowser {
         })
         // New tabs are self mode; hide the affordance while an aside is active.
         if (!isAsideActive) {
-            header.addView(createIconButton(activity, R.drawable.icon_plus, 34, palette.icon) {
+            header.addView(createIconButton(activity, R.drawable.icon_plus, R.string.lx_browser_new_tab, 34, palette.icon) {
                 closeTabSwitcher()
                 openNewTab(activity)
             })
@@ -980,14 +981,14 @@ internal object LxAppBrowser {
             setOnClickListener { activateTab(activity, tabId) }
 
             addView(TextView(activity).apply {
-                text = tabTitle(tabId)
+                text = tabTitle(activity, tabId)
                 setTextColor(palette.title)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 setSingleLine(true)
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(createIconButton(activity, R.drawable.icon_close_x, 32, palette.secondaryIcon) {
+            addView(createIconButton(activity, R.drawable.icon_close_x, R.string.lx_surface_close, 32, palette.secondaryIcon) {
                 closeTab(tabId)
                 if (isShowing()) {
                     showTabSwitcher(activity)
@@ -1317,7 +1318,7 @@ internal object LxAppBrowser {
         NativeApi.browserTabClose(tabId)
     }
 
-    private fun tabTitle(tabId: String): String {
+    private fun tabTitle(activity: Activity, tabId: String): String {
         startPageTitle(tabId)?.let { return it }
         val view = findManagedWebView(tabId)
         val title = view?.title?.trim()
@@ -1326,7 +1327,7 @@ internal object LxAppBrowser {
         }
         val url = view?.url?.trim().orEmpty()
         if (url.isEmpty() || url.equals(HIDDEN_NEW_TAB_URL, ignoreCase = true)) {
-            return "New Tab"
+            return Lingxia.localizedString(activity, R.string.lx_browser_new_tab)
         }
         return runCatching {
             URI(url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
@@ -1371,6 +1372,7 @@ internal object LxAppBrowser {
                 android.R.attr.selectableItemBackgroundBorderless, outValue, true
             )
             setBackgroundResource(outValue.resourceId)
+            nameWhenAsked(R.string.lx_browser_tabs)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick(it) }
@@ -1406,8 +1408,9 @@ internal object LxAppBrowser {
     private fun createIconButton(
         activity: Activity,
         resId: Int,
-        sizeDp: Int = 34,
-        tint: Int = palette.icon,
+        @StringRes name: Int,
+        sizeDp: Int,
+        tint: Int,
         onClick: (View) -> Unit
     ): ImageView {
         return ImageView(activity).apply {
@@ -1417,6 +1420,7 @@ internal object LxAppBrowser {
             }
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
+            nameWhenAsked(name)
             setImageResource(resId)
             setColorFilter(tint)
             val outValue = TypedValue()

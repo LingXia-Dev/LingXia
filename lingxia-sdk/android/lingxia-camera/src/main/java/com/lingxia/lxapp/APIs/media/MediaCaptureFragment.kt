@@ -202,7 +202,7 @@ internal class MediaCaptureFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = FrameLayout(context).apply {
+        val root = Lingxia.coverLayout(context).apply {
             setBackgroundColor(Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,

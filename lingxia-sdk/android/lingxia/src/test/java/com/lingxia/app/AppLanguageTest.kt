@@ -59,11 +59,13 @@ class AppLanguageTest {
             """\b(context|activity|ctx|appCtx|resources|getContext\(\)|getResources\(\))\.get(String|Text)\(""" +
                 """|(?<!resources\.)\bget(String|Text)\(\s*(if \([^)]*\)+ )?([\w.]+\.)?R\.string\.""" +
                 """|\b(setText|setTitle|setMessage|set\w+Button|makeText)\(([\w.@]+, )?([\w.]+\.)?R\.string\.""" +
-                """|[cC]ontentDescription( = |\()"[A-Z]""",
+                """|[cC]ontentDescription( = |\()"[A-Z]""" +
+                """|\b(add|NotificationChannel)\([^)"]*"[A-Z]""" +
+                """|\btext = "[A-Z][a-z]""",
         )
         val allowed = setOf(
-            // The one way itself, and the name automation finds a component by.
-            "Lingxia.kt", "NativeComponentManager.kt",
+            // The one way itself, the name automation finds a component by, and a developer's card.
+            "Lingxia.kt", "NativeComponentManager.kt", "DevPairingManager.kt",
         )
         val sources = listOf("lingxia", "lingxia-webview", "lingxia-camera", "lingxia-scanner")
             .map { File("..", "$it/src/main/java") }

@@ -1,6 +1,7 @@
 use jni::{
     Env, JavaVM,
     errors::Error as JniError,
+    jni_sig, jni_str,
     objects::{Global, JClass, JObject},
 };
 use std::sync::OnceLock;
@@ -224,4 +225,21 @@ pub(crate) fn get_cached_class(
     kind: CachedClass,
 ) -> Result<&'static Global<JClass<'static>>, &'static str> {
     cached_slot(kind).get().ok_or(kind.missing_message())
+}
+
+/// Tells the SDK that the app's language changed, so that it names anew what the system stores.
+/// From any thread; needs no activity.
+pub fn display_language_changed() {
+    let Ok(class) = get_cached_class(CachedClass::Lingxia) else {
+        return;
+    };
+    let _ = with_env(|env| {
+        env.call_static_method(
+            class,
+            jni_str!("displayLanguageChanged"),
+            jni_sig!("()V"),
+            &[],
+        )
+        .map(|_| ())
+    });
 }

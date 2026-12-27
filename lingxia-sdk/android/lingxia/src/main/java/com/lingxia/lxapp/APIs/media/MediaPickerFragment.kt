@@ -41,6 +41,7 @@ import com.lingxia.app.LxLog
 import com.lingxia.app.NativeApi
 import com.lingxia.app.PermissionGates
 import com.lingxia.app.PermissionFeature
+import com.lingxia.lxapp.CoverLayout
 import com.lingxia.lxapp.R
 import org.json.JSONObject
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -387,7 +388,7 @@ internal class MediaPickerFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View {
         val context = requireContext()
-        val root = FrameLayout(context).apply {
+        val root = CoverLayout(context).apply {
             setBackgroundColor(Color.parseColor("#F7F8FA"))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,

@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
+import com.lingxia.lxapp.CoverLayout
 import com.lingxia.lxapp.DevServiceMark
 import com.lingxia.lxapp.LxApp
 import com.lingxia.lxapp.GpuPage
@@ -32,6 +33,7 @@ import com.lingxia.lxapp.resume
 import com.lingxia.lxapp.LxAppActivity
 import com.lingxia.lxapp.WebViews
 import com.lingxia.lxapp.R
+import com.lingxia.lxapp.nameWhenAsked
 import com.lingxia.lxapp.updateFrameLayoutParamsIfChanged
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.NativeComponents.NativeBridge
@@ -145,24 +147,6 @@ internal object LxAppSurface {
     // JNI entrypoints run on Rust worker threads while mount retries and layout
     // reconciliation run on the UI thread, so all three maps share one lock.
     private val stateLock = Any()
-    // Main-thread state: restore authored values when the top modal changes.
-    private val modalAccessibility = java.util.WeakHashMap<View, Int>()
-
-    private fun updateModalAccessibility(activity: Activity) {
-        modalAccessibility.forEach { (view, original) -> view.importantForAccessibility = original }
-        modalAccessibility.clear()
-        val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val modals = synchronized(stateLock) {
-            entries.values.filter { it.modal && it.overlay.visibility == View.VISIBLE }.map { it.overlay }.toSet()
-        }
-        val top = (root.childCount - 1 downTo 0).firstOrNull { root.getChildAt(it) in modals } ?: return
-        for (index in 0 until top) {
-            val view = root.getChildAt(index)
-            modalAccessibility[view] = view.importantForAccessibility
-            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
-    }
-
     @JvmStatic
     fun present(
         id: String,
@@ -499,12 +483,12 @@ internal object LxAppSurface {
         val immersive = fillsScreen && !usesDrillInChrome
         val cornerRadiusPx = if (fillsScreen) 0f else dp(activity, 12).toFloat()
 
-        val overlay = FrameLayout(activity).apply {
+        val overlay = CoverLayout(activity).apply {
+            covers = request.modal || fillsScreen
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            isClickable = request.modal || request.dismissOnOutside
             isFocusable = false
             // No backdrop for full-screen surfaces: drill-in asides should feel
             // like a page, and immersive floats cover every edge by definition.
@@ -515,8 +499,6 @@ internal object LxAppSurface {
         }
         if (request.dismissOnOutside) {
             overlay.setOnClickListener { close(request.id, request.appId, "user") }
-        } else if (request.modal) {
-            overlay.setOnClickListener { }
         }
 
         val seatedSheet = request.position == SurfacePosition.BOTTOM && !fillsScreen
@@ -643,7 +625,6 @@ internal object LxAppSurface {
             ImmersiveWindowUi.apply(activity.window, keepScreenOn = false)
         }
 
-        updateModalAccessibility(activity)
         Log.d(TAG, "presented id=${request.id} appId=${request.appId} content=${request.logPath} fillsScreen=$fillsScreen immersive=$immersive role=${request.role}")
     }
 
@@ -736,7 +717,7 @@ internal object LxAppSurface {
             }
             elevation = 8f * density
             translationZ = 24f * density
-            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_back)
+            nameWhenAsked(R.string.lx_common_back)
             isClickable = true
             isFocusable = true
             setOnClickListener { back(request.id) }
@@ -768,7 +749,7 @@ internal object LxAppSurface {
                 InsetDrawable(chip, visualInset),
                 InsetDrawable(rippleMask, visualInset),
             )
-            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_close)
+            nameWhenAsked(R.string.lx_common_close)
             isClickable = true
             isFocusable = true
             setOnClickListener { close(request.id, request.appId, "user") }
@@ -874,7 +855,6 @@ internal object LxAppSurface {
         if (entry.inAside) LxApp.getCurrentActivity()?.takeIf { it.hasAsideRegion() }?.aside?.release(id)
         (entry.contentView.parent as? ViewGroup)?.removeView(entry.contentView)
         (entry.overlay.parent as? ViewGroup)?.removeView(entry.overlay)
-        LxApp.getCurrentActivity()?.let { updateModalAccessibility(it) }
         if (entry.browserTabId != null) {
             NativeApi.browserTabClose(entry.browserTabId)
         } else if (entry.pageInstanceId != null) {
@@ -937,7 +917,6 @@ internal object LxAppSurface {
         if (entry.overlay.visibility == target) return
         entry.overlay.visibility = target
         entry.contentView.visibility = target
-        updateModalAccessibility(activity)
         if (visible) DevServiceMark.bringToFront(activity)
         if (entry.immersive) {
             if (visible) {
