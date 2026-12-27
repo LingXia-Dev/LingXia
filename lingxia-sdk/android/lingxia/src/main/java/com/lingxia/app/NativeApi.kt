@@ -328,6 +328,10 @@ internal object NativeApi {
     @JvmStatic
     external fun browserTabAtStart(tabId: String): Boolean
 
+    /** The address that failed or crashed, while the error page stands for it. */
+    @JvmStatic
+    external fun browserTabFailedUrl(tabId: String): String?
+
     /** True once after the user's New Tab: the start page takes focus. */
     @JvmStatic
     external fun browserTakeStartFocus(tabId: String): Boolean

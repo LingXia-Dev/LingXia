@@ -808,6 +808,16 @@ pub fn browser_tab_info(tab_id: &str) -> Option<BrowserTabInfo> {
         .map(|tab| build_tab_info(&normalized, tab))
 }
 
+/// The address the error document stands for, while it shows.
+pub fn browser_tab_failed_url(tab_id: &str) -> Option<String> {
+    let normalized = normalize_runtime_tab_id(tab_id)?;
+    let state = lock_state();
+    let tab = state.tabs.get(&normalized)?;
+    tab.current_url
+        .clone()
+        .filter(|url| tab.error_document && !is_blank_url(url))
+}
+
 /// The browser tabs that can be behind a side-panel page opened at `url`,
 /// newest first: standalone or aside tabs (whichever the platform's side
 /// panel creates) whose initial URL is `url`. URL-callback tabs belong to

@@ -271,6 +271,9 @@ declare module 'liblingxia.so' {
   /** Whether the tab is at its start, where the start page shows over it. */
   export function browserTabAtStart(tabId: string): boolean;
 
+  /** The address that failed or crashed, while the error page stands for it. */
+  export function browserTabFailedUrl(tabId: string): string | null;
+
   /** True once after the user's New Tab: the start page takes focus. */
   export function browserTakeStartFocus(tabId: string): boolean;
 

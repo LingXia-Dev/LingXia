@@ -1840,6 +1840,25 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabAtStart(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// The address that failed or crashed, while the error page stands for it; null otherwise.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabFailedUrl<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    tab_id: JString<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString, jni::errors::Error> {
+        let Ok(tab_id) = tab_id.try_to_string(env) else {
+            return Ok(JString::null());
+        };
+        match crate::browser::tab_failed_url(&tab_id.to_string()) {
+            Some(url) => env.new_string(url),
+            None => Ok(JString::null()),
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTakeStartFocus(

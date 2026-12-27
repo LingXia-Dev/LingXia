@@ -546,6 +546,12 @@ pub fn browser_tab_at_start(tab_id: String) -> bool {
     crate::browser::tab_at_start(&tab_id)
 }
 
+/// The address that failed or crashed, while the error page stands for it.
+#[napi]
+pub fn browser_tab_failed_url(tab_id: String) -> Option<String> {
+    crate::browser::tab_failed_url(&tab_id)
+}
+
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
 #[napi]
 pub fn browser_take_start_focus(tab_id: String) -> bool {

@@ -58,6 +58,9 @@ struct BrowserTabNavigationState {
     error_document_pending: bool,
     /// The error document is there. One that crashes before is not tried again.
     error_document_drawn: bool,
+    /// The last address suppressed under the error document. WebKit names the
+    /// next page's before that page starts, and does not repeat it.
+    suppressed_url: Option<String>,
 }
 
 impl BrowserTabNavigationState {
@@ -194,15 +197,19 @@ impl WebViewDelegate for BrowserTabDelegate {
         let mut navigation = self.navigation.lock().unwrap_or_else(|e| e.into_inner());
         navigation.progress.apply(&event);
         match &event {
-            NavigationEvent::Started { .. } => {
+            NavigationEvent::Started { requested_url, .. } => {
                 // The first load after the error document was handed over is
                 // that document; any later navigation ends the error state.
                 let was_showing = navigation.showing_error_page;
                 navigation.showing_error_page =
                     std::mem::take(&mut navigation.error_document_pending);
                 if was_showing && !navigation.showing_error_page {
+                    let url = navigation.suppressed_url.take();
                     drop(navigation);
                     self.set_error_document(false);
+                    if let Some(url) = url.filter(|url| url == requested_url) {
+                        self.on_webview_state_change(WebViewStateChange::Location { url });
+                    }
                 }
             }
             NavigationEvent::Succeeded { id, final_url } => {
@@ -283,18 +290,18 @@ impl WebViewDelegate for BrowserTabDelegate {
     }
 
     fn on_webview_state_change(&self, change: WebViewStateChange) {
-        if self
-            .navigation
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .showing_error_page
-            && matches!(
-                &change,
-                WebViewStateChange::Location { .. } | WebViewStateChange::Title { .. }
-            )
-        {
-            return;
+        let mut navigation = self.navigation.lock().unwrap_or_else(|e| e.into_inner());
+        if navigation.showing_error_page {
+            match change {
+                WebViewStateChange::Location { url } => {
+                    navigation.suppressed_url = Some(url);
+                    return;
+                }
+                WebViewStateChange::Title { .. } => return,
+                _ => {}
+            }
         }
+        drop(navigation);
         match change {
             WebViewStateChange::Location { url } => {
                 // Live tab URL for address displays; never a persisted visit.
@@ -691,7 +698,12 @@ pub(crate) fn browser_reload_document(
     }
     let webview = browser_find_webview(path, session_id)?;
     webview.person_loads();
-    webview.reload().map_err(lingxia_error::Error::from)
+    match crate::tabs::browser_tab_failed_url(tab_id) {
+        // Not the error document: the page it stands for.
+        Some(url) => webview.load_url(&url),
+        None => webview.reload(),
+    }
+    .map_err(lingxia_error::Error::from)
 }
 
 pub(crate) fn browser_destroy_webview_if_matches(expected: &Arc<WebView>) -> bool {
@@ -704,7 +716,7 @@ mod tests {
     use crate::tabs;
     use lingxia_webview::{
         LoadError, LoadErrorKind, NativeWebViewId, NavigationEvent, NavigationId, WebViewDataMode,
-        WebViewDelegate,
+        WebViewDelegate, WebViewStateChange,
     };
     use std::sync::Mutex;
 
@@ -835,6 +847,43 @@ mod tests {
     }
 
     #[test]
+    fn an_address_named_before_its_page_starts_replaces_the_one_that_failed() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let tab_id = "left-error-page".to_string();
+        tabs::insert_blank_main_tab_for_test(&tab_id, 9);
+        let delegate = error_test_delegate(&tab_id);
+        let named = |url: &str| {
+            let url = url.to_string();
+            delegate.on_webview_state_change(WebViewStateChange::Location { url });
+        };
+        let address = || tabs::browser_tab_info(&tab_id).unwrap().current_url;
+        let fails = |raw| {
+            started(&delegate, raw, "https://down.example");
+            failed(&delegate, raw, "https://down.example");
+            started(&delegate, raw + 1, "about:blank");
+            named("about:blank");
+            drawn(&delegate, raw + 1);
+            assert_eq!(address().as_deref(), Some("https://down.example"));
+        };
+        fails(1);
+        named("https://up.example");
+        assert_eq!(address().as_deref(), Some("https://down.example"));
+        started(&delegate, 3, "https://up.example");
+        assert_eq!(address().as_deref(), Some("https://up.example"));
+
+        fails(4);
+        started(&delegate, 6, "https://up.example");
+        assert_eq!(
+            address().as_deref(),
+            Some("https://down.example"),
+            "the error document's own address is not the next page's"
+        );
+        named("https://up.example");
+        assert_eq!(address().as_deref(), Some("https://up.example"));
+        tabs::lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
     fn a_failing_error_document_gives_up_instead_of_looping() {
         let delegate = error_test_delegate("error-document-fails");
         started(&delegate, 1, "https://down.example");
@@ -875,11 +924,14 @@ mod tests {
         // No view stands behind the test: the state alone says what would show.
         crashed(&delegate);
         assert!(showing_error(&delegate) && shows_error(), "a page");
+        let failed_url = || tabs::browser_tab_failed_url(&tab_id);
+        assert_eq!(failed_url().as_deref(), Some("https://up.example"));
 
         delegate.navigation.lock().unwrap().showing_error_page = true;
         delegate.navigation.lock().unwrap().error_document_pending = true;
         crashed(&delegate);
         assert!(!showing_error(&delegate) && !shows_error(), "never drawn");
+        assert_eq!(failed_url(), None);
 
         *delegate.navigation.lock().unwrap() = BrowserTabNavigationState::at_error_document();
         started(&delegate, 1, "about:blank");

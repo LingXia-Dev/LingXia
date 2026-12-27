@@ -93,6 +93,11 @@ pub fn tab_at_start(tab_id: &str) -> bool {
     tabs::browser_tab_info(tab_id).is_some_and(|tab| tab.at_start)
 }
 
+/// The address that failed or crashed, while the error page stands for it in `tab_id`.
+pub fn tab_failed_url(tab_id: &str) -> Option<String> {
+    tabs::browser_tab_failed_url(tab_id)
+}
+
 /// Whether the start page over `tab_id` takes focus now; see [`open_user_new_tab`]. The
 /// request is consumed, and dropped by a tab switch or a navigation.
 pub fn take_start_focus(tab_id: &str) -> bool {

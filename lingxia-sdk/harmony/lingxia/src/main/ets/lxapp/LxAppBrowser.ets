@@ -43,6 +43,7 @@ import {
 	  openBrowserTab,
 	  openUserNewBrowserTab,
 	  browserTabAtStart,
+	  browserTabFailedUrl,
 	  browserTakeStartFocus,
 	  browserAddressBarFocused,
 	  createBrowserStartPage,
@@ -1963,17 +1964,44 @@ export struct LxAppBrowser {
 
   private goBack(): void {
     try {
-      this.activeController()?.backward();
+      const step = this.stepBack();
+      if (step < 0) {
+        this.activeController()?.backOrForward(step);
+      }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);
     }
+  }
+
+  /**
+   * How far the page before lies back; 0 without one. The error page has an entry of its own after
+   * the address that failed: Back to that one would fail again and end where it began.
+   */
+  private stepBack(): number {
+    const controller = this.activeController();
+    if (!controller) {
+      return 0;
+    }
+    const failed: string | null = browserTabFailedUrl(this.activeTabId);
+    if (!failed) {
+      return controller.accessBackward() ? -1 : 0;
+    }
+    const entries = controller.getBackForwardEntries();
+    for (let index = entries.currentIndex - 1; index >= 0; index--) {
+      const url = entries.getItemAtIndex(index).historyRawUrl;
+      const errorPage = index > 0 && browserUrlIsHidden(url);
+      if (url !== failed && !errorPage) {
+        return index - entries.currentIndex;
+      }
+    }
+    return 0;
   }
 
   /** Asked of the engine: a page that goes on by script tells the bar nothing. */
   private hasPageBefore(): boolean {
     try {
       // History made before the person touched the page is not theirs.
-      return this.interactedTabIds.has(this.activeTabId) && this.activeController()?.accessBackward() === true;
+      return this.interactedTabIds.has(this.activeTabId) && this.stepBack() < 0;
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `accessBackward failed: ${error}`);
       return false;
@@ -2087,7 +2115,7 @@ export struct LxAppBrowser {
       // value actually changed. onProgressChange fires this repeatedly while a
       // page loads; reassigning identical @State each time would repaint the
       // address bar and make it flicker on a same-tab link navigation.
-      const currentUrl = controller.getUrl();
+      const currentUrl: string = browserTabFailedUrl(this.activeTabId) ?? controller.getUrl();
       if (currentUrl && currentUrl !== this.url) {
         this.url = currentUrl;
         this.searchedWords = false;
@@ -2098,7 +2126,7 @@ export struct LxAppBrowser {
       // Pre-interaction history is auto-created (redirects/pushState) and
       // must not light the affordances.
       const interacted = this.interactedTabIds.has(this.activeTabId);
-      const canGoBack = controller.accessBackward() && interacted;
+      const canGoBack = this.hasPageBefore();
       if (canGoBack !== this.canGoBack) {
         this.canGoBack = canGoBack;
       }

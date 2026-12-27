@@ -72,9 +72,9 @@ pub(crate) use runtime::{clear_active, discard, reactivate};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{download, navigate, reload, tab_exists, update_tab};
 #[cfg(target_os = "android")]
-pub(crate) use runtime::{navigate, reload};
+pub(crate) use runtime::{navigate, reload, tab_failed_url};
 #[cfg(all(target_env = "ohos", not(any(target_os = "ios", target_os = "macos"))))]
-pub(crate) use runtime::{navigate, reload};
+pub(crate) use runtime::{navigate, reload, tab_failed_url};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{open, open_declared_main};
 pub(crate) use runtime::{open_aside_for_app, tab_is_aside};
