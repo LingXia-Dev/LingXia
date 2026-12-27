@@ -2569,6 +2569,10 @@ enum LxAppSurface {
         ) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return nil }
+            // The ground is in the tab's looks, not the system's, or a dark one opens on white.
+            let dark = LxAppAppearanceRegistry.resolvedDark(appId: getBuiltinBrowserAppId().toString())
+                ?? LxAppAppearanceRegistry.hostIsDark()
+            container.overrideUserInterfaceStyle = dark ? .dark : .light
             return (tabId, nil, nil)
         }
         let wkWebView = InputReportingWebView(
@@ -2587,8 +2591,18 @@ enum LxAppSurface {
         }
         container.addSubview(wkWebView)
         pinToEdges(wkWebView, in: container)
+        layOnWhiteOncePainted(wkWebView)
         loadWebSurfaceURL(url, in: wkWebView)
         return (nil, wkWebView, delegate)
+    }
+
+    /// The card's ground shows until the first document has painted, so that a dark one does not
+    /// flash. From then on what a document leaves unpainted is white, or WebKit's dark canvas where
+    /// it declares `color-scheme: dark`: both only in an opaque view.
+    private static func layOnWhiteOncePainted(_ webView: WKWebView) {
+        webView.whenDocumentHasPainted {
+            WebViewManager.configureWebViewTransparency($0, transparent: false)
+        }
     }
 
     private static func presentInAside(
@@ -2678,6 +2692,7 @@ enum LxAppSurface {
             if #available(iOS 15.0, *) {
                 webView.underPageBackgroundColor = .clear
             }
+            layOnWhiteOncePainted(webView)
             WebViewManager.attachWebViewToContainer(webView, container: container)
             entry.webView = webView
             return
