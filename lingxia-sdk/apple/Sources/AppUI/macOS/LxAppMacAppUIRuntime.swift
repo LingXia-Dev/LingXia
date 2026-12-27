@@ -1886,9 +1886,10 @@ final class LxAppMacAppUIRuntime: NSObject {
         handlingAppActivation = true
         defer { handlingAppActivation = false }
         if !appActivationActivators.isEmpty {
-            LxAppShell.actOutside.mark()
-            for activator in appActivationActivators {
-                performActivator(id: activator.id)
+            LxAppShell.answerNow {
+                for activator in appActivationActivators {
+                    performActivator(id: activator.id)
+                }
             }
             return true
         }

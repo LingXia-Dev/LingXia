@@ -1403,15 +1403,18 @@ extension LxApp {
         #if os(iOS)
         MainActor.assumeIsolated { LaunchLink.receive(url) }
         #else
-        deliverAppLink(url) { onApplinkReceived($0) }
+        deliverAppLink(url, deliver: { onApplinkReceived($0) }) {
+            LxAppActiveHost.activeShell?.comeForward()
+        }
         #endif
     }
 
     #if os(macOS)
-    /// `deliver` answers with more than 0 for a link the app takes.
-    static func deliverAppLink(_ url: URL, deliver: (String) -> Int32) {
+    /// The target can still refuse the open and show only a dialog.
+    static func deliverAppLink(_ url: URL, deliver: (String) -> Int32, bringForward: () -> Void) {
         guard deliver(url.absoluteString) > 0 else { return }
         LxAppShell.actOutside.mark()
+        bringForward()
     }
     #endif
 

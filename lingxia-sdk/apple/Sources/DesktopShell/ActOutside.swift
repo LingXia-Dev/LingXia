@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-/// A press on the menu bar item, an entry of its menu or a banner, or a link: none of them brings
+/// A press on the menu bar item, an entry of its menu or a banner: none of them brings
 /// the window back by itself. The app's own code answers it, and an open made after an `await`
 /// cannot be told from one of its own accord: so the first open within `limit` counts as the
 /// answer and comes in front.
@@ -30,6 +30,15 @@ struct ActOutside {
     ) -> Bool {
         if float { return take(now: now) || appActive }
         return take(now: now) || appActive || !(putAway || driven || nothingNew)
+    }
+}
+
+extension LxAppShell {
+    /// A synchronous answer can finish without opening anything.
+    static func answerNow(_ answer: () -> Void) {
+        actOutside.mark()
+        defer { _ = actOutside.take() }
+        answer()
     }
 }
 #endif

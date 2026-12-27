@@ -58,18 +58,29 @@ final class ActOutsideTests: XCTestCase {
     }
 
     @MainActor
-    func testALinkTheAppTakesIsAnActOfTheUser() {
+    func testALinkCanShowARefusalWithoutOpeningAPage() {
         LxAppShell.actOutside = ActOutside()
         let link = URL(string: "https://example.com/orders/7")!
-        LxApp.deliverAppLink(link) { _ in 0 }
+        LxApp.deliverAppLink(link, deliver: { _ in 0 }) { XCTFail("unconfigured host") }
         XCTAssertFalse(LxAppShell.actOutside.take())
         var delivered = ""
-        LxApp.deliverAppLink(link) {
+        var raised = false
+        LxApp.deliverAppLink(link, deliver: {
             delivered = $0
             return 1
+        }) {
+            raised = LxAppShell.actOutside.bringsForward(putAway: true, appActive: false, driven: true)
         }
         XCTAssertEqual(delivered, link.absoluteString)
-        XCTAssertTrue(LxAppShell.actOutside.take())
+        XCTAssertTrue(raised)
+        XCTAssertFalse(LxAppShell.actOutside.take())
+    }
+
+    @MainActor
+    func testActivationWithoutAnOpenDoesNotAuthorizeALaterFloat() {
+        LxAppShell.answerNow {}
+        XCTAssertFalse(LxAppShell.actOutside.bringsForward(
+            putAway: true, appActive: false, driven: false, float: true))
     }
 }
 #endif
