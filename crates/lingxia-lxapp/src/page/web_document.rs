@@ -379,33 +379,70 @@ impl PageInstance {
     }
 }
 
-/// A granted document as a route test sees it, in place of the `<webview>` that would show it.
+/// A web document as a route test sees it, in place of the web view that would show it.
 #[cfg(feature = "testing")]
 #[doc(hidden)]
-pub struct TestDocument(Arc<GrantedDocument>);
+pub struct TestDocument(Tested);
+
+#[cfg(feature = "testing")]
+enum Tested {
+    InPage(Arc<GrantedDocument>),
+    InWindow { app: Arc<LxApp>, surface_id: String },
+}
 
 #[cfg(feature = "testing")]
 impl TestDocument {
     /// Shows `source` on `page`; an error says why the page may not.
     pub fn show(page: &PageInstance, source: &str) -> Result<Self, String> {
         page.claimed_web_document(source, source)
-            .map(Self)
+            .map(|document| Self(Tested::InPage(document)))
             .map_err(|refused| refused.message)
+    }
+
+    /// The document [`open`] shows over `app` and still waits for.
+    pub fn in_window(app: &Arc<LxApp>) -> Option<Self> {
+        let mut windows = app.runtime_surface_info().into_iter();
+        let window = windows.find(|it| crate::web_navigation::url_surface_still_waits(&it.id))?;
+        Some(Self(Tested::InWindow {
+            app: Arc::clone(app),
+            surface_id: window.id,
+        }))
     }
 
     /// The document goes to `url`. Whether that ended it.
     pub fn goes_to(&self, url: &str) -> bool {
-        self.0
-            .on_navigation(&NavigationRequest::new(url, false, true));
-        self.0.wait.is_over()
+        match &self.0 {
+            Tested::InPage(document) => {
+                document.on_navigation(&NavigationRequest::new(url, false, true));
+                document.wait.is_over()
+            }
+            Tested::InWindow { surface_id, .. } => {
+                crate::web_navigation::url_surface_loads(surface_id, url, true, false);
+                !crate::web_navigation::url_surface_still_waits(surface_id)
+            }
+        }
     }
 
     pub fn close(self) {
-        self.0.end(Err(WebDocumentEnd::Closed));
+        match self.0 {
+            Tested::InPage(document) => {
+                document.end(Err(WebDocumentEnd::Closed));
+            }
+            Tested::InWindow { app, surface_id } => {
+                let _ = app.close_surface(&surface_id, "user");
+            }
+        }
     }
 
     pub fn crash(self) {
-        self.0.end(Err(WebDocumentEnd::Crashed));
+        match self.0 {
+            Tested::InPage(document) => {
+                document.end(Err(WebDocumentEnd::Crashed));
+            }
+            Tested::InWindow { surface_id, .. } => {
+                crate::web_navigation::url_surface_crashed(&surface_id);
+            }
+        }
     }
 }
 

@@ -415,6 +415,12 @@ pub fn url_surface_waits(id: &str) -> bool {
     open_url_surface(id).is_some_and(|surface| surface.callback.is_some())
 }
 
+/// Whether the URL surface `id` waits for a callback that has not come, nor anything else that ends it.
+#[cfg(feature = "testing")]
+pub(crate) fn url_surface_still_waits(id: &str) -> bool {
+    open_url_surface(id).is_some_and(|surface| surface.callback.is_some() && !surface.is_over())
+}
+
 /// The title of an `alert`, `confirm` or `prompt` that the frame at `frame_url` opens in the URL
 /// surface `id`, for a platform that draws them itself. `None` answers it as Cancel, unseen;
 /// otherwise the platform owes one [`url_surface_dialog_closed`].

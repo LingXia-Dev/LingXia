@@ -553,6 +553,14 @@ page.web_document(&source).finish("my-app://signed-in?code=c&state=s"); // or `.
 let profile = call.result().await.unwrap();
 ```
 
+A document a route shows with `web_document::open` is played the same way, while the call runs:
+
+```rust
+let (profile, ()) = tokio::join!(host.call::<Profile>("account.signIn", ()), async {
+    host.web_document().await.finish("my-app://signed-in?code=c&state=s");
+});
+```
+
 ## Facades
 
 Reach SDK services through `lingxia::*` facades (such as `lingxia::app`,
