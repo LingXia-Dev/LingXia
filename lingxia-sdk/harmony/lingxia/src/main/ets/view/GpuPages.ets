@@ -141,6 +141,8 @@ export class GpuPageModel {
   /** Web views being pictured. */
   picturing: Set<string> = new Set();
   topLayer: boolean = false;
+  /** What a bar of the app covers at the window's bottom, px; only a notice's page hears of it. */
+  coveredBottom: number = 0;
   /** A player is shown full screen: the host hides its bars and the system's meanwhile. */
   videoFullscreen: boolean = false;
   /** The bar-snapshot generation the frame on screen draws; 0 when none. */

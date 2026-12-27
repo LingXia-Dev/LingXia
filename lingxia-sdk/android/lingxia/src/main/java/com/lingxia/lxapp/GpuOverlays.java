@@ -37,6 +37,8 @@ public final class GpuOverlays {
     private static boolean watchingMemory;
     private static long stackCount;
     private static boolean prewarmScheduled;
+    /** What a bar of the app covers at the window's bottom, px: a notice stays above it. */
+    private static int coveredBottom;
     /** Pre-created empty panel window (no GpuView/Surface) to absorb cold WindowManager.addView cost. */
     private static Root prewarmedRoot;
     private static Activity prewarmedHost;
@@ -151,6 +153,13 @@ public final class GpuOverlays {
         MAIN.post(() -> { Overlay overlay = OVERLAYS.get(token); if (overlay != null) overlay.block(block); });
     }
 
+    /** Main thread: a bar covers the window's bottom {@code height} px; 0 once it is gone. */
+    static void coverBottom(int height) {
+        if (coveredBottom == height) return;
+        coveredBottom = height;
+        for (Overlay overlay : OVERLAYS.values()) overlay.clearBar();
+    }
+
     /** Take key focus (the soft keyboard goes), or give it back to the window below. */
     public static void focus(long token, boolean focused) {
         MAIN.post(() -> { Overlay overlay = OVERLAYS.get(token); if (overlay != null) overlay.focus(focused); });
@@ -235,6 +244,7 @@ public final class GpuOverlays {
             root = reused != null ? reused : new Root(context);
             root.owner = this;
             root.addView(page, new FrameLayout.LayoutParams(-1, -1));
+            clearBar();
             if (reused != null && reusedHost != null) {
                 host = reusedHost;
                 added = true;
@@ -317,7 +327,17 @@ public final class GpuOverlays {
             if (blocking == block) return;
             blocking = block;
             silence(block ? host : null);
+            clearBar();
             relayout();
+        }
+
+        /** A dialog lies over the bar and keeps the whole window. */
+        void clearBar() {
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) page.getLayoutParams();
+            int bottom = blocking ? 0 : coveredBottom;
+            if (params.bottomMargin == bottom) return;
+            params.bottomMargin = bottom;
+            page.setLayoutParams(params);
         }
 
         void silence(Activity activity) {

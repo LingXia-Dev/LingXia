@@ -59,6 +59,7 @@ import {
 	  disposePageInstance,
 	  gpuPagesReturnFocus
 	} from 'liblingxia.so';
+import { GpuOverlays } from '../view/GpuOverlays';
 import { GpuPage } from '../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../view/GpuPages';
 import { hideKeyboard } from '../view/SoftKeyboard';
@@ -597,7 +598,7 @@ interface BrowserTabEntry {
 @Component
 export struct LxAppBrowser {
   @StorageProp('lxDisplayLanguage') languageRevision: number = 0;
-  @State private isVisible: boolean = false;
+  @State @Watch('coverNotices') private isVisible: boolean = false;
   // The displayable tabs (one mounted `Web` each); only the active one shows.
   @State private tabEntries: Array<BrowserTabEntry> = [];
   @State private activeTabId: string = '';
@@ -651,7 +652,9 @@ export struct LxAppBrowser {
 	  private ackedWebTags: Set<string> = new Set();
   private pageEpochs: Map<string, string> = new Map();
   /** The web tag of the tab whose page has the whole screen; empty without one. */
-  @State private fullScreenTag: string = '';
+  @State @Watch('coverNotices') private fullScreenTag: string = '';
+  /** What the bar covers at the window's bottom, px, as last laid out. */
+  private barCover: number = 0;
   /** Only the tab on screen asks: a question of another would seem to be this one's. */
   private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string): AdmittedDialog | null => {
     const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
@@ -761,6 +764,7 @@ export struct LxAppBrowser {
       disposePageInstance(this.startInfo.pageInstanceId, 'programmatic');
       this.startInfo = null;
     }
+	    GpuOverlays.coverBottom(0);
 	    if (this.listener) {
 	      LxAppBrowserManager.unregisterListener(this.listener!);
 	      this.listener = null;
@@ -1631,7 +1635,18 @@ export struct LxAppBrowser {
     }
     .width('100%')
     .backgroundColor(this.colors().bar)
+    .onAreaChange((_before: Area, area: Area) => {
+      if (Number(area.height) > 0) {
+        this.barCover = display.getDefaultDisplaySync().height - vp2px(Number(area.globalPosition.y ?? 0));
+        this.coverNotices();
+      }
+    })
 	  }
+
+  /** Notices stay above the bar, unless a page fills the screen over it. */
+  private coverNotices(): void {
+    GpuOverlays.coverBottom(this.isVisible && this.fullScreenTag.length === 0 ? this.barCover : 0);
+  }
 
   /** Total bottom-bar height for content and overlay placement. */
 	  private bottomBarHeight(): number {

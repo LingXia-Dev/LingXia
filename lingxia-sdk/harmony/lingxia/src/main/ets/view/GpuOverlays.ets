@@ -62,6 +62,18 @@ class Overlay {
  */
 export class GpuOverlays {
   private static overlays: Map<number, Overlay> = new Map();
+  private static coveredBottom: number = 0;
+
+  /** A bar covers the main window's bottom `height` px, 0 once it is gone: a notice stays above it. */
+  static coverBottom(height: number): void {
+    GpuOverlays.coveredBottom = height;
+    GpuOverlays.overlays.forEach((overlay: Overlay) => GpuOverlays.clearBar(overlay));
+  }
+
+  /** A dialog lies over the bar and keeps the whole window. */
+  private static clearBar(overlay: Overlay): void {
+    overlay.page.coveredBottom = overlay.blocking ? 0 : GpuOverlays.coveredBottom;
+  }
 
   /**
    * The app window a real touch at main-window point (x, y) vp reaches: the newest shown overlay
@@ -239,6 +251,7 @@ export class GpuOverlays {
 
   static open(page: GpuPageModel): void {
     const overlay = new Overlay(page);
+    GpuOverlays.clearBar(overlay);
     GpuOverlays.overlays.set(page.token, overlay);
     GpuOverlays.create(overlay).catch((error: Error) => LxLog.e(TAG, `open failed: ${error.message}`));
   }
@@ -283,6 +296,7 @@ export class GpuOverlays {
       return;
     }
     overlay.blocking = block;
+    GpuOverlays.clearBar(overlay);
     overlay.win?.setWindowTouchable(block).catch((error: Error) => LxLog.e(TAG, `touchable: ${error.message}`));
   }
 
@@ -404,6 +418,7 @@ struct GpuOverlayPage {
     }
     .width('100%')
     .height('100%')
+    .padding({ bottom: px2vp(this.page?.coveredBottom ?? 0) })
     .backgroundColor(Color.Transparent)
   }
 }

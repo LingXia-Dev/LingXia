@@ -35,6 +35,8 @@ internal object WebFullScreen {
         }
     }
 
+    fun isShown(): Boolean = shown != null
+
     /** [ended] runs once, however it ends; false, and it never runs, for a page not on the screen. */
     fun show(page: View, content: View, ended: Runnable): Boolean {
         val decor = page.rootView as? ViewGroup ?: return false
@@ -62,6 +64,7 @@ internal object WebFullScreen {
         ImmersiveWindowUi.apply(activity.window, keepScreenOn = false)
         if (activity is LxAppActivity) activity.turnFreely(true)
         else activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+        LxAppBrowser.coverNotices()
         return true
     }
 
@@ -77,6 +80,7 @@ internal object WebFullScreen {
         else was.activity.requestedOrientation = was.orientation
         // The scheme may have changed meanwhile.
         LxAppBrowser.onAppearanceChanged()
+        LxAppBrowser.coverNotices()
         was.ended.run()
         return true
     }

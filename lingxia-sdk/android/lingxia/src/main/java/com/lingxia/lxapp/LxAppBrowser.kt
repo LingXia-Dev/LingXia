@@ -226,6 +226,7 @@ internal object LxAppBrowser {
         overlayContainer = null
         contentHost = null
         bottomBar = null
+        coverNotices()
         currentActivity = null
         addressIcon = null
         addressField = null
@@ -579,6 +580,7 @@ internal object LxAppBrowser {
         plusButton = plusBtn
         menuButton = menuBtn
         updateNavigationButtons()
+        bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> coverNotices() }
         return bar
     }
 
@@ -1219,6 +1221,12 @@ internal object LxAppBrowser {
         setButtonEnabled(forwardButton, false)
         isAsideActive = NativeApi.browserTabIsAside(tabId)
         applyActiveModeChrome(activity)
+    }
+
+    /** Notices stay above the bar, unless a page fills the screen over it. */
+    fun coverNotices() {
+        val bar = bottomBar?.takeUnless { WebFullScreen.isShown() }
+        GpuOverlays.coverBottom(if (bar == null) 0 else (overlayContainer?.height ?: 0) - bar.top)
     }
 
     private fun currentBarHeightDp(): Int = if (isAsideActive) 52 else 96
