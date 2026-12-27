@@ -232,6 +232,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
     private var attachRetryWorkItem: DispatchWorkItem?
     private var pendingReloadTabId: String?
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
+    /// What the swipe under way was for when it began; the page may be back before it ends.
+    private var swipeBack = BrowserBack.leavesBrowser
     private var interactionTapGesture: UITapGestureRecognizer?
 
     // In-view overlays shown/hidden instantly — no system sheet/menu animation.
@@ -267,8 +269,13 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         super.viewWillAppear(animated)
         navigationController?.setNavigationBarHidden(true, animated: false)
         navigationController?.interactivePopGestureRecognizer?.isEnabled = true
-        navigationController?.interactivePopGestureRecognizer?.delegate = nil
+        navigationController?.interactivePopGestureRecognizer?.delegate = self
         observeBrowserAppearance()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        navigationController?.interactivePopGestureRecognizer?.delegate = nil
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -897,6 +904,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
                 observeManagedWebView(webView)
             }
 
+            // WebKit's own swipe between pages. The side panel's browser is left by it instead.
+            webView.allowsBackForwardNavigationGestures = !LxAppBrowser.activeTabIsAside
             updateAddressBar(url: webView.url)
             updateNavigationButtons()
             applyStartPresentation()
@@ -1215,16 +1224,37 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         guard let containerView = gesture.view else { return }
 
         switch gesture.state {
+        case .began:
+            swipeBack = back
         case .ended:
             let translation = gesture.translation(in: containerView).x
             let velocity = gesture.velocity(in: containerView).x
             let threshold = max(containerView.bounds.width * 0.2, 80)
-            if translation > threshold || velocity > 700 {
+            guard translation > threshold || velocity > 700 else { return }
+            switch swipeBack {
+            case .closesMenu:
+                dismissOverflowMenu()
+                dismissTabSwitcher()
+            case .goesBackInPage:
+                break
+            case .leavesBrowser:
                 navigationController?.popViewController(animated: true)
             }
         default:
             break
         }
+    }
+
+    private var back: BrowserBack {
+        BrowserBack(
+            menuOpen: menuOverlay != nil || tabSwitcherOverlay != nil,
+            aside: LxAppBrowser.activeTabIsAside,
+            startPageShown: startPresented,
+            canGoBack: activeBrowserWebView?.canGoBack ?? false)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer !== navigationController?.interactivePopGestureRecognizer || back == .leavesBrowser
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {

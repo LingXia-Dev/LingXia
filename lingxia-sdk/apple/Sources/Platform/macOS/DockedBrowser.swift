@@ -428,6 +428,7 @@ final class DockedBrowser: NSObject {
 
     private func attach(_ webView: WKWebView, to tab: Tab) {
         if #available(macOS 13.3, *) { webView.isInspectable = true }
+        webView.allowsBackForwardNavigationGestures = true
         tab.webView = webView
         observe(webView, tab: tab)
         if tab.surfaceId == activeSurfaceId {

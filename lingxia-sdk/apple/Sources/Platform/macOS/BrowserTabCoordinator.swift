@@ -997,6 +997,7 @@ final class BrowserTabCoordinator: NSObject {
             if #available(macOS 13.3, *) {
                 webView.isInspectable = true
             }
+            webView.allowsBackForwardNavigationGestures = true
             showBrowserView()
             attachWebViewToContainer(webView)
             activeWebView = webView
