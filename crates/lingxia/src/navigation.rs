@@ -103,6 +103,9 @@ fn spawn_open_lxapp_page(
 /// Open what a person pressed outside the lxapps, a link or a notification, and tell them when
 /// it does not open.
 pub(crate) async fn open_or_say(appid: String, options: lxapp::LxAppStartupOptions) {
+    if let Err(error) = lxapp::ensure_ordinary_app_target(&appid) {
+        return say_unavailable(&appid, error);
+    }
     if let Err(error) = lxapp::prepare_lxapp_open(&appid, options.release_type).await {
         if !lxapp::notify_lxapp_open_blocked(&error) {
             say_unavailable(&appid, error);
@@ -131,10 +134,11 @@ fn say_unavailable(appid: &str, error: impl std::fmt::Display) {
 }
 
 fn validate_lxapp_page(appid: &str, page: Option<&str>) -> Result<(), NavigationError> {
+    let unavailable =
+        |error| NavigationError::invalid(format!("lxapp {appid} is not available: {error}"));
+    lxapp::ensure_ordinary_app_target(appid).map_err(unavailable)?;
     let release_type = lxapp::resolve_open_channel(appid, None);
-    let target = lxapp::ensure_lxapp(appid, release_type).map_err(|error| {
-        NavigationError::invalid(format!("lxapp {appid} is not available: {error}"))
-    })?;
+    let target = lxapp::ensure_lxapp(appid, release_type).map_err(unavailable)?;
     if let Some(page) = page.filter(|page| !page.is_empty())
         && target.find_page_path_by_name(page).is_none()
     {
@@ -231,4 +235,122 @@ fn unavailable_message() -> String {
 #[cfg(not(feature = "standard"))]
 fn unavailable_message() -> String {
     "Couldn't open this.".to_string()
+}
+
+#[cfg(all(test, feature = "testing", feature = "standard"))]
+mod tests {
+    use super::*;
+    use crate::testing::TestStore;
+    use serde_json::json;
+    use std::sync::OnceLock;
+    use std::time::Duration;
+
+    const HOME: &str = "com.example.link-home";
+    const CHAT: &str = "com.example.link-chat";
+    const RESERVED: [&str; 3] = [
+        lxapp::BROWSER_SYSTEM_APP_ID,
+        "app.lingxia.terminal-settings",
+        lxapp::HOST_SURFACE_OWNER_APP_ID,
+    ];
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    // The store skips bootstrap. Each test installs the handler it drives.
+    fn store() -> &'static TestStore {
+        static STORE: OnceLock<TestStore> = OnceLock::new();
+        STORE.get_or_init(|| {
+            let store = TestStore::__desktop(|| {});
+            let config = json!({
+                "productName": "Test", "productVersion": "1.0.0",
+                "homeAppId": HOME, "homeAppVersion": "1.0.0",
+                "appLinks": { "hostsByEnv": { "dev": ["example.com"], "prod": ["example.com"] } },
+            });
+            lingxia_host_config::AppConfig::parse_and_validate(&config.to_string())
+                .and_then(lingxia_host_config::set_app_config)
+                .unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            for appid in RESERVED.into_iter().chain([HOME, CHAT]) {
+                let manifest = json!({
+                    "appId": appid, "version": "1.0.0", "logic": false,
+                    "pages": [{ "name": "chat", "path": "pages/chat/index" }],
+                });
+                std::fs::write(dir.path().join("lxapp.json"), manifest.to_string()).unwrap();
+                store.stage(dir.path()).unwrap();
+            }
+            store.make_live(HOME).unwrap();
+            store
+        })
+    }
+
+    async fn installed_without_sessions() {
+        for appid in RESERVED.into_iter().chain([CHAT]) {
+            store().make_live(appid).unwrap();
+            lxapp::terminate_lxapp(appid).unwrap().await.unwrap();
+            assert!(lxapp::try_get(appid).is_none(), "{appid} is still live");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_app_link_opens_an_lxapp_but_none_that_only_the_host_opens() {
+        let _turn = TURN.lock().await;
+        installed_without_sessions().await;
+        crate::applink::install_handler();
+        let (said, mut feedback) = tokio::sync::mpsc::unbounded_channel();
+        service::install_feedback_handler(move |error| {
+            let _ = said.send(error.clone());
+        });
+        let link = |appid: &str| {
+            let url = format!("https://example.com/lxapp/{appid}");
+            assert_eq!(lingxia_service::applink::deliver(&url), 1, "{url}");
+        };
+        for appid in RESERVED {
+            link(appid);
+            let answer = tokio::time::timeout(Duration::from_secs(5), feedback.recv()).await;
+            let class = lxapp::try_get(appid).map(|app| app.app_session_class());
+            assert_eq!(class, None, "{appid} got a session: {answer:?}");
+            let Some(NavigationError::Unavailable(message)) = answer.unwrap() else {
+                panic!("expected unavailable feedback for {appid}");
+            };
+            assert!(message.contains(appid), "{message}");
+            assert!(message.contains("reserved"), "{message}");
+        }
+        let platform = store().platform();
+        link(CHAT);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !platform.calls_to("show_lxapp").iter().any(|call| {
+                matches!(call, lingxia_platform::fake::Call::ShowApp { app, .. } if app == CHAT)
+            }) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        lxapp::terminate_lxapp(CHAT).unwrap().await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn checking_a_notification_target_refuses_reserved_ids_before_creating_a_session() {
+        let _turn = TURN.lock().await;
+        installed_without_sessions().await;
+        let state = tempfile::tempdir().unwrap();
+        install(state.path().to_path_buf()).unwrap();
+        let check = |appid: &str| {
+            service::validate(&NavigationTarget::App {
+                appid: appid.to_string(),
+                page: Some("chat".to_string()),
+                query: Default::default(),
+            })
+        };
+        for appid in RESERVED {
+            let answer = check(appid);
+            let class = lxapp::try_get(appid).map(|app| app.app_session_class());
+            assert_eq!(class, None, "{appid} got a session: {answer:?}");
+            let Err(NavigationError::InvalidTarget(message)) = answer else {
+                panic!("expected an invalid target for {appid}: {answer:?}");
+            };
+            assert!(message.contains(appid), "{message}");
+            assert!(message.contains("reserved"), "{message}");
+        }
+        check(CHAT).unwrap();
+        lxapp::terminate_lxapp(CHAT).unwrap().await.unwrap();
+    }
 }
