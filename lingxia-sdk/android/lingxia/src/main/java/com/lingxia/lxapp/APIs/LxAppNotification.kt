@@ -12,13 +12,21 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.AtomicFile
+import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.util.readText
+import androidx.core.util.writeText
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NotificationChannels
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.PermissionFeature
 import com.lingxia.lxapp.APIs.media.photosNeedNoPermission
 import com.lingxia.lxapp.LxApp
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.File
+import java.io.FileNotFoundException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -28,13 +36,11 @@ import java.util.concurrent.TimeUnit
  *
  * Nothing here is keyed by a hash of the id: a posted notification uses the id
  * as its tag, and an alarm carries it in the intent data, so two ids can never
- * replace each other. What is scheduled is persisted, because `cancelAll` must
- * still find it after the process was killed.
+ * replace each other.
  */
 internal object LxAppNotification {
     private const val NOTIFY_ID = 1
     private const val PREFS = "lingxia.local.notifications"
-    private const val PREF_SCHEDULED = "scheduled"
     private const val PREF_ASKED = "asked"
     /** Carries an alarm's public notification id. Not the tap envelope below. */
     private const val ALARM_SCHEME = "lxalarm"
@@ -46,12 +52,12 @@ internal object LxAppNotification {
     private const val ACTIVATION_SCHEME = "lxnotify"
     private const val ACTIVATION_VERSION = "v1"
     const val EXTRA_LOCAL = "lingxia.local"
-    const val EXTRA_TITLE = "lingxia.local.title"
-    const val EXTRA_BODY = "lingxia.local.body"
-    const val EXTRA_TOKEN = "lingxia.local.token"
-    const val EXTRA_SILENT = "lingxia.local.silent"
+    private const val EXTRA_TOKEN = "lingxia.local.token"
     private const val ACTION_FIRE = "com.lingxia.lxapp.LOCAL_NOTIFICATION_FIRE"
     private const val PROMPT_TIMEOUT_SECONDS = 60L
+
+    /** The wall clock; a test moves it. */
+    internal var now: () -> Long = System::currentTimeMillis
 
     @Volatile
     private var lastError = ""
@@ -194,54 +200,69 @@ internal object LxAppNotification {
             lastError = "no application context"
             return ""
         }
-        val scheduled = deliverAtMs > System.currentTimeMillis() + 500L
+        val scheduled = deliverAtMs > now() + 500L
         if (!scheduled && !postWhenFrontmost && isFrontmost()) {
             // Still an upsert: whatever the id held must not outlive this call.
-            cancel(id)
-            return "suppressed"
+            return if (cancel(id)) "suppressed" else ""
         }
         val permission = requestPermission()
         if (permission != "granted") {
             if (permission.isNotEmpty()) lastError = "notification permission is $permission"
             return ""
         }
-        cancel(id)
-        if (scheduled) {
-            schedule(context, id, title, body, activationToken, deliverAtMs, silent)
-            return "scheduled"
+        val ok = withSchedules(context) { file, entries ->
+            notificationManager(context)?.cancel(id, NOTIFY_ID)
+            if (scheduled) {
+                val entry = JSONObject()
+                    .put("at", deliverAtMs)
+                    .put("title", title)
+                    .put("body", body)
+                    .put("token", activationToken)
+                    .put("silent", silent)
+                file.writeText(entries.put(id, entry).toString())
+                try {
+                    arm(context, id, activationToken, deliverAtMs)
+                } catch (error: Exception) {
+                    entries.remove(id)
+                    file.writeText(entries.toString())
+                    throw error
+                }
+            } else {
+                cancelScheduled(context, file, entries, id)
+                publishNow(context, id, title, body, activationToken, silent)
+            }
         }
-        publishNow(context, id, title, body, activationToken, silent)
-        return "posted"
+        if (!ok) return ""
+        return if (scheduled) "scheduled" else "posted"
     }
 
     @JvmStatic
     fun cancel(id: String): Boolean {
         val context = appContext() ?: return true
-        cancelAlarm(context, id)
-        forgetScheduled(context, id)
-        notificationManager(context)?.cancel(id, NOTIFY_ID)
-        return true
+        return withSchedules(context) { file, entries ->
+            cancelScheduled(context, file, entries, id)
+            notificationManager(context)?.cancel(id, NOTIFY_ID)
+        }
     }
 
     @JvmStatic
     fun cancelAll(): Boolean {
         val context = appContext() ?: return true
-        for (id in scheduledIds(context)) {
-            cancelAlarm(context, id)
-        }
-        prefs(context).edit().remove(PREF_SCHEDULED).apply()
-        val manager = notificationManager(context) ?: return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            for (posted in manager.activeNotifications) {
-                if (posted.notification.extras?.getBoolean(EXTRA_LOCAL, false) == true) {
-                    manager.cancel(posted.tag, posted.id)
+        return withSchedules(context) { file, entries ->
+            file.delete()
+            for (id in entries.keys()) cancelAlarm(context, id)
+            val manager = notificationManager(context) ?: return@withSchedules
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                for (posted in manager.activeNotifications) {
+                    if (posted.notification.extras?.getBoolean(EXTRA_LOCAL, false) == true) {
+                        manager.cancel(posted.tag, posted.id)
+                    }
                 }
             }
         }
-        return true
     }
 
-    fun publishNow(
+    private fun publishNow(
         context: Context,
         id: String,
         title: String,
@@ -249,7 +270,6 @@ internal object LxAppNotification {
         activationToken: String,
         silent: Boolean
     ) {
-        forgetScheduled(context, id)
         val channel = if (silent) NotificationChannels.LOCAL_SILENT else NotificationChannels.LOCAL
         NotificationChannels.ensure(context, channel)
         // The token lives in the data URI, not an extra: PendingIntent identity
@@ -283,7 +303,7 @@ internal object LxAppNotification {
         notificationManager(context)?.notify(id, NOTIFY_ID, notification)
     }
 
-    fun idFromFireIntent(intent: Intent): String? {
+    private fun idFromFireIntent(intent: Intent): String? {
         val data = intent.data ?: return null
         if (data.scheme != ALARM_SCHEME) return null
         return data.schemeSpecificPart?.takeIf { it.isNotEmpty() }
@@ -312,24 +332,8 @@ internal object LxAppNotification {
         }
     }
 
-    private fun schedule(
-        context: Context,
-        id: String,
-        title: String,
-        body: String,
-        activationToken: String,
-        deliverAtMs: Long,
-        silent: Boolean
-    ) {
-        // The fire Intent keys on the id, so FLAG_UPDATE_CURRENT replaces a
-        // pending alarm's extras with this generation's token — which is what
-        // replacing an id means.
-        val intent = fireIntent(context, id).apply {
-            putExtra(EXTRA_TITLE, title)
-            putExtra(EXTRA_BODY, body)
-            putExtra(EXTRA_TOKEN, activationToken)
-            putExtra(EXTRA_SILENT, silent)
-        }
+    private fun arm(context: Context, id: String, token: String, deliverAtMs: Long) {
+        val intent = fireIntent(context, id).putExtra(EXTRA_TOKEN, token)
         val pending = PendingIntent.getBroadcast(context, 0, intent, pendingFlags())
         val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         // Battery saver defers a plain `set` indefinitely once the app is backgrounded.
@@ -338,7 +342,6 @@ internal object LxAppNotification {
         } else {
             alarms.set(AlarmManager.RTC_WAKEUP, deliverAtMs, pending)
         }
-        rememberScheduled(context, id)
     }
 
     private fun cancelAlarm(context: Context, id: String) {
@@ -350,20 +353,67 @@ internal object LxAppNotification {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun scheduledIds(context: Context): Set<String> =
-        prefs(context).getStringSet(PREF_SCHEDULED, emptySet())?.toSet() ?: emptySet()
-
+    // A boot broadcast, an alarm already in flight and a replacement can race.
+    // Keep the file and the corresponding OS operation under the same lock.
     @Synchronized
-    private fun rememberScheduled(context: Context, id: String) {
-        prefs(context).edit().putStringSet(PREF_SCHEDULED, scheduledIds(context) + id).apply()
+    private fun withSchedules(context: Context, block: (AtomicFile, JSONObject) -> Unit): Boolean {
+        return try {
+            val file = AtomicFile(File(context.noBackupFilesDir, "lingxia.local.notifications.json"))
+            val entries = try {
+                JSONObject(file.readText())
+            } catch (_: FileNotFoundException) {
+                JSONObject()
+            } catch (_: JSONException) {
+                Log.w("LingXia.Notification", "Unreadable notification schedule")
+                JSONObject()
+            }
+            block(file, entries)
+            true
+        } catch (error: Exception) {
+            lastError = "notification schedule failed (${error.javaClass.simpleName})"
+            false
+        }
     }
 
-    @Synchronized
-    private fun forgetScheduled(context: Context, id: String) {
-        val ids = scheduledIds(context)
-        if (id in ids) {
-            prefs(context).edit().putStringSet(PREF_SCHEDULED, ids - id).apply()
+    private fun cancelScheduled(context: Context, file: AtomicFile, entries: JSONObject, id: String) {
+        if (entries.remove(id) != null) {
+            file.writeText(entries.toString())
+            cancelAlarm(context, id)
         }
+    }
+
+    fun receive(context: Context, intent: Intent) {
+        val fired = when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> null
+            ACTION_FIRE -> idFromFireIntent(intent) ?: return
+            else -> return
+        }
+        val ok = withSchedules(context) { file, entries ->
+            val ids = if (fired == null) entries.keys().asSequence().toList() else listOf(fired)
+            for (id in ids) {
+                val entry = entries.optJSONObject(id) ?: continue
+                try {
+                    val token = entry.getString("token")
+                    if (fired != null && intent.getStringExtra(EXTRA_TOKEN) != token) continue
+                    val at = entry.getLong("at")
+                    if (at > now()) {
+                        arm(context, id, token, at)
+                        continue
+                    }
+                    // Claim it before posting so a queued alarm cannot replay a boot delivery.
+                    entries.remove(id)
+                    file.writeText(entries.toString())
+                    if (fired == null) cancelAlarm(context, id)
+                    publishNow(
+                        context, id, entry.getString("title"), entry.getString("body"),
+                        token, entry.getBoolean("silent")
+                    )
+                } catch (error: Exception) {
+                    Log.w("LingXia.Notification", "Scheduled notification failed (${error.javaClass.simpleName})")
+                }
+            }
+        }
+        if (!ok) Log.w("LingXia.Notification", "Could not deliver or restore scheduled notifications")
     }
 
     private fun notificationsEnabled(context: Context): Boolean {
@@ -405,15 +455,14 @@ internal object LxAppNotification {
 /** A scheduled notification is presented even if the product is frontmost. */
 internal class LxLocalNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val id = LxAppNotification.idFromFireIntent(intent) ?: return
-        LxAppNotification.publishNow(
-            context.applicationContext,
-            id,
-            intent.getStringExtra(LxAppNotification.EXTRA_TITLE).orEmpty(),
-            intent.getStringExtra(LxAppNotification.EXTRA_BODY).orEmpty(),
-            intent.getStringExtra(LxAppNotification.EXTRA_TOKEN).orEmpty(),
-            intent.getBooleanExtra(LxAppNotification.EXTRA_SILENT, false)
-        )
+        val pending = goAsync()
+        Thread {
+            try {
+                LxAppNotification.receive(context.applicationContext, intent)
+            } finally {
+                pending.finish()
+            }
+        }.start()
     }
 }
 

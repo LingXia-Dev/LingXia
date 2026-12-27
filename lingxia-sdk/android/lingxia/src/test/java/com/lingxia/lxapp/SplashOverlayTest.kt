@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -33,6 +34,11 @@ class SplashOverlayTest {
         ReflectionHelpers.setStaticField(SplashOverlay::class.java, "launchCover", null)
         ReflectionHelpers.setStaticField(SplashOverlay::class.java, "firstDrawHolds", 0)
         LxApp.homeAppId = "home"
+    }
+
+    @After
+    fun closeHome() {
+        LxApp.homeAppId = null
     }
 
     @Test
