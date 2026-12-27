@@ -3,6 +3,8 @@
 An lxplugin is pages plus Logic that lxapps embed: `lxplugin.json` (`lxPluginId`,
 `version`, `minRuntime`), `lxplugin.ts` (what lxapps call), `pages/*`, `i18n/`.
 Scaffold with `lingxia new -t lxplugin <name> [--languages en,zh-CN]`.
+`entry` in `lxplugin.json` names the first page (default: `home`, else the first by name). A host opens a
+sign-in plugin at its first page, naming none: with several pages, set `entry` to the sign-in page.
 
 ## Using one from an lxapp
 
