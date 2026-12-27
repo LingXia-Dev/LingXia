@@ -1343,6 +1343,32 @@ mod tests {
         assert!(release_page(&project).contains("Second"));
     }
 
+    /// A module without a component is tracked by its bundled name alone.
+    #[cfg(unix)]
+    #[test]
+    fn a_release_build_ships_an_edited_module_of_an_lxapp_outside_its_host() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = lxapp_beside_its_host(temp.path(), "../../components/label");
+        let components = temp.path().join("packages/app/components");
+        let write_word = |word: &str| {
+            fs::write(
+                components.join("words.ts"),
+                format!("export const word = '{word}';\n"),
+            )
+            .unwrap();
+        };
+        write_word("First");
+        fs::write(
+            components.join("label.tsx"),
+            "import { word } from './words';\nexport function Label() { return <text>{word}</text>; }\n",
+        )
+        .unwrap();
+        assert!(release_page(&project).contains("First"));
+
+        write_word("Second");
+        assert!(release_page(&project).contains("Second"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_lxapp_outside_its_host_keeps_its_path_aliases() {
