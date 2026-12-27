@@ -102,7 +102,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const glyph = useTextGrowth(glyphSides[isFull ? 'full' : 'inline'], glyphGrowth);
   const target = glyph && variant !== 'overlay' ? buttonSides[isFull ? 'full' : 'inline'] + glyph.width - glyphSides[isFull ? 'full' : 'inline'] : undefined;
   const isLarge = useLargeText();
-  const { paused, ended, muted, duration, live, loadState, qualities, buffering, seeking, error, fullscreen } = player;
+  const { paused, ended, muted, duration, live, canSeek, loadState, qualities, buffering, seeking, error, fullscreen } = player;
   const known = typeof duration === 'number' && duration > 0;
   const now = player.currentTime;
   const at = known ? Math.min((down.value ? held.value : null) ?? now, duration) : 0;
@@ -122,18 +122,18 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const playedCeiling = Math.max(played.value, now);
   const seekCeiling = seekMode === 'none' ? now : seekMode === 'played-only' ? playedCeiling : typeof seekMode === 'object' ? seekMode.upTo : Infinity;
   const scrub = (value: number) => {
-    if (seekMode === 'none') return;
+    if (!canSeek || seekMode === 'none') return;
     if (now > played.value) played.set(now);
     const clamped = Math.max(0, Math.min(value, seekCeiling));
     show();
-    held.set(clamped);
+    if (known) held.set(clamped);
     player.seek(clamped).catch(() => held.set(null));
   };
   const toggle = wake(() => {
     // A second tap while the play is unanswered takes it back.
     const play = (paused || ended) && !waiting;
     asked.set(play ? { error: error?.message ?? null } : null);
-    return ended ? player.seek(0).catch(() => {}).then(() => player.play()) : play ? player.play() : player.pause();
+    return play ? player.play() : player.pause();
   });
   const retry = wake(() => { asked.set({ error: error?.message ?? null }); return player.retry().then(() => player.play()); });
   const size = isFull ? 'full' : 'inline';
@@ -183,7 +183,10 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const playing = !paused && !ended;
   // A seek can report 0 on its way; a drag or a seek is never the first play.
   const fresh = paused && !ended && !asked.value && now === 0 && !error && !down.value && !seeking;
-  const seekBy = (delta: number) => { if (known && seekMode !== 'none') scrub(Math.min(duration, Math.max(0, at + delta))); };
+  const seekBy = (delta: number) => {
+    if (known) scrub(Math.min(duration, at + delta));
+    else if (live) scrub(now + delta);
+  };
   // The rate a hold replaced, while the hold plays fast.
   const boost = useLocal<number | null>(null);
   const holdRate = Math.min(HOLD_RATE, maxRate ?? HOLD_RATE);
@@ -209,7 +212,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const surfaceGesture = gesture.props;
   const seek = {
     'data-testid': id('scrub'), 'aria-label': say.seek, 'aria-valuetext': valueText,
-    min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || seekMode === 'none', onChange: scrub,
+    min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || !canSeek || seekMode === 'none', onChange: scrub,
     // A new press starts from where the player is, not from an earlier drag's value.
     onPressChange: wake(({ pressed }: { pressed: boolean }) => { if (pressed) held.set(null); down.set(pressed); }),
     bufferedValue: known ? Math.min(duration, now + (player.bufferedAhead)) : 0,

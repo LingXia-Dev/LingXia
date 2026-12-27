@@ -201,6 +201,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn live_metadata_can_arrive_before_the_first_picture() {
+        let live = Status {
+            duration: Some(f64::INFINITY),
+            live: true,
+            ..Status::default()
+        };
+        let heard = events(&Status::default(), &live, true);
+        assert_eq!(
+            heard,
+            [serde_json::json!({
+                "type": "loadedmetadata", "duration": null, "live": true,
+                "videoWidth": 0, "videoHeight": 0
+            })]
+        );
+    }
+
+    #[test]
     fn a_player_reports_metadata_then_play_then_ended() {
         let empty = Status::default();
         let ready = Status {

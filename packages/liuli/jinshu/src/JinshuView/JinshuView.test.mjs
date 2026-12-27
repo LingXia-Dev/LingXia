@@ -241,7 +241,7 @@ export function render() {
   return <page><JinshuView doc={doc} mediaPolicy={${JSON.stringify(appPolicy)}} data-testid="c" /></page>;
 }
 `;
-  const status = { loadState: 'ready', currentTime: 0, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
+  const status = { loadState: 'ready', currentTime: 0, duration: 10, live: false, canSeek: true, paused: true, ended: false, buffering: false, seeking: false,
     bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
 

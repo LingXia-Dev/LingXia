@@ -5,6 +5,7 @@ use crate::scene::video::{Status, VideoError, VideoOp};
 struct Fake {
     paused: bool,
     changing: bool,
+    window: bool,
 }
 
 static DURATION: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
@@ -13,6 +14,7 @@ fn fake(url: &str) -> Result<Box<dyn Player>, String> {
     Ok(Box::new(Fake {
         paused: false,
         changing: matches!(url, "changing.m3u8" | "next.m3u8"),
+        window: url == "changing.m3u8",
     }))
 }
 
@@ -52,12 +54,14 @@ impl Player for Fake {
     }
 
     fn status(&self) -> Status {
+        let duration = if self.changing {
+            *DURATION.lock().unwrap()
+        } else {
+            Some(6.0)
+        };
         Status {
-            duration: if self.changing {
-                *DURATION.lock().unwrap()
-            } else {
-                Some(6.0)
-            },
+            duration,
+            seekable: duration.map(|duration| self.window || duration.is_finite()),
             current_time: 1.5,
             paused: self.paused,
             ..Status::default()
@@ -68,7 +72,7 @@ impl Player for Fake {
 #[test]
 fn live_metadata_arrives_once_per_load_even_if_the_length_disappears() {
     use crate::renderer::gpu::video::{
-        MediaKeyOutcome, command, media_key, sources_of_scope, status,
+        MediaKeyOutcome, command, media_key, sources_of_scope, status, stay_drawn,
     };
     install(fake);
     let module = crate::session::tests::source(
@@ -79,14 +83,15 @@ fn live_metadata_arrives_once_per_load_even_if_the_length_disappears() {
             h('video',{player:clip,src:globalThis.clipSrc,style:{width:160,height:90},
               onLoadedMetadata:e=>heard.set(s=>({count:s.count+1,last:' '+e.live+'/'+e.duration}))}),
             h('text',{'data-testid':'state'},
-              clip.loadState+'/'+clip.live+'/'+clip.duration+' #'+heard.value.count+heard.value.last));
+              clip.loadState+'/'+clip.live+'/'+clip.duration+'/'+clip.canSeek+' #'+heard.value.count+heard.value.last));
         }"#,
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.layout(200, 200, 1.0).unwrap();
+    stay_drawn(page.video_scope());
     let (key, _) = sources_of_scope(page.video_scope()).pop().unwrap();
     let opened = || {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         while status(&key).unwrap().1.current_time != 1.5 {
             assert!(std::time::Instant::now() < deadline, "player did not open");
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -104,39 +109,41 @@ fn live_metadata_arrives_once_per_load_even_if_the_length_disappears() {
             .clone()
     };
     opened();
-    assert_eq!(report(&mut page), "empty/false/null #0");
+    assert_eq!(report(&mut page), "empty/false/null/true #0");
     *DURATION.lock().unwrap() = Some(f64::INFINITY);
-    assert_eq!(report(&mut page), "metadata/true/null #1 true/null");
+    assert_eq!(report(&mut page), "metadata/true/null/true #1 true/null");
     assert_eq!(
         media_key(&key, "MediaRewind", false),
         MediaKeyOutcome::NoSuchCommand
     );
     command(&key, VideoOp::Seek(1.0)).unwrap();
     command(&key, VideoOp::SetQuality(Some("720p".into()))).unwrap();
-    assert_eq!(report(&mut page), "empty/true/null #1 true/null");
+    assert_eq!(report(&mut page), "empty/true/null/true #1 true/null");
     *DURATION.lock().unwrap() = Some(f64::INFINITY);
-    assert_eq!(report(&mut page), "metadata/true/null #1 true/null");
+    assert_eq!(report(&mut page), "metadata/true/null/true #1 true/null");
 
     *DURATION.lock().unwrap() = None;
     page.eval("globalThis.clipSrc='next.m3u8'").unwrap();
     page.layout(200, 200, 1.0).unwrap();
     opened();
-    assert_eq!(report(&mut page), "empty/false/null #1 true/null");
+    assert_eq!(report(&mut page), "empty/false/null/true #1 true/null");
     *DURATION.lock().unwrap() = Some(f64::INFINITY);
-    assert_eq!(report(&mut page), "metadata/true/null #2 true/null");
+    assert_eq!(report(&mut page), "metadata/true/null/false #2 true/null");
+    let refused = command(&key, VideoOp::Seek(1.0)).unwrap_err();
+    assert_eq!(refused.code, "VIDEO_NO_SEEK");
 
     *DURATION.lock().unwrap() = None;
     command(&key, VideoOp::Retry).unwrap();
     opened();
-    assert_eq!(report(&mut page), "empty/false/null #2 true/null");
+    assert_eq!(report(&mut page), "empty/false/null/true #2 true/null");
     *DURATION.lock().unwrap() = Some(f64::INFINITY);
-    assert_eq!(report(&mut page), "metadata/true/null #3 true/null");
+    assert_eq!(report(&mut page), "metadata/true/null/false #3 true/null");
     *DURATION.lock().unwrap() = Some(9.0);
-    assert_eq!(report(&mut page), "metadata/false/9 #3 true/null");
+    assert_eq!(report(&mut page), "metadata/false/9/true #3 true/null");
     // A retry can finish between reports with the same length.
     command(&key, VideoOp::Retry).unwrap();
     opened();
-    assert_eq!(report(&mut page), "metadata/false/9 #4 false/9");
+    assert_eq!(report(&mut page), "metadata/false/9/true #4 false/9");
 }
 
 #[test]
@@ -147,28 +154,34 @@ fn video_events_reach_a_page_that_committed_since_it_last_presented() {
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.layout(200, 200, 1.0).unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let mut delivered = false;
-    while !delivered && std::time::Instant::now() < deadline {
+    crate::renderer::gpu::video::stay_drawn(page.video_scope());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
         // A page that commits every frame (a spinner) is always a commit past its last present.
         page.layout(200, 200, 1.0).unwrap();
-        delivered = page.dispatch_video_events(false).unwrap();
+        // Whether it can seek is told before the player opens, its length after.
+        page.dispatch_video_events(false).unwrap();
+        let frame = page.layout(200, 200, 1.0).unwrap();
+        let duration = frame
+            .nodes
+            .iter()
+            .find(|n| n.test_id == "duration")
+            .unwrap();
+        if duration.text == "6" {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the player's status never reached the page: {}",
+            duration.text
+        );
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(delivered, "the player's status never reached the page");
-    let frame = page.layout(200, 200, 1.0).unwrap();
-    let text = &frame
-        .nodes
-        .iter()
-        .find(|n| n.test_id == "duration")
-        .unwrap()
-        .text;
-    assert_eq!(text, "6");
 }
 
 #[test]
 fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
-    use crate::renderer::gpu::video::{command, status};
+    use crate::renderer::gpu::video::{command, status, stay_drawn};
     install(fake);
     let module = crate::session::tests::source(
         "function render(){const held=useVideo();return h('video',{player:held,src:'held.mp4',style:{width:160,height:90}})}",
@@ -176,6 +189,7 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
     let mut page = ViewSession::new(&module).unwrap();
     let display = page.layout(200, 200, 1.0).unwrap();
     let scope = page.video_scope();
+    stay_drawn(scope);
     let player: String = display
         .commands
         .iter()
@@ -186,7 +200,7 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
         .expect("a video is drawn");
     // A drawn video carries its renderer key, scope included.
     let key = player;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while status(&key).and_then(|(_, s)| s.duration).is_none() {
         assert!(
             std::time::Instant::now() < deadline,

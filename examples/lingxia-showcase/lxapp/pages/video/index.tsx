@@ -121,6 +121,7 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
       <text
         data-testid="video-pushed-live-state"
         data-ready={live.loadState}
+        data-live={String(live.live)}
         data-quality={live.quality}
         data-qualities={live.qualities.join(',')}
         data-size={`${live.videoWidth}x${live.videoHeight}`}
@@ -167,6 +168,7 @@ function PushedStream({ data, actions }: { data: View['data']; actions: View['ac
           <text
             data-testid="video-pushed-rec-state"
             data-rec-ready={rec.loadState}
+            data-live={String(rec.live)}
             data-rec-paused={String(rec.paused)}
             data-rec-time={rec.currentTime.toFixed(2)}
             data-rec-dur={(rec.duration ?? -1).toFixed(2)}

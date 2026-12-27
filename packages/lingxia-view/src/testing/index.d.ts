@@ -20,6 +20,7 @@ export interface TestVideoStatus {
   currentTime?: number;
   duration?: number | null;
   live?: boolean;
+  canSeek?: boolean;
   paused?: boolean;
   ended?: boolean;
   buffering?: boolean;

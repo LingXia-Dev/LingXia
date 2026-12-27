@@ -719,12 +719,12 @@ impl Player for Video {
                     ]
                     .contains(&state)),
             seeking,
-            // Not known before the source is open.
-            seekable: !self.takes_no_seek.get()
-                && (matches!(
-                    state,
-                    MediaPlaybackState::None | MediaPlaybackState::Opening
-                ) || self.session.CanSeek().unwrap_or(true)),
+            seekable: match state {
+                _ if self.takes_no_seek.get() => Some(false),
+                // Not known before the source is open.
+                MediaPlaybackState::None | MediaPlaybackState::Opening => None,
+                _ => self.session.CanSeek().ok(),
+            },
             buffered_ahead: self.buffered_ahead(current_time),
             playback_rate: self.rate,
             volume: self.player.Volume().unwrap_or(1.0) as f32,

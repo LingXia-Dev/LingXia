@@ -131,6 +131,7 @@ export const physical = new Map([
 // `can<X>` booleans: a fact the platform or component reports, never a switch.
 export const facts = new Map([
   ['Env.canDock', 'the window can dock to a screen edge'],
+  ['Video.canSeek', 'the player accepts seeks'],
   ['canUndo', 'the editor has a step to undo'],
   ['canRedo', 'the editor has a step to redo'],
   ['hasMore', 'the source has rows beyond those loaded'],

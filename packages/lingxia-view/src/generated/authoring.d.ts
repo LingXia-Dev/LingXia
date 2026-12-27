@@ -637,7 +637,7 @@ export type WebView = (
 };
 /** A web document this page owns, for one or more `<webview webView>` to show. */
 export declare function useWebView(): WebView;
-/** A video's size and length, once it has loaded enough to know them. */
+/** A video's length and picture size. `duration` is null only for a live stream. Before the first picture, `videoWidth` and `videoHeight` are both 0. */
 export interface VideoMetadata { readonly duration: number | null; readonly videoWidth: number; readonly videoHeight: number; readonly live: boolean }
 /** A video's metadata became known. */
 export interface LoadedMetadataEvent extends VideoMetadata, TimeStamped {}
@@ -672,10 +672,12 @@ export interface Video {
   readonly loadState: "empty" | "metadata" | "ready";
   /** Playback position in seconds. */
   readonly currentTime: number;
-  /** Length in seconds. When null, read `live` to distinguish a live stream from a length that is still unknown. */
+  /** Length in seconds, or null for a live stream or while the length is unknown. Read `live` to tell which. */
   readonly duration: number | null;
-  /** True once the player knows the stream has no end. Stays true through quality changes until a finite length is known or a new load starts. */
+  /** True for a live stream, whose `duration` is null. False until the player knows, and again once the stream has ended and has a length. */
   readonly live: boolean;
+  /** False once the player knows this video cannot seek; `seek` then rejects. Stays so through an error or a return into view. True again with a new source or `retry()`, until the player knows. */
+  readonly canSeek: boolean;
   /** Seconds ready past `currentTime`. */
   readonly bufferedAhead: number;
   readonly videoWidth: number; readonly videoHeight: number;
@@ -688,7 +690,7 @@ export interface Video {
   /** Plays on from where it is; at the end, from the start again, without an `onSeeked`. Resolves once asked; `onPlaying` tells when it moves. */
   play(): Promise<void>;
   pause(): Promise<void>;
-  /** In seconds, the unit of `currentTime`; below 0 it goes to the start. Resolves once asked, even before the video opens or if a later seek replaces it. `onSeeked` tells when it has landed. Rejects with `E_NOT_SUPPORTED` (`videoSeekUnsupported`) when the video cannot seek: a live stream without a window to go back in, on HarmonyOS any live stream. On a failed video it rejects with `player.error`; call `retry()` first. */
+  /** In seconds, the unit of `currentTime`; below 0 it goes to the start. Resolves once asked, even before the video opens or if a later seek replaces it. `onSeeked` tells when it has landed. Rejects with `E_NOT_SUPPORTED` (`videoSeekUnsupported`) when `canSeek` is false, including all live streams on HarmonyOS. On a failed video it rejects with `player.error`; call `retry()` first. */
   seek(seconds: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>; setVolume(volume: number): Promise<void>; setPlaybackRate(rate: number): Promise<void>;
   /** Switches at a keyframe without a restart; resolves once asked, `onQualityChange` fires when on screen. */
@@ -702,7 +704,7 @@ export interface Video {
  * command rejects `E_NOT_SUPPORTED` (`videoPlayerMissing`); once the calling component unmounts, a
  * command does nothing and rejects `E_ABORT`. A media key no `useKeyCommand` binds drives the player
  * full screen, else one playing with sound, else the last that did: play/pause (from the start once
- * ended), play, pause, stop pauses, fast forward and rewind seek 10 s and repeat while held. A video
+ * ended), play, pause, stop pauses, fast forward and rewind seek 10 s and repeat while held, not in a video that cannot seek. A video
  * takes it only while its page shows and its box is in view; otherwise the key goes to the `lx.audio`
  * player that last sounded. With none of these, the key stays the system's.
  */
@@ -3038,7 +3040,7 @@ export type VideoProps = Omit<Props, "style" | "children" | "role"> & { role?: V
   /** Start muted; read and change it later through the player (`player.muted`, `setMuted`). */ muted?: boolean;
   /** Start over at the end. */ loop?: boolean;
   /** The accessible name, spoken in place of its text, and in the name or description of what contains it. */ "aria-label"?: string;
-  /** Called when the duration and size are known. */ onLoadedMetadata?: (event: LoadedMetadataEvent) => void;
+  /** Called once per source when its length is known or the player identifies a live stream, and again after `retry()`. Before the first picture, `videoWidth` and `videoHeight` are both 0. */ onLoadedMetadata?: (event: LoadedMetadataEvent) => void;
   /** Called when playback is asked to start. */ onPlay?: (event: VideoEvent) => void;
   /** Called when frames start moving, after a start or a stall. */ onPlaying?: (event: VideoEvent) => void;
   /** Called when playback pauses, with why. */ onPause?: (event: VideoPauseEvent) => void;

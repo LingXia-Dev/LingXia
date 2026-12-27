@@ -28794,7 +28794,7 @@
           "name": "onLoadedMetadata",
           "type": "((event: LoadedMetadataEvent) => void)",
           "required": false,
-          "description": "Called when the duration and size are known."
+          "description": "Called once per source when its length is known or the player identifies a live stream, and again after `retry()`. Before the first picture, `videoWidth` and `videoHeight` are both 0."
         },
         {
           "name": "onPlay",

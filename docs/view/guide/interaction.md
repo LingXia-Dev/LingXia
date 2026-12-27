@@ -498,8 +498,8 @@ a key first:
 
 A media key no binding takes goes to the full-screen video, else to whichever video or `lx.audio`
 player is playing with sound, else to the one that last did: play/pause (from the start once
-ended), play, pause, stop, and fast forward and rewind seek 10 s, stepping again while held (a live
-stream does not seek). A video takes it only while its page shows and its box is in view; otherwise
+ended), play, pause, stop, and fast forward and rewind seek 10 s, stepping again while held (not in a
+video that cannot seek). A video takes it only while its page shows and its box is in view; otherwise
 the key goes to the `lx.audio` player that last sounded. An `lx.audio` player also takes next and
 previous track. With no such player the key stays the system's. A wired headset's button on
 Android is `MediaPlayPause` only where the page binds it; otherwise its double and long press stay

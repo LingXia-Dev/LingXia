@@ -83,7 +83,7 @@ test('UnderThePicture: the slider under the picture keeps Slider\'s md look, the
 });
 
 
-const status = { loadState: 'ready', currentTime: 1, duration: 10, live: false, paused: true, ended: false, buffering: false, seeking: false,
+const status = { loadState: 'ready', currentTime: 1, duration: 10, live: false, canSeek: true, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 2, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
 const report = (screen, next) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, ...next });
 const shown = screen => screen.getByTestId('standard-controls-scrub').props.ariaValueText;
@@ -254,6 +254,31 @@ test('Standard on touch: a tap keeps the bar up for three seconds of play, a tap
   report(screen, { paused: true, currentTime: 2 });
   screen.advance(10_000);
   assert.equal(opacity(), 1, 'a paused player keeps it up');
+});
+
+test('a file can refuse seeks and a live picture can skip back without a scrubber', async () => {
+  const screen = await playing();
+  const commands = [];
+  screen.host.__lingxiaVideoCommand = (_, op, value) => { commands.push([op, value]); return ''; };
+  const back = () => { touch(screen, 40); touch(screen, 40, { taps: 2 }); };
+  report(screen, { paused: false, canSeek: false });
+  assert.equal(screen.getByTestId('standard-controls-scrub').props.enabled, 0);
+  back();
+  const live = { paused: false, duration: null, currentTime: 45, live: true };
+  report(screen, { ...live, canSeek: false });
+  back();
+  assert.deepEqual(commands, []);
+  report(screen, { ...live, canSeek: true });
+  assert.equal(screen.queryAll(node => node.props.testId === 'standard-controls-scrub').length, 0);
+  back();
+  assert.deepEqual(commands, [['seek', 35]]);
+});
+
+test('replay leaves the rewind to play', async () => {
+  const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');
+  report(screen, { currentTime: 10, ended: true });
+  tapPlay(screen);
+  assert.deepEqual(screen.ops, ['play']);
 });
 
 test('Standard on touch: a double tap skips 10 s back on the left half and on on the right, never a tap', async () => {

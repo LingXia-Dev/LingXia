@@ -121,7 +121,7 @@ export function Unreachable() {
 | `data-testid` | `string` |  | On the video; the controls take `<id>-controls`, full screen `<id>-controls-fullscreen-view`. |
 | `src` | `string` |  |  |
 | `sources` | `readonly VideoSource[]` |  |  |
-| `onLoadedMetadata` | `((event: LoadedMetadataEvent) => void)` |  | Called when the duration and size are known. |
+| `onLoadedMetadata` | `((event: LoadedMetadataEvent) => void)` |  | Called once per source when its length is known or the player identifies a live stream, and again after `retry()`. Before the first picture, `videoWidth` and `videoHeight` are both 0. |
 | `onPlay` | `((event: VideoEvent) => void)` |  | Called when playback is asked to start. |
 | `onPlaying` | `((event: VideoEvent) => void)` |  | Called when frames start moving, after a start or a stall. |
 | `onPause` | `((event: VideoPauseEvent) => void)` |  | Called when playback pauses, with why. |

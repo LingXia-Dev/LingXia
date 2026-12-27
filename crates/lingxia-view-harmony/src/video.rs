@@ -602,7 +602,7 @@ impl Player for Video {
             ended: shared.ended.load(Ordering::Acquire),
             buffering: shared.buffering.load(Ordering::Acquire),
             seeking,
-            seekable: duration != Some(f64::INFINITY),
+            seekable: shared.prepared().then_some(duration != Some(f64::INFINITY)),
             // A file is read whole; a stream reports nothing ahead.
             buffered_ahead: match (&self.file, duration) {
                 (Some(_), Some(duration)) => (duration - time as f64 / 1000.0).max(0.0),

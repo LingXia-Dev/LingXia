@@ -36,7 +36,7 @@ Everything after the start goes through the player; the mute and volume it sets 
 source.
 
 `useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
-`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `live`, `loadState`,
+`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `live`, `canSeek`, `loadState`,
 `bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
 `seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
 At the end of a file, even after a seek there, `play()` starts again from zero without firing `onSeeked`.
@@ -47,15 +47,60 @@ A seek can end without `onSeeked`: overtaken, failed, the source changed, the pl
 opens waits for it, unless the source changes first. To start a new source elsewhere, seek in its
 `onLoadedMetadata`.
 
-A video that cannot seek rejects it with `E_NOT_SUPPORTED` (reason `videoSeekUnsupported`): a live
-stream without a window to go back in, and on HarmonyOS any live stream. A failed video rejects it with
-`player.error`, so call `retry()` first. Use `void player.seek(…)` where that does not
-matter, since a handler that returns the promise fails with it.
+Read `player.canSeek` before offering seek controls. It is `true` until the player knows that this video
+cannot seek, and then stays `false` until a new source or `retry()`. Some live streams can go back within
+a window. On HarmonyOS no live stream can. When it is `false`, `seek()` rejects with `E_NOT_SUPPORTED`
+(reason `videoSeekUnsupported`); on a failed video it rejects with `player.error`, so call `retry()`
+first. Use `void player.seek(…)` where that does not matter, since a handler that returns the promise
+fails with it.
 
-When `player.duration` is `null`, read `player.live`. It starts `false` on each load and turns
-`true` once the player knows the stream has no end. It stays true during a quality switch.
-If the stream ends and its length becomes known, `duration` gives that length and `live` turns
-`false`. `onLoadedMetadata` fires only once per load.
+A progress bar needs the player, and the finger's place while it is down:
+
+```tsx
+import { useLocal, useVideo, type Video } from '@lingxia/view';
+
+function Progress({ player }: { player: Video }) {
+  const down = useLocal(false);
+  const at = useLocal(0);
+  return (
+    <slider
+      aria-label="Position"
+      min={0}
+      max={player.duration ?? 1}
+      step={0.1}
+      value={down.value ? at.value : player.currentTime}
+      disabled={player.duration === null || !player.canSeek}
+      onPressChange={({ pressed }) => {
+        if (pressed) at.set(player.currentTime);
+        down.set(pressed);
+      }}
+      onChange={seconds => {
+        at.set(seconds);
+        void player.seek(seconds);
+      }}
+    />
+  );
+}
+
+export function render() {
+  const player = useVideo();
+  return (
+    <page title="Film">
+      <video player={player} src="public/film.mp4" aria-label="Film" className="w-full" />
+      <Progress player={player} />
+    </page>
+  );
+}
+```
+
+`player.duration` is `null` for a live stream and while the length is unknown. `player.live` tells
+the two apart. It starts `false`, turns `true` when the player identifies a live stream, and stays
+`true` through a quality switch, an error or a return to view. It turns `false` with a new source,
+with `retry()`, or when the stream ends and has a length.
+
+`onLoadedMetadata` fires once per source when the player knows the length or identifies a live stream,
+and again after `retry()`. In this event only a live stream has `duration: null`. Before the first
+picture, `videoWidth` and `videoHeight` are both 0.
 
 Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
 `onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,
@@ -170,7 +215,7 @@ shows wherever you pass it: as `player` to each `<video>`, as `webView` to each 
 
 | `useVideo()` | |
 | --- | --- |
-| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `live`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
+| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `live`, `canSeek`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
 | commands, from a handler, each a Promise | `play()`, `pause()`, `seek(seconds)`, `setMuted(muted)`, `setVolume(0–1)`, `setPlaybackRate(0.25–4)`, `setQuality(label)`, `retry()`, `requestFullscreen()`, `exitFullscreen()` |
 
 | `useWebView()` | |

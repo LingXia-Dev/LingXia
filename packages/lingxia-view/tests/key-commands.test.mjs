@@ -131,7 +131,7 @@ test('remote keys bind alone, one binding takes a list and hears which key ran, 
   assert.deepEqual(caps, [{ keys: ['CH−'], label: 'Channel Down' }, { keys: ['Play/Pause'], label: 'Play/Pause' }, { keys: ['5'], label: '5' }, { keys: ['Menu'], label: 'Menu' }]);
 });
 
-const playing = { loadState: 'ready', currentTime: 30, duration: 90, live: false, paused: false, ended: false, buffering: false, seeking: false,
+const playing = { loadState: 'ready', currentTime: 30, duration: 90, live: false, canSeek: true, paused: false, ended: false, buffering: false, seeking: false,
   bufferedAhead: 4, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
 
 function player(bindPlayPause) {
@@ -173,6 +173,8 @@ test('the full-screen player takes the media keys no binding takes; inline, they
   report({ duration: null, live: false });
   assert.equal(takeKeyCommands(), 'null', 'a file still needs a length to seek by key');
   assert.equal(keyCommand('MediaRewind'), false);
+  report({ duration: 42, canSeek: false });
+  assert.equal(keyCommand('MediaRewind'), false, 'a file with a length can refuse seeks');
   report({ duration: 42 });
   assert.ok(bound().includes('MediaRewind'));
   assert.equal(keyCommand('MediaRewind'), true);

@@ -13,6 +13,7 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -393,7 +394,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         sample();
     }
 
-    /** currentTime, duration (-1 unknown, +∞ live), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready, seekable. */
+    /** currentTime, duration (-1 unknown, +∞ live), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready, seekable (-1 unknown). */
     double[] status() {
         // Read before the sample, which is written first: a seek that is over shows its place.
         boolean seeking = seeksAsked.get() != seeksLanded;
@@ -422,6 +423,16 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         return duration == C.TIME_UNSET ? -1 : duration / 1000.0;
     }
 
+    /** 1 or 0, -1 until the source has told its timeline: the player shows a placeholder before. */
+    private double seekable() {
+        Timeline timeline = player.getCurrentTimeline();
+        if (timeline.isEmpty()) {
+            return -1;
+        }
+        Timeline.Window window = timeline.getWindow(player.getCurrentMediaItemIndex(), new Timeline.Window());
+        return window.isPlaceholder ? -1 : window.isSeekable ? 1 : 0;
+    }
+
     private void sample() {
         if (player == null) {
             return;
@@ -441,8 +452,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             muted ? 1 : 0,
             0,
             ready ? 1 : 0,
-            // Not known before the timeline is.
-            (ready || live) && !player.isCurrentMediaItemSeekable() ? 0 : 1,
+            seekable(),
         };
         // A seek leaves the player buffering until the last one asked has its picture.
         if (state != Player.STATE_BUFFERING) {

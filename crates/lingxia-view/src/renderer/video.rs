@@ -166,6 +166,9 @@ fn views(display: &crate::DisplayList) -> HashMap<&str, ([f32; 2], Fit)> {
     out
 }
 
+/// The last frame can land a little before the file's duration.
+const END_MARGIN: f64 = 0.05;
+
 /// How far ahead of the playing position a new quality is parked, in ms of media time, for
 /// local files and for network sources. It learns: shorter while the parked player is ready in
 /// time, longer when it is not, so a switch takes no longer than the source needs.
@@ -354,7 +357,10 @@ pub fn media_key(key: &str, name: &str, repeat: bool) -> MediaKeyOutcome {
     };
     let ops = match name {
         "MediaFastForward" | "MediaRewind" => {
-            let Some(duration) = status.duration.filter(|d| d.is_finite()) else {
+            let Some(duration) = status
+                .duration
+                .filter(|d| can_seek(key, status.seekable) && d.is_finite())
+            else {
                 return MediaKeyOutcome::NoSuchCommand;
             };
             let forward = name == "MediaFastForward";
@@ -457,6 +463,17 @@ pub(crate) fn opens_asked() -> (u64, Vec<String>) {
         OPENS[0].load(Ordering::Relaxed) + OPENS[1].load(Ordering::Relaxed),
         keys,
     )
+}
+
+/// Page `scope`'s players count as drawn from here on: a test that only lays out draws nothing,
+/// and a slow machine takes longer than [`IDLE`] over it.
+#[cfg(test)]
+pub(crate) fn stay_drawn(scope: u64) {
+    for (key, entry) in players().iter_mut() {
+        if scope_of(key) == Some(scope) {
+            entry.drawn = Instant::now() + Duration::from_secs(600);
+        }
+    }
 }
 
 /// Routes every open to a player that never shows a frame.
@@ -594,6 +611,30 @@ fn sounds() -> MutexGuard<'static, HashMap<String, Sound>> {
     SOUNDS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// Closing an idle decoder leaves the source and its metadata with the handle.
+struct Load {
+    number: u64,
+    live: bool,
+    /// The player's last answer; `None` before its first.
+    seekable: Option<bool>,
+}
+
+impl Load {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self {
+            number: NEXT.fetch_add(1, Ordering::Relaxed),
+            live: false,
+            seekable: None,
+        }
+    }
+}
+
+fn loads() -> MutexGuard<'static, HashMap<String, Load>> {
+    static LOADS: LazyLock<Mutex<HashMap<String, Load>>> = LazyLock::new(Default::default);
+    LOADS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// A scene asks `key` to play `source`: a new URL reopens the player, which keeps showing its
 /// last frame until the new one's first.
 pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
@@ -631,6 +672,9 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
     // Open as the scene names the source, not at its first paint a frame later.
     {
         let mut open = players();
+        if previous.is_none() || reopen {
+            loads().insert(key.to_owned(), Load::new());
+        }
         // Another source starts at its own beginning, not where a closed player left the last
         // one, whose picture stays until the new one has its own. Under the players' lock, as a
         // player closing now leaves its place.
@@ -647,7 +691,6 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
             sounds().remove(key);
         }
         if reopen && let Some(entry) = open.get_mut(key) {
-            entry.load = LOADS.fetch_add(1, Ordering::Relaxed);
             entry.duration = None;
             entry.from_start = true;
             entry.seeking = None;
@@ -918,6 +961,7 @@ pub(crate) fn status(key: &str) -> Option<(u64, Status)> {
         };
     }
     settle_seek(entry, &status);
+    status.seekable = Some(can_seek(key, status.seekable));
     let place = place_ahead(key, entry, &status);
     // Where it is going, not where its clock still is.
     if let Some(place) = entry.seeking.or(place) {
@@ -937,8 +981,16 @@ pub(crate) fn status(key: &str) -> Option<(u64, Status)> {
         status.paused = false;
     }
     status.parked = entry.parked;
-    entry.duration = status.duration.or(entry.duration);
-    status.live = entry.duration == Some(f64::INFINITY);
+    let number = {
+        let mut loads = loads();
+        let load = loads.get_mut(key)?;
+        if let Some(duration) = status.duration {
+            load.live = duration.is_infinite();
+            entry.duration = duration.is_finite().then_some(duration);
+        }
+        status.live = load.live;
+        load.number
+    };
     if let Some(frame) = &entry.frame {
         status.load_state = "ready";
         [status.video_width, status.video_height] = frame.size.map(u32::from);
@@ -969,13 +1021,13 @@ pub(crate) fn status(key: &str) -> Option<(u64, Status)> {
         })
         .or_else(|| (status.video_height > 0).then(|| format!("{}p", status.video_height)))
         .unwrap_or_default();
-    Some((entry.load, status))
+    Some((number, status))
 }
 
 /// Ends the seek the page asked for last once its player's has: at its place, or without
 /// finishing where the player failed or turns out unable to seek.
 fn settle_seek(entry: &mut Entry, status: &Status) {
-    if status.error.is_some() || !status.seekable {
+    if status.error.is_some() || status.seekable == Some(false) {
         entry.seeking = None;
     } else if matches!(entry.state, State::Ready(_))
         && !status.seeking
@@ -983,6 +1035,16 @@ fn settle_seek(entry: &mut Entry, status: &Status) {
     {
         entry.seeks.finish(status.current_time);
     }
+}
+
+/// Whether player `key` takes a seek, by its `answer` or, where it has none now, its last one.
+fn can_seek(key: &str, answer: Option<bool>) -> bool {
+    let mut loads = loads();
+    let Some(load) = loads.get_mut(key) else {
+        return answer != Some(false);
+    };
+    load.seekable = answer.or(load.seekable);
+    load.seekable != Some(false)
 }
 
 fn ready_command(entry: &mut Entry, op: &VideoOp) -> Result<(), VideoError> {
@@ -1125,15 +1187,21 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
         entry.focus_paused = false;
     }
     // One seek that landed since the last report still counts; one in flight is overtaken.
-    if let VideoOp::Seek(_) = op
-        && let State::Ready(player) = &entry.state
-    {
-        let status = player.status();
-        settle_seek(entry, &status);
-        if let Some(error) = status.error {
-            return Err(error);
+    if let VideoOp::Seek(_) = op {
+        let mut answer = None;
+        match &entry.state {
+            State::Ready(player) => {
+                let status = player.status();
+                settle_seek(entry, &status);
+                if let Some(error) = status.error {
+                    return Err(error);
+                }
+                answer = status.seekable;
+            }
+            State::Failed(error) => return Err(error.clone()),
+            State::Opening => {}
         }
-        if !status.seekable {
+        if !can_seek(key, answer) {
             return Err(VideoError::no_seek());
         }
         entry.returning = None;
@@ -1146,7 +1214,7 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     let ready = matches!(entry.state, State::Ready(_));
     let outcome = match (&mut entry.state, op) {
         (_, VideoOp::Retry) => {
-            entry.load = LOADS.fetch_add(1, Ordering::Relaxed);
+            loads().insert(key.to_owned(), Load::new());
             entry.duration = None;
             entry.applied = None;
             cancel_switch(entry);
@@ -1370,7 +1438,7 @@ fn reopen_in_place(key: &str, entry: &mut Entry, label: Option<String>, url: Str
         State::Ready(player) => {
             let now = player.status();
             settle_seek(entry, &now);
-            entry.duration = now.duration.or(entry.duration);
+            entry.duration = now.duration.or(entry.duration).filter(|d| d.is_finite());
             let time = entry.position(&now);
             (time, entry.resume || (!now.paused && !entry.at_end(&now)))
         }
@@ -1499,12 +1567,8 @@ impl Frame {
     }
 }
 
-static LOADS: AtomicU64 = AtomicU64::new(1);
-
 struct Entry {
-    /// A source change or retry starts a load. Switching quality can reopen within one.
-    load: u64,
-    /// The last length known for this load, even while another quality opens.
+    /// The last file length, so play can recognize the end while another quality opens.
     duration: Option<f64>,
     state: State,
     frame: Option<Frame>,
@@ -1598,11 +1662,10 @@ impl Entry {
 
     /// Whether `time` is the end of a clip that can go back from there.
     fn ends_at(&self, time: f64, now: &Status) -> bool {
-        now.seekable
-            && now
-                .duration
-                .or(self.duration)
-                .is_some_and(|end| end.is_finite() && end > 0.0 && time >= end)
+        now.seekable != Some(false)
+            && now.duration.or(self.duration).is_some_and(|end| {
+                end.is_finite() && end > 0.0 && time >= (end - END_MARGIN).max(f64::MIN_POSITIVE)
+            })
     }
 
     fn at_end(&self, now: &Status) -> bool {
@@ -1623,7 +1686,6 @@ impl Entry {
 
     fn new(state: State, url: String, now: Instant) -> Self {
         Self {
-            load: LOADS.fetch_add(1, Ordering::Relaxed),
             duration: None,
             state,
             applied: None,
@@ -2059,6 +2121,7 @@ pub(crate) fn forget(scope: u64) {
     stills().retain(|(key, _)| !ours(key));
     sources().retain(|key, _| !ours(key));
     sounds().retain(|key, _| !ours(key));
+    loads().retain(|key, _| !ours(key));
     CONFIGURED
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -2086,6 +2149,7 @@ pub(crate) fn forget_key(key: &str) {
     stills().retain(|(k, _)| k != key);
     sources().remove(key);
     sounds().remove(key);
+    loads().remove(key);
     CONFIGURED
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -2105,8 +2169,17 @@ pub(crate) fn forget_key(key: &str) {
 
 fn open_player(key: &str) {
     let picked = Instant::now();
-    let source = sources().get(key).cloned();
-    let quality = players().get(key).and_then(wanted);
+    let (source, quality, number) = {
+        let players = players();
+        let Some(entry) = players.get(key) else {
+            return;
+        };
+        let Some(number) = loads().get(key).map(|load| load.number) else {
+            return;
+        };
+        let source = sources().get(key).cloned();
+        (source, wanted(entry), number)
+    };
     let mut url = String::new();
     let state = match source {
         Some(Ok(Media::Canvas(ring))) => match open_canvas(&ring) {
@@ -2165,21 +2238,19 @@ fn open_player(key: &str) {
         State::Ready(player) if !url.starts_with("lx-webview://") => Some(player.status()),
         _ => None,
     };
-    // Opens run in parallel: one overtaken by a newer source for the key closes unused.
-    let current = source_of(key).map(|source| {
-        let quality = players().get(key).and_then(wanted);
-        source.url(quality.as_deref()).to_owned()
-    });
-    if !url.is_empty() && current.as_deref() != Some(url.as_str()) {
-        return;
-    }
-    if unshown(key) {
-        return;
-    }
     let mut wake = false;
     // Evicted while opening: the player closes here, unused.
     let _unused = match players().get_mut(key) {
         Some(entry) => {
+            // A retry or a switch back to the same URL can overtake an open too.
+            if unshown(key)
+                || loads().get(key).is_none_or(|load| load.number != number)
+                || (!url.is_empty()
+                    && source_of(key)
+                        .is_none_or(|source| source.url(wanted(entry).as_deref()) != url))
+            {
+                return;
+            }
             let now = Instant::now();
             entry.phases[1] = Some(ms(picked.saturating_duration_since(entry.requested)));
             entry.phases[2] = Some(ms(now.saturating_duration_since(picked)));
@@ -2358,7 +2429,7 @@ fn lead(url: &str, time: f64, rate: f32, duration: Option<f64>, looped: bool) ->
 fn park(ahead: f64, duration: Option<f64>, looped: bool) -> f64 {
     match duration.filter(|d| d.is_finite()) {
         Some(duration) if looped && duration > 0.1 => ahead.rem_euclid(duration),
-        Some(duration) => ahead.min((duration - 0.05).max(0.0)),
+        Some(duration) => ahead.min((duration - END_MARGIN).max(0.0)),
         None => ahead,
     }
 }
@@ -2409,6 +2480,12 @@ fn step(now: &Status, target: f64, started: bool, looped: bool, refresh: f64) ->
     }
 }
 
+/// A player that failed or cannot seek may never report a landing.
+#[cfg(any(test, feature = "gpu"))]
+fn switch_waits_for_seek(status: &Status) -> bool {
+    status.seeking && status.seekable != Some(false) && status.error.is_none()
+}
+
 /// Moves a switch on at a refresh: starts the next player just before the playing one reaches
 /// its position, then binds its frame once the playing one has, so the picture never stalls.
 #[cfg(feature = "gpu")]
@@ -2424,7 +2501,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
         State::Ready(playing) => playing.status(),
         _ => Status::default(),
     };
-    if now.seeking {
+    if switch_waits_for_seek(&now) {
         return;
     }
     if now.paused {
@@ -2489,7 +2566,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
             Step::Bind => {}
         }
     }
-    if next.status().seeking {
+    if switch_waits_for_seek(&next.status()) {
         return;
     }
     let Ok(Some((texture, size))) = next.next_frame(device, queue) else {
@@ -2604,10 +2681,14 @@ fn start_over(key: &str, entry: &mut Entry) {
         return;
     };
     let now = player.status();
-    if now.seeking
-        || !entry.stands_at_end(&now)
-        || now.duration.or(entry.duration) == Some(f64::INFINITY)
-    {
+    if now.seeking || !entry.stands_at_end(&now) || !can_seek(key, now.seekable) {
+        return;
+    }
+    let live = now.duration.map_or_else(
+        || loads().get(key).is_some_and(|load| load.live),
+        f64::is_infinite,
+    );
+    if live {
         return;
     }
     let plays = !entry.held && settings_of(key).is_some_and(|settings| !settings.paused);
@@ -4048,8 +4129,10 @@ mod platform {
                     buffering: control == 1,
                     ended: self.ended.get(),
                     seeking,
-                    seekable: duration != Some(f64::INFINITY)
-                        || get_int(send0(self.item, c"seekableTimeRanges"), c"count") > 0,
+                    seekable: ready.then(|| {
+                        duration != Some(f64::INFINITY)
+                            || get_int(send0(self.item, c"seekableTimeRanges"), c"count") > 0
+                    }),
                     playback_rate: self.rate,
                     volume: get_float(self.player, c"volume"),
                     muted: get_bool(self.player, c"isMuted"),
@@ -5119,7 +5202,11 @@ mod opener_tests {
             }
             Status {
                 ended: self.0.contains("finished"),
-                duration: self.0.ends_with("/at-end.mp4").then_some(5.0),
+                duration: if self.0.ends_with("/promo-1.mp4") && opened(&self.0) == 1 {
+                    Some(f64::INFINITY)
+                } else {
+                    self.0.ends_with("/at-end.mp4").then_some(5.0)
+                },
                 current_time: 5.0,
                 ..Status::default()
             }
@@ -5466,7 +5553,7 @@ mod opener_tests {
         settle();
         opens();
         settle();
-        assert!(opened(url) <= 2, "{} opens", opened(url));
+        assert_eq!(opened(url), 2, "a retry supersedes the first open");
         assert!(matches!(players()[&key].state, State::Ready(_)));
     }
 
@@ -5589,8 +5676,7 @@ mod opener_tests {
             "https://example.invalid/promo-1.mp4",
             "https://example.invalid/promo-2.mp4",
         );
-        // Out of view long enough, the player closed at the end of its clip.
-        let close_at_end = || {
+        let close_out_of_view = || {
             players().remove(&key);
             stills().push((
                 key.clone(),
@@ -5603,11 +5689,15 @@ mod opener_tests {
         let seeks = |url: &str| SEEKS.lock().unwrap().get(url).cloned().unwrap_or_default();
         configure(&key, file(first));
         settle();
-        close_at_end();
+        let (number, before) = status(&key).unwrap();
+        assert!(before.live);
+        close_out_of_view();
         redraw(&key);
         settle();
         assert_eq!(seeks(first), [5.0], "the same clip goes on where it was");
-        let (_, back) = status(&key).unwrap();
+        let (returned, back) = status(&key).unwrap();
+        assert_eq!(returned, number);
+        assert!(back.live && back.duration.is_none());
         assert_eq!(
             (back.seeking, back.seeks.finished),
             (false, 0),
@@ -5615,10 +5705,13 @@ mod opener_tests {
         );
         players().remove(&key);
         stills().retain(|(k, _)| k != &key);
-        close_at_end();
+        close_out_of_view();
         configure(&key, file(second));
         settle();
         assert_eq!(opened(second), 1);
+        let (changed, next) = status(&key).unwrap();
+        assert_ne!(changed, number);
+        assert!(!next.live);
         assert_eq!(
             seeks(second),
             [0.0; 0],
@@ -5895,6 +5988,8 @@ mod opener_tests {
         redraw(&key);
         settle();
         assert_eq!(sound(first), (false, 0.5), "asked while it was closed");
+        // Undrawn while the backoff grew, the player would close as idle before this open.
+        reset_backoff(&key);
         configure(&key, autoplaying(second));
         settle();
         assert_eq!(sound(second), (false, 1.0));
@@ -6122,6 +6217,7 @@ mod park_tests {
         /// Playing, on a handle no frame has drawn yet.
         fn attached(scope: u64) -> Self {
             let key = crate::scene::video::key(scope, "name:clip");
+            loads().insert(key.clone(), Load::new());
             let now = Arc::new(Mutex::new(Status {
                 paused: false,
                 current_time: 4.0,
@@ -6169,7 +6265,7 @@ mod park_tests {
         fn live(&self, seekable: bool) {
             let mut now = self.now.lock().unwrap();
             now.duration = Some(f64::INFINITY);
-            now.seekable = seekable;
+            now.seekable = Some(seekable);
         }
 
         /// Whether it reads as seeking, and the seeks finished so far.
@@ -6261,6 +6357,33 @@ mod park_tests {
     }
 
     #[test]
+    fn play_restarts_on_the_last_frame_but_plays_on_from_earlier() {
+        for (scope, time, landed, expected) in [
+            (7_800_025, 9.97, true, 0.0),
+            (7_800_026, 9.8, true, 9.8),
+            (7_800_027, 9.97, false, 0.0),
+            (7_800_028, 9.8, false, 9.8),
+        ] {
+            let clip = Clip::playing(scope);
+            clip.now.lock().unwrap().paused = true;
+            if landed {
+                clip.seek(10.0);
+                clip.lands();
+                clip.now.lock().unwrap().current_time = time;
+            } else {
+                clip.seek(time);
+            }
+            command(&clip.key, VideoOp::Play).unwrap();
+            if clip.now.lock().unwrap().seeking {
+                clip.lands();
+            }
+            let (_, now) = status(&clip.key).unwrap();
+            assert!(!now.paused);
+            assert_eq!(now.current_time, expected, "at {time}, landed {landed}");
+        }
+    }
+
+    #[test]
     fn a_play_that_overtakes_a_seek_to_the_end_reports_neither_seek() {
         let clip = Clip::playing(7_800_024);
         clip.seek(10.0);
@@ -6292,6 +6415,15 @@ mod park_tests {
             clip.live(seekable);
             clip.now.lock().unwrap().current_time = 10.0;
             command(&clip.key, VideoOp::Play).unwrap();
+            assert!(status(&clip.key).unwrap().1.live);
+            {
+                let mut now = clip.now.lock().unwrap();
+                now.duration = None;
+                now.ended = true;
+                now.paused = true;
+            }
+            players().get_mut(&clip.key).unwrap().unseen = Some(Instant::now() - PARK_AFTER);
+            clip.drawn();
             assert_eq!(clip.ops(), [VideoOp::Play]);
         }
     }
@@ -6402,6 +6534,34 @@ mod park_tests {
     }
 
     #[test]
+    fn a_video_that_cannot_seek_stays_so_until_it_is_loaded_anew() {
+        let clip = Clip::playing(7_800_032);
+        let can = || status(&clip.key).unwrap().1.seekable;
+        assert_eq!(can(), Some(true), "until the player knows");
+        clip.now.lock().unwrap().seekable = Some(false);
+        assert_eq!(can(), Some(false));
+        clip.now.lock().unwrap().seekable = None;
+        assert_eq!(can(), Some(false), "a stall or a reopened player");
+        for state in [
+            State::Opening,
+            State::Failed(VideoError::new("VIDEO_NETWORK", "gone")),
+        ] {
+            let opening = matches!(state, State::Opening);
+            players().get_mut(&clip.key).unwrap().state = state;
+            assert_eq!(can(), Some(false));
+            let refused = command(&clip.key, VideoOp::Seek(1.0)).unwrap_err();
+            let code = if opening {
+                "VIDEO_NO_SEEK"
+            } else {
+                "VIDEO_NETWORK"
+            };
+            assert_eq!(refused.code, code);
+        }
+        loads().insert(clip.key.clone(), Load::new());
+        assert_eq!(can(), Some(true));
+    }
+
+    #[test]
     fn a_seek_the_page_did_not_ask_for_stays_unseen() {
         let clip = Clip::playing(7_800_010);
         let mut open = players();
@@ -6418,6 +6578,11 @@ mod park_tests {
     #[test]
     fn a_video_that_cannot_seek_refuses_it_and_goes_on() {
         let clip = Clip::playing(7_800_012);
+        clip.now.lock().unwrap().seekable = Some(false);
+        assert_eq!(
+            media_key(&clip.key, "MediaRewind", false),
+            MediaKeyOutcome::NoSuchCommand
+        );
         clip.live(false);
         let ops = clip.ops();
         let refused = command(&clip.key, VideoOp::Seek(1.0)).unwrap_err();
@@ -6455,8 +6620,9 @@ mod park_tests {
         let clip = Clip::playing(7_800_014);
         clip.seek(1.0);
         assert_eq!(clip.seeks(), (true, 0));
+        assert!(switch_waits_for_seek(&clip.now.lock().unwrap()));
         clip.live(false);
-        clip.lands();
+        assert!(!switch_waits_for_seek(&clip.now.lock().unwrap()));
         assert_eq!(clip.seeks(), (false, 0));
         assert!(command(&clip.key, VideoOp::Seek(2.0)).is_err());
         assert_eq!(clip.seeks(), (false, 0));

@@ -7232,6 +7232,7 @@ ${compose(hook, seen)}`;}
     "currentTime",
     "duration",
     "live",
+    "canSeek",
     "bufferedAhead",
     "videoWidth",
     "videoHeight",
@@ -7252,6 +7253,7 @@ ${compose(hook, seen)}`;}
     currentTime: 0,
     duration: null,
     live: false,
+    canSeek: true,
     bufferedAhead: 0,
     videoWidth: 0,
     videoHeight: 0,
@@ -7297,7 +7299,7 @@ ${compose(hook, seen)}`;}
   function mediaClaim() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     if (fullscreenName === null) return "none";
     const status = latest2.get(fullscreenName);
-    return !status?.live && Number.isFinite(status?.duration) ? "seek" : "play";
+    return status?.canSeek && Number.isFinite(status.duration) ? "seek" : "play";
   }
   function reclaim() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const next2 = `${fullscreenName}:${mediaClaim()}`;

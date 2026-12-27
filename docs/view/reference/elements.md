@@ -460,7 +460,7 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `muted` | `boolean` |  | Start muted; read and change it later through the player (`player.muted`, `setMuted`). |
 | `loop` | `boolean` |  | Start over at the end. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
-| `onLoadedMetadata` | `(event: LoadedMetadataEvent) => void` |  | Called when the duration and size are known. |
+| `onLoadedMetadata` | `(event: LoadedMetadataEvent) => void` |  | Called once per source when its length is known or the player identifies a live stream, and again after `retry()`. Before the first picture, `videoWidth` and `videoHeight` are both 0. |
 | `onPlay` | `(event: VideoEvent) => void` |  | Called when playback is asked to start. |
 | `onPlaying` | `(event: VideoEvent) => void` |  | Called when frames start moving, after a start or a stall. |
 | `onPause` | `(event: VideoPauseEvent) => void` |  | Called when playback pauses, with why. |

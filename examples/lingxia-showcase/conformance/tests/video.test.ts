@@ -342,6 +342,7 @@ test('a stream pushed from Rust plays, switches quality and survives a credentia
   const state = view.testId('video-pushed-live-state');
   const time = async () => Number(await state.getAttribute('data-time'));
   await expect(state).toHaveAttribute('data-ready', 'ready', { timeout: 10_000 });
+  await expect(state).toHaveAttribute('data-live', 'true');
   await expect(state).toHaveAttribute('data-size', '1280x720');
   await expect(state).toHaveAttribute('data-qualities', '720p,360p');
   await expect(state).toHaveAttribute('data-error', '');
@@ -382,6 +383,7 @@ test('a pushed recording connects on play, resumes where it paused and refuses a
   const state = view.testId('video-pushed-rec-state');
   const time = async () => Number(await state.getAttribute('data-rec-time'));
   await expect(state).toHaveAttribute('data-rec-ready', /metadata|ready/, { timeout: 10_000 });
+  await expect(state).toHaveAttribute('data-live', 'false');
   await expect(state).toHaveAttribute('data-rec-paused', 'true');
   expect(Math.abs(Number(await state.getAttribute('data-rec-dur')) - 8)).toBeLessThan(0.5);
   await press(view.testId('video-pushed-rec-play'), async () => (await time()) > 1);

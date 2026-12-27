@@ -340,9 +340,10 @@ pub struct Status {
     pub seeking: bool,
     #[serde(skip)]
     pub seeks: Seeks,
-    /// False for a video that plays but can only go on, as a live stream without a window.
-    #[serde(skip)]
-    pub seekable: bool,
+    /// False for a video that plays but can only go on, as a live stream without a window; `None`
+    /// while a player does not know. The registry fills in its last answer.
+    #[serde(rename = "canSeek")]
+    pub seekable: Option<bool>,
     /// Seconds ready past `current_time`.
     pub buffered_ahead: f64,
     pub video_width: u32,
@@ -374,7 +375,7 @@ impl Default for Status {
             buffering: false,
             seeking: false,
             seeks: Seeks::default(),
-            seekable: true,
+            seekable: None,
             buffered_ahead: 0.0,
             video_width: 0,
             video_height: 0,

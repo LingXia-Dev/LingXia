@@ -223,7 +223,7 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             } else {
                 snap.duration_secs
             },
-            seekable: !snap.live,
+            seekable: (snap.live || snap.duration_secs.is_some()).then_some(!snap.live),
             error: snap.error.map(stream_err_to_video_err),
             ..Status::default()
         }

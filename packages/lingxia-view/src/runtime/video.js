@@ -7,10 +7,10 @@ import { marksDropped } from './dropped.js';
 import { noteField, noteRead } from './memo.js';
 import { mark, KEYS } from './host-words.js';
 
-const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'live', 'bufferedAhead',
+const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'live', 'canSeek', 'bufferedAhead',
   'videoWidth', 'videoHeight', 'playbackRate', 'volume', 'muted', 'quality', 'qualities', 'error', 'fullscreen'];
 const empty = Object.freeze({ paused: true, ended: false, buffering: false, seeking: false, loadState: 'empty', currentTime: 0,
-  duration: null, live: false, bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: Object.freeze([]), error: null, fullscreen: false });
+  duration: null, live: false, canSeek: true, bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: Object.freeze([]), error: null, fullscreen: false });
 const players = new WeakMap();
 // Each mounted reader of a name, with the fields it read on its last render.
 const readers = new Map();
@@ -56,7 +56,7 @@ let claiming = '';
 export function mediaClaim() {
   if (fullscreenName === null) return 'none';
   const status = latest.get(fullscreenName);
-  return !status?.live && Number.isFinite(status?.duration) ? 'seek' : 'play';
+  return status?.canSeek && Number.isFinite(status.duration) ? 'seek' : 'play';
 }
 
 // The host learns the bound keys at a commit: a change in what the full-screen player takes asks for one.

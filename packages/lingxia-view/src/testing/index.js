@@ -181,7 +181,7 @@ function webViewEvents(src, event) {
 }
 
 const defaultVideoStatus = Object.freeze({
-  loadState: 'ready', currentTime: 0, duration: null, live: false, paused: true, ended: false, buffering: false, seeking: false,
+  loadState: 'ready', currentTime: 0, duration: null, live: false, canSeek: true, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null,
 });
 
@@ -322,6 +322,7 @@ export async function render(page, view, options) {
       const key = node.props.videoSession ?? node.testId ?? node;
       const base = videoStates.get(key) ?? defaultVideoStatus;
       const merged = { ...base, ...status };
+      if (merged.live) merged.duration = null;
       videoStates.set(key, merged);
       wire.video(node, merged, events);
     },

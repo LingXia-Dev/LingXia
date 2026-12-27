@@ -869,7 +869,7 @@
     "autoPlay": "Start playing once it can.",
     "muted": "Start muted; read and change it later through the player (`player.muted`, `setMuted`).",
     "loop": "Start over at the end.",
-    "onLoadedMetadata": "Called when the duration and size are known.",
+    "onLoadedMetadata": "Called once per source when its length is known or the player identifies a live stream, and again after `retry()`. Before the first picture, `videoWidth` and `videoHeight` are both 0.",
     "onPlay": "Called when playback is asked to start.",
     "onPlaying": "Called when frames start moving, after a start or a stall.",
     "onPause": "Called when playback pauses, with why.",
