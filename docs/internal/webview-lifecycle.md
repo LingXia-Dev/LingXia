@@ -133,7 +133,7 @@ the app before they send a form again; they are told no, and that ends the load,
 the whole navigation, also after a 302 has dropped the form: such a page counts as an answer on Windows, and if it
 fails, `reload()` goes back to the form. WebKit's own reload (its menu, the browser's button)
 would send the form again without a word; the policy loads the address instead, in every profile. A step back that finds
-no cached page still sends it: WebKit offers no way to load an entry by its address in its place.
+no cached page asks the person first; where dialogs are not shown, it is refused and the page stays.
 
 **A refused navigation sends no request.** On WebKit and in Android's `shouldOverrideUrlLoading` the policy is asked
 before anything is sent. WebView2 fetches the page meanwhile and does not take that request back, so every document

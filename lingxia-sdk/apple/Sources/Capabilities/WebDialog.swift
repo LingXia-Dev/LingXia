@@ -12,7 +12,10 @@ import UIKit
 final class WebDialog: NSObject {
     /// Numbered as the runtime sends them.
     enum Kind: Int {
-        case alert, confirm, prompt, login
+        case alert, confirm, prompt, login, sendAgain
+
+        /// The browser's own question, not a page's: it comes as keys and can wait for its view.
+        var isOurs: Bool { self == .login || self == .sendAgain }
     }
 
     /// Goes out once. An alert UIKit or AppKit throws away unanswered counts as Cancel, so there is
@@ -51,7 +54,7 @@ final class WebDialog: NSObject {
     private init(_ alert: UIAlertController) { self.alert = alert }
     #endif
 
-    /// Nil when the web view is on no screen: the caller answers Cancel. A login waits for it
+    /// Nil when the web view is on no screen: the caller answers Cancel. A question of ours waits for it
     /// instead, and every dialog for the end of full screen, which has a window of its own.
     @objc(showOver:kind:title:message:defaultText:answer:)
     static func ask(over webView: WKWebView, kind: Int, title: String, message: String,
@@ -63,12 +66,12 @@ final class WebDialog: NSObject {
                           defaultText: defaultText, answer: answer)
             }
         }
-        let isLogin = kind == Kind.login.rawValue
+        let isOurs = Kind(rawValue: kind)?.isOurs == true
         if !webView.fillsScreen {
             if let dialog = show() { return dialog }
-            guard isLogin else { return nil }
+            guard isOurs else { return nil }
         }
-        return WaitingWebDialog(over: webView, waitsForScreen: isLogin, show: show) {
+        return WaitingWebDialog(over: webView, waitsForScreen: isOurs, show: show) {
             answer(false, nil, nil)
         }
     }
@@ -78,17 +81,21 @@ final class WebDialog: NSObject {
                      answer: @escaping @MainActor (Bool, String?, String?) -> Void) -> WebDialog? {
         guard let kind = Kind(rawValue: kind) else { return nil }
         return present(over: webView, kind: kind, title: title,
-                       message: kind == .login ? sentences(message) : message,
+                       message: kind.isOurs ? sentences(message) : message,
                        defaultText: defaultText ?? "", answer: answer)
     }
 
-    /// A login comes with the keys of its sentences, one a line.
+    /// The keys of our own sentences, one a line.
     private static func sentences(_ keys: String) -> String {
         keys.split(separator: "\n").map { L10n.string(String($0)) }.joined(separator: "\n\n")
     }
 
     private static func acceptTitle(_ kind: Kind) -> String {
-        L10n.string(kind == .login ? "lx_browser_sign_in" : "lx_common_ok")
+        switch kind {
+        case .login: L10n.string("lx_browser_sign_in")
+        case .sendAgain: L10n.string("lx_browser_send_again")
+        case .alert, .confirm, .prompt: L10n.string("lx_common_ok")
+        }
     }
 
     #if os(macOS)

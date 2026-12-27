@@ -156,6 +156,9 @@ browser:
   user_name: "用户名"
   password: "密码"
   sign_in: "登录"
+  # Back leads to a form's answer that is no longer kept.
+  ask_send_again: "要显示此页面，需要再次发送你填写的内容，这可能会重复下单或付款。"
+  send_again: "再次发送"
   # A long press on a link or an image.
   open_link_in_new_tab: "在新标签页中打开"
   copy_link_address: "复制链接"

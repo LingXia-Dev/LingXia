@@ -100,7 +100,7 @@ fn site_left_by_the_host<'a>(
 
 /// Where to load the page whose form a reload would send once more. A step back that finds no
 /// cached page asks alike, but the view still shows the page it leaves: loaded by its address,
-/// that one would be a new entry, and Back would go round between the two.
+/// that one would be a new entry, and Back would go round between the two. The person is asked.
 fn address_instead_of_form<'a>(
     navigation_type: WKNavigationType,
     sends_form: bool,
@@ -1669,6 +1669,22 @@ define_class!(
                     return;
                 }
                 NavigationPolicy::Allow => {} // fall through to existing logic
+            }
+
+            // A step back to a form's answer that is no longer kept. WebKit waits for this answer,
+            // and a refusal leaves the page and its history as they were.
+            if navigation_type == WKNavigationType::FormResubmitted && sends_form {
+                let handler =
+                    unsafe { &*(decision_handler as *const Block<dyn Fn(i32)>) }.copy();
+                managed_webview.inner.ui_delegate.show_js_dialog(
+                    webview,
+                    DialogKind::SendAgain,
+                    &NSString::from_str("lx_browser_ask_send_again"),
+                    std::ptr::null_mut(),
+                    &dialog_title(&url),
+                    Box::new(move |accepted, _, _| handler.call((accepted.into(),))),
+                );
+                return;
             }
 
             if !self.ivars().intercept_https_navigation {

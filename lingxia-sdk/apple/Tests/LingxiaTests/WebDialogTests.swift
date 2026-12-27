@@ -92,6 +92,20 @@ final class WebDialogTests: XCTestCase {
         XCTAssertEqual(page.answers, [Answered(accepted: true, text: "guest", password: "secret")])
     }
 
+    func testAFormIsSentAgainOnlyOnThePersonsWord() throws {
+        let page = Page()
+        defer { page.window.close() }
+        for (button, word) in [(0, true), (1, false)] {
+            page.answers = []
+            let dialog = try XCTUnwrap(page.show(.sendAgain, message: "lx_browser_ask_send_again"))
+            XCTAssertEqual(dialog.alert.informativeText, L10n.string("lx_browser_ask_send_again"))
+            XCTAssertEqual(dialog.alert.buttons.map(\.title),
+                           [L10n.string("lx_browser_send_again"), L10n.string("lx_common_cancel")])
+            dialog.alert.buttons[button].performClick(nil)
+            XCTAssertEqual(page.answers.map(\.accepted), [word])
+        }
+    }
+
     func testEveryDialogOfAPageComesDownUnanswered() throws {
         let page = Page()
         defer { page.window.close() }

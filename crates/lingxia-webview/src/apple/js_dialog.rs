@@ -19,6 +19,8 @@ pub(super) enum DialogKind {
     Prompt = 2,
     /// Its message is a [`LoginQuestion`]'s.
     Login = 3,
+    /// Its message is the key of its sentence.
+    SendAgain = 4,
 }
 
 /// Whether OK was pressed, the text a prompt held then (a login's user name), and a login's

@@ -156,6 +156,9 @@ browser:
   user_name: "User name"
   password: "Password"
   sign_in: "Sign In"
+  # Back leads to a form's answer that is no longer kept.
+  ask_send_again: "To show this page, what you entered must be sent again, which could repeat an order or a payment."
+  send_again: "Send Again"
   # A long press on a link or an image.
   open_link_in_new_tab: "Open in New Tab"
   copy_link_address: "Copy Link"
