@@ -6,7 +6,7 @@ import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
 import { PersonActs } from '../PersonActs';
-import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
+import { endWebDocument, incognitoScripts, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
@@ -1185,6 +1185,7 @@ export struct SurfaceManager {
       })
     } else if (surface.content === CONTENT_URL && !surface.browserTabId) {
       Web({ src: '', controller: this.getWebController(surface), incognitoMode: surface.ephemeralWebData })
+        .javaScriptOnDocumentStart(incognitoScripts(surface.ephemeralWebData))
         .domStorageAccess(true)
         .javaScriptAccess(true)
         .fileAccess(!surface.urlCallback)

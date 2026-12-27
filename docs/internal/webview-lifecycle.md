@@ -79,7 +79,9 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one
 incognito store for the whole app. There an ephemeral `BrowserTab` or `WebDocument` holds a sign-in,
 so `WebDocumentData.ets` clears the store before its first load, and again once its document has ended, its
-view is gone and no other sign-in is open. A view that is only hidden keeps its session. Android
+view is gone and no other sign-in is open. ArkWeb clears no service worker and no Cache Storage, so no view
+of that store has either, a page's `<webview>` included: a script takes both away before the site's own run, in every
+frame. A dedicated worker still reaches the caches. A view that is only hidden keeps its session. Android
 WebView before 119 has no profiles and uses the app's global store, which nobody clears: the app's
 other web pages live in it.
 

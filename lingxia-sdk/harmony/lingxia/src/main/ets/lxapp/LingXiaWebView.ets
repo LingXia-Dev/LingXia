@@ -33,7 +33,7 @@ import {
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
-import { leaveWebDocument } from './WebDocumentData';
+import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
@@ -326,7 +326,7 @@ export struct LingXiaWebView {
   }
 
   private documentStartScripts(): Array<ScriptItem> {
-    const items: Array<ScriptItem> = [];
+    const items: Array<ScriptItem> = incognitoScripts(isEphemeralDataMode(this.webTag));
     if (this.yieldsPan !== undefined) {
       const handOff: ScriptItem = { script: HAND_OFF_SCRIPT, scriptRules: ['*'] };
       items.push(handOff);

@@ -20,7 +20,7 @@ import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
 import { PersonActs } from '../../PersonActs';
-import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
+import { endWebDocument, incognitoScripts, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { backInSurface } from './SurfaceBack';
@@ -397,6 +397,7 @@ struct LingXiaFloatSurfacePage {
                   LxLog.e(TAG, `failed to load float URL: ${error}`);
                 }
               })
+              .javaScriptOnDocumentStart(incognitoScripts(this.layout!.ephemeralWebData))
               .domStorageAccess(true)
               .javaScriptAccess(true)
               .fileAccess(!this.layout!.urlCallback)

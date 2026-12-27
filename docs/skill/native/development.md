@@ -449,8 +449,9 @@ return (
   with VoiceOver only a real link counts, so a button that goes there by script opens it once.
 - It starts signed in nowhere and keeps no cookies, with two exceptions. On HarmonyOS
   the embedded documents of the app share one session: starting or ending a sign-in
-  signs the others out, and IndexedDB is kept. An Android WebView before 119 shares
-  its cookies with the app's other web views and keeps them.
+  signs the others out, IndexedDB is kept, and none of them has a service worker or
+  `caches`. An Android WebView before 119 shares its cookies with the app's other web
+  views and keeps them.
 - It takes any https address, so never one from an lxapp's payload. A sign-in that checks a face
   cannot finish in it.
 - A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
