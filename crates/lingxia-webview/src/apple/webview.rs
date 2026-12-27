@@ -11,7 +11,7 @@ use crate::input_helper::INPUT_HELPER_BOOTSTRAP;
 #[cfg(all(feature = "webview-input", target_os = "macos"))]
 use crate::input_helper::build_helper_invocation;
 use crate::input_helper::{build_async_eval_body, parse_wrapped_eval_result};
-use crate::js_dialog::{dialog_title, url_without_address};
+use crate::js_dialog::{dialog_title, url_host, url_without_address};
 use crate::traits::{
     ContextualSchemeRequest, DocumentGeneration, DocumentOutboundGate, FileChooserRequest,
     FileChooserResponse, LoadError, LoadErrorKind, NativeWebViewId, NavigationPolicy,
@@ -77,6 +77,21 @@ fn navigation_type_has_user_gesture(navigation_type: WKNavigationType) -> bool {
             | WKNavigationType::FormSubmitted
             | WKNavigationType::FormResubmitted
     )
+}
+
+/// The page left when the host goes back or forward to another site: by its button, WebKit's swipe
+/// or automation. The view shows the new address before WebKit asks then; for the page's own
+/// `history.back()` it still shows the old one.
+fn site_left_by_the_host<'a>(
+    navigation_type: WKNavigationType,
+    is_main_frame: bool,
+    shown: Option<&str>,
+    committed: Option<&'a str>,
+    target: &str,
+) -> Option<&'a str> {
+    let steps = navigation_type == WKNavigationType::BackForward && is_main_frame;
+    // Within one site a page can make the two addresses differ by itself.
+    committed.filter(|left| steps && shown == Some(target) && url_host(left) != url_host(target))
 }
 
 /// Whether VoiceOver or Switch Control runs: they open a link without a touch or click the view
@@ -1214,6 +1229,8 @@ pub struct LingXiaNavigationDelegateIvars {
     native_view_id: NativeWebViewId,
     intercept_https_navigation: bool,
     pending_browser_download_url: RefCell<Option<String>>,
+    /// The document's address when it came.
+    committed_url: RefCell<Option<String>>,
 }
 
 define_class!(
@@ -1262,6 +1279,7 @@ define_class!(
             let webtag = &self.ivars().webtag;
             let native_view_id = self.ivars().native_view_id;
             if let Some(url) = source_page_url_from_webview(webview) {
+                self.ivars().committed_url.replace(Some(url.clone()));
                 normalizer::submit(
                     webtag,
                     native_view_id,
@@ -1473,6 +1491,19 @@ define_class!(
 
             if navigation_type == WKNavigationType::LinkActivated && person_acts_are_hidden() {
                 crate::webview::person_acted(webtag, self.ivars().native_view_id, true);
+            }
+            let committed = self.ivars().committed_url.borrow().clone();
+            if let Some(left) = site_left_by_the_host(
+                navigation_type,
+                is_main_frame,
+                source_page_url_from_webview(webview).as_deref(),
+                committed.as_deref(),
+                &url,
+            ) {
+                // The new address was told before it was known who goes there: once more, in order.
+                managed_webview.goes_to(left);
+                managed_webview.person_goes();
+                managed_webview.goes_to(&url);
             }
 
             // Check closure-based navigation handler first
@@ -1781,6 +1812,7 @@ impl LingXiaNavigationDelegate {
                     native_view_id,
                     intercept_https_navigation,
                     pending_browser_download_url: RefCell::new(None),
+                    committed_url: RefCell::new(None),
                 });
 
         unsafe { msg_send![super(delegate), init] }
@@ -5278,6 +5310,56 @@ mod tests {
         ));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Other));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Reload));
+    }
+
+    #[test]
+    fn only_the_person_going_back_ends_the_mute() {
+        use crate::js_dialog::DialogGate;
+        use std::time::Instant;
+        let (muted, other) = ("https://muted.test/", "https://other.test/");
+        let now = Instant::now();
+        let shows_after = |shown: &str, committed: &str, target: &str| {
+            let mut gate = DialogGate::default();
+            gate.goes_to(committed, now);
+            while gate.admit(now) {
+                gate.closed(now);
+            }
+            gate.goes_to(shown, now);
+            let step = WKNavigationType::BackForward;
+            if let Some(left) =
+                site_left_by_the_host(step, true, Some(shown), Some(committed), target)
+            {
+                gate.goes_to(left, now);
+                gate.person_acted(now);
+            }
+            gate.goes_to(target, now);
+            // A later move by the page itself.
+            let there = gate.admit(now);
+            gate.goes_to("https://third.test/", now);
+            (there, gate.admit(now))
+        };
+        assert_eq!(shows_after(other, muted, other), (true, true), "Back");
+        assert_eq!(
+            shows_after(muted, muted, other),
+            (false, false),
+            "history.back()"
+        );
+        let trick = "https://muted.test/pushed";
+        assert_eq!(
+            shows_after(trick, muted, trick),
+            (false, false),
+            "pushState, then history.go()"
+        );
+        let (step, shown) = (WKNavigationType::BackForward, Some(other));
+        assert_eq!(
+            site_left_by_the_host(step, false, shown, Some(muted), other),
+            None
+        );
+        let load = WKNavigationType::Other;
+        assert_eq!(
+            site_left_by_the_host(load, true, shown, Some(muted), other),
+            None
+        );
     }
 
     #[test]
