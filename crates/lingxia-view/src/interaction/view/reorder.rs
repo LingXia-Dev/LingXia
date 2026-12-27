@@ -442,10 +442,7 @@ impl ViewInteraction {
             let editing = |node: &NodeSnapshot| {
                 (node.input.as_ref()).is_some_and(|input| input.edit_token.is_some())
             };
-            let focused = [
-                self.keyboard_focus,
-                frame.nodes.iter().position(|node| editing(node)),
-            ];
+            let focused = [self.keyboard_focus, frame.nodes.iter().position(editing)];
             for mut at in focused.into_iter().flatten() {
                 if at >= frame.nodes.len() {
                     continue;
