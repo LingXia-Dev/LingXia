@@ -187,7 +187,11 @@ fn frame_metrics_distinguish_reuse_and_preserve_the_last_success() {
 #[test]
 fn list_windows_keep_root_render_and_offscreen_row_state() {
     let source = source(
-        "globalThis.roots=0; globalThis.rows=0; function Item({i}){const n=useLocal(0);return h('button',{'data-testid':'row-'+i,onClick:()=>n.set(n.value+1)},`${i}:${n.value}`)} function render(){globalThis.roots++;return h(listTag,{'data-testid':'feed',count:1000,height:()=>100,row:i=>{globalThis.rows++;return h(Item,{key:String(i),i})}})}",
+        "globalThis.roots=0; globalThis.rows=0; \
+         function Item({i}){const n=useLocal(0);return h('button',{'data-testid':'row-'+i,\
+           ...(i===0?{ref:globalThis.firstRow,id:'first'}:{}),onClick:()=>n.set(n.value+1)},`${i}:${n.value}`)} \
+         function render(){globalThis.roots++;globalThis.firstRow=useElement();\
+           return h(listTag,{'data-testid':'feed',count:1000,height:()=>100,row:i=>{globalThis.rows++;return h(Item,{key:String(i),i})}})}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(200, 300, 1.0).unwrap();
@@ -227,6 +231,8 @@ fn list_windows_keep_root_render_and_offscreen_row_state() {
     assert!(page.frame_metrics().view_passes > 0);
     assert!(page.frame_metrics().layout_passes > 0);
     assert!(!middle.nodes.iter().any(|n| n.test_id == "row-0"));
+    page.eval("globalThis.firstRow.reveal()").unwrap();
+    assert!(page.take_reveals().unwrap().is_empty());
     let roots: i32 = page
         .context
         .eval(Source::from_bytes(b"globalThis.roots"))
@@ -243,6 +249,8 @@ fn list_windows_keep_root_render_and_offscreen_row_state() {
             .text,
         "0:1"
     );
+    page.eval("globalThis.firstRow.reveal()").unwrap();
+    assert_eq!(page.take_reveals().unwrap(), [("first".to_owned(), false)]);
     let rows: i32 = page
         .context
         .eval(Source::from_bytes(b"globalThis.rows"))

@@ -323,6 +323,8 @@ export function encodeTree(tree, windows) {
 // with the rows of every List inside it, which recorded their own.
 const rowLayers = new WeakMap();
 function dropRow(node) {
+  // An old row kept for anchor geometry may already have yielded its handle to a new node.
+  if (node.ref && render.candidate.refs.get(node.ref.cell) === node.ref) render.candidate.refs.delete(node.ref.cell);
   const layer = rowLayers.get(node);
   if (layer) dropRowLayer(layer);
   if (node.list) for (const row of node.list.cache.values()) dropRow(row);
