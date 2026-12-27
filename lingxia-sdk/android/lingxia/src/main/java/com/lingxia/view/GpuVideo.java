@@ -393,7 +393,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         sample();
     }
 
-    /** currentTime, duration (-1 unknown), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready, seekable. */
+    /** currentTime, duration (-1 unknown, +∞ live), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready, seekable. */
     double[] status() {
         // Read before the sample, which is written first: a seek that is over shows its place.
         boolean seeking = seeksAsked.get() != seeksLanded;
@@ -414,16 +414,24 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         handler.postDelayed(this::sampleLoop, SAMPLE_MS);
     }
 
+    static double durationSeconds(long duration, boolean live, boolean dynamic) {
+        // A moving window has a length. Once it stops moving the live flag can stay set.
+        if (live && (dynamic || duration == C.TIME_UNSET)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return duration == C.TIME_UNSET ? -1 : duration / 1000.0;
+    }
+
     private void sample() {
         if (player == null) {
             return;
         }
-        long duration = player.getDuration();
+        boolean live = player.isCurrentMediaItemLive();
         int state = player.getPlaybackState();
         boolean ready = state == Player.STATE_READY || state == Player.STATE_ENDED;
         snapshot = new double[] {
             Math.max(0, player.getCurrentPosition()) / 1000.0,
-            duration == C.TIME_UNSET ? -1 : duration / 1000.0,
+            durationSeconds(player.getDuration(), live, player.isCurrentMediaItemDynamic()),
             player.getPlayWhenReady() ? 0 : 1,
             ended ? 1 : 0,
             state == Player.STATE_BUFFERING && player.getPlayWhenReady() ? 1 : 0,
@@ -434,7 +442,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             0,
             ready ? 1 : 0,
             // Not known before the timeline is.
-            ready && !player.isCurrentMediaItemSeekable() ? 0 : 1,
+            (ready || live) && !player.isCurrentMediaItemSeekable() ? 0 : 1,
         };
         // A seek leaves the player buffering until the last one asked has its picture.
         if (state != Player.STATE_BUFFERING) {

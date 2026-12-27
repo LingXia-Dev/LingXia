@@ -102,8 +102,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const glyph = useTextGrowth(glyphSides[isFull ? 'full' : 'inline'], glyphGrowth);
   const target = glyph && variant !== 'overlay' ? buttonSides[isFull ? 'full' : 'inline'] + glyph.width - glyphSides[isFull ? 'full' : 'inline'] : undefined;
   const isLarge = useLargeText();
-  const { paused, ended, muted, duration, loadState, qualities, buffering, seeking, error, fullscreen } = player;
-  const live = duration === null && loadState !== 'empty';
+  const { paused, ended, muted, duration, live, loadState, qualities, buffering, seeking, error, fullscreen } = player;
   const known = typeof duration === 'number' && duration > 0;
   const now = player.currentTime;
   const at = known ? Math.min((down.value ? held.value : null) ?? now, duration) : 0;

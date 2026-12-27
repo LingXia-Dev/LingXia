@@ -49,6 +49,7 @@ struct Shared {
     /// Frames queued in the native image and not latched yet.
     frames: AtomicU32,
     ended: AtomicBool,
+    live: AtomicBool,
     buffering: AtomicBool,
     /// Play asked before the player was prepared.
     play: AtomicBool,
@@ -85,12 +86,26 @@ impl Shared {
         )
     }
 
+    fn duration(&self) -> Option<f64> {
+        let mut ms = 0;
+        if !self.prepared() {
+            return None;
+        }
+        let read = unsafe { OH_AVPlayer_GetDuration(self.player, &mut ms) } == 0;
+        duration_seconds(
+            read.then_some(ms),
+            self.url.is_some(),
+            self.live.load(Ordering::Acquire),
+        )
+    }
+
     /// Issues a seek and records its target until it lands; false when the player refuses it.
     unsafe fn seek_to(&self, ms: i64) -> bool {
-        let mut end = 0;
-        unsafe { OH_AVPlayer_GetDuration(self.player, &mut end) };
-        self.seeks
-            .ask(ms as f64 / 1000.0, Some(f64::from(end) / 1000.0));
+        let duration = self.duration();
+        if duration == Some(f64::INFINITY) {
+            return false;
+        }
+        self.seeks.ask(ms as f64 / 1000.0, duration);
         let asked = unsafe { OH_AVPlayer_Seek(self.player, ms as i32, SEEK_CLOSEST) } == 0;
         if !asked {
             self.seeks.refuse();
@@ -158,6 +173,7 @@ fn open(source: &str) -> Result<Box<dyn Player>, String> {
             state: AtomicI32::new(0),
             frames: AtomicU32::new(0),
             ended: AtomicBool::new(false),
+            live: AtomicBool::new(false),
             buffering: AtomicBool::new(false),
             play: AtomicBool::new(false),
             wants: AtomicBool::new(false),
@@ -245,6 +261,7 @@ extern "C" fn on_info(_: *mut c_void, kind: i32, body: *mut c_void, context: *mu
         found.then_some(value)
     };
     match kind {
+        INFO_LIVE => shared.live.store(true, Ordering::Release),
         INFO_SEEK_DONE => match int(unsafe { OH_PLAYER_SEEK_POSITION }) {
             Some(ms) => shared.seeks.land(f64::from(ms) / 1000.0),
             None => shared.seeks.clear(),
@@ -360,6 +377,7 @@ impl Video {
         shared.state.store(0, Ordering::Release);
         let mut code = unsafe { OH_AVPlayer_Reset(self.player()) };
         if code == 0 {
+            shared.live.store(false, Ordering::Release);
             code = unsafe { OH_AVPlayer_SetURLSource(self.player(), url.as_ptr()) };
         }
         if code != 0 {
@@ -575,13 +593,7 @@ impl Player for Video {
         let seeking = shared.seeks.target().is_some() || shared.seek.load(Ordering::Acquire) >= 0;
         // Reopening on another rendition or seeking: the position it resumes at.
         let time = shared.position_ms();
-        let mut duration = 0;
-        if shared.prepared() {
-            unsafe { OH_AVPlayer_GetDuration(self.player(), &mut duration) };
-        }
-        // The player says -1 for a live stream.
-        let seekable = duration >= 0;
-        let duration = (duration > 0).then(|| f64::from(duration) / 1000.0);
+        let duration = shared.duration();
         let playing = shared.wants.load(Ordering::Acquire);
         Status {
             current_time: time as f64 / 1000.0,
@@ -590,7 +602,7 @@ impl Player for Video {
             ended: shared.ended.load(Ordering::Acquire),
             buffering: shared.buffering.load(Ordering::Acquire),
             seeking,
-            seekable,
+            seekable: duration != Some(f64::INFINITY),
             // A file is read whole; a stream reports nothing ahead.
             buffered_ahead: match (&self.file, duration) {
                 (Some(_), Some(duration)) => (duration - time as f64 / 1000.0).max(0.0),
@@ -667,6 +679,24 @@ impl Drop for Video {
     }
 }
 
+fn duration_seconds(ms: Option<i32>, network: bool, live: bool) -> Option<f64> {
+    match ms {
+        Some(ms) if ms > 0 => Some(f64::from(ms) / 1000.0),
+        // The same notification comes for a local file of unknown length.
+        _ if network && live => Some(f64::INFINITY),
+        _ => None,
+    }
+}
+
+#[test]
+fn only_a_live_network_source_has_an_endless_duration_until_its_length_arrives() {
+    assert_eq!(duration_seconds(Some(0), true, false), None);
+    assert_eq!(duration_seconds(Some(0), false, true), None);
+    assert_eq!(duration_seconds(Some(0), true, true), Some(f64::INFINITY));
+    assert_eq!(duration_seconds(None, true, true), Some(f64::INFINITY));
+    assert_eq!(duration_seconds(Some(1250), true, true), Some(1.25));
+}
+
 /// `AVPlaybackSpeed` values and the rates they play at.
 const SPEEDS: [(i32, f32); 10] = [
     (0, 0.75),
@@ -690,6 +720,7 @@ const STATE_ERROR: i32 = 8;
 const INFO_SEEK_DONE: i32 = 0;
 const INFO_STATE: i32 = 4;
 const INFO_BUFFERING: i32 = 9;
+const INFO_LIVE: i32 = 13; // AV_INFO_TYPE_IS_LIVE_STREAM
 const BUFFERING_START: i32 = 1;
 const BUFFERING_END: i32 = 2;
 const SEEK_CLOSEST: i32 = 2;

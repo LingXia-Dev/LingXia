@@ -153,7 +153,9 @@ export function keyCommand(keys, timeStamp, repeat = false) {
   outsideRender('a key command');
   const entry = newestBinding(keys);
   if (!entry || repeat && !entry.definition.repeat) {
-    if (entry || mediaClaim() === 'none' || !playKeys.includes(keys) && !seekKeys.includes(keys)) return !!entry;
+    if (entry) return true;
+    const claim = mediaClaim();
+    if (claim === 'none' || !(playKeys.includes(keys) || claim === 'seek' && seekKeys.includes(keys))) return false;
     mediaKey(keys, repeat);
     return true;
   }

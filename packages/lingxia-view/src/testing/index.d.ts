@@ -19,6 +19,7 @@ export interface TestVideoStatus {
   loadState?: "empty" | "metadata" | "ready";
   currentTime?: number;
   duration?: number | null;
+  live?: boolean;
   paused?: boolean;
   ended?: boolean;
   buffering?: boolean;

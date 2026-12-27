@@ -36,7 +36,7 @@ Everything after the start goes through the player; the mute and volume it sets 
 source.
 
 `useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
-`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
+`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `live`, `loadState`,
 `bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
 `seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
 Times are in seconds, as on the web. `seek` resolves once asked, before it lands: until then `seeking`
@@ -50,6 +50,11 @@ A video that cannot seek rejects it with `E_NOT_SUPPORTED` (reason `videoSeekUns
 stream without a window to go back in, and on HarmonyOS any live stream. A failed video rejects it with
 `player.error`, so call `retry()` first. Use `void player.seek(…)` where that does not
 matter, since a handler that returns the promise fails with it.
+
+When `player.duration` is `null`, read `player.live`. It starts `false` on each load and turns
+`true` once the player knows the stream has no end. It stays true during a quality switch.
+If the stream ends and its length becomes known, `duration` gives that length and `live` turns
+`false`. `onLoadedMetadata` fires only once per load.
 
 Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
 `onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,
@@ -161,7 +166,7 @@ shows wherever you pass it: as `player` to each `<video>`, as `webView` to each 
 
 | `useVideo()` | |
 | --- | --- |
-| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
+| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `live`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
 | commands, from a handler, each a Promise | `play()`, `pause()`, `seek(seconds)`, `setMuted(muted)`, `setVolume(0–1)`, `setPlaybackRate(0.25–4)`, `setQuality(label)`, `retry()`, `requestFullscreen()`, `exitFullscreen()` |
 
 | `useWebView()` | |

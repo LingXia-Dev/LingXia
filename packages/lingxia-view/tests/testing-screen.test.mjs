@@ -180,7 +180,7 @@ export function render() {
   const timer = useTimer();
   return <page>
     <video data-testid="vid" player={clip} src="a.mp4" />
-    <text data-testid="dur">{clip.duration === null ? '-' : String(clip.duration)}</text>
+    <text data-testid="dur">{clip.live ? 'live' : clip.duration === null ? '-' : String(clip.duration)}</text>
     <webview data-testid="web" webView={web} src="https://example.com" aria-label="Docs" onMessage={e => msg.set(String((e.data as { text?: string })?.text ?? ''))} />
     <text data-testid="web-state">{web.title || '-'}:{msg.value}</text>
     <text data-testid="web-status">{web.status}:{web.host}:{web.error?.code}</text>
@@ -190,7 +190,10 @@ export function render() {
 }
 `, async screen => {
   const vid = screen.getByTestId('vid');
-  screen.video(vid, { status: { duration: 42 } });
+  assert.equal(screen.getByTestId('dur').text, '-');
+  screen.video(vid, { status: { live: true } });
+  assert.equal(screen.getByTestId('dur').text, 'live');
+  screen.video(vid, { status: { live: false, duration: 42 } });
   assert.equal(screen.getByTestId('dur').text, '42');
 
   const web = screen.getByTestId('web');

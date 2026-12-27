@@ -70,15 +70,13 @@ pub(super) fn install(
 }
 
 /// The events between two states of one player, in the order a viewer sees them.
-fn events(before: &Status, now: &Status) -> Vec<serde_json::Value> {
+fn events(before: &Status, now: &Status, metadata: bool) -> Vec<serde_json::Value> {
     use serde_json::json;
     let mut out = Vec::new();
-    if before.duration.is_none()
-        && let Some(duration) = now.duration
-    {
+    if metadata && let Some(duration) = now.duration {
         out.push(
             json!({"type": "loadedmetadata", "duration": duration, "videoWidth": now.video_width,
-            "videoHeight": now.video_height, "live": duration.is_infinite()}),
+            "videoHeight": now.video_height, "live": now.live}),
         );
     }
     if before.error.is_none() && now.error.is_some() {
@@ -147,11 +145,12 @@ impl ViewSession {
                 .renderer
                 .videos
                 .key(record.string(field::VIDEO_PLAYER).unwrap_or_default());
-            let Some(now) = crate::renderer::video_status(&key) else {
+            let Some((load, now)) = crate::renderer::video_status(&key) else {
                 continue;
             };
-            let before = self.video_reported.get(&key).cloned().unwrap_or_default();
-            if before == now || (hold_time && time_only(&before, &now)) {
+            let (reported, before) = self.video_reported.get(&key).cloned().unwrap_or_default();
+            let metadata = load != reported && now.duration.is_some();
+            if !metadata && (before == now || (hold_time && time_only(&before, &now))) {
                 continue;
             }
             // A poster, or a layer's cleared box, gives way to the first frame in a new scene.
@@ -166,16 +165,17 @@ impl ViewSession {
             {
                 views.push((key.clone(), handle));
             }
-            statuses.insert(key, (before, now));
+            let reported = if metadata { load } else { reported };
+            statuses.insert(key, (before, now, metadata, reported));
         }
         let mut changed = repaint;
         for (key, handle) in views {
-            let (before, now) = &statuses[&key];
-            let payload = serde_json::json!({"status": now, "events": events(before, now), "timeStamp": self.event_time()});
+            let (before, now, metadata, _) = &statuses[&key];
+            let payload = serde_json::json!({"status": now, "events": events(before, now, *metadata), "timeStamp": self.event_time()});
             changed |= self.text_event(generation, handle, &payload.to_string())?;
         }
-        for (key, (_, now)) in statuses {
-            self.video_reported.insert(key, now);
+        for (key, (_, now, _, reported)) in statuses {
+            self.video_reported.insert(key, (reported, now));
         }
         Ok(changed)
     }
@@ -215,7 +215,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            kinds(events(&empty, &ready)),
+            kinds(events(&empty, &ready, true)),
             ["loadedmetadata", "play", "playing"]
         );
         let ended = Status {
@@ -225,7 +225,7 @@ mod tests {
             ..ready.clone()
         };
         assert_eq!(
-            kinds(events(&ready, &ended)),
+            kinds(events(&ready, &ended, false)),
             ["timeupdate", "pause", "ended"]
         );
         let failed = Status {
@@ -235,14 +235,14 @@ mod tests {
             )),
             ..empty.clone()
         };
-        assert_eq!(kinds(events(&empty, &failed)), ["error"]);
+        assert_eq!(kinds(events(&empty, &failed, false)), ["error"]);
     }
 
     #[test]
     fn a_finished_seek_tells_its_time_and_then_that_it_is_over() {
         use crate::scene::video::Seeks;
         let kinds = |before: &Status, now: &Status| {
-            events(before, now)
+            events(before, now, false)
                 .iter()
                 .map(|e| {
                     (
@@ -321,12 +321,12 @@ mod tests {
             quality: "360p".into(),
             ..ready.clone()
         };
-        assert!(events(&ready, &pinned).is_empty());
+        assert!(events(&ready, &pinned, false).is_empty());
         let shows = Status {
             shown: "360p".into(),
             ..pinned.clone()
         };
-        let change = &events(&pinned, &shows)[0];
+        let change = &events(&pinned, &shows, false)[0];
         assert_eq!(
             (&change["quality"], &change["auto"]),
             (&"360p".into(), &false.into())
@@ -336,7 +336,7 @@ mod tests {
             ..Status::default()
         };
         assert!(
-            events(&loading, &ready)
+            events(&loading, &ready, false)
                 .iter()
                 .all(|e| e["type"] != "qualitychange")
         );
@@ -369,15 +369,15 @@ mod tests {
             parked: true,
             ..playing.clone()
         };
-        let pause = events(&playing, &parked);
+        let pause = events(&playing, &parked, false);
         assert_eq!(pause.len(), 1);
         assert_eq!(pause[0]["reason"], "parked");
-        assert_eq!(events(&parked, &playing)[0]["type"], "play");
+        assert_eq!(events(&parked, &playing, false)[0]["type"], "play");
         let paused = Status {
             paused: true,
             ..playing.clone()
         };
-        assert_eq!(events(&playing, &paused)[0]["reason"], "api");
+        assert_eq!(events(&playing, &paused, false)[0]["reason"], "api");
     }
 
     #[test]

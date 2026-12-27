@@ -181,7 +181,7 @@ function webViewEvents(src, event) {
 }
 
 const defaultVideoStatus = Object.freeze({
-  loadState: 'ready', currentTime: 0, duration: null, paused: true, ended: false, buffering: false, seeking: false,
+  loadState: 'ready', currentTime: 0, duration: null, live: false, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 0, videoWidth: 0, videoHeight: 0, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null,
 });
 

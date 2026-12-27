@@ -76,8 +76,8 @@ pub(crate) fn video_configure(
     video::configure(key, source);
 }
 
-/// Player `key`'s state; `None` until a frame draws it.
-pub(crate) fn video_status(key: &str) -> Option<crate::scene::video::Status> {
+/// Player `key`'s load and state; `None` until a frame draws it.
+pub(crate) fn video_status(key: &str) -> Option<(u64, crate::scene::video::Status)> {
     video::status(key)
 }
 

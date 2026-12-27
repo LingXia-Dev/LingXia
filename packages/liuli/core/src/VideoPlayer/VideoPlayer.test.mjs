@@ -83,10 +83,49 @@ test('UnderThePicture: the slider under the picture keeps Slider\'s md look, the
 });
 
 
-const status = { loadState: 'ready', currentTime: 1, duration: 10, paused: true, ended: false, buffering: false, seeking: false,
+const status = { loadState: 'ready', currentTime: 1, duration: 10, live: false, paused: true, ended: false, buffering: false, seeking: false,
   bufferedAhead: 2, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
 const report = (screen, next) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, ...next });
 const shown = screen => screen.getByTestId('standard-controls-scrub').props.ariaValueText;
+
+test('a first picture waits for live metadata and the final length brings back the scrubber', async () => {
+  const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');
+  const unknown = { ...status, duration: null };
+  report(screen, unknown);
+  assert.equal(screen.getByTestId('standard-controls-scrub').props.enabled, 0);
+  report(screen, { duration: null, live: true });
+  assert.ok(screen.getByTestId('standard-controls-live'));
+  assert.equal(screen.queryAll(node => node.props.testId === 'standard-controls-scrub').length, 0);
+  screen.press(screen.getByTestId('standard-controls-fullscreen'));
+  assert.ok(screen.getByTestId('standard-controls-full-live'));
+  report(screen, {});
+  assert.equal(shown(screen), '0:01 / 0:10');
+});
+
+test('controls shown again on a live player need no second metadata event', async () => {
+  const screen = await renderPage(`
+    import { useLocal, useVideo } from '@lingxia/view';
+    import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
+    export function render() {
+      const player = useVideo(), controls = useLocal(true), heard = useLocal(0);
+      return <page>
+        <button data-testid="toggle" onClick={() => controls.set(!controls.value)}>Toggle</button>
+        <text data-testid="heard">{String(heard.value)}</text>
+        {controls.value
+          ? <VideoPlayer player={player} label="Stream" src="stream.m3u8" data-testid="clip"
+              onLoadedMetadata={() => heard.set(n => n + 1)} />
+          : <video player={player} src="stream.m3u8" data-testid="bare" />}
+      </page>;
+    }`);
+  screen.video(screen.getByTestId('clip'), { ...status, duration: null, live: true },
+    [{ type: 'loadedmetadata', live: true, duration: null }]);
+  assert.ok(screen.getByTestId('clip-controls-live'));
+  screen.press(screen.getByTestId('toggle'));
+  assert.ok(screen.getByTestId('bare'));
+  screen.press(screen.getByTestId('toggle'));
+  assert.ok(screen.getByTestId('clip-controls-live'));
+  assert.equal(textOf(screen.getByTestId('heard')), '1');
+});
 
 test('Standard scrubber: a finger still down keeps the dragged place after a paused seek lands, and lets go on release', async () => {
   const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');

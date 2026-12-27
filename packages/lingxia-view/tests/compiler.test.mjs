@@ -73,8 +73,8 @@ test('a compiled entry runs only on a host of its exact View contract, refusing 
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1));
   for (const host of [undefined, { viewAbi }, { contract: viewContract },
     { viewAbi, contract: '0000000000000000' },
-    // A host of the previous ABI refuses these bundles: the wire ids moved.
-    { viewAbi: viewAbi - 1, contract: viewContract }]) {
+    { viewAbi: viewAbi - 1, contract: viewContract },
+    { viewAbi: viewAbi + 1, contract: viewContract }]) {
     const context = { __lingxiaViewHost: host };
     assert.throws(() => run(context), /VIEW_COMPAT/);
     assert.equal(context.didRender, undefined);

@@ -164,8 +164,8 @@ pub struct ViewSession {
     image_sources: std::collections::HashSet<String>,
     image_status: HashMap<crate::ImageSource, Result<(), crate::scene::image::ImageError>>,
     image_notified: std::collections::HashSet<(String, crate::ImageSource)>,
-    /// Each player's state as its views last heard it.
-    video_reported: HashMap<String, crate::scene::video::Status>,
+    /// The last load whose metadata the views heard, and the last state they saw.
+    video_reported: HashMap<String, (u64, crate::scene::video::Status)>,
     inputs: crate::interaction::input_state::Inputs,
     /// Unbound controls' own values.
     uncontrolled: uncontrolled::Uncontrolled,

@@ -667,8 +667,14 @@ export interface Video {
   /** A seek is on its way, from the call until it lands or ends without landing. `currentTime` already reads its target. */
   readonly seeking: boolean;
   readonly loadState: "empty" | "metadata" | "ready";
-  /** Seconds, as a media element's; `duration` is null before metadata and for live streams. `bufferedAhead` is seconds ready past `currentTime`. */
-  readonly currentTime: number; readonly duration: number | null; readonly bufferedAhead: number;
+  /** Playback position in seconds. */
+  readonly currentTime: number;
+  /** Length in seconds. When null, read `live` to distinguish a live stream from a length that is still unknown. */
+  readonly duration: number | null;
+  /** True once the player knows the stream has no end. Stays true through quality changes until a finite length is known or a new load starts. */
+  readonly live: boolean;
+  /** Seconds ready past `currentTime`. */
+  readonly bufferedAhead: number;
   readonly videoWidth: number; readonly videoHeight: number;
   readonly playbackRate: number; readonly volume: number; readonly muted: boolean;
   /** `"auto"` or the label chosen with `setQuality`; `qualities` are the labels to choose from. `"auto"` adapts but never past the smallest rendition that fills the picture (on HarmonyOS the system player chooses); a chosen label is not capped. */

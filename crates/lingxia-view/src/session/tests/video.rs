@@ -2,9 +2,18 @@ use crate::ViewSession;
 use crate::renderer::gpu::video::{Player, install};
 use crate::scene::video::{Status, VideoError, VideoOp};
 
-#[derive(Default)]
 struct Fake {
     paused: bool,
+    changing: bool,
+}
+
+static DURATION: std::sync::Mutex<Option<f64>> = std::sync::Mutex::new(None);
+
+fn fake(url: &str) -> Result<Box<dyn Player>, String> {
+    Ok(Box::new(Fake {
+        paused: false,
+        changing: matches!(url, "changing.m3u8" | "next.m3u8"),
+    }))
 }
 
 impl Player for Fake {
@@ -29,9 +38,26 @@ impl Player for Fake {
         Ok(())
     }
 
+    fn qualities(&self) -> Vec<String> {
+        vec!["720p".into()]
+    }
+
+    fn quality_in_place(&self, _: Option<&str>) -> bool {
+        true
+    }
+
+    fn set_quality(&mut self, _: Option<&str>) -> Result<(), VideoError> {
+        *DURATION.lock().unwrap() = None;
+        Ok(())
+    }
+
     fn status(&self) -> Status {
         Status {
-            duration: Some(6.0),
+            duration: if self.changing {
+                *DURATION.lock().unwrap()
+            } else {
+                Some(6.0)
+            },
             current_time: 1.5,
             paused: self.paused,
             ..Status::default()
@@ -40,8 +66,82 @@ impl Player for Fake {
 }
 
 #[test]
+fn live_metadata_arrives_once_per_load_even_if_the_length_disappears() {
+    use crate::renderer::gpu::video::{
+        MediaKeyOutcome, command, media_key, sources_of_scope, status,
+    };
+    install(fake);
+    let module = crate::session::tests::source(
+        r#"globalThis.clipSrc='changing.m3u8';
+        function render(){
+          const clip=useVideo(), heard=useLocal({count:0,last:''});
+          return h('view',{},
+            h('video',{player:clip,src:globalThis.clipSrc,style:{width:160,height:90},
+              onLoadedMetadata:e=>heard.set(s=>({count:s.count+1,last:' '+e.live+'/'+e.duration}))}),
+            h('text',{'data-testid':'state'},
+              clip.loadState+'/'+clip.live+'/'+clip.duration+' #'+heard.value.count+heard.value.last));
+        }"#,
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    let (key, _) = sources_of_scope(page.video_scope()).pop().unwrap();
+    let opened = || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while status(&key).unwrap().1.current_time != 1.5 {
+            assert!(std::time::Instant::now() < deadline, "player did not open");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    let report = |page: &mut ViewSession| {
+        page.dispatch_video_events(true).unwrap();
+        page.layout(200, 200, 1.0)
+            .unwrap()
+            .nodes
+            .iter()
+            .find(|n| n.test_id == "state")
+            .unwrap()
+            .text
+            .clone()
+    };
+    opened();
+    assert_eq!(report(&mut page), "empty/false/null #0");
+    *DURATION.lock().unwrap() = Some(f64::INFINITY);
+    assert_eq!(report(&mut page), "metadata/true/null #1 true/null");
+    assert_eq!(
+        media_key(&key, "MediaRewind", false),
+        MediaKeyOutcome::NoSuchCommand
+    );
+    command(&key, VideoOp::Seek(1.0)).unwrap();
+    command(&key, VideoOp::SetQuality(Some("720p".into()))).unwrap();
+    assert_eq!(report(&mut page), "empty/true/null #1 true/null");
+    *DURATION.lock().unwrap() = Some(f64::INFINITY);
+    assert_eq!(report(&mut page), "metadata/true/null #1 true/null");
+
+    *DURATION.lock().unwrap() = None;
+    page.eval("globalThis.clipSrc='next.m3u8'").unwrap();
+    page.layout(200, 200, 1.0).unwrap();
+    opened();
+    assert_eq!(report(&mut page), "empty/false/null #1 true/null");
+    *DURATION.lock().unwrap() = Some(f64::INFINITY);
+    assert_eq!(report(&mut page), "metadata/true/null #2 true/null");
+
+    *DURATION.lock().unwrap() = None;
+    command(&key, VideoOp::Retry).unwrap();
+    opened();
+    assert_eq!(report(&mut page), "empty/false/null #2 true/null");
+    *DURATION.lock().unwrap() = Some(f64::INFINITY);
+    assert_eq!(report(&mut page), "metadata/true/null #3 true/null");
+    *DURATION.lock().unwrap() = Some(9.0);
+    assert_eq!(report(&mut page), "metadata/false/9 #3 true/null");
+    // A retry can finish between reports with the same length.
+    command(&key, VideoOp::Retry).unwrap();
+    opened();
+    assert_eq!(report(&mut page), "metadata/false/9 #4 false/9");
+}
+
+#[test]
 fn video_events_reach_a_page_that_committed_since_it_last_presented() {
-    install(|_| Ok(Box::new(Fake::default())));
+    install(fake);
     let module = crate::session::tests::source(
         "function render(){const clip=useVideo();return h('view',{},h('video',{player:clip,src:'clip.mp4',style:{width:160,height:90}}),h('text',{'data-testid':'duration'},clip.duration===null?'none':String(clip.duration)))}",
     );
@@ -69,7 +169,7 @@ fn video_events_reach_a_page_that_committed_since_it_last_presented() {
 #[test]
 fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
     use crate::renderer::gpu::video::{command, status};
-    install(|_| Ok(Box::new(Fake::default())));
+    install(fake);
     let module = crate::session::tests::source(
         "function render(){const held=useVideo();return h('video',{player:held,src:'held.mp4',style:{width:160,height:90}})}",
     );
@@ -87,7 +187,7 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
     // A drawn video carries its renderer key, scope included.
     let key = player;
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while status(&key).and_then(|s| s.duration).is_none() {
+    while status(&key).and_then(|(_, s)| s.duration).is_none() {
         assert!(
             std::time::Instant::now() < deadline,
             "the player never opened"
@@ -95,7 +195,7 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
         page.layout(200, 200, 1.0).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let paused = || status(&key).unwrap().paused;
+    let paused = || status(&key).unwrap().1.paused;
     // The hold is not the page's pause: the player still reads as playing.
     crate::renderer::video_hidden(scope, true);
     assert!(!paused());
@@ -115,7 +215,7 @@ fn a_hidden_page_holds_its_video_and_keeps_the_page_choice_of_play_or_pause() {
 /// key or an old scheme would take included, so it never opens a canvas's frames.
 #[test]
 fn a_video_source_string_never_plays_a_webgpu_canvas() {
-    install(|_| Ok(Box::new(Fake::default())));
+    install(fake);
     let srcs = [
         "lx-webgpu://1/webgpu:-1",
         " LX-WebGPU://1/webgpu:1",
@@ -144,7 +244,7 @@ fn a_video_source_string_never_plays_a_webgpu_canvas() {
 /// plays a `<webview>`'s captures, which only the scene builder's typed source reaches.
 #[test]
 fn a_video_source_string_never_plays_a_webview() {
-    install(|_| Ok(Box::new(Fake::default())));
+    install(fake);
     let module = crate::session::tests::source(
         "function render(){return h('view',{},h('video',{src:'lx-webview://1/el:web',style:{width:16,height:9}}))}",
     );

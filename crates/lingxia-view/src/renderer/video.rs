@@ -644,6 +644,8 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
             sounds().remove(key);
         }
         if reopen && let Some(entry) = open.get_mut(key) {
+            entry.load = LOADS.fetch_add(1, Ordering::Relaxed);
+            entry.live = false;
             entry.from_start = true;
             entry.seeking = None;
             entry.pending.retain(|op| !matches!(op, VideoOp::Seek(_)));
@@ -885,8 +887,8 @@ fn settings_of(key: &str) -> Option<Settings> {
 /// fall back instead of spinning.
 const START_DEADLINE: Duration = Duration::from_secs(15);
 
-/// The state of player `key`, while a page draws it.
-pub(crate) fn status(key: &str) -> Option<Status> {
+/// The load and state of player `key`, while a page draws it.
+pub(crate) fn status(key: &str) -> Option<(u64, Status)> {
     let mut players = players();
     let entry = players.get_mut(key)?;
     note_layer_frame(key, entry);
@@ -927,6 +929,10 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         status.paused = false;
     }
     status.parked = entry.parked;
+    if let Some(duration) = status.duration {
+        entry.live = duration.is_infinite();
+    }
+    status.live = entry.live;
     if let Some(frame) = &entry.frame {
         status.load_state = "ready";
         [status.video_width, status.video_height] = frame.size.map(u32::from);
@@ -957,7 +963,7 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         })
         .or_else(|| (status.video_height > 0).then(|| format!("{}p", status.video_height)))
         .unwrap_or_default();
-    Some(status)
+    Some((entry.load, status))
 }
 
 /// Ends the seek the page asked for last once its player's has: at its place, or without
@@ -1101,6 +1107,8 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     let ready = matches!(entry.state, State::Ready(_));
     let outcome = match (&mut entry.state, op) {
         (_, VideoOp::Retry) => {
+            entry.load = LOADS.fetch_add(1, Ordering::Relaxed);
+            entry.live = false;
             entry.applied = None;
             cancel_switch(entry);
             entry.frame_errors = 0;
@@ -1446,7 +1454,12 @@ impl Frame {
     }
 }
 
+static LOADS: AtomicU64 = AtomicU64::new(1);
+
 struct Entry {
+    /// A source change or retry starts a load. Switching quality can reopen within one.
+    load: u64,
+    live: bool,
     state: State,
     frame: Option<Frame>,
     drawn: Instant,
@@ -1525,6 +1538,8 @@ struct Entry {
 impl Entry {
     fn new(state: State, url: String, now: Instant) -> Self {
         Self {
+            load: LOADS.fetch_add(1, Ordering::Relaxed),
+            live: false,
             state,
             applied: None,
             pending: Vec::new(),
@@ -2255,7 +2270,7 @@ fn lead(url: &str, time: f64, rate: f32, duration: Option<f64>, looped: bool) ->
 }
 
 fn park(ahead: f64, duration: Option<f64>, looped: bool) -> f64 {
-    match duration {
+    match duration.filter(|d| d.is_finite()) {
         Some(duration) if looped && duration > 0.1 => ahead.rem_euclid(duration),
         Some(duration) => ahead.min((duration - 0.05).max(0.0)),
         None => ahead,
@@ -2267,7 +2282,7 @@ fn park(ahead: f64, duration: Option<f64>, looped: bool) -> f64 {
 #[cfg(any(test, feature = "gpu"))]
 fn until(now: f64, target: f64, duration: Option<f64>, looped: bool) -> f64 {
     let gap = target - now;
-    match duration {
+    match duration.filter(|d| d.is_finite()) {
         Some(duration) if looped && duration > 0.1 => {
             let gap = gap.rem_euclid(duration);
             if gap > duration / 2.0 {
@@ -3931,17 +3946,19 @@ mod platform {
                 // Before the clock: a seek that lands in between is told with the next report.
                 let seeking = self.seeking();
                 let seconds = |time: CMTime| CMTimeGetSeconds(time);
-                let duration = self.length();
+                // An item starts indefinite even for a file. Read readiness before the time.
+                let ready = get_int(self.item, c"status") == ITEM_READY;
+                let time = send_time(self.item, c"duration", None);
+                let duration = item_duration(ready, time);
                 let control = get_int(self.player, c"timeControlStatus");
                 Status {
                     current_time: seconds(send_time(self.item, c"currentTime", None)).max(0.0),
-                    duration: (duration.is_finite() && duration > 0.0).then_some(duration),
+                    duration,
                     paused: control == 0,
                     buffering: control == 1,
                     ended: self.ended.get(),
                     seeking,
-                    seekable: duration.is_finite()
-                        || get_int(self.item, c"status") != ITEM_READY
+                    seekable: duration != Some(f64::INFINITY)
                         || get_int(send0(self.item, c"seekableTimeRanges"), c"count") > 0,
                     playback_rate: self.rate,
                     volume: get_float(self.player, c"volume"),
@@ -3950,6 +3967,36 @@ mod platform {
                     ..Status::default()
                 }
             }
+        }
+    }
+
+    fn item_duration(ready: bool, time: CMTime) -> Option<f64> {
+        const VALID: u32 = 1;
+        const INDEFINITE: u32 = 1 << 4;
+        if time.flags & VALID == 0 {
+            return None;
+        }
+        let seconds = unsafe { CMTimeGetSeconds(time) };
+        if time.flags & INDEFINITE != 0 || seconds == f64::INFINITY {
+            return ready.then_some(f64::INFINITY);
+        }
+        (seconds > 0.0).then_some(seconds)
+    }
+
+    #[test]
+    fn only_a_ready_indefinite_item_is_live() {
+        unsafe extern "C" {
+            static kCMTimeIndefinite: CMTime;
+            static kCMTimeInvalid: CMTime;
+        }
+        unsafe {
+            assert_eq!(item_duration(false, kCMTimeIndefinite), None);
+            assert_eq!(item_duration(true, kCMTimeInvalid), None);
+            assert_eq!(item_duration(true, kCMTimeIndefinite), Some(f64::INFINITY));
+            assert_eq!(
+                item_duration(true, CMTimeMakeWithSeconds(2.5, 600)),
+                Some(2.5)
+            );
         }
     }
 
@@ -4839,6 +4886,15 @@ mod switch_tests {
     }
 
     #[test]
+    fn a_live_switch_past_its_target_does_not_wrap() {
+        let mut now = playing(8.0);
+        now.duration = Some(f64::INFINITY);
+        assert_eq!(park(9.5, now.duration, true), 9.5);
+        assert_eq!(step(&now, 7.5, false, true, 0.016), Step::Repark);
+        assert_eq!(step(&now, 7.5, true, true, 0.016), Step::Bind);
+    }
+
+    #[test]
     fn a_looping_player_past_the_seam_reaches_its_parked_switch() {
         // Parked at 7.95 s of an 8 s loop, the playing one looped to 0.3 s: it passed the park.
         assert_eq!(step(&playing(0.3), 7.95, false, true, 0.016), Step::Repark);
@@ -5401,7 +5457,7 @@ mod opener_tests {
         settle();
         assert_eq!(opened(second), 1);
         assert!(!SEEKS.lock().unwrap().contains_key(second));
-        assert_eq!(status(&key).unwrap().seeks.finished, 0);
+        assert_eq!(status(&key).unwrap().1.seeks.finished, 0);
         forget(scope);
     }
 
@@ -5433,7 +5489,7 @@ mod opener_tests {
         redraw(&key);
         settle();
         assert_eq!(seeks(first), [5.0], "the same clip goes on where it was");
-        let back = status(&key).unwrap();
+        let (_, back) = status(&key).unwrap();
         assert_eq!(
             (back.seeking, back.seeks.finished),
             (false, 0),
@@ -5928,12 +5984,13 @@ mod park_tests {
         }
 
         fn status(&self) -> Status {
+            let live = self.live.load(Ordering::SeqCst);
             Status {
                 current_time: 4.0,
-                duration: Some(10.0),
+                duration: Some(if live { f64::INFINITY } else { 10.0 }),
                 paused: self.paused.load(Ordering::SeqCst),
                 seeking: self.seeking.load(Ordering::SeqCst),
-                seekable: !self.live.load(Ordering::SeqCst),
+                seekable: !live,
                 error: self.error.lock().unwrap().clone(),
                 ..Status::default()
             }
@@ -6004,7 +6061,7 @@ mod park_tests {
 
         /// Whether it reads as seeking, and the seeks finished so far.
         fn seeks(&self) -> (bool, u64) {
-            let status = status(&self.key).unwrap();
+            let (_, status) = status(&self.key).unwrap();
             (status.seeking, status.seeks.finished)
         }
 
@@ -6023,7 +6080,7 @@ mod park_tests {
         }
 
         fn parked(&self) -> bool {
-            status(&self.key).unwrap().parked
+            status(&self.key).unwrap().1.parked
         }
 
         fn ops(&self) -> Vec<VideoOp> {
@@ -6058,7 +6115,7 @@ mod park_tests {
     #[test]
     fn the_clock_reads_where_a_seek_goes_until_it_lands_or_ends() {
         let clip = Clip::playing(7_800_029);
-        let time = || status(&clip.key).unwrap().current_time;
+        let time = || status(&clip.key).unwrap().1.current_time;
         clip.seek(8.0);
         assert_eq!(time(), 8.0);
         clip.seek(99.0);
@@ -6098,6 +6155,10 @@ mod park_tests {
         let ops = clip.ops();
         let refused = command(&clip.key, VideoOp::Seek(1.0)).unwrap_err();
         assert_eq!(refused.code, "VIDEO_NO_SEEK");
+        assert_eq!(
+            media_key(&clip.key, "MediaFastForward", false),
+            MediaKeyOutcome::NoSuchCommand
+        );
         assert_eq!((clip.seeks(), clip.ops()), ((false, 0), ops));
         assert!(!clip.paused());
     }
@@ -6107,7 +6168,7 @@ mod park_tests {
         let clip = Clip::playing(7_800_013);
         let with = |change: &dyn Fn(&mut Entry)| {
             change(players().get_mut(&clip.key).unwrap());
-            status(&clip.key).unwrap().current_time
+            status(&clip.key).unwrap().1.current_time
         };
         let ready = with(&|_| {});
         clip.seeking.store(true, Ordering::SeqCst);
@@ -6155,7 +6216,7 @@ mod park_tests {
         assert!(!clip.paused(), "a frame out is not yet a park");
         clip.out(start + PARK_AFTER);
         assert!(clip.paused());
-        let status = status(&clip.key).unwrap();
+        let (_, status) = status(&clip.key).unwrap();
         assert!(status.paused && status.parked);
         let players = players();
         let entry = &players[&clip.key];
@@ -6172,7 +6233,7 @@ mod park_tests {
         command(&clip.key, VideoOp::Play).unwrap();
         assert!(clip.paused() && clip.parked());
         clip.drawn();
-        let status = status(&clip.key).unwrap();
+        let (_, status) = status(&clip.key).unwrap();
         assert!(!status.paused && !status.parked);
         // No seek: it plays on from where the park paused it.
         assert_eq!(clip.ops(), [VideoOp::Pause, VideoOp::Play]);

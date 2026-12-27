@@ -218,7 +218,12 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             video_width: u32::from(snap.video_width),
             video_height: u32::from(snap.video_height),
             current_time: snap.current_time_secs,
-            duration: snap.duration_secs,
+            duration: if snap.live {
+                Some(f64::INFINITY)
+            } else {
+                snap.duration_secs
+            },
+            seekable: !snap.live,
             error: snap.error.map(stream_err_to_video_err),
             ..Status::default()
         }

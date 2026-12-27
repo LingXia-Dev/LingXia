@@ -326,8 +326,10 @@ impl Landings {
 pub struct Status {
     pub load_state: &'static str,
     pub current_time: f64,
-    /// `None` before metadata.
+    /// Positive infinity for live playback, `None` while unknown.
     pub duration: Option<f64>,
+    /// The registry keeps the last known value through a quality switch.
+    pub live: bool,
     pub paused: bool,
     pub ended: bool,
     pub buffering: bool,
@@ -364,6 +366,7 @@ impl Default for Status {
             load_state: "empty",
             current_time: 0.0,
             duration: None,
+            live: false,
             paused: true,
             ended: false,
             buffering: false,
