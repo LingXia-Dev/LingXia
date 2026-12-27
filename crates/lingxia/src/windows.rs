@@ -370,15 +370,12 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
         return Some(resolved);
     }
     // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
-    let webtag = WebTag::new(&request.app_id, url, Some(request.owner_session_id));
+    let path = request.web_view_path(url).to_string();
+    let webtag = WebTag::new(&request.app_id, &path, Some(request.owner_session_id));
     let load_url = url.clone();
     let navigates = request.id.clone();
     let opens_window = request.id.clone();
-    let log_url = if request.url_callback {
-        "the sign-in page".to_string()
-    } else {
-        url.clone()
-    };
+    let log_path = path.clone();
     let mut builder = lingxia_webview::WebViewBuilder::browser_tab(webtag)
         .data_mode(data_mode)
         .delegate(Arc::new(UrlSurfaceView(request.id.clone())));
@@ -403,15 +400,15 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
         match session.wait_ready().await {
             Ok(webview) => {
                 if let Err(err) = webview.load_url(&load_url) {
-                    log::error!("URL surface failed to load {log_url}: {err}");
+                    log::error!("URL surface failed to load {log_path}: {err}");
                 }
             }
-            Err(err) => log::error!("URL surface webview create failed for {log_url}: {err}"),
+            Err(err) => log::error!("URL surface webview create failed for {log_path}: {err}"),
         }
     }));
     Some(WindowsUrlSurfaceWebTag {
         app_id: request.app_id.clone(),
-        path: url.clone(),
+        path,
         session_id: request.owner_session_id,
         cleanup: None,
         browser_tab_id: None,

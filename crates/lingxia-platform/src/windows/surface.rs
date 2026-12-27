@@ -1275,14 +1275,17 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
             false,
         ),
         SurfaceContent::Url { url } => {
-            // The host names the WebView it opens for the URL; without one the
-            // URL itself is the tag's path.
+            // The host names the WebView it opens for the URL.
             let webtag = if let Some(resolved) = resolve_url_surface(&request) {
                 cleanup = resolved.cleanup;
                 browser_tab_id = resolved.browser_tab_id;
                 WebTag::new(&resolved.app_id, &resolved.path, Some(resolved.session_id))
             } else {
-                WebTag::new(&request.app_id, url, Some(request.owner_session_id))
+                WebTag::new(
+                    &request.app_id,
+                    request.web_view_path(url),
+                    Some(request.owner_session_id),
+                )
             };
             (webtag, url.clone(), true)
         }
@@ -1940,6 +1943,40 @@ mod tests {
         assert!(!on_its_way());
         assert!(float_is_kept_back(id));
         SURFACES.lock().unwrap().remove(id);
+    }
+
+    #[test]
+    fn a_sign_ins_web_view_is_not_named_by_its_address() {
+        let address = "https://id.example/?state=marker";
+        for url_callback in [true, false] {
+            let id = format!("web-view-name-{url_callback}");
+            present_surface(
+                SurfaceRequest {
+                    id: id.clone(),
+                    app_id: "mail".to_string(),
+                    owner_session_id: 1,
+                    content: SurfaceContent::Url {
+                        url: address.to_string(),
+                    },
+                    kind: SurfaceKind::Overlay,
+                    width: f64::NAN,
+                    height: f64::NAN,
+                    width_ratio: f64::NAN,
+                    height_ratio: f64::NAN,
+                    position: SurfacePosition::Center,
+                    role: SurfaceRole::Float,
+                    interaction: SurfaceInteraction::standard(),
+                    chrome: WindowChrome::default(),
+                    ephemeral_web_data: url_callback,
+                    url_callback,
+                    browser_tab_id: None,
+                },
+                "",
+            )
+            .unwrap();
+            let shown = SURFACES.lock().unwrap().remove(&id).unwrap();
+            assert_eq!(shown.webtag.to_string().contains("marker"), !url_callback);
+        }
     }
 
     use super::{

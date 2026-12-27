@@ -170,6 +170,14 @@ pub struct SurfaceRequest {
     pub browser_tab_id: Option<String>,
 }
 
+impl SurfaceRequest {
+    /// The path of the web view a host makes itself for `url`. Logs name a view by it, so a
+    /// sign-in's is its id.
+    pub fn web_view_path<'a>(&'a self, url: &'a str) -> &'a str {
+        if self.url_callback { &self.id } else { url }
+    }
+}
+
 /// Callback adapter used by platform SDK handlers that cannot return a Rust
 /// future directly. `NativeSurfaces` exposes only `ManagedSurfaceFuture`.
 pub type ManagedSurfaceCompletion = Box<dyn FnOnce(Result<(), Error>) + Send + 'static>;
