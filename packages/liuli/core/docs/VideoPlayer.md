@@ -128,7 +128,7 @@ export function Unreachable() {
 | `onWaiting` | `((event: VideoEvent) => void)` |  | Called when playback stalls for data. |
 | `onSeeked` | `((event: VideoTimeEvent) => void)` |  | Called once for each seek the page or the person asked for, when it has landed, with that place. Not for a seek a later one overtook or one that failed, nor when `loop` or `play()` starts an ended video over. |
 | `onTimeUpdate` | `((event: VideoTimeEvent) => void)` |  | Called as the playback time moves, a few times a second. Also right before each `onSeeked`, and not while a seek is on its way. |
-| `onEnded` | `((event: VideoEvent) => void)` |  | Called when playback reaches the end. |
+| `onEnded` | `((event: VideoEvent) => void)` |  | Called when playback reaches the end, also by a seek; not with `loop`. |
 | `onError` | `((event: VideoErrorEvent) => void)` |  | Called when the video fails to load or play. |
 | `onRateChange` | `((event: RateChangeEvent) => void)` |  | Called when the playback speed changes. |
 | `onVolumeChange` | `((event: VolumeChangeEvent) => void)` |  | Called when the volume or mute changes. |

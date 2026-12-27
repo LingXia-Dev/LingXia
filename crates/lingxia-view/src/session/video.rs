@@ -82,7 +82,7 @@ fn events(before: &Status, now: &Status, metadata: bool) -> Vec<serde_json::Valu
     if before.error.is_none() && now.error.is_some() {
         out.push(json!({"type": "error"}));
     }
-    if before.paused && !now.paused {
+    if !now.paused && (before.paused || now.seeks.replays > before.seeks.replays) {
         out.push(json!({"type": "play"}));
     }
     // Fires when the frames on screen change rendition, not when a switch is asked for.
@@ -117,7 +117,8 @@ fn events(before: &Status, now: &Status, metadata: bool) -> Vec<serde_json::Valu
         let reason = if now.parked { "parked" } else { "api" };
         out.push(json!({"type": "pause", "reason": reason}));
     }
-    if !before.ended && now.ended {
+    // A seek from its end to its end ends it anew.
+    if now.ended && (!before.ended || told.is_some()) {
         out.push(json!({"type": "ended"}));
     }
     if before.playback_rate != now.playback_rate {
@@ -228,6 +229,14 @@ mod tests {
             kinds(events(&ready, &ended, false)),
             ["timeupdate", "pause", "ended"]
         );
+        let mut replay = ready.clone();
+        replay.seeks.replays += 1;
+        assert_eq!(
+            kinds(events(&ended, &replay, false)),
+            ["play", "playing", "timeupdate"]
+        );
+        assert_eq!(kinds(events(&ready, &replay, false)), ["play"]);
+        assert!(events(&replay, &replay, false).is_empty());
         let failed = Status {
             error: Some(crate::scene::video::VideoError::new(
                 "VIDEO_NOT_FOUND",
@@ -308,6 +317,13 @@ mod tests {
         };
         let order: Vec<_> = kinds(&playing, &at_end).into_iter().map(|e| e.0).collect();
         assert_eq!(order, ["timeupdate", "seeked", "pause", "ended"]);
+        let again = Status {
+            seeks: seeks(&[6.0, 6.0]),
+            ..at_end.clone()
+        };
+        let order: Vec<_> = kinds(&at_end, &again).into_iter().map(|e| e.0).collect();
+        assert_eq!(order, ["timeupdate", "seeked", "ended"]);
+        assert!(kinds(&again, &again).is_empty());
     }
 
     #[test]

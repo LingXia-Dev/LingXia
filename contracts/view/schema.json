@@ -876,7 +876,7 @@
     "onWaiting": "Called when playback stalls for data.",
     "onSeeked": "Called once for each seek the page or the person asked for, when it has landed, with that place. Not for a seek a later one overtook or one that failed, nor when `loop` or `play()` starts an ended video over.",
     "onTimeUpdate": "Called as the playback time moves, a few times a second. Also right before each `onSeeked`, and not while a seek is on its way.",
-    "onEnded": "Called when playback reaches the end.",
+    "onEnded": "Called when playback reaches the end, also by a seek; not with `loop`.",
     "onRateChange": "Called when the playback speed changes.",
     "onVolumeChange": "Called when the volume or mute changes.",
     "onQualityChange": "Called when a new quality is on screen.",

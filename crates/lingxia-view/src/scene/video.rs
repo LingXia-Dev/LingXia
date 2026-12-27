@@ -251,6 +251,8 @@ impl VideoError {
 pub struct Seeks {
     pub asked: u64,
     pub finished: u64,
+    /// A replay can leave the player playing on both sides of a report.
+    pub(crate) replays: u64,
     /// Where the last of them landed, in seconds, the newest at the end.
     places: Vec<f64>,
 }

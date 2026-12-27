@@ -39,6 +39,7 @@ source.
 `useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `live`, `loadState`,
 `bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
 `seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
+At the end of a file, even after a seek there, `play()` starts again from zero without firing `onSeeked`.
 Times are in seconds, as on the web. `seek` resolves once asked, before it lands: until then `seeking`
 is true and `currentTime` already reads the target. `onSeeked` comes once for each seek that landed.
 A seek can end without `onSeeked`: overtaken, failed, the source changed, the player closed. Follow
@@ -61,6 +62,9 @@ Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`),
 `onLoadedMetadata` and `onError`. `onError`'s `event.error` is an `LxError` (`E_NETWORK`, `E_QUOTA` with reason
 `videoSessionLimit`, …) with `recoverable`; show `errorText(event.error)` and, when it is recoverable,
 offer `retry()`.
+
+At the end come, in this order, `onTimeUpdate`, `onSeeked` where a seek led there, `onPause` if it was
+playing, and `onEnded`. A paused video sought to its end has `ended` too.
 
 A playing video out of view for 100 ms (scrolled away, a carousel page swiped off) pauses silently
 with reason `parked` and keeps its last frame; back in view it plays on from there. A `play()` while

@@ -28836,7 +28836,7 @@
           "name": "onEnded",
           "type": "((event: VideoEvent) => void)",
           "required": false,
-          "description": "Called when playback reaches the end."
+          "description": "Called when playback reaches the end, also by a seek; not with `loop`."
         },
         {
           "name": "onError",

@@ -674,7 +674,10 @@ export interface VideoQualityChangeEvent extends TimeStamped { readonly quality:
 export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
 /** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
-  readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean;
+  readonly paused: boolean;
+  /** It stands at its end, where `play()` starts it over. A seek away makes it false. Never true with `loop`. */
+  readonly ended: boolean;
+  readonly buffering: boolean;
   /** A seek is on its way, from the call until it lands or ends without landing. `currentTime` already reads its target. */
   readonly seeking: boolean;
   readonly loadState: "empty" | "metadata" | "ready";
@@ -693,7 +696,9 @@ export interface Video {
   readonly error: VideoError | null;
   /** Shown full screen: the page draws it in an open dialog holding a `<video>` of this player; without one, the bare picture fills the window. */
   readonly fullscreen: boolean;
-  play(): Promise<void>; pause(): Promise<void>;
+  /** Plays on from where it is; at the end, from the start again, without an `onSeeked`. Resolves once asked; `onPlaying` tells when it moves. */
+  play(): Promise<void>;
+  pause(): Promise<void>;
   /** In seconds, the unit of `currentTime`; below 0 it goes to the start. Resolves once asked, even before the video opens or if a later seek replaces it. `onSeeked` tells when it has landed. Rejects with `E_NOT_SUPPORTED` (`videoSeekUnsupported`) when the video cannot seek: a live stream without a window to go back in, on HarmonyOS any live stream. On a failed video it rejects with `player.error`; call `retry()` first. */
   seek(seconds: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>; setVolume(volume: number): Promise<void>; setPlaybackRate(rate: number): Promise<void>;
