@@ -15,7 +15,11 @@ pub const EDITOR_SCHEMA: &str = ".lingxia/lingxia.schema.json";
 pub fn schema() -> serde_json::Value {
     let mut schema = schemars::schema_for!(LingXiaConfig);
     schema.insert("title".into(), "lingxia.yaml".into());
-    serde_json::to_value(schema).expect("a schema is JSON")
+    let mut schema = serde_json::to_value(schema).expect("a schema is JSON");
+    let surface = &mut schema["$defs"]["SurfaceDecl"];
+    surface["if"] = json!({ "required": ["url"], "properties": { "url": { "type": "string" } } });
+    surface["then"] = json!({ "properties": { "role": { "const": "main" } } });
+    schema
 }
 
 /// Writes [`EDITOR_SCHEMA`] under `root` when it differs, so the editor checks the file
@@ -516,7 +520,7 @@ pub struct SurfaceDecl {
     /// Optional query passed to the selected lxapp page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query: Option<BTreeMap<String, Value>>,
-    /// Content key: a URL opened in the in-app browser.
+    /// A browser URL requires `role: main` on macOS or Windows and `capabilities.browser`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// Content key: a host-registered native capability (e.g. `terminal`).
@@ -692,12 +696,12 @@ pub enum SurfaceTrayAction {
 /// Mapping:
 /// - `lxapp` + `role: main` -> surface `role: main`, content
 ///   `{ kind: lxapp, appId }`. `launch: true` -> `launch.initialSurface`.
-/// - `lxapp`/`url` + `role: aside` -> surface `role: aside`,
+/// - `lxapp` + `role: aside` -> surface `role: aside`,
 ///   `attachTo: <launch surface>`, edge defaulting to `end`.
 /// - `native: terminal` + `role: aside` -> the built-in terminal surface,
 ///   edge defaulting to `bottom`. `capabilities.terminal` does not invent a
 ///   terminal surface.
-/// - `url` -> content `{ kind: url, url }` (requires the browser capability).
+/// - `url` + `role: main` -> content `{ kind: url, url }` (requires the browser capability).
 /// - `native` -> content `{ kind: native, name }`.
 /// - `tray` -> a `menuBarItem` activator (closest existing kind).
 ///
@@ -838,12 +842,12 @@ fn surfaces_to_ui_for_target(
                     "surface '{name}': url main surfaces are currently supported only on macOS and Windows"
                 ));
             }
-            (SurfaceContent::Url(_), SurfaceRole::Aside) if platform == "macos" => {
+            (SurfaceContent::Url(_), SurfaceRole::Aside) => {
                 return Err(anyhow!(
-                    "surface '{name}': declarative url asides are not supported on macOS; open the browser aside at runtime"
+                    "surface '{name}': a url cannot be declared with role: aside; open it at runtime with lx.nav.open({{ url }}, {{ placement: 'aside' }})"
                 ));
             }
-            (SurfaceContent::Url(_), SurfaceRole::Main | SurfaceRole::Aside) => {
+            (SurfaceContent::Url(_), SurfaceRole::Main) => {
                 if !browser_enabled {
                     return Err(anyhow!(
                         "surface '{name}': a url surface requires the browser capability"
@@ -852,7 +856,7 @@ fn surfaces_to_ui_for_target(
             }
             (SurfaceContent::Url(_), SurfaceRole::Float) => {
                 return Err(anyhow!(
-                    "surface '{name}': a url surface only supports role: main or aside"
+                    "surface '{name}': a url surface only supports role: main"
                 ));
             }
             (SurfaceContent::Native(native), SurfaceRole::Main) => {

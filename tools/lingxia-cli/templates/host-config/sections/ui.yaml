@@ -2,7 +2,7 @@
 # One surface per entry. Declare content + relationship; the host picks the
 # platform form (window/panel/sidebar/tab/tray) by screen size.
 #
-# Content (exactly one): lxapp (appId) | url | native (terminal|browser)
+# Content (exactly one): lxapp (appId) | url (main on macOS/Windows) | native (terminal|browser)
 # role: main | aside | float
 # edge: start | end | top | bottom (start/end follow the display language;
 #   default end; terminal defaults to bottom)
@@ -21,9 +21,7 @@ surfaces:
   #   edge: end
   #   size: { width: 320 }
 
-  # - url: https://example.com
-  #   role: aside
-  #   edge: end
+  # Open a browser aside at runtime with lx.nav.open({ url }, { placement: 'aside' }).
 
   # - native: terminal
   #   role: aside

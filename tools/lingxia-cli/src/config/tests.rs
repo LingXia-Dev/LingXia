@@ -2031,7 +2031,7 @@ fn surfaces_rejects_url_without_browser_capability() {
 }
 
 #[test]
-fn surfaces_rejects_declarative_url_aside_on_macos() {
+fn surfaces_reject_url_asides_on_every_platform() {
     let surfaces = vec![
         SurfaceDecl {
             launch: true,
@@ -2043,39 +2043,28 @@ fn surfaces_rejects_declarative_url_aside_on_macos() {
         },
     ];
 
-    let err = surfaces_to_ui(&surfaces, false, true)
-        .unwrap_err()
-        .to_string();
-    assert!(
-        err.contains("declarative url asides are not supported on macOS"),
-        "{err}"
-    );
+    for &platform in AUTHORING_PLATFORMS {
+        let err = surfaces_to_ui_for_target(&surfaces, false, true, platform, "home")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("role: aside")
+                && err.contains("lx.nav.open({ url }, { placement: 'aside' })"),
+            "{platform}: {err}"
+        );
+    }
 }
 
 #[test]
-fn capability_only_browser_accepts_url_surface() {
-    let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [windows]
-  controlAppId: home
-capabilities:
-  webview: true
-  browser: true
-surfaces:
-  - lxapp: home
-    role: main
-    launch: true
-  - url: https://example.com
-    role: aside
-"#;
-
-    let config = load_config_yaml(yaml).unwrap();
-    assert!(config.generated_ui.is_some());
-    assert!(config.browser.is_none());
+fn editor_schema_limits_url_declarations_to_main() {
+    let validator = jsonschema::options().build(&schema()).unwrap();
+    let mut host = json!({ "surfaces": [
+        { "url": "https://example.com", "role": "main" },
+        { "lxapp": "assistant", "role": "aside" }
+    ] });
+    assert!(validator.is_valid(&host));
+    host["surfaces"][0]["role"] = json!("aside");
+    assert!(!validator.is_valid(&host));
 }
 
 #[test]
@@ -2092,11 +2081,9 @@ capabilities:
   webview: true
   browser: true
 surfaces:
-  - lxapp: home
+  - url: http://example.com
     role: main
     launch: true
-  - url: http://example.com
-    role: aside
 "#;
 
     let err = load_config_yaml(yaml).unwrap_err().to_string();
@@ -2376,6 +2363,8 @@ surfaces:
 "#;
 
     let config = load_config_yaml(yaml).unwrap();
+    assert!(config.generated_ui.is_some());
+    assert!(config.browser.is_none());
     let windows = config.resolved_ui_for_platform("windows").unwrap().unwrap();
     assert_eq!(
         windows["launch"]["initialSurface"],
