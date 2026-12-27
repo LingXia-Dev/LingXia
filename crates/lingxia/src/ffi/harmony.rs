@@ -1361,6 +1361,7 @@ pub fn on_download_start(
     content_disposition: String,
     mime_type: String,
     content_length: i64,
+    cookie: String,
 ) -> bool {
     webview_harmony::on_download_start(
         &webtag,
@@ -1370,6 +1371,7 @@ pub fn on_download_start(
         &content_disposition,
         &mime_type,
         content_length,
+        &cookie,
     )
 }
 

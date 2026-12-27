@@ -346,6 +346,7 @@ pub mod platform {
             content_disposition: &str,
             mime_type: &str,
             content_length: i64,
+            cookie: &str,
         ) -> bool {
             crate::harmony::on_download_start(
                 webtag_str,
@@ -355,6 +356,7 @@ pub mod platform {
                 content_disposition,
                 mime_type,
                 content_length,
+                cookie,
             )
         }
     }

@@ -12,6 +12,7 @@ import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
 import {
+  handleWebViewDownloadStart,
   handleWebViewLoadError,
   WebViewManager,
   notifyWebViewControllerAttached,
@@ -1213,6 +1214,20 @@ export struct LxAppBrowser {
           event.fileSelector.getMode(),
           event.fileSelector.isCapture(),
           this.url
+        );
+      })
+      .onDownloadStart((event) => {
+        if (!event) {
+          return;
+        }
+        handleWebViewDownloadStart(
+          entry.webTag,
+          WebViewManager.getGenerationForController(entry.webTag, entry.controller),
+          event.url ?? '',
+          event.userAgent ?? '',
+          event.contentDisposition ?? '',
+          event.mimetype ?? '',
+          event.contentLength ?? -1
         );
       })
       .onErrorReceive((event) => {

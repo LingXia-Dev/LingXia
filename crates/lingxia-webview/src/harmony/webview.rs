@@ -2970,6 +2970,7 @@ pub fn on_download_start(
     content_disposition: &str,
     mime_type: &str,
     content_length: i64,
+    cookie: &str,
 ) -> bool {
     let webtag = WebTag::from(webtag_str);
     let Some(webview) = webview_for_native_generation(&webtag, native_view_token) else {
@@ -2994,7 +2995,7 @@ pub fn on_download_start(
         content_length: (content_length >= 0).then_some(content_length as u64),
         suggested_filename: None,
         source_page_url: None,
-        cookie: None,
+        cookie: (!cookie.is_empty()).then(|| cookie.to_string()),
     };
     webview.handle_download(request);
     true

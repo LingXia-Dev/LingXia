@@ -88,6 +88,8 @@ export interface WebViewDownloadRequest {
   contentDisposition: string;
   mimetype: string;
   contentLength: number;
+  /** What the site would have been sent; empty for a download that is only reported. */
+  cookie: string;
 }
 
 export interface WebViewLoadError {
@@ -200,7 +202,8 @@ function bindDefaultHostHooksIfNeeded(): void {
         request.userAgent,
         request.contentDisposition,
         request.mimetype,
-        request.contentLength
+        request.contentLength,
+        request.cookie
       );
     },
     onLoadError: (error: WebViewLoadError): void => {
@@ -1323,6 +1326,14 @@ export function handleWebViewNavigationPolicy(
   }
 }
 
+function cookieFor(url: string): string {
+  try {
+    return webview.WebCookieManager.fetchCookieSync(url);
+  } catch (_) {
+    return '';
+  }
+}
+
 export function handleWebViewDownloadStart(
   webtag: string,
   nativeViewToken: string,
@@ -1352,7 +1363,8 @@ export function handleWebViewDownloadStart(
     userAgent,
     contentDisposition,
     mimetype,
-    contentLength
+    contentLength,
+    cookie: options.rules.downloads ? cookieFor(url) : ''
   };
 
   try {

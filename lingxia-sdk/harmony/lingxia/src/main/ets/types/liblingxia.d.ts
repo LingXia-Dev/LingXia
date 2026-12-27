@@ -647,7 +647,8 @@ declare module 'liblingxia.so' {
     userAgent: string,
     contentDisposition: string,
     mimeType: string,
-    contentLength: number
+    contentLength: number,
+    cookie: string
   ): boolean;
 
   /**
