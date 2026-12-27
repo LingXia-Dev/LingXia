@@ -4564,6 +4564,9 @@ impl WebViewInner {
                 WebViewInputError::Platform("WebView is not attached to a window".to_string())
             })?;
             let bounds = view.bounds();
+            // The page counts in its own pixels, which the person may have zoomed.
+            let zoom: f64 = msg_send![webview_ptr as *mut AnyObject, pageZoom];
+            let (x, y) = (x * zoom, y * zoom);
             let local_y = if view.isFlipped() {
                 y
             } else {

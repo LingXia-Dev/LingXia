@@ -62,6 +62,11 @@ final class BrowserContextMenuWebView: InputReportingWebView {
             controller.startRefreshing()
             return true
         }
+        if currentPath?.hasPrefix("/tabs/") == true, ownsWindowKeyFocus, let zoom = BrowserZoom(event) {
+            // The page has the key first; WebKit sends it here again when it had no use for it.
+            if !super.performKeyEquivalent(with: event) { BrowserTabZoom.apply(zoom, to: self) }
+            return true
+        }
         return super.performKeyEquivalent(with: event)
     }
 

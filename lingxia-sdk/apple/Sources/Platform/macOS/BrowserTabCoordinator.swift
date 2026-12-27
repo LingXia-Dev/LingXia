@@ -1004,6 +1004,7 @@ final class BrowserTabCoordinator: NSObject {
             showBrowserView()
             attachWebViewToContainer(webView)
             activeWebView = webView
+            BrowserTabZoom.restore(webView)
             observeActiveWebView(webView)
             addressField.stringValue = displayableURL(
                 logicalURL(for: tabId, webViewURL: webView.url?.absoluteString)
@@ -1235,7 +1236,7 @@ final class BrowserTabCoordinator: NSObject {
 
     /// Browser-scope keyboard shortcuts (active only while a browser tab is
     /// frontmost): ⌘ plus an address-bar action's key presses it, ⌘Y opens
-    /// history, ⇧⌘C copies the link.
+    /// history, ⇧⌘C copies the link, ⌘+, ⌘- and ⌘0 zoom the page from the address bar too.
     private func handleShortcut(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased()
@@ -1247,6 +1248,14 @@ final class BrowserTabCoordinator: NSObject {
            let action = addressActions.first(where: { $0.key == key })
         {
             pressAddressAction(action.id)
+            return true
+        }
+        // In the page itself the key is the page's first.
+        if !startPresented, let webView = activeWebView, let browserView, let zoom = BrowserZoom(event),
+           let focused = webView.window?.firstResponder as? NSView,
+           focused.isDescendant(of: browserView), !focused.isDescendant(of: webView)
+        {
+            BrowserTabZoom.apply(zoom, to: webView)
             return true
         }
         if flags == [.command], key == "y", browserSystemPagesEnabled() {
