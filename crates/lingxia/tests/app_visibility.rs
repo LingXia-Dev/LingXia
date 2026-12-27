@@ -67,8 +67,7 @@ fn opens(appid: &str, query: &str) {
     presented(appid);
 }
 
-/// The macOS host brings up the mains it declares, home among them, without an open. It asks for
-/// the page once when it lays the window out and once when it opens the main.
+/// A host asks for the page once at layout and once when opening the main.
 fn brings_up(appid: &str) {
     store().start_logic(appid).unwrap();
     app(appid).set_active_main();

@@ -265,6 +265,38 @@ pub fn js_lxapp_supported() -> bool {
 #[doc(hidden)]
 pub mod __private {
     pub use lingxia_log::{LogBuilder, LogLevel, LogTag};
+
+    tokio::task_local! {
+        pub static ON_NETWORK_NEEDED: Box<dyn Fn() + Send>;
+    }
+
+    // Logic can need a page to finish the very decision the opener is waiting for.
+    pub fn wait_for_presentation(app: &crate::LxApp) -> Option<impl Future<Output = bool> + use<>> {
+        let opening = wait_for_first_page(app)?;
+        app.launch_gate.needs_page();
+        Some(opening)
+    }
+
+    pub fn deciding_first_page(app: &crate::LxApp) -> bool {
+        app.launch_gate.deciding()
+    }
+
+    pub fn wait_for_first_page(app: &crate::LxApp) -> Option<impl Future<Output = bool> + use<>> {
+        if app.status() != crate::lxapp::LxAppSessionStatus::Opening {
+            return None;
+        }
+        let app = app.clone_arc();
+        Some(async move { app.takes_pages().await })
+    }
+
+    pub fn declare_home_start(home: &crate::LxApp, options: &crate::LxAppStartupOptions) {
+        match options.resolved_url(home) {
+            Ok(url) => home.set_declared_start(url),
+            Err(error) => {
+                crate::warn!("Invalid declared home page: {error}");
+            }
+        }
+    }
 }
 
 #[macro_export]

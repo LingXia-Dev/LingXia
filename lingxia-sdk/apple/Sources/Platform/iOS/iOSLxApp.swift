@@ -240,29 +240,7 @@ class iOSLxApp {
 
     /// Opens the home mini app
     static func openHomeLxApp() {
-        guard let homeLxAppId = LxAppCore.getHomeLxAppId() else {
-            LXLog.error("Home app details not available", category: "iOSLxApp")
-            return
-        }
-
-        // Runtime is the source of truth for app session; local cache may still be empty
-        // during early bootstrap.
-        var sessionId: UInt64 = getLxAppSessionId(homeLxAppId)
-        if sessionId == 0 {
-            let current = getCurrentLxApp()
-            let currentAppId = current.appid.toString()
-            if currentAppId == homeLxAppId && current.session_id > 0 {
-                sessionId = current.session_id
-            } else {
-                sessionId = LxAppCore.sessionId(for: homeLxAppId) ?? 0
-            }
-        }
-        guard sessionId > 0 else {
-            LXLog.error("Invalid home app session for \(homeLxAppId)", category: "iOSLxApp")
-            return
-        }
-        LxAppCore.setSessionId(sessionId, for: homeLxAppId)
-        openLxApp(appId: homeLxAppId, path: "", pageInstanceId: nil, sessionId: sessionId)
+        LxAppActiveHost.requestHome(using: nil)
     }
 
     /// Closes a mini app with the specified appId
@@ -329,11 +307,6 @@ class iOSLxApp {
               let window = windowScene.windows.first else {
             LXLog.error("Failed to get window for presenting LxAppManager", category: "iOSLxApp")
             return
-        }
-
-        // Home cold start: keep the launch screen up until first render (or timeout).
-        if appId == LxAppCore.getHomeLxAppId() {
-            LingXiaSplashOverlay.attachIfNeeded(to: window)
         }
 
         // Use the provided path directly since we now have centralized state management

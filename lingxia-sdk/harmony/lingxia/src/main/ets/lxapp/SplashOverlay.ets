@@ -10,8 +10,7 @@ import { image } from '@kit.ImageKit';
  *
  * Resources are looked up by the names the CLI generates
  * (`lingxia_splash_background` color, `lingxia_splash` cover media,
- * `lingxia_splash_mark` mark media); when the color is absent the splash is
- * disabled entirely.
+ * `lingxia_splash_mark` mark media).
  */
 export class SplashResources {
   public static shownThisProcess: boolean = false;

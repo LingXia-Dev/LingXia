@@ -58,24 +58,6 @@ export class LxApp {
     WebViewManager.enableDebugging();
   }
 
-  private static openHomeApp(): void {
-    hilog.info(DOMAIN, TAG, 'openHomeApp called');
-
-    const instance = LxApp.getInstance();
-    const homeAppId = instance.getHomeAppId();
-
-    if (homeAppId && LxApp.navigationInstance) {
-      const sessionId: number = getLxappSessionId(homeAppId);
-      if (!Number.isFinite(sessionId) || sessionId <= 0) {
-        LxLog.e(TAG, `Invalid home app session: ${homeAppId}`);
-        return;
-      }
-      LxApp.openLxAppWithSession(homeAppId, '', sessionId);
-    } else {
-      LxLog.e(TAG, 'openHomeApp failed: homeAppId or navigationInstance not available');
-    }
-  }
-
   /// Left-edge swipe from the strip each container paints over its own Web.
   public static dispatchEdgeBackSwipe(event: TouchEvent): void {
     LxAppNavigation.dispatchEdgeBackSwipe(event);

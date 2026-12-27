@@ -1210,7 +1210,7 @@ impl LxApp {
             ));
         }
 
-        // Only a reset installing an empty stack's root marks the page; other entries clear it.
+        // Reusing a pinned page elsewhere clears the root's Back behavior.
         page.set_reset_root(from_reset && stack.is_empty());
         // Add to the back of the stack (most recent)
         stack.push_back(page.instance_id_string());

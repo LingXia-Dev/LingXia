@@ -194,9 +194,21 @@ impl LxAppStartupOptions {
     /// by native renderers. Query stays separate until this boundary.
     pub fn resolved_url(&self, app: &LxApp) -> Result<String, lingxia_error::Error> {
         let path = match self.page.as_deref() {
-            Some(page) => app
-                .find_page_path_by_name(page)
-                .ok_or_else(|| lingxia_error::Error::not_found(format!("page name: {page}")))?,
+            Some(page) => {
+                let Some(path) = app.find_page_path_by_name(page) else {
+                    if self.start_only
+                        && app.is_home_lxapp
+                        && self.open_mode == LxAppOpenMode::Normal
+                    {
+                        crate::warn!("Home has no page '{page}', opening its initial page");
+                        return Ok(app.initial_route());
+                    }
+                    return Err(lingxia_error::Error::not_found(format!(
+                        "page name: {page}"
+                    )));
+                };
+                path
+            }
             None if self.path.is_empty() => app.initial_route(),
             None => self.path.clone(),
         };

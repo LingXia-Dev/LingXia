@@ -308,8 +308,18 @@ impl lingxia_view_android::StateListener for States {
     fn console(&self, owner: i64, level: log::Level, message: &str) {
         gpu_page::console(owner, level, message);
     }
-    fn failed(&self, owner: i64, error: &str) {
-        gpu_page::failed(owner, error);
+    fn failed(
+        &self,
+        owner: i64,
+        failure: &lingxia_view_android::lingxia_view::session::host::Failure,
+    ) {
+        use lingxia_view_android::lingxia_view::session::host::RecoveryMessage;
+        gpu_page::failed(owner, &failure.error);
+        if failure.message != RecoveryMessage::SlowLoad
+            && let Some(page) = gpu_page::page_of_any(owner)
+        {
+            lxapp::home_failed_to_render(&page);
+        }
     }
     fn frame_gap(&self, owner: i64, owed_ms: u64) {
         gpu_page::frame_gap(owner, owed_ms);

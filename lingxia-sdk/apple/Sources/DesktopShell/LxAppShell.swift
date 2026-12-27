@@ -144,10 +144,8 @@ final class MacTitlebarActionStrip: NSView {
 @MainActor
 public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hasShown = false
-    private var hasComeUp = false
-    /// How long the first window waits out of sight for a cover, as long as a phone's launch
-    /// face at most.
-    private static let coverTimeout: TimeInterval = 6
+    // Registering the switcher can publish a layout before the first open returns.
+    var pendingInitialMain: String?
 
     // MARK: - Layout Constants
 
@@ -267,7 +265,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var lastSavedWindowFrame: (frame: NSRect, maximized: Bool)?
     private var windowFrameSave: DispatchWorkItem?
     private var controllerEventsTask: Task<Void, Never>?
-    private var didRequestHomeOpen = false
     private let startupBehavior: LxAppShellStartupBehavior
     private var toolbarHostActionHandler: ((String) -> Void)?
     private var titlebarHostActionHandler: ((String) -> Void)?
@@ -494,12 +491,17 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         }
         hasShown = true
         applyRestoredZoomIfNeeded()
-        guard startupBehavior == .automaticHome,
-              !didRequestHomeOpen,
-              !tabManager.hasTabs else { return }
-        didRequestHomeOpen = true
-        Task { @MainActor [controller] in
-            _ = try? await controller.openHomeApp()
+        if startupBehavior == .automaticHome, !tabManager.hasTabs, getCurrentLxApp().appid.toString().isEmpty {
+            pendingInitialMain = LxAppCore.getHomeLxAppId()
+        }
+        guard pendingInitialMain != nil else { return }
+        // Let AppKit hand over a launch URL in this turn.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, pendingInitialMain != nil else { return }
+            if !LxAppActiveHost.requestHome(using: controller) {
+                pendingInitialMain = nil
+                setupInitialTab()
+            }
         }
     }
 
@@ -520,21 +522,10 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         window?.orderOut(nil)
     }
 
-    /// Every way the window comes on screen starts here: the first waits for a cover on its way.
     private func willComeUp() {
-        guard !hasComeUp else { return }
-        hasComeUp = true
-        if holdLaunchWindow() { keepOutOfSightForCover() }
+        (window as? LxAppWindow)?.waitForLaunch(home: pendingInitialMain != nil, cover: holdLaunchWindow())
     }
 
-    private func keepOutOfSightForCover() {
-        (window as? LxAppWindow)?.keepOutOfSight()
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.coverTimeout) { [weak self] in
-            (self?.window as? LxAppWindow)?.comeIntoSight(coverDrawn: false)
-        }
-    }
-
-    /// The cover the first window waited for has drawn, or none comes.
     func launchRevealed() {
         (window as? LxAppWindow)?.comeIntoSight(coverDrawn: true)
     }
@@ -623,8 +614,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         applySidebarMode(configuration.sidebar)
         applyToolbarMode(configuration.toolbar)
         applyChromeStyle(configuration.chrome)
-        if startupBehavior == .automaticHome {
-            setupInitialTab()
+        if startupBehavior == .automaticHome, let home = LxAppCore.getHomeLxAppId() {
+            let current = getCurrentLxApp().appid.toString()
+            if current.isEmpty {
+                pendingInitialMain = home
+            } else if current == home {
+                setupInitialTab()
+            }
         }
     }
 
@@ -1692,6 +1688,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// `pageInstanceId` names the page at `path`; nil means the app's current page.
     func openLxApp(appId: String, path: String, pageInstanceId: String?, sessionId: UInt64) {
+        pendingInitialMain = nil
         // Opening as a main moves the lxapp out of any aside it was in; its
         // navigation must then reach the main controller.
         detachAsideLxApp(appId: appId)
@@ -1953,6 +1950,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// first page WebView is ready, so provider mount must converge again after
     /// `openSync` completes.
     func mountLxAppMainProvider(appId: String) {
+        guard appId != pendingInitialMain else { return }
         // Attach via the shared presentMain machinery. switchToTab created the VC
         // (and its page instance) before driving setActiveMain, so the common
         // case finds it ready; fall back to ensureViewController for any
@@ -3472,7 +3470,6 @@ public final class LxAppShell {
     public let controller: LxAppController
     public private(set) var configuration: LxAppShellConfiguration
     public let hostView: LxAppHostView
-    private var didOpenHome = false
     private var controllerEventsTask: Task<Void, Never>?
 
     public init(
@@ -3495,12 +3492,8 @@ public final class LxAppShell {
 
     public func show() {
         iOSLxApp.initialize(autoOpenHome: false)
-        LaunchLink.shellReady { [weak self] in
-            guard let self, !self.didOpenHome else { return }
-            self.didOpenHome = true
-            Task { @MainActor [controller] in
-                _ = try? await controller.openHomeApp()
-            }
+        LaunchLink.shellReady { [weak controller] in
+            LxAppActiveHost.requestHome(using: controller)
         }
     }
     public func hide() {}

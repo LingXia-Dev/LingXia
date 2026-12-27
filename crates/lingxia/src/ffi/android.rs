@@ -1368,6 +1368,14 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getCurrentLxApp<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openInitialHome(
+    _env: EnvUnowned,
+    _class: JClass,
+) -> jboolean {
+    crate::bootstrap::open_initial_home(false) as jboolean
+}
+
 /// Get runtime session id for a specific LxApp.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_getLxAppSessionId<'a>(

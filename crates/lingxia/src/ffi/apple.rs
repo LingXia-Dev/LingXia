@@ -245,6 +245,9 @@ mod bridge {
         #[swift_bridge(swift_name = "launchHomeControlLogic")]
         fn launch_home_control_logic() -> bool;
 
+        #[swift_bridge(swift_name = "openInitialHome")]
+        fn open_initial_home(wait_for_open: bool) -> bool;
+
         #[swift_bridge(swift_name = "productRunCliIfInvoked")]
         fn product_run_cli_if_invoked(data_dir: &str) -> i32;
 
@@ -381,6 +384,7 @@ mod bridge {
             appid: &str,
             page: &str,
             query_json: &str,
+            main: bool,
         ) -> ResolvePageTargetResult;
 
         #[swift_bridge(swift_name = "createPageInstance")]
@@ -1093,6 +1097,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.lxappRegistryChanged")]
         fn lxapp_registry_changed();
 
+        #[swift_bridge(swift_name = "LxApp.initialHomeFailed")]
+        fn initial_home_failed();
+
         // The page an `awaitPageWebView` call waits for has its WebView
         // (`ready`), or never will (failed, or no longer there).
         #[swift_bridge(swift_name = "LxApp.pageWebViewReady")]
@@ -1187,37 +1194,6 @@ pub fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &
     let _ = (data_dir, cache_dir, languages);
 }
 
-/// An lxapp the user opened is under maintenance or suspended: an alert on the feedback layer
-/// over the shell says so, since the open did nothing else.
-#[cfg(feature = "standard")]
-fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
-    use lingxia_logic::I18nKey;
-    use lxapp::feedback::FeedbackDialog;
-    let key = match status {
-        lxapp::LxAppStatus::Maintain => I18nKey::LxappUnavailableMaintain,
-        lxapp::LxAppStatus::Suspended => I18nKey::LxappUnavailableSuspended,
-        _ => return,
-    };
-    let Some(layer) = lxapp::feedback::feedback_layer() else {
-        return;
-    };
-    let language = lxapp::display_language();
-    let alert = FeedbackDialog::Alert {
-        title: I18nKey::LxappUnavailableTitle.get(&language).to_string(),
-        message: key.get(&language).to_string(),
-        confirm: None,
-        destructive: false,
-    };
-    if let Err(error) = layer.dialog("", &language, alert) {
-        log::warn!("lxapp unavailable notice not shown: {error}");
-    }
-}
-
-#[cfg(not(feature = "standard"))]
-fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
-    log::warn!("lxapp unavailable: {}", status.as_str());
-}
-
 /// Initialize the Lingxia SDK for iOS/macOS
 /// `languages` is `Locale.preferredLanguages`, `,`-joined.
 pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge::LingxiaInitResult {
@@ -1236,7 +1212,6 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge:
     lxapp::set_lxapp_registry_change_listener(Box::new(|_appids| {
         self::bridge::lxapp_registry_changed();
     }));
-    lxapp::set_lxapp_open_blocked_listener(Box::new(show_lxapp_unavailable));
 
     log::info!(
         "Initializing Lingxia SDK with data_dir: {}, cache_dir: {}",
@@ -1457,6 +1432,18 @@ macro_rules! ffi_catch_unwind {
             }
         }
     };
+}
+
+pub(crate) fn open_initial_home(wait_for_open: bool) -> bool {
+    ffi_catch_unwind!("open_initial_home", false, || {
+        crate::bootstrap::open_initial_home(wait_for_open)
+    })
+}
+
+// Rust test binaries have no Swift side to tell.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn initial_home_failed() {
+    bridge::initial_home_failed();
 }
 
 pub fn launch_home_control_logic() -> bool {
@@ -2690,6 +2677,7 @@ pub fn resolve_lxapp_page_target(
     appid: &str,
     page: &str,
     query_json: &str,
+    main: bool,
 ) -> self::bridge::ResolvePageTargetResult {
     let Some(app) = lxapp::try_get(appid) else {
         return self::bridge::ResolvePageTargetResult {
@@ -2715,8 +2703,10 @@ pub fn resolve_lxapp_page_target(
     let page = (!page.trim().is_empty()).then_some(page);
     match LxAppStartupOptions::for_page(page, query.as_ref())
         .map_err(lingxia_error::Error::invalid_arg)
-        .and_then(|options| options.resolved_url(&app))
-    {
+        .and_then(|options| {
+            let options = if main { options.start_only() } else { options };
+            options.resolved_url(&app)
+        }) {
         Ok(path) => self::bridge::ResolvePageTargetResult {
             ok: true,
             path,

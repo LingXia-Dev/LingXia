@@ -1675,6 +1675,12 @@ mod live {
                 crate::gpu_page::can_go_back(token),
                 failure.detail.as_deref().unwrap_or_default(),
             );
+            if failure.message
+                != lingxia_view_apple::lingxia_view::session::host::RecoveryMessage::SlowLoad
+                && let Some(page) = gpu_page::page_of_any(token)
+            {
+                lxapp::home_failed_to_render(&page);
+            }
         }
         fn frame_gap(&self, token: i64, owed_ms: u64) {
             #[cfg(feature = "devtool")]

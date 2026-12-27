@@ -118,7 +118,7 @@ extension LxApp {
                 return false
             }
             let pathString = page.path
-            if let controller = LxAppActiveHost.activeController {
+            if let controller = LxAppActiveHost.controllerForOpen(appId: appIdString, presentation: presentation) {
                 let openPresentation: LxAppOpenPresentation
                 switch presentation {
                 case 1: openPresentation = .panel
@@ -177,7 +177,7 @@ extension LxApp {
         guard session_id > 0 else { return false }
 
         return executeOnMain {
-            if let controller = LxAppActiveHost.activeController {
+            if let controller = LxAppActiveHost.controllerForClose(appId: appIdString, sessionId: session_id) {
                 Task { @MainActor in
                     _ = await controller.handleClose(appId: appIdString, sessionId: session_id)
                 }
@@ -1097,8 +1097,13 @@ extension LxApp {
         }
     }
 
-    /// Runtime signal: the home page finished its first render — dismiss the
-    /// startup splash overlay.
+    nonisolated static func initialHomeFailed() {
+        DispatchQueue.main.async {
+            LxAppActiveHost.initialHomeFailed()
+        }
+    }
+
+    /// The opening page drew or showed recovery.
     nonisolated static func onHomeFirstReady() {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {

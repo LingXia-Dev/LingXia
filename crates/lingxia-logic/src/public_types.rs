@@ -40,21 +40,22 @@ rong::js_api! {
         /// only say whether a person can see the lxapp, strictly in turn.
         type AppConfig = r###"{
     /**
-     * Runs once when the lxapp starts, before any page loads. It may pick the start page, which
-     * shows when nothing asked for opens; what is asked goes to `onOpen`. Decide locally: with
-     * `onOpen` it holds the launch screen at most 1.5 s. After that, or when it throws, the first
-     * page of `lxapp.json` shows, and a late start page opens over it.
+     * Runs once before pages load. Return the start page or tab here. If this hook throws or is late,
+     * the declared or initial page remains the start page.
+     * While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
+     * A dialog, action sheet, surface, URL or another lxapp brings up the start page at once.
+     * A late choice opens over it. A toast waits for whichever page comes first.
+     * If Logic runs without the lxapp opening, dialogs, sheets, toasts and page surfaces fail with
+     * `appClosed`. Ask in `onShow`. Control Logic can still open other apps, declared surfaces and URLs.
      */
     onLaunch?: () => PageTarget | TabTarget | void | Promise<PageTarget | TabTarget | void>;
     /**
      * A page, params or a link was asked of the lxapp from outside: an App Link, a notification,
      * `lx.nav.go({ app, page })`. Return nothing to open it, a target to open that instead,
-     * `'handled'` to open nothing. If it throws, nothing asked for opens. A page that needs a
-     * sign-in: check it here, and return the target, as `lx.nav.go` has no stack before the first
-     * page.
-     *
-     * An open lxapp comes forward meanwhile as it is. One that is starting shows its start page
-     * after 1.5 s, and a late answer is then followed.
+     * `'handled'` to open nothing. If it throws, nothing asked for opens. An open lxapp comes forward as it is.
+     * While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
+     * A dialog, action sheet, surface, URL or another lxapp brings up the start page at once.
+     * A late choice opens over it. A toast waits for whichever page comes first.
      */
     onOpen?: (request: OpenRequest) => OpenAnswer | Promise<OpenAnswer>;
     /** A person can see the lxapp now. A cover, float or sheet over it does not count as out of sight. */
@@ -567,6 +568,7 @@ rong::js_api! {
      * @supports control.terminal
      * @throws {E_INVALID_ARG} An unknown option, or an invalid `key` or `placement`.
      * @throws {E_NOT_FOUND} On `opened`: the host does not declare a terminal surface.
+     * @throws {E_INVALID_STATE} On `opened`, this app's pending open failed (`'appClosed'`).
      */
     open(options?: OpenDeclaredOptions): DeclaredSurface;
 }"###;
@@ -2246,7 +2248,7 @@ true
      * @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
      * @throws {E_NOT_FOUND} On `opened`: an lxapp that cannot be installed.
      * @throws {E_NOT_SUPPORTED} On `opened`: the app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
-     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
+     * @throws {E_INVALID_STATE} On `opened`: the root main surface asked to change role (`reason` `'rootSurfaceLocked'`), the lxapp is already open in the other role (`'appOpenInOtherRole'`), or this app's pending open failed (`'appClosed'`).
      */
     open(target: AppTarget, options: OpenAppOptions): AppSurface;
     /**
@@ -2255,7 +2257,7 @@ true
      * new in the main area or the side panel brings the window in front, as with `open`.
      * @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
      * @throws {E_PERMISSION_DENIED} Options from an lxapp other than the Control app.
-     * @throws {E_INVALID_STATE} The root main surface asked to change role: `reason` `'rootSurfaceLocked'`.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role (`'rootSurfaceLocked'`), or this app's pending open failed (`'appClosed'`).
      * @throws {E_INVALID_ARG} A `key` on a declaration whose provider cannot make instances.
      */
     openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>;

@@ -61,6 +61,7 @@ struct GateState {
     last_page: u64,
     /// The open that waits, until it has its answer or gives up.
     waits: Option<u64>,
+    defer_pick: bool,
     answer: Option<Answer>,
     /// Requests yet to be answered that no open waits for. The start page `onLaunch` picks late
     /// gives way to them.
@@ -120,6 +121,7 @@ impl LaunchGate {
         let mut state = self.lock();
         state.last += 1;
         state.waits = Some(state.last);
+        state.defer_pick = false;
         state.answer = None;
         state.last
     }
@@ -185,6 +187,24 @@ impl LaunchGate {
         }
     }
 
+    pub(crate) fn deciding(&self) -> bool {
+        self.lock().waits.is_some()
+    }
+
+    pub(crate) fn needs_page(&self) {
+        let mut state = self.lock();
+        if let Some(number) = state.waits.take() {
+            state.unanswered.insert(number);
+            state.answer = Some(Answer::Handled);
+            // Logic can return a page before the opening thread wakes. Its choice is late too.
+            if !state.launched {
+                state.first = First::Unpicked;
+                state.defer_pick = true;
+            }
+            self.decided.notify_all();
+        }
+    }
+
     /// The answer, or `None` when it did not come in time. `withholds`, read then, says whether
     /// something asked for may still open.
     fn wait(&self, give_up: Instant, withholds: impl Fn() -> bool) -> Option<Answer> {
@@ -212,6 +232,9 @@ impl LaunchGate {
     /// The first page is the start page: the target `onLaunch` picked for it, if it did.
     pub(crate) fn start_page(&self) -> Option<String> {
         let mut state = self.lock();
+        if std::mem::take(&mut state.defer_pick) {
+            return None;
+        }
         // Something asked for opens over it already, before `onLaunch` settled.
         state.first = match state.launched || state.first == First::Shown {
             true => First::Shown,
@@ -255,6 +278,8 @@ pub(crate) struct FirstPage {
     pub(crate) query: String,
     /// It was asked for or picked, rather than the page the lxapp starts at anyway.
     pub(crate) chosen: bool,
+    /// A start page, including one picked by onLaunch. A request and its answer lead back home.
+    pub(crate) start: bool,
 }
 
 impl FirstPage {
@@ -283,11 +308,12 @@ impl LxApp {
         request: Option<u64>,
     ) -> FirstPage {
         let number = request.unwrap_or_else(|| self.launch_gate.settled());
-        let first = |(path, query), chosen| FirstPage {
+        let first = |(path, query), chosen, start| FirstPage {
             number,
             path,
             query,
             chosen,
+            start,
         };
         let page_of = |target: String| self.target_page(&target).ok();
         let answer = match request {
@@ -307,20 +333,20 @@ impl LxApp {
         match answer {
             Some(Answer::Asked) if names_page => {
                 self.launch_gate.opens_asked();
-                return first(opens, true);
+                return first(opens, true, false);
             }
             Some(Answer::Target(target)) => {
                 if let Some(page) = page_of(target) {
                     self.launch_gate.opens_asked();
-                    return first(page, true);
+                    return first(page, true, false);
                 }
             }
             _ => {}
         }
         match self.launch_gate.start_page().and_then(page_of) {
-            Some(picked) => first(picked, true),
-            None if asks => first(self.start_page(), false),
-            None => first(opens, false),
+            Some(picked) => first(picked, true, true),
+            None if asks => first(self.start_page(), false, true),
+            None => first(opens, false, true),
         }
     }
 }
@@ -439,6 +465,18 @@ mod tests {
             assert_eq!(gate.record(pending, &Answer::Asked, true), Taken::Overtaken);
             assert_eq!(gate.last_page(), granted);
         }
+    }
+
+    #[test]
+    fn a_choice_after_a_dialog_is_late_even_if_the_opener_has_yet_to_wake() {
+        let gate = LaunchGate::default();
+        let request = gate.begin();
+        gate.needs_page();
+        gate.launched(Some("picked".into()));
+        assert_eq!(gate.record(request, &Answer::Asked, false), Taken::Late);
+        assert_eq!(gate.wait(Instant::now(), || false), Some(Answer::Handled));
+        assert_eq!(gate.start_page(), None);
+        assert_eq!(gate.late_start_page().as_deref(), Some("picked"));
     }
 
     #[test]

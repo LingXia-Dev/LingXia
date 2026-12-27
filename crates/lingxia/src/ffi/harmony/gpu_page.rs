@@ -209,7 +209,7 @@ impl Shell for Bridge {
         gpu_page::restart(token, connection)
     }
     fn recovery(&self, token: i64, failure: Option<&Failure>) {
-        use lingxia_view_harmony::lingxia_view::session::host::RecoveryAction;
+        use lingxia_view_harmony::lingxia_view::session::host::{RecoveryAction, RecoveryMessage};
         if let Some(failure) = failure {
             gpu_page::failed(token, &failure.error);
         }
@@ -228,6 +228,11 @@ impl Shell for Bridge {
             })
             .unwrap_or_default();
         arkts(token, "recovery", &payload);
+        if failure.is_some_and(|f| f.message != RecoveryMessage::SlowLoad)
+            && let Some(page) = gpu_page::page_of_any(token)
+        {
+            lxapp::home_failed_to_render(&page);
+        }
     }
     fn frame_gap(&self, token: i64, owed_ms: u64) {
         gpu_page::frame_gap(token, owed_ms);

@@ -54,7 +54,33 @@ async fn every_lxapp_on_the_screen_leaves_and_returns_with_it() {
     }
     let none: [&str; 0] = [];
 
-    opens(HOME, LxAppStartupOptions::new(""));
+    let home = lxapp::open_lxapp(HOME, LxAppStartupOptions::new("")).unwrap();
+    home.clone().on_lxapp_opened(PAGE.into(), home.session_id());
+    let first = home.current_page().unwrap();
+    assert!(store.platform().calls_to("lift_launch_face").is_empty());
+    #[cfg(all(feature = "webview", not(windows)))]
+    {
+        use lingxia_webview::{
+            LoadError, LoadErrorKind, NavigationEvent, NavigationId, WebViewDelegate,
+        };
+        let id = NavigationId::from_raw(1);
+        first.on_navigation_event(NavigationEvent::Started {
+            id,
+            requested_url: PAGE.into(),
+        });
+        first.on_navigation_event(NavigationEvent::Failed {
+            id,
+            error: LoadError {
+                failing_url: Some(PAGE.into()),
+                kind: LoadErrorKind::Network,
+                description: "offline".into(),
+            },
+        });
+    }
+    #[cfg(any(not(feature = "webview"), windows))]
+    lxapp::home_failed_to_render(&first);
+    assert_eq!(store.platform().calls_to("lift_launch_face").len(), 1);
+    let _ = lxapp::notify_page_host_visibility(HOME, PAGE, true);
     opens(SHOP, LxAppStartupOptions::new(""));
     let sheet = LxAppStartupOptions::new("").set_open_mode(LxAppOpenMode::Sheet);
     opens(SHEET, sheet);

@@ -11,7 +11,7 @@ import { HostPalette, floorColor } from './HostRole';
 import { CapsuleMenuBottomSheetComponent } from './CapsuleMenuBottomSheet';
 import { SplashResources } from './SplashOverlay';
 import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
-import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
+import { openInitialHome, onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
 import { surfaceLine } from './APIs/surface/SurfaceChrome';
@@ -165,6 +165,7 @@ export struct LxAppNavigation {
   // before the runtime boots — so the OS start window exits straight onto
   // the cover.
   @State private splashVisible: boolean = false
+  private plainBackground: boolean = false
   @State private splashOpacity: number = 1
   @State private splashScale: number = 1
   @State private splashBackground: number = 0xFFFFFFFF
@@ -570,11 +571,10 @@ export struct LxAppNavigation {
         this.isReady = true;
         hilog.info(DOMAIN, TAG, `LxApp Navigation ready: ${this.homeAppId}`);
 
-        // A launch link opens in place of home, so home is not stacked under it.
-        if (Lingxia.openLaunchLink()) {
+        Lingxia.openLaunchLink();
+        if (openInitialHome()) {
           return;
         }
-        hilog.info(DOMAIN, TAG, 'Auto-opening home app');
         const sessionId: number = LxApp.getRuntimeSessionId(homeAppId);
         if (!Number.isFinite(sessionId) || sessionId <= 0) {
           this.errorMessage = `Invalid home app session: ${homeAppId}`;
@@ -1701,12 +1701,7 @@ export struct LxAppNavigation {
     .height('100%')
   }
 
-  /**
-   * Cover the cold start until the home page first renders. Skipped entirely
-   * when the generated splash resources are absent. Needs no runtime: the
-   * cover decodes from module resources, and the hook selection runs on the
-   * host-provided data dir.
-   */
+  /** Keep the start window's background until the first page draws. */
   private showSplash(): void {
     if (SplashResources.shownThisProcess || SplashResources.homeReadySeen) {
       return;
@@ -1716,10 +1711,18 @@ export struct LxAppNavigation {
       return;
     }
     const background = SplashResources.resolveBackground(context);
+    SplashResources.shownThisProcess = true;
+    this.splashVisible = true;
+    this.splashTimeout = setTimeout(() => this.hideSplash(), 6000);
     if (background === null) {
+      this.plainBackground = true;
+      try {
+        this.splashBackground = context.resourceManager.getColorByNameSync('start_window_background');
+      } catch (_error) {
+        // A custom host may have no start window colour.
+      }
       return;
     }
-    SplashResources.shownThisProcess = true;
     this.splashBackground = background;
     // The launch face is build-time art, and the only art that can be
     // identical to the frame the start window already drew — so it is what
@@ -1742,9 +1745,6 @@ export struct LxAppNavigation {
       this.splashImage = SplashResources.loadMark(context);
       this.splashIsMark = true;
     }
-    this.splashVisible = true;
-    // Timeout fallback: a broken page must never leave the launch face stuck.
-    this.splashTimeout = setTimeout(() => this.hideSplash(), 6000);
   }
 
   /// Hand the launch layer to the host's campaign: same layer, new art, and a
@@ -1809,6 +1809,10 @@ export struct LxAppNavigation {
     if (this.splashTimeout !== -1) {
       clearTimeout(this.splashTimeout);
       this.splashTimeout = -1;
+    }
+    if (this.plainBackground) {
+      this.splashVisible = false;
+      return;
     }
     // The cover lifts away: a slight zoom under the fade reads as depth —
     // the home page is beneath it, not after it.

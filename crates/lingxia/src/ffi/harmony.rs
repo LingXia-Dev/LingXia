@@ -317,6 +317,11 @@ pub fn register_custom_schemes() -> bool {
     }
 }
 
+#[napi]
+fn open_initial_home() -> bool {
+    crate::bootstrap::open_initial_home(false)
+}
+
 /// Get LxApp information
 #[napi]
 fn get_lx_app_info(appid: String) -> Option<LxAppInfo> {

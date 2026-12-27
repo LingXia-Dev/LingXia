@@ -226,6 +226,8 @@ object LxApp {
     private const val OPEN_MODE_SHEET = 2
 
     /** How long an LxAppActivity start already under way may still take. Main thread only. */
+    @JvmStatic
+    @JvmName("activityStartPendingMs")
     internal fun activityStartPendingMs(): Long = activityStart.pendingMs()
 
     @JvmStatic
@@ -235,17 +237,8 @@ object LxApp {
             LxLog.e(TAG, "Native home app details not available. Cannot open home LxApp.")
             return
         }
-        val current = NativeApi.getCurrentLxApp()
-        val sessionId = current?.takeIf { it.appId == homeId }?.sessionId
-            ?: NativeApi.getLxAppSessionId(homeId)
-        if (sessionId <= 0L) {
-            LxLog.e(TAG, "Missing valid session for home app: $homeId")
-            return
-        }
-        // A live runtime keeps its page and tab state when the activity was destroyed;
-        // reopening at home's first page would show it under the old tab highlight.
-        val path = current?.takeIf { it.appId == homeId }?.path.orEmpty()
-        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, path, sessionId))
+        val sessionId = NativeApi.getLxAppSessionId(homeId)
+        openInCurrentActivity(LxAppActivityStartGate.Open(homeId, "", sessionId, ""))
     }
 
     @JvmStatic

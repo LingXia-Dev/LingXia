@@ -88,8 +88,8 @@ pub trait StateListener: Send + Sync + 'static {
         orientation: Option<lingxia_view::scene::video::Orientation>,
     );
     /// Main thread: page `owner`'s View failed and shows recovery.
-    fn failed(&self, owner: i64, error: &str) {
-        let _ = (owner, error);
+    fn failed(&self, owner: i64, failure: &Failure) {
+        let _ = (owner, failure);
     }
     /// Main thread: shown page `owner` owed a frame this long; see `HostEvents::frame_gap`.
     fn frame_gap(&self, owner: i64, owed_ms: u64) {
@@ -1243,7 +1243,7 @@ impl HostEvents for AndroidAdapter {
         if let (Some(failure), Some(listener)) =
             (failure, STATE_LISTENER.get().filter(|_| self.owner != 0))
         {
-            listener.failed(self.owner, &failure.error);
+            listener.failed(self.owner, failure);
         }
         let (message, action) = failure.map_or((-1, -1), recovery_codes);
         let retained = failure.is_some_and(|f| !f.covers_page());

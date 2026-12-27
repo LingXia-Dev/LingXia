@@ -179,8 +179,12 @@ object Lingxia {
         val existingLxAppActivity = LxApp.getCurrentActivity()?.takeUnless {
             it.isFinishing || it.isDestroyed
         }
-        val appLinkDelivered = activity.intent?.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false) == true
-        if (bootstrapOpensHome(existingLxAppActivity?.taskId, appLinkDelivered)) LxApp.openHome()
+        if (LxApp.homeAppId == null) return
+        bootstrapHome(existingLxAppActivity?.taskId, NativeApi::openInitialHome, LxApp::openHome) {
+            // On a cold start the creation callback ran before the handlers existed.
+            handleAppLink(activity.intent)
+            handleNotificationActivation(activity.intent)
+        }
         if (SplashOverlay.launchActive()) {
             // Keep the bootstrap-to-home handoff still while the launch
             // cover or theme starting window is waiting for content.
@@ -208,7 +212,7 @@ object Lingxia {
                 startPendingMs = LxApp::activityStartPendingMs,
                 reopenHome = {
                     Log.w(TAG, "Launch screen in front without home; opening home again")
-                    LxApp.openHome()
+                    bootstrapHome(null, NativeApi::openInitialHome, LxApp::openHome)
                 },
             )
         )
@@ -288,12 +292,6 @@ object Lingxia {
                 capabilities = NativeApi.getAppCapabilities()
                 if (NativeApi.shouldEnableWebViewDebugging()) {
                     enableWebViewDebugging()
-                }
-                // The link handler is registered by init: delivering before it
-                // fails, and this activity's creation callback has already passed.
-                if (context is Activity) {
-                    handleAppLink(context.intent)
-                    handleNotificationActivation(context.intent)
                 }
                 val host = (context as? Activity) ?: lastResumedActivity
                 host?.let { com.lingxia.lxapp.DevServiceMark.attach(it) }
@@ -628,7 +626,7 @@ object Lingxia {
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme != "https") return
         if (intent.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false)) return
-        if (NativeApi.onAppLinkReceived(data.toString()) != -1) {
+        if (NativeApi.onAppLinkReceived(data.toString()) > 0) {
             intent.putExtra(APPLINK_CONSUMED_EXTRA, true)
         }
     }

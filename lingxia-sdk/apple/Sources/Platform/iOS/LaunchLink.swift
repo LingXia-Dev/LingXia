@@ -2,8 +2,7 @@
 import UIKit
 import CLingXiaRustAPI
 
-/// The App Link a cold launch carries. When there is one, its open is the cold open: the shell
-/// does not open home first, so the link's page is not stacked over a home nobody asked for.
+/// Hand a cold link to the runtime before asking for home.
 @MainActor
 enum LaunchLink {
     /// The launch announced a link that has not reached the runtime yet.
@@ -33,12 +32,13 @@ enum LaunchLink {
         deliver(url)
     }
 
-    /// The shell is ready to open home: it does, unless a launch link opens instead.
+    /// Wait for an announced link before asking the runtime for the first open.
     static func shellReady(openHome: @escaping () -> Void) {
         self.openHome = openHome
         warnIfUnwired()
         if let url = held {
             held = nil
+            announced = true
             deliver(url)
         } else if announced {
             awaitLink()
@@ -60,10 +60,8 @@ enum LaunchLink {
     }
 
     private static func deliver(_ url: URL) {
-        let opened = onApplinkReceived(url.absoluteString) > 0
-        guard announced else { return }
-        announced = false
-        if !opened { openHome?() }
+        _ = onApplinkReceived(url.absoluteString)
+        finishLaunchLink()
     }
 
     /// SwiftUI hands a launch URL to `onOpenURL` before the scene is active; a host that never
@@ -71,17 +69,17 @@ enum LaunchLink {
     private static func awaitLink() {
         let active = UIApplication.shared.connectedScenes.contains { $0.activationState == .foregroundActive }
         if active {
-            DispatchQueue.main.async { giveUp() }
+            DispatchQueue.main.async { finishLaunchLink() }
             return
         }
         activation = NotificationCenter.default.addObserver(
             forName: UIScene.didActivateNotification, object: nil, queue: .main
         ) { _ in
-            MainActor.assumeIsolated { giveUp() }
+            MainActor.assumeIsolated { finishLaunchLink() }
         }
     }
 
-    private static func giveUp() {
+    private static func finishLaunchLink() {
         if let activation { NotificationCenter.default.removeObserver(activation) }
         activation = nil
         guard announced else { return }

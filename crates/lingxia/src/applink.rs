@@ -33,9 +33,7 @@ fn open_target(target: AppLinkTarget) -> i32 {
         .set_release_type(release_type)
         .set_link_url(target.url);
 
-    std::mem::drop(crate::task::spawn(crate::navigation::open_or_say(
-        appid, options,
-    )));
+    crate::navigation::open_or_say(appid, options);
     1
 }
 

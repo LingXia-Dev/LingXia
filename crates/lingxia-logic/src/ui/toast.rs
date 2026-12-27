@@ -121,7 +121,7 @@ enum ToastPhase {
 /// const busy = lx.ui.toast('Uploading…', { loading: true, durationMs: 60_000 });
 /// busy.dismiss();
 /// ```
-/// @throws {E_INVALID_STATE} The app is not open; `reason` is `'appClosed'`.
+/// @throws {E_INVALID_STATE} The app is closed with no open in progress (`'appClosed'`).
 fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     // Read by hand: an error's `fallback` belongs to the error form's type, not `ToastOptions`.
     let raw = options.0.filter(|value| !value.is_undefined());
@@ -156,7 +156,8 @@ fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> J
     };
     let request = ToastRequest::parse(message, options)?;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    super::ensure_may_show(&lxapp, "toast")?;
+    let opening = lxapp::__private::wait_for_first_page(&lxapp);
+    let ready = super::may_show_after(&lxapp, "toast", opening)?;
     let state = toast_generation(&ctx);
     // Invalidate older handles before dispatch so they cannot hide a pending replacement.
     let previous = state.fetch_add(1, Ordering::SeqCst);
@@ -167,6 +168,7 @@ fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> J
     let present_state = state.clone();
     let present_phase = phase.clone();
     ctx.spawn_task(async move {
+        let ready = ready.await;
         // Dismissed, or replaced by a newer toast, before it could show.
         if present_state.load(Ordering::SeqCst) != generation {
             return;
@@ -178,7 +180,7 @@ fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> J
             modal: request.modal,
             duration_ms: request.duration_ms,
         };
-        if let Err(error) = present_toast(&present_ctx, request).await {
+        if let Err(error) = ready.and_then(|()| present_toast(&present_ctx, request)) {
             let _ = present_state.compare_exchange(
                 generation,
                 previous,
@@ -241,10 +243,11 @@ fn inert_handle(ctx: &JSContext) -> JSResult<JSObject> {
     Ok(handle)
 }
 
-/// Resolves after the layer accepts presentation, not after the toast expires.
-async fn present_toast(ctx: &JSContext, request: ToastRequest) -> JSResult<()> {
+fn present_toast(ctx: &JSContext, request: ToastRequest) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    super::ensure_may_show(&lxapp, "toast")?;
+    if !lxapp.may_show() {
+        return Err(super::app_closed("toast"));
+    }
     super::feedback_layer()?
         .toast(&lxapp.appid, request.into_feedback())
         .map_err(|e| js_internal_error(format!("toast failed: {e}")))

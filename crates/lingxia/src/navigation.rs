@@ -96,38 +96,55 @@ fn spawn_open_lxapp_page(
 ) -> Result<(), String> {
     let options = lxapp::LxAppStartupOptions::for_page(page.as_deref(), Some(&query))?
         .set_release_type(lxapp::resolve_open_channel(&appid, None));
-    std::mem::drop(crate::task::spawn(open_or_say(appid, options)));
+    open_or_say(appid, options);
     Ok(())
 }
 
 /// Open what a person pressed outside the lxapps, a link or a notification, and tell them when
 /// it does not open.
-pub(crate) async fn open_or_say(appid: String, options: lxapp::LxAppStartupOptions) {
-    if let Err(error) = lxapp::ensure_ordinary_app_target(&appid) {
-        return say_unavailable(&appid, error);
-    }
-    if let Err(error) = lxapp::prepare_lxapp_open(&appid, options.release_type).await {
-        if !lxapp::notify_lxapp_open_blocked(&error) {
-            say_unavailable(&appid, error);
+pub(crate) fn open_or_say(appid: String, options: lxapp::LxAppStartupOptions) {
+    // Taken before the host asks for home, which waits for it.
+    let reservation = crate::bootstrap::external_open();
+    std::mem::drop(crate::task::spawn(async move {
+        let result: crate::Result<()> = async {
+            lxapp::ensure_ordinary_app_target(&appid)?;
+            let prepare = lxapp::prepare_lxapp_open(&appid, options.release_type);
+            reservation.prepare(prepare).await?;
+            if !lxapp::reopen_in_place(&appid, &options).await? {
+                // Keep the executor free while Logic decides the first page.
+                let target = appid.clone();
+                crate::task::spawn_blocking(move || lxapp::open_lxapp(&target, options)).await??;
+            }
+            Ok(())
         }
-        return;
-    }
-    match lxapp::reopen_in_place(&appid, &options).await {
-        Ok(true) => return,
-        Ok(false) => {}
-        Err(error) => return say_unavailable(&appid, error),
-    }
-    // A cold open waits for the launch decision; keep the executor free while it does.
-    let target = appid.clone();
-    let opened = crate::task::spawn_blocking(move || lxapp::open_lxapp(&target, options)).await;
-    match opened {
-        Ok(Ok(_)) => {}
-        Ok(Err(error)) => say_unavailable(&appid, error),
-        Err(error) => say_unavailable(&appid, error),
-    }
+        .await;
+        if let Err(error) = result {
+            reservation.failed().await;
+            if !lxapp::notify_lxapp_open_blocked(&error) {
+                say_unavailable(&appid, error);
+            }
+        } else {
+            reservation.opened();
+        }
+    }));
 }
 
-fn say_unavailable(appid: &str, error: impl std::fmt::Display) {
+fn say_unavailable(appid: &str, error: crate::Error) {
+    #[cfg(feature = "standard")]
+    {
+        use lingxia_error::code;
+        let word = match (error.code(), error.reason()) {
+            (_, Some("appNotInstalled")) => "appNotInstalled",
+            (code::NOT_FOUND, _) => "notFound",
+            (code::NETWORK, _) => "network",
+            (code::TIMEOUT, _) => "timeout",
+            _ => "",
+        };
+        if let Some(message) = lingxia_logic::view_error_word(word, &lxapp::display_language()) {
+            log::warn!("could not open {appid}: {error}");
+            return show_unavailable(message.to_string());
+        }
+    }
     service::report_unavailable(&NavigationError::unavailable(format!(
         "could not open {appid}: {error}"
     )));
@@ -199,14 +216,38 @@ pub(crate) fn mark_ready() {
 /// Say when a target cannot be opened, and bring a desktop product forward for a tap: one that
 /// resolves to nothing still lands on a visible product.
 pub(crate) fn install_handlers() {
-    service::install_feedback_handler(|error| show_unavailable(error.message()));
+    service::install_feedback_handler(|_| show_unavailable(unavailable_message()));
+    #[cfg(all(feature = "standard", not(windows)))]
+    lxapp::set_lxapp_open_blocked_listener(Box::new(show_lxapp_unavailable));
     #[cfg(target_os = "macos")]
     service::install_activate_handler(lingxia_platform::bring_app_forward);
 }
 
-/// The feedback handler: `lingxia_service` has already logged the reason, so
-/// this only has to put it in front of the user.
-fn show_unavailable(_detail: &str) {
+#[cfg(all(feature = "standard", not(windows)))]
+fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
+    use lingxia_logic::I18nKey;
+    use lxapp::feedback::FeedbackDialog;
+    let key = match status {
+        lxapp::LxAppStatus::Maintain => I18nKey::LxappUnavailableMaintain,
+        lxapp::LxAppStatus::Suspended => I18nKey::LxappUnavailableSuspended,
+        _ => return,
+    };
+    let Some(layer) = lxapp::feedback::feedback_layer() else {
+        return;
+    };
+    let language = lxapp::display_language();
+    let alert = FeedbackDialog::Alert {
+        title: I18nKey::LxappUnavailableTitle.get(&language).to_string(),
+        message: key.get(&language).to_string(),
+        confirm: None,
+        destructive: false,
+    };
+    if let Err(error) = layer.dialog("", &language, alert) {
+        log::warn!("lxapp unavailable notice not shown: {error}");
+    }
+}
+
+fn show_unavailable(title: String) {
     use lxapp::feedback::{FeedbackPosition, FeedbackToast, FeedbackTone};
     let Some(layer) = lxapp::feedback::feedback_layer() else {
         return;
@@ -215,7 +256,7 @@ fn show_unavailable(_detail: &str) {
     let _ = layer.toast(
         "",
         FeedbackToast {
-            title: unavailable_message(),
+            title,
             tone: FeedbackTone::Danger,
             loading: false,
             modal: false,

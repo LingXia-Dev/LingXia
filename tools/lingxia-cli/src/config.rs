@@ -1184,7 +1184,7 @@ fn surfaces_to_ui_for_target(
     }))
 }
 
-fn surface_available_for_target(surface: &SurfaceDecl, platform: &str) -> bool {
+pub(crate) fn surface_available_for_target(surface: &SurfaceDecl, platform: &str) -> bool {
     surface
         .platforms
         .as_ref()

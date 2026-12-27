@@ -3,6 +3,10 @@ import Foundation
 /// Top-level entry point for the LingXia SDK.
 @MainActor
 public enum Lingxia {
+    #if os(macOS)
+    private static var launchURL: URL?
+    #endif
+
     /// Posted on the main thread after the user changes the effective display
     /// language. Host-owned native chrome can observe this and rebuild its
     /// localized labels.
@@ -91,6 +95,10 @@ public enum Lingxia {
             let info = try LxAppRuntime.shared.initialize()
             #if os(macOS)
             macOSLxApp.installLifecycleObservers()
+            if let url = launchURL {
+                launchURL = nil
+                LxApp.handleAppLink(url: url)
+            }
             #endif
             #if os(iOS)
             DevPairingManager.shared.startBrowsing()
@@ -122,6 +130,12 @@ public enum Lingxia {
     }
 
     public static func handleAppLink(url: URL) {
+        #if os(macOS)
+        if LxAppRuntime.shared.info == nil, url.scheme == "https" {
+            launchURL = url
+            return
+        }
+        #endif
         LxApp.handleAppLink(url: url)
     }
 
@@ -216,7 +230,7 @@ public enum Lingxia {
     /// ```
     @MainActor
     public static func quickStart() throws {
-        LingXiaSplashOverlay.attachIfNeeded()
+        if !LxAppRuntime.shared.isInitialized { LingXiaSplashOverlay.attachIfNeeded() }
         let coverShown = DispatchTime.now() + 0.032
         // A dev session's bundle pull runs off the main thread under the cover.
         LxAppDevBundles.whenFinished {

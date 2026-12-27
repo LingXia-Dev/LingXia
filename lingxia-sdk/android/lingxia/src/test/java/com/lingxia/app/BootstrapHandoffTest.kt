@@ -38,13 +38,34 @@ class BootstrapHandoffTest {
     }
 
     @Test
-    fun onlyAColdStartOpensHome() {
-        assertEquals(true, bootstrapOpensHome(liveAppTaskId = null, appLinkDelivered = false))
-        assertEquals(false, bootstrapOpensHome(liveAppTaskId = 7, appLinkDelivered = false))
+    fun aLaunchLinkAlwaysGoesFirstEvenWhenHeldOrRefused() {
+        for (reserved in listOf(true, false)) {
+            val calls = mutableListOf<String>()
+            var pending = false
+            bootstrapHome(null, {
+                calls.add("ask")
+                if (!pending) calls.add("home")
+                true
+            }, { error("unexpected resume") }) {
+                calls.add("deliver")
+                pending = reserved
+            }
+            assertEquals(if (reserved) listOf("deliver", "ask") else listOf("deliver", "ask", "home"), calls)
+        }
     }
 
     @Test
-    fun aDeliveredAppLinkIsTheColdOpen() {
-        assertEquals(false, bootstrapOpensHome(liveAppTaskId = null, appLinkDelivered = true))
+    fun aRebuiltBootstrapAsksTheRuntimeUntilTheFirstOpenFinishes() {
+        var deciding = true
+        val calls = mutableListOf<String>()
+        fun launch(task: Int?) = bootstrapHome(task, { calls.add("ask"); deciding }, { calls.add("resume") })
+
+        launch(null)
+        launch(null)
+        assertEquals(listOf("ask", "ask"), calls)
+        deciding = false
+        launch(7)
+        launch(null)
+        assertEquals(listOf("ask", "ask", "ask", "resume"), calls)
     }
 }

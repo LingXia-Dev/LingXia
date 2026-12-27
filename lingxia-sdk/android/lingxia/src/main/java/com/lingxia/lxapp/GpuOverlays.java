@@ -102,9 +102,13 @@ public final class GpuOverlays {
     public static void open(long token, long window) {
         MAIN.post(() -> {
             Activity activity = LxApp.getCurrentActivity();
-            if (window != WINDOW || activity == null || activity.isFinishing()) { closed(window); return; }
+            boolean ready = activity != null && !activity.isFinishing();
+            if (window != WINDOW || (!ready && LxApp.activityStartPendingMs() <= 0)) {
+                closed(window);
+                return;
+            }
             Root reused = null;
-            if (prewarmedRoot != null && prewarmedHost == activity) {
+            if (ready && prewarmedRoot != null && prewarmedHost == activity) {
                 reused = prewarmedRoot;
                 prewarmedRoot = null;
                 prewarmedHost = null;
@@ -122,9 +126,11 @@ public final class GpuOverlays {
                 return;
             }
             OVERLAYS.put(token, overlay);
-            overlay.attach(activity);
+            if (ready) {
+                overlay.attach(activity);
+                watchMemory(activity);
+            }
             opened(token);
-            watchMemory(activity);
         });
     }
 
@@ -201,6 +207,7 @@ public final class GpuOverlays {
         Activity activity = LxApp.getCurrentActivity();
         if (activity == null) return;
         if (prewarmedHost != null && prewarmedHost != activity) dropPrewarmed();
+        if (!OVERLAYS.isEmpty()) watchMemory(activity);
         for (Overlay overlay : OVERLAYS.values()) overlay.attach(activity);
     }
 

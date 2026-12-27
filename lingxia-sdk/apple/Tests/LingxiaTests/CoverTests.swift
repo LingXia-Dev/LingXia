@@ -244,6 +244,49 @@ final class CoverTests: XCTestCase {
         XCTAssertEqual(closed, 1)
     }
 
+    func testFirstWindowWaitsForContentOnceEvenWhenOrderedBehind() {
+        let host = makeHost()
+        defer { host.orderOut(nil) }
+        host.waitForLaunch(home: true, cover: false)
+        host.orderBack(nil)
+        XCTAssertTrue(host.isVisible)
+        XCTAssertEqual(host.alphaValue, 0)
+        XCTAssertFalse(host.canBecomeKey)
+        host.comeIntoSight(coverDrawn: true)
+        XCTAssertEqual(host.alphaValue, 1)
+        XCTAssertFalse(host.ignoresMouseEvents)
+        host.waitForLaunch(home: true, cover: true)
+        XCTAssertEqual(host.alphaValue, 1)
+    }
+
+    func testNoHomeAndAFirstFrameBeforeShowNeedNoWait() {
+        let native = makeHost(), ready = makeHost()
+        native.waitForLaunch(home: false, cover: false)
+        ready.comeIntoSight(coverDrawn: true)
+        ready.waitForLaunch(home: true, cover: false)
+        XCTAssertEqual([native.alphaValue, ready.alphaValue], [1, 1])
+    }
+
+    func testANewWindowAfterHomeDrewDoesNotWaitForAnotherSignal() {
+        let seen = LingXiaSplashOverlay.homeReadySeen
+        defer { LingXiaSplashOverlay.homeReadySeen = seen }
+        LingXiaSplashOverlay.notifyHomeReady()
+        let host = makeHost()
+        host.waitForLaunch(home: true, cover: true)
+        XCTAssertEqual(host.alphaValue, 1)
+        XCTAssertFalse(host.ignoresMouseEvents)
+    }
+
+    func testFirstWindowWithoutAFrameComesUpAtTheDeadline() async throws {
+        let host = makeHost()
+        host.waitForLaunch(home: true, cover: false, timeout: 0)
+        XCTAssertEqual(host.alphaValue, 0)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(host.alphaValue, 1)
+        XCTAssertFalse(host.ignoresMouseEvents)
+        XCTAssertTrue(host.canBecomeKey)
+    }
+
     func testAnOpeningWindowDoesNotWaitForADrawer() {
         let host = makeHost()
         let drawer = makePopup(cover: true)

@@ -3575,6 +3575,12 @@ impl LxApp {
         window_controller(PRIMARY_WINDOW, &self.platform).replace_host_mains(registrations)
     }
 
+    pub(crate) fn set_declared_start(&self, url: String) {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let mut starts = controller.declared_starts.lock().unwrap();
+        starts.insert(self.appid.clone(), url);
+    }
+
     /// The page the host configuration declares this lxapp to start at as a main.
     pub(crate) fn declared_start(&self) -> Option<String> {
         let controller = window_controller(PRIMARY_WINDOW, &self.platform);

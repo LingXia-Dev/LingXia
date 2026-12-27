@@ -392,6 +392,8 @@ declare module 'liblingxia.so' {
    */
   export function getNavigationBarState(appid: string, path: string): NavigationBarState;
 
+  export function openInitialHome(): boolean;
+
   /**
    * Notify that LxApp was opened
    * @param appid - LxApp ID

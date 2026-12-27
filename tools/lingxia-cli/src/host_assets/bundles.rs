@@ -63,6 +63,46 @@ fn plugin_output_dir(
     }
 }
 
+pub(super) fn validate_home_page(
+    config: &LingXiaConfig,
+    platforms: &[crate::platform::detector::PlatformType],
+    dist: &Path,
+) -> Result<()> {
+    let home = config
+        .app
+        .as_ref()
+        .and_then(|app| app.home_app_id.as_deref())
+        .map(str::trim);
+    for surface in config.surfaces.iter().flatten() {
+        let Some(page) = surface.page.as_deref().map(str::trim) else {
+            continue;
+        };
+        if surface.role != crate::config::SurfaceRole::Main
+            || surface.lxapp.as_deref().map(str::trim) != home
+            || !platforms.iter().any(|platform| {
+                crate::config::surface_available_for_target(surface, platform.as_str())
+            })
+        {
+            continue;
+        }
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(dist.join("lxapp.json"))?)?;
+        let names: Vec<_> = manifest["pages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry["name"].as_str())
+            .collect();
+        if !names.contains(&page) {
+            return Err(anyhow!(
+                "surfaces: home page '{page}' is missing from lxapp.json. Available pages: {}",
+                names.join(", ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn prepare_home_app_bundle(
     project_root: &Path,
     config: &LingXiaConfig,
@@ -888,6 +928,33 @@ fn is_apple_junk_entry(name: &std::ffi::OsStr) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_home_main_must_name_a_page_in_the_built_bundle() {
+        use crate::platform::detector::PlatformType;
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("lxapp.json"),
+            r#"{"pages":[{"name":"list"},{"name":"chat"}]}"#,
+        )
+        .unwrap();
+        let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
+        config.surfaces = Some(
+            serde_json::from_value(serde_json::json!([
+                {"lxapp":"home", "role":"main", "page":"inbox", "platforms":["android"]}
+            ]))
+            .unwrap(),
+        );
+        let check = |platform| validate_home_page(&config, &[platform], dir.path());
+        check(PlatformType::Ios).unwrap();
+        let error = check(PlatformType::Android).unwrap_err().to_string();
+        assert!(
+            error.contains("inbox") && error.contains("list, chat"),
+            "{error}"
+        );
+        config.surfaces.as_mut().unwrap()[0].page = Some("chat".into());
+        validate_home_page(&config, &[PlatformType::Android], dir.path()).unwrap();
+    }
+
     #[test]
     fn only_a_dev_session_build_leaves_the_bundle_dist() {
         let bundle = Path::new("/p/lxapp");

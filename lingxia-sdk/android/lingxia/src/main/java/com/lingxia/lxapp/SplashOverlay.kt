@@ -262,7 +262,7 @@ internal object SplashOverlay {
     /** Protect the home cold start, including hosts without splash resources. */
     fun attachIfNeeded(activity: Activity, appId: String) {
         if (shownThisProcess || homeReadySeen) return
-        if (appId != LxApp.homeAppId) {
+        if (appId != LxApp.homeAppId && !launchActive()) {
             android.util.Log.i(
                 "SplashOverlay",
                 "skipped: appId=$appId home=${LxApp.homeAppId}"
@@ -278,6 +278,7 @@ internal object SplashOverlay {
 
         val cover = launchCover
         if (cover == null) {
+            if (launchBackground == null && !launchActive()) return
             // API 21/22 retains the theme's starting window; API 31+ retains
             // the system splash. Neither needs custom splash resources.
             placeholderActive = true

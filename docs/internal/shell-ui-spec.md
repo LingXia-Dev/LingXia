@@ -962,13 +962,15 @@ entries draws them itself. With more than one main, a drawer button showing
 their count opens the switcher.
 
 Android system Back handles overlays first, then the active lxapp's page
-history and leave guard. At a guest root it dismisses that guest. At another
-root page of the home lxapp it returns to the configured entry page; another
-Back at that entry backgrounds the host task, preserving its session and
-process. Only that explicit root outcome permits backgrounding: an empty
-stack, missing app, or failed navigation must not leave the host. Navbar Back
-remains page navigation. Three-button Back and the Android back gesture use
-the same dispatcher; this does not implement predictive-back animations.
+history and leave guard. At a guest root it dismisses that guest. At a start
+page (initial, declared or chosen by `onLaunch`) or a reset root, Back backgrounds
+the host task, preserving its session and process. At another root page of the
+home lxapp, Back and Home return to its declared start page and params, or its
+initial page if none is declared. Only an explicit root outcome
+permits backgrounding. An empty stack, missing app, or failed navigation must
+not leave the host. Navbar Back remains page navigation. Three-button Back
+and the Android back gesture use the same dispatcher. This does not implement
+predictive-back animations.
 
 ### 9.2 Asides
 

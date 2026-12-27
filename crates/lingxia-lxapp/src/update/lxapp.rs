@@ -37,6 +37,8 @@ struct BoundLxAppUpdateHost {
     target_appid: String,
     release_type: Channel,
     current_version_hint: Option<String>,
+    // UpdateError folds a failed provider request into an internal error, losing the notice.
+    check_error: std::sync::OnceLock<lingxia_error::Error>,
 }
 
 impl BoundLxAppUpdateHost {
@@ -51,6 +53,7 @@ impl BoundLxAppUpdateHost {
             target_appid,
             release_type,
             current_version_hint,
+            check_error: Default::default(),
         }
     }
 
@@ -113,9 +116,16 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
         current_version: Option<&'a str>,
     ) -> BoxFuture<'a, Result<Option<UpdatePackageInfo>, UpdateError>> {
         Box::pin(async move {
+            let _ = crate::__private::ON_NETWORK_NEEDED.try_with(|release| release());
             self.manager()
                 .check_latest_update(&self.target_appid, self.release_type, current_version)
                 .await
+                .inspect_err(|error| {
+                    use lingxia_error::code;
+                    if matches!(error.code(), code::NETWORK | code::TIMEOUT) {
+                        let _ = self.check_error.set(error.clone());
+                    }
+                })
                 .map_err(update_error)
         })
     }
@@ -486,14 +496,19 @@ pub async fn ensure_first_install(
             tokio::task::spawn_blocking(move || lxapp_runtime::prepare_dev_bundle_source(&appid))
                 .await;
     }
-    lingxia_update::ensure_lxapp_first_install(&BoundLxAppUpdateHost::new(
+    let host = BoundLxAppUpdateHost::new(
         current_lxapp.clone(),
         target_appid.to_string(),
         release_type,
         None,
-    ))
-    .await
-    .map_err(Into::into)
+    );
+    lingxia_update::ensure_lxapp_first_install(&host)
+        .await
+        .map_err(|error| {
+            host.check_error
+                .into_inner()
+                .unwrap_or_else(|| error.into())
+        })
 }
 
 fn bundled_lxapp_available(current_lxapp: &Arc<lxapp_runtime::LxApp>, target_appid: &str) -> bool {

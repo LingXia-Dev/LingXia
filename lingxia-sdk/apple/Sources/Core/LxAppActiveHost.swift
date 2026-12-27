@@ -14,6 +14,54 @@ enum LxAppActiveHost {
     static var activeShell: LxAppShell? { activeShellRef }
     static var activeController: LxAppController? { activeControllerRef }
 
+    // A retained controller receives the session events. A transient iOS shell uses the platform host.
+    private static weak var initialController: LxAppController?
+    #if os(iOS)
+    // A foreground retry has no new request to tell it which controller to use.
+    private static weak var retryController: LxAppController?
+    #endif
+
+    @discardableResult
+    static func requestHome(using controller: LxAppController?, waitForOpen: Bool = false) -> Bool {
+        guard openInitialHome(waitForOpen) else { return false }
+        if let controller {
+            initialController = controller
+            #if os(iOS)
+            retryController = controller
+            #endif
+        }
+        return true
+    }
+
+    static func controllerForOpen(appId: String, presentation: Int32) -> LxAppController? {
+        guard presentation == 0 else { return activeController }
+        let controller = activeController ?? initialController
+        if appId == LxAppCore.getHomeLxAppId() { initialController = nil }
+        return controller
+    }
+
+    static func controllerForClose(appId: String, sessionId: UInt64) -> LxAppController? {
+        if let activeController { return activeController }
+        let id = LxAppSessionID(rawValue: sessionId)
+        if initialController?.sessions[id]?.appId == appId { return initialController }
+        if activeShell?.controller.sessions[id]?.appId == appId { return activeShell?.controller }
+        return nil
+    }
+
+    static func initialHomeFailed() {
+        initialController?.initialHomeFailed()
+        #if os(iOS)
+        initialController = retryController
+        #else
+        initialController = nil
+        #endif
+        #if os(macOS)
+        activeShell?.pendingInitialMain = nil
+        activeShell?.launchRevealed()
+        LxAppMacAppUIRuntime.active?.initialHomeFailed()
+        #endif
+    }
+
     static func activate(shell: LxAppShell) {
         activeShellRef = shell
         // The home lxapp declares its sidebar actions once, at launch, and the

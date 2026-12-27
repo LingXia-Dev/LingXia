@@ -5842,7 +5842,6 @@ impl LxApp {
             false => self.start_url(),
         };
         let named_start = (startup_options.start_only && names_start).then(|| raw_url.clone());
-        startup_options.page = None;
 
         let resolved = crate::route::resolve_route(self, &raw_url).unwrap_or_else(|e| {
             error!("Failed to resolve startup url '{}': {}", raw_url, e)
@@ -5857,10 +5856,9 @@ impl LxApp {
         });
 
         startup_options.path = resolved.internal_path();
-        if startup_options.query.is_empty()
-            && let Some(query) = resolved.query.clone()
-        {
-            startup_options.query = query;
+        // A removed start page's params must not reach the initial page.
+        if startup_options.page.take().is_some() || startup_options.query.is_empty() {
+            startup_options.query = resolved.query.unwrap_or_default();
         }
 
         {
@@ -6900,6 +6898,7 @@ mod delayed_destroy_tests {
                     path: path.to_string(),
                     query: String::new(),
                     chosen: false,
+                    start: true,
                 });
                 let mut pages = state.pages_by_id.lock().unwrap();
                 pages.insert(page.instance_id_string(), page.clone());

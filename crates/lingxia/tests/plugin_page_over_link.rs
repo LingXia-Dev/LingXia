@@ -367,6 +367,213 @@ async fn two_pages_and_an_open_of_home_meanwhile_launch_it_once() {
     assert!(app(HOME).is_opened());
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_dialog_brings_up_the_start_page_and_hears_the_answer() {
+    let launch = r#"
+        if (await lx.ui.confirm("continue?")) hear("confirmed");
+        return { page: "welcome" };
+    "#;
+    let _phone = starts(launch).await;
+    let start = std::time::Instant::now();
+    lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+    assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(dialogs().is_empty());
+    reports(HOME, "");
+    assert_eq!(app(HOME).get_page_stack_paths(), ["pages/home/index.js"]);
+    answers("continue?", FeedbackAnswer::Confirmed).await;
+    heard(HOME, "confirmed").await;
+    until("late launch page", async || {
+        (app(HOME).peek_current_page_path().as_deref() == Some("pages/welcome/index.js"))
+            .then_some(())
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn control_logic_can_navigate_without_ever_opening_home() {
+    use lingxia_platform::fake::Call;
+    use lingxia_platform::traits::links::OpenUrlTarget;
+
+    let launch = format!(
+        r#"
+        await lx.nav.go({{ declared: "tools" }});
+        await lx.nav.go({{ url: "https://example.com/help" }});
+        await lx.nav.go({{ app: "{LINKED}" }});
+        hear("done");
+    "#
+    );
+    let phone = starts(&launch).await;
+    phone.store.make_live(HOME).unwrap();
+    let home = app(HOME);
+    assert!(home.is_control_app());
+    home.register_host_native_aside_declaration("tools", "tools", "end");
+    let platform = phone.store.platform();
+    let before = platform.calls().len();
+    phone.store.start_logic(HOME).unwrap();
+    assert_eq!(heard(HOME, "done").await, json!(["launch", "done"]));
+    assert!(!home.is_opened());
+    assert!(home.get_page_stack_paths().is_empty());
+    let calls = platform.calls();
+    let calls = &calls[before..];
+    assert!(calls.contains(&Call::Other {
+        method: "ensure_managed_surface_provider",
+    }));
+    assert!(calls.contains(&Call::OpenUrl {
+        url: "https://example.com/help".into(),
+        target: OpenUrlTarget::SelfTarget,
+    }));
+    assert!(
+        calls
+            .iter()
+            .any(|call| matches!(call, Call::ShowApp { app, .. } if app == LINKED))
+    );
+    reports(LINKED, "");
+    assert_eq!(current(), LINKED);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declaration_and_a_url_each_wait_for_the_start_page() {
+    for (target, method) in [
+        ("{ declared: 'tools' }", "ensure_managed_surface_provider"),
+        ("{ url: 'https://example.com/help' }", "open_url"),
+    ] {
+        let launch = format!("await lx.nav.go({target}); hear('done');");
+        let phone = starts(&launch).await;
+        phone.store.make_live(HOME).unwrap();
+        let home = app(HOME);
+        home.register_host_native_aside_declaration("tools", "tools", "end");
+        let platform = phone.store.platform();
+        let before = platform.calls_to(method).len();
+        lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+        assert_eq!(platform.calls_to(method).len(), before, "{target}");
+        reports(HOME, "");
+        heard(HOME, "done").await;
+        assert_eq!(platform.calls_to(method).len(), before + 1, "{target}");
+        assert_eq!(home.get_page_stack_paths(), ["pages/home/index.js"]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_asked_for_at_launch_opens_over_the_start_page() {
+    for launch in [
+        format!("await lx.nav.go({{ app: '{LINKED}' }});"),
+        format!(
+            "await lx.control.workspace.open({{ app: '{LINKED}' }}, {{ placement: 'main' }}).opened;"
+        ),
+    ] {
+        let phone = starts(&launch).await;
+        let platform = phone.store.platform();
+        let shows = || platform.calls_to("show_lxapp");
+        let before = shows().len();
+        lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+        assert_eq!(shows().len(), before + 1);
+        reports(HOME, "");
+        until("guest over home", async || {
+            (shows().len() == before + 2).then_some(())
+        })
+        .await;
+        reports(LINKED, "");
+        assert_eq!(current(), LINKED);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn launch_cannot_put_a_page_under_the_start_page() {
+    let launch = r#"
+        for (const move of [
+            () => lx.nav.go({ page: "welcome" }),
+            () => lx.nav.go({ page: "welcome" }, { replace: true }),
+            () => lx.nav.reset({ page: "welcome" }),
+            () => lx.nav.open({ page: "welcome" }).result,
+        ]) {
+            try { await move(); }
+            catch (error) { hear([error.code, error.message.includes("onLaunch") && error.message.includes("onOpen")]); }
+        }
+        hear("done");
+    "#;
+    let _phone = starts(launch).await;
+    opens(HOME);
+    let refused = json!(["E_INVALID_STATE", true]);
+    let whole = json!([
+        "launch",
+        refused,
+        refused,
+        refused,
+        refused,
+        "done",
+        "show open"
+    ]);
+    assert_eq!(heard(HOME, "done").await, whole);
+    assert_eq!(app(HOME).get_page_stack_paths(), ["pages/home/index.js"]);
+    assert!(app(HOME).get_page("pages/welcome/index.js").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_after_launch_waits_for_the_host_if_it_must() {
+    let launch = r#"
+        void new Promise(done => { globalThis.checked = done; }).then(() => {
+            hear("reset");
+            return lx.nav.reset({ page: "welcome" });
+        }).then(() => hear("done"), e => hear(e.code));
+    "#;
+    for host_first in [false, true] {
+        let _phone = starts(launch).await;
+        let home = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+        if host_first {
+            reports(HOME, "");
+        }
+        home.eval_logic("checked(); true".into()).await.unwrap();
+        if !host_first {
+            assert_eq!(heard(HOME, "reset").await, json!(["launch", "reset"]));
+            assert!(home.get_page_stack_paths().is_empty());
+            reports(HOME, "");
+        }
+        heard(HOME, "done").await;
+        assert_eq!(home.get_page_stack_paths(), ["pages/welcome/index.js"]);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_launch_toast_shows_over_the_page_returned_as_the_root() {
+    use lingxia_platform::fake::Call;
+
+    let phone = starts("lx.ui.toast('expired'); return { page: 'welcome' };").await;
+    let home = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+    let shows = phone.store.platform().calls_to("show_lxapp");
+    assert!(matches!(shows.last(), Some(Call::ShowApp { app, page, .. })
+        if app == HOME && page.contains(":pages/welcome/index.js")));
+    assert!(toasts().is_empty());
+    reports(HOME, "pages/welcome/index.js");
+    until("toast", async || (!toasts().is_empty()).then_some(())).await;
+    assert_eq!(toasts(), [(HOME.into(), "expired".into())]);
+    assert_eq!(home.get_page_stack_paths(), ["pages/welcome/index.js"]);
+    let back = home.on_lxapp_event_result(LxAppUiEventType::BackPress, String::new());
+    assert_eq!(back, LxAppUiEventResult::BackgroundHost);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dialog_can_be_aborted_before_the_host_reports_the_page() {
+    let launch = r#"
+        const stop = new AbortController();
+        globalThis.cancel = () => stop.abort();
+        const signal = stop.signal;
+        const code = error => error.code;
+        const answers = await Promise.all([
+            lx.ui.confirm("continue?", { signal }).catch(code),
+            lx.ui.actionSheet({ items: [{ id: "a", label: "A" }], signal }).catch(code),
+        ]);
+        hear(answers.join(" "));
+    "#;
+    let _phone = starts(launch).await;
+    let home = lxapp::open_lxapp(HOME, lxapp::LxAppStartupOptions::new("")).unwrap();
+    home.eval_logic("cancel(); true".into()).await.unwrap();
+    let aborted = heard(HOME, "E_ABORT E_ABORT").await;
+    assert_eq!(aborted, json!(["launch", "E_ABORT E_ABORT"]));
+    reports(HOME, "");
+    heard(HOME, "show open").await;
+    assert!(dialogs().is_empty());
+}
+
 /// The start page home's `onLaunch` picks waits for home to open; nothing of it shows before.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_page_its_launch_picks_comes_when_home_opens() {
@@ -423,6 +630,7 @@ async fn its_launch_calls_native_extensions_and_shows_nothing() {
     let mut page = sign_in(SHEET).await.unwrap();
     let whole = json!(["launch", "registered", "appClosed"]);
     assert_eq!(heard(HOME, "appClosed").await, whole);
+    assert!(dialogs().is_empty());
 
     // Once the person dismissed the page, home is closed as before, though its opener still has it.
     assert_eq!(back(&app(HOME)), LxAppUiEventResult::Handled);
@@ -430,6 +638,51 @@ async fn its_launch_calls_native_extensions_and_shows_nothing() {
     let again = r#"__lingxiaNative.invoke("push.register").then(() => "in", error => error.code)"#;
     let again = app(HOME).eval_logic(again.into()).await.unwrap();
     assert_eq!(again, json!("E_NOT_FOUND"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn home_still_opens_when_an_update_removed_its_declared_page() {
+    for by_host in [true, false] {
+        let phone = starts("").await;
+        phone.store.make_live(HOME).unwrap();
+        let missing =
+            lxapp::LxAppStartupOptions::for_page(Some("inbox"), Some(&json!({"id": 42}))).unwrap();
+        assert!(missing.resolved_url(&app(HOME)).is_err());
+        let declared = missing.start_only();
+        if by_host {
+            lxapp::__private::declare_home_start(&app(HOME), &declared);
+            opens(HOME);
+        } else {
+            lxapp::open_lxapp(HOME, declared).unwrap();
+            reports(HOME, "pages/home/index.js");
+        }
+        assert_eq!(
+            app(HOME).nav_current().1,
+            json!({"page": "home", "params": {}})
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn home_keeps_its_declared_page_and_params_after_a_linked_guest_closes() {
+    let phone = starts("").await;
+    phone.store.make_live(HOME).unwrap();
+    let home = app(HOME);
+    let params = json!({"id": 42, "from": "a&b"});
+    let start = lxapp::LxAppStartupOptions::for_page(Some("welcome"), Some(&params)).unwrap();
+    lxapp::__private::declare_home_start(&home, &start.start_only());
+    let link = lxapp::LxAppStartupOptions::new("").set_link_url("https://example.com/".into());
+    let guest = lxapp::open_lxapp(LINKED, link).unwrap();
+    reports(LINKED, "");
+    assert!(!home.is_opened());
+    guest.on_lxapp_closed(guest.session_id());
+    assert_eq!(current(), HOME);
+    reports(HOME, "");
+    assert_eq!(
+        home.nav_current().1,
+        json!({"page": "welcome", "params": params})
+    );
+    lxapp::__private::declare_home_start(&home, &lxapp::LxAppStartupOptions::new(""));
 }
 
 /// However the person leaves the linked lxapp, home is what the host finds to show.

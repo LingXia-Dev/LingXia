@@ -672,23 +672,17 @@ export class Lingxia {
     return '';
   }
 
-  /**
-   * Delivers the link the launch carried, as the cold open; false when there was none or it
-   * did not open, and home opens instead.
-   */
-  public static openLaunchLink(): boolean {
+  /** Deliver before requesting home so the runtime can reserve the first open. */
+  public static openLaunchLink(): void {
     const url: string | null = Lingxia.pendingLaunchLink;
     Lingxia.pendingLaunchLink = null;
     if (!url) {
-      return false;
+      return;
     }
     try {
-      const result: number = onApplinkReceived(url);
-      hilog.info(DOMAIN, TAG, `Launch AppLink processed with result: ${result}`);
-      return result > 0;
+      onApplinkReceived(url);
     } catch (error) {
       LxLog.e(TAG, `Error processing launch AppLink: ${loggableUrl(url)}`);
-      return false;
     }
   }
 

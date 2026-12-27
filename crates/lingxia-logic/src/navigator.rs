@@ -304,6 +304,11 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
         _ => {}
     }
 
+    if options.sheet.is_some() {
+        crate::ui::ensure_may_show(&lxapp, "sheet")?.await?;
+    } else {
+        crate::ui::wait_for_open(&lxapp, "app").await?;
+    }
     do_navigate_to_app(invocation, options).await?;
     Ok(())
 }

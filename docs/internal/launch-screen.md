@@ -24,7 +24,7 @@ Invariants:
 
 The OS composes two frames: the launch frame, then the app's first frame,
 which is the cover (`image`, aspect-fill over the same `background`), held
-until the home page first renders. One shared `background` makes the launch
+until the chosen page first renders. One shared `background` makes the launch
 frame read as the cover's entrance. `background` is the only required field.
 
 The launch frame carries only what the OS can render sharp and on time:
@@ -45,7 +45,8 @@ that reproduces the launch frame exactly.
 
 ## Dismissal
 
-- The signal is the once-per-process home-first-render, held by the core until
+- The signal is the once-per-process first render of home or the main opened by
+  a launch link or notification, held by the core until
   `minDuration` (default 600 ms, capped at 6000 ms) measured from process
   start. Android measures its hold again from the cover's own first draw,
   because its system splash cannot carry the art.
@@ -54,23 +55,15 @@ that reproduces the launch frame exactly.
   a native `Cover` page (see the container doc), whose own first render then
   lifts it — the user goes from the face straight to that page. The cover
   ending unrendered, or `release_launch_hold`, falls back to home.
-- Desktops have no face; there the first window itself waits. Its gate is
-  asked as that window is about to show (Windows: as home is first presented
-  in it), and a `true`, or a `Cover` asked for by then, keeps the window on
-  screen but out of sight and out of reach (macOS: fully transparent; Windows:
-  cloaked, and shown without taking the foreground), until the same signal, so
-  it comes up with the page on it.
-  On macOS a `Cover` asked for later comes over a window already seen. Windows
-  shows no window before home has rendered; a `Cover` asked for in between
-  comes up with it, drawn or not.
+- Desktops have no face. The first window waits for the opening page on
+  screen but out of sight and out of reach (macOS fully transparent, Windows
+  cloaked). The gate is asked before showing it. A `true` or a `Cover` already
+  requested makes the window wait for that cover instead.
 - A desktop's 6 s start as the window is held, and end without any page's
   help: the shell shows, and the `Cover` stays out of sight and out of the way
   until it has drawn.
-- On Windows they start as soon as the first window waits for home, with or
-  without a `Cover`: a home page that reports no frame shows late, never
-  leaves the app without a window. A home page that fails (its recovery panel
-  is up) counts as rendered, so the window comes up with that panel at once.
-  A tray popover and a headless host have no limit.
+- A page that fails counts as rendered so the recovery panel can show at once.
+  A native main without home, a tray popover and a headless host need no home frame.
 - The 6 s timeout dismisses regardless, so a broken home page cannot strand
   the user on the cover.
 - While up, the cover swallows input.
@@ -114,17 +107,16 @@ Generated resource names are the contract between the CLI and the SDKs:
 | Apple | `LingXiaSplashBackground`, `LingXiaSplash`, `LingXiaSplashMark`, `LingXiaSplashGround`, `LingXiaLaunchMark`, storyboard `LingXiaLaunchScreen` |
 | HarmonyOS | `$color:lingxia_splash_background`, `$media:lingxia_splash`, `$media:lingxia_splash_mark`, `$media:lingxia_splash_blank` |
 
-Missing resources disable the runtime half on Apple and HarmonyOS; Android
-still holds the first draw on its normal theme, without a minimum hold. A host
-without `splash:` is unchanged.
+Without splash resources only a cold `quickStart` holds the first frame. iOS
+keeps the window background, HarmonyOS uses `start_window_background` and Android
+holds the first draw on its normal theme. None adds a minimum hold.
 
 On Apple the runtime half must not depend on the compiled asset catalog,
 because `actool` can fail: the cover and mark ship as plain bundle resources
 and the colour as the `LingXiaSplashBackground` Info.plist key. The catalog
 colour is only a fallback when that key is absent.
 
-Desktop shells take no overlay. On macOS the ready signal does nothing unless
-the first window waits for a `Cover`; on Windows it shows the first home
+Desktop shells take no overlay. On Windows the ready signal shows the first home
 window (`window_host/first_window.rs`), which every launch cloaks for two DWM
 passes so that its parts appear together. The app's own cloak is not a hidden
 page: only one that Windows sets, for another virtual desktop, sends `onHide`.

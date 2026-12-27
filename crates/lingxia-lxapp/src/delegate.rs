@@ -191,6 +191,7 @@ impl LxApp {
         path: &str,
         query: &str,
         presented: Option<&lxapp::launch::FirstPage>,
+        reset_root: bool,
     ) -> Option<PageInstance> {
         for _ in 0..2 {
             // Before a page is made that nobody would show.
@@ -205,7 +206,7 @@ impl LxApp {
                 None => Some(query),
             };
             let page = existing.unwrap_or_else(|| self.get_or_create_page(path));
-            if self.fill_empty_page_stack(&page, false) {
+            if self.fill_empty_page_stack(&page, reset_root) {
                 if let Some(params) = params {
                     page.set_query(params.to_owned());
                 }
@@ -303,6 +304,7 @@ impl LxApp {
         let mut asked = None;
         if filling {
             let mut query = resolved.query.clone();
+            let mut at_start = false;
             if was_already_opened {
                 // A browser start page can keep the session after its window closes.
                 query.get_or_insert_with(|| {
@@ -310,7 +312,10 @@ impl LxApp {
                 });
             } else {
                 let start = self.start_page();
-                if presented.is_none() && !start.0.is_empty() {
+                if let Some(first) = &presented {
+                    at_start = first.start;
+                } else if !start.0.is_empty() {
+                    at_start = true;
                     // Counted before a start page is taken: a late pick of `onLaunch` gives way.
                     if host_named
                         && (reported_path != start.0
@@ -328,7 +333,8 @@ impl LxApp {
                 }
             }
             let query = query.unwrap_or_default();
-            match self.install_first_page(&resolved_path, &query, presented.as_ref()) {
+            let reset_root = self.is_home_lxapp && !keeps_main && at_start;
+            match self.install_first_page(&resolved_path, &query, presented.as_ref(), reset_root) {
                 None => {
                     front = self.current_page().ok();
                     resolved_path.clear();
@@ -728,10 +734,9 @@ impl LxApp {
         self.user_leave(LeaveReason::Home).is_ok()
     }
 
-    /// Reset to the entry page in-session: SwitchTab when the initial route is
-    /// a tab page, reLaunch otherwise. Clears the page stack either way.
+    /// Clear the stack and return to the start page, switching tabs when it is a tab.
     fn go_home(self: &Arc<Self>) -> Result<(), lingxia_error::Error> {
-        let home_route = self.config().get_initial_route();
+        let (home_route, query) = self.start_page();
         let Some(path) = self.peek_current_page_path() else {
             return Ok(());
         };
@@ -745,7 +750,12 @@ impl LxApp {
         let page = self
             .get_page(&path)
             .unwrap_or_else(|| self.get_or_create_page(&path));
-        page.navigate_to_url(&home_route, navigate_type).map(drop)
+        let url = if query.is_empty() {
+            home_route
+        } else {
+            format!("{home_route}?{query}")
+        };
+        page.navigate_to_url(&url, navigate_type).map(drop)
     }
 
     /// Handle navigation bar button click
@@ -818,12 +828,11 @@ impl LxApp {
             return LxAppUiEventResult::Handled;
         }
 
-        // Startup/teardown may have no page yet. Only a resolved initial or reset root
-        // authorizes leaving the host; a runtime-opened non-initial root goes home first.
+        // Startup/teardown may have no page yet. Only a resolved root can leave the host.
         let Ok(page) = self.current_page() else {
             return LxAppUiEventResult::Unhandled;
         };
-        if page.path() != self.config().get_initial_route() && !page.is_reset_root() {
+        if page.path() != self.start_page().0 && !page.is_reset_root() {
             return self.go_home().is_ok().into();
         }
         LxAppUiEventResult::BackgroundHost
@@ -1000,10 +1009,10 @@ mod more_action_tests {
 
 #[cfg(test)]
 mod back_press_tests {
-    use crate::LxAppUiEventResult;
     use crate::appservice::LxAppWorkers;
     use crate::lxapp::{AppSessionClass, LxApp, TestApp, register_synthetic_lxapp};
     use crate::page::LeaveGuard;
+    use crate::{LxAppUiEventResult, PageNamedBy};
     use std::sync::Arc;
 
     #[test]
@@ -1184,6 +1193,28 @@ mod back_press_tests {
     }
 
     #[test]
+    fn back_from_the_page_chosen_at_launch_does_not_open_home() {
+        let f = BackFixture::new(true);
+        f.app
+            .launch_gate
+            .launched(Some(r#"{"page":"onboarding"}"#.into()));
+        let first = f
+            .app
+            .await_first_page(f.app.start_page(), false, false, None);
+        let path = first.path.clone();
+        f.app.state.lock().unwrap().presents = Some(first);
+        f.app
+            .clone()
+            .opened_by_host(path, f.app.session_id(), PageNamedBy::Runtime);
+        assert_eq!(
+            f.app.handle_back_press(),
+            LxAppUiEventResult::BackgroundHost
+        );
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(ONBOARDING));
+        assert_eq!(f.app.get_page_stack_size(), 1);
+    }
+
+    #[test]
     fn back_on_reset_root_to_non_initial_page_backgrounds_host() {
         let f = BackFixture::new(true);
         f.push(HOME);
@@ -1217,7 +1248,54 @@ mod back_press_tests {
     #[test]
     fn back_on_runtime_opened_non_initial_root_goes_home() {
         let f = BackFixture::new(true);
-        f.push(ONBOARDING);
+        let first = f
+            .app
+            .await_first_page((ONBOARDING.into(), "id=42".into()), true, true, None);
+        assert_back_goes_home(&f, first);
+    }
+
+    #[test]
+    fn back_and_home_from_a_link_return_to_the_declared_tab() {
+        for back in [true, false] {
+            let f = BackFixture::new(true);
+            f.app.set_declared_start(format!("{OTHER}?from=start"));
+            f.push(HOME);
+            if back {
+                assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+            } else {
+                f.app.go_home().unwrap();
+            }
+            assert_eq!(f.app.get_page_stack_paths(), [OTHER]);
+            let page = f.app.current_page().unwrap();
+            assert_eq!(page.get_page_state().unwrap().query["from"], "start");
+            assert_eq!(
+                f.app.handle_back_press(),
+                LxAppUiEventResult::BackgroundHost
+            );
+        }
+    }
+
+    #[test]
+    fn back_from_the_answer_to_a_link_goes_home() {
+        use crate::lxapp::launch::Answer;
+        let f = BackFixture::new(true);
+        let gate = &f.app.launch_gate;
+        let number = gate.begin();
+        let answer = Answer::Target(r#"{"page":"onboarding"}"#.into());
+        gate.record(number, &answer, true);
+        let first = f
+            .app
+            .await_first_page(f.app.start_page(), true, false, Some(number));
+        assert_back_goes_home(&f, first);
+    }
+
+    fn assert_back_goes_home(f: &BackFixture, first: crate::lxapp::launch::FirstPage) {
+        let path = first.path.clone();
+        f.app.state.lock().unwrap().presents = Some(first);
+        f.app
+            .clone()
+            .opened_by_host(path, f.app.session_id(), PageNamedBy::Runtime);
+        assert_eq!(f.app.peek_current_page_path().as_deref(), Some(ONBOARDING));
         assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
         assert_eq!(f.app.peek_current_page_path().as_deref(), Some(HOME));
         assert_eq!(f.app.get_page_stack_size(), 1);

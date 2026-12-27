@@ -1054,6 +1054,7 @@ fn register_generated_mains(owner_app_id: &str, mains: &[GeneratedMainSurface]) 
                     )
                     .map_err(WindowsHostError::InvalidUi)?;
                     let path = options
+                        .start_only()
                         .resolved_url(&app)
                         .map_err(|error| WindowsHostError::InvalidUi(error.to_string()))?;
                     lingxia_surface::SurfaceContent::Lxapp {

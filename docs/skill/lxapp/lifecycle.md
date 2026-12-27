@@ -44,7 +44,7 @@ page instance. They advance independently.
   });
   ```
 
-  The first frame is not held: the page paints its initial `data` meanwhile.
+  Once chosen, the page can paint its initial `data` while `onLoad` waits.
   A GPU page marks its loading skeleton `<page aria-busy>`: on a first visit
   the previous page stays on screen for up to 500 ms while it is busy, so data
   that comes fast opens straight on the content.
@@ -90,7 +90,7 @@ page instance. They advance independently.
 - **Every page, link or params asked from outside goes to `onOpen({ link, page, params })` first,**
   whether the lxapp was open or not. Return nothing to open it, a target to open that instead
   (`reuse: true` may go with a page), `'handled'` to open nothing. If it throws, nothing asked for
-  opens. Return the target: before the first page there is no stack, so `lx.nav.go` fails in here.
+  opens. In a cold open, return the page instead of moving the stack.
   `page` is `null` for a link that names no page of the lxapp's own.
 
   It does not hear: the icon, the tray, a `page` declared in `lingxia.yaml`, a restart, your own
@@ -162,12 +162,8 @@ page instance. They advance independently.
 - **`onLaunch` may pick the start page,** which shows when nothing asked for
   opens: return a page or tab target (local decisions only). Closed and opened again with its
   Logic alive, the lxapp starts at its own first page, and no hook can return to the last one.
-- **Home's `onLaunch` may run before home is ever seen,** when a link opened another lxapp and the
-  host shows a plugin page over it. The start page it picks and `onShow` come when home opens;
-  a toast, dialog or surface it asks for before fails with `appClosed`; uncaught, that ends
-  `onLaunch` for good. Ask in `onShow`.
-  The picked page may be out of date by then: a sign-in page checks in `onLoad` whether somebody has
-  signed in meanwhile, and goes on.
+- **Logic can start alone**, for control or a plugin page. Dialogs, sheets, toasts and page surfaces then fail with `appClosed`. Ask in `onShow`.
+  A page picked then may be stale when home opens. Control Logic can still open other apps, declared surfaces and URLs.
 - **`onLaunch` runs once per Logic start.** Restarts start Logic again:
   - `lx.app.update.apply()` closes the session (`onHide`, `close`) and opens
     a new one: `onLaunch`, `onShow` (`open`), then the initial page's `onLoad`.
@@ -180,15 +176,18 @@ page instance. They advance independently.
 ## Cold open
 
 1. The previous main, if any: `App.onHide` (`switchAway`).
-2. `App.onLaunch()`, then `App.onOpen` if something is asked. Together they hold the first page
-   for at most 1.5 s.
+2. `App.onLaunch()`, then `App.onOpen` if something is asked. If `onLaunch` throws or is late,
+   the declared or initial page remains the start page.
 3. `App.onShow` (`open`).
 4. First page: `onLoad(params)` → `onShow` → `onReady`.
 
-In time, their page is the first one, and Back leaves the lxapp. Later, the start page shows,
-`onShow` runs, and the page opens over it when the answer comes. The host's home lxapp is not
-held: its start page may show at once and theirs opens over it. So `App.onShow` may run before
-either has finished; a page's `onLoad` never runs before `onLaunch` has.
+Back leaves the host at a home start page. From a requested page or an `onOpen` answer it goes home.
+While `onLaunch` and `onOpen` decide (up to 1.5 s together), return the page instead of moving the stack.
+Stack moves (`go`, `open`, `reset`) fail with `E_INVALID_STATE` until then.
+A dialog, action sheet, surface, URL or another lxapp brings up the start page at once. A late choice opens over it.
+A toast waits for whichever page comes first. `onLoad` still waits for `onLaunch`.
+
+On macOS a tray, a main with `launch: false` or a guest launch main can show its page before the choice.
 
 Other tab pages may be preloaded but get no hook until first selected.
 

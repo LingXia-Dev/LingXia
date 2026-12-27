@@ -1013,7 +1013,7 @@ pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
 /// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
 /// @throws {E_NOT_FOUND} The app is not installed and nothing can install it (`reason` `'appNotInstalled'`), or the update provider has no package for it on this channel.
 /// @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses, and must be republished; `reason` is `'appIncompatible'`.
-/// @throws {E_INVALID_STATE} The app is the root main surface and cannot change role (`reason` `'rootSurfaceLocked'`), or is already open in the other role (`'appOpenInOtherRole'`).
+/// @throws {E_INVALID_STATE} The app is the root main surface and cannot change role (`reason` `'rootSurfaceLocked'`), is already open in the other role (`'appOpenInOtherRole'`), or this app's pending open failed (`'appClosed'`).
 fn open_app(ctx: &JSContext, target: JSValue, options: Option<JSValue>) -> JSResult<JSObject> {
     let (invocation, (target, app_id, options)) =
         authorization::require_before_decode(ctx, LogicRoute::SurfaceOpenApp, || {
@@ -1642,6 +1642,7 @@ async fn open_app_spec(
         ));
     }
     let edge = read_validated_edge(spec)?;
+    crate::ui::wait_for_open(&lxapp, "app").await?;
     let live_region = lxapp::open_region(&app_id);
     let requested_role = match read_optional_string(spec, "placement")?
         .as_deref()
@@ -1806,6 +1807,7 @@ async fn open_declared_surface_spec(
     let edge = read_validated_edge(spec)?;
     let requested_role = read_optional_managed_role(spec)?;
     let lxapp = LxApp::from_ctx(ctx)?;
+    crate::ui::wait_for_open(&lxapp, "declared surface").await?;
     let id = id.trim();
     if id.is_empty() {
         return Err(surface_error(
@@ -2809,6 +2811,7 @@ async fn open_url_in_browser(
     url: String,
     aside: bool,
 ) -> JSResult<JSValue> {
+    crate::ui::wait_for_open(lxapp, "url").await?;
     let opened = lxapp
         .platform
         .open_url(OpenUrlRequest {
@@ -2850,6 +2853,7 @@ async fn open_surface(
     prepared: Option<PreparedPage>,
 ) -> JSResult<OpenedSurface> {
     let lxapp = LxApp::from_ctx(&ctx)?;
+    crate::ui::ensure_may_show(&lxapp, "surface")?.await?;
     let (mut request, chrome) = parse_surface_options(&lxapp, &options)?;
     request.id = format!("surface-{}", Uuid::new_v4().simple());
     let requested_surface_id = request.id.clone();

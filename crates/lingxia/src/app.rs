@@ -361,7 +361,13 @@ pub fn foreground_changes() -> Changes<bool> {
 pub(crate) fn set_foreground(foreground: bool) {
     #[cfg(feature = "webview")]
     lxapp::set_app_in_front(foreground);
+    #[cfg(any(target_os = "ios", target_env = "ohos"))]
+    let returning = foreground && !is_foreground();
     FOREGROUND.set(foreground);
+    #[cfg(any(target_os = "ios", target_env = "ohos"))]
+    if returning {
+        crate::bootstrap::retry_initial_home();
+    }
 }
 
 /// [`set_foreground`] holding an OS grace period: `release` runs once every

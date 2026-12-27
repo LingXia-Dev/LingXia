@@ -168,6 +168,9 @@ internal object NativeApi {
             ?.takeIf { it.isNotEmpty() }
             ?.let { runCatching { android.graphics.Color.parseColor(it) }.getOrNull() }
 
+    @JvmStatic
+    external fun openInitialHome(): Boolean
+
     /**
      * Notify native layer that an LxApp has been opened
      * @param appId The ID of the opened app

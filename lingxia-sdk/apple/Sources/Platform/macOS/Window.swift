@@ -366,7 +366,19 @@ class LxAppWindow: PlacedWindow {
 
     // MARK: - Out of sight
 
-    /// This window and those over it while they wait for a cover, as each was before. They are on
+    private var launchDecided = false
+
+    func waitForLaunch(home: Bool, cover: @autoclosure () -> Bool, timeout: TimeInterval = 6) {
+        guard !launchDecided else { return }
+        launchDecided = true
+        guard !LingXiaSplashOverlay.homeReadySeen, cover() || home else { return }
+        keepOutOfSight()
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            self?.comeIntoSight(coverDrawn: false)
+        }
+    }
+
+    /// This window and those over it while they wait for content, as each was before. They are on
     /// screen all the while, so that their pages draw.
     private var unseen: [(window: NSWindow, alpha: CGFloat, ignoredMouse: Bool)] = []
     /// The cover the wait ended without.
@@ -394,6 +406,7 @@ class LxAppWindow: PlacedWindow {
     /// has not drawn stays out of sight, and in nobody's way, until it has. Nobody waits for a
     /// float the user may dismiss.
     func comeIntoSight(coverDrawn: Bool) {
+        launchDecided = true
         guard !unseen.isEmpty else { return }
         undrawnCover = coverDrawn ? nil : childWindows?.lazy.compactMap { $0 as? PopupWindow }
             .last { $0.isCover && $0.dismiss == nil }
@@ -403,7 +416,7 @@ class LxAppWindow: PlacedWindow {
         }
         unseen.removeAll { $0.window !== undrawnCover }
         findCover()
-        front.makeKey()
+        if NSApp.isActive && isVisible && !isMiniaturized { front.makeKey() }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {

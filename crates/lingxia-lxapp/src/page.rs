@@ -72,9 +72,7 @@ pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Erro
 /// `about:blank` with no diagnostic.
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Set at most once per process, when the launch face lifts: on home's first
-/// `OnReady`, or on a launch cover's (see [`set_launch_reveal_gate`]). Hosts dismiss
-/// the startup splash overlay on this signal.
+/// The opening main or its launch cover reached `OnReady` (see [`set_launch_reveal_gate`]).
 static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
@@ -278,25 +276,42 @@ pub(crate) fn release_launch_cover(page_instance_id: &str) {
     }
 }
 
-/// Told by a desktop shell whose first window waits for `page` that it failed before it drew.
-/// The window does not wait for home then, as if it had rendered.
+/// Show the opening page's recovery panel as soon as it replaces the missing frame.
 #[doc(hidden)]
 pub fn home_failed_to_render(page: &PageInstance) {
-    notify_home_first_ready_once(&page.appid(), &page.instance_id_string());
+    #[cfg(not(windows))]
+    if !page
+        .owning_lxapp()
+        .current_page()
+        .is_ok_and(|current| current.instance_id() == page.instance_id())
+    {
+        return;
+    }
+    notify_home_first_ready_once(page);
 }
 
-fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
-    let home = lingxia_host_config::home_app_id() == Some(appid);
-    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
-        || !home && !lxapp::is_registered_owner(appid)
+fn notify_home_first_ready_once(page: &PageInstance) {
+    if HOME_FIRST_READY.load(Ordering::Relaxed) {
+        return;
+    }
+    let appid = page.appid();
+    if lxapp::is_registered_owner(&appid) {
+        with_launch_reveal(|state| state.rendered_cover(&page.instance_id_string()));
+        return;
+    }
+    let Some(home) = lingxia_host_config::home_app_id() else {
+        return;
+    };
+    // A launch link can put another main in front without ever opening home.
+    if home != appid
+        && (cfg!(target_os = "windows")
+            || page.is_isolated()
+            || lxapp::get_current_lxapp().0 != appid)
     {
         return;
     }
     with_launch_reveal(|state| {
-        if !home {
-            return state.rendered_cover(page_instance_id);
-        }
-        state.rendered(page_instance_id, || {
+        state.rendered(&page.instance_id_string(), || {
             // Without a launch face this signal shows the first window, which must not wait on
             // a page that renders inside it; a desktop asked before showing it.
             lingxia_host_config::splash_visible_for().is_some()
@@ -472,7 +487,7 @@ pub(crate) struct PageInstanceInner {
     dev_theme: Mutex<Option<serde_json::Value>>,
     webview_create_in_flight: AtomicBool,
     initial_setup_succeeded: AtomicBool,
-    /// Installed as the stack root by `lx.nav.reset`; Back leaves the app instead of going home.
+    /// Installed as the start page or by `lx.nav.reset`; Back leaves the app instead of going home.
     reset_root: AtomicBool,
 }
 
@@ -1937,7 +1952,7 @@ impl PageInstance {
             .iter()
             .any(|(event, _)| *event == PageLifecycleEvent::OnReady)
         {
-            notify_home_first_ready_once(&appid, &self.instance_id_string());
+            notify_home_first_ready_once(self);
         }
 
         for (event, query) in events_to_fire {
@@ -4050,6 +4065,8 @@ impl WebViewDelegate for PageInstance {
             ClassifiedNavigation::Started => self.notify_page_started(),
             ClassifiedNavigation::Loaded => self.handle_loaded(),
             ClassifiedNavigation::Failed { description, kind } => {
+                #[cfg(not(windows))]
+                home_failed_to_render(self);
                 // Windows reports only a numeric status that automation reads. Other engines
                 // can include the failed address in their description.
                 let diagnostic = if cfg!(target_os = "windows") {
