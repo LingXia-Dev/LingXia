@@ -312,8 +312,10 @@ fn build_showcase(
     let dist = out.join("dist");
     let messages = compiled_messages(&lab, &out.join("i18n"));
     let script = format!(
-        "const {{ buildPages }} = await import('{root}/packages/lingxia-view/compiler/index.mjs'); \
+        "const {{ pathToFileURL }} = await import('node:url'); \
+         const {{ buildPages }} = await import(pathToFileURL({:?}).href); \
          await buildPages({:?}, [{entry:?}], {:?}, {{}}, {{ dev: true, chunks: {chunks}, messages: {:?}, inputsRecord: {:?} }});",
+        std::path::Path::new(root).join("packages/lingxia-view/compiler/index.mjs"),
         source_root,
         dist,
         messages,
