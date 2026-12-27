@@ -27,6 +27,10 @@ const ERROR_WORDS = {
 // Reasons that say more than their code are read first; any other reason reads as its code.
 const REASON_WORDS = {
   appNotInstalled: 'appNotInstalled',
+  sourceIsDownload: 'noPage',
+  sourceOpensApp: 'otherApp',
+  // The address lacks the permission, and a person cannot give it one: the plain failure.
+  sourceNotGranted: null,
 };
 
 /** A failure as text for the person, by its `reason` or `code`; `fallback` when no specific word applies; `null` for no error or `E_ABORT`, a cancel. */
@@ -38,7 +42,7 @@ export function errorText(error, fallback) {
   if (!view) throw Error('VIEW_SCOPE: errorText before the page\'s first frame; call it in render or an event handler');
   if (render.active) noteEnv('language');
   const reason = typeof error.reason === 'string' ? error.reason : undefined;
-  const specific = (reason !== undefined && Object.hasOwn(REASON_WORDS, reason) ? REASON_WORDS[reason] : undefined) ?? ERROR_WORDS[code];
+  const specific = reason !== undefined && Object.hasOwn(REASON_WORDS, reason) ? REASON_WORDS[reason] : ERROR_WORDS[code];
   if (!specific && fallback !== undefined) return fallback;
   return word(`@view.error.${specific ?? 'failed'}`, envOf(view)?.language);
 }

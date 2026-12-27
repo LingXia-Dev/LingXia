@@ -10,6 +10,18 @@ use windows::Win32::UI::Input::Pointer::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{PT_PEN, PT_TOUCH};
 
+fn touch_or_pen(wparam: WPARAM) -> Option<(u32, u32)> {
+    let pointer_id = (wparam.0 & 0xffff) as u32;
+    let mut pointer_type = windows::Win32::UI::WindowsAndMessaging::POINTER_INPUT_TYPE::default();
+    unsafe { GetPointerType(pointer_id, &mut pointer_type).ok()? };
+    (pointer_type == PT_TOUCH || pointer_type == PT_PEN)
+        .then_some((pointer_id, pointer_type.0 as u32))
+}
+
+pub(crate) fn is_touch_or_pen(wparam: WPARAM) -> bool {
+    touch_or_pen(wparam).is_some()
+}
+
 /// Forwards a WM_POINTERDOWN/UPDATE/UP for a touch or pen pointer. `None`
 /// means "not ours" (mouse pointer or lookup failure) — let `DefWindowProcW`
 /// generate the legacy mouse messages instead.
@@ -20,13 +32,8 @@ pub(crate) fn forward_pointer_message(
     msg: u32,
     wparam: WPARAM,
 ) -> Option<LRESULT> {
-    let pointer_id = (wparam.0 & 0xffff) as u32;
-    let mut pointer_type = windows::Win32::UI::WindowsAndMessaging::POINTER_INPUT_TYPE::default();
-    unsafe { GetPointerType(pointer_id, &mut pointer_type).ok()? };
-    if pointer_type != PT_TOUCH && pointer_type != PT_PEN {
-        return None;
-    }
-    let info = build_pointer_info(env3, hwnd, pointer_id, pointer_type.0 as u32)?;
+    let (pointer_id, pointer_kind) = touch_or_pen(wparam)?;
+    let info = build_pointer_info(env3, hwnd, pointer_id, pointer_kind)?;
     let result =
         unsafe { controller.SendPointerInput(COREWEBVIEW2_POINTER_EVENT_KIND(msg as i32), &info) };
     if let Err(err) = result {

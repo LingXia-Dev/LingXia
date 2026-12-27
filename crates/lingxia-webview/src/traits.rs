@@ -305,6 +305,8 @@ pub struct NavigationRequest {
     pub url: String,
     pub has_user_gesture: bool,
     pub is_main_frame: bool,
+    /// It carries a form. A redirect asks anew, and may have dropped it.
+    pub sends_form: bool,
 }
 
 impl NavigationRequest {
@@ -313,7 +315,13 @@ impl NavigationRequest {
             url: url.into(),
             has_user_gesture,
             is_main_frame,
+            sends_form: false,
         }
+    }
+
+    pub fn sending_form(mut self, sends_form: bool) -> Self {
+        self.sends_form = sends_form;
+        self
     }
 }
 
@@ -648,6 +656,20 @@ pub trait WebViewController: Send + Sync {
     fn go_back(&self) -> Result<(), WebViewError> {
         Err(WebViewError::WebView(
             "go_back is not implemented for this platform".to_string(),
+        ))
+    }
+
+    /// Stop the load under way. Only WebKit needs it: elsewhere a new command replaces the load.
+    fn stop_loading(&self) -> Result<(), WebViewError> {
+        Err(WebViewError::WebView(
+            "stop_loading is not implemented for this platform".to_string(),
+        ))
+    }
+
+    /// Let the history begin with the document now shown: nothing goes back past it.
+    fn forget_history(&self) -> Result<(), WebViewError> {
+        Err(WebViewError::WebView(
+            "forget_history is not implemented for this platform".to_string(),
         ))
     }
 
@@ -1091,10 +1113,19 @@ pub trait WebViewDelegate: Send + Sync {
     ) {
     }
 
+    /// The engine loads nothing any more. Where a navigation is reported only with its document
+    /// (Android, HarmonyOS), this is the one word of a load that never got one. WebKit tells by it
+    /// that a step back led to no other page. Windows does not say it.
+    fn on_loading_ended(&self, _native_view: NativeWebViewId) {}
+
     /// The platform terminated this exact WebView's content process. Only
     /// adapters with native evidence emit it; consumers must revoke any
     /// document authority before allowing a replacement to load.
     fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {}
+
+    /// The person pressed, tapped or hit a key in the document, before anything it does about it.
+    /// Never for a scroll. Text from a phone's soft keyboard may go unreported.
+    fn on_person_acted(&self) {}
 
     /// Handles a postMessage from the page View(WebView).
     ///

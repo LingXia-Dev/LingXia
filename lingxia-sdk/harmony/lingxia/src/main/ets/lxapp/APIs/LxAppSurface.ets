@@ -5,12 +5,16 @@ import { common } from '@kit.AbilityKit';
 import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
+import { PersonActs } from '../PersonActs';
+import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
-import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
+import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
-import { SurfaceCloseButton } from './surface/SurfaceChrome';
+import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './surface/SurfaceChrome';
+import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
-import { isExternalWindowUrl, isFileUrl, isHttpUrl, isSameOrigin, isSupportedUrl } from './surface/SurfaceUrlPolicy';
+import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
+import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
 import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
@@ -156,7 +160,7 @@ export class LxAppSurface {
         Math.trunc(Number(ownerSessionId)),
         url,
         ephemeralWebDataValue === 'true',
-        urlCallback
+        id
       ) ?? '').trim();
     }
 
@@ -434,12 +438,16 @@ export class LxAppSurface {
 	    return result;
 	  }
 
-  public static closeTopmostVisible(reason: string): boolean {
+  /** Back in the top surface, see [backInSurface]; undefined when none is up. */
+  public static back(): boolean | undefined {
     const layout = LxAppSurface.getActiveLayout();
-    if (!layout) {
-      return false;
-    }
-    return LxAppSurface.close(layout.id, layout.appId, reason);
+    return layout ? LxAppSurface.backIn(layout) : undefined;
+  }
+
+  public static backIn(layout: SurfaceLayoutConfig): boolean {
+    return backInSurface(layout, () => {
+      LxAppSurface.close(layout.id, layout.appId, 'user');
+    });
   }
 
 	  /**
@@ -870,8 +878,16 @@ export const SURFACE_TOUCH_AREA_KEY = 'lxSurfaceTouchArea';
 @Component
 export struct SurfaceManager {
   @State @Watch('publishTouchArea') private surfaces: SurfaceRenderState[] = [];
+  @StorageProp('lxHostRoles') private rolesRevision: number = 0;
+  /** Counts the scheme changes, for the strips to follow. */
+  @State private appearanceRevision: number = 0;
+  /** What the status bar and the notch cover of the screen's top. */
+  @State private safeTop: number = 0;
+  private stopSafeTop: () => void = () => {};
   @StorageProp('lxAsideState') @Watch('publishTouchArea') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
+  private personActs: PersonActs = new PersonActs();
+  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
   private webControllers: Map<string, webview.WebviewController> = new Map();
   private windowOpVersion: number = 0;
   private fullscreenWindowActive: boolean = false;
@@ -892,11 +908,14 @@ export struct SurfaceManager {
   aboutToAppear() {
     LxAppSurface.setManagerRef(this);
     addWebViewUiCallback(this.webViewUiCallback);
+    this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
   }
 
   aboutToDisappear() {
     LxAppSurface.clearManagerRef(this);
+    this.stopSafeTop();
     removeWebViewUiCallback(this.webViewUiCallback);
+    this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
     this.surfaces = [];
     this.pageControllers.clear();
     this.webControllers.clear();
@@ -911,6 +930,7 @@ export struct SurfaceManager {
       next.push(surface);
     });
     this.surfaces = next;
+    this.appearanceRevision++;
   }
 
   public present(state: SurfaceLayoutConfig): boolean {
@@ -934,7 +954,7 @@ export struct SurfaceManager {
       this.attachUrlSurface(state);
     }
     this.syncFullscreenMode();
-    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.url} frame=${state.leftVp},${state.topVp},${state.widthVp},${state.heightVp}`);
+    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : state.url} frame=${state.leftVp},${state.topVp},${state.widthVp},${state.heightVp}`);
     return true;
   }
 
@@ -1016,6 +1036,9 @@ export struct SurfaceManager {
       const surface = this.surfaces[i];
       if (this.surfaceKey(surface.id, surface.appId) !== key) {
         next.push(surface);
+      } else {
+        this.endOwnDocument(surface);
+        this.webDialogs.dismiss(surface.id);
       }
     }
     this.surfaces = next;
@@ -1051,6 +1074,7 @@ export struct SurfaceManager {
         ForEach(this.surfaces, (surface: SurfaceRenderState) => {
           this.SurfaceLayer(surface)
         }, (surface: SurfaceRenderState) => this.surfaceKey(surface.id, surface.appId))
+        SurfaceWebDialogHost({ dialogs: this.webDialogs })
       }
       .width('100%')
       .height('100%')
@@ -1108,7 +1132,8 @@ export struct SurfaceManager {
         }
         .width(surface.isVisible ? (surface.widthVp > 0 ? `${surface.widthVp}vp` : '90%') : 1)
         .height(surface.isVisible ? (surface.heightVp > 0 ? `${surface.heightVp}vp` : '60%') : 1)
-        .backgroundColor(surface.content === CONTENT_URL ? Color.White : Color.Transparent)
+        .padding({ top: this.documentTop(surface) })
+        .backgroundColor(this.cardColor(surface))
         .borderRadius(this.getBorderRadius(surface))
         .clip(!this.shouldUseFullscreenWindow(surface))
         .visibility(Visibility.Visible)
@@ -1120,7 +1145,7 @@ export struct SurfaceManager {
         }
         // Drill-in asides/windows get a page-like Back affordance. A full-screen
         // float draws no SDK chrome — the lxapp owns its own close UI and the
-        // system back gesture (closeTopmostVisible) is the escape hatch.
+        // system back gesture goes to its page.
         if (surface.isVisible && this.shouldUseFullscreenWindow(surface) && surface.role !== ROLE_FLOAT) {
           this.buildFullscreenBackButton(surface)
         }
@@ -1147,11 +1172,10 @@ export struct SurfaceManager {
         webTag: surface.pageWebTag,
         controller: this.getWebController(surface),
         appearanceDark: surface.appearanceDark,
-        openNewWindowExternally: surface.urlCallback,
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.getBorderRadius(surface),
+        renderBorderRadius: this.contentBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1170,27 +1194,42 @@ export struct SurfaceManager {
           if (!targetUrl) {
             return false;
           }
-          // A registered URL-callback sentinel (e.g. an auth handoff) is
-          // consumed by the waiting Rust channel; cancel the load.
-          // URL surfaces host multi-origin journeys (an auth page may
-          // hop through an external IdP and back), so cross-origin
-          // http(s) navigation is allowed. Non-http(s) schemes are app
-          // deep links (dingtalk://, feishu://, ...) that IdP pages use
-          // to launch their native app; hand those to the system.
-          if (urlCallbackDispatch(targetUrl)) {
-            return true;
+          if (PersonActs.started(event.data)) {
+            urlSurfacePersonActed(surface.id, true);
           }
-          if (isHttpUrl(targetUrl) || (!surface.urlCallback && isFileUrl(targetUrl))) {
-            return false;
-          }
-          if (isFileUrl(targetUrl)) {
-            return true;
-          }
-          Lingxia.launchWithUrl(targetUrl);
-          return true;
+          return !urlSurfaceLoads(surface.id, targetUrl, event.data.isMainFrame(), false);
         })
+        .onShowFileSelector((event) => {
+          // A sign-in takes no files; ArkWeb would show a picker of its own.
+          if (surface.urlCallback) {
+            event?.result.handleFileList([]);
+          }
+          return surface.urlCallback;
+        })
+        .onAlert((event) => this.webDialogs.alert(surface.id, event))
+        .onConfirm((event) => this.webDialogs.confirm(surface.id, event))
+        .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
+        .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
         .multiWindowAccess(surface.urlCallback)
-        .allowWindowOpenMethod(surface.urlCallback)
+        .allowWindowOpenMethod(false)
+        .onTouch((event: TouchEvent) => {
+          if (this.personActs.isTap(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
+        .onMouse((event: MouseEvent) => {
+          if (this.personActs.isPress(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
+        .onKeyEvent((event: KeyEvent) => {
+          if (this.personActs.isKey(event)) {
+            urlSurfacePersonActed(surface.id, false);
+          }
+        })
+        .onRenderExited(() => {
+          urlSurfaceCrashed(surface.id);
+        })
         .onWindowNew((event) => {
           if (!surface.urlCallback || !event) {
             return;
@@ -1200,13 +1239,10 @@ export struct SurfaceManager {
           } catch (error) {
             hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
           }
-          const targetUrl = event.targetUrl;
-          if (urlCallbackDispatch(targetUrl)) {
-            return;
+          if (event.isUserTrigger) {
+            urlSurfacePersonActed(surface.id, true);
           }
-          if (isExternalWindowUrl(targetUrl)) {
-            Lingxia.launchWithUrl(targetUrl);
-          }
+          urlSurfaceLoads(surface.id, event.targetUrl, false, true);
         })
         .onErrorReceive((event) => {
           if (!event || !event.request || !event.error || !event.request.isMainFrame()) {
@@ -1232,33 +1268,27 @@ export struct SurfaceManager {
           const controller = this.getWebController(surface);
           const isEphemeral = surface.ephemeralWebData;
           setTimeout(() => {
+            if (!this.findSurface(surface.id, surface.appId)?.isVisible) {
+              return; // Closed or hidden first.
+            }
             try {
+              hilog.info(DOMAIN, TAG, `load surface ${surface.id}`);
               if (isEphemeral) {
-                // `incognitoMode` only stops on-disk persistence; the
-                // incognito cookie/storage lives in a shared in-memory
-                // store, so a prior IdP SSO session would carry into the
-                // next lx.auth.add() and re-recognize the last account.
-                // Wipe that store (synchronously, before loadUrl issues
-                // the first request) so every login starts clean.
-                try {
-                  webview.WebCookieManager.clearAllCookiesSync(true);
-                  webview.WebStorage.deleteAllData(true);
-                } catch (clearErr) {
-                  LxLog.e(TAG, `failed to clear incognito web data: ${clearErr}`);
-                }
+                loadWebDocument(controller, url);
+              } else {
+                controller.loadUrl(url);
               }
-              hilog.info(DOMAIN, TAG, `load surface url=${url}`);
-              controller.loadUrl(url);
             } catch (error) {
               LxLog.e(TAG, `failed to load surface URL: ${error}`);
             }
           }, 0);
         })
-        .onPageBegin((event) => {
-          hilog.info(DOMAIN, TAG, `surface page begin: ${event?.url ?? ''}`);
+        .onDisAppear(this.leavesWebDocument(surface))
+        .onPageBegin(() => {
+          hilog.info(DOMAIN, TAG, `surface page begin ${surface.id}`);
         })
-        .onPageEnd((event) => {
-          hilog.info(DOMAIN, TAG, `surface page end: ${event?.url ?? ''}`);
+        .onPageEnd(() => {
+          hilog.info(DOMAIN, TAG, `surface page end ${surface.id}`);
         })
         .hitTestBehavior(surface.isVisible ? HitTestMode.Block : HitTestMode.None)
     } else if (surface.pageWebTag.length > 0) {
@@ -1269,7 +1299,7 @@ export struct SurfaceManager {
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.getBorderRadius(surface),
+        renderBorderRadius: this.contentBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1311,6 +1341,7 @@ export struct SurfaceManager {
   @Builder
   private buildSurfaceCloseButton(surface: SurfaceRenderState): void {
     SurfaceCloseButton({
+      documentTop: this.documentTop(surface),
       surfaceRightVp: this.shouldUseFullscreenWindow(surface)
         ? surface.screenWidthVp
         : surface.leftVp + surface.widthVp,
@@ -1360,7 +1391,7 @@ export struct SurfaceManager {
       .zIndex(3)
       .hitTestBehavior(HitTestMode.Default)
       .onClick(() => {
-        LxAppSurface.close(surface.id, surface.appId, 'user');
+        LxAppSurface.backIn(surface);
       })
   }
 
@@ -1396,6 +1427,20 @@ export struct SurfaceManager {
       this.webControllers.set(key, controller);
     }
     return controller;
+  }
+
+  /** What to run once the surface's view is gone. By then the controller is no longer its own. */
+  private leavesWebDocument(surface: SurfaceRenderState): () => void {
+    const controller = this.getWebController(surface);
+    return () => leaveWebDocument(controller);
+  }
+
+  /** A browser tab's document ends with the tab, and any other with its surface. */
+  private endOwnDocument(surface: SurfaceRenderState): void {
+    const controller = this.webControllers.get(this.surfaceKey(surface.id, surface.appId));
+    if (controller && !surface.browserTabId) {
+      endWebDocument(controller);
+    }
   }
 
   private loadWebSurfaceError(controller: webview.WebviewController, failingUrl: string): void {
@@ -1495,6 +1540,31 @@ export struct SurfaceManager {
       bottomLeft: SURFACE_CORNER_RADIUS,
       bottomRight: SURFACE_CORNER_RADIUS
     };
+  }
+
+  /** The content's corners: square where a strip lies above it. */
+  private contentBorderRadius(surface: SurfaceRenderState): BorderRadiuses {
+    const card = this.getBorderRadius(surface);
+    if (!hasDocumentStrip(surface)) {
+      return card;
+    }
+    return { topLeft: 0, topRight: 0, bottomLeft: card.bottomLeft, bottomRight: card.bottomRight };
+  }
+
+  /** 0 without a strip. */
+  private documentTop(surface: SurfaceRenderState): number {
+    if (!hasDocumentStrip(surface)) {
+      return 0;
+    }
+    return documentTopVp(this.shouldUseFullscreenWindow(surface) ? 0 : surface.topVp, this.safeTop);
+  }
+
+  private cardColor(surface: SurfaceRenderState): ResourceColor {
+    if (hasDocumentStrip(surface)) {
+      const dark = FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId);
+      return stripFloor(surface.appId, dark, this.rolesRevision + this.appearanceRevision);
+    }
+    return surface.content === CONTENT_URL ? Color.White : Color.Transparent;
   }
 
   private shouldUseFullscreenWindow(surface: SurfaceRenderState): boolean {

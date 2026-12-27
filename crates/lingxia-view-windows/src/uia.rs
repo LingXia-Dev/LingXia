@@ -60,6 +60,12 @@ pub(crate) fn window_destroyed(hwnd: HWND) {
     }
 }
 
+/// Whether a root provider is kept for `hwnd`.
+#[cfg(test)]
+pub(crate) fn keeps(hwnd: isize) -> bool {
+    ROOTS.with(|roots| roots.borrow().contains_key(&hwnd))
+}
+
 /// `CALL`: run the closure the sender lent.
 pub(crate) fn call(lparam: LPARAM) -> LRESULT {
     // SAFETY: the sender blocks in SendMessageW until this returns, so the pointer is live.

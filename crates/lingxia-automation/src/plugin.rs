@@ -1,12 +1,13 @@
 //! `plugin`: open a home-declared plugin's page the way host native code does
-//! (`open_home_plugin_page`), so a plugin playground and device tests reach
+//! (`plugin_page::open`), so a plugin playground and device tests reach
 //! covers, sheets and drawers from JS.
 
 use crate::resolve::js_object_to_json;
 use crate::{PRIV_AUTOMATION, PRIV_HOST, auto_err, error, host_automation_authority};
-use lxapp::{
-    LxApp, NativePagePresentation, NativePluginPage, NativePluginPageRequest, PluginFlowResolution,
+use lxapp::plugin_page::{
+    self, PluginPage, PluginPagePlacement, PluginPageRequest, PluginPageResult,
 };
+use lxapp::{LxApp, PluginFlowResult};
 use rong::{
     Class, HostError, JSContext, JSObject, JSResult, JSValue, Promise, PropertyDescriptor,
     RongJSError, function::Optional, js_class, js_method,
@@ -57,51 +58,17 @@ fn require_open_privilege(ctx: &JSContext) -> JSResult<()> {
     crate::require_privilege(&caller, privilege)
 }
 
-#[cfg(feature = "webview")]
-async fn url_callback(url: String, callback_url: String) -> JSResult<String> {
-    use lxapp::{PageSurfaceRequest, PageSurfaceTarget, SurfaceKind, SurfacePosition, SurfaceRole};
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    let home = lxapp::automation::home_appid()
-        .and_then(lxapp::try_get)
-        .ok_or_else(|| auto_err("plugin.openUrlCallback: the home lxapp is not running"))?;
-    let request = PageSurfaceRequest::new(
-        format!(
-            "automation-url-callback-{}",
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ),
-        PageSurfaceTarget::Url(url),
-    )
-    .kind(SurfaceKind::Overlay)
-    .role(SurfaceRole::Float)
-    .width_ratio(1.0)
-    .height_ratio(DEFAULT_SHEET_HEIGHT_RATIO)
-    .position(SurfacePosition::Bottom);
-    let surface = home
-        .open_url_callback_surface(callback_url, request)
-        .map_err(open_err)?;
-    surface.wait().await.map_err(|_| {
-        error::coded(
-            lingxia_error::code::ABORT,
-            "plugin.openUrlCallback: the sheet was dismissed before the callback",
-        )
-        .into()
-    })
-}
-
-#[cfg(not(feature = "webview"))]
-async fn url_callback(_url: String, _callback_url: String) -> JSResult<String> {
-    Err(error::coded(
-        lingxia_error::code::NOT_SUPPORTED,
-        "plugin.openUrlCallback needs a WebView host",
-    )
-    .into())
+fn callback_url(options: &JSObject) -> JSResult<String> {
+    let callback = options
+        .get::<_, JSValue>("callbackUrl")
+        .map_err(|_| invalid_arg("options.callbackUrl must be a string or a URL"))?;
+    crate::resolve::url_text(callback, "options.callbackUrl")
 }
 
 fn native_page_request(
     plugin_id: &str,
     options: &Value,
-) -> Result<NativePluginPageRequest, String> {
+) -> Result<(PluginPageRequest, PluginPagePlacement), String> {
     let plugin_id = plugin_id.trim();
     if plugin_id.is_empty() {
         return Err("plugin.openNative: pluginId must not be empty".into());
@@ -120,26 +87,24 @@ fn native_page_request(
             "plugin.openNative: unknown option '{key}'; it takes page, params, placement"
         ));
     }
-    let page = match options.get("page") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(page)) if !page.trim().is_empty() => Some(page.trim().to_string()),
+    let mut request = PluginPageRequest::new(plugin_id);
+    match options.get("page") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(page)) if !page.trim().is_empty() => request = request.page(page.trim()),
         Some(_) => return Err("plugin.openNative: page must be a non-empty string".into()),
-    };
-    let query = match options.get("params") {
-        None | Some(Value::Null) => None,
-        Some(Value::Object(params)) => params_query(params)?,
+    }
+    match options.get("params") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(params)) => request = with_params(request, params)?,
         Some(_) => return Err("plugin.openNative: params must be an object".into()),
-    };
-    Ok(NativePluginPageRequest {
-        plugin_id: plugin_id.to_string(),
-        page,
-        query,
-        presentation: placement(options.get("placement"))?,
-    })
+    }
+    Ok((request, placement(options.get("placement"))?))
 }
 
-/// Encoded exactly as `lx.plugin.open` params are, so the page reads them the same way.
-fn params_query(params: &Map<String, Value>) -> Result<Option<String>, String> {
+fn with_params(
+    request: PluginPageRequest,
+    params: &Map<String, Value>,
+) -> Result<PluginPageRequest, String> {
     if let Some((key, _)) = params
         .iter()
         .find(|(_, value)| !matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_)))
@@ -148,13 +113,14 @@ fn params_query(params: &Map<String, Value>) -> Result<Option<String>, String> {
             "plugin.openNative: params.{key} must be a string, number or boolean"
         ));
     }
-    let url = lxapp::append_page_query(String::new(), &Value::Object(params.clone()))?;
-    Ok(url.strip_prefix('?').map(str::to_string))
+    request
+        .params(params)
+        .map_err(|error| format!("plugin.openNative: {}", error.message()))
 }
 
-fn placement(value: Option<&Value>) -> Result<NativePagePresentation, String> {
-    let sheet = |height_ratio| NativePagePresentation::Sheet { height_ratio };
-    let drawer = |width| NativePagePresentation::Drawer { width };
+fn placement(value: Option<&Value>) -> Result<PluginPagePlacement, String> {
+    let sheet = |height_ratio| PluginPagePlacement::Sheet { height_ratio };
+    let drawer = |width| PluginPagePlacement::Drawer { width };
     let invalid = || {
         "plugin.openNative: placement must be 'cover', 'sheet', 'drawer', \
          { sheet: { heightRatio } } or { drawer: { width } }"
@@ -163,7 +129,7 @@ fn placement(value: Option<&Value>) -> Result<NativePagePresentation, String> {
     match value {
         None | Some(Value::Null) => Ok(sheet(DEFAULT_SHEET_HEIGHT_RATIO)),
         Some(Value::String(name)) => match name.as_str() {
-            "cover" => Ok(NativePagePresentation::Cover),
+            "cover" => Ok(PluginPagePlacement::Cover),
             "sheet" => Ok(sheet(DEFAULT_SHEET_HEIGHT_RATIO)),
             "drawer" => Ok(drawer(DEFAULT_DRAWER_WIDTH)),
             _ => Err(invalid()),
@@ -230,7 +196,7 @@ impl OpenPages {
 
 /// Watch `page` until it settles or its handle closes it; the page is dropped (closed) either way,
 /// before `settled` is answered.
-fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandle {
+fn track(ctx: &JSContext, mut page: PluginPage) -> JSNativePluginPageHandle {
     let pages = OpenPages::of(ctx);
     let id = pages.last_id.get() + 1;
     pages.last_id.set(id);
@@ -241,15 +207,15 @@ fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandl
     let app_id = page.host().appid.clone();
     let instance_id = page.page_instance_id().to_string();
     ctx.spawn_task(async move {
-        let resolution = {
+        let result = {
             let settled = std::pin::pin!(page.wait());
             match futures::future::select(settled, close_rx).await {
-                futures::future::Either::Left((resolution, _)) => resolution,
-                futures::future::Either::Right(_) => PluginFlowResolution::Canceled,
+                futures::future::Either::Left((result, _)) => result,
+                futures::future::Either::Right(_) => PluginPageResult::Canceled,
             }
         };
         drop(page);
-        let _ = settled_tx.send(Some(resolution));
+        let _ = settled_tx.send(Some(result));
         if let Some(registry) = registry.upgrade() {
             registry.borrow_mut().remove(&id);
         }
@@ -263,14 +229,12 @@ fn track(ctx: &JSContext, mut page: NativePluginPage) -> JSNativePluginPageHandl
 }
 
 /// What the page settled with, once it has been dropped; canceled if its watcher is gone.
-async fn settled(
-    mut settled: watch::Receiver<Option<PluginFlowResolution>>,
-) -> PluginFlowResolution {
+async fn settled(mut settled: watch::Receiver<Option<PluginPageResult>>) -> PluginPageResult {
     match settled.wait_for(Option::is_some).await {
-        Ok(resolution) => resolution.clone(),
+        Ok(result) => result.clone(),
         Err(_) => None,
     }
-    .unwrap_or(PluginFlowResolution::Canceled)
+    .unwrap_or(PluginPageResult::Canceled)
 }
 
 #[js_class(clone)]
@@ -294,33 +258,44 @@ impl JSPluginDriver {
     #[js_method(rename = "closeNative")]
     fn close_native(&self, ctx: JSContext, plugin_id: String) -> JSResult<bool> {
         require_open_privilege(&ctx)?;
-        Ok(lxapp::close_home_plugin_page(plugin_id.trim()))
+        Ok(plugin_page::close(plugin_id.trim()))
     }
 
     /// End every open native plugin page, whoever opened it; answers how many were open.
     #[js_method(rename = "closeAllNative")]
     fn close_all_native(&self, ctx: JSContext) -> JSResult<u32> {
         require_open_privilege(&ctx)?;
-        Ok(u32::try_from(lxapp::close_home_plugin_pages()).unwrap_or(u32::MAX))
+        Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
-    /// Show `url` in a sheet over home, as a host shows a web sign-in, and resolve with the
-    /// first navigation to `options.callbackUrl` (query included); rejects `E_ABORT` when the
-    /// sheet is dismissed first.
-    #[js_method(rename = "openUrlCallback")]
-    async fn open_url_callback(
+    /// Show `url` in a sheet over home, as a host shows a web sign-in: `result` is the first
+    /// navigation to `options.callbackUrl`.
+    #[js_method(rename = "openWebDocument")]
+    fn open_web_document(
         &self,
         ctx: JSContext,
         url: JSValue,
         options: JSObject,
-    ) -> JSResult<String> {
+    ) -> JSResult<JSObject> {
         require_open_privilege(&ctx)?;
         let url = crate::resolve::url_text(url, "url")?;
-        let callback = options
-            .get::<_, JSValue>("callbackUrl")
-            .map_err(|_| invalid_arg("options.callbackUrl must be a string or a URL"))?;
-        let callback_url = crate::resolve::url_text(callback, "options.callbackUrl")?;
-        url_callback(url, callback_url).await
+        let callback_url = callback_url(&options)?;
+        open_over_home(&ctx, url, callback_url)
+    }
+
+    /// Grant the native plugin page in front a document at `url` for its `<webview>`, as a host's
+    /// route does: `source` is the `src`, the rest is as with `openWebDocument`.
+    #[js_method(rename = "grantWebDocument")]
+    fn grant_web_document(
+        &self,
+        ctx: JSContext,
+        url: JSValue,
+        options: JSObject,
+    ) -> JSResult<JSObject> {
+        require_open_privilege(&ctx)?;
+        let url = crate::resolve::url_text(url, "url")?;
+        let callback_url = callback_url(&options)?;
+        grant_to_front_page(&ctx, url, callback_url)
     }
 
     /// Open a page of a plugin the home lxapp declares, as host native code would; resolves
@@ -337,28 +312,157 @@ impl JSPluginDriver {
             Some(options) => js_object_to_json(&options)?,
             None => Value::Null,
         };
-        let request = native_page_request(&plugin_id, &options).map_err(invalid_arg)?;
-        let page = lxapp::open_home_plugin_page(request)
+        let (request, placement) =
+            native_page_request(&plugin_id, &options).map_err(invalid_arg)?;
+        let page = plugin_page::open(request, placement)
             .await
             .map_err(open_err)?;
         let handle = track(&ctx, page);
-        let resolution = settled(handle.settled.clone());
+        let ended = settled(handle.settled.clone());
         let result_ctx = ctx.clone();
-        let result =
-            Promise::from_future(
-                &ctx,
-                None,
-                async move { resolution.await.to_js(&result_ctx) },
-            )?;
+        let result = Promise::from_future(&ctx, None, async move {
+            match ended.await {
+                PluginPageResult::Ok(value) => PluginFlowResult::Ok(value.to_string()),
+                PluginPageResult::Canceled => PluginFlowResult::Canceled,
+            }
+            .to_js(&result_ctx)
+        })?;
         let instance = Class::lookup::<JSNativePluginPageHandle>(&ctx)?.instance(handle);
-        // An own read-only property, so every read answers the same promise.
-        instance.define_property(
-            "result",
-            PropertyDescriptor::from_rust(&ctx, result)
-                .readonly()
-                .enumerable(),
-        )?;
+        define_own(&instance, "result", JSValue::from_rust(&ctx, result))?;
         Ok(instance)
+    }
+}
+
+/// An own read-only property, so every read answers the same value.
+fn define_own(object: &JSObject, name: &'static str, value: JSValue) -> JSResult<()> {
+    let property = PropertyDescriptor::from_value(value);
+    object.define_property(name, property.readonly().enumerable())?;
+    Ok(())
+}
+
+#[cfg(feature = "webview")]
+fn open_over_home(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
+    let home = lxapp::automation::home_appid()
+        .and_then(lxapp::try_get)
+        .ok_or_else(|| auto_err("plugin.openWebDocument: the home lxapp is not running"))?;
+    opened_over(ctx, &home, url, callback_url)
+}
+
+#[cfg(feature = "webview")]
+fn opened_over(
+    ctx: &JSContext,
+    app: &LxApp,
+    url: String,
+    callback_url: String,
+) -> JSResult<JSObject> {
+    use lxapp::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+    let sheet = WebDocumentPlacement::Sheet {
+        height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
+    };
+    let request = WebDocumentRequest::new(url, callback_url);
+    web_document(ctx, open(app, request, sheet).map_err(open_err)?)
+}
+
+#[cfg(feature = "webview")]
+fn grant_to_front_page(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
+    let page = lxapp::automation::front_plugin_page()
+        .and_then(|(home, id)| home.get_page_by_instance_id_str(&id))
+        .ok_or_else(|| {
+            error::coded(
+                lingxia_error::code::INVALID_STATE,
+                "plugin.grantWebDocument: no native plugin page is open",
+            )
+        })?;
+    granted_to(ctx, &page, url, callback_url)
+}
+
+#[cfg(feature = "webview")]
+fn granted_to(
+    ctx: &JSContext,
+    page: &lxapp::PageInstance,
+    url: String,
+    callback_url: String,
+) -> JSResult<JSObject> {
+    use lxapp::web_document::{WebDocumentRequest, grant};
+    let request = WebDocumentRequest::new(url, callback_url);
+    let (source, document) = grant(&page.visit(), request).map_err(open_err)?;
+    let handle = web_document(ctx, document)?;
+    define_own(&handle, "source", JSValue::from_rust(ctx, source))?;
+    Ok(handle)
+}
+
+#[cfg(feature = "webview")]
+fn web_document(ctx: &JSContext, document: lxapp::web_document::WebDocument) -> JSResult<JSObject> {
+    let (close_tx, close_rx) = oneshot::channel();
+    let result = Promise::from_future(ctx, None, async move {
+        // A handle collected unclosed leaves the document on screen.
+        let closed = std::pin::pin!(async move {
+            if close_rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        });
+        let waited = std::pin::pin!(document.wait());
+        match futures::future::select(waited, closed).await {
+            futures::future::Either::Left((Ok(callback), _)) => Ok(callback),
+            futures::future::Either::Left((Err(end), _)) => Err(open_err(end.into())),
+            futures::future::Either::Right(_) => {
+                Err(open_err(lxapp::web_document::WebDocumentEnd::Closed.into()))
+            }
+        }
+    })?;
+    // It may end while nobody awaits `result`; that is no unhandled rejection.
+    let promise: JSObject = (*result).clone();
+    let ignore = rong::JSFunc::new(ctx, |_: JSValue| {})?;
+    promise
+        .get::<_, rong::JSFunc>("catch")?
+        .call::<_, JSValue>(Some(promise.clone()), (ignore,))?;
+    let handle = Class::lookup::<JSWebDocument>(ctx)?.instance(JSWebDocument {
+        closer: Rc::new(RefCell::new(Some(close_tx))),
+    });
+    define_own(&handle, "result", JSValue::from_rust(ctx, result))?;
+    Ok(handle)
+}
+
+#[cfg(not(feature = "webview"))]
+fn open_over_home(_ctx: &JSContext, _url: String, _callback_url: String) -> JSResult<JSObject> {
+    Err(needs_webview("plugin.openWebDocument"))
+}
+
+#[cfg(not(feature = "webview"))]
+fn grant_to_front_page(
+    _ctx: &JSContext,
+    _url: String,
+    _callback_url: String,
+) -> JSResult<JSObject> {
+    Err(needs_webview("plugin.grantWebDocument"))
+}
+
+#[cfg(not(feature = "webview"))]
+fn needs_webview(call: &str) -> RongJSError {
+    let message = format!("{call} needs a WebView host");
+    error::coded(lingxia_error::code::NOT_SUPPORTED, message).into()
+}
+
+/// A web document over home or in a plugin page; `result`, and the `source` of a granted one, are
+/// own properties.
+#[js_class(clone)]
+pub(crate) struct JSWebDocument {
+    closer: Rc<RefCell<Option<oneshot::Sender<()>>>>,
+}
+
+#[js_class(rename = "WebDocument")]
+impl JSWebDocument {
+    #[js_method(constructor)]
+    fn _ctor() -> JSResult<()> {
+        Err(illegal_ctor())
+    }
+
+    /// End the document; `result` rejects `E_ABORT` unless it has settled.
+    #[js_method]
+    fn close(&self) {
+        if let Some(closer) = self.closer.borrow_mut().take() {
+            let _ = closer.send(());
+        }
     }
 }
 
@@ -369,7 +473,7 @@ pub(crate) struct JSNativePluginPageHandle {
     id: u64,
     app_id: String,
     instance_id: String,
-    settled: watch::Receiver<Option<PluginFlowResolution>>,
+    settled: watch::Receiver<Option<PluginPageResult>>,
 }
 
 #[js_class(rename = "NativePluginPageHandle")]
@@ -411,52 +515,47 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn request(options: Value) -> Result<NativePluginPageRequest, String> {
+    fn request(options: Value) -> Result<(PluginPageRequest, PluginPagePlacement), String> {
         native_page_request("com.example.account", &options)
+    }
+
+    fn account() -> PluginPageRequest {
+        PluginPageRequest::new("com.example.account")
     }
 
     #[test]
     fn defaults_to_the_first_page_in_a_sheet() {
-        let request = request(Value::Null).unwrap();
-        assert_eq!(request.plugin_id, "com.example.account");
-        assert_eq!(request.page, None);
-        assert_eq!(request.query, None);
-        assert_eq!(
-            request.presentation,
-            NativePagePresentation::Sheet {
-                height_ratio: DEFAULT_SHEET_HEIGHT_RATIO
-            }
-        );
+        let sheet = PluginPagePlacement::Sheet {
+            height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
+        };
+        assert_eq!(request(Value::Null), Ok((account(), sheet)));
     }
 
     #[test]
     fn placements_take_names_or_sized_objects() {
-        let presentation = |placement: Value| {
-            request(json!({ "placement": placement })).map(|request| request.presentation)
+        let shown = |placement: Value| {
+            request(json!({ "placement": placement })).map(|(_, placement)| placement)
         };
+        assert_eq!(shown(json!("cover")), Ok(PluginPagePlacement::Cover));
         assert_eq!(
-            presentation(json!("cover")),
-            Ok(NativePagePresentation::Cover)
-        );
-        assert_eq!(
-            presentation(json!("drawer")),
-            Ok(NativePagePresentation::Drawer {
+            shown(json!("drawer")),
+            Ok(PluginPagePlacement::Drawer {
                 width: DEFAULT_DRAWER_WIDTH
             })
         );
         assert_eq!(
-            presentation(json!({ "sheet": { "heightRatio": 0.5 } })),
-            Ok(NativePagePresentation::Sheet { height_ratio: 0.5 })
+            shown(json!({ "sheet": { "heightRatio": 0.5 } })),
+            Ok(PluginPagePlacement::Sheet { height_ratio: 0.5 })
         );
         assert_eq!(
-            presentation(json!({ "sheet": {} })),
-            Ok(NativePagePresentation::Sheet {
+            shown(json!({ "sheet": {} })),
+            Ok(PluginPagePlacement::Sheet {
                 height_ratio: DEFAULT_SHEET_HEIGHT_RATIO
             })
         );
         assert_eq!(
-            presentation(json!({ "drawer": { "width": 360 } })),
-            Ok(NativePagePresentation::Drawer { width: 360.0 })
+            shown(json!({ "drawer": { "width": 360 } })),
+            Ok(PluginPagePlacement::Drawer { width: 360.0 })
         );
         for bad in [
             json!("float"),
@@ -467,31 +566,17 @@ mod tests {
             json!({ "sheet": {}, "drawer": {} }),
             json!(3),
         ] {
-            assert!(
-                presentation(bad.clone()).is_err(),
-                "{bad} is not a placement"
-            );
+            assert!(shown(bad.clone()).is_err(), "{bad} is not a placement");
         }
     }
 
     #[test]
-    fn params_encode_as_plugin_open_params() {
-        let query = request(json!({ "params": { "mode": "sign in", "step": 2, "fresh": true } }))
-            .unwrap()
-            .query
-            .unwrap();
-        assert_eq!(
-            Some(query.clone()),
-            lxapp::append_page_query(
-                String::new(),
-                &json!({ "mode": "sign in", "step": 2, "fresh": true })
-            )
-            .unwrap()
-            .strip_prefix('?')
-            .map(str::to_string)
-        );
-        assert!(query.starts_with("mode=sign%20in&"), "{query}");
-        assert_eq!(request(json!({ "params": {} })).unwrap().query, None);
+    fn params_are_plain_values() {
+        let params = json!({ "mode": "sign in", "step": 2, "fresh": true });
+        let (with, _) = request(json!({ "params": params })).unwrap();
+        assert_eq!(with, account().params(&params).unwrap());
+        assert_ne!(with, account());
+        assert_eq!(request(json!({ "params": {} })).unwrap().0, account());
         assert!(request(json!({ "params": { "nested": { "a": 1 } } })).is_err());
         assert!(request(json!({ "params": { "gone": null } })).is_err());
     }
@@ -505,12 +590,102 @@ mod tests {
         );
         assert!(request(json!({ "page": "" })).is_err());
         assert!(request(json!("manage")).is_err());
-        assert_eq!(
-            request(json!({ "page": " manage " }))
-                .unwrap()
-                .page
-                .as_deref(),
-            Some("manage")
-        );
+        let (manage, _) = request(json!({ "page": " manage " })).unwrap();
+        assert_eq!(manage, account().page("manage"));
+    }
+}
+
+#[cfg(all(test, feature = "webview"))]
+mod web_document_tests {
+    use super::*;
+    use lxapp::host::testing::TestSession;
+    use rong::{JSEngine, RongJS, Source};
+
+    const START: &str = "https://id.example/authorize";
+    const CALLBACK: &str = "app-test://signed-in";
+
+    /// What `result` of `document` came to: the URL, or its error's code.
+    const ENDS: &str = "document.result.then(url => url, error => error.code)";
+
+    async fn with_app(test: impl AsyncFnOnce(JSContext, TestSession)) {
+        let local = tokio::task::LocalSet::new();
+        let run = local.run_until(async {
+            let runtime = RongJS::runtime();
+            let ctx = runtime.context();
+            ctx.register_hidden_class::<JSWebDocument>().unwrap();
+            let app = TestSession::new(lxapp::AppSessionClass::StandardApp, None).unwrap();
+            test(ctx, app).await;
+        });
+        run.await;
+    }
+
+    fn eval(ctx: &JSContext, code: &str) -> String {
+        ctx.eval(Source::from_bytes(code)).unwrap()
+    }
+
+    async fn ends(ctx: &JSContext) -> String {
+        let ended = ctx.eval_async(Source::from_bytes(ENDS));
+        let in_time = tokio::time::timeout(std::time::Duration::from_secs(10), ended).await;
+        in_time.expect("it goes on").unwrap()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn an_opened_document_ends_with_its_callback_a_dismissal_or_close() {
+        with_app(async |ctx, session| {
+            let app = session.lxapp();
+            let windows = || app.runtime_surface_info();
+            let done = format!("{CALLBACK}?code=c");
+            for how in ["callback", "dismissed", "close"] {
+                let document = opened_over(&ctx, &app, START.into(), CALLBACK.into()).unwrap();
+                ctx.global().set("document", document).unwrap();
+                assert_eq!(
+                    eval(&ctx, "Object.keys(document).join()"),
+                    "result",
+                    "a sheet has no `source`"
+                );
+                let window = windows().pop().expect("the sheet shows").id;
+                let ended = match how {
+                    "callback" => {
+                        assert!(!lxapp::url_surface_loads(&window, &done, true, false));
+                        done.as_str()
+                    }
+                    "dismissed" => {
+                        app.close_surface(&window, "user").unwrap();
+                        "E_ABORT"
+                    }
+                    _ => {
+                        eval(&ctx, "document.close(); document.close(); ''");
+                        "E_ABORT"
+                    }
+                };
+                assert_eq!(ends(&ctx).await, ended, "{how}");
+                assert!(windows().is_empty(), "{how}");
+            }
+            let refused = opened_over(&ctx, &app, "http://id.example/".into(), CALLBACK.into());
+            assert!(refused.is_err(), "it throws at once");
+        })
+        .await;
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_granted_document_has_the_source_its_page_shows() {
+        use lxapp::web_document::TestDocument;
+        with_app(async |ctx, session| {
+            let page = session.page();
+            for closed in [false, true] {
+                let document = granted_to(&ctx, &page, START.into(), CALLBACK.into()).unwrap();
+                ctx.global().set("document", document).unwrap();
+                let source = eval(&ctx, "document.source");
+                let shown = TestDocument::show(&page, &source).unwrap();
+                if closed {
+                    eval(&ctx, "document.close(); ''");
+                    assert_eq!(ends(&ctx).await, "E_ABORT");
+                } else {
+                    assert!(shown.goes_to(CALLBACK));
+                    assert_eq!(ends(&ctx).await, CALLBACK);
+                }
+            }
+        })
+        .await;
     }
 }

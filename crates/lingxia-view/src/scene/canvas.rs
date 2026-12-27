@@ -3171,17 +3171,19 @@ mod tests {
                 Drawing::parse_with(&bad, &[], &texts, FontBase::default(), &mut NoText).is_err()
             );
         }
-        let nul = vec!["a\0".to_string()];
-        assert!(
-            Drawing::parse_with(
-                &[40., 0., 0., 0., 0.],
-                &[],
-                &nul,
-                FontBase::default(),
-                &mut NoText
-            )
-            .is_err()
-        );
+        // The picture of a page's own web view would come back out through the canvas.
+        for refused in ["a\0".into(), crate::scene::webview::picture_src("1/wv-1")] {
+            assert!(
+                Drawing::parse_with(
+                    &[40., 0., 0., 0., 0.],
+                    &[],
+                    &[refused],
+                    FontBase::default(),
+                    &mut NoText
+                )
+                .is_err()
+            );
+        }
     }
 
     #[test]

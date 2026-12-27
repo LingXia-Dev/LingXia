@@ -1,6 +1,7 @@
 use crate::PageLifecycleEvent;
 use crate::lifecycle::AppServiceEvent;
 use crate::lxapp::LxAppSessionStatus;
+use crate::page::runtime::CloseReason;
 use crate::page::{LeaveReason, NavigationType};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
@@ -19,7 +20,7 @@ pub enum LxAppUiEventType {
     CapsuleClick = 1,
     /// Navigation bar button clicked (back, home, title)
     NavigationClick = 2,
-    /// System back button pressed
+    /// System Back pressed. Its data names the float it was pressed in; empty for the main.
     BackPress = 3,
     /// Pull-to-refresh triggered by user
     PullDownRefresh = 4,
@@ -31,7 +32,7 @@ pub enum LxAppUiEventType {
 pub enum LxAppUiEventResult {
     Unhandled = 0,
     Handled = 1,
-    /// System Back reached the home app's entry page. The host may background
+    /// System Back reached the home app's entry page, or a cover that stays. The host may background
     /// its task; this is not a request to destroy the app or kill its process.
     BackgroundHost = 2,
 }
@@ -70,13 +71,22 @@ pub trait LxAppDelegate {
     fn on_lxapp_event(self: &Arc<Self>, event_type: LxAppUiEventType, data: String) -> bool;
 }
 
-/// The window's share of a close: its pages, its region and a sheet above it.
-fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
-    // Recall reuses the cached instance but pushes its landing page anew.
-    // Native/back closes must discard history just like capsule close does.
-    if let Err(error) = app.clear_page_stack() {
+/// Hides the page in front and discards the history: a recall reuses the cached pages but pushes
+/// its landing page anew.
+fn leave_pages(app: &LxApp) {
+    if let Ok(page) = app.current_page() {
+        page.hide_at_close();
+    }
+    if let Err(error) = app.leave_page_stack() {
         error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
     }
+}
+
+/// The window's share of a close: its pages, its region and a sheet above it.
+fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
+    leave_pages(app);
+    // The session stays warm, and a sign-in in it would run on where nobody can see it.
+    app.close_callback_windows(CloseReason::AppClosed);
     let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
     if was_sheet {
@@ -482,7 +492,8 @@ impl LxApp {
             LxAppUiEventType::TabBarClick => self.handle_tabbar_click(data).into(),
             LxAppUiEventType::CapsuleClick => self.handle_capsule_click(data).into(),
             LxAppUiEventType::NavigationClick => self.handle_navigation_click(data).into(),
-            LxAppUiEventType::BackPress => self.handle_back_press(),
+            LxAppUiEventType::BackPress if data.is_empty() => self.handle_back_press(),
+            LxAppUiEventType::BackPress => self.handle_back_in_surface(&data),
             LxAppUiEventType::PullDownRefresh => self.handle_pull_down_refresh(data).into(),
         };
 
@@ -561,10 +572,7 @@ impl LxApp {
                     return self.navigate_to_initial_route();
                 }
 
-                // Clear page stack when closing app
-                if let Err(e) = self.clear_page_stack() {
-                    error!("Failed to clear page stack: {}", e).with_appid(self.appid.clone());
-                }
+                leave_pages(self);
                 if let Some(manager) = lxapp::get_lxapps_manager() {
                     manager.remove_from_stack(&self.appid);
                 }
@@ -757,6 +765,44 @@ impl LxApp {
         LxAppUiEventResult::BackgroundHost
     }
 
+    /// System Back, or an edge swipe, in the float `surface_id`: its page is asked first, then the
+    /// float closes. A cover stays, and Back does what it does on the home app's first page.
+    fn handle_back_in_surface(self: &Arc<Self>, surface_id: &str) -> LxAppUiEventResult {
+        if !self.has_surface(surface_id) {
+            // It is on its way out, which is all Back asks for.
+            return LxAppUiEventResult::Handled;
+        }
+        let stays = self.is_cover(surface_id);
+        let asked = |page: &crate::page::PageInstance| match stays {
+            true => page.holds_back(),
+            false => page.is_leave_guarded(),
+        };
+        if let Some(page) = self.surface_page(surface_id).filter(asked) {
+            page.request_leave(LeaveReason::Back, stays);
+            return LxAppUiEventResult::Handled;
+        }
+        if stays {
+            return LxAppUiEventResult::BackgroundHost;
+        }
+        if let Err(error) = self.close_surface(surface_id, "user") {
+            crate::warn!("Back left surface {surface_id} open: {error}")
+                .with_appid(self.appid.clone());
+        }
+        LxAppUiEventResult::Handled
+    }
+
+    /// Whether only the page in `surface_id` or its opener ends it.
+    fn is_cover(&self, surface_id: &str) -> bool {
+        #[cfg(feature = "js-appservice")]
+        let cover = self.is_native_plugin_cover(surface_id);
+        #[cfg(not(feature = "js-appservice"))]
+        let cover = {
+            let _ = surface_id;
+            false
+        };
+        cover
+    }
+
     /// Leave the top page the way the user does: a page whose View guards
     /// leaving is asked and stays (including `useBackHandler` on a root page
     /// for `Back`); otherwise the action happens.
@@ -801,13 +847,23 @@ impl LxApp {
 
     /// The guarded View's "yes" to [`Self::user_leave`]: do what the user
     /// asked, without asking again. A late answer from a page no longer on
-    /// top is dropped.
+    /// top, nor in a float, is dropped.
     pub(crate) fn confirm_leave(
         self: &Arc<Self>,
         page: &crate::page::PageInstance,
         reason: LeaveReason,
     ) -> Result<(), lingxia_error::Error> {
-        if self.current_page()?.instance_id() != page.instance_id() {
+        if !self
+            .current_page()
+            .is_ok_and(|top| top.instance_id() == page.instance_id())
+        {
+            // A cover asked only its back handlers, which keep the page: nothing to leave.
+            if matches!(reason, LeaveReason::Back)
+                && let Some(surface_id) = self.surface_of_page(&page.instance_id_string())
+                && !self.is_cover(&surface_id)
+            {
+                self.close_surface(&surface_id, "user")?;
+            }
             return Ok(());
         }
         if matches!(reason, LeaveReason::Back) && self.get_page_stack_size() <= 1 {

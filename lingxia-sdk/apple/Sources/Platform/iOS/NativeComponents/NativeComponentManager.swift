@@ -561,7 +561,7 @@ final class NativeComponentManager {
 /// The WKWebView class LingXia creates on iOS (looked up by name from Rust):
 /// native components get their touches before WebKit's content view does.
 @objc(LingXiaTouchRoutingWebView)
-final class LingXiaTouchRoutingWebView: WKWebView {
+final class LingXiaTouchRoutingWebView: InputReportingWebView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let webHit = super.hitTest(point, with: event)
         if let nativeView = NativeComponentHitRouter.shared.nativeView(at: point, in: self, webHit: webHit, event: event) {

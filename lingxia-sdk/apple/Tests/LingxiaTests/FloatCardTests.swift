@@ -9,6 +9,23 @@ final class FloatCardTests: XCTestCase {
         FloatCard(appId: appId, frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12)
     }
 
+    func testADocumentStartsUnderTheStripAlsoAfterAResize() {
+        let card = FloatCard(
+            appId: "float-card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12,
+            strip: DocumentStrip.height)
+        XCTAssertEqual(card.content.frame, NSRect(x: 0, y: 0, width: 300, height: 152))
+        card.setFrameSize(NSSize(width: 400, height: 600))
+        XCTAssertEqual(card.content.frame, NSRect(x: 0, y: 0, width: 400, height: 552))
+        XCTAssertEqual(card.closeButtonMargin, 8)
+        XCTAssertEqual(card.closeButtonMargin + DocumentStrip.button + 8, DocumentStrip.height)
+    }
+
+    func testAnyOtherPageFillsItsCard() {
+        let card = card("float-card")
+        XCTAssertEqual(card.content.frame, card.bounds)
+        XCTAssertEqual(card.closeButtonMargin, 12)
+    }
+
     private func brightness(_ card: FloatCard) throws -> CGFloat {
         let ground = try XCTUnwrap(card.layer?.backgroundColor)
         return try XCTUnwrap(NSColor(cgColor: ground)?.usingColorSpace(.sRGB)).brightnessComponent

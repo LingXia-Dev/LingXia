@@ -168,6 +168,16 @@ pub(crate) fn unregister(hwnd: isize) {
     PAGES.with(|pages| pages.borrow_mut().remove(&hwnd));
 }
 
+/// The page window is going: what is kept for it goes too, as a later window can get its handle.
+pub(crate) fn release_window(hwnd: HWND) {
+    let page = hwnd.0 as isize;
+    crate::scheme_fade::close(page);
+    crate::recovery::forget(page);
+    crate::composition::forget(page);
+    crate::uia::window_destroyed(hwnd);
+    crate::file_drop::revoke(hwnd);
+}
+
 pub(crate) fn page_for(hwnd: isize) -> Option<Rc<Page>> {
     PAGES.with(|pages| pages.borrow().get(&hwnd)?.upgrade())
 }
@@ -237,8 +247,9 @@ pub(crate) fn on_screen(hwnd: isize) -> bool {
     hwnd != 0 && unsafe { IsWindowVisible(HWND(hwnd as *mut _)) }.as_bool()
 }
 
-/// Paint the newest CPU frame now; false when the window cannot show it.
-pub(crate) fn repaint(hwnd: isize) -> bool {
+/// Paint the newest CPU frame now; false when the window cannot show it. A hidden window paints
+/// it as it shows, and `kept` is the answer for that.
+pub(crate) fn repaint(hwnd: isize, kept: bool) -> bool {
     if hwnd == 0 {
         return false;
     }
@@ -246,7 +257,7 @@ pub(crate) fn repaint(hwnd: isize) -> bool {
     // SAFETY: a window of this thread.
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() {
-            return false;
+            return kept;
         }
         let _ = InvalidateRect(Some(hwnd), None, false);
         UpdateWindow(hwnd).as_bool()
@@ -551,11 +562,7 @@ fn handle(
         }
         // A host that destroys the window holding the page destroys the page's window too.
         WM_DESTROY => {
-            crate::scheme_fade::close(hwnd.0 as isize);
-            crate::recovery::forget(hwnd.0 as isize);
-            crate::composition::forget(hwnd.0 as isize);
-            crate::uia::window_destroyed(hwnd);
-            crate::file_drop::revoke(hwnd);
+            release_window(hwnd);
             page.window_destroyed();
             None
         }

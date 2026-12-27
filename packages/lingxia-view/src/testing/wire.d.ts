@@ -111,6 +111,8 @@ export interface Screen {
   dragOver(node: WireNode, over?: boolean): void;
   /** `<video>` events (`{ type: "play" }`, …) with the player's status. */
   video(node: WireNode, status: object, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
+  /** What the page asked of the document in this `<webview>` since the last call, in order. */
+  takeWebViewCommands(node: WireNode): Array<"reload" | "goBack">;
   /** `<webview>` events (`{ type: "load", url, title }`, `{ type: "message", json, origin }`, …). */
   webview(node: WireNode, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */

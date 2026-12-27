@@ -572,16 +572,16 @@ export class Lingxia {
    */
   public static launchWithUrl(url: string): void {
     if (!Lingxia.context) {
-      LxLog.e(TAG, `Context not available for launching URL: ${url}`);
+      LxLog.e(TAG, 'Context not available for launching a URL');
       return;
     }
 
     Lingxia.context.openLink(url)
       .then(() => {
-        hilog.info(DOMAIN, TAG, `Successfully launched URL: ${url}`);
+        hilog.info(DOMAIN, TAG, 'Successfully launched a URL');
       })
       .catch((err: Error) => {
-        LxLog.e(TAG, `Failed to launch URL: ${url}, error: ${JSON.stringify(err)}`);
+        LxLog.e(TAG, `Failed to launch a URL: ${JSON.stringify(err)}`);
       });
   }
 

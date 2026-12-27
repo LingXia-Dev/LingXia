@@ -685,6 +685,8 @@ struct SurfaceEntry {
     /// shared multi-tab aside browser panel instead of docking one panel each.
     is_web: bool,
     interaction: SurfaceInteraction,
+    /// The lxapp a web document native code owns was opened over.
+    document_of: Option<String>,
     /// Window decoration; only `SurfaceKind::Window` reads it.
     chrome: WindowChrome,
     /// The browser tab a URL surface shows, if the browser engine hosts it.
@@ -794,6 +796,7 @@ fn present_entry(id: &str, entry: &SurfaceEntry, target: PresentationTarget) -> 
         entry.interaction.close_button,
         entry.interaction.dismiss == lingxia_surface::FloatDismiss::TapOutside,
         entry.interaction.modal,
+        entry.document_of.as_deref(),
     )
     .map_err(|err| err.to_string())
 }
@@ -1320,6 +1323,7 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
                 placement,
                 is_web,
                 interaction: request.interaction,
+                document_of: request.url_callback.then(|| request.app_id.clone()),
                 chrome: request.chrome,
                 browser_tab_id,
                 awaits_content: request.role == SurfaceRole::Float && is_web,

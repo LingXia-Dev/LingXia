@@ -1703,6 +1703,20 @@ mod live {
         fn exit_webview_fullscreen(&self, token: i64, web_id: &str) {
             gpu_page::webviews::exit_webview_fullscreen(token, web_id);
         }
+        fn command_webview(
+            &self,
+            token: i64,
+            web_id: &str,
+            command: lingxia_view_apple::lingxia_view::WebViewCommand,
+        ) {
+            gpu_page::webviews::command_webview(
+                token,
+                web_id,
+                command,
+                deliver_apple_webview_event,
+                sync_apple_webviews_ui,
+            );
+        }
         fn clear_webviews(&self, token: i64) {
             #[cfg(feature = "devtool")]
             if super::inspector::is_inspector_token(token) {

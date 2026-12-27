@@ -30,6 +30,8 @@ mod fonts;
 mod ime;
 mod keys;
 mod overlay;
+#[cfg(test)]
+mod page_tests;
 mod pull;
 mod recovery;
 mod scheme_fade;
@@ -82,8 +84,9 @@ fn share_host_input(window: HWND) {
 
 /// The embedding host's half: the lxapp page binding and the chrome around the page.
 pub trait Shell: Send + Sync + 'static {
-    /// A frame for `connection` reached the screen; 0 is a standalone page.
-    fn presented(&self, token: i64, connection: u64);
+    /// A frame for `connection` reached the screen, or is kept for a window still hidden; 0 is a
+    /// standalone page. False while the page waits for a frame of another connection.
+    fn presented(&self, token: i64, connection: u64) -> bool;
     /// The View worker thread: what the View sends Logic for `connection`, in order.
     fn logic(
         &self,
@@ -181,6 +184,8 @@ pub trait Shell: Send + Sync + 'static {
     /// Capture each web view for `ViewHost::webview_picture`.
     fn picture_webviews(&self, token: i64, web_ids: &[String], scale: f32);
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str);
+    /// What the page asks of the document in `web_id`.
+    fn command_webview(&self, token: i64, web_id: &str, command: lingxia_view::WebViewCommand);
     /// Tear down every embedded `<webview>` of the page.
     fn clear_webviews(&self, token: i64);
     /// Whether a pull to refresh may begin: the page sets `pullToRefresh` in its config and is
@@ -986,7 +991,7 @@ impl Page {
             unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
         let was_visible = self.root_visible.replace(root_visible);
         if root_visible && !was_visible {
-            let _ = view::repaint(self.hwnd);
+            let _ = view::repaint(self.hwnd, false);
             composition::commit(self.hwnd);
             self.host.redraw();
         }
@@ -1488,7 +1493,6 @@ impl Drop for Page {
         self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
-        scheme_fade::close(self.hwnd);
         vsync::cancel(self.host.adapter().token);
         vsync::cancel(self.host.adapter().fling_key());
         self.host.dispose();
@@ -1496,6 +1500,8 @@ impl Drop for Page {
         self.retire_presenter();
         self.release_surface();
         if !self.destroyed.get() {
+            // Its own `WM_DESTROY` no longer finds this page.
+            view::release_window(self.window());
             // SAFETY: this thread's window, destroyed once.
             let _ = unsafe { DestroyWindow(self.window()) };
         }

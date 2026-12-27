@@ -78,6 +78,8 @@ thread_local! {
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
+#[cfg(feature = "webview")]
+mod web_navigation;
 
 /// SDK/runtime version of lingxia-lxapp.
 /// This is used for update compatibility checks and can be reported to update services.
@@ -118,8 +120,6 @@ pub use lingxia_update::default_channel;
 pub use lingxia_update::{
     Channel, PluginVersionReq, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
 };
-#[cfg(feature = "webview")]
-pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
 /// Host-owned data-root override for isolated test runs. Not an lxapp API.
 #[doc(hidden)]
@@ -128,6 +128,8 @@ pub use lxapp::device_region::{
     DeviceRegion, device_region, device_region_snapshot, update_device_region,
     weekday_from_sunday_first,
 };
+#[cfg(feature = "js-appservice")]
+pub use lxapp::plugin_page;
 #[cfg(feature = "dev")]
 pub use lxapp::set_dev_bundle_preparer;
 pub use lxapp::set_num_workers;
@@ -142,7 +144,7 @@ pub use lxapp::{
     LxAppOpenRegion, LxAppRuntimeInfo, LxAppRuntimePageInfo, LxAppRuntimeSurfaceInfo,
     LxAppSecurityPrivilege, ManagedNativeSurface, ModalPickerGuard, PageDefinition,
     PageInstanceEvent, PageInstanceRuntimeInfo, PageOwner, PageQueryInput, PageSurface,
-    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResolution,
+    PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PluginFlowResult,
     PresentationKind, ResolvedPage, SceneId, ShellPresence, ShellPresentation,
     ShellSurfaceIdentity, SurfaceKind, SurfacePosition, SurfaceRole,
     add_display_language_effective_listener, await_page_webview, await_page_webview_then,
@@ -189,13 +191,6 @@ pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference, set_system_high_contrast, system_high_contrast,
 };
-#[cfg(feature = "js-appservice")]
-pub use lxapp::{
-    NativePagePresentation, NativePluginPage, NativePluginPageRequest, close_home_plugin_page,
-    close_home_plugin_pages, front_home_plugin_page, open_home_plugin_page,
-};
-#[cfg(feature = "webview")]
-pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};
@@ -203,15 +198,19 @@ pub use page::config::{OrientationConfig, PageOrientation, PageRenderer};
 #[cfg(feature = "webview")]
 pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
-    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
+    EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError, Reloaded,
 };
+#[cfg(feature = "webview")]
+pub use page::screen::{DocumentSnapshot, DocumentStatus};
+#[cfg(feature = "webview")]
+pub use page::web_document;
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
     GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewCreation, GpuViewEvent,
     GpuViewGeneration, GpuViewMessage, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
-    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
+    LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId, PageVisit,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
 pub use page::{
@@ -236,6 +235,11 @@ pub use startup::{
 pub use update::{
     DownloadedUpdateInfo, OtaUpdateTarget, UpdateManager, ensure_first_install,
     ensure_target_version_ready, prepare_lxapp_open, schedule_lxapp_update_check,
+};
+#[cfg(feature = "webview")]
+pub use web_navigation::{
+    set_app_in_front, url_surface_crashed, url_surface_dialog_closed, url_surface_dialog_title,
+    url_surface_loads, url_surface_person_acted, url_surface_waits,
 };
 
 // Re-export for internal crate usage

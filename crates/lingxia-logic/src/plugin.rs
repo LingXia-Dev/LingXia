@@ -4,7 +4,7 @@ use crate::ui::router;
 use lxapp::lx::LxPluginScope;
 use lxapp::{
     NavigationType, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
-    PluginFlowResolution, SurfaceKind, SurfacePosition, WindowChrome,
+    PluginFlowResult, SurfaceKind, SurfacePosition, WindowChrome,
 };
 use rong::function::Optional;
 use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
@@ -221,12 +221,9 @@ fn resolve_plugin_open(
     })
 }
 
-fn serialize_close_result(
-    ctx: &JSContext,
-    value: Option<JSValue>,
-) -> JSResult<PluginFlowResolution> {
+fn serialize_close_result(ctx: &JSContext, value: Option<JSValue>) -> JSResult<PluginFlowResult> {
     let Some(value) = value.filter(|v| !v.is_undefined()) else {
-        return Ok(PluginFlowResolution::Canceled);
+        return Ok(PluginFlowResult::Canceled);
     };
     let json_ns: JSObject = ctx.global().get("JSON")?;
     let stringify: JSFunc = json_ns.get("stringify")?;
@@ -237,7 +234,13 @@ fn serialize_close_result(
         ));
     }
     let json = serialized.to_rust::<String>()?;
-    Ok(PluginFlowResolution::Closed(json))
+    // Native code reads it as JSON too, which has no half of a surrogate pair.
+    if let Err(error) = serde_json::from_str::<serde_json::Value>(&json) {
+        return Err(js_invalid_parameter_error(format!(
+            "lx.plugin.close result is not valid JSON: {error}"
+        )));
+    }
+    Ok(PluginFlowResult::Ok(json))
 }
 
 pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResult<JSObject> {
@@ -377,7 +380,7 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                                     let _ = lxapp.close_plugin_flow(
                                         &plugin_id,
                                         flow_id,
-                                        PluginFlowResolution::Canceled,
+                                        PluginFlowResult::Canceled,
                                     );
                                 }
                             }
@@ -393,7 +396,7 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                 open_outcome?;
 
                 rx.await
-                    .unwrap_or(PluginFlowResolution::Canceled)
+                    .unwrap_or(PluginFlowResult::Canceled)
                     .to_js(&open_ctx)
             })?
             .into_object())

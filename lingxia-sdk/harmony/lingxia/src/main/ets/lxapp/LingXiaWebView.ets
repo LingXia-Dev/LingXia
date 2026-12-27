@@ -32,19 +32,22 @@ import {
   WebViewManager
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
+import { PersonActs } from './PersonActs';
+import { leaveWebDocument } from './WebDocumentData';
+import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
+import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
-import { Lingxia } from '../app/Lingxia';
 import { LxLog } from '../app/LxLog';
 import { PermissionManager } from '../app/PermissionManager';
 import { PermissionFeature } from '../app/PermissionGate';
 import {
+  admitJsDialog,
   checkWebPermissionPolicy,
   notifyWebViewState,
-  onWebFullscreenChanged,
-  urlCallbackDispatch
+  onJsDialogClosed,
+  onWebFullscreenChanged
 } from 'liblingxia.so';
-import { isExternalWindowUrl } from './APIs/surface/SurfaceUrlPolicy';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.WebView';
@@ -207,9 +210,6 @@ export struct LingXiaWebView {
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
-  /// URL-callback (login) surfaces: target=_blank / window.open leave the
-  /// sheet in place and hand http(s) to the system browser.
-  @Prop openNewWindowExternally: boolean = false
   controller: webview.WebviewController = new webview.WebviewController()
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
@@ -233,9 +233,25 @@ export struct LingXiaWebView {
   // ArkWeb ends error pages too: a load whose main frame failed never commits
   // from its end.
   private mainFrameFailed: boolean = false
+  private personActs: PersonActs = new PersonActs();
+  // Progress below its end was reported since the last top-level load set out.
+  private loadingSeen: boolean = false
+  private jsDialogs: Set<OpenWebJsDialog> = new Set()
+  // The compiler ties a dialog to its panel only through a member it is assigned to.
+  private jsDialogController: CustomDialogController | null = null
+  private dismissJsDialogs: () => void = () => {
+    Array.from(this.jsDialogs).forEach((dialog: OpenWebJsDialog) => dialog.finish(false, ''));
+  }
+
+  aboutToAppear() {
+    WebViewManager.setJsDialogDismisser(this.webTag, this.dismissJsDialogs);
+  }
 
   aboutToDisappear() {
+    WebViewManager.clearJsDialogDismisser(this.webTag, this.dismissJsDialogs);
+    this.dismissJsDialogs();
     this.cleanupEmbedManager();
+    leaveWebDocument(this.controller);
   }
 
   build() {
@@ -265,6 +281,48 @@ export struct LingXiaWebView {
 
   private rules(): ProfileRules {
     return profileRules(this.webTag);
+  }
+
+  /** Shows a dialog the page opened, or answers it as Cancel when the runtime says so. */
+  private showJsDialog(
+    frameUrl: string,
+    message: string,
+    text: string | undefined,
+    cancelable: boolean,
+    answer: (accepted: boolean, text: string) => void
+  ): void {
+    const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
+    const title: string = token ? admitJsDialog(this.webTag, token, frameUrl) : '';
+    if (!token || title.length === 0) {
+      hilog.info(DOMAIN, TAG, `Answered a JavaScript dialog unseen for ${this.webTag}`);
+      answer(false, '');
+      return;
+    }
+    const dialog: OpenWebJsDialog = new OpenWebJsDialog((accepted: boolean, value: string) => {
+      this.jsDialogs.delete(dialog);
+      onJsDialogClosed(this.webTag, token);
+      answer(accepted, value);
+    });
+    this.jsDialogs.add(dialog);
+    const resources = getContext(this).resourceManager;
+    const content: WebJsDialogContent = {
+      title,
+      message,
+      text,
+      cancelable,
+      okLabel: localizedString(resources, 'lx_common_ok'),
+      cancelLabel: localizedString(resources, 'lx_common_cancel')
+    };
+    this.jsDialogController = new CustomDialogController({
+      builder: WebJsDialogPanel({
+        content,
+        done: (accepted: boolean, value: string) => dialog.finish(accepted, value)
+      }),
+      autoCancel: false,
+      // Back, which on a phone is how a person says Cancel.
+      onWillDismiss: () => dialog.finish(false, '')
+    });
+    dialog.open(this.jsDialogController);
   }
 
   private documentStartScripts(): Array<ScriptItem> {
@@ -364,14 +422,14 @@ export struct LingXiaWebView {
       // replacing the removed native-embed input's manual position sync.
       .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
       .javaScriptOnDocumentStart(this.documentStartScripts())
-      .multiWindowAccess(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
-      .allowWindowOpenMethod(this.openNewWindowExternally || supportsWebViewNewWindows(this.webTag))
+      .multiWindowAccess(supportsWebViewNewWindows(this.webTag))
+      .allowWindowOpenMethod(supportsWebViewNewWindows(this.webTag) && this.rules().scriptedWindows)
       .onWindowNew((event) => {
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         if (!event || !token) {
           return;
         }
-        if (!this.openNewWindowExternally && !supportsWebViewNewWindows(this.webTag)) {
+        if (!supportsWebViewNewWindows(this.webTag)) {
           return;
         }
         try {
@@ -380,14 +438,8 @@ export struct LingXiaWebView {
           hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
         }
         const targetUrl = String(event.targetUrl ?? '').trim();
-        if (this.openNewWindowExternally) {
-          if (urlCallbackDispatch(targetUrl)) {
-            return;
-          }
-          if (isExternalWindowUrl(targetUrl)) {
-            Lingxia.launchWithUrl(targetUrl);
-          }
-          return;
+        if (event.isUserTrigger) {
+          WebViewManager.personActed(this.webTag, this.controller, true);
         }
         if (handleWebViewNewWindowPolicy(this.webTag, token, targetUrl) === 1) {
           WebViewManager.loadUrl(this.webTag, targetUrl);
@@ -490,12 +542,19 @@ export struct LingXiaWebView {
             try {
               isMainFrame = request.isMainFrame();
             } catch {}
+            if (isMainFrame) {
+              this.loadingSeen = false;
+            }
+            if (PersonActs.started(request)) {
+              WebViewManager.personActed(this.webTag, this.controller, true);
+            }
             return handleWebViewNavigationPolicy(
               this.webTag,
               WebViewManager.getGenerationForController(this.webTag, this.controller),
               url,
               hasUserGesture,
-              isMainFrame
+              isMainFrame,
+              request.getRequestMethod() === 'POST'
             );
           }
         }
@@ -528,6 +587,21 @@ export struct LingXiaWebView {
           event.error.getErrorCode(),
           event.error.getErrorInfo() ?? 'unknown error'
         );
+      })
+      .onDataResubmitted((event) => {
+        // A form goes out again only by the person's hand. No load comes of this one.
+        event.handler.cancel();
+        this.loadingSeen = false;
+        WebViewManager.loadingEnded(this.webTag, this.controller);
+      })
+      .onProgressChange((event) => {
+        // ArkWeb reports a load it gave up nowhere but here: its progress reaches the end.
+        if ((event?.newProgress ?? 100) < 100) {
+          this.loadingSeen = true;
+        } else if (this.loadingSeen) {
+          this.loadingSeen = false;
+          WebViewManager.loadingEnded(this.webTag, this.controller);
+        }
       })
       .onPageBegin((event) => {
         this.documentCommitted = false;
@@ -576,7 +650,23 @@ export struct LingXiaWebView {
           event?.url ?? ''
         );
       })
+      .onTouch((event: TouchEvent) => {
+        if (this.personActs.isTap(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
+      })
+      .onMouse((event: MouseEvent) => {
+        if (this.personActs.isPress(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
+      })
+      .onKeyEvent((event: KeyEvent) => {
+        if (this.personActs.isKey(event)) {
+          WebViewManager.personActed(this.webTag, this.controller, false);
+        }
+      })
       .onRenderExited(() => {
+        this.dismissJsDialogs();
         this.pageEpoch = '';
         this.documentCommitted = false;
         this.pageBeginUrl = '';
@@ -600,27 +690,32 @@ export struct LingXiaWebView {
         );
       })
       .onAlert((event) => {
-        if (this.rules().jsDialogs) {
-          return false;
-        }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript alert for ${this.webTag}: ${event.url}`);
-        event.result.handleConfirm();
+        this.showJsDialog(event.url, event.message, undefined, false, () => event.result.handleConfirm());
         return true;
       })
       .onConfirm((event) => {
-        if (this.rules().jsDialogs) {
-          return false;
-        }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript confirm for ${this.webTag}: ${event.url}`);
-        event.result.handleCancel();
+        this.showJsDialog(event.url, event.message, undefined, true, (accepted: boolean) => {
+          if (accepted) {
+            event.result.handleConfirm();
+          } else {
+            event.result.handleCancel();
+          }
+        });
         return true;
       })
       .onPrompt((event) => {
-        if (this.rules().jsDialogs) {
-          return false;
-        }
-        hilog.info(DOMAIN, TAG, `Suppressed JavaScript prompt for ${this.webTag}: ${event.url}`);
-        event.result.handleCancel();
+        this.showJsDialog(event.url, event.message, event.value, true, (accepted: boolean, text: string) => {
+          if (accepted) {
+            event.result.handlePromptConfirm(text);
+          } else {
+            event.result.handleCancel();
+          }
+        });
+        return true;
+      })
+      .onBeforeUnload((event) => {
+        // Never asked: Cancel would keep the page from ever being left.
+        event.result.handleConfirm();
         return true;
       })
       .onAppear(() => {

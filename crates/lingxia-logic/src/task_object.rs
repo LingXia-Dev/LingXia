@@ -411,7 +411,7 @@ fn relay_result(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use rong::{JSEngine, Source};
 
@@ -499,7 +499,7 @@ mod tests {
 
     /// Runs `script` to completion and returns its answer with the messages of the rejections
     /// nothing handled; `None` where the engine cannot track rejections.
-    fn unhandled_after(
+    pub(crate) fn unhandled_after(
         runtime: &rong::JSRuntime,
         ctx: &JSContext,
         script: &str,

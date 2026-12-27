@@ -348,6 +348,20 @@ impl Shell for Bridge {
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str) {
         gpu_page::webviews::exit_webview_fullscreen(token, web_id);
     }
+    fn command_webview(
+        &self,
+        token: i64,
+        web_id: &str,
+        command: lingxia_view_harmony::lingxia_view::WebViewCommand,
+    ) {
+        gpu_page::webviews::command_webview(
+            token,
+            web_id,
+            command,
+            deliver_harmony_webview,
+            sync_harmony_webviews_ui,
+        );
+    }
     fn clear_webviews(&self, token: i64) {
         gpu_page::webviews::clear_webviews(token, Some(clear_harmony_webviews_ui));
     }

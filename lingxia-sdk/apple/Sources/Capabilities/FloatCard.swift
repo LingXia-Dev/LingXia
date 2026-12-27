@@ -3,19 +3,22 @@ import AppKit
 
 /// A float's card: the ground of its lxapp's floating pages, seen until the page draws.
 final class FloatCard: NSView {
-    /// What the page fills.
+    /// What the page fills: all of the card, or what the strip leaves of it.
     let content = NSView()
+    private let strip: CGFloat
     private let appId: String
     private var spinner: NSProgressIndicator?
 
-    init(appId: String, frame: NSRect, cornerRadius: CGFloat) {
+    /// `strip` keeps the top of the card free for the close button of a web document.
+    init(appId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
         self.appId = appId
+        self.strip = strip
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true
         layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
-        content.frame = bounds
+        content.frame = DocumentStrip.document(in: bounds, strip: strip)
         content.autoresizingMask = [.width, .height]
         content.wantsLayer = true
         addSubview(content)
@@ -25,6 +28,9 @@ final class FloatCard: NSView {
     required init?(coder: NSCoder) {
         nil
     }
+
+    /// How far the close button lies from the card's top and its end.
+    var closeButtonMargin: CGFloat { strip > 0 ? DocumentStrip.buttonMargin : 12 }
 
     /// A web view is white until its page draws. Clear, not hidden: a hidden page draws nothing.
     var showsPage = true {

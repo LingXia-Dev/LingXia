@@ -29154,7 +29154,13 @@
           "name": "onError",
           "type": "((event: WebViewErrorEvent) => void)",
           "required": false,
-          "description": "Runs when loading fails or a queued message is dropped."
+          "description": "Runs when loading fails or a queued message is dropped. A failed load also shows in the frame; see `failure`."
+        },
+        {
+          "name": "failure",
+          "type": "Child",
+          "required": false,
+          "description": "Shown over the empty box of a document that failed, in place of the reason and its \"Try again\"; `null` leaves the box empty."
         },
         {
           "name": "className",
@@ -29174,6 +29180,8 @@
       "parts": {
         "root": "view",
         "webview": "webview",
+        "failure": "view",
+        "failureText": "text",
         "expand": "button",
         "expandIcon": "vector",
         "panel": "dialog",
@@ -29181,7 +29189,7 @@
         "title": "text",
         "close": "button",
         "closeIcon": "vector",
-        "stage": "webview",
+        "stage": "view",
         "footer": "view"
       },
       "accessibility": {
@@ -29239,6 +29247,7 @@
           }
         ],
         "tokens": [
+          "--text-body",
           "--text-title",
           "--shadow-modal",
           "--radius-container",

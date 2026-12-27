@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "Это приложение не установлено."
   },
+  "@view.error.noPage": {
+    "defaultMessage": "Здесь нет страницы для показа."
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "Продолжение — в другом приложении."
+  },
   "@view.error.limit": {
     "defaultMessage": "Достигнут лимит. Попробуйте позже."
   }

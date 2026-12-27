@@ -10,7 +10,9 @@ const HOME: &str = "com.example.visible-home";
 const OTHER: &str = "com.example.visible-other";
 const DECLARED: &str = "com.example.visible-declared";
 const LATE: &str = "com.example.visible-late";
+const TABS: &str = "com.example.visible-tabs";
 const PAGE: &str = "pages/home/index";
+const TAB: &str = "pages/tab/index";
 /// On Windows only a host with a window can make the WebView, and a page without one is dropped.
 const KEEPS_PAGE: bool = !cfg!(windows);
 
@@ -32,14 +34,22 @@ fn package(root: &std::path::Path, appid: &str) -> std::path::PathBuf {
             data: {},
             onShow() { hear("page show"); },
             onHide() { hear("page hide"); },
+        });
+        __registerPage("pages/tab/index", {
+            data: {},
+            onShow() { hear("tab show"); },
+            onHide() { hear("tab hide"); },
         });"#;
     std::fs::write(dir.join("logic.js"), logic).unwrap();
-    let manifest = json!({
+    let mut manifest = json!({
         "appId": appid,
         "version": "1.0.0",
         "logic": true,
-        "pages": [{ "name": "home", "path": PAGE }],
+        "pages": [{ "name": "home", "path": PAGE }, { "name": "tab", "path": TAB }],
     });
+    if appid == TABS {
+        manifest["tabBar"] = json!({ "items": [{ "page": "home" }, { "page": "tab" }] });
+    }
     std::fs::write(dir.join("lxapp.json"), manifest.to_string()).unwrap();
     dir
 }
@@ -80,6 +90,13 @@ fn presented(appid: &str) {
     if !kept {
         let _ = lxapp::notify_page_host_visibility(appid, PAGE, true);
     }
+}
+
+/// A press on the second tab of `appid`, whose page the host then mounts and reports.
+fn presses_tab(appid: &str) {
+    let press = lxapp::LxAppUiEventType::TabBarClick;
+    assert!(app(appid).on_lxapp_event(press, "1".into()));
+    app(appid).on_page_show(TAB.into());
 }
 
 fn store() -> &'static lingxia::testing::TestStore {
@@ -194,7 +211,7 @@ const BACK: [&str; 1] = ["show switchBack"];
 #[tokio::test(flavor = "multi_thread")]
 async fn an_lxapp_hears_whether_its_main_is_in_front() {
     let packages = tempfile::tempdir().unwrap();
-    for appid in [HOME, OTHER, DECLARED, LATE] {
+    for appid in [HOME, OTHER, DECLARED, LATE, TABS] {
         store().stage(package(packages.path(), appid)).unwrap();
     }
 
@@ -609,5 +626,39 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
         hears(LATE, &["show open", "page show"]).await;
         let page = app(LATE).current_page().unwrap();
         assert_eq!(page.automation_state().query["id"], "6");
+
+        // A close takes the page with it, so a reopen nobody sees yet is heard once it is seen.
+        closes(LATE);
+        hears(LATE, &["page hide", "hide close"]).await;
+        app(HOME).host_window_seen(false);
+        opens(LATE, "");
+        hears(LATE, &NOTHING).await;
+        // A page that was not shown is not hidden either, nor is one twice.
+        closes(LATE);
+        hears(LATE, &["hide close"]).await;
+        opens(LATE, "");
+        app(HOME).host_window_seen(true);
+        hears(LATE, &["show open", "page show"]).await;
+        presses_row(HOME);
+        hears(LATE, &left).await;
+        closes(LATE);
+        hears(LATE, &["hide close"]).await;
+        // Only an open one takes its Logic with it, which makes room for the next.
+        opens(LATE, "");
+        ends(LATE).await;
+
+        // Closed on its second tab and opened on its first, it shows the second again.
+        opens(TABS, "");
+        store().load_page(TABS).await.unwrap();
+        hears(TABS, &["show open", "page show"]).await;
+        presses_tab(TABS);
+        store().load_page(TABS).await.unwrap();
+        hears(TABS, &["page hide", "tab show"]).await;
+        closes(TABS);
+        hears(TABS, &["tab hide", "hide close"]).await;
+        opens(TABS, "");
+        hears(TABS, &["show open", "page show"]).await;
+        presses_tab(TABS);
+        hears(TABS, &["page hide", "tab show"]).await;
     }
 }

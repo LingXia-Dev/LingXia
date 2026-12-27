@@ -67,6 +67,24 @@ pub(crate) fn configure_controller(controller: &ICoreWebView2Controller) -> StdR
     Ok(())
 }
 
+/// Refuses camera, microphone, location and the rest without WebView2 asking the person.
+pub(crate) fn deny_permissions(webview: &ICoreWebView2) -> StdResult<()> {
+    let mut token = 0;
+    unsafe {
+        webview
+            .add_PermissionRequested(
+                &PermissionRequestedEventHandler::create(Box::new(|_sender, args| {
+                    if let Some(args) = args {
+                        args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .map_err(|err| WebViewError::WebView(format!("add_PermissionRequested failed: {err}")))
+    }
+}
+
 pub(crate) fn configure_settings(
     webview: &ICoreWebView2,
     effective_options: &EffectiveWebViewCreateOptions,

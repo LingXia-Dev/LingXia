@@ -193,7 +193,8 @@ await t.visual.shot('home', { mask: [t.app.view.testId('clock')] });
   as a size mismatch. `--visual accept` makes each pinned shot the baseline
   (old one kept as `.prev`); an unpinned shot is refused.
 - A shot of a page with a `<webview>` waits up to 4 s for it to draw, then
-  fails `E_INVALID_STATE` with `reason` `'webviewNotReady'`.
+  fails `E_INVALID_STATE` with `reason` `'webviewNotReady'`; one that failed or
+  was closed is taken empty.
 - Baselines live in `~/.lingxia/visual/<app>/<device>/<WxH>/` (`--baseline-dir`).
 
 ## Contract checks

@@ -11,14 +11,15 @@ final class ProfileRules {
     static final ProfileRules NONE =
             new ProfileRules(
                     false, false, false, false, false, false, false, false, false, false, false,
-                    false, false);
+                    false, false, false);
 
     final boolean bridgeTransport;
     final boolean embedMailbox;
     final boolean nativeComponentBridge;
     final boolean nativeConsole;
-    final boolean jsDialogs;
+    final boolean logsUrls;
     final boolean newWindowsWithoutHandler;
+    final boolean scriptedWindows;
     final boolean downloads;
     final boolean reportsBlockedDownloads;
     final boolean persistentData;
@@ -32,8 +33,9 @@ final class ProfileRules {
             boolean embedMailbox,
             boolean nativeComponentBridge,
             boolean nativeConsole,
-            boolean jsDialogs,
+            boolean logsUrls,
             boolean newWindowsWithoutHandler,
+            boolean scriptedWindows,
             boolean downloads,
             boolean reportsBlockedDownloads,
             boolean persistentData,
@@ -45,8 +47,9 @@ final class ProfileRules {
         this.embedMailbox = embedMailbox;
         this.nativeComponentBridge = nativeComponentBridge;
         this.nativeConsole = nativeConsole;
-        this.jsDialogs = jsDialogs;
+        this.logsUrls = logsUrls;
         this.newWindowsWithoutHandler = newWindowsWithoutHandler;
+        this.scriptedWindows = scriptedWindows;
         this.downloads = downloads;
         this.reportsBlockedDownloads = reportsBlockedDownloads;
         this.persistentData = persistentData;
@@ -66,8 +69,9 @@ final class ProfileRules {
                 rule(rules, "embed_mailbox"),
                 rule(rules, "native_component_bridge"),
                 rule(rules, "native_console"),
-                rule(rules, "js_dialogs"),
+                rule(rules, "logs_urls"),
                 rule(rules, "new_windows_without_handler"),
+                rule(rules, "scripted_windows"),
                 rule(rules, "downloads"),
                 rule(rules, "reports_blocked_downloads"),
                 rule(rules, "persistent_data"),

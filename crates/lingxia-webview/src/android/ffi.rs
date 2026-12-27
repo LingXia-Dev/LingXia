@@ -1,10 +1,12 @@
 use crate::events::normalizer::{self, NativeNavigationResult, NativeSignal};
+use crate::js_dialog::dialog_title;
 use crate::traits::{
     FileChooserRequest, FileChooserResponse, LoadError, LoadErrorKind, NavigationPolicy,
     NewWindowPolicy, WebMessageFrame, WebMessageSource, WebMessageTransport,
 };
 use crate::webview::{
-    WebTag, WebViewCreateStage, find_webview_by_native_view_id, register_android_webview_if_current,
+    WebTag, WebViewCreateStage, find_webview_by_native_view_id, person_acted,
+    register_android_webview_if_current,
 };
 use crate::{
     ContextualSchemeRequest, DownloadRequest, LogLevel, NativeWebViewId, SchemeRequestFrame,
@@ -387,6 +389,29 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onRendererProcess
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onPersonActed(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    by_engine: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        if let Some(native_view_id) = native_view_id_from_jni(native_view_id, "person-acted") {
+            let webtag = WebTag::new(&appid, &path, session_id);
+            person_acted(&webtag, native_view_id, by_engine);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onPageFinished(
     mut env: EnvUnowned,
     _this: JObject,
@@ -528,6 +553,31 @@ fn android_load_error_kind(error_code: i32, description: &str) -> LoadErrorKind 
             }
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onLoadingEnded(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        if let Some(native_view_id) = native_view_id_from_jni(native_view_id, "loading-ended") {
+            normalizer::submit(
+                &WebTag::new(&appid, &path, session_id),
+                native_view_id,
+                NativeSignal::LoadingEnded,
+            );
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }
 
 #[unsafe(no_mangle)]
@@ -1043,6 +1093,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
     url: JString,
     has_user_gesture: jboolean,
     is_main_frame: jboolean,
+    sends_form: jboolean,
 ) -> bool {
     env.with_env(|env| -> Result<bool, jni::errors::Error> {
         let appid: String = appid.try_to_string(env)?;
@@ -1055,19 +1106,21 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
         };
         let Some(native_view_id) = native_view_id_from_jni(native_view_id, "navigation policy")
         else {
-            return Ok(false);
+            return Ok(true);
         };
 
         let webtag = WebTag::new(&appid, &path, session_id);
         if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
-            let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame);
+            let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame)
+                .sending_form(sends_form);
             return Ok(matches!(
                 webview.handle_navigation(&request),
                 NavigationPolicy::Cancel
             ));
         }
 
-        Ok(false)
+        // The view is gone to the runtime; what its document still asks for loads nowhere.
+        Ok(true)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -1105,6 +1158,61 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNewWindowPo
         }
 
         Ok(0)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The title of a JavaScript dialog that may show, or null to answer it as Cancel, unseen.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_admitJsDialog<'a>(
+    mut env: EnvUnowned<'a>,
+    _this: JObject<'a>,
+    appid: JString<'a>,
+    path: JString<'a>,
+    session_id: jlong,
+    native_view_id: jlong,
+    frame_url: JString<'a>,
+) -> JObject<'a> {
+    env.with_env(|env| -> Result<JObject<'a>, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let frame_url: String = frame_url.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "dialog") else {
+            return Ok(JObject::null());
+        };
+        let webtag = WebTag::new(&appid, &path, session_id);
+        let admitted = find_webview_by_native_view_id(&webtag, native_view_id)
+            .is_some_and(|webview| webview.admit_js_dialog());
+        if !admitted {
+            return Ok(JObject::null());
+        }
+        Ok(env.new_string(dialog_title(&frame_url))?.into())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onJsDialogClosed(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let Some(native_view_id) = native_view_id_from_jni(native_view_id, "dialog") else {
+            return Ok(());
+        };
+        let webtag = WebTag::new(&appid, &path, session_id);
+        if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
+            webview.js_dialog_closed();
+        }
+        Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

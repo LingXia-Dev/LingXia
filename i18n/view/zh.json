@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "未安装此应用。"
   },
+  "@view.error.noPage": {
+    "defaultMessage": "这里没有可显示的网页。"
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "将在其他应用中继续。"
+  },
   "@view.error.limit": {
     "defaultMessage": "已达到使用上限，请稍后再试。"
   }

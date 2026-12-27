@@ -1,6 +1,8 @@
 export const webViewParts = {
   root: 'view',
   webview: 'webview',
+  failure: 'view',
+  failureText: 'text',
   expand: 'button',
   expandIcon: 'vector',
   panel: 'dialog',
@@ -8,7 +10,7 @@ export const webViewParts = {
   title: 'text',
   close: 'button',
   closeIcon: 'vector',
-  stage: 'webview',
+  stage: 'view',
   footer: 'view',
 } as const;
 
@@ -22,6 +24,12 @@ export const webViewRecipe = {
   },
   webview: {
     base: 'w-full h-full',
+  },
+  failure: {
+    base: 'absolute inset-0 items-center justify-center gap-3 px-6 py-4',
+  },
+  failureText: {
+    base: 'text-body text-center text-muted',
   },
   expand: {
     base: 'absolute end-2.5 top-2.5 size-9 items-center justify-center rounded-full bg-media text-on-media focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
@@ -49,7 +57,7 @@ export const webViewRecipe = {
     base: 'size-5',
   },
   stage: {
-    base: 'w-full grow basis-0 min-h-0',
+    base: 'relative w-full grow basis-0 min-h-0',
   },
   footer: {
     base: 'flex-row flex-wrap items-center justify-end gap-2 px-4 py-3 border-t border-line',

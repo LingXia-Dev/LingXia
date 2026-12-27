@@ -227,11 +227,16 @@ declare module 'liblingxia.so' {
   export function handleBrowserNavigationPolicy(requestJson: string): string | null;
 
   /**
-   * Offer a navigation URL from a native (non-managed) Web component to the
-   * URL-callback registry. `true` means a channel consumed it and the caller
-   * must cancel the navigation.
+   * Whether the URL surface's own Web component loads `url`. The runtime has already acted when
+   * it does not: it took a callback, or asked the system to open the address elsewhere.
    */
-  export function urlCallbackDispatch(url: string): boolean;
+  export function urlSurfaceLoads(surfaceId: string, url: string, mainFrame: boolean, newWindow: boolean): boolean;
+  export function urlSurfacePersonActed(surfaceId: string, byEngine: boolean): void;
+  /** The title of a dialog the frame opens in the URL surface; '' answers it as Cancel, unseen. */
+  export function urlSurfaceDialogTitle(surfaceId: string, frameUrl: string): string;
+  /** Owed once for each dialog that showed. */
+  export function urlSurfaceDialogClosed(surfaceId: string): void;
+  export function urlSurfaceCrashed(surfaceId: string): void;
 
   /**
    * Render the shared WebView load-error document for a failed URL.
@@ -246,7 +251,7 @@ declare module 'liblingxia.so' {
   export function browserSystemPagesEnabled(): boolean;
   /** Browser chrome only: open a browser system page with a JSON object query, or '' for none. */
   export function openBrowserSystemPage(page: string, queryJson: string): boolean;
-  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, urlCallback: boolean): string | null;
+  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, surfaceId: string): string | null;
 
   /**
    * Open a tab in the shared browser's API-managed compact aside group.
@@ -402,8 +407,8 @@ declare module 'liblingxia.so' {
    * Handle UI events from ArkTS
    * @param appid - LxApp ID
    * @param eventType - UI event type enum
-   * @param data - Event data (e.g., tab index, action name)
-   * @returns true if handled successfully, false otherwise
+   * @param data - Event data (e.g., tab index, action name; for Back the float it was pressed in)
+   * @returns true if handled; false otherwise, and where Back sends the app to the background
    */
   export function onLxappEvent(appid: string, eventType: UiEventType, data: string): boolean;
 
@@ -583,6 +588,10 @@ declare module 'liblingxia.so' {
     url: string
   ): boolean;
 
+  /** The progress of the engine reached its end after a load set out. */
+  export function onWebviewLoadingEnded(webtag: string, nativeViewToken: string): void;
+  export function onWebviewPersonActed(webtag: string, nativeViewToken: string, byEngine: boolean): void;
+
   export function onWebviewRenderExited(webtag: string, nativeViewToken: string): boolean;
 
   /**
@@ -593,7 +602,8 @@ declare module 'liblingxia.so' {
     nativeViewToken: string,
     url: string,
     hasUserGesture: boolean,
-    isMainFrame: boolean
+    isMainFrame: boolean,
+    sendsForm: boolean
   ): boolean;
 
   export function onNewWindowPolicy(
@@ -607,6 +617,16 @@ declare module 'liblingxia.so' {
     nativeViewToken: string,
     fullscreen: boolean
   ): boolean;
+
+  /** The title of a JavaScript dialog that may show; `''` answers it as Cancel, unseen. */
+  export function admitJsDialog(
+    webtag: string,
+    nativeViewToken: string,
+    frameUrl: string
+  ): string;
+
+  /** An admitted JavaScript dialog was answered. */
+  export function onJsDialogClosed(webtag: string, nativeViewToken: string): boolean;
 
   export function checkWebPermissionPolicy(
     webtag: string,

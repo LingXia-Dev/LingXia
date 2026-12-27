@@ -56,6 +56,12 @@
   "@view.error.appNotInstalled": {
     "defaultMessage": "このアプリはインストールされていません。"
   },
+  "@view.error.noPage": {
+    "defaultMessage": "ここに表示できるページはありません。"
+  },
+  "@view.error.otherApp": {
+    "defaultMessage": "続きは別のアプリで行います。"
+  },
   "@view.error.limit": {
     "defaultMessage": "上限に達しました。しばらくしてからお試しください。"
   }

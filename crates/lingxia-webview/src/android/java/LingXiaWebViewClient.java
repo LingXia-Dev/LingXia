@@ -9,6 +9,7 @@ import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.annotation.RequiresApi;
+import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
@@ -32,10 +33,9 @@ public class LingXiaWebViewClient extends WebViewClient {
     @Override
     public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
         super.onPageStarted(view, url, favicon);
-        Log.d(TAG, "Page started loading: " + url);
-
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
+            Log.d(TAG, "Page started loading: " + webView.loggable(url));
             webView.setPageLoaded(false);
             AndroidDocumentBridgeState.Navigation navigation =
                     webView.beginTopLevelNavigation(url);
@@ -53,10 +53,9 @@ public class LingXiaWebViewClient extends WebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
-        Log.d(TAG, "Page finished loading: " + url);
-
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
+            Log.d(TAG, "Page finished loading: " + webView.loggable(url));
             webView.setPageLoaded(true);
             webView.resetViewport();
             // Chromium skips onPageCommitVisible for a covered, zero-size or
@@ -111,20 +110,39 @@ public class LingXiaWebViewClient extends WebViewClient {
     public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
         if (request == null || request.getUrl() == null) return false;
         String url = request.getUrl().toString();
-        Log.d(TAG, "Should override URL loading: " + url);
-
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
+            Log.d(TAG, "Should override URL loading: " + webView.loggable(url));
+            if (PersonActs.started(request)) {
+                webView.reportPersonActed(true);
+            }
             return webView.checkNavigationPolicy(
                 url,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                request.isForMainFrame()
+                request.isForMainFrame(),
+                false
             );
         }
         return false;
     }
 
-    private void reportMainFrameLoadError(String failingUrl, int errorCode, String description) {
+    /** A form goes out again only by the person's hand. No load comes of this one. */
+    @Override
+    public void onFormResubmission(WebView view, Message dontResend, Message resend) {
+        dontResend.sendToTarget();
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.loadingEnded();
+        }
+    }
+
+    private String loggable(String url) {
+        LingXiaWebView webView = webViewRef.get();
+        return webView != null ? webView.loggable(url) : "(gone)";
+    }
+
+    private void reportMainFrameLoadError(
+            String failingUrl, int errorCode, String description) {
         LingXiaWebView webView = webViewRef.get();
         if (webView == null) {
             return;
@@ -153,7 +171,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         int errorCode = error.getErrorCode();
         Log.e(TAG, "Error loading page: " + description +
               ", code: " + errorCode +
-              ", failing URL: " + failingUrl);
+              ", failing URL: " + loggable(failingUrl));
 
         // Only report main-frame errors to Rust; sub-resource errors are not actionable.
         if (request != null && request.isForMainFrame()) {
@@ -169,7 +187,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         String safeDescription = description != null ? description : "unknown error";
         Log.e(TAG, "Error loading page (legacy callback): " + safeDescription +
               ", code: " + errorCode +
-              ", failing URL: " + safeUrl);
+              ", failing URL: " + loggable(safeUrl));
         reportMainFrameLoadError(safeUrl, errorCode, safeDescription);
     }
 
@@ -212,12 +230,17 @@ public class LingXiaWebViewClient extends WebViewClient {
         // answer blocked ones with 204 No Content so the untrusted origin never commits.
         if (webView != null
                 && request.isForMainFrame()
-                && isNonGetMainFrameNavigation(method)
-                && webView.checkNavigationPolicy(
-                        url,
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                        true)) {
-            return cancelledMainFrameResponse();
+                && isNonGetMainFrameNavigation(method)) {
+            if (PersonActs.started(request)) {
+                webView.reportPersonActed(true);
+            }
+            if (webView.checkNavigationPolicy(
+                    url,
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
+                    true,
+                    true)) {
+                return cancelledMainFrameResponse();
+            }
         }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {
             return null;

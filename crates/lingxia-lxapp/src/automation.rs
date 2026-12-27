@@ -144,7 +144,7 @@ pub fn home_appid() -> Option<&'static str> {
 /// A native-opened plugin page over the window, the app hosting it (home) and its instance id.
 pub fn front_plugin_page() -> Option<(Arc<LxApp>, String)> {
     #[cfg(feature = "js-appservice")]
-    let front = crate::lxapp::front_home_plugin_page();
+    let front = crate::plugin_page::front();
     #[cfg(not(feature = "js-appservice"))]
     let front = None;
     front

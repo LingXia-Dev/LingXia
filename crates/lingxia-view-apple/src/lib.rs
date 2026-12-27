@@ -211,6 +211,10 @@ pub trait Shell: Send + Sync + 'static {
     fn exit_webview_fullscreen(&self, token: i64, web_id: &str) {
         let _ = (token, web_id);
     }
+    /// What the page asks of the document in `web_id`.
+    fn command_webview(&self, token: i64, web_id: &str, command: lingxia_view::WebViewCommand) {
+        let _ = (token, web_id, command);
+    }
     /// Tear down all embedded `<webview>` mounts for `token`.
     fn clear_webviews(&self, token: i64) {
         let _ = token;

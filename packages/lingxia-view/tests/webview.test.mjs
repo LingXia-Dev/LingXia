@@ -52,10 +52,28 @@ test('runtime validates <webview> and useWebView props and refuses children or p
   );
 });
 
+test('a <webview> nobody listens to says so on the wire', () => {
+  reset();
+  const page = props => () => {
+    const web = useWebView();
+    return h('page', {}, h('webview', { src: 'https://example.com', 'aria-label': 'Map', 'data-testid': 'w', ...props(web) }));
+  };
+  const heard = props => by(decode(describe(page(props), {})), 'w').props.webHeard;
+  assert.equal(heard(() => ({})), undefined);
+  assert.equal(heard(() => ({ onLoad() {} })), undefined);
+  assert.equal(heard(() => ({ onError() {} })), 1);
+  assert.equal(heard(web => ({ webView: web })), 1);
+});
+
+// What the host tells of a document, as `state` events carry it.
+const shown = (src, patch) => ({ type: 'state', src, status: 'done', loading: false, host: '', canGoBack: false, url: '', title: '', error: null, ...patch });
+const tell = (node, event) => dispatch(node.props.onWebEvent, JSON.stringify({ events: [event] }));
+const network = { code: 'E_NETWORK', message: 'no connection', recoverable: true };
+
 // Each event is frozen and stamped; the rest is what the test compares.
 const withoutTime = event => { assert.ok(Object.isFrozen(event)); const { timeStamp, ...rest } = event; assert.equal(typeof timeStamp, 'number'); return rest; };
 
-test('<webview> fans out load, message, blocked and error events and updates useWebView readers', () => {
+test('<webview> fans out load, message, blocked and error events, each to its own prop', () => {
   reset();
   const seen = [];
   let handle;
@@ -91,20 +109,19 @@ test('<webview> fans out load, message, blocked and error events and updates use
       { type: 'message', json: JSON.stringify({ boom: true }), origin: 'lxapp' },
       { type: 'message', json: JSON.stringify({ lat: 31.23 }), origin: 'https://maps.example.com' },
       { type: 'blocked', url: 'tel:12345' },
-      { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' },
+      { type: 'error', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest', recoverable: false },
     ],
   })), true);
 
   list = decode(describe(page, {}));
-  assert.equal(handle.title, 'Terms');
-  assert.equal(handle.url, 'docs/terms.html#s2');
-  assert.deepEqual(handle.error, { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' });
+  assert.equal(handle.status, 'pending', 'no event of these says what the box shows');
+  assert.equal(handle.error, null, 'lost messages are no failed load');
   assert.deepEqual(seen, [
     ['load', { url: 'docs/terms.html#s2', title: 'Terms' }],
     ['message', { data: { boom: true }, origin: 'lxapp' }],
     ['message', { data: { lat: 31.23 }, origin: 'https://maps.example.com' }],
     ['blocked', { url: 'tel:12345' }],
-    ['error', { error: { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest' } }],
+    ['error', { error: { name: 'LxError', code: 'E_QUOTA', reason: 'messageBacklogFull', message: 'dropped oldest', recoverable: false } }],
   ]);
 });
 
@@ -213,11 +230,11 @@ test('recalled child preserves webView field subscriptions and ignores unread fi
 
   const webNode = by(list, 'doc');
   // Unread field change (`url` only) must not trigger a local update.
-  dispatch(webNode.props.onWebEvent, JSON.stringify({ events: [{ type: 'load', url: 'docs/v2.html', title: '' }] }));
+  tell(webNode, shown('docs/terms.html', { url: 'docs/v2.html' }));
   assert.equal(hasLocalUpdates(), false, 'changing only an unread field skips rerender');
 
   // Subscribed field change (`title`) must trigger a local update and update the child.
-  dispatch(webNode.props.onWebEvent, JSON.stringify({ events: [{ type: 'load', url: 'docs/v2.html', title: 'Terms' }] }));
+  tell(webNode, shown('docs/terms.html', { url: 'docs/v2.html', title: 'Terms' }));
   assert.equal(hasLocalUpdates(), true, 'recalled child keeps title subscription');
   list = decode(describe(page, {}));
   assert.equal(by(list, 'title').text, 'Terms');
@@ -257,4 +274,104 @@ test('child reading webView.fullscreen updates on enter, exit, and switching web
   list = decode(describe(page, {}));
   assert.equal(by(list, 'fs-a').text, 'false');
   assert.equal(by(list, 'fs-b').text, 'false');
+});
+
+test('useWebView says what the box shows, from no <webview> to the next src and back to none', () => {
+  reset();
+  let web, src = 'https://id.example/one', there = true;
+  const page = () => {
+    web = useWebView();
+    return h('page', {},
+      h('text', { 'data-testid': 'says' }, `${web.status} ${web.loading} ${web.host}`),
+      there ? h('webview', { 'data-testid': 'doc', webView: web, src, 'aria-label': 'Sign in' }) : null);
+  };
+  let list;
+  const draw = () => { list = decode(describe(page, {})); };
+  const says = () => { draw(); return by(list, 'says').text; };
+  const told = event => assert.equal(tell(by(list, 'doc'), event), true);
+  there = false;
+  draw();
+  assert.equal(web.status, 'idle');
+  there = true;
+  draw();
+  assert.equal(says(), 'pending true ');
+
+  const first = { host: 'id.example', url: 'https://id.example/one', title: 'Sign in' };
+  told(shown(src, { ...first, loading: true }));
+  assert.equal(says(), 'done true id.example', 'drawn, and still loading');
+  told(shown(src, { ...first, canGoBack: true }));
+  assert.deepEqual([web.status, web.loading, web.canGoBack, web.url, web.title], ['done', false, true, first.url, 'Sign in']);
+
+  told(shown(src, { status: 'failed', error: network, canGoBack: true }));
+  assert.deepEqual([web.status, web.error.code, web.host, web.url], ['failed', 'E_NETWORK', '', '']);
+  assert.equal(says(), 'failed false ');
+
+  told(shown(src, { status: 'closed' }));
+  assert.deepEqual([web.status, web.error], ['closed', null]);
+
+  src = 'https://id.example/two';
+  draw();
+  assert.equal(says(), 'pending true ');
+  told(shown('https://id.example/one', { status: 'failed', error: network }));
+  assert.equal(web.status, 'pending', 'a late word of the document before');
+  told(shown(src, first));
+  src = 'https://id.example/two#terms';
+  draw();
+  assert.equal(says(), 'done false id.example', 'a fragment alone is no new src');
+  told(shown(src, { ...first, title: 'Terms' }));
+  assert.equal(web.title, 'Terms');
+
+  there = false;
+  draw();
+  assert.deepEqual([web.status, web.loading, web.host, web.url, web.title, web.error], ['idle', false, '', '', '', null]);
+});
+
+test('reload and goBack reach the host, and reload refuses a document that is not there or has ended', async () => {
+  reset();
+  const sent = [];
+  globalThis.__lingxiaWebViewCommand = (session, op) => { sent.push([session, op]); };
+  let web, there = false;
+  const src = 'https://id.example/';
+  const page = () => {
+    web = useWebView();
+    return h('page', {}, there ? h('webview', { 'data-testid': 'doc', webView: web, src, 'aria-label': 'Sign in' }) : null);
+  };
+  const refused = says => assert.rejects(web.reload(), error => error.code === 'E_INVALID_STATE' && says.test(error.message));
+  describe(page, {});
+  await refused(/no <webview>/);
+  there = true;
+  const node = by(decode(describe(page, {})), 'doc'), session = node.props.webSession;
+  await web.goBack();
+  assert.deepEqual(sent, [], 'nothing to go back to');
+
+  tell(node, shown(src, { status: 'failed', error: network, canGoBack: true }));
+  await web.reload();
+  await web.goBack();
+  assert.deepEqual(sent.splice(0), [[session, 'reload'], [session, 'back']]);
+
+  tell(node, shown(src, { status: 'closed' }));
+  await refused(/ended/);
+  assert.deepEqual(sent, []);
+  delete globalThis.__lingxiaWebViewCommand;
+});
+
+test('a <webview> inside a part of the page that did not render again is still on the page', () => {
+  reset();
+  let web, tick, box = 0;
+  function Box({ handle }) {
+    box++;
+    return h('webview', { 'data-testid': 'doc', webView: handle, src: 'docs/terms.html', 'aria-label': 'Terms' });
+  }
+  const page = () => {
+    web = useWebView();
+    tick = useLocal(0);
+    return h('page', {}, h('text', {}, String(tick.value)), h(Box, { handle: web }));
+  };
+  const node = by(decode(describe(page, {})), 'doc');
+  tell(node, shown('docs/terms.html', { title: 'Terms' }));
+  const drawn = box;
+  tick.set(1);
+  describe(page, {});
+  assert.equal(box, drawn, 'the box was recalled');
+  assert.deepEqual([web.status, web.title], ['done', 'Terms']);
 });

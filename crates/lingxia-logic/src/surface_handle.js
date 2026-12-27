@@ -23,10 +23,12 @@
     return new Error(detail);
   };
   const isAbort = (error) => error != null && error.code === "E_ABORT";
-  // Why a surface that never opened closed: `close()` came first, or its opener closed first.
-  const refusedReason = (error) => {
+  // Why a surface that never opened closed: `close()` came first, or this lxapp closed first,
+  // which to the sheet of another lxapp is its opener.
+  const refusedReason = (error, spec) => {
     if (isAbort(error)) return "api";
-    if (error != null && error.code === "E_INVALID_STATE" && error.reason === "appClosed") return "opener";
+    if (error != null && error.code === "E_INVALID_STATE" && error.reason === "appClosed")
+      return spec.placement === "sheet" ? "opener" : "appClosed";
     return "failed";
   };
 
@@ -148,7 +150,7 @@
         },
         (error) => {
           if (state.everOpened || state.opened !== request) return;
-          const reason = refusedReason(error);
+          const reason = refusedReason(error, state.spec);
           end(state, reason);
           if (reason === "failed") report("the surface did not open", error);
         },

@@ -183,6 +183,13 @@ public final class LxAppHostView: LxAppPlatformView {
         }
     }
 
+    #if os(iOS)
+    /// Back as a close request: the page's open dialog or popover takes it.
+    func closeRequest() -> Bool {
+        (gpuView as? GpuPageView)?.closeRequest() ?? false
+    }
+    #endif
+
     // MARK: - Attach
 
     /// Attach an existing WKWebView to this host view.

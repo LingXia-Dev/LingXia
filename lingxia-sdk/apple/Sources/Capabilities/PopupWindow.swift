@@ -16,6 +16,8 @@ final class PopupWindow: NSPanel {
     /// Closes the float for the user, who pressed beside its card or Escape; nil where only the
     /// page or its opener ends it.
     var dismiss: (() -> Void)?
+    /// Closes a web document native code owns on an Escape, though a press beside it does not.
+    var closeDocument: (() -> Void)?
     /// The user pressed on it, before its page hears of that.
     var pressed: (() -> Void)?
     private var isPlacingButtons = false

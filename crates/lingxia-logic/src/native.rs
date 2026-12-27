@@ -232,6 +232,8 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options, signalRe
   const queue = [];
   let settled = false;
   let failed = false;
+  let claimed = false;
+  let left = false;
   let outcome;
   let failure;
   let wake = null;
@@ -259,24 +261,26 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options, signalRe
       failed = true;
       settled = true;
       rejectResult(failure);
+      // The iterator hands the failure to whoever reads it. A cancel is the caller's own doing, a
+      // signal that ran out is not.
+      const byCaller = canceled && failure && failure.code === "E_ABORT";
+      if (byCaller || (claimed && !left)) result.catch(() => {});
       notify();
     }
   })();
 
-  let claimed = false;
   return {
     result,
     cancel() { cancelBy(true); },
     [Symbol.asyncIterator]() {
       if (claimed) throw new Error("A task has one progress consumer");
       claimed = true;
-      let done = false;
       return {
         async next() {
           while (true) {
             if (queue.length > 0) return { done: false, value: queue.shift() };
             if (settled) {
-              done = true;
+              left = true;
               if (failed) throw failure;
               return { done: true, value: outcome };
             }
@@ -284,8 +288,8 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options, signalRe
           }
         },
         async return() {
-          if (!done && !settled) cancelBy(true);
-          done = true;
+          if (!left && !settled) cancelBy(true);
+          left = true;
           return { done: true, value: undefined };
         },
       };
@@ -453,4 +457,131 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     bridge.set("clearPageState", JSFunc::new(ctx, clear_page_state)?)?;
     ctx.global().set("__lingxiaNative", bridge)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::task_object::tests::unhandled_after;
+    use rong::JSEngine;
+
+    /// `open(steps)` is the task of a route that sends each step, fails with an `E_*` one, and at
+    /// its end waits for a cancel, which it answers with `ends`.
+    const ROUTE: &str = r#"
+      const failure = (code) => Object.assign(new Error(code), { code });
+      globalThis.open = (steps, options, ends = 'E_ABORT') => {
+        let cancel;
+        const canceled = new Promise((_, reject) => { cancel = () => reject(failure(ends)); });
+        canceled.catch(() => {});
+        const pull = () => {
+          const step = steps.shift();
+          if (step === undefined) return canceled;
+          return String(step).startsWith('E_')
+            ? Promise.reject(failure(step))
+            : Promise.resolve({ kind: 'event', value: step });
+        };
+        return wrapper(pull, cancel, options, (signal) => failure(signal.code));
+      };
+      // A signal that says `code` once it is over.
+      globalThis.until = (code) => {
+        const heard = [];
+        return { code, addEventListener: (_, listener) => heard.push(listener), end: () => heard.forEach((f) => f()) };
+      };
+      globalThis.read = async (task) => {
+        const seen = [];
+        try { for await (const step of task) seen.push(step); } catch (error) { seen.push(error.code); }
+        return seen.join();
+      };"#;
+
+    #[test]
+    fn a_failed_stream_is_reported_only_when_nobody_was_told() {
+        for (what, script, answer, reported) in [
+            (
+                "result alone",
+                "open([1, 'E_IO']).result.catch((error) => error.code)",
+                "E_IO",
+                "[]",
+            ),
+            (
+                "the iterator alone",
+                "read(open([1, 'E_IO']))",
+                "1,E_IO",
+                "[]",
+            ),
+            (
+                "an action that hands it on",
+                "read((async function* () { return yield* open([1, 'E_IO']); })())",
+                "1,E_IO",
+                "[]",
+            ),
+            (
+                "both",
+                "(async () => { const task = open([1, 'E_IO']); const seen = await read(task); \
+                 return seen + ' ' + await task.result.catch((error) => error.code); })()",
+                "1,E_IO E_IO",
+                "[]",
+            ),
+            (
+                "left early",
+                "(async () => { for await (const step of open([1])) break; return 'left'; })()",
+                "left",
+                "[]",
+            ),
+            (
+                "left early, and it failed for another reason",
+                "(async () => { for await (const step of open([1], undefined, 'E_IO')) break; return 'left'; })()",
+                "left",
+                r#"["E_IO"]"#,
+            ),
+            (
+                "nobody",
+                "(async () => { open([1, 'E_IO']); return 'gone'; })()",
+                "gone",
+                r#"["E_IO"]"#,
+            ),
+            (
+                "canceled, and nobody",
+                "(async () => { open([1]).cancel(); return 'gone'; })()",
+                "gone",
+                "[]",
+            ),
+            (
+                "canceled still tells",
+                "(async () => { const task = open([1]); task.cancel(); return read(task); })()",
+                "1,E_ABORT",
+                "[]",
+            ),
+            (
+                "a signal that ran out",
+                "(async () => { const signal = until('E_TIMEOUT'); const task = open([1], { signal }); \
+                 signal.end(); return read(task); })()",
+                "1,E_TIMEOUT",
+                "[]",
+            ),
+            (
+                "a signal that ran out, and nobody",
+                "(async () => { const signal = until('E_TIMEOUT'); open([1], { signal }); \
+                 signal.end(); return 'gone'; })()",
+                "gone",
+                r#"["E_TIMEOUT"]"#,
+            ),
+            (
+                "a signal aborted by hand, and nobody",
+                "(async () => { const signal = until('E_ABORT'); open([1], { signal }); \
+                 signal.end(); return 'gone'; })()",
+                "gone",
+                "[]",
+            ),
+        ] {
+            let runtime = <rong::RongJS as JSEngine>::runtime();
+            let ctx = runtime.context();
+            let wrapper: JSFunc = ctx.eval(Source::from_bytes(TASK_WRAPPER_JS)).unwrap();
+            ctx.global().set("wrapper", wrapper).unwrap();
+            ctx.eval::<()>(Source::from_bytes(ROUTE)).unwrap();
+            let Some(got) = unhandled_after(&runtime, &ctx, script) else {
+                return;
+            };
+            assert_eq!(got, (answer.to_string(), reported.to_string()), "{what}");
+        }
+    }
 }

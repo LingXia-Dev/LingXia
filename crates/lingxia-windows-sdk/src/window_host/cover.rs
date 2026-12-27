@@ -39,6 +39,7 @@ fn floats(host: HWND) -> Vec<Float> {
                 || overlay.kept_back
                 || overlay.undrawn && !overlay.layout.comes_in(),
             dismiss: dismisses_on_outside(&overlay.webtag_key),
+            document: document_of(&overlay.webtag_key).is_some(),
             modal: is_modal(&overlay.webtag_key),
             before: overlay.before,
         })

@@ -9,17 +9,101 @@ use std::sync::{LazyLock, Mutex};
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static READY: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
-/// Inbound event or readiness change from a live embedded WebView to its [`crate::session::host::ViewHost`].
+/// What the box of a `<webview>` shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebViewStatus {
+    /// Nothing yet: the first document is on its way, or another try after `Failed`.
+    Pending,
+    /// A document, also while it goes on to another.
+    Done,
+    /// Nothing: the last load failed, or the page's process ended.
+    Failed,
+    /// Nothing: native code that owns the document ended it.
+    Closed,
+}
+
+/// What a `<webview>` shows at one moment, as its page may know it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WebViewReport {
+    /// Reports may arrive out of order; of two, the higher one is the newer. 0 counts as newest.
+    pub sequence: u64,
+    /// The `src` the report is about.
+    pub src: String,
+    pub status: WebViewStatus,
+    /// A top-level load is under way.
+    pub loading: bool,
+    /// Of the document on screen; empty for a packaged file and while it is not known.
+    pub host: String,
+    pub can_go_back: bool,
+    pub url: String,
+    pub title: String,
+    /// Set exactly while `status` is `Failed`.
+    pub error: Option<(WebViewFailure, String)>,
+}
+
+impl WebViewReport {
+    /// A box nothing can be shown in.
+    pub fn failed(
+        src: impl Into<String>,
+        failure: WebViewFailure,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            sequence: 0,
+            src: src.into(),
+            status: WebViewStatus::Failed,
+            loading: false,
+            host: String::new(),
+            can_go_back: false,
+            url: String::new(),
+            title: String::new(),
+            error: Some((failure, message.into())),
+        }
+    }
+
+    /// The event the page's runtime turns into the fields of `useWebView()`.
+    pub(crate) fn event(&self) -> serde_json::Value {
+        let error = self
+            .error
+            .as_ref()
+            .map(|(failure, message)| failure.event(message.as_str()));
+        serde_json::json!({
+            "type": "state",
+            "src": self.src,
+            "status": match self.status {
+                WebViewStatus::Pending => "pending",
+                WebViewStatus::Done => "done",
+                WebViewStatus::Failed => "failed",
+                WebViewStatus::Closed => "closed",
+            },
+            "loading": self.loading,
+            "host": self.host,
+            "canGoBack": self.can_go_back,
+            "url": self.url,
+            "title": self.title,
+            "error": error,
+        })
+    }
+}
+
+/// What a page asks of the document in a `<webview>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WebViewCommand {
+    /// Load what failed again, or the document shown.
+    Reload,
+    GoBack,
+}
+
+/// Inbound event from a live embedded WebView to its [`crate::session::host::ViewHost`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WebViewInbound {
-    /// Native WebView committed and painted (`true`) or lost/cleared its document (`false`).
-    Ready(bool),
+    /// The box shows the native view exactly while this says `Done`.
+    State(WebViewReport),
+    /// A document finished loading, or went on in place.
     Load {
         url: String,
         title: String,
     },
-    /// The loaded document's title changed.
-    Title(String),
     Message {
         json: String,
         origin: String,
@@ -44,6 +128,10 @@ pub enum WebViewFailure {
     NotGranted,
     Network,
     Crashed,
+    /// The address answered with a download.
+    Download,
+    /// The address leads to another app.
+    OpensApp,
     /// No WebView in this build, or no GPU composition for one.
     Unsupported,
     /// Past the queued-message limit; the oldest was dropped.
@@ -57,7 +145,7 @@ impl WebViewFailure {
             Self::NotGranted => "E_PERMISSION_DENIED",
             Self::Network => "E_NETWORK",
             Self::Crashed => "E_INVALID_STATE",
-            Self::Unsupported => "E_NOT_SUPPORTED",
+            Self::Download | Self::OpensApp | Self::Unsupported => "E_NOT_SUPPORTED",
             Self::MessageDropped => "E_QUOTA",
         }
     }
@@ -68,9 +156,24 @@ impl WebViewFailure {
             Self::Source => Some("sourceInvalid"),
             Self::NotGranted => Some("sourceNotGranted"),
             Self::Network => None,
+            Self::Download => Some("sourceIsDownload"),
+            Self::OpensApp => Some("sourceOpensApp"),
             Self::Crashed => Some("webviewCrashed"),
             Self::Unsupported => Some("webviewUnsupported"),
             Self::MessageDropped => Some("messageBacklogFull"),
+        }
+    }
+
+    /// Whether a reload can help while nobody changes anything: the load may succeed now, or the
+    /// person still wants the other app.
+    fn recoverable(self) -> bool {
+        match self {
+            Self::Network | Self::Crashed | Self::OpensApp => true,
+            Self::Source
+            | Self::NotGranted
+            | Self::Download
+            | Self::Unsupported
+            | Self::MessageDropped => false,
         }
     }
 
@@ -80,6 +183,7 @@ impl WebViewFailure {
             "type": "error",
             "code": self.code(),
             "message": message.into(),
+            "recoverable": self.recoverable(),
         });
         if let Some(reason) = self.reason() {
             event["reason"] = reason.into();
@@ -97,10 +201,18 @@ pub fn make_key(scope: u64, web_id: &str) -> String {
     format!("{scope}/{web_id}")
 }
 
+/// NUL first: no source a page gives may hold one, so a page cannot draw the picture into a
+/// canvas and read the document back.
+const PICTURE: &str = "\0webview-picture:";
+
 /// The image source a `<webview>`'s last picture is bound under, drawn in its place while the
 /// live view cannot show (motion, opacity, masks, blur) and in captures.
 pub fn picture_src(key: &str) -> String {
-    format!("lx-webview-picture://{key}")
+    format!("{PICTURE}{key}")
+}
+
+pub(crate) fn is_picture_src(src: &str) -> bool {
+    src.starts_with(PICTURE)
 }
 
 /// Marks `<webview>` `(scope, web_id)` ready (or not ready) for hole-punch composition.
@@ -155,6 +267,8 @@ pub struct WebViewNode {
     pub on_event: Option<u64>,
     /// The page handles its own drags: one starting on it never passes to the View page.
     pub handles_drags: bool,
+    /// The page hears that a load failed: by `onError`, or by its handle.
+    pub heard: bool,
     /// The View page's appearance, which the web page's `prefers-color-scheme` follows.
     pub dark: bool,
     /// The content box's own size, before any transform scales it.
@@ -171,6 +285,8 @@ pub struct WebViewMount {
     pub degraded: bool,
     pub accessibility_hidden: bool,
     pub handles_drags: bool,
+    /// The page hears that a load failed: by `onError`, or by its handle.
+    pub heard: bool,
     /// The View page's appearance, which the web page's `prefers-color-scheme` follows.
     pub dark: bool,
     /// Inner content box `[x, y, width, height]` in logical surface coordinates.
@@ -245,8 +361,11 @@ pub fn mount_of(node: &crate::scene::node::NodeSnapshot) -> Option<WebViewMount>
         src: wv.src.clone(),
         in_top_layer: wv.in_top_layer,
         degraded: wv.degraded,
-        accessibility_hidden: node.accessibility_hidden.unwrap_or(false) || wv.degraded,
+        accessibility_hidden: node.accessibility_hidden.unwrap_or(false)
+            || wv.degraded
+            || !is_ready_key(&make_key(wv.scope, &wv.web_id)),
         handles_drags: wv.handles_drags,
+        heard: wv.heard,
         dark: wv.dark,
         bounds,
         size: wv.size,
@@ -278,6 +397,10 @@ impl WebViews {
 
     pub(crate) fn scope(&self) -> u64 {
         self.scope
+    }
+
+    pub(crate) fn shown(&self, session: &str) -> Option<&str> {
+        self.ids.get(session).map(String::as_str)
     }
 
     pub(crate) fn id_for(&mut self, session: &str) -> String {

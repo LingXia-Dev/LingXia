@@ -19,11 +19,14 @@ import { display } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
+import { PersonActs } from '../../PersonActs';
+import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
-import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
+import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
+import { backInSurface } from './SurfaceBack';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
-import { isExternalWindowUrl, isFileUrl, isHttpUrl } from './SurfaceUrlPolicy';
-import { SurfaceCloseButton } from './SurfaceChrome';
+import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './SurfaceChrome';
+import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../../../view/GpuPages';
@@ -77,7 +80,10 @@ export class FloatSurfaceWindowManager {
   }
 
   public static appearanceDarkForWebTag(webTag: string): boolean {
-    const appId = extractWebTag(webTag)?.appId ?? '';
+    return FloatSurfaceWindowManager.appearanceDarkForApp(extractWebTag(webTag)?.appId ?? '');
+  }
+
+  public static appearanceDarkForApp(appId: string): boolean {
     // No change pushed yet for this app: it draws in the scheme of the lxapp on screen.
     return FloatSurfaceWindowManager.appearanceByApp.get(appId) ?? LxAppContainer.appearanceDarkNow();
   }
@@ -209,12 +215,20 @@ struct LingXiaFloatSurfacePage {
   @State private pageWebTag: string = '';
   @State private layout: SurfaceLayoutConfig | null = null;
   @State private appearanceDark: boolean = false;
+  @StorageProp('lxHostRoles') private rolesRevision: number = 0;
+  /** The scheme of the lxapp a web document was opened over. */
+  @State private stripDark: boolean = false;
+  /** What the status bar and the notch cover of the screen's top. */
+  @State private safeTop: number = 0;
+  private stopSafeTop: () => void = () => {};
   /** A GPU page shown in this float: its XComponent lives here, not in the main window. */
   @State private gpuPage: GpuPageModel | undefined = undefined;
   private gpuCreated = (page: GpuPageModel): void => {
     if (page.webTag === this.layout?.webTag) this.showGpuPage(page);
   };
   private pageController: webview.WebviewController = new webview.WebviewController();
+  private personActs: PersonActs = new PersonActs();
+  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
     if (action === 'create') {
@@ -226,6 +240,7 @@ struct LingXiaFloatSurfacePage {
     // A GPU page has no web view tag; its layout's tag names the app.
     const webTag = this.pageWebTag.length > 0 ? this.pageWebTag : (this.layout?.webTag ?? '');
     if ((extractWebTag(webTag)?.appId ?? '') === appId) this.appearanceDark = dark;
+    if (this.layout?.appId === appId) this.stripDark = dark;
   };
 
   aboutToAppear() {
@@ -233,6 +248,11 @@ struct LingXiaFloatSurfacePage {
     this.layout = FloatSurfaceWindowManager.layoutFor(this.lxFloatKey);
     if (!this.layout) {
       LxLog.e(TAG, `float page has no layout key=${this.lxFloatKey}`);
+    } else {
+      this.stripDark = FloatSurfaceWindowManager.appearanceDarkForApp(this.layout.appId);
+      if (hasDocumentStrip(this.layout)) {
+        this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
+      }
     }
     addWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.addAppearanceHandler(this.appearanceHandler);
@@ -246,13 +266,24 @@ struct LingXiaFloatSurfacePage {
   }
 
   aboutToDisappear() {
+    this.stopSafeTop();
     GpuPages.off(this.gpuCreated);
     removeWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.removeAppearanceHandler(this.appearanceHandler);
+    // Hiding the window keeps its content, so this is the end of the document too.
+    leaveWebDocument(this.urlController);
+    endWebDocument(this.urlController);
   }
 
   onBackPress(): boolean {
-    FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
+    const layout = this.layout;
+    const close = (): void => FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
+    if (layout !== null && !backInSurface(layout, close)) {
+      // Unhandled, Back would close this window and not the app behind it.
+      Lingxia.context?.moveAbilityToBackground().catch((error: Error) => {
+        LxLog.e(TAG, `moveAbilityToBackground failed: ${error}`);
+      });
+    }
     return true;
   }
 
@@ -305,6 +336,22 @@ struct LingXiaFloatSurfacePage {
     return this.layout?.fullWidth === true && this.layout?.fullHeight === true;
   }
 
+  /** 0 without a strip. */
+  private documentTop(): number {
+    const layout = this.layout;
+    if (!layout || !hasDocumentStrip(layout)) {
+      return 0;
+    }
+    return documentTopVp(this.isFullscreen() ? 0 : layout.topVp, this.safeTop);
+  }
+
+  private cardColor(): ResourceColor {
+    if (hasDocumentStrip(this.layout!)) {
+      return stripFloor(this.layout!.appId, this.stripDark, this.rolesRevision);
+    }
+    return this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent;
+  }
+
   build() {
     Stack() {
       if (this.layout) {
@@ -325,7 +372,6 @@ struct LingXiaFloatSurfacePage {
               webTag: this.pageWebTag,
               controller: this.urlController,
               appearanceDark: this.appearanceDark,
-              openNewWindowExternally: this.layout!.urlCallback,
               renderVisibility: Visibility.Visible,
               renderWidth: '100%',
               renderHeight: '100%',
@@ -333,10 +379,19 @@ struct LingXiaFloatSurfacePage {
             })
           } else if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
             Web({
-              src: this.layout!.url,
+              // A sign-in loads once its view can clear what the last one left.
+              src: this.layout!.ephemeralWebData ? '' : this.layout!.url,
               controller: this.urlController,
               incognitoMode: this.layout!.ephemeralWebData
             })
+              .onControllerAttached(() => {
+                if (!this.layout!.ephemeralWebData) return;
+                try {
+                  loadWebDocument(this.urlController, this.layout!.url);
+                } catch (error) {
+                  LxLog.e(TAG, `failed to load float URL: ${error}`);
+                }
+              })
               .domStorageAccess(true)
               .javaScriptAccess(true)
               .fileAccess(!this.layout!.urlCallback)
@@ -352,14 +407,42 @@ struct LingXiaFloatSurfacePage {
               .onLoadIntercept((event) => {
                 const targetUrl = event?.data?.getRequestUrl() ?? '';
                 if (!targetUrl) return false;
-                if (urlCallbackDispatch(targetUrl)) return true;
-                if (isHttpUrl(targetUrl) || (!this.layout!.urlCallback && isFileUrl(targetUrl))) return false;
-                if (isFileUrl(targetUrl)) return true;
-                Lingxia.launchWithUrl(targetUrl);
-                return true;
+                if (PersonActs.started(event!.data)) {
+                  urlSurfacePersonActed(this.layout!.id, true);
+                }
+                return !urlSurfaceLoads(this.layout!.id, targetUrl, event!.data.isMainFrame(), false);
               })
+              .onShowFileSelector((event) => {
+                // A sign-in takes no files; ArkWeb would show a picker of its own.
+                if (this.layout!.urlCallback) {
+                  event?.result.handleFileList([]);
+                }
+                return this.layout!.urlCallback;
+              })
+              .onAlert((event) => this.webDialogs.alert(this.layout!.id, event))
+              .onConfirm((event) => this.webDialogs.confirm(this.layout!.id, event))
+              .onPrompt((event) => this.webDialogs.prompt(this.layout!.id, event))
+              .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
               .multiWindowAccess(this.layout!.urlCallback)
-              .allowWindowOpenMethod(this.layout!.urlCallback)
+              .allowWindowOpenMethod(false)
+              .onTouch((event: TouchEvent) => {
+                if (this.personActs.isTap(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
+              .onMouse((event: MouseEvent) => {
+                if (this.personActs.isPress(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
+              .onKeyEvent((event: KeyEvent) => {
+                if (this.personActs.isKey(event)) {
+                  urlSurfacePersonActed(this.layout!.id, false);
+                }
+              })
+              .onRenderExited(() => {
+                urlSurfaceCrashed(this.layout!.id);
+              })
               .onWindowNew((event) => {
                 if (!this.layout!.urlCallback || !event) {
                   return;
@@ -369,13 +452,10 @@ struct LingXiaFloatSurfacePage {
                 } catch (error) {
                   hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
                 }
-                const targetUrl = event.targetUrl;
-                if (urlCallbackDispatch(targetUrl)) {
-                  return;
+                if (event.isUserTrigger) {
+                  urlSurfacePersonActed(this.layout!.id, true);
                 }
-                if (isExternalWindowUrl(targetUrl)) {
-                  Lingxia.launchWithUrl(targetUrl);
-                }
+                urlSurfaceLoads(this.layout!.id, event.targetUrl, false, true);
               })
               .width('100%')
               .height('100%')
@@ -401,11 +481,16 @@ struct LingXiaFloatSurfacePage {
         .width(this.isFullscreen() ? '100%' : `${this.layout!.widthVp}vp`)
         .height(this.isFullscreen() ? '100%' : `${this.layout!.heightVp}vp`)
         .position(this.isFullscreen() ? { x: 0, y: 0 } : { x: this.layout!.leftVp, y: this.layout!.topVp })
-        .backgroundColor(this.layout!.content === FLOAT_CONTENT_URL ? Color.White : Color.Transparent)
+        .padding({ top: this.documentTop() })
+        .backgroundColor(this.cardColor())
         .borderRadius(this.isFullscreen() ? 0 : FLOAT_CORNER_RADIUS)
         .clip(!this.isFullscreen())
+        if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
+          SurfaceWebDialogHost({ dialogs: this.webDialogs })
+        }
         if (this.layout!.closeButton) {
           SurfaceCloseButton({
+            documentTop: this.documentTop(),
             surfaceRightVp: this.isFullscreen() ? this.layout!.screenWidthVp : this.layout!.leftVp + this.layout!.widthVp,
             surfaceTopVp: this.isFullscreen() ? 0 : this.layout!.topVp,
             onPressed: () => {

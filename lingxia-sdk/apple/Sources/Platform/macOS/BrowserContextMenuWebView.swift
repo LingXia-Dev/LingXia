@@ -23,7 +23,7 @@ private func startBrowserTabDownloadBridge(
 }
 
 @objc(LingXiaBrowserContextMenuWebView)
-final class BrowserContextMenuWebView: WKWebView {
+final class BrowserContextMenuWebView: InputReportingWebView {
     private static let logger = Logger(subsystem: "LingXia", category: "BrowserContextMenu")
 
     private struct DownloadCandidate: Decodable {

@@ -373,7 +373,7 @@ impl super::HostHandler for NavigateTo {
         Box::pin(async move {
             let options: PageTargetOptions = super::parse_input(input.as_deref())?;
             let lxapp = invocation.lxapp();
-            let caller = invocation.page();
+            let caller = invocation.page_instance();
             let result = async {
                 if caller.as_ref().and_then(|p| p.plugin_id()).is_none() {
                     let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
@@ -398,7 +398,7 @@ impl super::HostHandler for NavigateBack {
         Box::pin(async move {
             let options: NavigateBackOptions = super::parse_input(input.as_deref())?;
             let lxapp = invocation.lxapp();
-            let caller = invocation.page();
+            let caller = invocation.page_instance();
             let delta = options.delta.unwrap_or(1);
             let result = navigate_back(&lxapp, caller.as_ref(), delta, &mut cancel).await;
             super::serialize_result(result)
@@ -417,7 +417,7 @@ impl super::HostHandler for RedirectTo {
         Box::pin(async move {
             let options: PageTargetOptions = super::parse_input(input.as_deref())?;
             let lxapp = invocation.lxapp();
-            let caller = invocation.page();
+            let caller = invocation.page_instance();
             let result = async {
                 if caller.as_ref().and_then(|p| p.plugin_id()).is_none() {
                     let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
@@ -447,7 +447,7 @@ impl super::HostHandler for SwitchTab {
         Box::pin(async move {
             let options: PageTargetOptions = super::parse_input(input.as_deref())?;
             let lxapp = invocation.lxapp();
-            let caller = invocation.page();
+            let caller = invocation.page_instance();
             let result = async {
                 if caller.and_then(|p| p.plugin_id()).is_some() {
                     return Err(lingxia_error::Error::not_supported(
@@ -474,7 +474,7 @@ impl super::HostHandler for ReLaunch {
         Box::pin(async move {
             let options: PageTargetOptions = super::parse_input(input.as_deref())?;
             let lxapp = invocation.lxapp();
-            let caller = invocation.page();
+            let caller = invocation.page_instance();
             let result = async {
                 if caller.and_then(|p| p.plugin_id()).is_some() {
                     return Err(lingxia_error::Error::not_supported(
@@ -586,7 +586,7 @@ fn calling_page(
     invocation: &super::HostInvocationContext,
     route: &str,
 ) -> Result<crate::page::PageInstance, lingxia_error::Error> {
-    invocation.page().ok_or_else(|| {
+    invocation.page_instance().ok_or_else(|| {
         lingxia_error::Error::invalid_arg(format!(
             "navigation.{route} must be called from a page View"
         ))

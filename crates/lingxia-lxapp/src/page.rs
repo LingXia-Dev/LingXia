@@ -1,17 +1,25 @@
+#[cfg(feature = "webview")]
+mod account;
 pub(crate) mod config;
 pub(crate) mod definition;
 #[cfg(feature = "webview")]
 pub(crate) mod embedded_document;
 pub(crate) mod runtime;
+#[cfg(feature = "webview")]
+pub(crate) mod screen;
+mod visit;
 #[rustfmt::skip]
 pub(crate) mod view_limits;
 mod view;
+#[cfg(feature = "webview")]
+pub mod web_document;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
     GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
     PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub(crate) use view::{PageView, gpu_app_closed};
+pub use visit::PageVisit;
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) mod startup_test_host;
 
@@ -49,7 +57,7 @@ use lingxia_webview::{
 use ring::rand::{SecureRandom, SystemRandom};
 
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
@@ -442,6 +450,11 @@ pub(crate) struct PageInstanceInner {
     #[cfg(feature = "webview")]
     embedded_documents:
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
+    /// Web documents native code granted this entry of the page.
+    #[cfg(feature = "webview")]
+    web_documents: Mutex<web_document::GrantedDocuments>,
+    /// Counts the entries of this page that ended, so that a [`PageVisit`] names only its own.
+    ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
     gpu_module_fresh: AtomicBool,
     /// Dev sessions: the theme the attached GPU View draws with.
@@ -831,6 +844,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(true),
@@ -896,6 +912,9 @@ impl PageInstance {
             discarded: AtomicBool::new(false),
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
+            #[cfg(feature = "webview")]
+            web_documents: Mutex::default(),
+            ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
             webview_create_in_flight: AtomicBool::new(false),
@@ -973,6 +992,7 @@ impl PageInstance {
             return Ok(());
         };
         self.cancel_bridge_work();
+        self.end_entry();
         if let Ok(mut webview_guard) = self.inner.view.lock() {
             let _ = webview_guard.take();
         }
@@ -1349,6 +1369,22 @@ impl PageInstance {
         }
     }
 
+    /// Its lxapp's window goes, which no host reports for the page: one that heard `onShow` hears
+    /// `onHide`, and none counts as shown any more.
+    pub(crate) fn hide_at_close(&self) {
+        let heard_show = {
+            let mut state = self.inner.state.lock().unwrap();
+            let heard_show = state.event == Some(PageLifecycleEvent::OnShow);
+            if !heard_show {
+                state.visibility = Visibility::Hidden;
+            }
+            heard_show
+        };
+        if heard_show {
+            self.dispatch_lifecycle_event(PageLifecycleEvent::OnHide);
+        }
+    }
+
     /// Marks the document departing; `blank_document` also swaps a WebView's
     /// document for an inert one. A GPU View is always parked.
     pub(crate) fn park_view(&self, blank_document: bool) {
@@ -1392,9 +1428,12 @@ impl PageInstance {
         }
     }
 
-    /// A cold restart replaces Logic under a page that stays where it is.
+    /// A cold restart replaces Logic under a page that stays where it is: the same visit of it, so
+    /// a [`PageVisit`] stays good, while the documents it was granted end with what it showed.
     pub(crate) fn prepare_for_cold_restart(&self) {
         self.cancel_bridge_work();
+        #[cfg(feature = "webview")]
+        self.end_web_documents(|| {});
         if let Ok(mut state) = self.inner.state.lock() {
             Self::reset_for_cold_restart(&mut state);
         }
@@ -2187,6 +2226,9 @@ impl PageInstance {
         if Self::lifecycle_cancels_bridge_work(event) {
             self.cancel_bridge_work();
         }
+        if event == PageLifecycleEvent::OnUnload {
+            self.end_entry();
+        }
 
         // An entry never inherits the instance that left: if this page was
         // popped and its deferred reset has not run yet, complete it here,
@@ -2421,6 +2463,16 @@ impl PageInstance {
         }
     }
 
+    /// Whether this page's first View could not be made, which removed the page.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) fn failed_to_set_up(&self) -> bool {
+        self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
+            rx.borrow()
+                .as_ref()
+                .is_some_and(|setup| setup.removed_after_failure)
+        })
+    }
+
     /// Whether the WebView is attached and its document loaded.
     pub(crate) fn webview_ready_now(&self) -> bool {
         self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
@@ -2632,6 +2684,7 @@ impl PageInstance {
     /// combined with registry removal.
     pub fn detach_webview(&self) {
         self.cancel_bridge_work();
+        self.end_entry();
         let detached = self.inner.view.lock().ok().and_then(|mut view| view.take());
         if let Some(view) = detached {
             view.dispose();
@@ -2729,6 +2782,19 @@ impl PageInstance {
     /// Returns the appid of this page
     pub fn path(&self) -> String {
         self.inner.path.clone()
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn new_gpu_for_test(lxapp: &LxApp) -> Self {
+        let page = Self::new_headless(lxapp.appid.clone(), "pages/test/index.js".into(), lxapp);
+        page.inner.state.lock().unwrap().renderer = PageRenderer::Gpu;
+        page
+    }
+
+    #[cfg(feature = "testing")]
+    #[doc(hidden)]
+    pub fn leave_for_test(&self) {
+        self.end_entry();
     }
 
     /// The validated backend selected when this page instance was allocated.

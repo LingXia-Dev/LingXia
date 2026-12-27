@@ -12,6 +12,7 @@ pub(crate) use scripts::*;
 pub use settings::set_windows_context_menu_refresh_provider;
 pub(crate) use settings::{
     configure_context_menu, configure_controller, configure_settings, create_controller,
+    deny_permissions,
 };
 
 /// Custom schemes registered on every WebView2 environment.

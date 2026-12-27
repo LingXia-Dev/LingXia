@@ -273,7 +273,7 @@ final class DockedBrowser: NSObject {
             owner.sessionId,
             url,
             ephemeralWebData,
-            urlCallback) else {
+            surfaceId) else {
             LXLog.error("openStandaloneBrowserTab failed url=\(url)", category: "DockedBrowser")
             return false
         }

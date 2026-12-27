@@ -381,7 +381,8 @@ pub trait WindowsHostBackend: Send + Sync {
     }
 
     /// Escape in `window`, a host window or one inside or over it, that nothing there used: it
-    /// closes the float in front when a press beside that would. False when there is none.
+    /// closes the float in front when a press beside that would, or a document native code owns is
+    /// in it. False when there is none.
     fn close_front_float(&self, _window: isize) -> bool {
         false
     }
@@ -423,12 +424,14 @@ pub trait WindowsHostBackend: Send + Sync {
     /// Move keyboard focus into the active host window's main page.
     fn focus_active_main_webview(&self) {}
 
+    /// `document_of` is the lxapp a web document native code owns was opened over.
     fn configure_webview_surface_interaction(
         &self,
         _webtag: &WebTag,
         _close_button: bool,
         _dismiss_on_outside: bool,
         _modal: bool,
+        _document_of: Option<&str>,
     ) -> StdResult<()> {
         unsupported_operation("configure_webview_surface_interaction")
     }
@@ -1259,12 +1262,14 @@ pub fn configure_webview_surface_interaction(
     close_button: bool,
     dismiss_on_outside: bool,
     modal: bool,
+    document_of: Option<&str>,
 ) -> StdResult<()> {
     backend()?.configure_webview_surface_interaction(
         webtag,
         close_button,
         dismiss_on_outside,
         modal,
+        document_of,
     )
 }
 
