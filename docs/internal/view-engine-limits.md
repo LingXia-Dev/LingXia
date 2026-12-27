@@ -26,6 +26,9 @@ decodable and its GPU memory bounded, and page code cannot act on them.
 
 Wire ABI: 7. Highest field id: 293.
 
+A graphics driver that crashes while the adapters are listed is not caught: wgpu asks each driver what it
+can do then, before one is chosen and put on record.
+
 ## Dev-session globals
 
 An isolate created while a `lingxia dev` session is attached also has these globals. They exist only

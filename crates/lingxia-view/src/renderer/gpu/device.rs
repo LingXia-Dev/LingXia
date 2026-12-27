@@ -1,5 +1,6 @@
 //! wgpu instance, devices and window surfaces, requested at what the renderer binds.
 
+use crate::renderer::sentinel;
 use wgpu::util::TextureBlitter;
 
 /// What the renderer's pipelines bind, at most per stage: five sampled textures, one
@@ -36,7 +37,27 @@ pub(crate) struct DeviceHandle {
     pub queue: wgpu::Queue,
 }
 
+const NO_DEVICE: &str = "VIEW_SURFACE: no compatible GPU device";
+
+fn record(adapter: &wgpu::Adapter) -> String {
+    super::adapter_record(&adapter.get_info())
+}
+
+/// The page draws on the CPU, and its WebGPU has no adapter.
+fn refused(drivers: &str) -> String {
+    static TOLD: std::sync::Once = std::sync::Once::new();
+    TOLD.call_once(|| {
+        log::warn!(target: "lingxia_view", "refused {drivers}: its driver is known to crash; pages draw on the CPU, where a <webview> and, except on Android, a <video> fail with E_NOT_SUPPORTED");
+    });
+    crate::webgpu::adapter::publish_none("the graphics driver is known to crash");
+    super::DRIVER_BLOCKED.into()
+}
+
 impl DeviceHandle {
+    pub fn record(&self) -> String {
+        record(&self.adapter)
+    }
+
     pub fn adapter(&self) -> &wgpu::Adapter {
         &self.adapter
     }
@@ -100,11 +121,28 @@ impl Devices {
         width: u32,
         height: u32,
     ) -> Result<RenderSurface<'static>, String> {
+        // A surface made and dropped again can leave the window unusable for the CPU frames that
+        // replace it.
+        if let Some(drivers) = self.no_card_left(source).await {
+            return Err(refused(&drivers));
+        }
         let surface = source.create(&self.instance)?;
-        let dev_id = self
-            .device(Some(&surface))
-            .await
-            .ok_or("VIEW_SURFACE: no compatible GPU device")?;
+        let dev_id = self.device(Some(&surface)).await?;
+        let bound = self.bind(source, surface, dev_id, width, height);
+        if bound.is_err() {
+            sentinel::released(&self.devices[dev_id].record());
+        }
+        bound
+    }
+
+    fn bind(
+        &self,
+        source: &super::SurfaceSource,
+        surface: wgpu::Surface<'static>,
+        dev_id: usize,
+        width: u32,
+        height: u32,
+    ) -> Result<RenderSurface<'static>, String> {
         let handle = &self.devices[dev_id];
         let caps = surface.get_capabilities(&handle.adapter);
         let format = caps
@@ -221,8 +259,31 @@ impl Devices {
         }
     }
 
-    /// A device whose adapter supports `compatible`, created on first need.
-    pub async fn device(&mut self, compatible: Option<&wgpu::Surface<'_>>) -> Option<usize> {
+    /// The drivers the crash sentinel refuses for `source`, where they leave no graphics card
+    /// that can draw into it.
+    async fn no_card_left(&self, source: &super::SurfaceSource) -> Option<String> {
+        let backends = source.backends();
+        let fits = |d: &DeviceHandle| backends.contains(d.adapter.get_info().backend.into());
+        if self.devices.iter().any(fits) {
+            return None;
+        }
+        let adapters = self.instance.enumerate_adapters(backends).await;
+        let (refused, left): (Vec<_>, Vec<_>) =
+            adapters.iter().partition(|a| sentinel::blocked(&record(a)));
+        if refused.is_empty() || left.iter().any(|a| !super::software(&a.get_info())) {
+            return None;
+        }
+        let mut drivers: Vec<_> = refused.into_iter().map(record).collect();
+        // Windows lists one card several times.
+        drivers.dedup();
+        Some(drivers.join(", "))
+    }
+
+    /// A device on probation whose adapter supports `compatible`, opened on first need.
+    pub async fn device(
+        &mut self,
+        compatible: Option<&wgpu::Surface<'_>>,
+    ) -> Result<usize, String> {
         let existing = match compatible {
             Some(surface) => self
                 .devices
@@ -230,26 +291,65 @@ impl Devices {
                 .position(|d| d.adapter.is_surface_supported(surface)),
             None => (!self.devices.is_empty()).then_some(0),
         };
-        if existing.is_some() {
-            return existing;
+        if let Some(id) = existing {
+            let driver = self.devices[id].record();
+            return sentinel::arm(&driver)
+                .then_some(id)
+                .ok_or_else(|| refused(&driver));
         }
-        let adapter =
-            wgpu::util::initialize_adapter_from_env_or_default(&self.instance, compatible)
-                .await
-                .ok();
-        let opened = match adapter {
-            Some(adapter) => self.open(adapter).await,
-            None => None,
-        };
+        let adapter = self.adapter(compatible).await?;
+        let opened = self.open(adapter).await;
         // With no device the View draws on the CPU, so pages get no WebGPU adapter.
         if opened.is_none() {
             crate::webgpu::adapter::publish_cpu();
         }
-        opened
+        opened.ok_or_else(|| NO_DEVICE.into())
+    }
+
+    /// wgpu's choice, put on probation before anything opens it; the next graphics card that fits
+    /// when the crash sentinel refuses its driver. Not a software adapter then: a page on one
+    /// takes seconds per frame, the CPU renderer does not.
+    async fn adapter(
+        &self,
+        compatible: Option<&wgpu::Surface<'_>>,
+    ) -> Result<wgpu::Adapter, String> {
+        let Ok(first) =
+            wgpu::util::initialize_adapter_from_env_or_default(&self.instance, compatible).await
+        else {
+            crate::webgpu::adapter::publish_cpu();
+            return Err(NO_DEVICE.into());
+        };
+        let driver = record(&first);
+        if sentinel::arm(&driver) {
+            return Ok(first);
+        }
+        let next = self
+            .instance
+            .enumerate_adapters(wgpu::Backends::all())
+            .await
+            .into_iter()
+            .filter(|a| !super::software(&a.get_info()))
+            .filter(|a| compatible.is_none_or(|surface| a.is_surface_supported(surface)))
+            .find(|a| sentinel::arm(&record(a)));
+        match next {
+            Some(next) => {
+                log::warn!(target: "lingxia_view", "refused {driver}: its driver is known to crash; drawing with {}", record(&next));
+                Ok(next)
+            }
+            None => Err(refused(&driver)),
+        }
     }
 
     /// Opens a device on `adapter`; None when it falls short of the renderer's limits.
-    pub async fn open(&mut self, adapter: wgpu::Adapter) -> Option<usize> {
+    async fn open(&mut self, adapter: wgpu::Adapter) -> Option<usize> {
+        let id = self.try_open(adapter.clone()).await;
+        if id.is_none() {
+            sentinel::released(&record(&adapter));
+        }
+        id
+    }
+
+    async fn try_open(&mut self, adapter: wgpu::Adapter) -> Option<usize> {
         let available = adapter.limits();
         let missing = shortfall(&available);
         if !missing.is_empty() {
