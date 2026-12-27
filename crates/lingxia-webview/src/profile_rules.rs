@@ -40,8 +40,8 @@ pub(crate) struct ProfileRules {
     /// answered without one.
     pub(crate) js_dialogs: bool,
     /// Camera, microphone and every other permission is denied without asking (Apple,
-    /// Windows). Android grants only through the embed mailbox's owner; so does Harmony, but
-    /// for its browser, which asks the person.
+    /// Windows). Android and Harmony grant only through the embed mailbox's owner, but for the
+    /// browser, which asks the person.
     pub(crate) denies_permissions: bool,
     /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
     pub(crate) logs_urls: bool,
@@ -90,7 +90,7 @@ pub(crate) struct ProfileRules {
     /// finished load (Android, Harmony). Android mints it no document port.
     pub(crate) proven_document_binding: bool,
     /// The person browses in it: a page zooms by pinch and may fill the screen (Android), and may
-    /// ask for the camera, the microphone and the location (Harmony).
+    /// ask for the camera, the microphone and the location (Android, Harmony).
     pub(crate) browser: bool,
 }
 

@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.lingxia.app.NativeApi
+import com.lingxia.app.PermissionManager
 import com.lingxia.lxapp.NativeComponents.NativeBridge
 import com.lingxia.view.GpuView
 import com.lingxia.view.GpuWebLayer
@@ -124,6 +125,10 @@ object WebViews {
     fun endFullScreen(page: View) {
         WebFullScreen.end(page)
     }
+
+    /** The permissions the app declares; the system refuses any other. */
+    @JvmStatic
+    fun declaredPermissions(context: Context): Set<String> = PermissionManager.declaredPermissions(context)
 
     @JvmStatic
     fun registerNativeComponents(page: View) = NativeBridge.registerJsInterface(page)

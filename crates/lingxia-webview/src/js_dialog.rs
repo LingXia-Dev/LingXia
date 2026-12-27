@@ -166,6 +166,40 @@ pub fn login_server(host: &str, page: &str) -> LoginServer {
     }
 }
 
+/// As [`login_server`], for an engine whose requests are seen: `servers` are the origins the page
+/// asked, and `loading` says that `page` is an address on its way.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn login_server_among(
+    host: &str,
+    page: &str,
+    loading: bool,
+    servers: &[String],
+) -> LoginServer {
+    let of_page = login_server(host, page);
+    if loading && !of_page.elsewhere {
+        return of_page;
+    }
+    let mut asked = Vec::new();
+    for server in servers.iter().map(|server| login_server(host, server)) {
+        if !server.elsewhere && !asked.contains(&server) {
+            asked.push(server);
+        }
+    }
+    match asked.as_slice() {
+        [] => of_page,
+        [only] => LoginServer {
+            elsewhere: of_page.elsewhere,
+            ..only.clone()
+        },
+        // Which of them asks is not known.
+        several => LoginServer {
+            name: login_server(host, "").name,
+            elsewhere: of_page.elsewhere,
+            unprotected: several.iter().any(|server| server.unprotected),
+        },
+    }
+}
+
 /// The host of an absolute URL, without port or user name; `None` when it has none.
 pub fn url_host(url: &str) -> Option<String> {
     let (_, authority) = scheme_and_authority(url)?;
@@ -323,6 +357,43 @@ mod tests {
             );
         }
         assert_eq!(asked("::1", "about:blank"), at("[::1]", true, false));
+    }
+
+    #[test]
+    fn a_login_is_named_by_the_server_the_page_asked() {
+        let asked = |page: &str, loading, servers: &[&str]| {
+            let servers: Vec<String> = servers.iter().map(|server| server.to_string()).collect();
+            let server = login_server_among("img.test", page, loading, &servers);
+            (server.name, server.elsewhere, server.unprotected)
+        };
+        let at = |name: &str, elsewhere, unprotected| (name.to_string(), elsewhere, unprotected);
+        assert_eq!(
+            asked(
+                "https://a.test/",
+                false,
+                &["https://a.test", "http://img.test:8080"]
+            ),
+            at("http://img.test:8080", true, true)
+        );
+        assert_eq!(
+            asked(
+                "https://img.test/",
+                false,
+                &["https://img.test", "http://img.test:8080"]
+            ),
+            at("img.test", false, true),
+            "either may ask"
+        );
+        assert_eq!(
+            asked("https://img.test/", true, &["http://img.test"]),
+            at("https://img.test", false, false),
+            "the address on its way asks"
+        );
+        assert_eq!(
+            asked("https://a.test/", false, &["https://a.test"]),
+            at("img.test", true, false),
+            "a redirect of a part of the page goes unseen"
+        );
     }
 
     #[test]

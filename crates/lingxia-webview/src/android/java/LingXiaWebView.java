@@ -23,6 +23,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import com.lingxia.lxapp.R;
+import com.lingxia.lxapp.WebViews;
 import java.io.ByteArrayOutputStream;
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
@@ -156,6 +158,55 @@ public class LingXiaWebView extends WebView {
                     getNativeViewId());
         }
     });
+    private final SitePermissions sitePermissions = new SitePermissions(new SitePermissions.Host() {
+        @Override
+        public Boolean known(String origin, String question) {
+            int answer = siteAnswer(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin,
+                    question);
+            return answer < 0 ? null : answer > 0;
+        }
+
+        @Override
+        public void keep(String origin, String question, boolean yes) {
+            keepSiteAnswer(
+                    getAppId() != null ? getAppId() : "",
+                    getCurrentPath() != null ? getCurrentPath() : "",
+                    getSessionId(),
+                    getNativeViewId(),
+                    origin,
+                    question,
+                    yes);
+        }
+
+        @Override
+        public java.util.Set<String> declared() {
+            return WebViews.declaredPermissions(getContext());
+        }
+
+        @Override
+        public Runnable ask(String origin, String question, SitePermissions.Reply reply) {
+            if (!isShown()) {
+                reply.given(false, false);
+                return () -> { };
+            }
+            return jsDialogs.permission(origin, siteQuestion(question), reply);
+        }
+
+        @Override
+        public void system(String[] permissions, ValueCallback<Boolean> granted) {
+            if (SitePermissions.isLocation(permissions)) {
+                requestLocation(granted);
+            } else {
+                requestAppPermissions(permissions, granted);
+            }
+        }
+    });
+    final RequestedServers requestedServers = new RequestedServers();
     private static volatile WebPermissionDelegate sWebPermissionDelegate;
 
     public interface CustomViewListener {
@@ -423,7 +474,51 @@ public class LingXiaWebView extends WebView {
 
     /** Takes the page's open dialogs off the screen, each answered as Cancel. */
     void dismissJsDialogs() {
-        ensureMainThread(jsDialogs::dismissAll);
+        ensureMainThread(this::closeQuestions);
+    }
+
+    /** A question goes with the page that asked, and with the view it was asked over. */
+    void closeQuestions() {
+        sitePermissions.refuseAll();
+        jsDialogs.dismissAll();
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        closeQuestions();
+        super.onDetachedFromWindow();
+    }
+
+    private static int siteQuestion(String question) {
+        switch (question) {
+            case SitePermissions.CAMERA: return R.string.lx_browser_ask_camera;
+            case SitePermissions.MICROPHONE: return R.string.lx_browser_ask_microphone;
+            case SitePermissions.CAMERA_AND_MICROPHONE:
+                return R.string.lx_browser_ask_camera_microphone;
+            default: return R.string.lx_browser_ask_location;
+        }
+    }
+
+    /** `host` wants a user name and a password for the page or something on it. */
+    void askLogin(android.webkit.HttpAuthHandler handler, String host) {
+        String loading = requestedServers.loading();
+        String page = loading != null ? loading : getUrl() != null ? getUrl() : "";
+        LoginServer server;
+        try {
+            server = new LoginServer(
+                    loginServer(host, page, loading != null, requestedServers.all()));
+        } catch (org.json.JSONException e) {
+            Log.e(TAG, "Failed to name the server of a login", e);
+            handler.cancel();
+            return;
+        }
+        jsDialogs.login(page, server, (accepted, byPerson, texts) -> {
+            if (accepted) {
+                handler.proceed(texts[0], texts[1]);
+            } else {
+                handler.cancel();
+            }
+        });
     }
 
     /** True when this WebView's profile permits the native-component JS interface. */
@@ -770,6 +865,7 @@ public class LingXiaWebView extends WebView {
     }
 
     void loadingEnded() {
+        requestedServers.loaded();
         loadingSeen = false;
         onLoadingEnded(
             getAppId() != null ? getAppId() : "",
@@ -1380,11 +1476,16 @@ public class LingXiaWebView extends WebView {
             callback.invoke(origin, false, false);
             return;
         }
+        requestLocation(granted -> callback.invoke(origin, Boolean.TRUE.equals(granted), false));
+    }
+
+    /** The rough location is enough for a page. */
+    private void requestLocation(ValueCallback<Boolean> callback) {
         android.content.Context ctx = sApplicationContext != null ? sApplicationContext : getContext();
         if (androidx.core.content.ContextCompat.checkSelfPermission(
                 ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
                 == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            callback.invoke(origin, true, false);
+            callback.onReceiveValue(true);
             return;
         }
         String[] perms = new String[] {
@@ -1392,11 +1493,10 @@ public class LingXiaWebView extends WebView {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION
         };
         requestAppPermissions(perms, granted -> {
-            boolean ok = Boolean.TRUE.equals(granted)
+            callback.onReceiveValue(Boolean.TRUE.equals(granted)
                     || androidx.core.content.ContextCompat.checkSelfPermission(
                             ctx, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                            == android.content.pm.PackageManager.PERMISSION_GRANTED;
-            callback.invoke(origin, ok, false);
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED);
         });
     }
 
@@ -1453,6 +1553,32 @@ public class LingXiaWebView extends WebView {
                 request.deny();
             }
         });
+    }
+
+    /** A site in the browser asks for the camera or the microphone; elsewhere it gets its no. */
+    void handleSiteCapture(android.webkit.PermissionRequest request) {
+        if (rules().browser) {
+            sitePermissions.capture(request);
+        } else {
+            request.deny();
+        }
+    }
+
+    void handleSiteLocation(
+            String origin, android.webkit.GeolocationPermissions.Callback callback) {
+        if (rules().browser) {
+            sitePermissions.location(origin, callback);
+        } else {
+            callback.invoke(origin, false, false);
+        }
+    }
+
+    void siteCaptureCanceled(android.webkit.PermissionRequest request) {
+        sitePermissions.captureCanceled(request);
+    }
+
+    void siteLocationCanceled() {
+        sitePermissions.locationCanceled();
     }
 
     private void requestAppPermissions(String[] perms, ValueCallback<Boolean> callback) {
@@ -1908,8 +2034,8 @@ public class LingXiaWebView extends WebView {
             @Override
             public void run() {
                 try {
-                    jsDialogs.dismissAll();
-                    com.lingxia.lxapp.WebViews.endFullScreen(LingXiaWebView.this);
+                    closeQuestions();
+                    WebViews.endFullScreen(LingXiaWebView.this);
                     setVisibility(View.GONE);
                     stopLoading();
                     setWebViewClient(new WebViewClient());
@@ -1991,8 +2117,8 @@ public class LingXiaWebView extends WebView {
     }
 
     void handleRendererProcessGone() {
-        jsDialogs.dismissAll();
-        com.lingxia.lxapp.WebViews.endFullScreen(this);
+        closeQuestions();
+        WebViews.endFullScreen(this);
         revokeDocumentTransport();
         onRendererProcessGone(
                 getAppId() != null ? getAppId() : "",
@@ -2093,6 +2219,11 @@ public class LingXiaWebView extends WebView {
     );
     native int handleNewWindowPolicy(String appId, String path, long sessionId, long nativeViewId, String url);
     native String admitJsDialog(String appId, String path, long sessionId, long nativeViewId, String frameUrl);
+    /** -1: nothing holds, 0: no, 1: yes. */
+    native int siteAnswer(String appId, String path, long sessionId, long nativeViewId, String origin, String question);
+    native void keepSiteAnswer(String appId, String path, long sessionId, long nativeViewId, String origin, String question, boolean yes);
+    /** The JSON of a {@link LoginServer}; `loading` when `page` is an address on its way. */
+    native static String loginServer(String host, String page, boolean loading, String[] servers);
     native void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId);
     native void onEmbedMessage(String appId, String path, long sessionId, long nativeViewId, String origin, String wire);
     native void onWebFullscreenChanged(String appId, String path, long sessionId, long nativeViewId, boolean fullscreen);

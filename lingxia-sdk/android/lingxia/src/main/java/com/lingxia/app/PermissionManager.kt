@@ -1,6 +1,7 @@
 package com.lingxia.app
 
 import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
@@ -102,8 +103,8 @@ internal object PermissionManager {
         ensurePermissions(activity, feature, requested.toTypedArray(), onResult)
     }
 
-    private fun declaredPermissions(activity: Activity): Set<String> = try {
-        val info = activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_PERMISSIONS)
+    fun declaredPermissions(context: Context): Set<String> = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
         info.requestedPermissions?.toSet().orEmpty()
     } catch (_: PackageManager.NameNotFoundException) {
         emptySet()

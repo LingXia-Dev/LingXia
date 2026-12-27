@@ -357,6 +357,8 @@ A page has one current `page.params`: a reuse or tab switch with `params` replac
 Moves run one at a time in the order issued; past 8 waiting, another throws `E_INVALID_STATE`. `{ url }` opens the in-app browser and
 does not join the stack; `await lx.openExternal(url)` hands a URL to the system and rejects
 `E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
+Wherever a `{ url }` page opens, float, sheet and side panel included, its site asks the user for camera,
+microphone or location; on phones the host app must declare that permission, or the site is refused.
 
 `lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
 handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of

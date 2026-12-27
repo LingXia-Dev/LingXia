@@ -2,6 +2,7 @@ package com.lingxia.webview;
 
 import android.os.Build;
 import android.util.Log;
+import android.webkit.HttpAuthHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -37,6 +38,11 @@ public class LingXiaWebViewClient extends WebViewClient {
         if (webView != null) {
             Log.d(TAG, "Page started loading: " + webView.loggable(url));
             webView.setPageLoaded(false);
+            webView.closeQuestions();
+            webView.requestedServers.loaded();
+            if (url != null) {
+                webView.requestedServers.request(url, false);
+            }
             AndroidDocumentBridgeState.Navigation navigation =
                     webView.beginTopLevelNavigation(url);
             webView.onPageStarted(
@@ -116,14 +122,30 @@ public class LingXiaWebViewClient extends WebViewClient {
             if (PersonActs.started(request)) {
                 webView.reportPersonActed(true);
             }
-            return webView.checkNavigationPolicy(
+            boolean refused = webView.checkNavigationPolicy(
                 url,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
                 request.isForMainFrame(),
                 false
             );
+            if (!refused) {
+                // The only word of where a redirect leads.
+                webView.requestedServers.request(url, request.isForMainFrame());
+            }
+            return refused;
         }
         return false;
+    }
+
+    @Override
+    public void onReceivedHttpAuthRequest(
+            WebView view, HttpAuthHandler handler, String host, String realm) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null && host != null) {
+            webView.askLogin(handler, host);
+        } else {
+            handler.cancel();
+        }
     }
 
     /** A form goes out again only by the person's hand. No load comes of this one. */
@@ -148,6 +170,7 @@ public class LingXiaWebViewClient extends WebViewClient {
             return;
         }
         webView.setPageLoaded(false);
+        webView.requestedServers.loaded();
         webView.recordMainFrameLoadFailure();
         webView.onLoadError(
             webView.getAppId() != null ? webView.getAppId() : "",
@@ -230,6 +253,9 @@ public class LingXiaWebViewClient extends WebViewClient {
             if (refusal != null) {
                 return refusal;
             }
+        }
+        if (webView != null) {
+            webView.requestedServers.request(url, request.isForMainFrame());
         }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {
             return null;

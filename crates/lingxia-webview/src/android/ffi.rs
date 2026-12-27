@@ -1,5 +1,5 @@
 use crate::events::normalizer::{self, NativeNavigationResult, NativeSignal};
-use crate::js_dialog::dialog_title;
+use crate::js_dialog::{dialog_title, login_server_among};
 use crate::traits::{
     FileChooserRequest, FileChooserResponse, LoadError, LoadErrorKind, NavigationPolicy,
     NewWindowPolicy, WebMessageFrame, WebMessageSource, WebMessageTransport,
@@ -14,7 +14,7 @@ use crate::{
 };
 use http::header::{HeaderMap, HeaderName, HeaderValue};
 use http::{Method, Request};
-use jni::objects::{JByteArray, JObject, JObjectArray, JString, JValue};
+use jni::objects::{JByteArray, JClass, JObject, JObjectArray, JString, JValue};
 use jni::sys::{jboolean, jint, jlong};
 use jni::{Env, EnvUnowned, errors::ThrowRuntimeExAndDefault, jni_sig, jni_str};
 use std::fs;
@@ -1193,6 +1193,94 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_admitJsDialog<'a>
             return Ok(JObject::null());
         }
         Ok(env.new_string(dialog_title(&frame_url))?.into())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// What the person answered to `question` about `origin`: -1 nothing that holds, 0 no, 1 yes.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_siteAnswer(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    origin: JString,
+    question: JString,
+) -> jint {
+    env.with_env(|env| -> Result<jint, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let origin: String = origin.try_to_string(env)?;
+        let question: String = question.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let webtag = WebTag::new(&appid, &path, session_id);
+        let answer = native_view_id_from_jni(native_view_id, "site answer")
+            .and_then(|id| find_webview_by_native_view_id(&webtag, id))
+            .and_then(|webview| webview.site_answer(&origin, &question));
+        Ok(answer.map_or(-1, jint::from))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_keepSiteAnswer(
+    mut env: EnvUnowned,
+    _this: JObject,
+    appid: JString,
+    path: JString,
+    session_id: jlong,
+    native_view_id: jlong,
+    origin: JString,
+    question: JString,
+    yes: jboolean,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        let path: String = path.try_to_string(env)?;
+        let origin: String = origin.try_to_string(env)?;
+        let question: String = question.try_to_string(env)?;
+        let session_id = (session_id > 0).then_some(session_id as u64);
+        let webtag = WebTag::new(&appid, &path, session_id);
+        if let Some(webview) = native_view_id_from_jni(native_view_id, "site answer")
+            .and_then(|id| find_webview_by_native_view_id(&webtag, id))
+        {
+            webview.keep_site_answer(&origin, &question, yes);
+        }
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// The server that asks for a user name and a password, as JSON.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_loginServer<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    host: JString<'a>,
+    page: JString<'a>,
+    loading: jboolean,
+    servers: JObjectArray<'a>,
+) -> JString<'a> {
+    env.with_env(|env| -> Result<JString<'a>, jni::errors::Error> {
+        let host: String = host.try_to_string(env)?;
+        let page: String = page.try_to_string(env)?;
+        let mut requested = Vec::new();
+        for index in 0..servers.len(env)? {
+            let server = servers.get_element(env, index)?;
+            let server = unsafe { JString::from_raw(env, server.into_raw()) };
+            requested.push(server.try_to_string(env)?);
+        }
+        let server = login_server_among(&host, &page, loading, &requested);
+        env.new_string(
+            serde_json::json!({
+                "name": server.name,
+                "elsewhere": server.elsewhere,
+                "unprotected": server.unprotected,
+            })
+            .to_string(),
+        )
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

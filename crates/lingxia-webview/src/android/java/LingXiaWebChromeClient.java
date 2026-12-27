@@ -245,8 +245,29 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleGeolocationPermission(origin, callback);
             return;
         }
-        if (callback != null) {
+        if (callback == null) {
+            return;
+        }
+        if (webView != null) {
+            webView.handleSiteLocation(origin, callback);
+        } else {
             callback.invoke(origin, false, false);
+        }
+    }
+
+    @Override
+    public void onGeolocationPermissionsHidePrompt() {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.siteLocationCanceled();
+        }
+    }
+
+    @Override
+    public void onPermissionRequestCanceled(android.webkit.PermissionRequest request) {
+        LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.siteCaptureCanceled(request);
         }
     }
 
@@ -257,7 +278,12 @@ public class LingXiaWebChromeClient extends WebChromeClient {
             webView.handleMediaPermission(request);
             return;
         }
-        if (request != null) {
+        if (request == null) {
+            return;
+        }
+        if (webView != null) {
+            webView.handleSiteCapture(request);
+        } else {
             request.deny();
         }
     }
