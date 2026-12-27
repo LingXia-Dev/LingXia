@@ -69,7 +69,7 @@ pub(super) fn resolve_system_lxapp(
     };
     if let Some(path) = non_empty(source.path.as_ref()) {
         return Ok(Some(SystemLxappSource {
-            bundle_dir: project_root.join(path),
+            bundle_dir: super::configured_dir(project_root, path),
             build: true,
         }));
     }

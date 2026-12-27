@@ -1519,11 +1519,13 @@ pub(crate) mod testing {
     /// An lxapp at `root` with one GPU page, `pages/a`, that resolves `@lingxia/view` from this
     /// repository.
     pub(crate) fn gpu_lxapp(root: &Path) {
+        let manifest = serde_json::json!({
+            "appId": "gpu-test", "appName": "GPU", "version": "1.0.0", "entry": "a",
+            "minRuntime": crate::versions::min_runtime_floor(),
+        })
+        .to_string();
         for (path, text) in [
-            (
-                "lxapp.json",
-                r#"{"appId":"gpu-test","appName":"GPU","version":"1.0.0","entry":"a"}"#,
-            ),
+            ("lxapp.json", manifest.as_str()),
             ("package.json", r#"{"name":"gpu-test","private":true}"#),
             (
                 "pages/a/index.tsx",
