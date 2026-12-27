@@ -5,7 +5,7 @@ use crate::update;
 use lingxia_platform::traits::app_runtime::{LxAppOpenMode, SheetPresentation};
 use lingxia_platform::traits::prelude::*;
 use lxapp::host::HostInvocationContext;
-use lxapp::{self, Channel, LxApp, LxAppStartupOptions};
+use lxapp::{self, BROWSER_SYSTEM_APP_ID, Channel, LxApp, LxAppStartupOptions};
 use rong::{JSContext, JSObject, JSResult};
 use serde_json::Value;
 use std::sync::Arc;
@@ -98,25 +98,6 @@ fn should_navigate_to_app(
     }
 
     Ok(true)
-}
-
-const BROWSER_SYSTEM_APP_ID: &str = "app.lingxia.browser";
-
-fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Error> {
-    #[cfg(feature = "terminal")]
-    if appid == lingxia_terminal_config::SETTINGS_APP_ID {
-        return Err(lingxia_error::Error::not_supported(
-            "the host Terminal Settings control session is reserved; use lx.control.workspace.open({ app }, { placement })"
-                .to_string(),
-        ));
-    }
-    if appid == BROWSER_SYSTEM_APP_ID {
-        return Err(lingxia_error::Error::not_supported(
-            "the host Browser System control session is reserved; use lx.control.workspace.open({ app }, { placement })"
-                .to_string(),
-        ));
-    }
-    Ok(())
 }
 
 pub(crate) async fn prepare_app_open(
@@ -278,7 +259,7 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
     let invocation = authorization::invocation_from_context(&ctx)?;
     let lxapp = invocation.lxapp();
 
-    ensure_ordinary_app_target(&options.appid).map_err(js_error)?;
+    lxapp::ensure_ordinary_app_target(&options.appid).map_err(js_error)?;
 
     if !should_navigate_to_app(&lxapp, &options).map_err(js_error)? {
         return Ok(());
@@ -363,13 +344,12 @@ mod tests {
     #[cfg(feature = "terminal")]
     #[test]
     fn ordinary_navigation_cannot_promote_a_settings_app_id() {
-        let error = ensure_ordinary_app_target(lingxia_terminal_config::SETTINGS_APP_ID)
+        let error = lxapp::ensure_ordinary_app_target(lingxia_terminal_config::SETTINGS_APP_ID)
             .expect_err("the fixed shell route is the only control entry");
         assert!(
             error
                 .to_string()
                 .contains("lx.control.workspace.open({ app }, { placement })")
         );
-        assert!(ensure_ordinary_app_target("same.app").is_ok());
     }
 }

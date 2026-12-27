@@ -419,6 +419,30 @@ fn declares_every_extension_for_test(appid: &str) -> bool {
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
 
+/// The browser's system pages, a control surface of the host.
+pub const BROWSER_SYSTEM_APP_ID: &str = "app.lingxia.browser";
+
+/// The Terminal Settings, a control surface of the host.
+const TERMINAL_SETTINGS_APP_ID: &str = "app.lingxia.terminal-settings";
+
+/// Refuses an app id that only the host itself opens. `navigateToApp` asks this first, from
+/// Logic and from a page alike, before the id is looked up or installed.
+pub fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Error> {
+    let session = match appid {
+        TERMINAL_SETTINGS_APP_ID => "Terminal Settings",
+        BROWSER_SYSTEM_APP_ID => "Browser System",
+        HOST_SURFACE_OWNER_APP_ID => {
+            return Err(lingxia_error::Error::not_supported(
+                "the host's surface owner is reserved and cannot be opened",
+            ));
+        }
+        _ => return Ok(()),
+    };
+    Err(lingxia_error::Error::not_supported(format!(
+        "the host {session} control session is reserved; use lx.control.workspace.open({{ app }}, {{ placement }})"
+    )))
+}
+
 pub fn register_dev_bundle_source(appid: impl Into<String>, root: impl Into<PathBuf>) {
     let appid = appid.into();
     let root = root.into();

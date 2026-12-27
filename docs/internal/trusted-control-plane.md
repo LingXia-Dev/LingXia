@@ -76,8 +76,9 @@ open as one), so it stays inherited from the live session.
 Only native code opens a surface: the browser runtime opens `app.lingxia.browser`
 as its tab owner and for host chrome's system pages, and the Control app's
 `lx.control.workspace.open({ app }, { placement })` reaches Terminal Settings or the browser through
-`ControlAppOnly` shell open-host routes. Any other open of those ids is
-refused, so a guest cannot start one as a `StandardApp` session.
+`ControlAppOnly` shell open-host routes. An lxapp that asks for one of those ids itself,
+from its Logic or from a page, is refused by `ensure_ordinary_app_target`, so a guest cannot
+start one as a `StandardApp` session.
 
 ## Which class reaches which audience
 
