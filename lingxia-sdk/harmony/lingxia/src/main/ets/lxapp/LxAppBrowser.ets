@@ -8,11 +8,13 @@ import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { holdsParsedDocument } from './WebGround';
 import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
+import { WebPermissions } from './WebPermissions';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
 import {
   exitWebFullscreen,
+  isEphemeralDataMode,
   handleWebViewDownloadStart,
   handleWebViewLoadError,
   WebViewManager,
@@ -647,6 +649,8 @@ export struct LxAppBrowser {
     const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
     return entry !== undefined && this.onScreen(entry) ? admitWebViewDialog(webTag, entry.controller, frameUrl) : null;
   });
+  private permissions: WebPermissions = new WebPermissions(this.jsDialogs, (key: string) =>
+    localizedString(getContext(this).resourceManager, key));
   private keyboardMonitorTimer: number | null = null;
   private keyboardMonitorActive: boolean = false;
   private keyboardWindow: window.Window | null = null;
@@ -1050,6 +1054,7 @@ export struct LxAppBrowser {
     this.activeTabId = '';
     this.visibleTabId = '';
     this.tabsOnWhite = [];
+    this.permissions.forget();
     this.url = '';
     this.addressText = '';
     this.addressEditing = false;
@@ -1266,6 +1271,7 @@ export struct LxAppBrowser {
       // A form goes out again only by the person's hand.
       .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
+        this.permissions.loads(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
           entry.controller,
@@ -1304,6 +1310,21 @@ export struct LxAppBrowser {
         if (this.showTabSwitcher) {
           this.tabRows = this.buildTabRows();
         }
+      })
+      .onPermissionRequest((event) => {
+        // A sign-in gets neither camera and microphone nor the location.
+        if (isEphemeralDataMode(entry.webTag)) {
+          event.request.deny();
+          return;
+        }
+        this.permissions.capture(entry.webTag, event.request);
+      })
+      .onGeolocationShow((event) => {
+        if (isEphemeralDataMode(entry.webTag)) {
+          event.geolocation.invoke(event.origin, false, false);
+          return;
+        }
+        this.permissions.location(entry.webTag, event);
       })
       .onFullScreenEnter((event) => {
         registerFullScreenExitHandler(entry.webTag, event.handler);

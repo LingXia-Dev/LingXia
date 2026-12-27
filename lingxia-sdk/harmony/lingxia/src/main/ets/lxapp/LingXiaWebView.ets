@@ -36,11 +36,10 @@ import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { holdsParsedDocument } from './WebGround';
+import { grantLocation, WebCapture } from './WebPermissions';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
 import { LxLog } from '../app/LxLog';
-import { PermissionManager } from '../app/PermissionManager';
-import { PermissionFeature } from '../app/PermissionGate';
 import {
   checkWebPermissionPolicy,
   notifyWebViewState,
@@ -443,13 +442,7 @@ export struct LingXiaWebView {
           event.geolocation.invoke(event.origin ?? '', false, false);
           return;
         }
-        PermissionManager.ensureLocationAccess()
-          .then((granted: boolean) => {
-            event.geolocation.invoke(event.origin, granted, false);
-          })
-          .catch(() => {
-            event.geolocation.invoke(event.origin, false, false);
-          });
+        grantLocation(event);
       })
       .onPermissionRequest((event) => {
         if (!event || !event.request) {
@@ -463,38 +456,7 @@ export struct LingXiaWebView {
           req.deny();
           return;
         }
-        const requested = req.getAccessibleResource() ?? [];
-        const grantList: Array<string> = [];
-        let needCamera = false;
-        let needMic = false;
-        for (let i = 0; i < requested.length; i++) {
-          const item = requested[i];
-          if (item === 'TYPE_VIDEO_CAPTURE') {
-            needCamera = true;
-            grantList.push(item);
-          } else if (item === 'TYPE_AUDIO_CAPTURE') {
-            needMic = true;
-            grantList.push(item);
-          }
-        }
-        if (grantList.length === 0) {
-          req.deny();
-          return;
-        }
-        const checkPromise = needCamera
-          ? PermissionManager.ensureCameraAccess(PermissionFeature.CAMERA, needMic)
-          : PermissionManager.ensureMicrophoneAccess();
-        checkPromise
-          .then((granted: boolean) => {
-            if (granted) {
-              req.grant(grantList);
-            } else {
-              req.deny();
-            }
-          })
-          .catch(() => {
-            req.deny();
-          });
+        new WebCapture(req).grant();
       })
       .onLoadIntercept((event) => {
         if (event && event.data) {

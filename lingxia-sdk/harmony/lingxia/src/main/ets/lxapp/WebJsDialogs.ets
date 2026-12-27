@@ -2,10 +2,14 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
 import { admitJsDialog, onJsDialogClosed, urlSurfaceDialogClosed, urlSurfaceDialogTitle } from 'liblingxia.so';
 import { localizedString } from '../app/DisplayLanguageResources';
-import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
+import {
+  OpenWebJsDialog,
+  UNASKED,
+  WebJsDialogAnswer,
+  WebJsDialogContent,
+  WebJsDialogPanel
+} from './WebJsDialog';
 import { WebViewManager } from './WebViewBridge';
-
-type DialogAnswer = (accepted: boolean, text: string) => void;
 
 /** What the runtime, which every platform asks, says of a dialog that may show. */
 export interface AdmittedDialog {
@@ -34,7 +38,7 @@ export function admitWebViewDialog(
 
 /** The JavaScript dialogs of the web views that one component shows. */
 export class WebJsDialogs {
-  /** Set by the [WebJsDialogHost] beside them. */
+  /** Set by the [WebJsDialogHost] beside them; it takes the labels by their keys. */
   show: ((dialog: OpenWebJsDialog, content: WebJsDialogContent) => void) | null = null;
   private open: Map<OpenWebJsDialog, string> = new Map();
   private gate: DialogGate;
@@ -49,8 +53,8 @@ export class WebJsDialogs {
   }
 
   confirm(view: string, event: OnConfirmEvent): boolean {
-    this.ask(view, event.url, event.message, undefined, true, (accepted: boolean) => {
-      if (accepted) {
+    this.ask(view, event.url, event.message, undefined, true, (given: WebJsDialogAnswer) => {
+      if (given.accepted) {
         event.result.handleConfirm();
       } else {
         event.result.handleCancel();
@@ -60,14 +64,24 @@ export class WebJsDialogs {
   }
 
   prompt(view: string, event: OnPromptEvent): boolean {
-    this.ask(view, event.url, event.message, event.value, true, (accepted: boolean, text: string) => {
-      if (accepted) {
-        event.result.handlePromptConfirm(text);
+    this.ask(view, event.url, event.message, event.value, true, (given: WebJsDialogAnswer) => {
+      if (given.accepted) {
+        event.result.handlePromptConfirm(given.text);
       } else {
         event.result.handleCancel();
       }
     });
     return true;
+  }
+
+  /** Our own question about a site, under the same rules as the site's. */
+  permission(
+    view: string,
+    origin: string,
+    message: string,
+    answer: (given: WebJsDialogAnswer) => void
+  ): void {
+    this.ask(view, origin, message, undefined, true, answer, 'lx_browser_allow', 'lx_browser_dont_allow');
   }
 
   /** Never asked: Cancel would keep the document from ever being left. */
@@ -80,7 +94,7 @@ export class WebJsDialogs {
   dismiss(view?: string): void {
     Array.from(this.open.entries()).forEach((entry: [OpenWebJsDialog, string]) => {
       if (view === undefined || entry[1] === view) {
-        entry[0].finish(false, '');
+        entry[0].finish(UNASKED);
       }
     });
   }
@@ -91,22 +105,23 @@ export class WebJsDialogs {
     message: string,
     text: string | undefined,
     cancelable: boolean,
-    answer: DialogAnswer
+    answer: (given: WebJsDialogAnswer) => void,
+    okKey: string = 'lx_common_ok',
+    cancelKey: string = 'lx_common_cancel'
   ): void {
     const admitted: AdmittedDialog | null = this.show !== null ? this.gate(view, frameUrl) : null;
     if (this.show === null || admitted === null) {
       hilog.info(0x0000, 'LingXia.WebDialogs', `answered a JavaScript dialog unseen in ${view}`);
-      answer(false, '');
+      answer(UNASKED);
       return;
     }
-    const dialog: OpenWebJsDialog = new OpenWebJsDialog((accepted: boolean, value: string) => {
+    const dialog: OpenWebJsDialog = new OpenWebJsDialog((given: WebJsDialogAnswer) => {
       this.open.delete(dialog);
       admitted.closed();
-      answer(accepted, value);
+      answer(given);
     });
     this.open.set(dialog, view);
-    const content: WebJsDialogContent = { title: admitted.title, message, text, cancelable, okLabel: '', cancelLabel: '' };
-    this.show(dialog, content);
+    this.show(dialog, { title: admitted.title, message, text, cancelable, okLabel: okKey, cancelLabel: cancelKey });
   }
 }
 
@@ -128,16 +143,16 @@ export struct WebJsDialogHost {
 
   private show(dialog: OpenWebJsDialog, content: WebJsDialogContent): void {
     const resources = getContext(this).resourceManager;
-    content.okLabel = localizedString(resources, 'lx_common_ok');
-    content.cancelLabel = localizedString(resources, 'lx_common_cancel');
+    content.okLabel = localizedString(resources, content.okLabel);
+    content.cancelLabel = localizedString(resources, content.cancelLabel);
     this.controller = new CustomDialogController({
       builder: WebJsDialogPanel({
         content,
-        done: (accepted: boolean, value: string) => dialog.finish(accepted, value)
+        done: (answer: WebJsDialogAnswer) => dialog.finish(answer)
       }),
       autoCancel: false,
       // Back, which on a phone is how a person says Cancel.
-      onWillDismiss: () => dialog.finish(false, '')
+      onWillDismiss: () => dialog.finish({ accepted: false, text: '', byPerson: true })
     });
     dialog.open(this.controller);
   }

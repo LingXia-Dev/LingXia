@@ -43,7 +43,8 @@ pub(crate) struct ProfileRules {
     /// document starts afresh.
     pub(crate) mutes_dialogs_for_good: bool,
     /// Camera, microphone and every other permission is denied without asking (Apple,
-    /// Windows). Android and Harmony grant only through the embed mailbox's owner.
+    /// Windows). Android grants only through the embed mailbox's owner; so does Harmony, but
+    /// for its browser, which asks the person.
     pub(crate) denies_permissions: bool,
     /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
     pub(crate) logs_urls: bool,

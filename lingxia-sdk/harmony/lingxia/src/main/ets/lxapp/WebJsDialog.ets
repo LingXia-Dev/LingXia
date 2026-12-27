@@ -10,12 +10,22 @@ export interface WebJsDialogContent {
   cancelLabel: string;
 }
 
+/** How a dialog went. */
+export interface WebJsDialogAnswer {
+  accepted: boolean;
+  text: string;
+  /** Otherwise it was taken from the screen, or never came there. */
+  byPerson: boolean;
+}
+
+export const UNASKED: WebJsDialogAnswer = { accepted: false, text: '', byPerson: false };
+
 /** One dialog on screen. However it goes, the page gets one answer. */
 export class OpenWebJsDialog {
-  private answer?: (accepted: boolean, text: string) => void;
+  private answer?: (answer: WebJsDialogAnswer) => void;
   private controller?: CustomDialogController;
 
-  constructor(answer: (accepted: boolean, text: string) => void) {
+  constructor(answer: (answer: WebJsDialogAnswer) => void) {
     this.answer = answer;
   }
 
@@ -25,13 +35,13 @@ export class OpenWebJsDialog {
   }
 
   /** Takes the dialog off the screen and answers; later calls do nothing. */
-  finish(accepted: boolean, text: string): void {
+  finish(given: WebJsDialogAnswer): void {
     const answer = this.answer;
     this.answer = undefined;
     const controller = this.controller;
     this.controller = undefined;
     controller?.close();
-    answer?.(accepted, text);
+    answer?.(given);
   }
 }
 
@@ -41,7 +51,7 @@ export struct WebJsDialogPanel {
   content: WebJsDialogContent = {
     title: '', message: '', cancelable: false, okLabel: '', cancelLabel: ''
   };
-  done: (accepted: boolean, text: string) => void = () => {};
+  done: (answer: WebJsDialogAnswer) => void = () => {};
   @State private text: string = '';
 
   aboutToAppear(): void {
@@ -81,11 +91,11 @@ export struct WebJsDialogPanel {
         if (this.content.cancelable) {
           Button(this.content.cancelLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
             .layoutWeight(1)
-            .onClick(() => this.done(false, ''))
+            .onClick(() => this.done({ accepted: false, text: '', byPerson: true }))
         }
         Button(this.content.okLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
           .layoutWeight(1)
-          .onClick(() => this.done(true, this.text))
+          .onClick(() => this.done({ accepted: true, text: this.text, byPerson: true }))
       }
       .width('100%')
     }
