@@ -210,21 +210,25 @@ public class LingXiaWebViewClient extends WebViewClient {
         String url = request.getUrl().toString();
         String method = request.getMethod();
         LingXiaWebView webView = webViewRef.get();
-        // Chromium skips shouldOverrideUrlLoading for these. Check them here before any proxy
-        // short-circuit or network send, and answer blocked ones with 204 No Content so the
-        // untrusted origin never commits.
-        boolean sendsForm = UnaskedNavigations.sendsForm(request);
-        if (webView != null
-                && (request.isForMainFrame() ? sendsForm : UnaskedNavigations.isOfFrame(request))) {
-            if (request.isForMainFrame() && PersonActs.started(request)) {
-                webView.reportPersonActed(true);
-            }
-            if (webView.checkNavigationPolicy(
-                    url,
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                    request.isForMainFrame(),
-                    sendsForm)) {
-                return UnaskedNavigations.refusal();
+        // Before any proxy short-circuit or network send, so that a refused address gets nothing.
+        if (webView != null) {
+            WebResourceResponse refusal = UnaskedNavigations.refusal(request, new UnaskedNavigations.Judge() {
+                @Override
+                public void personActed() {
+                    webView.reportPersonActed(true);
+                }
+
+                @Override
+                public boolean loads(boolean sendsForm) {
+                    return !webView.checkNavigationPolicy(
+                            url,
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
+                            request.isForMainFrame(),
+                            sendsForm);
+                }
+            });
+            if (refusal != null) {
+                return refusal;
             }
         }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {

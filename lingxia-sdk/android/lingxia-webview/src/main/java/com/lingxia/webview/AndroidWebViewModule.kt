@@ -3,6 +3,8 @@ package com.lingxia.webview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.lingxia.lxapp.WebViewModule
 import com.lingxia.view.GpuView
@@ -46,4 +48,14 @@ object AndroidWebViewModule : WebViewModule {
             false
         }
     }
+
+    override fun refuseUnasked(
+        request: WebResourceRequest,
+        acted: () -> Unit,
+        loads: () -> Boolean
+    ): WebResourceResponse? =
+        UnaskedNavigations.refusal(request, object : UnaskedNavigations.Judge {
+            override fun personActed() = acted()
+            override fun loads(sendsForm: Boolean): Boolean = loads()
+        })
 }

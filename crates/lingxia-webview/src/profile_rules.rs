@@ -56,6 +56,9 @@ pub(crate) struct ProfileRules {
     pub(crate) new_window_https_upgrade: bool,
     /// Creation fails without a creator navigation handler.
     pub(crate) requires_navigation_handler: bool,
+    /// The navigation handler judges the web addresses of frames too. Otherwise the engine keeps
+    /// them, and the handler would take one for the whole page's (Android).
+    pub(crate) judges_frames: bool,
     /// A response may become a download: the navigation is cancelled and the
     /// full request, cookies included, is handed to the creator to perform.
     pub(crate) downloads: bool,
@@ -116,6 +119,7 @@ impl SecurityProfile {
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
@@ -145,6 +149,7 @@ impl SecurityProfile {
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
@@ -174,6 +179,7 @@ impl SecurityProfile {
                 scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -203,6 +209,7 @@ impl SecurityProfile {
                 scripted_windows: false,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: true,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -230,6 +237,7 @@ impl EffectiveWebViewCreateOptions {
             rules.logs_urls = false;
             rules.scripted_windows = false;
             rules.denies_permissions = true;
+            rules.judges_frames = true;
         }
         rules
     }
@@ -304,6 +312,7 @@ mod tests {
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: false,
                 persistent_data: false,
@@ -340,6 +349,7 @@ mod tests {
                 scripted_windows: true,
                 new_window_https_upgrade: true,
                 requires_navigation_handler: false,
+                judges_frames: false,
                 downloads: true,
                 reports_blocked_downloads: false,
                 persistent_data: true,
@@ -376,6 +386,7 @@ mod tests {
                 scripted_windows: true,
                 new_window_https_upgrade: false,
                 requires_navigation_handler: true,
+                judges_frames: false,
                 downloads: false,
                 reports_blocked_downloads: true,
                 persistent_data: false,
@@ -402,6 +413,7 @@ mod tests {
                 mutes_dialogs_for_good: true,
                 denies_permissions: true,
                 logs_urls: false,
+                judges_frames: true,
                 scripted_windows: false,
                 clears_shared_data: true,
                 ..SecurityProfile::Embedded.rules()
@@ -435,13 +447,15 @@ mod tests {
     #[test]
     fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
         let tab = options(SecurityProfile::BrowserTab);
-        assert!(tab.rules().logs_urls && tab.rules().scripted_windows);
+        let usual = tab.rules();
+        assert!(usual.logs_urls && usual.scripted_windows && !usual.judges_frames);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
         };
         assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
         assert!(ephemeral.rules().denies_permissions);
+        assert!(ephemeral.rules().judges_frames);
     }
 
     #[test]
@@ -479,6 +493,7 @@ mod tests {
                 "full_context_menu",
                 "https_scheme_interception",
                 "js_dialogs",
+                "judges_frames",
                 "logs_urls",
                 "mutes_dialogs_for_good",
                 "native_component_bridge",

@@ -129,7 +129,8 @@ views, but for an lxapp's pages, a site's service worker does not answer for its
 site that has a service worker of its own stays out of reach. Android asks `shouldOverrideUrlLoading` about no form, and
 about a frame only for a scheme that is not the web's; `shouldInterceptRequest` sees both, but no redirect, and of a
 frame only web addresses are looked at there. So inside a frame nobody notices a redirect to a web address, nor a form
-sent to an app's own scheme; a redirect to such a scheme is asked about.
+sent to an app's own scheme; a redirect to such a scheme is asked about. A granted document and native code's window go
+by this one rule (`UnaskedNavigations`, `judges_frames`); every other view leaves its frames to the engine.
 
 `failed` means that `reload()` is worth calling, but for a download. After a crash the native view is unusable on Android, so every
 platform opens a new one at the address the document was at. A document native code owns does not come back: a crash, or

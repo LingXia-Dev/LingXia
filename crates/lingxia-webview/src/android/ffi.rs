@@ -5,7 +5,7 @@ use crate::traits::{
     NewWindowPolicy, WebMessageFrame, WebMessageSource, WebMessageTransport,
 };
 use crate::webview::{
-    SecurityProfile, WebTag, WebViewCreateStage, find_webview_by_native_view_id, person_acted,
+    WebTag, WebViewCreateStage, find_webview_by_native_view_id, person_acted,
     register_android_webview_if_current,
 };
 use crate::{
@@ -1111,11 +1111,9 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_handleNavigationP
 
         let webtag = WebTag::new(&appid, &path, session_id);
         if let Some(webview) = find_webview_by_native_view_id(&webtag, native_view_id) {
-            // The engine keeps the web addresses of frames to itself. A document that waits for a
-            // callback has to hear of them; another handler would take one for the whole page's.
             let web_frame =
                 !is_main_frame && (url.starts_with("http://") || url.starts_with("https://"));
-            if web_frame && webview.effective_options().profile != SecurityProfile::WebDocument {
+            if web_frame && !webview.effective_options().rules().judges_frames {
                 return Ok(false);
             }
             let request = crate::NavigationRequest::new(url, has_user_gesture, is_main_frame)

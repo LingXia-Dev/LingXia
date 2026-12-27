@@ -19,6 +19,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -1049,6 +1050,21 @@ internal object LxAppSurface {
                     nextUrl: String?
                 ): Boolean =
                     nextUrl == null || !NativeApi.urlSurfaceLoads(surfaceId, nextUrl, true, false)
+
+                override fun shouldInterceptRequest(
+                    view: android.webkit.WebView?,
+                    request: WebResourceRequest?
+                ): WebResourceResponse? {
+                    if (!urlCallback || request?.url == null) return null
+                    return module?.refuseUnasked(
+                        request,
+                        acted = { NativeApi.urlSurfacePersonActed(surfaceId, true) }
+                    ) {
+                        NativeApi.urlSurfaceLoads(
+                            surfaceId, request.url.toString(), request.isForMainFrame, false
+                        )
+                    }
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 // target=_blank / window.open: the runtime decides, the login sheet stays.

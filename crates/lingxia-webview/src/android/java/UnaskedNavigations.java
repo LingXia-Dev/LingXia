@@ -14,15 +14,36 @@ import java.util.Collections;
  * address. A form that a frame sends to a scheme that is not the web's is not looked at.
  */
 final class UnaskedNavigations {
+    /** Decides for the document that a navigation would leave. */
+    interface Judge {
+        /** The person started it, by the engine's word. */
+        void personActed();
+
+        boolean loads(boolean sendsForm);
+    }
+
     private UnaskedNavigations() {}
 
-    static boolean sendsForm(WebResourceRequest request) {
+    /** The answer that keeps the document where it is; null when {@code request} may go on. */
+    static WebResourceResponse refusal(WebResourceRequest request, Judge judge) {
+        boolean mainFrame = request.isForMainFrame();
+        boolean sendsForm = sendsForm(request);
+        if (mainFrame ? !sendsForm : !isOfFrame(request)) {
+            return null;
+        }
+        if (mainFrame && PersonActs.started(request)) {
+            judge.personActed();
+        }
+        return judge.loads(sendsForm) ? null : noContent();
+    }
+
+    private static boolean sendsForm(WebResourceRequest request) {
         String method = request.getMethod();
         return method != null && !method.isEmpty() && !"GET".equalsIgnoreCase(method);
     }
 
     /** Only a navigation asks a server to upgrade it, no picture or script of the frame does. */
-    static boolean isOfFrame(WebResourceRequest request) {
+    private static boolean isOfFrame(WebResourceRequest request) {
         if (request.isForMainFrame() || !isWeb(request.getUrl())) {
             return false;
         }
@@ -36,8 +57,7 @@ final class UnaskedNavigations {
         return false;
     }
 
-    /** Answers a refused navigation: 204 leaves the document where it is. */
-    static WebResourceResponse refusal() {
+    private static WebResourceResponse noContent() {
         return new WebResourceResponse(
                 "text/plain", "UTF-8", 204, "No Content",
                 Collections.<String, String>emptyMap(),
