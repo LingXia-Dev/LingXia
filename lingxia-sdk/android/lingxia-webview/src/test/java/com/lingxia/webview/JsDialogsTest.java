@@ -101,6 +101,18 @@ public final class JsDialogsTest {
     }
 
     @Test
+    public void a_view_that_is_hidden_asks_nothing() {
+        ((View) view.getParent()).setVisibility(View.GONE);
+        ask();
+        assertNull(ShadowAlertDialog.getLatestAlertDialog());
+        ((View) view.getParent()).setVisibility(View.VISIBLE);
+        view.setVisibility(View.INVISIBLE);
+        ask();
+        assertTrue("under the start page", ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        assertEquals(Collections.singletonList("false false"), given);
+    }
+
+    @Test
     public void a_login_names_the_server_warns_and_hands_over_both_fields() throws Exception {
         String name = "http://a-very-long-name-that-does-not-fit.on-one-line.of-the-title.test:8080";
         dialogs.login("https://a.test/", new LoginServer(

@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.Activity;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,13 +15,18 @@ import android.util.Base64;
 import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.widget.FrameLayout;
+import com.lingxia.lxapp.R;
 
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowAlertDialog;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -272,6 +278,24 @@ public final class CreateOptionsTokenTest {
         assertEquals("nothing before", 0, view.copyBackForwardList().getCurrentIndex());
     }
 
+    @Test
+    public void a_question_goes_when_its_float_is_hidden() {
+        ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup();
+        FrameLayout surface = new FrameLayout(controller.get());
+        TestWebView view = new TestWebView(false);
+        surface.addView(view);
+        controller.get().setContentView(surface);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        List<Boolean> answers = new ArrayList<>();
+        view.jsDialogs.permission("https://a.test/", R.string.lx_browser_ask_camera,
+                (yes, byPerson) -> answers.add(byPerson));
+        assertTrue(answers.isEmpty());
+        surface.setVisibility(View.GONE);
+        assertEquals("no answer of the person", Collections.singletonList(false), answers);
+        assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        controller.pause().stop().destroy();
+    }
+
     private static final class TestWebView extends LingXiaWebView {
         private final boolean blockNavigation;
         boolean forceSkipRustIntercept;
@@ -308,6 +332,15 @@ public final class CreateOptionsTokenTest {
         void onLoadError(
                 String appId, String path, long sessionId, long nativeViewId, long loadToken,
                 String url, int errorCode, String description) { }
+
+        @Override
+        String admitJsDialog(
+                String appId, String path, long sessionId, long nativeViewId, String frameUrl) {
+            return "a.test";
+        }
+
+        @Override
+        void onJsDialogClosed(String appId, String path, long sessionId, long nativeViewId) { }
 
         @Override
         void loadingEnded() {

@@ -139,7 +139,7 @@ public class LingXiaWebView extends WebView {
     private WebChromeClient.CustomViewCallback activeCustomViewCallback;
     private View activeCustomView;
     private CustomViewListener customViewListener;
-    private final JsDialogs jsDialogs = new JsDialogs(this, new JsDialogs.Gate() {
+    final JsDialogs jsDialogs = new JsDialogs(this, new JsDialogs.Gate() {
         @Override
         public String admit(String frameUrl) {
             return admitJsDialog(
@@ -191,10 +191,6 @@ public class LingXiaWebView extends WebView {
 
         @Override
         public Runnable ask(String origin, String question, SitePermissions.Reply reply) {
-            if (!isShown()) {
-                reply.given(false, false);
-                return () -> { };
-            }
             return jsDialogs.permission(origin, siteQuestion(question), reply);
         }
 
@@ -510,6 +506,16 @@ public class LingXiaWebView extends WebView {
     protected void onDetachedFromWindow() {
         closeQuestions();
         super.onDetachedFromWindow();
+    }
+
+    /** Not for a window that goes to the background: its questions are there when it returns. */
+    @Override
+    protected void onVisibilityChanged(View changed, int visibility) {
+        super.onVisibilityChanged(changed, visibility);
+        // The constructor of `View` may already call this.
+        if (sitePermissions != null && !isShown()) {
+            closeQuestions();
+        }
     }
 
     private static int siteQuestion(String question) {

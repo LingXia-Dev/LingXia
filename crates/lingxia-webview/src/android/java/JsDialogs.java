@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.text.InputType;
 import android.util.Log;
+import android.view.View;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.WebView;
@@ -146,7 +147,7 @@ final class JsDialogs {
         Open asked = new Open(reply);
         Activity activity = WebViews.activityOf(webView);
         boolean onScreen = activity != null && !activity.isFinishing() && !activity.isDestroyed()
-                && webView.isAttachedToWindow();
+                && inSight();
         String title = onScreen ? gate.admit(frameUrl != null ? frameUrl : "") : null;
         if (title == null) {
             Log.i(TAG, "Answered a dialog unseen");
@@ -207,6 +208,15 @@ final class JsDialogs {
             answer(asked, false, false, new String[0]);
         }
         return () -> dismiss(asked);
+    }
+
+    /**
+     * Neither the view nor what it is in is hidden. The view alone may be `INVISIBLE`: the start
+     * page still lies over a tab when the server of its first load asks for a password.
+     */
+    private boolean inSight() {
+        return webView.isAttachedToWindow() && webView.getVisibility() != View.GONE
+                && webView.getParent() instanceof View && ((View) webView.getParent()).isShown();
     }
 
     private static EditText field(Activity activity, int variation, String hint) {

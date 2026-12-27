@@ -99,10 +99,10 @@ public final class SitePermissionsTest {
     }
 
     @Test
-    public void the_person_s_answer_holds_and_the_system_s_no_does_not_undo_it() {
+    public void an_answer_of_the_person_holds_for_its_own_question() {
         permissions.capture(new Capture(VIDEO));
         host.reply.given(true, true);
-        host.system.get(0).onReceiveValue(false);
+        host.system.get(0).onReceiveValue(true);
 
         Capture again = new Capture(VIDEO);
         permissions.capture(again);
@@ -117,6 +117,27 @@ public final class SitePermissionsTest {
         permissions.capture(refused);
         assertEquals("deny", refused.answer);
         assertEquals(2, host.asked.size());
+    }
+
+    @Test
+    public void a_no_of_the_system_holds_as_one_of_the_person() {
+        permissions.capture(new Capture(VIDEO));
+        host.reply.given(true, true);
+        host.system.get(0).onReceiveValue(false);
+
+        Capture again = new Capture(VIDEO);
+        permissions.capture(again);
+        assertEquals("deny", again.answer);
+        assertEquals("nobody is asked", 1, host.asked.size());
+        assertEquals(1, host.system.size());
+
+        host.kept.clear();
+        permissions.capture(new Capture(VIDEO));
+        assertEquals("the person loaded something", 2, host.asked.size());
+        host.reply.given(true, true);
+        permissions.refuseAll();
+        host.system.get(1).onReceiveValue(false);
+        assertEquals("also when the page that asked is gone", false, host.kept.get(SITE + "camera"));
     }
 
     @Test
@@ -151,7 +172,9 @@ public final class SitePermissionsTest {
         permissions.capture(first);
         permissions.capture(second);
         assertEquals(1, host.asked.size());
-        host.reply.given(false, true);
+        host.reply.given(true, true);
+        assertEquals("the system too is asked once", 1, host.system.size());
+        host.system.get(0).onReceiveValue(false);
         assertEquals("deny", first.answer);
         assertEquals("deny", second.answer);
     }

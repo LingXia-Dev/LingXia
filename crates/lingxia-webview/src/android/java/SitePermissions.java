@@ -157,7 +157,7 @@ final class SitePermissions {
         waiters.add(waiter);
         Boolean known = host.known(origin, question);
         if (known != null) {
-            settle(waiter, known, permissions);
+            settle(Collections.singletonList(waiter), origin, question, known, permissions);
             return;
         }
         String key = question + " " + origin;
@@ -174,23 +174,33 @@ final class SitePermissions {
             if (byPerson) {
                 host.keep(origin, question, yes);
             }
-            for (Waiter each : new ArrayList<>(asked.waiting)) {
-                settle(each, yes, permissions);
-            }
+            settle(new ArrayList<>(asked.waiting), origin, question, yes, permissions);
         });
         asked.close = close;
     }
 
-    private void settle(Waiter waiter, boolean yes, List<String> permissions) {
+    private void settle(
+            List<Waiter> waiting, String origin, String question, boolean yes,
+            List<String> permissions) {
         if (!yes) {
-            waiter.answer(false);
-            waiters.remove(waiter);
+            answer(waiting, false);
             return;
         }
         host.system(permissions.toArray(new String[0]), granted -> {
-            waiter.answer(Boolean.TRUE.equals(granted));
-            waiters.remove(waiter);
+            boolean had = Boolean.TRUE.equals(granted);
+            // Else the site could bring the system's question back without end, by a reload too.
+            if (!had) {
+                host.keep(origin, question, false);
+            }
+            answer(waiting, had);
         });
+    }
+
+    private void answer(List<Waiter> waiting, boolean yes) {
+        for (Waiter each : waiting) {
+            each.answer(yes);
+            waiters.remove(each);
+        }
     }
 
     /** A question nobody waits for any more goes. */
