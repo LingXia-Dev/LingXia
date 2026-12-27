@@ -21,13 +21,17 @@ const link = definePage({ params: type<PageParams>() });
 const feed = definePage({
   params: type<{ item?: string }>(),
   setup: () => ({
-    onShow(options) {
-      const item: string | undefined = options.params?.item;
-      // @ts-expect-error a show's params are the page's declared params
-      const wrong: number | undefined = options.params?.item;
+    onParams(params) {
+      const item: string | undefined = params.item;
+      // @ts-expect-error they are the page's declared params
+      const wrong: number | undefined = params.item;
       void item; void wrong;
     },
   }),
+});
+definePage({
+  // @ts-expect-error a show says only that the page can be seen; its params are in onParams
+  setup: () => ({ onShow(options: { params?: object }) { void options; } }),
 });
 const inbox = definePage({ params: type<{ thread: string }>() });
 

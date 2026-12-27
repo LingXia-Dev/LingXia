@@ -547,10 +547,12 @@ pub struct PageState {
     presentation_orientation: Option<PageOrientation>,
     /// `page.orientation.lock` from Logic; ends with the instance, at `onUnload`.
     orientation_lock: Option<OrientationConfig>,
-    // Query parameters
+    /// The page's current params.
     pub(crate) query: serde_json::Value,
-    /// The params of the tab switch that showed this page; its next `onShow` takes them, once.
-    handoff: Option<serde_json::Value>,
+    /// What the entry under way loads with, where `query` moved on before its `onLoad`.
+    load_params: Option<serde_json::Value>,
+    /// Params given to the open page that its `onParams` has yet to hear, oldest first.
+    given: Vec<serde_json::Value>,
     /// A navigation is bringing this instance on screen; `page.visible` starts true.
     entering: bool,
 }
@@ -777,7 +779,8 @@ impl PageInstance {
             max_text_scale: page_config.max_text_scale,
             appearance: page_config.appearance,
             query: serde_json::json!({}),
-            handoff: None,
+            load_params: None,
+            given: Vec::new(),
             entering: false,
         }
     }
@@ -1683,6 +1686,7 @@ impl PageInstance {
     // has nothing new to be ready about.
     fn request_on_load(state: &mut PageState) {
         state.entry = EntryPhase::LoadOwed;
+        Self::forget_given(state);
         state.reset = PageReset::None;
         if state.visibility == Visibility::Shown {
             state.visibility = Visibility::ShowOwed;
@@ -1776,6 +1780,7 @@ impl PageInstance {
             Visibility::Hidden
         };
         state.entry = EntryPhase::Idle;
+        Self::forget_given(state);
         state.bridge_ready = false;
         state.ready_dispatched = false;
         state.leave_guard = LeaveGuard::default();
@@ -1790,25 +1795,23 @@ impl PageInstance {
             && (!state.requires_bridge_ready || state.bridge_ready)
             && !matches!(state.render_status, PageRenderStatus::Unstarted)
         {
-            // A tab created by a switch with params loads with them too.
-            let query = serde_json::to_string(state.handoff.as_ref().unwrap_or(&state.query)).ok();
+            let params = state.load_params.take();
+            let query = serde_json::to_string(params.as_ref().unwrap_or(&state.query)).ok();
             events_to_fire.push((PageLifecycleEvent::OnLoad, query));
             state.entry = EntryPhase::Loaded;
         }
 
-        // Weixin ordering for the first visible load is Load -> Show -> Ready.
-        if state.entry == EntryPhase::Loaded && state.visibility == Visibility::ShowOwed {
-            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
-            state.visibility = Visibility::Shown;
-            state.event = Some(PageLifecycleEvent::OnShow);
+        if state.entry == EntryPhase::Loaded {
+            let given = std::mem::take(&mut state.given);
+            let given = given.iter().map(|params| Some(params.to_string()));
+            events_to_fire.extend(given.map(|params| (PageLifecycleEvent::OnParams, params)));
         }
 
-        // A switch with params to the tab already on screen shows it again, with them.
-        if state.entry == EntryPhase::Loaded
-            && state.visibility == Visibility::Shown
-            && state.handoff.is_some()
-        {
-            events_to_fire.push((PageLifecycleEvent::OnShow, Self::show_options(state)));
+        // Weixin ordering for the first visible load is Load -> Show -> Ready.
+        if state.entry == EntryPhase::Loaded && state.visibility == Visibility::ShowOwed {
+            events_to_fire.push((PageLifecycleEvent::OnShow, None));
+            state.visibility = Visibility::Shown;
+            state.event = Some(PageLifecycleEvent::OnShow);
         }
 
         // `onReady` is the first-paint hook of a visible entry. A document
@@ -1824,35 +1827,29 @@ impl PageInstance {
         }
     }
 
-    /// `onShow`'s argument; taking the handoff is what keeps it to one show.
-    fn show_options(state: &mut PageState) -> Option<String> {
-        state
-            .handoff
-            .take()
-            .map(|params| serde_json::json!({ "params": params }).to_string())
-    }
-
-    /// A tab switch: its params are this page's handoff, never its entry query, so no later
-    /// `onLoad` or `onShow` sees them again. A switch without params clears one still owed.
-    /// A push or replace with params: the entry's first `onShow` gets them too, once; the query
-    /// stays for `onLoad` and `page.params`.
-    fn arm_entry_handoff(state: &mut PageState) {
-        state.handoff = state
+    /// Gives the page its current params, if any. An entry yet to begin loads with them; an open
+    /// one hears them in `onParams`, also when they are the ones it has.
+    fn give_params(state: &mut PageState) {
+        let empty = state
             .query
             .as_object()
-            .is_some_and(|params| !params.is_empty())
-            .then(|| state.query.clone());
+            .is_none_or(|params| params.is_empty());
+        if !empty && state.entry != EntryPhase::Idle {
+            state.given.push(state.query.clone());
+        }
     }
 
-    /// A tab switch: params it carried are the instance's params from now on and reach the show
-    /// it causes; a switch without params leaves them and withdraws any not yet shown.
-    fn arm_handoff(state: &mut PageState, carried: bool) {
-        state.handoff = (carried
-            && state
-                .query
-                .as_object()
-                .is_some_and(|params| !params.is_empty()))
-        .then(|| state.query.clone());
+    /// Changes the params of a page that may still wait for its `onLoad`, which keeps its own.
+    fn change_params(state: &mut PageState, params: serde_json::Value) {
+        let before = std::mem::replace(&mut state.query, params);
+        if state.entry == EntryPhase::LoadOwed {
+            state.load_params.get_or_insert(before);
+        }
+    }
+
+    fn forget_given(state: &mut PageState) {
+        state.load_params = None;
+        state.given.clear();
     }
 
     fn collect_hidden_or_unloaded_lifecycle_event(
@@ -1867,7 +1864,7 @@ impl PageInstance {
 
         state.visibility = Visibility::Hidden;
         if event == PageLifecycleEvent::OnUnload {
-            state.handoff = None;
+            Self::forget_given(state);
         }
         if event == PageLifecycleEvent::OnUnload && state.entry == EntryPhase::LoadOwed {
             // Cancel an entry that never got its `onLoad`. One already
@@ -1945,6 +1942,21 @@ impl PageInstance {
         self.notify_render_started_inner();
         self.notify_render_finished_after_scripts();
         self.notify_bridge_ready();
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn test_view_waits(&self) -> bool {
+        let ready = self.inner.webview_ready_rx.lock();
+        ready.is_ok_and(|rx| rx.borrow().is_none())
+    }
+
+    /// Says its view is up, where a test has none to make.
+    #[cfg(feature = "testing")]
+    pub(crate) fn complete_test_view(&self) {
+        self.mark_webview_ready(WebviewSetupResult {
+            result: Ok(()),
+            removed_after_failure: false,
+        });
     }
 
     pub(crate) fn notify_bridge_ready(&self) {
@@ -2864,50 +2876,208 @@ impl PageInstance {
     /// URL, under the fetch cap; `head` asks a URL for its headers alone. In a dev build a test
     /// route, scenario or mock may answer an http(s) request after the grant, before the store.
     pub async fn load_gpu_fetch(&self, source: &str, head: bool) -> crate::host::ViewFetchResult {
-        use crate::host::{ViewFetchResponse, ViewFetchStep};
+        use crate::host::{
+            ViewFetchObservation, ViewFetchOrigin, ViewFetchResponse, ViewFetchStep,
+        };
+        const MAX_INSPECTOR_BODY: usize = 256 * 1024;
+        const MAX_INSPECTOR_IMAGE_BODY: usize = 2 * 1024 * 1024;
+        let observer = crate::host::view_fetch_observer();
+        let started = observer.map(|_| {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            (crate::host::next_view_fetch_id(), Instant::now(), now_ms)
+        });
+        let method = if head { "HEAD" } else { "GET" };
+        let report_in_flight = |origin: ViewFetchOrigin| {
+            let (obs, (id, at, started_ms)) = observer.zip(started)?;
+            Some(crate::host::PendingViewFetch::start(
+                obs,
+                ViewFetchObservation {
+                    id,
+                    in_flight: true,
+                    appid: self.appid(),
+                    page_path: self.path(),
+                    method: method.to_string(),
+                    url: source.to_string(),
+                    origin,
+                    started_ms,
+                    ttfb_ms: None,
+                    duration_ms: 0.0,
+                    status: None,
+                    content_type: None,
+                    request_headers: Vec::new(),
+                    response_headers: Vec::new(),
+                    response_bytes: 0,
+                    response_body: Vec::new(),
+                    response_body_truncated: false,
+                    error: None,
+                    cancelled: false,
+                },
+                at,
+            ))
+        };
+        // `failed_status` is the HTTP status behind an `Err`, which itself carries none.
+        let report = |origin: ViewFetchOrigin,
+                      result: &crate::host::ViewFetchResult,
+                      failed_status: Option<u16>| {
+            if let (Some(obs), Some((id, at, started_ms))) = (observer, started) {
+                let duration_ms = (at.elapsed().as_secs_f64() * 10_000.0).round() / 10.0;
+                let (
+                    ttfb_ms,
+                    status,
+                    content_type,
+                    request_headers,
+                    response_headers,
+                    response_bytes,
+                    response_body,
+                    truncated,
+                    error,
+                ) = match result {
+                    Ok(res) => {
+                        let len = res.body.len();
+                        let is_img = res.content_type.as_deref().is_some_and(|ct| {
+                            ct.trim_start().to_ascii_lowercase().starts_with("image/")
+                        }) || looks_like_image_bytes(&res.body);
+                        let limit = if is_img {
+                            MAX_INSPECTOR_IMAGE_BODY
+                        } else {
+                            MAX_INSPECTOR_BODY
+                        };
+                        let cap = len.min(limit);
+                        let ttfb = res.ttfb.map(|d| {
+                            ((d.as_secs_f64() * 10_000.0).round() / 10.0).min(duration_ms)
+                        });
+                        (
+                            ttfb,
+                            Some(res.status),
+                            res.content_type.clone(),
+                            res.request_headers.clone(),
+                            res.headers.clone(),
+                            len as u64,
+                            res.body[..cap].to_vec(),
+                            len > cap,
+                            None,
+                        )
+                    }
+                    Err(err) => (
+                        None,
+                        failed_status,
+                        None,
+                        Vec::new(),
+                        Vec::new(),
+                        0,
+                        Vec::new(),
+                        false,
+                        Some(err.to_string()),
+                    ),
+                };
+                obs(ViewFetchObservation {
+                    id,
+                    in_flight: false,
+                    appid: self.appid(),
+                    page_path: self.path(),
+                    method: method.to_string(),
+                    url: source.to_string(),
+                    origin,
+                    started_ms,
+                    ttfb_ms,
+                    duration_ms,
+                    status,
+                    content_type,
+                    request_headers,
+                    response_headers,
+                    response_bytes,
+                    response_body,
+                    response_body_truncated: truncated,
+                    error,
+                    cancelled: false,
+                });
+            }
+        };
+
         let kind = crate::lxapp::GpuFile::Fetch;
         if !(source.starts_with("https://") || source.starts_with("http://")) {
-            let body = self.gpu_file_bytes(source, kind)?;
-            return Ok(ViewFetchResponse {
-                status: 200,
-                content_type: None,
-                body: if head { Vec::new() } else { body },
-            });
+            let result = self
+                .gpu_file_bytes(source, kind)
+                .map(|body| ViewFetchResponse {
+                    status: 200,
+                    content_type: None,
+                    request_headers: Vec::new(),
+                    headers: Vec::new(),
+                    body: if head { Vec::new() } else { body },
+                    ttfb: None,
+                });
+            report(ViewFetchOrigin::Local, &result, None);
+            return result;
         }
-        let request = self.gpu_remote_request(source, kind)?;
+        let mut request = match self.gpu_remote_request(source, kind) {
+            Ok(req) => req,
+            Err(err) => {
+                let result = Err(err);
+                report(ViewFetchOrigin::Network, &result, None);
+                return result;
+            }
+        };
+        request.network_owner = Some(format!(
+            "{}{}",
+            lingxia_transfer::VIEW_FETCH_NETWORK_OWNER_PREFIX,
+            self.appid()
+        ));
+        let mut pending = report_in_flight(ViewFetchOrigin::Network);
         let app = self.owning_lxapp();
-        let method = if head { "HEAD" } else { "GET" };
         let then = match crate::host::view_fetch_hook()
             .and_then(|hook| hook.intercept(&app, method, source))
         {
             Some(step) => match step.await {
-                ViewFetchStep::Answer(answer) => return answer,
+                ViewFetchStep::Answer(answer) => {
+                    if let Some(pending) = &mut pending {
+                        pending.settle();
+                    }
+                    report(ViewFetchOrigin::Mock, &answer, None);
+                    return answer;
+                }
                 ViewFetchStep::Network(then) => Some(then),
             },
             None => None,
         };
+        let mut failed_status = None;
         let real = if head {
             lingxia_transfer::store::head(&request)
                 .await
                 .map(|meta| ViewFetchResponse {
                     status: meta.status,
                     content_type: meta.content_type,
+                    request_headers: meta.request_headers,
+                    headers: meta.response_headers,
                     body: Vec::new(),
+                    ttfb: meta.ttfb,
                 })
-                .map_err(store_error)
+                .map_err(|error| {
+                    failed_status = http_status(&error);
+                    store_error(error)
+                })
         } else {
-            self.gpu_remote_fetch(request, kind)
+            self.gpu_remote_fetch(request, kind, &mut failed_status)
                 .await
-                .map(|(body, content_type)| ViewFetchResponse {
-                    status: 200,
-                    content_type,
+                .map(|(body, meta)| ViewFetchResponse {
+                    status: meta.status,
+                    content_type: meta.content_type,
+                    request_headers: meta.request_headers,
+                    headers: meta.response_headers,
                     body,
+                    ttfb: meta.ttfb,
                 })
         };
-        match then {
+        let final_result = match then {
             Some(then) => then(real),
             None => real,
+        };
+        if let Some(pending) = &mut pending {
+            pending.settle();
         }
+        report(ViewFetchOrigin::Network, &final_result, failed_status);
+        final_result
     }
 
     fn gpu_file_bytes(
@@ -2947,7 +3117,7 @@ impl PageInstance {
         kind: crate::lxapp::GpuFile,
     ) -> Result<Vec<u8>, lingxia_error::Error> {
         let request = self.gpu_remote_request(source, kind)?;
-        self.gpu_remote_fetch(request, kind)
+        self.gpu_remote_fetch(request, kind, &mut None)
             .await
             .map(|(body, _)| body)
     }
@@ -2994,26 +3164,31 @@ impl PageInstance {
         Ok(request)
     }
 
-    /// The body and its type, through the store.
+    /// The body and its HTTP metadata, through the store. `failed_status` gets the status of an
+    /// answer the store refused.
     async fn gpu_remote_fetch(
         &self,
         request: lingxia_transfer::store::FetchRequest,
         kind: crate::lxapp::GpuFile,
-    ) -> Result<(Vec<u8>, Option<String>), lingxia_error::Error> {
+        failed_status: &mut Option<u16>,
+    ) -> Result<(Vec<u8>, lingxia_transfer::store::FetchMeta), lingxia_error::Error> {
         let store = lingxia_transfer::store::shared()
             .ok_or_else(|| lingxia_error::Error::internal("HTTP store unavailable"))?;
         let mut body = Vec::new();
         let meta = store
             .fetch_into(request, &mut body)
             .await
-            .map_err(store_error)?;
+            .map_err(|error| {
+                *failed_status = http_status(&error);
+                store_error(error)
+            })?;
         if self.owning_lxapp().session.is_cancelled() {
             return Err(lingxia_error::Error::internal(format!(
                 "{} owner has closed",
                 kind.name()
             )));
         }
-        Ok((body, meta.content_type))
+        Ok((body, meta))
     }
 
     /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a
@@ -3292,18 +3467,6 @@ impl PageInstance {
         }
     }
 
-    pub fn navigate_to(
-        &self,
-        target_page: PageInstance,
-        nav_type: NavigationType,
-    ) -> Result<PageInstance, lingxia_error::Error> {
-        // Normalize through LxApp to ensure consistent canonical paths (e.g. plugin routes).
-        let target_url =
-            crate::append_page_query(target_page.path(), &target_page.automation_state().query)
-                .map_err(lingxia_error::Error::invalid_arg)?;
-        self.navigate_to_url(&target_url, nav_type)
-    }
-
     /// Navigate from this page to a target URL. This is the entry point that
     /// decides which instance the navigation lands on.
     pub fn navigate_to_url(
@@ -3393,10 +3556,11 @@ impl PageInstance {
                     // with its old document, Logic page object, data and no
                     // new onLoad. See `relaunch_retirees`.
                     let retiring = lxapp.relaunch_retirees();
-                    if !retiring.is_empty()
-                        && let Some(observer) = RELAUNCH_OBSERVER.get()
-                    {
-                        observer();
+                    if !retiring.is_empty() {
+                        crate::host::notify_app_reset(&lxapp.appid);
+                        if let Some(observer) = RELAUNCH_OBSERVER.get() {
+                            observer();
+                        }
                     }
                     for page in &retiring {
                         if page.owes_on_unload() {
@@ -3460,13 +3624,11 @@ impl PageInstance {
         })?;
         let already_shown =
             nav_type == NavigationType::SwitchTab && target_page.inner.id == self.inner.id;
-        if is_tab_switch && let Ok(mut state) = target_page.inner.state.lock() {
-            let carried = requested_url.contains('?');
-            Self::arm_handoff(&mut state, carried);
-        } else if matches!(nav_type, NavigationType::Forward | NavigationType::Replace)
+        if nav_type == NavigationType::SwitchTab
+            && requested_url.contains('?')
             && let Ok(mut state) = target_page.inner.state.lock()
         {
-            Self::arm_entry_handoff(&mut state);
+            Self::give_params(&mut state);
         }
 
         // 3. Handle UI state based on navigation type (TabBar, NavBar)
@@ -3532,8 +3694,12 @@ impl PageInstance {
         // platform container, the same way navigateBack reveals a page.
         if nav_type != NavigationType::SwitchTab || target_page.switch_tab_owes_on_load() {
             target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-        } else if already_shown {
-            target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
+        } else {
+            // `onParams` finds itself in `lx.nav.current`.
+            lxapp.publish_current_page();
+            if already_shown {
+                target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnParams);
+            }
         }
 
         // 6. Perform the native navigation
@@ -3600,6 +3766,8 @@ impl PageInstance {
             // Forward navigation clears selected_index on detail pages, so
             // Back must restore selection as well as visibility.
             let _ = lxapp.with_tabbar_mut(|tabbar| restore_tabbar_after_back(tabbar, &path));
+            // First: a reuse gives the page new params before it is shown.
+            lxapp.publish_current_page();
 
             (*lxapp.platform).navigate(
                 self.appid(),
@@ -3614,7 +3782,6 @@ impl PageInstance {
             dest.dispatch_lifecycle_event(PageLifecycleEvent::OnShow);
             dest.mark_active();
             lxapp.sync_host_ui();
-            lxapp.publish_current_page();
             Ok(())
         } else {
             Err(lingxia_error::Error::not_supported(
@@ -3629,7 +3796,9 @@ impl PageInstance {
         if keeps_query(query.is_empty(), self.is_tabbar_page()) {
             return;
         }
-        self.set_query(query);
+        if let Ok(params) = parse_query_string(&query) {
+            Self::change_params(&mut self.inner.state.lock().unwrap(), params);
+        }
     }
 
     pub(crate) fn set_query(&self, query_str: String) {
@@ -3662,20 +3831,12 @@ impl PageInstance {
                 .is_ok_and(|top| top.inner.id == self.inner.id)
     }
 
-    /// A reuse showing this instance again: params it carried replace the instance's params and
-    /// reach that show; without params the instance keeps its own and the show carries none.
-    pub(crate) fn hand_off(&self, params: Option<serde_json::Value>) {
+    /// `params` become the open page's, which hears them in `onParams` before it is next shown.
+    pub(crate) fn give(&self, params: serde_json::Value) {
         if let Ok(mut state) = self.inner.state.lock() {
-            Self::arm_reuse(&mut state, params);
+            Self::change_params(&mut state, params);
+            Self::give_params(&mut state);
         }
-    }
-
-    fn arm_reuse(state: &mut PageState, params: Option<serde_json::Value>) {
-        let params = params.filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
-        if let Some(params) = &params {
-            state.query = params.clone();
-        }
-        state.handoff = params;
     }
 
     /// Call a JavaScript function in the page's logic service
@@ -4078,6 +4239,22 @@ fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
         .map_err(|_| invalid())
 }
 
+fn looks_like_image_bytes(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG\r\n\x1a\n")
+        || bytes.starts_with(b"\xFF\xD8\xFF")
+        || bytes.starts_with(b"GIF87a")
+        || bytes.starts_with(b"GIF89a")
+        || (bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+}
+
+/// The HTTP status a store failure stands for.
+fn http_status(error: &lingxia_transfer::store::FetchError) -> Option<u16> {
+    match error.kind {
+        lingxia_transfer::store::FetchErrorKind::Status(status) => Some(status),
+        _ => None,
+    }
+}
+
 /// A store failure as the error a page's load reports.
 pub(crate) fn store_error(error: lingxia_transfer::store::FetchError) -> lingxia_error::Error {
     use lingxia_transfer::store::FetchErrorKind;
@@ -4207,7 +4384,8 @@ mod tests {
             max_text_scale: None,
             appearance: None,
             query: serde_json::json!({}),
-            handoff: None,
+            load_params: None,
+            given: Vec::new(),
             entering: false,
         }
     }
@@ -4369,223 +4547,90 @@ mod tests {
         events
     }
 
-    /// What each `onShow` among `events` was given.
-    fn shows(events: &[(PageLifecycleEvent, Option<String>)]) -> Vec<Option<String>> {
-        events
-            .iter()
-            .filter(|(event, _)| *event == PageLifecycleEvent::OnShow)
-            .map(|(_, args)| args.clone())
-            .collect()
+    /// The events as `hook params`.
+    fn told(events: &[(PageLifecycleEvent, Option<String>)]) -> Vec<String> {
+        let told = events.iter().map(|(event, args)| match args {
+            Some(args) => format!("{event} {args}"),
+            None => event.to_string(),
+        });
+        told.collect()
     }
 
-    /// A tab switch, as navigation resolves it: params it carries replace the instance's, then arm
-    /// the handoff.
-    fn switch_tab(state: &mut PageState, params: Option<serde_json::Value>) {
-        let carried = params.is_some();
-        if let Some(params) = params {
-            state.query = params;
-        }
-        PageInstance::arm_handoff(state, carried);
-    }
-
-    fn handed(params: &str) -> Vec<Option<String>> {
-        vec![Some(format!("{{\"params\":{params}}}"))]
-    }
-
-    /// A tab that is not created yet, and one created and hidden behind another tab.
-    fn tabs() -> [(&'static str, PageState); 2] {
-        let mut fresh = test_page_state();
-        fresh.bridge_ready = true;
-        fresh.render_status = PageRenderStatus::Finished;
-        let mut warm = test_page_state();
-        warm.entry = EntryPhase::Loaded;
-        warm.bridge_ready = true;
-        warm.ready_dispatched = true;
-        warm.render_status = PageRenderStatus::Finished;
-        warm.event = Some(PageLifecycleEvent::OnHide);
-        [("not created", fresh), ("created", warm)]
-    }
-
-    /// Switch with params and show the tab, as `go({ tab, params })` does.
-    fn switch_and_show(state: &mut PageState, label: &str) {
-        switch_tab(state, Some(serde_json::json!({ "item": "7" })));
-        let mut events = Vec::new();
-        if PageInstance::switch_tab_should_request_on_load(state.entry) {
-            events.extend(step(state, PageLifecycleEvent::OnLoad));
-            assert_eq!(
-                events,
-                vec![(
-                    PageLifecycleEvent::OnLoad,
-                    Some(r#"{"item":"7"}"#.to_string())
-                )],
-                "{label}: a tab the switch creates loads with its params"
-            );
-        }
-        events.extend(step(state, PageLifecycleEvent::OnShow));
-        assert_eq!(shows(&events), handed(r#"{"item":"7"}"#), "{label}");
-    }
-
-    #[test]
-    fn tab_params_reach_one_show_and_not_the_show_after_a_page_above_closes() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            // A page pushed above hides the tab; closing it shows the tab again (the container
-            // and the windowed runtime may both report it).
-            step(&mut state, PageLifecycleEvent::OnHide);
-            let mut events = step(&mut state, PageLifecycleEvent::OnShow);
-            events.extend(step(&mut state, PageLifecycleEvent::OnShow));
-            assert_eq!(shows(&events), vec![None], "{label}");
+    /// A tab switch, as navigation resolves it.
+    fn switch_tab(state: &mut PageState, item: Option<u8>) {
+        if let Some(item) = item {
+            PageInstance::change_params(state, serde_json::json!({ "item": item }));
+            PageInstance::give_params(state);
         }
     }
 
-    #[test]
-    fn tab_params_are_not_replayed_when_the_app_returns_to_the_foreground() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            for _ in 0..2 {
-                assert!(shows(&step(&mut state, PageLifecycleEvent::OnHide)).is_empty());
-                assert_eq!(
-                    shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                    vec![None],
-                    "{label}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn reselecting_a_tab_without_params_shows_it_without_params() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            // Away to another tab and back, without params: it keeps the ones it has.
-            step(&mut state, PageLifecycleEvent::OnHide);
-            switch_tab(&mut state, None);
-            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
-            assert_eq!(
-                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                vec![None],
-                "{label}"
-            );
-            // Again while it is the current tab: nothing to show.
-            switch_tab(&mut state, None);
-            assert!(
-                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_switch_with_params_hands_them_over_only_on_the_switch_it_was_made_by() {
-        // A later switch without params withdraws the show they were owed; they stay the tab's params.
-        for (label, mut state) in tabs() {
-            switch_tab(&mut state, Some(serde_json::json!({ "item": "7" })));
-            switch_tab(&mut state, None);
-            assert_eq!(state.query, serde_json::json!({ "item": "7" }), "{label}");
-            if PageInstance::switch_tab_should_request_on_load(state.entry) {
-                assert_eq!(
-                    step(&mut state, PageLifecycleEvent::OnLoad),
-                    vec![(
-                        PageLifecycleEvent::OnLoad,
-                        Some(r#"{"item":"7"}"#.to_string())
-                    )]
-                );
-            }
-            assert_eq!(
-                shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-                vec![None],
-                "{label}"
-            );
-        }
-    }
-
-    #[test]
-    fn switching_to_the_current_tab_with_params_shows_it_again_with_them() {
-        for (label, mut state) in tabs() {
-            switch_and_show(&mut state, label);
-            switch_tab(&mut state, Some(serde_json::json!({ "item": "8" })));
-            let events = step(&mut state, PageLifecycleEvent::OnShow);
-            assert_eq!(
-                events.len(),
-                1,
-                "{label}: only onShow, no onLoad or onReady"
-            );
-            assert_eq!(shows(&events), handed(r#"{"item":"8"}"#), "{label}");
-            assert!(
-                step(&mut state, PageLifecycleEvent::OnShow).is_empty(),
-                "{label}"
-            );
-        }
-    }
-
-    /// A pushed page with params, as navigation resolves it, then shown.
-    fn push_with(
-        state: &mut PageState,
-        params: serde_json::Value,
-    ) -> Vec<(PageLifecycleEvent, Option<String>)> {
+    /// A page of either kind, entered with `{ item: 1 }` and shown.
+    fn entered() -> PageState {
+        let mut state = test_page_state();
         state.bridge_ready = true;
         state.render_status = PageRenderStatus::Finished;
-        state.query = params;
-        PageInstance::arm_entry_handoff(state);
-        let mut events = step(state, PageLifecycleEvent::OnLoad);
-        events.extend(step(state, PageLifecycleEvent::OnShow));
-        events
+        switch_tab(&mut state, Some(1));
+        let mut events = step(&mut state, PageLifecycleEvent::OnLoad);
+        events.extend(step(&mut state, PageLifecycleEvent::OnShow));
+        let expected = [r#"onLoad {"item":1}"#, "onShow", "onReady"];
+        assert_eq!(
+            told(&events),
+            expected,
+            "the first params are onLoad's alone"
+        );
+        state
     }
 
     #[test]
-    fn a_page_opened_with_params_gets_them_on_its_first_show_only() {
-        let mut state = test_page_state();
-        let events = push_with(&mut state, serde_json::json!({ "id": "7" }));
-        assert_eq!(
-            events[0],
-            (
-                PageLifecycleEvent::OnLoad,
-                Some(r#"{"id":"7"}"#.to_string())
-            )
-        );
-        assert_eq!(shows(&events), handed(r#"{"id":"7"}"#));
-        // A page above it closes, the app returns to the front: no params again.
+    fn a_hidden_page_hears_its_new_params_and_then_that_it_shows() {
+        let mut state = entered();
         step(&mut state, PageLifecycleEvent::OnHide);
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            vec![None]
-        );
-        assert_eq!(
-            state.query,
-            serde_json::json!({ "id": "7" }),
-            "page.params keeps them"
-        );
-    }
+        switch_tab(&mut state, Some(2));
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        assert_eq!(told(&events), [r#"onParams {"item":2}"#, "onShow"]);
 
-    #[test]
-    fn a_page_opened_without_params_shows_without_them() {
-        let mut state = test_page_state();
-        let events = push_with(&mut state, serde_json::json!({}));
-        assert_eq!(shows(&events), vec![None]);
-    }
-
-    #[test]
-    fn a_reuse_with_params_replaces_the_instance_params_and_shows_with_them_once() {
-        let mut state = test_page_state();
-        push_with(&mut state, serde_json::json!({ "id": "1" }));
+        // No later show gives them again, nor does a switch without params, which keeps them.
         step(&mut state, PageLifecycleEvent::OnHide);
-        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            handed(r#"{"id":"2"}"#)
-        );
-        assert_eq!(
-            state.query,
-            serde_json::json!({ "id": "2" }),
-            "every reader sees the new params"
-        );
-        // Equal params are still a showing with params: the caller asked for this showing.
-        PageInstance::arm_reuse(&mut state, Some(serde_json::json!({ "id": "2" })));
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            handed(r#"{"id":"2"}"#)
-        );
-        assert!(step(&mut state, PageLifecycleEvent::OnShow).is_empty());
+        switch_tab(&mut state, None);
+        let mut events = step(&mut state, PageLifecycleEvent::OnShow);
+        events.extend(step(&mut state, PageLifecycleEvent::OnShow));
+        assert_eq!(told(&events), ["onShow"]);
+        assert_eq!(state.query, serde_json::json!({ "item": 2 }));
+    }
+
+    #[test]
+    fn a_page_on_screen_hears_params_each_time_they_are_given() {
+        let mut state = entered();
+        for item in [2, 2] {
+            switch_tab(&mut state, Some(item));
+            let events = step(&mut state, PageLifecycleEvent::OnParams);
+            assert_eq!(told(&events), [r#"onParams {"item":2}"#]);
+        }
+        state.query = serde_json::json!({});
+        PageInstance::give_params(&mut state);
+        assert!(step(&mut state, PageLifecycleEvent::OnParams).is_empty());
+    }
+
+    #[test]
+    fn params_given_to_a_page_that_has_yet_to_load_follow_its_on_load_in_order() {
+        let mut state = test_page_state();
+        switch_tab(&mut state, Some(1));
+        step(&mut state, PageLifecycleEvent::OnLoad);
+        for item in [2, 3] {
+            switch_tab(&mut state, Some(item));
+            assert!(step(&mut state, PageLifecycleEvent::OnParams).is_empty());
+        }
+        state.bridge_ready = true;
+        state.render_status = PageRenderStatus::Finished;
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        let expected = [
+            r#"onLoad {"item":1}"#,
+            r#"onParams {"item":2}"#,
+            r#"onParams {"item":3}"#,
+            "onShow",
+            "onReady",
+        ];
+        assert_eq!(told(&events), expected);
     }
 
     #[test]
@@ -4602,34 +4647,16 @@ mod tests {
     }
 
     #[test]
-    fn a_reuse_without_params_keeps_the_instance_params_and_shows_without_any() {
-        let mut state = test_page_state();
-        push_with(&mut state, serde_json::json!({ "id": "1" }));
+    fn new_logic_loads_a_page_with_the_params_it_has_by_then() {
+        let mut state = entered();
         step(&mut state, PageLifecycleEvent::OnHide);
-        PageInstance::arm_reuse(&mut state, None);
-        assert_eq!(
-            shows(&step(&mut state, PageLifecycleEvent::OnShow)),
-            vec![None]
-        );
-        assert_eq!(state.query, serde_json::json!({ "id": "1" }));
-    }
-
-    #[test]
-    fn a_new_document_loads_a_tab_with_its_current_params() {
-        let [(_, mut state), _] = tabs();
-        switch_and_show(&mut state, "not created");
-        PageInstance::reset_webview_lifecycle_state(&mut state);
+        switch_tab(&mut state, Some(2));
+        PageInstance::reset_for_cold_restart(&mut state);
         state.bridge_ready = true;
         state.render_status = PageRenderStatus::Finished;
-        let events = step(&mut state, PageLifecycleEvent::OnLoad);
-        assert_eq!(
-            events[0],
-            (
-                PageLifecycleEvent::OnLoad,
-                Some(r#"{"item":"7"}"#.to_string())
-            )
-        );
-        assert_eq!(shows(&events), vec![None]);
+        let events = step(&mut state, PageLifecycleEvent::OnShow);
+        let expected = [r#"onLoad {"item":2}"#, "onShow", "onReady"];
+        assert_eq!(told(&events), expected);
     }
 
     #[test]

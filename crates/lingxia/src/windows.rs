@@ -5,23 +5,34 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 pub use lingxia_platform::os::Platform;
 use lingxia_platform::traits::prelude::HostEnv;
-use lingxia_platform::traits::ui::{SurfaceContent, SurfaceRequest};
+use lingxia_platform::traits::ui::SurfaceRequest;
 pub use lingxia_platform::windows::{
     WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents, WindowsShell,
     WindowsSwitcher, WindowsTray, install_windows_shell,
 };
 use lingxia_platform::windows::{WindowsRuntimeEvents, WindowsUrlSurfaceWebTag};
+use lingxia_webview::WebTag;
+#[cfg(feature = "webview")]
 use lingxia_webview::{
-    IncomingWebMessage, LogLevel, NativeWebViewId, NavigationPolicy, NewWindowPolicy, WebTag,
+    IncomingWebMessage, LogLevel, NativeWebViewId, NavigationPolicy, NewWindowPolicy,
     WebViewController, WebViewDataMode, WebViewDelegate,
 };
 use lxapp::LxAppDelegate;
 
 #[path = "ffi/windows/gpu_page.rs"]
 mod gpu_page;
+#[cfg(feature = "devtool")]
+#[path = "ffi/windows/inspector.rs"]
+mod inspector;
 #[cfg(feature = "standard")]
 #[path = "ffi/windows/overlay.rs"]
 mod overlay;
+
+/// Open or focus the standalone Runner Inspector window.
+#[cfg(feature = "devtool")]
+pub fn open_inspector() -> Result<(), String> {
+    inspector::open()
+}
 
 type AppVisibilityKey = (String, Option<u64>);
 static WINDOWS_APP_VISIBLE_WEBTAGS: LazyLock<Mutex<HashMap<AppVisibilityKey, HashSet<String>>>> =
@@ -301,7 +312,15 @@ impl WindowsRuntimeEvents for RuntimeEvents {
     }
 
     fn url_surface(&self, request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> {
-        resolve_url_surface(request)
+        #[cfg(feature = "webview")]
+        let webtag = resolve_url_surface(request);
+        // The runtime refuses a URL surface in such a build before it comes here.
+        #[cfg(not(feature = "webview"))]
+        let webtag = {
+            let _ = request;
+            None
+        };
+        webtag
     }
 
     fn toast_activated(&self, token: &str) {
@@ -323,7 +342,9 @@ fn install_runtime_events() {
     }));
 }
 
+#[cfg(feature = "webview")]
 fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> {
+    use lingxia_platform::traits::ui::SurfaceContent;
     let SurfaceContent::Url { url } = &request.content else {
         return None;
     };
@@ -395,8 +416,10 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
 }
 
 /// Tells the runtime what happens in the view that shows the URL surface with this id.
+#[cfg(feature = "webview")]
 struct UrlSurfaceView(String);
 
+#[cfg(feature = "webview")]
 impl WebViewDelegate for UrlSurfaceView {
     fn on_navigation_event(&self, _event: lingxia_webview::events::NavigationEvent) {}
 

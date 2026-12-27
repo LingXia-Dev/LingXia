@@ -1,0 +1,7 @@
+#!/bin/bash
+# SwiftPM puts manifests, plugins and macros into a sandbox of its own, which macOS refuses inside
+# the one a job runs in.
+case ${1:-} in
+  build | test | run | package) exec /usr/bin/swift "$1" --disable-sandbox "${@:2}" ;;
+esac
+exec /usr/bin/swift "$@"

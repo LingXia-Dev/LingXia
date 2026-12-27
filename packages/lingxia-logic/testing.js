@@ -283,12 +283,13 @@ export async function mount(definition, options = {}) {
   };
 
   // A device's first entry: Load, Show, Ready. A preloaded tab (`visible: false`) ran only `setup`
-  // and waits for its first show; a tab switch with params loads with them.
+  // and waits for its first show; params given meanwhile are what it loads with.
   let entered = false;
-  const enter = async (showOptions) => {
+  let loadsWith = params;
+  const enter = async () => {
     entered = true;
-    await hook("onLoad", showOptions.params ?? params);
-    await hook("onShow", showOptions);
+    await hook("onLoad", loadsWith);
+    await hook("onShow");
     await hook("onReady");
   };
 
@@ -355,7 +356,11 @@ export async function mount(definition, options = {}) {
     get orientation() {
       return currentOrientation;
     },
-    show: (options = {}) => (entered ? hook("onShow", options) : enter(options)),
+    show: () => (entered ? hook("onShow") : enter()),
+    giveParams: async (given) => {
+      if (entered) await hook("onParams", given);
+      else loadsWith = given;
+    },
     refresh: async () => {
       refusesRefresh();
       await hook("onRefresh");

@@ -49,6 +49,9 @@ pub enum CacheMode {
 pub struct FetchRequest {
     pub url: String,
     pub partition: String,
+    /// Optional network observer owner tag when distinct from `partition`
+    /// (for example `host:view-fetch:<appid>` so Inspector does not double-count View `fetch()`).
+    pub network_owner: Option<String>,
     pub headers: Vec<(String, String)>,
     pub max_bytes: u64,
     /// Bounds the whole request, body included.
@@ -68,6 +71,7 @@ impl fmt::Debug for FetchRequest {
         f.debug_struct("FetchRequest")
             .field("url", &self.url)
             .field("partition", &self.partition)
+            .field("network_owner", &self.network_owner)
             .field("max_bytes", &self.max_bytes)
             .field("timeout", &self.timeout)
             .field("cache", &self.cache)
@@ -80,6 +84,7 @@ impl FetchRequest {
         Self {
             url: url.into(),
             partition: partition.into(),
+            network_owner: None,
             headers: Vec::new(),
             max_bytes: 32 * 1024 * 1024,
             timeout: Duration::from_secs(30),
@@ -107,6 +112,12 @@ pub struct FetchMeta {
     pub content_type: Option<String>,
     pub size: u64,
     pub source: Source,
+    /// Both empty outside a development host (`network-observer`).
+    pub request_headers: Vec<(String, String)>,
+    pub response_headers: Vec<(String, String)>,
+    /// Time from sending the HTTP request until the response headers arrived.
+    /// `None` for pure cache hits served without a network round-trip.
+    pub ttfb: Option<Duration>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,6 +177,11 @@ struct Entry {
     /// replaced. Rows from before carry none and use `<key>.body`.
     #[serde(default)]
     file: Option<String>,
+    /// What the server answered with, for the Runner Inspector. Only a development host keeps
+    /// it: headers may carry credentials, and nothing in a shipped app reads them.
+    #[cfg(feature = "network-observer")]
+    #[serde(default)]
+    response_headers: Vec<(String, String)>,
 }
 
 impl Entry {
@@ -182,6 +198,8 @@ impl Entry {
             content_type: None,
             last_access: 0,
             file: None,
+            #[cfg(feature = "network-observer")]
+            response_headers: Vec::new(),
         }
     }
 }
@@ -359,7 +377,10 @@ impl Store {
             within_limit(&entry, &request)?;
             if let Some(body) = self.open_body(&key, &entry) {
                 self.touch(&key);
-                return Ok((body, meta_of(&entry, Source::Fresh)));
+                return Ok((
+                    body,
+                    meta_of(&entry, request.headers.clone(), Source::Fresh, None),
+                ));
             }
         }
         // Waiters on one key share a transfer; it stops when the last one leaves.
@@ -426,7 +447,7 @@ impl Store {
         let temp = TempFile(self.dir.join(format!("{key}-{}.part", unique())));
         let result = network(request, cached.as_ref(), Target::fresh(&temp.0)).await;
         match result {
-            Ok((StatusCode::NOT_MODIFIED, _, headers)) => {
+            Ok((StatusCode::NOT_MODIFIED, meta_304, headers)) => {
                 let Some(mut entry) = cached else {
                     return Err(FetchError::new(
                         FetchErrorKind::Status(304),
@@ -437,9 +458,19 @@ impl Store {
                 entry.etag = header_string(&headers, header::ETAG).or(entry.etag);
                 entry.last_modified =
                     header_string(&headers, header::LAST_MODIFIED).or(entry.last_modified);
+                #[cfg(feature = "network-observer")]
+                merge_revalidated_headers(&mut entry, &headers);
                 entry.last_access = now();
                 self.put(key, &entry)?;
-                Ok((None, meta_of(&entry, Source::Revalidated)))
+                Ok((
+                    None,
+                    meta_of(
+                        &entry,
+                        meta_304.request_headers,
+                        Source::Revalidated,
+                        meta_304.ttfb,
+                    ),
+                ))
             }
             Ok((status, meta, headers)) => {
                 if !storable(status, &headers, request.partition.starts_with("host:")) {
@@ -456,6 +487,8 @@ impl Store {
                     content_type: meta.content_type.clone(),
                     last_access: now(),
                     file: Some(format!("{key}-{}.body", unique())),
+                    #[cfg(feature = "network-observer")]
+                    response_headers: header_pairs(&headers),
                 };
                 apply_freshness(&mut entry, &headers);
                 let body = self.body_path(key, &entry);
@@ -494,7 +527,10 @@ impl Store {
                             && self.body_path(key, &entry).exists() =>
                     {
                         self.touch(key);
-                        Ok((None, meta_of(&entry, Source::StaleOnError)))
+                        Ok((
+                            None,
+                            meta_of(&entry, request.headers.clone(), Source::StaleOnError, None),
+                        ))
                     }
                     _ => Err(error),
                 }
@@ -734,11 +770,12 @@ fn check_uri(uri: &http::Uri, request: &FetchRequest) -> Result<(), FetchError> 
 }
 
 /// Sends `first` and follows redirects, each hop under the request's own rules: `allow_http`
-/// and the guard. Dropping the sender aborts the body still arriving.
+/// and the guard. Dropping the sender aborts the body still arriving. The flag tells an answer
+/// that came by a redirect.
 async fn send(
     request: &FetchRequest,
     first: HttpRequest<()>,
-) -> Result<(HttpResponse, tokio::sync::oneshot::Sender<()>), FetchError> {
+) -> Result<(HttpResponse, tokio::sync::oneshot::Sender<()>, bool), FetchError> {
     let bad_redirect = |error: String| FetchError::new(FetchErrorKind::Redirect, error);
     let (first, ()) = first.into_parts();
     let (mut uri, mut headers) = (first.uri, first.headers);
@@ -763,26 +800,18 @@ async fn send(
         if let Some(guard) = &request.guard {
             options = options.with_network_access_guard(guard.clone());
         }
-        let mut response =
-            host_http::send_stream(hop, options)
-                .await
-                .map_err(|e| match e.kind() {
-                    host_http::HttpErrorKind::AccessDenied if hop_index > 0 => {
-                        bad_redirect(e.to_string())
-                    }
-                    _ => FetchError::new(FetchErrorKind::Network, e.to_string()),
-                })?;
+        let response = host_http::send_stream(hop, options)
+            .await
+            .map_err(|e| match e.kind() {
+                host_http::HttpErrorKind::AccessDenied if hop_index > 0 => {
+                    bad_redirect(e.to_string())
+                }
+                _ => FetchError::new(FetchErrorKind::Network, e.to_string()),
+            })?;
         let Some((from, next)) =
             redirect::target(&uri, response.status, &response.headers).map_err(bad_redirect)?
         else {
-            if hop_index > 0 {
-                // The URL may lead elsewhere next time, so this answer is not its own to keep.
-                response.headers.insert(
-                    header::CACHE_CONTROL,
-                    header::HeaderValue::from_static("no-store"),
-                );
-            }
-            return Ok((response, abort_tx));
+            return Ok((response, abort_tx, hop_index > 0));
         };
         uri = next
             .as_str()
@@ -849,16 +878,31 @@ async fn network(
     let http_request = builder
         .body(())
         .map_err(|e| FetchError::new(FetchErrorKind::InvalidUrl, e.to_string()))?;
+    let sent_headers = header_pairs(http_request.headers());
     // `timeout` below bounds the whole exchange, redirects and body included.
     let transfer = async {
-        let (response, _abort) = send(request, http_request).await?;
+        let started = std::time::Instant::now();
+        let (mut response, _abort, redirected) = send(request, http_request).await?;
+        let ttfb = started.elapsed();
+        let mut recv_headers = header_pairs(&response.headers);
+        if redirected {
+            // The URL may lead elsewhere next time, so this answer is not its own to keep.
+            response.headers.insert(
+                header::CACHE_CONTROL,
+                header::HeaderValue::from_static("no-store"),
+            );
+        }
         let status = response.status;
         if status == StatusCode::NOT_MODIFIED && cached.is_some() {
+            append_cache_header(&mut recv_headers, Source::Revalidated);
             let meta = FetchMeta {
                 status: 304,
                 content_type: None,
                 size: 0,
                 source: Source::Revalidated,
+                request_headers: sent_headers,
+                response_headers: recv_headers,
+                ttfb: Some(ttfb),
             };
             return Ok((status, meta, response.headers));
         }
@@ -946,15 +990,23 @@ async fn network(
             .await
             .map_err(|e| FetchError::io(std::io::Error::other(e)))?
             .map_err(FetchError::io)?;
+        append_cache_header(&mut recv_headers, Source::Network);
         let meta = FetchMeta {
             status: status.as_u16(),
             content_type: header_string(&response.headers, header::CONTENT_TYPE),
             size,
             source: Source::Network,
+            request_headers: sent_headers,
+            response_headers: recv_headers,
+            ttfb: Some(ttfb),
         };
         Ok((status, meta, response.headers))
     };
-    let result = crate::scope_network_owner(&request.partition, async {
+    let owner = request
+        .network_owner
+        .as_deref()
+        .unwrap_or(&request.partition);
+    let result = crate::scope_network_owner(owner, async {
         tokio::time::timeout(request.timeout, transfer)
             .await
             .unwrap_or_else(|_| {
@@ -985,8 +1037,11 @@ pub async fn head(request: &FetchRequest) -> Result<FetchMeta, FetchError> {
     let http_request = builder
         .body(())
         .map_err(|e| FetchError::new(FetchErrorKind::InvalidUrl, e.to_string()))?;
+    let sent_headers = header_pairs(http_request.headers());
     let exchange = async {
-        let (response, _abort) = send(request, http_request).await?;
+        let started = std::time::Instant::now();
+        let (response, _abort, _) = send(request, http_request).await?;
+        let ttfb = started.elapsed();
         if !response.status.is_success() {
             return Err(FetchError::new(
                 FetchErrorKind::Status(response.status.as_u16()),
@@ -1002,9 +1057,16 @@ pub async fn head(request: &FetchRequest) -> Result<FetchMeta, FetchError> {
                 .and_then(|value| value.to_str().ok()?.parse().ok())
                 .unwrap_or(0),
             source: Source::Network,
+            request_headers: sent_headers,
+            response_headers: header_pairs(&response.headers),
+            ttfb: Some(ttfb),
         })
     };
-    crate::scope_network_owner(&request.partition, async {
+    let owner = request
+        .network_owner
+        .as_deref()
+        .unwrap_or(&request.partition);
+    crate::scope_network_owner(owner, async {
         tokio::time::timeout(request.timeout, exchange)
             .await
             .unwrap_or_else(|_| {
@@ -1137,12 +1199,105 @@ fn header_time(headers: &HeaderMap, name: header::HeaderName) -> Option<SystemTi
     httpdate::parse_http_date(headers.get(name)?.to_str().ok()?).ok()
 }
 
-fn meta_of(entry: &Entry, source: Source) -> FetchMeta {
+/// Empty outside a development host, where nothing reads them.
+fn header_pairs(headers: &HeaderMap) -> Vec<(String, String)> {
+    if !cfg!(feature = "network-observer") {
+        return Vec::new();
+    }
+    headers
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_string(),
+                String::from_utf8_lossy(value.as_bytes()).into_owned(),
+            )
+        })
+        .collect()
+}
+
+#[cfg(feature = "network-observer")]
+fn seed_legacy_entry_headers(entry: &Entry, out: &mut Vec<(String, String)>) {
+    if !out.is_empty() {
+        return;
+    }
+    if let Some(ct) = &entry.content_type {
+        out.push(("content-type".to_string(), ct.clone()));
+    }
+    if let Some(etag) = &entry.etag {
+        out.push(("etag".to_string(), etag.clone()));
+    }
+    if let Some(lm) = &entry.last_modified {
+        out.push(("last-modified".to_string(), lm.clone()));
+    }
+}
+
+/// RFC 9111 §3.2: update stored headers with fields provided in a `304 Not Modified` response
+/// while preserving representation headers (such as `content-type` and cached `content-length`).
+#[cfg(feature = "network-observer")]
+fn merge_revalidated_headers(entry: &mut Entry, fresh: &HeaderMap) {
+    let mut merged = std::mem::take(&mut entry.response_headers);
+    seed_legacy_entry_headers(entry, &mut merged);
+    merged.retain(|(name, _)| {
+        name.eq_ignore_ascii_case("content-length") || !fresh.contains_key(name.as_str())
+    });
+    for (name, value) in fresh {
+        // A 200 with `Set-Cookie` is never stored; nor may a 304 leave one on disk.
+        if name == header::CONTENT_LENGTH
+            || name == header::SET_COOKIE
+            || name == header::CONNECTION
+            || name == header::TRANSFER_ENCODING
+            || name == "keep-alive"
+        {
+            continue;
+        }
+        merged.push((
+            name.as_str().to_string(),
+            String::from_utf8_lossy(value.as_bytes()).into_owned(),
+        ));
+    }
+    entry.response_headers = merged;
+}
+
+fn append_cache_header(headers: &mut Vec<(String, String)>, source: Source) {
+    if !cfg!(feature = "network-observer") {
+        return;
+    }
+    let label = match source {
+        Source::Network => "MISS",
+        Source::Fresh => "HIT (fresh)",
+        Source::Revalidated => "HIT (304 revalidated)",
+        Source::StaleOnError => "HIT (stale-on-error)",
+    };
+    headers.push(("x-lingxia-cache".to_string(), label.to_string()));
+}
+
+fn meta_of(
+    entry: &Entry,
+    request_headers: Vec<(String, String)>,
+    source: Source,
+    ttfb: Option<Duration>,
+) -> FetchMeta {
+    #[cfg(feature = "network-observer")]
+    let response_headers = {
+        let mut headers = entry.response_headers.clone();
+        seed_legacy_entry_headers(entry, &mut headers);
+        append_cache_header(&mut headers, source);
+        headers
+    };
+    #[cfg(not(feature = "network-observer"))]
+    let response_headers = Vec::new();
     FetchMeta {
         status: 200,
         content_type: entry.content_type.clone(),
         size: entry.size,
         source,
+        request_headers: if cfg!(feature = "network-observer") {
+            request_headers
+        } else {
+            Vec::new()
+        },
+        response_headers,
+        ttfb,
     }
 }
 

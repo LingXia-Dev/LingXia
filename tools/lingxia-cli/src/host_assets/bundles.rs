@@ -29,8 +29,8 @@ struct ResourceBundlePlan {
     version: String,
     dev: bool,
     build: bool,
-    /// Built into the dev session's own directory rather than `<bundle>/dist`, seeded from
-    /// and recorded in this cache.
+    /// Built into the dev session's own directory rather than the bundle's output folder, seeded
+    /// from and recorded in this cache.
     embed_cache: Option<EmbedCache>,
 }
 
@@ -45,7 +45,21 @@ fn embed_output_dir(
 ) -> (PathBuf, bool) {
     match dev_output.filter(|_| dev && build) {
         Some(output) => (output(app_id), true),
-        None => (bundle_dir.join("dist"), false),
+        None => (bundle_dir.join(lxapp::LXAPP_OUTPUT), false),
+    }
+}
+
+/// As [`embed_output_dir`], but with a plugin's output folder, which a package brings too.
+fn plugin_output_dir(
+    bundle_dir: &Path,
+    asset_name: &str,
+    dev: bool,
+    build: bool,
+    dev_output: super::DevOutput<'_>,
+) -> (PathBuf, bool) {
+    match embed_output_dir(bundle_dir, asset_name, dev, build, dev_output) {
+        (_, false) => (bundle_dir.join(lxapp::PLUGIN_OUTPUT), false),
+        output => output,
     }
 }
 
@@ -310,7 +324,7 @@ fn plugin_asset_name(plugin_id: &str) -> String {
     format!("lxplugin/{plugin_id}")
 }
 
-/// Builds (or takes the prebuilt `dist` of) a `type: lxplugin` bundle, like an lxapp bundle.
+/// Builds (or takes the prebuilt output of) a `type: lxplugin` bundle, like an lxapp bundle.
 fn prepare_plugin_bundle(
     project_root: &Path,
     bundle: &ResourceBundleConfig,
@@ -330,9 +344,16 @@ fn prepare_plugin_bundle(
             source.bundle_dir.display()
         ));
     }
+    if source.build && source.bundle_dir.join("lxapp.json").is_file() {
+        return Err(anyhow!(
+            "{config_key}: {} has both lxapp.json and lxplugin.json, and would build as an lxapp; \
+             move the plugin into a folder of its own",
+            source.bundle_dir.display()
+        ));
+    }
     let version = read_lxplugin_version(&manifest, plugin_id, &config_key)?;
     let asset_name = plugin_asset_name(plugin_id);
-    let (output_dir, into_session) = embed_output_dir(
+    let (output_dir, into_session) = plugin_output_dir(
         &source.bundle_dir,
         &asset_name,
         dev,
@@ -688,7 +709,13 @@ fn hash_resource_bundle_inputs(plan: &ResourceBundlePlan) -> Result<String> {
     hasher.update(path_key(&plan.bundle_dir).as_bytes());
     hasher.update(hash_tree(
         &plan.bundle_dir,
-        &["dist", "node_modules", ".git", ".lingxia"],
+        &[
+            lxapp::LXAPP_OUTPUT,
+            lxapp::PLUGIN_OUTPUT,
+            "node_modules",
+            ".git",
+            ".lingxia",
+        ],
     )?);
     // Linked packages may export source files and compiler entrypoints, not dist.
     for package in lingxia_packages(&plan.bundle_dir) {
@@ -1078,7 +1105,7 @@ mod tests {
     }
 
     #[test]
-    fn state_cache_is_not_hashed() {
+    fn state_cache_and_output_are_not_hashed() {
         let temp = tempfile::tempdir().unwrap();
         let plan = ResourceBundlePlan {
             embed_cache: None,
@@ -1092,6 +1119,8 @@ mod tests {
         let initial = hash_resource_bundle_inputs(&plan).unwrap();
         fs::create_dir_all(temp.path().join(".lingxia/cache")).unwrap();
         fs::write(temp.path().join(".lingxia/cache/file"), "cache").unwrap();
+        fs::create_dir(temp.path().join("dist-plugin")).unwrap();
+        fs::write(temp.path().join("dist-plugin/logic.js"), "built").unwrap();
         assert_eq!(initial, hash_resource_bundle_inputs(&plan).unwrap());
     }
 
@@ -1356,6 +1385,23 @@ mod tests {
     }
 
     #[test]
+    fn a_plugin_is_read_where_its_build_writes_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("pages/home")).unwrap();
+        fs::write(root.join("pages/home/index.html"), "<!doctype html>").unwrap();
+        fs::write(
+            root.join("lxplugin.json"),
+            r#"{"lxPluginId":"com.example.account","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        let written = lxapp::Project::discover(root).unwrap().output_dir;
+        let read = |build| plugin_output_dir(root, "lxplugin/x", false, build, None);
+        assert_eq!(read(true), (written.clone(), false));
+        assert_eq!(read(false), (written, false), "a package");
+    }
+
+    #[test]
     fn a_plugin_bundle_lands_under_lxplugin_and_checks_its_manifest() {
         let temp = tempfile::tempdir().unwrap();
         let plugin_dir = temp.path().join("account");
@@ -1386,6 +1432,9 @@ mod tests {
         )
         .unwrap();
         assert!(prepare().contains("does not match"));
+        fs::write(plugin_dir.join("lxapp.json"), "{}").unwrap();
+        let both = prepare();
+        assert!(both.contains("both lxapp.json and lxplugin.json"), "{both}");
         assert_eq!(
             plugin_asset_name("com.example.account"),
             "lxplugin/com.example.account"

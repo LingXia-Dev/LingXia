@@ -31,15 +31,40 @@ getApp;
 // @ts-expect-error global App() is gone
 App;
 
+defineApp({ onLaunch: () => ({ tab: 'home' }) });
 defineApp({
-  onOpen(link) {
-    const from: string = link.url;
-    if (link.query.id) return { page: 'detail', params: { id: link.query.id } };
-    return from ? { tab: 'home' } : undefined;
+  // @ts-expect-error the start page is one of this lxapp's own
+  onLaunch: () => ({ app: 'other' }),
+});
+defineApp({
+  // @ts-expect-error what is asked goes to onOpen
+  onLaunch(launch) { void launch; },
+});
+
+defineApp({
+  async onOpen({ link, page, params }) {
+    if (link?.query.id) return { page: 'detail', params: { id: link.query.id } };
+    if (page === null) return Object.keys(params).length ? 'handled' : undefined;
+    return page.startsWith('home') ? { tab: 'home' } : { page: 'detail', params: { id: '1' }, reuse: true };
   },
 });
 
 defineApp({
-  // @ts-expect-error onOpen returns a navigation target, not a page name
+  onShow({ reason }) {
+    if (reason === 'open') return;
+    // @ts-expect-error a hide has its own reasons
+    void (reason === 'close');
+  },
+  onHide({ reason }) {
+    void (reason === 'close');
+  },
+  // @ts-expect-error a screenshot says nothing more
+  onScreenshot(event) {
+    void event;
+  },
+});
+
+defineApp({
+  // @ts-expect-error onOpen answers a navigation target, not a page name
   onOpen: () => 'detail',
 });

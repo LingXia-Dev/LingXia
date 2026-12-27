@@ -1,4 +1,4 @@
-import { defineApp, lx, type AppLifecycleEventArgs } from '@lingxia/logic';
+import { defineApp, lx, type OpenRequest } from '@lingxia/logic';
 
 const moreFeedbackByLanguage = {
   "en-US": "Feedback",
@@ -35,8 +35,8 @@ function applyMoreActions(tag = lx.app.language.get()) {
   ]).catch((error) => console.warn('more actions update failed', error));
 }
 
-/** What a reopen delivered, for the showcase desktop specs, which read `globalThis.showcaseAppState`. */
-const probe = { lastShow: undefined as AppLifecycleEventArgs | undefined };
+/** What was asked of Chat last, for the showcase desktop specs, which read `globalThis.showcaseAppState`. */
+const probe = { asked: undefined as OpenRequest | undefined };
 (globalThis as Record<string, unknown>).showcaseAppState = probe;
 
 export default defineApp({
@@ -52,9 +52,11 @@ export default defineApp({
     });
   },
 
-  onShow(options?: AppLifecycleEventArgs) {
-    // Showcase desktop specs read what a reopen delivered.
-    probe.lastShow = options;
+  onOpen(request) {
+    probe.asked = request;
+  },
+
+  onShow() {
     applyMoreActions();
   },
 });

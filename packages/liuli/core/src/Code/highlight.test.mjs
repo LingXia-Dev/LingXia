@@ -56,14 +56,16 @@ test('never throws, and malformed input still gives back the code', () => {
 });
 
 test('time grows with the code, not faster, on pathological input', () => {
-  const time = code => {
+  const once = code => {
     const start = performance.now();
     for (const language of ['ts', 'html', 'python', 'css', 'rust', 'sql', 'bash']) highlight(code, language);
     return performance.now() - start;
   };
+  // The best of three: a pause of a busy machine is not the highlighter's time.
+  const time = code => Math.min(once(code), once(code), once(code));
   const shapes = [n => '"\\'.repeat(n), n => '/*'.repeat(n), n => '<a '.repeat(n), n => 'a'.repeat(n), n => '1.'.repeat(n), n => "'a".repeat(n), n => '#'.repeat(n), n => '\n'.repeat(n)];
   for (const shape of shapes) {
-    time(shape(2000));
+    once(shape(2000));
     const [small, large] = [time(shape(20000)), time(shape(160000))];
     assert.ok(large < small * 8 * 4 + 50, `${JSON.stringify(shape(2))}: ${small.toFixed(1)} ms then ${large.toFixed(1)} ms for 8 times the code`);
   }

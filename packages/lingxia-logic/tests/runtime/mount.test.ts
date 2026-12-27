@@ -248,26 +248,30 @@ test("page.set assigns whole keys, leaves the others, and refuses inside page.up
   }
 });
 
-test("onShow gets a tab switch's params on that show only", async () => {
-  const shown: unknown[] = [];
+test("a page is given params while it is open, or loads with those given before its first show", async () => {
+  const heard: unknown[] = [];
   const tabPage = definePage({
     params: type<{ item?: string }>(),
     data: {},
-    setup: () => ({
-      onShow(options) {
-        const item: string | undefined = options.params?.item;
-        shown.push(item === undefined ? options : item);
-      },
+    setup: page => ({
+      onLoad(params) { heard.push(["load", params.item]); },
+      onParams(params) { heard.push(["params", params.item, page.params.item]); },
+      onShow(...args: unknown[]) { heard.push(["show", ...args]); },
     }),
   });
-  const mounted = await mount(tabPage, { lx: createLxMock() });
-  try {
-    await mounted.show({ params: { item: "7" } });
-    await mounted.show();
-    assert.deepEqual(shown, [{}, "7", {}]);
-    assert.equal(Object.isFrozen(shown[0]), true);
-  } finally {
-    await mounted.unmount();
+  for (const visible of [true, false]) {
+    const mounted = await mount(tabPage, { lx: createLxMock(), params: { item: "1" }, visible });
+    try {
+      if (!visible) await mounted.giveParams({ item: "2" });
+      if (!visible) await mounted.show();
+      await mounted.giveParams({ item: "3" });
+      await mounted.hide();
+      await mounted.show();
+      const given = visible ? "1" : "2";
+      assert.deepEqual(heard.splice(0), [["load", given], ["show"], ["params", "3", "3"], ["show"]]);
+    } finally {
+      await mounted.unmount();
+    }
   }
 });
 

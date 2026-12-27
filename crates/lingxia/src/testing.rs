@@ -606,6 +606,11 @@ mod store {
             self.0.open_refused(appid)
         }
 
+        /// Makes `appid` live with neither Logic nor a page, as a host has home as it starts.
+        pub fn make_live(&self, appid: &str) -> crate::Result<()> {
+            self.0.make_live(appid)
+        }
+
         /// Starts `appid`'s Logic with no page, as the host starts home's at launch.
         pub fn start_logic(&self, appid: &str) -> crate::Result<()> {
             self.0.start_logic(appid).map(|_| ())
@@ -619,6 +624,11 @@ mod store {
         /// Finishes the load of `appid`'s current page, whose hooks its Logic hears from then on.
         pub async fn load_page(&self, appid: &str) -> crate::Result<()> {
             self.0.load_page(appid).await
+        }
+
+        /// Makes the views `appid`'s pages wait for, which lets its Logic navigate to them.
+        pub async fn make_views(&self, appid: &str) -> crate::Result<()> {
+            self.0.make_views(appid).await
         }
 
         /// Lays a page of `appid` over the whole window, as a host opens a plugin's cover.

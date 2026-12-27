@@ -1132,7 +1132,7 @@ fn find_source(
     skip: &[&str],
     matches: impl Fn(&str) -> bool,
 ) -> Result<Option<PathBuf>> {
-    const SKIP: [&str; 3] = ["node_modules", "dist", "target"];
+    const SKIP: [&str; 2] = ["node_modules", "target"];
     let mut dirs = vec![root.to_path_buf()];
     while let Some(dir) = dirs.pop() {
         let entries = fs::read_dir(&dir).with_context(|| format!("read {}", dir.display()))?;
@@ -1140,7 +1140,11 @@ fn find_source(
             let path = entry?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if path.is_dir() {
-                if !name.starts_with('.') && !SKIP.contains(&name) && !skip.contains(&name) {
+                if !name.starts_with('.')
+                    && !SKIP.contains(&name)
+                    && !super::is_output_dir(name)
+                    && !skip.contains(&name)
+                {
                     dirs.push(path);
                 }
                 continue;

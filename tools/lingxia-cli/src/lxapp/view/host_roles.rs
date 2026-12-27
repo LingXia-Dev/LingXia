@@ -59,8 +59,9 @@ fn collect(dir: &Path, output: &Path, files: &mut Vec<PathBuf>) {
     entries.sort();
     for path in entries {
         let name = path.file_name().and_then(|name| name.to_str());
-        if name.is_none_or(|name| name.starts_with('.') || name == "node_modules" || name == "dist")
-            || path == output
+        if name.is_none_or(|name| {
+            name.starts_with('.') || name == "node_modules" || crate::lxapp::is_output_dir(name)
+        }) || path == output
         {
             continue;
         }
@@ -103,7 +104,7 @@ mod tests {
         assert!(
             error.starts_with(&format!(
                 "{}:2:19: --lx-shell paints nothing",
-                Path::new("pages/home/index.css").display()
+                Path::new("pages").join("home").join("index.css").display()
             )),
             "{error}"
         );

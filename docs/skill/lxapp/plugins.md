@@ -18,6 +18,8 @@ const result = await pay.confirm({ amount: 12 });
 
 `requirePlugin` downloads on first use; a plugin cannot call it. A host project
 ships it offline with a `resources.bundles` entry `{ type: lxplugin, lxPluginId, path | package }`.
+`path` is the plugin's source folder, which the host's build builds into its `dist-plugin/`;
+`package` is an npm package with `lxplugin.json` and a built `dist-plugin/`.
 
 ## Writing one
 

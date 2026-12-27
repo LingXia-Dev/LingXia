@@ -318,7 +318,7 @@
   }
 
   const PAGE_BRAND = Symbol.for("lingxia.page");
-  const PAGE_HOOKS = ["onLoad", "onShow", "onReady", "onHide", "onUnload", "onRefresh"];
+  const PAGE_HOOKS = ["onLoad", "onParams", "onShow", "onReady", "onHide", "onUnload", "onRefresh"];
   const DEFINITION_KEYS = new Set(["params", "result", "messages", "errors", "data", "follow", "setup", "actions", "opens"]);
 
   // `definePage({ data, setup(page) { return { onLoad, actions } } })`, or
@@ -821,25 +821,22 @@
       params = options || {};
       return userOnLoad ? userOnLoad(params) : undefined;
     };
-    const userOnShow = config.onShow;
-    // The opening show's params also reach onLoad; later ones reach only onShow.
-    let opened = false;
+    const userOnParams = config.onParams;
     let warned = false;
-    config.onShow = function (options) {
-      setShown(true);
-      const arrived = options && options.params !== undefined;
-      if (arrived) params = options.params;
-      for (const resume of [...resumers]) resume();
-      const reshown = opened;
-      opened = true;
-      if (!userOnShow) {
-        if (arrived && reshown && identity.dev && !warned) {
-          warned = true;
-          console.warn(`${identity.name || pagePath}: shown with params, but it has no onShow to read them`);
-        }
-        return undefined;
+    config.onParams = function (given) {
+      params = given;
+      if (userOnParams) return userOnParams(params);
+      if (identity.dev && !warned) {
+        warned = true;
+        console.warn(`${identity.name || pagePath}: given params while it is open, but it has no onParams to hear them`);
       }
-      return userOnShow(Object.freeze(arrived ? { params: options.params } : {}));
+      return undefined;
+    };
+    const userOnShow = config.onShow;
+    config.onShow = function () {
+      setShown(true);
+      for (const resume of [...resumers]) resume();
+      return userOnShow ? userOnShow() : undefined;
     };
     const userOnHide = config.onHide;
     config.onHide = function () {

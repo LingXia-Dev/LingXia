@@ -390,6 +390,7 @@ mod bridge {
             session_id: u64,
             surface: i32,
             owner_page_instance_id: &str,
+            start_only: bool,
         ) -> CreatePageInstanceResult;
 
         #[swift_bridge(swift_name = "isLxappRestartClosing")]
@@ -2744,6 +2745,7 @@ pub fn create_page_instance_for_open(
     session_id: u64,
     surface: i32,
     owner_page_instance_id: &str,
+    start_only: bool,
 ) -> self::bridge::CreatePageInstanceResult {
     if session_id == 0 {
         return self::bridge::CreatePageInstanceResult {
@@ -2803,6 +2805,7 @@ pub fn create_page_instance_for_open(
         target: PageTarget::Path(path.to_string()),
         query: None::<PageQueryInput>,
         surface: map_presentation_kind(surface),
+        start_only,
     }) {
         Ok(created) => self::bridge::CreatePageInstanceResult {
             ok: true,
@@ -3140,32 +3143,19 @@ pub fn is_pull_down_refresh_enabled(appid: &str, path: &str) -> bool {
 /// Notify that app entered foreground
 /// Called from Swift when UIApplication receives willEnterForeground notification
 pub fn on_app_show(lxappid: &str) {
-    if let Some(lxapp) = lxapp::try_get(lxappid) {
-        if cfg!(target_os = "macos") {
-            return lxapp.host_window_seen(true);
-        }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
-    }
+    host_seen(lxappid, true);
 }
 
 /// Notify that app entered background
 /// Called from Swift when UIApplication receives didEnterBackground notification
 pub fn on_app_hide(lxappid: &str) {
-    if let Some(lxapp) = lxapp::try_get(lxappid) {
-        if cfg!(target_os = "macos") {
-            return lxapp.host_window_seen(false);
-        }
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
+    host_seen(lxappid, false);
+}
+
+fn host_seen(lxappid: &str, seen: bool) {
+    match lxapp::try_get(lxappid) {
+        Some(lxapp) if cfg!(target_os = "macos") => lxapp.host_window_seen(seen),
+        _ => lxapp::notify_host_seen(lxappid, seen),
     }
 }
 
@@ -3194,12 +3184,7 @@ pub fn on_host_foreground_changed(foreground: bool, grace_token: u64) {
 /// Called from Swift when UIApplication receives userDidTakeScreenshot notification
 pub fn on_user_capture_screen(lxappid: &str) {
     if let Some(lxapp) = lxapp::try_get(lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

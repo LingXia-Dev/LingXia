@@ -81,7 +81,7 @@ pub(crate) fn prepare_windows_design_icon_assets(assets_root: &Path) -> Result<(
 }
 
 /// Where a dev session builds each embedded lxapp (by app id), so two sessions of one project
-/// never write the same output; `None` builds into `<bundle>/dist`.
+/// never write the same output; `None` builds into the bundle's own output folder.
 pub(crate) type DevOutput<'a> = Option<&'a dyn Fn(&str) -> PathBuf>;
 
 #[allow(clippy::too_many_arguments)]

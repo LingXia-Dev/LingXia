@@ -43,6 +43,8 @@ pub(crate) struct WindowSurfaceController {
     window_id: String,
     manager: std::sync::Mutex<lingxia_surface::SurfaceManager>,
     native_declarations: std::sync::Mutex<HashMap<String, NativeSurfaceDeclaration>>,
+    /// The page the host configuration declares for the lxapp of a main, by its appid.
+    declared_starts: std::sync::Mutex<HashMap<String, String>>,
     managed_surface_serializers: ManagedSurfaceSerializers,
     platform: std::sync::Arc<Platform>,
     next_native_surface_id: AtomicU64,
@@ -326,6 +328,7 @@ pub(crate) fn window_controller(
                 window_id: window_id.to_string(),
                 manager: std::sync::Mutex::new(lingxia_surface::SurfaceManager::new(700.0)),
                 native_declarations: std::sync::Mutex::new(HashMap::new()),
+                declared_starts: Default::default(),
                 managed_surface_serializers: ManagedSurfaceSerializers::default(),
                 platform: runtime.clone(),
                 next_native_surface_id: AtomicU64::new(1),
@@ -1321,6 +1324,11 @@ impl WindowSurfaceController {
                 }
             }
         }
+        // The commit below makes the host open the active main, without naming a page.
+        *self.declared_starts.lock().unwrap() = mains
+            .iter()
+            .filter_map(|(surface, _)| declared_start(&surface.content))
+            .collect();
         let snapshot = self
             .manager
             .lock()
@@ -1336,6 +1344,7 @@ impl WindowSurfaceController {
         registration: HostMainSurfaceRegistration,
     ) -> Result<lingxia_surface::SurfaceSwitcherSnapshot, lingxia_error::Error> {
         let (surface, presentation) = registration.into_surface()?;
+        (self.declared_starts.lock().unwrap()).extend(declared_start(&surface.content));
         if let Some((_, None)) = surface.content.native_identity() {
             self.native_declarations.lock().unwrap().insert(
                 surface.id.clone(),
@@ -2149,6 +2158,17 @@ fn execute_surface_menu_intent(
         accepted,
         removed_surface_ids,
         snapshot: manager.switcher_snapshot(),
+    }
+}
+
+/// The lxapp a declared main shows, and the page it is declared to start at.
+fn declared_start(content: &lingxia_surface::SurfaceContent) -> Option<(String, String)> {
+    match content {
+        lingxia_surface::SurfaceContent::Lxapp {
+            app_id,
+            path: Some(path),
+        } if !path.is_empty() => Some((app_id.clone(), path.clone())),
+        _ => None,
     }
 }
 
@@ -3189,11 +3209,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventArgs {
-                source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-            }
-            .to_json_string();
+            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
             let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
             if let Some(manager) = get_lxapps_manager() {
                 manager.make_current(&self.appid);
@@ -3293,11 +3309,7 @@ impl LxApp {
         }
         // The shell's own move re-enters the drag entry points, which take
         // this guard themselves.
-        let _guard = (moves == LxAppRegionMoves::FromPlan).then(|| {
-            self.presentation_open_lock
-                .lock()
-                .unwrap_or_else(|err| err.into_inner())
-        });
+        let _guard = (moves == LxAppRegionMoves::FromPlan).then(|| self.lock_presentation());
         let current = self.current_open_region().ok_or_else(|| {
             lingxia_error::Error::not_found(format!("lxapp is not open: {}", self.appid))
         })?;
@@ -3367,16 +3379,21 @@ impl LxApp {
 
     /// The open guard for a move a UI thread started. It never waits: an open
     /// holding the guard may itself be waiting on that UI thread.
-    fn try_presentation_guard(
-        &self,
-    ) -> Result<std::sync::MutexGuard<'_, ()>, lingxia_error::Error> {
-        match self.presentation_open_lock.try_lock() {
-            Ok(guard) => Ok(guard),
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => Ok(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => Err(lingxia_error::Error::invalid_state(
-                format!("lxapp '{}' is being opened or moved", self.appid),
-            )),
-        }
+    fn try_presentation_guard(&self) -> Result<super::Presenting<'_>, lingxia_error::Error> {
+        let lock = match self.presentation_open_lock.try_lock() {
+            Ok(guard) => guard,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                return Err(lingxia_error::Error::invalid_state(format!(
+                    "lxapp '{}' is being opened or moved",
+                    self.appid
+                )));
+            }
+        };
+        Ok(super::Presenting {
+            app: self,
+            lock: Some(lock),
+        })
     }
 
     /// Move this lxapp's live aside presentation into the main region without
@@ -3439,11 +3456,7 @@ impl LxApp {
             && previous_appid != self.appid
             && let Some(previous) = try_get(&previous_appid)
         {
-            let args = crate::lifecycle::AppServiceEventArgs {
-                source: crate::lifecycle::AppServiceEventSource::Lxapp,
-                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
-            }
-            .to_json_string();
+            let args = crate::lifecycle::AppServiceEventReason::SwitchAway.to_args();
             let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
         }
         Ok(())
@@ -3538,6 +3551,13 @@ impl LxApp {
         window_controller(PRIMARY_WINDOW, &self.platform).replace_host_mains(registrations)
     }
 
+    /// The page the host configuration declares this lxapp to start at as a main.
+    pub(crate) fn declared_start(&self) -> Option<String> {
+        let controller = window_controller(PRIMARY_WINDOW, &self.platform);
+        let starts = controller.declared_starts.lock().unwrap();
+        starts.get(&self.appid).cloned()
+    }
+
     pub fn open_host_main(
         &self,
         registration: HostMainSurfaceRegistration,
@@ -3617,11 +3637,10 @@ impl LxApp {
 
     /// A desktop host's window came into sight or left it: minimized, hidden, on another desktop
     /// or behind a locked screen. The lxapp in front hears of it, whichever the host names, and
-    /// this one where it is not a main.
+    /// so does every one shown beside or over it.
     pub fn host_window_seen(&self, seen: bool) {
-        if !self.front_main_seen(seen) || !self.is_desktop_main() {
-            let _ = crate::lxapp::notify_lxapp_host_visibility(&self.appid, seen);
-        }
+        let front_told = self.front_main_seen(seen);
+        crate::lxapp::runtime_ops::tell_host_seen(&self.appid, seen, front_told);
     }
 
     /// Open as a main of a desktop window. The macOS host brings the mains it declares up itself,

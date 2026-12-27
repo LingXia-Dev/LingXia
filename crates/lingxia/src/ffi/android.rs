@@ -10,7 +10,6 @@ use lingxia_messaging::invoke_callback;
 use lingxia_platform::CachedClass;
 use log::{error, info, warn};
 use lxapp::{
-    AppServiceEvent, AppServiceEventArgs, AppServiceEventReason, AppServiceEventSource,
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
     PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
 };
@@ -1034,6 +1033,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppOpened<'a>(
             target: PageTarget::Path(path),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1082,6 +1082,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppPageOpened<'a>(
             target: PageTarget::Path(route),
             query: None,
             surface: PresentationKind::Window,
+            start_only: false,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1546,14 +1547,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppShow(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventArgs {
-                source: AppServiceEventSource::Host,
-                reason: AppServiceEventReason::Foreground,
-            }
-            .to_json_string();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnShow, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, true);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()
@@ -1579,14 +1573,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onAppHide(
             }
         };
 
-        if let Some(lxapp) = lxapp::try_get(&lxappid) {
-            let args = AppServiceEventArgs {
-                source: AppServiceEventSource::Host,
-                reason: AppServiceEventReason::Background,
-            }
-            .to_json_string();
-            let _ = lxapp.appservice_notify(AppServiceEvent::OnHide, Some(args));
-        }
+        lxapp::notify_host_seen(&lxappid, false);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()

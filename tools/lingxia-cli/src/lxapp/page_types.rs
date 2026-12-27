@@ -526,7 +526,7 @@ fn resolve_declared_plugin_types(project_root: &Path) -> Result<Vec<(String, Str
             Some(if plugins::entry(local_dir).is_file() {
                 plugins::out_dir(project_root, plugin_id).join("api.d.ts")
             } else {
-                local_dir.join("dist-plugin/api.d.ts")
+                local_dir.join(crate::lxapp::PLUGIN_OUTPUT).join("api.d.ts")
             })
             .filter(|dts| dts.is_file())
         } else {

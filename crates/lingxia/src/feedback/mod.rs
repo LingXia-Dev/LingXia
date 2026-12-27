@@ -37,7 +37,11 @@ use words::Words;
 static PAGE: &str = include_str!("page.js");
 /// Longer than the page's exit transition, so the last item leaves before the surface does.
 const CLOSE_AFTER: Duration = Duration::from_millis(400);
-/// How long a toast waits for its first frame before its duration starts anyway.
+/// The page's items: while its last frame shows one, a hidden layer would come back with it.
+const ITEMS: &str =
+    r#"[data-testid="lx-toast"], [data-testid="lx-modal"], [data-testid="lx-action-sheet"]"#;
+/// How long a frame is waited for: a toast's first before its duration starts anyway, and an
+/// emptied layer's before it closes instead of being kept.
 const PRESENT_WAIT: Duration = Duration::from_secs(3);
 const PRESENT_POLL: Duration = Duration::from_millis(32);
 /// A home window not shown yet is looked for this often, this many times, before the layer
@@ -478,7 +482,7 @@ impl Feedback {
                 CLOSE_AFTER,
                 Box::new(move || {
                     if let Some(me) = me.upgrade() {
-                        me.close_if_idle(window, generation);
+                        me.close_when_drawn(window, generation, Instant::now() + PRESENT_WAIT);
                     }
                 }),
             );
@@ -494,7 +498,48 @@ impl Feedback {
         ]
     }
 
-    fn close_if_idle(&self, window: WindowId, generation: u64) {
+    /// Closes the layer emptied at `generation` once its last frame shows no item. A slow
+    /// renderer may still show the answered dialog: kept so, it would come back with the next
+    /// item and take its first press. Undrawn by `deadline`, the layer is not kept.
+    fn close_when_drawn(&self, window: WindowId, generation: u64, deadline: Instant) {
+        let surface = (self.windows.lock().unwrap().get(&window))
+            .filter(|layer| layer.generation == generation && !layer.hidden)
+            .and_then(|layer| layer.surface.clone());
+        let Some(surface) = surface else {
+            return;
+        };
+        let me = self.me.clone();
+        let asked = surface.clone();
+        surface.automation(
+            serde_json::json!({ "op": "frame" }),
+            Box::new(move |frame| {
+                let owed = frame.map_or(true, |frame| frame["owed"] == true);
+                asked.automation(
+                    serde_json::json!({ "op": "query", "css": ITEMS, "all": true }),
+                    Box::new(move |items| {
+                        let Some(me) = me.upgrade() else {
+                            return;
+                        };
+                        let drawn = !owed && items.is_ok_and(|items| items["count"] == 0);
+                        if drawn || Instant::now() >= deadline {
+                            return me.close_if_idle(window, generation, drawn);
+                        }
+                        let again = me.me.clone();
+                        me.overlays.after(
+                            PRESENT_POLL,
+                            Box::new(move || {
+                                if let Some(me) = again.upgrade() {
+                                    me.close_when_drawn(window, generation, deadline);
+                                }
+                            }),
+                        );
+                    }),
+                );
+            }),
+        );
+    }
+
+    fn close_if_idle(&self, window: WindowId, generation: u64, keep: bool) {
         let mut windows = self.windows.lock().unwrap();
         let Some(layer) = windows.get_mut(&window) else {
             return;
@@ -502,7 +547,8 @@ impl Feedback {
         if layer.generation != generation || !layer.model.is_empty() || layer.hidden {
             return;
         }
-        let kept = !layer.release_when_idle
+        let kept = keep
+            && !layer.release_when_idle
             && layer
                 .surface
                 .as_ref()

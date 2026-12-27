@@ -16,6 +16,7 @@ const generators = [
   ['View contract', node('contracts/view/generate.mjs')],
   ['window feedback page', node('crates/lingxia/feedback/build.mjs')],
   ['desktop media preview page', node('crates/lingxia/preview/build.mjs')],
+  ['Runner Inspector page', node('crates/lingxia/inspector/build.mjs')],
 ];
 if (all) {
   const built = join(root, 'target', 'debug', process.platform === 'win32' ? 'lingxia.exe' : 'lingxia');

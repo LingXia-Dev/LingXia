@@ -1742,8 +1742,7 @@ async fn open_app_spec(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AppOpenPlan {
     region: lxapp::LxAppOpenRegion,
-    /// The running app is focused rather than started, so `page` / `query`
-    /// are delivered as a reopen.
+    /// The running app is focused rather than started, and asked for `page` / `query`.
     reuses_live_app: bool,
     /// The live app changes role in place: Logic, page stack and WebViews stay.
     migrates: bool,
@@ -1764,10 +1763,8 @@ impl AppOpenPlan {
     }
 }
 
-/// A reused surface still gets what this open asked for: the named page and
-/// the query reach the running lxapp's Logic as App `onShow`
-/// (`reason: 'switchBack'`, with `path` and `query`). Its page stack is kept.
-/// An open that names neither is a plain reveal and says nothing.
+/// A reused surface is still asked for what this open names. An open that names neither page
+/// nor query is a plain reveal and says nothing.
 fn reused_app_reopen(
     app: &LxApp,
     target: &crate::navigator::NavigateToAppOptions,

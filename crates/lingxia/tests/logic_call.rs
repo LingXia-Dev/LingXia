@@ -79,7 +79,7 @@ impl HostAddon for Addon {
 const LOGIC: &str = r#"
 const me = "__APPID__";
 globalThis.launches = 0;
-globalThis.shows = [];
+globalThis.asked = [];
 globalThis.aborted = false;
 globalThis.errors = [];
 globalThis.kept = (x) => ({ kept: me, x });
@@ -107,7 +107,7 @@ globalThis.__registerApp({
     // Bounded, so the worker a quarantine withholds comes back for later runs.
     await provide("hang", () => { const end = Date.now() + 4500; while (Date.now() < end) {} });
   },
-  onShow(options) { globalThis.shows.push(options); },
+  onOpen(request) { globalThis.asked.push(request); },
   onError(failure) { globalThis.errors.push(String(failure.error && failure.error.message)); },
 });
 "#;
@@ -393,16 +393,16 @@ async fn logic_calls_and_windowless_logic() {
         Some(Duration::from_secs(60))
     );
 
-    // 7. An open after a windowless launch runs no second onLaunch; its query reaches onShow.
+    // 7. An open after a windowless launch runs no second onLaunch; what it asks reaches onOpen.
     store.stage(packages.package("com.example.d")).unwrap();
     let d_lease = launch("com.example.d").await.unwrap();
     user_opens("com.example.d", "?from=open");
     assert_eq!(eval("com.example.d", "globalThis.launches").await, json!(1));
-    let shows = eval("com.example.d", "globalThis.shows").await;
-    assert_eq!(shows[0]["params"], json!({ "from": "open" }), "{shows}");
+    let asked = eval("com.example.d", "globalThis.asked").await;
+    assert_eq!(asked[0]["params"], json!({ "from": "open" }), "{asked}");
 
-    // 7. An open while a windowless onLaunch is still running: still one onLaunch, and the
-    // open's query reaches onShow.
+    // 7. An open while a windowless onLaunch is still running: still one onLaunch, and
+    // what the open asks reaches onOpen.
     store.stage(packages.package("com.example.slow")).unwrap();
     let launching = tokio::spawn(async { launch("com.example.slow").await });
     assert!(
@@ -423,8 +423,8 @@ async fn logic_calls_and_windowless_logic() {
         eval("com.example.slow", "globalThis.launches").await,
         json!(1)
     );
-    let shows = eval("com.example.slow", "globalThis.shows").await;
-    assert_eq!(shows[0]["params"], json!({ "from": "mid" }), "{shows}");
+    let asked = eval("com.example.slow", "globalThis.asked").await;
+    assert_eq!(asked[0]["params"], json!({ "from": "mid" }), "{asked}");
     drop(slow_lease);
     user_closes("com.example.slow");
     let _ = lxapp::terminate_lxapp("com.example.slow").unwrap().await;

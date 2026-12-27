@@ -50,9 +50,10 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
         .collect();
     let paths = Paths::new(&root, &user);
     let (entry, out) = match kind {
-        ProjectKind::LxApp => ("../lxapp.ts", "../dist"),
-        ProjectKind::LxPlugin => ("../lxplugin.ts", "../dist-plugin"),
+        ProjectKind::LxApp => ("../lxapp.ts", crate::lxapp::LXAPP_OUTPUT),
+        ProjectKind::LxPlugin => ("../lxplugin.ts", crate::lxapp::PLUGIN_OUTPUT),
     };
+    let out = format!("../{out}");
     let common = |lib: Value| {
         vec![
             ("target", json!("ES2020")),

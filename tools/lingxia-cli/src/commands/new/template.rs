@@ -34,11 +34,11 @@ pub fn process_template_dir(
                 | ".idea"
                 | ".lingxia"
                 | "build"
-                | "dist"
                 | "node_modules"
                 | "target"
                 | ".DS_Store"
-        ) || file_name_str.ends_with(".tsbuildinfo")
+        ) || crate::lxapp::is_output_dir(&file_name_str)
+            || file_name_str.ends_with(".tsbuildinfo")
         {
             continue;
         }
@@ -241,7 +241,7 @@ mod tests {
     fn skips_generated_template_artifacts() {
         let src = tempdir().unwrap();
         let dst = tempdir().unwrap();
-        for directory in ["node_modules", "dist", ".lingxia", "target"] {
+        for directory in ["node_modules", "dist", "dist-plugin", ".lingxia", "target"] {
             fs::create_dir_all(src.path().join(directory)).unwrap();
             fs::write(src.path().join(directory).join("artifact"), "generated").unwrap();
         }
@@ -250,7 +250,7 @@ mod tests {
 
         process_template_dir(src.path(), dst.path(), &HashMap::new()).unwrap();
 
-        for directory in ["node_modules", "dist", ".lingxia", "target"] {
+        for directory in ["node_modules", "dist", "dist-plugin", ".lingxia", "target"] {
             assert!(!dst.path().join(directory).exists());
         }
         assert!(!dst.path().join("tsconfig.tsbuildinfo").exists());

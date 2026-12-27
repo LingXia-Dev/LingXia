@@ -9,6 +9,16 @@ use std::path::{Path, PathBuf};
 const MIN_TAB_ITEMS: usize = 2;
 const MAX_TAB_ITEMS: usize = 10;
 
+/// The folder a build of an lxapp writes, in the lxapp's own.
+pub(crate) const LXAPP_OUTPUT: &str = "dist";
+/// The folder a build of a plugin writes, in the plugin's own.
+pub(crate) const PLUGIN_OUTPUT: &str = "dist-plugin";
+
+/// Whether `name` is a folder a build writes, which a walk over sources leaves out.
+pub(crate) fn is_output_dir(name: &str) -> bool {
+    name == LXAPP_OUTPUT || name == PLUGIN_OUTPUT
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectKind {
     LxApp,
@@ -55,7 +65,7 @@ impl Project {
                 root: project_root.to_path_buf(),
                 kind: ProjectKind::LxApp,
                 framework,
-                output_dir: project_root.join("dist"),
+                output_dir: project_root.join(LXAPP_OUTPUT),
                 pages,
                 page_names,
                 logic_entry,
@@ -81,7 +91,7 @@ impl Project {
                 root: project_root.to_path_buf(),
                 kind: ProjectKind::LxPlugin,
                 framework,
-                output_dir: project_root.join("dist-plugin"),
+                output_dir: project_root.join(PLUGIN_OUTPUT),
                 pages,
                 page_names: ordered_names,
                 logic_entry,

@@ -64,6 +64,8 @@ func mountLingXia(in containerView: NSView) async throws {
   embedded region.
 - The host owns window and layout; LingXia owns lxapp sessions and WebView
   attachment.
+- `open(path:)` and `openHomeApp(path:)` ask the lxapp's `onOpen` for that page; its start page
+  stays below it. A path without params asks nothing when that page is already on the stack.
 
 ## Symbols
 

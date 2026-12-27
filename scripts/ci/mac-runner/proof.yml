@@ -1,0 +1,13 @@
+# `mac-runner.sh up` pushes this to a branch PROOF of its own: a job the Mac must refuse, with a
+# step that GitHub's runner runs after a refusal.
+name: Our Mac must refuse this
+on: push
+permissions: {}
+jobs:
+  build-cli-macos:
+    runs-on: lingxia-mac
+    timeout-minutes: 5
+    steps:
+      - name: must not run
+        if: always()
+        run: touch "$LINGXIA_CI_TARGET/PROOF"

@@ -2,6 +2,7 @@ use super::icons;
 use super::locate_templates_dir;
 use super::template::process_template_dir;
 use super::types::{AppServiceMode, LxAppInfo, ProjectConfig};
+use crate::lxapp::PLUGIN_OUTPUT;
 use crate::versions::LingXiaVersions;
 use anyhow::{Result, anyhow, bail};
 use std::collections::HashMap;
@@ -211,9 +212,9 @@ pub(super) fn create_lxplugin_from_template(
         if let Ok(gitignore) = fs::read_to_string(&gitignore_path)
             && !gitignore
                 .lines()
-                .any(|l| l.trim() == "dist-plugin" || l.trim() == "dist-plugin/")
+                .any(|l| l.trim().trim_end_matches('/') == PLUGIN_OUTPUT)
         {
-            fs::write(&gitignore_path, format!("{gitignore}\ndist-plugin/\n"))?;
+            fs::write(&gitignore_path, format!("{gitignore}\n{PLUGIN_OUTPUT}/\n"))?;
         }
         Ok(())
     })();
@@ -272,6 +273,8 @@ fn describe_plugin_package(target_dir: &Path, vars: &HashMap<String, String>) ->
     )
     .into();
     package["keywords"] = serde_json::json!(["lingxia", "lxplugin", vars["FRAMEWORK"]]);
+    // What a host takes by `package:`; npm would leave out the ignored build output.
+    package["files"] = serde_json::json!(["lxplugin.json", format!("{PLUGIN_OUTPUT}/")]);
     if package["dependencies"].get("@lingxia/view").is_none() {
         package["devDependencies"]["@lingxia/view"] =
             vars["LINGXIA_FRAMEWORK_RANGE"].clone().into();
@@ -842,6 +845,10 @@ mod tests {
                 "{description}"
             );
             assert_eq!(package["keywords"][1], "lxplugin");
+            assert_eq!(
+                package["files"],
+                serde_json::json!(["lxplugin.json", "dist-plugin/"])
+            );
             // The playground's View resolves @lingxia/view from the plugin, whatever its pages are.
             let view = package["dependencies"]["@lingxia/view"]
                 .as_str()
