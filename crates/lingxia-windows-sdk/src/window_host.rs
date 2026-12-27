@@ -1297,6 +1297,7 @@ fn present_webview_in_active_group_with_policy(
         webtag.key()
     );
     if already_active {
+        set_window_handle(webtag.key(), host);
         retire_other_group_main_controllers(host, webtag.key(), &[]);
         // The registry records accepted presentation state, not a query of
         // WebView2's controller. Reassert visibility so an asynchronous
@@ -1390,18 +1391,14 @@ fn present_webview_in_active_group_with_policy(
     // browser row to an already-selected lxapp tab can show the new page for
     // one frame under the old browser address bar.
     repaint_window_now(host);
-    if presentation_outlived(webtag) {
+    if abandon_outlived_present(webtag, host) {
         return Ok(());
     }
     // Show the host before the content so the controller's SetIsVisible(true)
     // lands on a visible parent chain and composition starts immediately.
     show_presented_host(webtag, host)?;
     handler.set_content_visible(true)?;
-
-    // Re-run without explicit candidates to converge a controller registered
-    // into the host while the incoming main was being laid out.
-    retire_other_group_main_controllers(host, webtag.key(), &[]);
-    if presentation_outlived(webtag) {
+    if !converge_on_group_main(webtag, host) {
         return Ok(());
     }
 
@@ -3827,7 +3824,10 @@ fn sync_window_layout(hwnd: HWND) {
     }
     // A frame can have been created/re-scaled during this same window message.
     let _scale = crate::dpi::enter_window_message(hwnd);
-    let Some(webtag_key) = active_webtag_key_for_window(hwnd) else {
+    // A display change reaches the hidden window of a page shown in the workspace as well. The
+    // workspace itself always has chrome and panels to lay out.
+    let parked = stored_primary_host_window() != Some(hwnd) && window_is_parked_page_parent(hwnd);
+    let Some(webtag_key) = active_webtag_key_for_window(hwnd).filter(|_| !parked) else {
         #[cfg(feature = "shell-chrome")]
         sync_chrome_overlays(hwnd, None);
         #[cfg(not(feature = "shell-chrome"))]
@@ -10773,9 +10773,10 @@ pub fn show_webview_window_with_chrome(
     } else {
         apply_native_window_frame(hwnd)?;
     }
+    // First: a window whose page is registered elsewhere is not laid out as it shows.
+    set_window_handle(webtag.key(), hwnd);
     show_native_view(handler.native_view(), title, activate)?;
     handler.set_content_visible(true)?;
-    set_window_handle(webtag.key(), hwnd);
     set_host_active_webtag(hwnd, webtag.key());
     mark_active(webtag);
     notify_webtag_visibility(webtag.key(), true);
@@ -10800,16 +10801,54 @@ pub fn show_webview_window_with_chrome(
 /// Laying out and retiring controllers wait on other threads, and the UI thread
 /// handles sent messages meanwhile: a relaunch can destroy this page and present
 /// its successor before the present resumes. Its tail must then not reshow the
-/// old host or hide the successor's as a duplicate.
-fn presentation_outlived(webtag: &WebTag) -> bool {
-    let gone = find_webview_handler(webtag).is_none();
-    if gone {
-        log::info!(
-            "abandoning the present of {}: the page closed meanwhile",
-            webtag.key()
-        );
+/// old host or hide the successor's as a duplicate. Nor may it put away the page
+/// another thread presented in `host` since; that page keeps the host, and this one goes.
+fn abandon_outlived_present(webtag: &WebTag, host: HWND) -> bool {
+    let closed = find_webview_handler(webtag).is_none();
+    if !closed && active_webtag_key_for_window(host).as_deref() == Some(webtag.key()) {
+        return false;
     }
-    gone
+    let why = if closed {
+        "the page closed"
+    } else {
+        "another page took its place"
+    };
+    log::info!(
+        "abandoning the present of {}: {why} meanwhile",
+        webtag.key()
+    );
+    if !closed {
+        put_away_overtaken_page(webtag, host);
+    }
+    true
+}
+
+/// Hides `webtag` again, which may have shown itself after its successor in `host` hid it.
+fn put_away_overtaken_page(webtag: &WebTag, host: HWND) {
+    let shown_elsewhere = window_handle_for_key(webtag.key())
+        .is_some_and(|window| window != host && is_window_visible(window));
+    if shown_elsewhere || webtag_is_registered_panel(webtag.key()) {
+        return;
+    }
+    if let Some(handler) = find_webview_handler(webtag) {
+        let _ = handler.set_content_visible(false);
+        notify_webtag_visibility(webtag.key(), false);
+    }
+}
+
+/// Retires a controller registered into `host` while its new main `webtag` was being laid out.
+/// False when that present is outlived.
+fn converge_on_group_main(webtag: &WebTag, host: HWND) -> bool {
+    if abandon_outlived_present(webtag, host) {
+        return false;
+    }
+    retire_other_group_main_controllers(host, webtag.key(), &[]);
+    if abandon_outlived_present(webtag, host) {
+        return false;
+    }
+    // A present that stopped meanwhile can have registered this page on its own window.
+    set_window_handle(webtag.key(), host);
+    true
 }
 
 fn show_webview_window_replacing(
@@ -10872,6 +10911,7 @@ fn show_webview_window_replacing(
         // leave an old page exposed even while this page is still registered
         // active. Converge the physical group before returning from the fast
         // path, just as the full replacement path does.
+        set_window_handle(webtag.key(), target);
         retire_other_group_main_controllers(target, webtag.key(), &hide_webtags);
         sync_window_layout(target);
         handler.set_content_visible(true)?;
@@ -10917,9 +10957,7 @@ fn show_webview_window_replacing(
     // combines new page content with the old tab/address chrome.
     repaint_window_now(target);
     handler.set_content_visible(true)?;
-
-    retire_other_group_main_controllers(target, webtag.key(), &[]);
-    if presentation_outlived(webtag) {
+    if !converge_on_group_main(webtag, target) {
         return Ok(());
     }
 
@@ -14485,6 +14523,265 @@ mod tests {
         if let Err(why) = outcome.expect("the thread of the host windows is gone") {
             panic!("{why}");
         }
+    }
+
+    use lingxia_webview::platform::windows::{
+        WindowsNativeContent, WindowsPreferredColorScheme, register_native_content,
+        unregister_native_content,
+    };
+
+    /// A page as the host left it: in which window, and how large.
+    struct PlacedPage {
+        own: isize,
+        parent: std::sync::atomic::AtomicIsize,
+        size: std::sync::Mutex<(i32, i32)>,
+        visible: std::sync::atomic::AtomicBool,
+        /// What runs as the page is made visible, one for each time.
+        as_it_shows: std::sync::Mutex<std::collections::VecDeque<Box<dyn FnOnce() + Send>>>,
+    }
+
+    impl PlacedPage {
+        fn place(&self) -> (isize, (i32, i32)) {
+            let parent = self.parent.load(std::sync::atomic::Ordering::Acquire);
+            (parent, *self.size.lock().unwrap())
+        }
+        fn is_visible(&self) -> bool {
+            self.visible.load(std::sync::atomic::Ordering::Acquire)
+        }
+    }
+
+    impl WindowsNativeContent for PlacedPage {
+        fn native_view(&self) -> super::WindowsWebViewNativeView {
+            super::WindowsWebViewNativeView { window: self.own }
+        }
+        fn has_parent_window(&self, window: isize) -> bool {
+            self.place().0 == window
+        }
+        fn set_content_geometry(
+            &self,
+            _left: i32,
+            _top: i32,
+            width: i32,
+            height: i32,
+            _corner_radii: [i32; 4],
+        ) -> super::StdResult<()> {
+            *self.size.lock().unwrap() = (width, height);
+            Ok(())
+        }
+        fn set_content_visible(&self, visible: bool) -> super::StdResult<()> {
+            let shows = visible
+                .then(|| self.as_it_shows.lock().unwrap().pop_front())
+                .flatten();
+            if let Some(shows) = shows {
+                shows();
+            }
+            self.visible
+                .store(visible, std::sync::atomic::Ordering::Release);
+            Ok(())
+        }
+        fn bring_content_to_front(&self) -> super::StdResult<()> {
+            Ok(())
+        }
+        fn move_focus(&self) -> super::StdResult<()> {
+            Ok(())
+        }
+        fn set_parent_window(&self, window: isize) -> super::StdResult<()> {
+            self.parent
+                .store(window, std::sync::atomic::Ordering::Release);
+            Ok(())
+        }
+        fn park_from_parent(
+            &self,
+            _expected: isize,
+            window: isize,
+        ) -> super::StdResult<super::ParkOutcome> {
+            self.set_parent_window(window)?;
+            Ok(super::ParkOutcome::Parked)
+        }
+        fn set_rasterization_scale(&self, _scale: f64) -> super::StdResult<()> {
+            Ok(())
+        }
+        fn set_preferred_color_scheme(&self, _scheme: WindowsPreferredColorScheme) {}
+        fn capture_png(&self) -> super::StdResult<Vec<u8>> {
+            Ok(Vec::new())
+        }
+    }
+
+    /// Runs `check` on the thread of the host windows, with the main window and two pages, each
+    /// with a larger window of its own.
+    fn with_main_window_and_pages(
+        name: &str,
+        check: impl FnOnce(super::HWND, [(&super::WebTag, &std::sync::Arc<PlacedPage>); 2])
+        + Send
+        + 'static,
+    ) {
+        use super::*;
+        let tags = ["host", "page", "tab"].map(|it| WebTag::from(format!("{name}:{it}").as_str()));
+        let outcome = run_on_webview_ui_thread(move || {
+            let windows = tags
+                .each_ref()
+                .map(|tag| create_webview_parent_window(tag).unwrap().window);
+            let host = hwnd_from_handle(windows[0]);
+            let page = |window: isize| {
+                Arc::new(PlacedPage {
+                    own: window,
+                    parent: AtomicIsize::new(window),
+                    size: Mutex::new((0, 0)),
+                    visible: AtomicBool::new(false),
+                    as_it_shows: Mutex::default(),
+                })
+            };
+            let pages = [page(windows[1]), page(windows[2])];
+            for (tag, page) in tags[1..].iter().zip(&pages) {
+                register_native_content(tag, page.clone());
+            }
+            let sizes = [(480, 600), (900, 700), (900, 700)];
+            for (window, (width, height)) in windows.into_iter().zip(sizes) {
+                let mut flags =
+                    WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE;
+                if window == windows[0] {
+                    flags |= WindowsAndMessaging::SWP_SHOWWINDOW;
+                }
+                let window = hwnd_from_handle(window);
+                unsafe {
+                    WindowsAndMessaging::SetWindowPos(window, None, 0, 0, width, height, flags)
+                }
+                .unwrap();
+            }
+            let primary = PRIMARY_HOST_WINDOW.get_or_init(|| Mutex::new(None));
+            let before = primary.lock().unwrap().replace(hwnd_handle(host));
+            // The thread serves the next test as well.
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                check(host, [(&tags[1], &pages[0]), (&tags[2], &pages[1])])
+            }));
+            *primary.lock().unwrap() = before;
+            clear_presented_group_main_for_host(host);
+            for (tag, page) in tags[1..].iter().zip(&pages) {
+                let page: Arc<dyn WindowsNativeContent> = page.clone();
+                unregister_native_content(tag, &page);
+                clear_host_active_webtag(tag.key());
+                clear_webtag_content_bounds(tag.key());
+                if let Some(visibility) = WEBTAG_VISIBILITY.get() {
+                    visibility.lock().unwrap().remove(tag.key());
+                }
+            }
+            if let Some(active) = ACTIVE_WEBTAG.get() {
+                active.lock().unwrap().take();
+            }
+            for window in windows {
+                let _ = unsafe { WindowsAndMessaging::DestroyWindow(hwnd_from_handle(window)) };
+            }
+            for tag in &tags {
+                remove_window_handle(tag.key());
+            }
+            outcome.map_err(|why| match why.downcast::<String>() {
+                Ok(why) => *why,
+                Err(why) => why
+                    .downcast::<&str>()
+                    .map_or_else(|_| String::new(), |why| why.to_string()),
+            })
+        });
+        if let Err(why) = outcome.expect("the thread of the host windows is gone") {
+            panic!("{why}");
+        }
+    }
+
+    /// What the host tells a page that fills `host`.
+    fn filling(host: super::HWND, tag: &super::WebTag) -> (isize, (i32, i32)) {
+        let rect = super::content_rect_for_window(host, tag.key());
+        let size = (rect.right - rect.left, rect.bottom - rect.top);
+        (super::hwnd_handle(host), size)
+    }
+
+    #[test]
+    fn a_page_shown_again_after_it_was_put_away_keeps_the_size_of_the_main_window() {
+        with_main_window_and_pages("page-size-test", |host, [(tag, page), (tab, _)]| {
+            use super::*;
+            present_webview_in_active_group(tag).unwrap();
+            assert_eq!(page.place(), filling(host, tag));
+
+            // A tab closed over the page puts it away, while the page is being shown.
+            retire_other_group_main_controllers(host, tab.key(), &[]);
+            assert_eq!(page.place().0, page.own);
+            notify_webtag_visibility(tag.key(), true);
+            present_webview_in_active_group(tag).unwrap();
+            // Its bars change, and the window it belongs to is laid out.
+            sync_window_layout(window_handle_for_key(tag.key()).unwrap());
+            assert_eq!(page.place(), filling(host, tag));
+        });
+    }
+
+    #[test]
+    fn a_display_change_leaves_a_page_shown_in_the_main_window_its_size() {
+        with_main_window_and_pages("display-change-test", |host, [(tag, page), _]| {
+            use super::*;
+            present_webview_in_active_group(tag).unwrap();
+            assert_eq!(page.place(), filling(host, tag));
+
+            let own = hwnd_from_handle(page.own);
+            let flags = WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE;
+            unsafe { WindowsAndMessaging::SetWindowPos(own, None, 0, 0, 1000, 800, flags) }
+                .unwrap();
+            assert_eq!(page.place(), filling(host, tag));
+
+            // Shown in that window by itself, the page takes its size.
+            show_webview_window_with_chrome(tag, "", false, None, None, false).unwrap();
+            assert_eq!(page.place().1, filling(own, tag).1);
+        });
+    }
+
+    /// Shows the tab by `present`, and the page over it as the tab becomes visible: the first
+    /// time, or as the present itself makes it so, after its layout pass.
+    fn a_page_overtakes_a_tab(
+        name: &str,
+        after_layout: bool,
+        present: fn(&super::WebTag) -> super::StdResult<()>,
+    ) {
+        with_main_window_and_pages(name, move |host, [(tag, page), (tab, late)]| {
+            use super::*;
+            let next = tag.clone();
+            {
+                let mut shows = late.as_it_shows.lock().unwrap();
+                // Without a desktop the window is not visible, and its layout shows no page.
+                if after_layout && is_window_visible(host) {
+                    shows.push_back(Box::new(|| {}));
+                }
+                shows.push_back(Box::new(move || {
+                    present_webview_in_active_group(&next).unwrap();
+                }));
+            }
+            present(tab).unwrap();
+
+            assert!(late.as_it_shows.lock().unwrap().is_empty());
+            assert_eq!(page.place(), filling(host, tag));
+            assert!(page.is_visible() && webtag_is_visible(tag.key()));
+            assert!(!late.is_visible() && !webtag_is_visible(tab.key()));
+        });
+    }
+
+    #[test]
+    fn a_tab_that_shows_late_leaves_the_page_that_took_its_place() {
+        a_page_overtakes_a_tab(
+            "late-tab-test",
+            false,
+            super::present_webview_over_active_group,
+        );
+    }
+
+    #[test]
+    fn a_tab_overtaken_as_it_shows_itself_goes_again() {
+        a_page_overtakes_a_tab(
+            "overtaken-tab-test",
+            true,
+            super::present_webview_over_active_group,
+        );
+    }
+
+    #[test]
+    fn a_page_overtaken_as_it_replaces_another_goes_again() {
+        a_page_overtakes_a_tab("overtaken-replace-test", true, |tab| {
+            super::show_webview_window_replacing(tab, "", false, Vec::new())
+        });
     }
 
     /// The windows here have the frame of a host without the shell.
