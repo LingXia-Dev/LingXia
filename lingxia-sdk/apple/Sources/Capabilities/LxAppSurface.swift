@@ -457,7 +457,7 @@ enum LxAppSurface {
             )
             let card = FloatCard(
                 appId: appId, surfaceId: id, frame: cardFrame, cornerRadius: transientCornerRadius,
-                strip: urlCallback && closeButton ? DocumentStrip.height : 0)
+                strip: urlCallback ? DocumentStrip.height : 0)
             windowContent.addSubview(card)
             contentHost = card.content
             floatLayout?.card = card
@@ -2426,7 +2426,7 @@ enum LxAppSurface {
             closeButtonVisible: closeButton,
             dismissOnOutside: dismissOnOutside,
             modal: modal,
-            hasStrip: urlCallback && closeButton
+            hasStrip: urlCallback
         )
         let window = SurfaceWindow(windowScene: windowScene)
         window.passesBackgroundTouches = !modal && !dismissOnOutside
@@ -2897,6 +2897,10 @@ extension LxAppSurface {
         /// The surface goes, and what it asked goes with it, answered as Cancel.
         func dismissDialogs() {
             dialogs.values.forEach { $0.dismiss() }
+        }
+
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+            decisionHandler(.deny)
         }
 
         /// A sign-in takes no files. Before 18.4 iOS shows a picker of its own and asks nobody.

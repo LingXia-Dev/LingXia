@@ -545,7 +545,7 @@ export interface PluginDriver {
   /** End every open native plugin page, whoever opened it; answers how many were open. */
   closeAllNative(): number;
   /**
-   * Show a document at `url` in a sheet over home, as a host shows a web sign-in, and return its
+   * Show a document at `url` in a window over home, as a host shows a web sign-in, and return its
    * handle at once.
    * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
    * @throws {E_INVALID_STATE} Home is not open.
@@ -568,7 +568,7 @@ export interface PluginDriver {
 export interface WebDocument {
   /**
    * The first navigation to `callbackUrl`, query included. Every read is the same promise.
-   * @throws {E_ABORT} It ended first: the person dismissed the sheet, the page took the
+   * @throws {E_ABORT} It ended first: the person dismissed the window, the page took the
    * `<webview>` away or left, or `close()`.
    * @throws {E_INVALID_STATE} The process that rendered it died.
    * @throws {E_NOT_SUPPORTED} The device could not show it.

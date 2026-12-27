@@ -100,21 +100,6 @@ impl WebDocumentRequest {
     }
 }
 
-/// Where [`open`] shows a web document.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum WebDocumentPlacement {
-    /// A bottom sheet, `height_ratio` of the window high. A close button lies in a strip above the
-    /// document, 48 points high, which the size includes.
-    Sheet { height_ratio: f64 },
-    /// A full-height panel on the left edge of the lxapp's area, `width` points wide, for desktop
-    /// windows. A press beside it closes it; on a phone or a tablet it has the strip of a `Sheet`
-    /// too.
-    Drawer { width: f64 },
-    /// In the middle of the window, in points. It has the strip with the close button of a `Sheet`,
-    /// which the size includes.
-    Dialog { width: f64, height: f64 },
-}
-
 /// A web document of native code's, for one use. Dropping it ends the document and closes its
 /// window; a page's `<webview>` that showed it is empty then.
 #[must_use = "dropping it ends the document"]
@@ -176,9 +161,9 @@ impl Drop for WebDocument {
 /// remember the last account there.
 ///
 /// It opens new windows in place, so a provider that needs `window.opener` does not work in it,
-/// and it gets no camera, microphone, location, file picker or download. A link to another app
-/// opens that app while the document is on screen: one for opening the document, and one more for
-/// each tap or key of the person in it.
+/// and it gets no camera, microphone, file picker or download, and no location except on Apple's
+/// systems, which do not ask the host. A link to another app opens that app while the document is
+/// on screen: one for opening the document, and one more for each tap or key of the person in it.
 ///
 /// The document ends when its page leaves the page stack or the lxapp ends. A close of the lxapp
 /// takes every page off it but the first one and the tabs, which wait for the person to return:
@@ -215,7 +200,8 @@ pub fn grant(
 }
 
 /// Show `request.start_url` in a window over `app` until it navigates to `request.callback_url`,
-/// for native code that has no page of its own to [`grant`] it to.
+/// for native code that has no page of its own to [`grant`] it to, or only a WebView page: a sheet
+/// on a phone or a tablet, a dialog on a desktop. A strip above the document has a close button.
 ///
 /// On a desktop the window shows and hides with `app`, and runs on while hidden. Opened while
 /// something else is in front, a browser tab say, it starts unseen and shows once `app` is there.
@@ -226,26 +212,17 @@ pub fn grant(
 /// browser, and one to another app opens that app. The person closing the window, or `app`, ends
 /// the document. An Escape the document had no use for closes the window too.
 ///
-/// Every address it shows itself is `https`, as the first. It downloads nothing and takes no files,
-/// though Windows, and iOS before 18.4, let nobody refuse their file picker. Camera and microphone,
-/// which a check of the face needs, are the system's question to the person on Apple's systems and
-/// Windows; Android and HarmonyOS refuse them.
+/// Every address it shows itself is `https`, as the first. It gets no camera and no microphone, so
+/// a sign-in that checks a face cannot finish in it. It downloads nothing and takes no files,
+/// though Windows, and iOS before 18.4, let nobody refuse their file picker.
 ///
 /// `E_INVALID_ARG` for a URL it cannot use, `E_INVALID_STATE` while `app` is closed (`appClosed`) or
 /// the system cannot show the window over it (`appNotShown`): on Android, while `app` is not on
 /// screen. iOS and HarmonyOS show it over the lxapp that is.
-pub fn open(
-    app: &LxApp,
-    request: WebDocumentRequest,
-    placement: WebDocumentPlacement,
-) -> Result<WebDocument, lingxia_error::Error> {
+pub fn open(app: &LxApp, request: WebDocumentRequest) -> Result<WebDocument, lingxia_error::Error> {
     let (start_url, callback) = request.checked()?;
     let (callback, result) = CallbackWait::new(callback);
-    let surface_id = app.open_callback_window(start_url, callback, |window| match placement {
-        WebDocumentPlacement::Sheet { height_ratio } => window.sheet(height_ratio),
-        WebDocumentPlacement::Drawer { width } => window.drawer(width),
-        WebDocumentPlacement::Dialog { width, height } => window.dialog(width, height),
-    })?;
+    let surface_id = app.open_callback_window(start_url, callback)?;
     let app = Arc::downgrade(&app.clone_arc());
     let shown = Shown::InWindow { app, surface_id };
     Ok(WebDocument { shown, result })

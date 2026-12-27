@@ -229,6 +229,7 @@ impl EffectiveWebViewCreateOptions {
         {
             rules.logs_urls = false;
             rules.scripted_windows = false;
+            rules.denies_permissions = true;
         }
         rules
     }
@@ -440,6 +441,16 @@ mod tests {
             ..tab
         };
         assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
+        assert!(ephemeral.rules().denies_permissions);
+    }
+
+    #[test]
+    fn a_page_in_a_browser_tab_may_ask_for_the_camera() {
+        assert!(
+            !options(SecurityProfile::BrowserTab)
+                .rules()
+                .denies_permissions
+        );
     }
 
     // The Java and ArkTS decoders reject a token that lacks any of these.

@@ -17,9 +17,8 @@ export const showIn = (win) => { Lingxia.windowStage = { getMainWindowSync: () =
 });
 const { hasDocumentStrip, documentTopVp, followSafeTop, showIn } = await import('data:text/javascript;base64,' + Buffer.from(outputText).toString('base64'));
 
-test('only a document of native code that has a close button gets the strip', () => {
+test('only a document of native code gets the strip', () => {
   assert.equal(hasDocumentStrip({ urlCallback: true, closeButton: true }), true);
-  assert.equal(hasDocumentStrip({ urlCallback: true, closeButton: false }), false);
   assert.equal(hasDocumentStrip({ urlCallback: false, closeButton: true }), false);
 });
 

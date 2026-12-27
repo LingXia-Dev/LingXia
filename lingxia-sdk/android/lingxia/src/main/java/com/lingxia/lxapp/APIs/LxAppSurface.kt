@@ -133,7 +133,7 @@ internal object LxAppSurface {
             else -> webtag
         }
 
-        val hasStrip: Boolean get() = urlCallback && closeButton
+        val hasStrip: Boolean get() = urlCallback
     }
 
     private enum class PendingVisibility {

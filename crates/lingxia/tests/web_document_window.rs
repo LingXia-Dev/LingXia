@@ -2,7 +2,6 @@
 //! closes with the lxapp it was opened over, or with the page the host laid on the window; one
 //! granted to a page ends when the page leaves the stack or the lxapp ends.
 
-use lingxia::web_document::WebDocumentPlacement::Dialog;
 use lingxia::web_document::{WebDocument, WebDocumentEnd, WebDocumentRequest, grant, open};
 use lingxia_platform::fake::Call;
 use lingxia_platform::traits::links::OpenUrlTarget;
@@ -145,17 +144,13 @@ impl SignIn {
     fn over(appid: &str) -> Self {
         let request =
             WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
-        let size = Dialog {
-            width: 400.0,
-            height: 500.0,
-        };
         let app = app(appid);
         let open_before: Vec<_> = app
             .runtime_surface_info()
             .into_iter()
             .map(|it| it.id)
             .collect();
-        let document: WebDocument = open(&app, request, size).unwrap();
+        let document: WebDocument = open(&app, request).unwrap();
         let mut opened = app.runtime_surface_info().into_iter().map(|it| it.id);
         let id = opened.find(|id| !open_before.contains(id)).unwrap();
         Self {
@@ -327,11 +322,7 @@ async fn nothing_opens_over_a_closed_lxapp() {
     window.brings(OTHER);
     closes(OTHER);
     let request = WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in");
-    let size = Dialog {
-        width: 400.0,
-        height: 500.0,
-    };
-    let refused = open(&app(OTHER), request, size).err().unwrap();
+    let refused = open(&app(OTHER), request).err().unwrap();
     assert_eq!(
         (refused.code(), refused.reason()),
         (lingxia_error::code::INVALID_STATE, Some("appClosed"))

@@ -281,7 +281,7 @@ impl JSPluginDriver {
         Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
-    /// Show `url` in a sheet over home, as a host shows a web sign-in: `result` is the first
+    /// Show `url` in a window over home, as a host shows a web sign-in: `result` is the first
     /// navigation to `options.callbackUrl`.
     #[js_method(rename = "openWebDocument")]
     fn open_web_document(
@@ -368,12 +368,9 @@ fn opened_over(
     url: String,
     callback_url: String,
 ) -> JSResult<JSObject> {
-    use lxapp::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
-    let sheet = WebDocumentPlacement::Sheet {
-        height_ratio: DEFAULT_SHEET_HEIGHT_RATIO,
-    };
+    use lxapp::web_document::{WebDocumentRequest, open};
     let request = WebDocumentRequest::new(url, callback_url);
-    web_document(ctx, open(app, request, sheet).map_err(open_err)?)
+    web_document(ctx, open(app, request).map_err(open_err)?)
 }
 
 #[cfg(feature = "webview")]

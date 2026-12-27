@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import WebKit
 import XCTest
 @testable import lingxia
 
@@ -115,6 +116,29 @@ final class FloatCardTests: XCTestCase {
         XCTAssertEqual(element.accessibilityRole(), .button)
         XCTAssertEqual(element.accessibilityLabel(), L10n.string("lx_common_close"))
         XCTAssertNotEqual(element.accessibilityLabel(), "lx_common_close", "the SDK has the word")
+    }
+
+    /// WebKit makes the origin and the frame itself: these are empty, and never freed, which it forbids.
+    private func unread<T: NSObject>(_ type: T.Type) throws -> T {
+        let object = try XCTUnwrap(class_createInstance(type, 0) as? T)
+        _ = Unmanaged.passRetained(object)
+        return object
+    }
+
+    @MainActor private final class Answer { var value: WKPermissionDecision? }
+
+    func testASignInWindowGetsNoCameraAndNoMicrophone() throws {
+        let url = try XCTUnwrap(URL(string: "https://id.example/"))
+        let delegate: WKUIDelegate = LxAppSurface.WebNavigationDelegate(surfaceId: "sign-in", initialURL: url)
+        let (origin, frame) = (try unread(WKSecurityOrigin.self), try unread(WKFrameInfo.self))
+        for type in [WKMediaCaptureType.camera, .microphone, .cameraAndMicrophone] {
+            let answer = Answer()
+            let asks: Void? = delegate.webView?(
+                WKWebView(), requestMediaCapturePermissionFor: origin, initiatedByFrame: frame,
+                type: type, decisionHandler: { answer.value = $0 })
+            XCTAssertNotNil(asks)
+            XCTAssertEqual(answer.value, .deny)
+        }
     }
 
     func testASlowWebPageLeavesTheSpinnerOnTheGroundUntilItDraws() {

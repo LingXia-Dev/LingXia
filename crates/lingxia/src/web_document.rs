@@ -1,6 +1,6 @@
 //! Sign-in, payment or consent at an outside site, ended by a callback URL. In a page of yours:
-//! [`grant`], and the page places the `<webview>`. No page of yours: [`open`], and the framework
-//! draws the window.
+//! [`grant`], and the page places the `<webview>`. No page of yours, or only a WebView page:
+//! [`open`], and the framework draws the window.
 //!
 //! The URLs and the code stay here: neither the page nor a log ever holds one.
 //!
@@ -49,6 +49,4 @@
 //! }
 //! ```
 
-pub use lxapp::web_document::{
-    WebDocument, WebDocumentEnd, WebDocumentPlacement, WebDocumentRequest, grant, open,
-};
+pub use lxapp::web_document::{WebDocument, WebDocumentEnd, WebDocumentRequest, grant, open};

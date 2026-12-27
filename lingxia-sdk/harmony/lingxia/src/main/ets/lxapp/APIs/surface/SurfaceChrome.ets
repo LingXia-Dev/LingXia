@@ -7,9 +7,9 @@ import type { SurfaceLayoutConfig } from './SurfaceModel';
 /** The strip above a web document native code owns; the close button's touch area too. */
 const DOCUMENT_STRIP_HEIGHT = 48;
 
-/** Native code's document with a close button has the strip, so that the button lies on nothing of the page. */
+/** Native code's document has the strip, so that the close button lies on nothing of the page. */
 export function hasDocumentStrip(layout: SurfaceLayoutConfig): boolean {
-  return layout.urlCallback && layout.closeButton;
+  return layout.urlCallback;
 }
 
 /**

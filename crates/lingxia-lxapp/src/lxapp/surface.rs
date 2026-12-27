@@ -2406,15 +2406,13 @@ impl LxApp {
         }
 
         let interaction = request.interaction.unwrap_or_else(|| {
-            if url_callback {
-                lingxia_surface::SurfaceInteraction::url_callback()
-            } else if request.kind == SurfaceKind::Window {
+            if request.kind == SurfaceKind::Window {
                 lingxia_surface::SurfaceInteraction::window()
             } else {
                 lingxia_surface::SurfaceInteraction::standard()
             }
         });
-        validate_surface_interaction(request.kind, url_callback, interaction)?;
+        validate_surface_interaction(request.kind, interaction)?;
 
         // A window-kind surface is a bare standalone window (no sidebar / shell
         // chrome). It is NOT part of the main window's adaptive layout, so it
@@ -2864,18 +2862,15 @@ impl LxApp {
         &self,
         start_url: String,
         callback: crate::web_navigation::CallbackWait,
-        place: impl FnOnce(PageSurfaceRequest) -> PageSurfaceRequest,
     ) -> Result<String, lingxia_error::Error> {
-        let mut request = place(PageSurfaceRequest::new(
+        let request = PageSurfaceRequest::new(
             format!("web-document:{}", uuid::Uuid::new_v4().simple()),
             PageSurfaceTarget::Url(start_url),
-        ));
-        // There a drawer may leave nothing beside it to press.
-        if host_class::host_class() == host_class::HostClass::Mobile
-            && let Some(interaction) = &mut request.interaction
-        {
-            interaction.close_button = true;
-        }
+        );
+        let request = match host_class::host_class() {
+            host_class::HostClass::Mobile => request.sheet(0.9),
+            host_class::HostClass::Desktop => request.dialog(480.0, 640.0),
+        };
         let web = WebContent {
             ephemeral: true,
             callback: Some(callback),
@@ -4701,7 +4696,6 @@ fn lxapp_surface_menu_header(
 
 fn validate_surface_interaction(
     kind: SurfaceKind,
-    url_callback: bool,
     interaction: lingxia_surface::SurfaceInteraction,
 ) -> Result<(), lingxia_error::Error> {
     if kind == SurfaceKind::Window
@@ -4709,14 +4703,6 @@ fn validate_surface_interaction(
     {
         return Err(lingxia_error::Error::invalid_arg(
             "tapOutside dismissal requires an overlay surface",
-        ));
-    }
-    if url_callback
-        && interaction.dismiss == lingxia_surface::FloatDismiss::Manual
-        && !interaction.close_button
-    {
-        return Err(lingxia_error::Error::invalid_arg(
-            "a manual URL callback surface requires closeButton",
         ));
     }
     Ok(())
@@ -5430,25 +5416,6 @@ mod tests {
     }
 
     #[test]
-    fn url_callback_manual_dismissal_requires_native_close_button() {
-        let invalid = lingxia_surface::SurfaceInteraction {
-            close_button: false,
-            dismiss: lingxia_surface::FloatDismiss::Manual,
-            modal: true,
-        };
-        assert!(validate_surface_interaction(SurfaceKind::Overlay, true, invalid).is_err());
-
-        assert!(
-            validate_surface_interaction(
-                SurfaceKind::Overlay,
-                true,
-                lingxia_surface::SurfaceInteraction::url_callback(),
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
     fn a_drawer_on_a_touch_screen_leaves_room_to_press_beside_it() {
         let screen = |width, height| lingxia_platform::ScreenInfo {
             width,
@@ -5478,7 +5445,6 @@ mod tests {
         assert!(
             validate_surface_interaction(
                 SurfaceKind::Window,
-                false,
                 lingxia_surface::SurfaceInteraction::standard(),
             )
             .is_err()
@@ -5486,7 +5452,6 @@ mod tests {
         assert!(
             validate_surface_interaction(
                 SurfaceKind::Window,
-                false,
                 lingxia_surface::SurfaceInteraction::window(),
             )
             .is_ok()
