@@ -54,6 +54,8 @@ class LxAppNotificationTest {
     @After
     fun dropRuntimeContext() {
         ReflectionHelpers.setStaticField(Lingxia::class.java, "appContext", null)
+        // Another test class of this process may have left its home open.
+        LxApp.homeAppId = null
     }
 
     private fun schedule(id: String, at: Long = due, token: String = id) {
