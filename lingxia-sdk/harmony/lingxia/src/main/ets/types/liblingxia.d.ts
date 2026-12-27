@@ -368,9 +368,10 @@ declare module 'liblingxia.so' {
    * @param appid - LxApp ID
    * @param path - Page path
    * @param session_id - Runtime session id used to guard stale callbacks
+   * @param runtime_named - The runtime named `path`; the host only says that it shows it
    * @returns Webtag of the page instance the open landed on; empty when rejected
    */
-  export function onLxappOpened(appid: string, path: string, session_id: number): string;
+  export function onLxappOpened(appid: string, path: string, session_id: number, runtime_named: boolean): string;
 
   /**
    * Notify that LxApp was closed

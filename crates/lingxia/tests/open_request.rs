@@ -3,7 +3,9 @@
 
 use lingxia_platform::fake::Call;
 use lingxia_platform::traits::app_runtime::LxAppOpenMode;
-use lxapp::{LxAppDelegate, LxAppStartupOptions, NavigationType, PageOwner, PageTarget};
+use lxapp::{
+    LxAppDelegate, LxAppStartupOptions, NavigationType, PageNamedBy, PageOwner, PageTarget,
+};
 use serde_json::json;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -152,27 +154,32 @@ fn opens(appid: &str, page: Option<&str>, params: serde_json::Value) {
 }
 
 fn opens_by(appid: &str, options: LxAppStartupOptions) {
-    store();
-    let app = lxapp::open_lxapp(appid, options).unwrap();
-    app.set_active_main();
-    let (session, page) = (app.session_id(), presented(appid));
-    app.on_lxapp_opened(page, session);
+    if let Some(page) = tells_host(appid, options) {
+        host_creates(appid, &page, PageNamedBy::Runtime);
+    }
 }
 
-/// A host shows `appid` at `path`: what it was told to show, or by itself, as phones and the Mac
-/// open home, at no page.
+/// The runtime opens `appid`; the page it tells the host to show, if it is not in front.
+fn tells_host(appid: &str, options: LxAppStartupOptions) -> Option<String> {
+    let shows = || store().platform().calls_to("show_lxapp").len();
+    let before = shows();
+    lxapp::open_lxapp(appid, options).unwrap().set_active_main();
+    (shows() > before).then(|| presented(appid))
+}
+
+/// Host code shows `appid` at `path`; phones and the Mac open home so, at no page.
 fn host_shows(appid: &str, path: &str) {
-    host_creates(appid, path, false);
+    host_creates(appid, path, PageNamedBy::HostCode);
 }
 
-fn host_creates(appid: &str, path: &str, start_only: bool) {
+fn host_creates(appid: &str, path: &str, named_by: PageNamedBy) {
     let shown = lxapp::create_page_instance(lxapp::CreatePageInstanceRequest {
         owner: PageOwner::Scene(lxapp::SceneId("system".to_string())),
         appid: appid.to_string(),
         target: PageTarget::Path(path.to_string()),
         query: None,
         surface: lxapp::PresentationKind::Window,
-        start_only,
+        named_by,
     });
     shown.unwrap();
 }
@@ -214,7 +221,7 @@ async fn restarts(appid: &str) {
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
     assert_ne!(app(appid).session_id(), before);
-    host_shows(appid, &presented(appid));
+    host_creates(appid, &presented(appid), PageNamedBy::Runtime);
 }
 
 async fn ends(appid: &str) {
@@ -325,6 +332,28 @@ async fn a_tab_asked_of_an_open_lxapp_is_switched_to() {
     opens(TABS, Some("home"), json!({}));
     stands(TABS, &["home"]).await;
     assert_eq!(app(TABS).get_tabbar().unwrap().get_selected_index(), 0);
+    ends(TABS).await;
+}
+
+/// The host says that it shows an lxapp after the lxapp switched to another page.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_report_of_the_page_the_host_was_told_to_show_asks_for_nothing() {
+    let _turn = alone().await;
+    opens(TABS, Some("list"), json!({}));
+    opens(HOME, None, json!({}));
+
+    let told = tells_host(TABS, LxAppStartupOptions::for_page(None, None).unwrap()).unwrap();
+    let current = app(TABS).current_page().unwrap();
+    current
+        .navigate_to_url("pages/home/index", NavigationType::SwitchTab)
+        .unwrap();
+    stands(TABS, &["home"]).await;
+    host_creates(TABS, &told, PageNamedBy::Runtime);
+    stands(TABS, &["home"]).await;
+
+    // Host code that names the page asks for it.
+    host_shows(TABS, &told);
+    stands(TABS, &["list"]).await;
     ends(TABS).await;
 }
 
@@ -642,7 +671,7 @@ async fn a_tap_is_asked_once_whenever_the_host_opens_home() {
                 host_shows(GATE, "");
             }
             tap.await.unwrap().unwrap();
-            host_shows(GATE, &presented(GATE));
+            host_creates(GATE, &presented(GATE), PageNamedBy::Runtime);
             if host_opens == "after" {
                 host_shows(GATE, "");
             }
@@ -673,7 +702,7 @@ async fn a_tap_is_asked_once_whenever_the_host_opens_home() {
     tokio::time::sleep(Duration::from_millis(150)).await;
     host_shows(START, "");
     handled.await.unwrap().unwrap();
-    host_shows(START, &presented(START));
+    host_creates(START, &presented(START), PageNamedBy::Runtime);
     stands(START, &["list start"]).await;
     ends(START).await;
 
@@ -702,7 +731,7 @@ async fn a_tap_is_asked_once_whenever_the_host_opens_home() {
         });
         tap.await.unwrap().unwrap();
         home.await.unwrap();
-        host_shows(START, &presented(START));
+        host_creates(START, &presented(START), PageNamedBy::Runtime);
         for _ in 0..50 {
             store().make_views(START).await.unwrap();
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -734,7 +763,7 @@ async fn a_tap_is_asked_once_whenever_the_host_opens_home() {
         tap.await.unwrap().unwrap();
         assert!(began.elapsed() < Duration::from_millis(1000), "it was lost");
         home.await.unwrap();
-        host_shows(GATE, &presented(GATE));
+        host_creates(GATE, &presented(GATE), PageNamedBy::Runtime);
         stands(GATE, &["home", "chat 1"]).await;
         let mut asked = heard().await;
         asked.retain(|what| what.starts_with("asked"));
@@ -795,7 +824,7 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
         if nameless {
             host_shows(DECLARED, "");
         }
-        host_creates(DECLARED, declared, true);
+        host_creates(DECLARED, declared, PageNamedBy::HostConfig);
         stands(DECLARED, &["chat 1"]).await;
         assert_eq!(asked(DECLARED).await, none, "{nameless}");
         // Host code still asks, and a declared open of an open lxapp moves nothing.
@@ -803,7 +832,7 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
         stands(DECLARED, &["chat 1", "chat 2"]).await;
         assert_eq!(asked(DECLARED).await, ["asked chat 2"]);
         pushes(DECLARED, "list", "");
-        host_creates(DECLARED, "pages/home/index", true);
+        host_creates(DECLARED, "pages/home/index", PageNamedBy::HostConfig);
         stands(DECLARED, &["chat 1", "chat 2", "list"]).await;
         // Host code may ask for a page below the top; a host that reports one says no params.
         host_shows(DECLARED, "pages/chat/index");
@@ -823,7 +852,7 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
         // A tap that opened no page leaves it there.
         closes(DECLARED);
         opens_by(DECLARED, tap("handled"));
-        host_creates(DECLARED, declared, true);
+        host_creates(DECLARED, declared, PageNamedBy::HostConfig);
         stands(DECLARED, &["chat 1"]).await;
         assert_eq!(asked(DECLARED).await, ["asked chat 1"]);
 
@@ -831,8 +860,8 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
         closes(DECLARED);
         let week = LxAppStartupOptions::for_page(Some("chat"), Some(&json!({ "id": "7" })));
         lxapp::open_lxapp(DECLARED, week.unwrap()).unwrap();
-        host_creates(DECLARED, declared, true);
-        host_shows(DECLARED, &presented(DECLARED));
+        host_creates(DECLARED, declared, PageNamedBy::HostConfig);
+        host_creates(DECLARED, &presented(DECLARED), PageNamedBy::Runtime);
         stands(DECLARED, &["chat 7"]).await;
         assert_eq!(asked(DECLARED).await, ["asked chat 7"]);
         app(HOME).close_main_surface("dashboard", "user");
@@ -845,7 +874,7 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
         ("pages/home/index?id=1", ["home 1"]),
     ] {
         store().make_live(GATE).unwrap();
-        host_creates(GATE, path, true);
+        host_creates(GATE, path, PageNamedBy::HostConfig);
         stands(GATE, &expected).await;
         // Twice: the restarted one knows its page as well.
         for _ in 0..2 {
@@ -858,7 +887,7 @@ async fn nobody_asks_for_the_page_an_lxapp_is_declared_at() {
     // A gate in `onLaunch` holds there too.
     store().start_logic(START).unwrap();
     app(START).eval_logic("1".into()).await.unwrap();
-    host_creates(START, declared, true);
+    host_creates(START, declared, PageNamedBy::HostConfig);
     stands(START, &["list start"]).await;
     ends(START).await;
 }
@@ -977,7 +1006,7 @@ async fn of_two_requests_the_later_one_wins() {
     let options = LxAppStartupOptions::new("?id=8").set_link_url(link.into());
     lxapp::open_lxapp(GATE, options).unwrap();
     lxapp::open_lxapp(GATE, chat("4", "")).unwrap();
-    host_shows(GATE, &presented(GATE));
+    host_creates(GATE, &presented(GATE), PageNamedBy::Runtime);
     stands(GATE, &["home", "chat 1", "chat 4"]).await;
     let mut asked = heard().await;
     asked.retain(|what| what.starts_with("asked"));

@@ -54,8 +54,19 @@ pub struct CreatePageInstanceRequest {
     pub target: PageTarget,
     pub query: Option<PageQueryInput>,
     pub surface: PresentationKind,
-    /// The host configuration declares that the lxapp starts at `target`; nobody asks for it.
-    pub start_only: bool,
+    pub named_by: PageNamedBy,
+}
+
+/// Who names the page a host opens an lxapp at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PageNamedBy {
+    /// Host code, which asks for it.
+    HostCode,
+    /// The host configuration: the lxapp starts at it, and nobody asks for it.
+    HostConfig,
+    /// The runtime, which told the host to show it. The host says that it does, maybe late, when
+    /// the lxapp shows another page already.
+    Runtime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

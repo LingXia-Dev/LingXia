@@ -836,7 +836,7 @@ export struct LxAppNavigation {
     hilog.info(DOMAIN, TAG, `Opening lxapp: ${appId}:${path} (session=${sessionId}, openMode=${openMode})`);
 
     try {
-      const openedWebTag: string = onLxappOpened(appId, path, sessionId);
+      const openedWebTag: string = onLxappOpened(appId, path, sessionId, namedWebTag.length > 0);
       if (!openedWebTag || openedWebTag.length === 0) {
         hilog.warn(DOMAIN, TAG, `onLxappOpened rejected open request (stale session?): ${appId} (session=${sessionId})`);
         return;

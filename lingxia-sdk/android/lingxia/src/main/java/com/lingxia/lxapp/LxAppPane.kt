@@ -2375,8 +2375,8 @@ internal class LxAppPane(
             // Switching within this Activity never calls onStart. Re-enter the
             // retained route through the session-checked open lifecycle so the
             // caller receives App.onShow without another App.onLaunch.
-            val path = NativeApi.onLxAppOpened(
-                currentLxApp.appId, currentLxApp.path, currentLxApp.sessionId
+            val path = NativeApi.onLxAppPageOpened(
+                currentLxApp.appId, "", currentLxApp.sessionId
             )
             if (path.isNotBlank()) openLxApp(currentLxApp.appId, currentLxApp.sessionId)
         }
