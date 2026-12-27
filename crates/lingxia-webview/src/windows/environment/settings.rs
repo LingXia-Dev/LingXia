@@ -187,7 +187,8 @@ fn trigger_refresh_menu(webtag: &WebTag) {
 /// commands. We do the same here by handling `ContextMenuRequested` and removing
 /// every non-editing item from the menu before it is shown. On a page that opted
 /// into pull-down refresh we then prepend an app-level "Refresh" entry (matching
-/// the macOS lxapp menu). Browser tabs (the relaxed profile) keep the full menu.
+/// the macOS lxapp menu). With no item left no menu opens. A sign-in has the same
+/// menu; browser tabs keep the full one.
 pub(crate) fn configure_context_menu(
     webview: &ICoreWebView2,
     env: &ICoreWebView2Environment,
@@ -214,10 +215,22 @@ pub(crate) fn configure_context_menu(
         let Some(args) = args else {
             return Ok(());
         };
-        unsafe {
-            let items = args.MenuItems()?;
-            trim_to_editing_items(&items)?;
-            insert_refresh_item(&env, &items, &webtag)?;
+        let shown = unsafe {
+            args.MenuItems().and_then(|items| {
+                trim_to_editing_items(&items)?;
+                insert_refresh_item(&env, &items, &webtag)?;
+                let mut count = 0u32;
+                items.Count(&mut count)?;
+                Ok(count > 0)
+            })
+        };
+        let shown = shown.unwrap_or_else(|err| {
+            log::warn!("no context menu, it could not be trimmed: {err}");
+            false
+        });
+        if !shown {
+            // Handled, so the engine opens none of its own.
+            unsafe { args.SetHandled(true)? };
         }
         Ok(())
     }));
@@ -281,61 +294,120 @@ fn insert_refresh_item(
     Ok(())
 }
 
-fn trim_to_editing_items(items: &ICoreWebView2ContextMenuItemCollection) -> WinResult<()> {
-    unsafe {
-        // Remove disallowed command items back-to-front so indices stay valid.
-        let mut count = 0u32;
-        items.Count(&mut count)?;
-        for index in (0..count).rev() {
-            let item = items.GetValueAtIndex(index)?;
-            let mut kind = COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR;
-            item.Kind(&mut kind)?;
-            if kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR {
-                continue;
+/// The indices of `items` that stay on an lxapp's menu: the editing commands, and a separator
+/// only between two of them. An item is its WebView2 name, a separator `None`.
+fn editing_items(items: &[Option<String>]) -> Vec<usize> {
+    let mut kept = Vec::new();
+    let mut separator = None;
+    for (index, name) in items.iter().enumerate() {
+        match name {
+            None => separator = Some(index),
+            Some(name) if EDITING_ITEM_NAMES.contains(&name.as_str()) => {
+                kept.extend(separator.take().filter(|_| !kept.is_empty()));
+                kept.push(index);
             }
-            let mut name = PWSTR::null();
-            item.Name(&mut name)?;
-            let name = CoTaskMemPWSTR::from(name).to_string();
-            if !EDITING_ITEM_NAMES.contains(&name.as_str()) {
-                items.RemoveValueAtIndex(index)?;
-            }
+            Some(_) => {}
         }
-        tidy_separators(items)
     }
+    kept
 }
 
-/// Drop leading/trailing separators and collapse consecutive ones left behind by
-/// the removals above. Menus are tiny, so the repeated rescan is cheap.
-fn tidy_separators(items: &ICoreWebView2ContextMenuItemCollection) -> WinResult<()> {
+fn trim_to_editing_items(items: &ICoreWebView2ContextMenuItemCollection) -> WinResult<()> {
     unsafe {
-        loop {
-            let mut count = 0u32;
-            items.Count(&mut count)?;
-
-            let mut removed_at: Option<u32> = None;
-            // `prev_separator` starts true so a leading separator is dropped.
-            let mut prev_separator = true;
-            for index in 0..count {
+        let mut count = 0u32;
+        items.Count(&mut count)?;
+        let names = (0..count)
+            .map(|index| {
                 let item = items.GetValueAtIndex(index)?;
                 let mut kind = COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR;
                 item.Kind(&mut kind)?;
-                let is_separator = kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR;
-                if is_separator && prev_separator {
-                    removed_at = Some(index);
-                    break;
+                if kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR {
+                    return Ok(None);
                 }
-                prev_separator = is_separator;
-            }
-            // A trailing separator survives the loop (nothing follows it).
-            if removed_at.is_none() && prev_separator && count > 0 {
-                removed_at = Some(count - 1);
-            }
-
-            match removed_at {
-                Some(index) => items.RemoveValueAtIndex(index)?,
-                None => break,
-            }
+                let mut name = PWSTR::null();
+                item.Name(&mut name)?;
+                Ok(Some(CoTaskMemPWSTR::from(name).to_string()))
+            })
+            .collect::<WinResult<Vec<_>>>()?;
+        let kept = editing_items(&names);
+        // Back to front, so that the indices stay valid.
+        for index in (0..names.len()).rev().filter(|index| !kept.contains(index)) {
+            items.RemoveValueAtIndex(index as u32)?;
         }
-        Ok(())
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::editing_items;
+
+    /// The names that stay, `-` for a separator.
+    fn left_of(menu: &[&str]) -> Vec<String> {
+        let items: Vec<_> = menu
+            .iter()
+            .map(|name| (*name != "-").then(|| name.to_string()))
+            .collect();
+        editing_items(&items)
+            .into_iter()
+            .map(|index| menu[index].to_string())
+            .collect()
+    }
+
+    #[test]
+    fn nothing_stays_of_a_menu_without_editing_items() {
+        let empty_ground = [
+            "back",
+            "reload",
+            "-",
+            "saveAs",
+            "print",
+            "-",
+            "other",
+            "-",
+            "inspectElement",
+        ];
+        assert!(left_of(&empty_ground).is_empty());
+        assert!(left_of(&["-", "-"]).is_empty());
+        assert!(left_of(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_field_keeps_its_editing_items_in_their_groups() {
+        let field = [
+            "emoji",
+            "-",
+            "undo",
+            "redo",
+            "-",
+            "cut",
+            "copy",
+            "paste",
+            "-",
+            "share",
+            "-",
+            "selectAll",
+            "-",
+            "inspectElement",
+        ];
+        assert_eq!(
+            left_of(&field),
+            [
+                "undo",
+                "redo",
+                "-",
+                "cut",
+                "copy",
+                "paste",
+                "-",
+                "selectAll"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_selection_keeps_copy_alone() {
+        let selection = ["copy", "-", "print", "-", "inspectElement"];
+        assert_eq!(left_of(&selection), ["copy"]);
     }
 }

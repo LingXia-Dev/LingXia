@@ -231,7 +231,8 @@ impl SecurityProfile {
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
         let mut rules = self.profile.rules();
-        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account.
+        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account. It is no
+        // window of a browser either.
         if matches!(self.profile, SecurityProfile::BrowserTab)
             && matches!(self.data_mode, WebViewDataMode::Ephemeral)
         {
@@ -239,6 +240,7 @@ impl EffectiveWebViewCreateOptions {
             rules.scripted_windows = false;
             rules.denies_permissions = true;
             rules.judges_frames = true;
+            rules.full_context_menu = false;
             rules.browser = false;
         }
         rules
@@ -450,7 +452,7 @@ mod tests {
         let tab = options(SecurityProfile::BrowserTab);
         let usual = tab.rules();
         assert!(usual.logs_urls && usual.scripted_windows && !usual.judges_frames);
-        assert!(usual.browser);
+        assert!(usual.full_context_menu && usual.browser);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
@@ -458,6 +460,7 @@ mod tests {
         assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
         assert!(ephemeral.rules().denies_permissions);
         assert!(ephemeral.rules().judges_frames);
+        assert!(!ephemeral.rules().full_context_menu);
         assert!(!ephemeral.rules().browser);
     }
 
