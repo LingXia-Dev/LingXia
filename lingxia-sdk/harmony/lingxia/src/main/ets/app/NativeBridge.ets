@@ -649,9 +649,12 @@ class NativeBridge {
       title: string,
       body: string,
       activationToken: string,
-      deliverAtMs: string
+      deliverAtMs: string,
+      silent: string,
+      postWhenFrontmost: string
     ): void => {
-      LxAppNotification.show(callbackId, id, title, body, activationToken, deliverAtMs);
+      LxAppNotification.show(callbackId, id, title, body, activationToken, deliverAtMs,
+        silent === 'true', postWhenFrontmost === 'true');
     });
 
     this.register('setAppBadge', (callbackId: string, text: string): void => {

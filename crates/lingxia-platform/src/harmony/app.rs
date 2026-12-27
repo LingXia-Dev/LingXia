@@ -631,7 +631,6 @@ impl NativeHost for Platform {
         let request = request.clone();
         crate::rt::blocking(move || {
             let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
-            // `silent` has no counterpart here: the slot decides sound.
             let status = notification_call(
                 "notificationShow",
                 &[
@@ -640,6 +639,8 @@ impl NativeHost for Platform {
                     &request.body,
                     &request.activation_token,
                     &deliver_at,
+                    &request.silent.to_string(),
+                    &request.post_when_frontmost.to_string(),
                 ],
             )?;
             crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)

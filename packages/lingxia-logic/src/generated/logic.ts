@@ -2536,13 +2536,13 @@ export type NotificationOptions = {
     target?: HostTarget;
     /**
      * When to present; a time not in the future posts now.
-     * @platform Android: may fire late, and a reboot drops it.
+     * @platform Android: may fire late. After a restart, overdue notifications post after unlock.
      * @platform HarmonyOS: needs the agent-reminder privilege.
      */
     schedule?: NotificationSchedule;
     /**
      * No sound. The banner still appears.
-     * @platform HarmonyOS: no effect.
+     * @platform HarmonyOS: shown in the notification panel only, without a banner.
      */
     silent?: boolean;
     /**
@@ -2550,7 +2550,6 @@ export type NotificationOptions = {
      * `lx.host.banner` would, with an Open button that follows `target`;
      * `system` posts it anyway; `suppress` shows nothing. Where there is no
      * banner (phones), `banner` posts it as `system` does.
-     * @platform macOS, iOS, HarmonyOS: `banner` and `system` still suppress when no banner is shown.
      * @default 'banner'
      */
     whenFrontmost?: 'banner' | 'system' | 'suppress';

@@ -266,8 +266,6 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
             completionHandler([.banner, .list, .sound])
             return
         }
-        // Only a scheduled notification gets here while frontmost, and the
-        // product asked for it at this time: present it.
         completionHandler([.banner, .list, .sound])
     }
 

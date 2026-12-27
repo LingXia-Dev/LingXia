@@ -161,7 +161,6 @@ extension iOSPushManager: UNUserNotificationCenterDelegate {
         os_log("Foreground notification - not forwarding to Rust", log: Self.log, type: .info)
 
         if userInfo[MacLocalNotification.localMarker] != nil {
-            // Only a scheduled notification gets here while active.
             completionHandler([.banner, .list, .sound])
             return
         }

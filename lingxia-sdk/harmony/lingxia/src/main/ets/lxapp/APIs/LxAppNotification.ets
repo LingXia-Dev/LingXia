@@ -139,14 +139,16 @@ export class LxAppNotification {
     title: string,
     body: string,
     activationToken: string,
-    deliverAtMs: number
+    deliverAtMs: number,
+    silent: boolean,
+    postWhenFrontmost: boolean
   ): Promise<string> {
     const ctx = Lingxia.context;
     if (!ctx) {
       throw new Error('no ability context');
     }
     const scheduled = deliverAtMs > Date.now() + 500;
-    if (!scheduled && Lingxia.inForeground) {
+    if (!scheduled && !postWhenFrontmost && Lingxia.inForeground) {
       // Still an upsert: whatever the id held must not outlive this call.
       await LxAppNotification.remove(id);
       return 'suppressed';
@@ -157,6 +159,9 @@ export class LxAppNotification {
     }
     await LxAppNotification.remove(id);
 
+    // A slot keeps its alert settings across posts. CONTENT_INFORMATION is panel-only.
+    const slot = silent ? notificationManager.SlotType.CONTENT_INFORMATION
+      : notificationManager.SlotType.SOCIAL_COMMUNICATION;
     if (scheduled) {
       // `deliveryTime` on a request is only the timestamp it displays; the
       // system fires nothing later. An agent reminder is what survives us.
@@ -167,7 +172,7 @@ export class LxAppNotification {
         title: title,
         content: body,
         notificationId: numericId(id),
-        slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+        slotType: slot,
         // Both carriers: `parameters` is what the Want normally keeps, and
         // the SDK-private scheme survives the reminder agent when it does not.
         // Neither is https, so neither reaches the App Link parser.
@@ -178,6 +183,10 @@ export class LxAppNotification {
           parameters: LxAppNotification.tokenParameters(activationToken)
         }
       };
+      if (silent) {
+        // Let the slot govern sound instead of ringing the reminder separately.
+        timer.ringDuration = 0;
+      }
       let reminderId = -1;
       try {
         reminderId = await reminderAgentManager.publishReminder(timer);
@@ -204,8 +213,7 @@ export class LxAppNotification {
     const request: notificationManager.NotificationRequest = {
       id: numericId(id),
       label: LABEL_PREFIX + id,
-      // The default OTHER_TYPES slot never surfaces to the user.
-      notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+      notificationSlotType: slot,
       tapDismissed: true,
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
@@ -235,9 +243,12 @@ export class LxAppNotification {
     title: string,
     body: string,
     activationToken: string,
-    deliverAtMs: string
+    deliverAtMs: string,
+    silent: boolean,
+    postWhenFrontmost: boolean
   ): void {
-    LxAppNotification.post(id, title, body, String(activationToken ?? '').trim(), Number(deliverAtMs))
+    LxAppNotification.post(id, title, body, String(activationToken ?? '').trim(), Number(deliverAtMs),
+      silent, postWhenFrontmost)
       .then((word: string) => LxAppNotification.done(callbackId, word))
       .catch((error: Object) => error instanceof NotSupportedError
         ? LxAppNotification.unsupported(callbackId, `show: ${(error as Error).message}`)

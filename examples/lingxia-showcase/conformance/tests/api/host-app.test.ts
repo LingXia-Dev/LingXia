@@ -516,18 +516,13 @@ test('show a frontmost notification unless told to suppress it', {
     const n = lx.host.notification;
     const permission = await lx.device.permission.get('notifications');
     const base = { id: 'automation-frontmost', title: 'LingXia automation', target: { page: 'system' }, silent: true };
-    // Posting needs permission; without it the OS refusal stands in for `posted`.
-    const show = async (whenFrontmost?: 'banner' | 'system' | 'suppress') => {
-      try {
-        return (await n.show(whenFrontmost ? { ...base, whenFrontmost } : base)).delivery as string;
-      } catch (error) {
-        if (permission === 'granted') return String(error);
-        return 'posted';
-      }
-    };
-    const shown = await show();
-    const quiet = await show('suppress');
-    const system = await show('system');
+    const quiet = (await n.show({ ...base, whenFrontmost: 'suppress' })).delivery;
+    // An unattended device cannot answer the first system prompt.
+    const desktop = lx.host.info.os === 'macos' || lx.host.info.os === 'windows';
+    const canShow = desktop || permission === 'granted';
+    const shown = canShow ? (await n.show(base)).delivery : null;
+    const banner = canShow ? (await n.show({ ...base, whenFrontmost: 'banner' })).delivery : null;
+    const system = permission === 'granted' ? (await n.show({ ...base, whenFrontmost: 'system' })).delivery : null;
     await n.cancel('automation-frontmost');
     let bad = '';
     try {
@@ -535,18 +530,17 @@ test('show a frontmost notification unless told to suppress it', {
     } catch (error) {
       bad = (error as { code?: string }).code ?? String(error);
     }
-    return { shown, quiet, system, bad };
+    return { permission, shown, banner, quiet, system, bad };
   });
 
-  // Frontmost: desktops show a banner; phones, having none, post it. Windows,
-  // Android, macOS, and iOS honor `post_when_frontmost` so `system` posts.
-  const posts = platform === 'windows' || platform === 'android' || platform === 'macos' || platform === 'ios';
-  expect(result).toEqual({
-    shown: DESKTOP_HOSTS.has(platform) ? 'presented' : posts ? 'posted' : 'suppressed',
-    quiet: 'suppressed',
-    system: posts ? 'posted' : 'suppressed',
-    bad: 'E_INVALID_ARG',
-  });
+  expect(result.quiet).toBe('suppressed');
+  expect(result.bad).toBe('E_INVALID_ARG');
+  if (DESKTOP_HOSTS.has(platform) || result.permission === 'granted') {
+    const banner = DESKTOP_HOSTS.has(platform) ? 'presented' : 'posted';
+    expect(result.shown).toBe(banner);
+    expect(result.banner).toBe(banner);
+  }
+  if (result.permission === 'granted') expect(result.system).toBe('posted');
 });
 
 test('report autostart state and accept an idempotent write', {
