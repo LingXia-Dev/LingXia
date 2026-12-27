@@ -78,6 +78,8 @@ public class LingXiaWebView extends WebView {
     private final PersonActs personActs = new PersonActs(this);
     /** Progress below its end was reported since the host asked for the load. */
     private boolean loadingSeen;
+    /** The addresses in the history that failed: Back passes them. */
+    private final java.util.Set<String> deadUrls = new java.util.HashSet<>();
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -842,15 +844,28 @@ public class LingXiaWebView extends WebView {
     @Override
     public void goBack() {
         ensureMainThread(() -> {
-            loadingSeen = false;
-            LingXiaWebView.super.goBack();
+            int step = stepBack();
+            if (step < 0) {
+                loadingSeen = false;
+                super.goBackOrForward(step);
+            }
         });
+    }
+
+    /** How far back the page before lies, an address that failed passed over; 0 without one. */
+    public int stepBack() {
+        return canGoBack() ? WebViews.stepBack(copyBackForwardList(), deadUrls) : 0;
+    }
+
+    void noteDeadUrl(String url) {
+        deadUrls.add(url);
     }
 
     /** The history begins with the document now shown. */
     public void forgetHistory() {
         ensureMainThread(() -> {
             clearHistory();
+            deadUrls.clear();
             pushWebViewState();
         });
     }
@@ -1771,6 +1786,14 @@ public class LingXiaWebView extends WebView {
         return super.dispatchKeyEvent(event);
     }
 
+    public void personGoes() {
+        onPersonGoes(
+                getAppId() != null ? getAppId() : "",
+                getCurrentPath() != null ? getCurrentPath() : "",
+                getSessionId(),
+                getNativeViewId());
+    }
+
     /** {@code byEngine}: only the engine's word for it, as when a screen reader opens a link. */
     void reportPersonActed(boolean byEngine) {
         onPersonActed(
@@ -2173,6 +2196,7 @@ public class LingXiaWebView extends WebView {
     native void onFaviconChanged(String appId, String path, long sessionId, long nativeViewId, byte[] pngBytes);
     native void onLoadError(String appId, String path, long sessionId, long nativeViewId, long loadToken, String url, int errorCode, String description);
     native void onPersonActed(String appId, String path, long sessionId, long nativeViewId, boolean byEngine);
+    native void onPersonGoes(String appId, String path, long sessionId, long nativeViewId);
     native void onLoadingEnded(String appId, String path, long sessionId, long nativeViewId);
     boolean checkNavigationPolicy(
             String url, boolean hasUserGesture, boolean isMainFrame, boolean sendsForm) {

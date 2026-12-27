@@ -171,6 +171,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         }
         webView.setPageLoaded(false);
         webView.requestedServers.loaded();
+        webView.noteDeadUrl(failingUrl);
         webView.recordMainFrameLoadFailure();
         webView.onLoadError(
             webView.getAppId() != null ? webView.getAppId() : "",

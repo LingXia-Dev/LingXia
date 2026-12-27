@@ -7,6 +7,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebBackForwardList
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -23,9 +24,13 @@ interface WebPage {
     fun getWebTag(): String?
     fun allowsNativeComponentBridge(): Boolean
     fun pause()
+    /** The person goes back or forward by the browser's own buttons: no act in the page. */
+    fun personGoes()
     fun resume()
     /** Lays the page's floor under it, as it is now: a page without a background shows it. */
     fun layFloor()
+    /** How far its `goBack` goes; 0 without a page before. */
+    fun stepBack(): Int
     var pullToRefreshCallback: ((MotionEvent) -> Boolean)?
 }
 
@@ -125,6 +130,12 @@ object WebViews {
     fun endFullScreen(page: View) {
         WebFullScreen.end(page)
     }
+
+    /** See [BrowserHistory.stepBack]. */
+    @JvmStatic
+    fun stepBack(history: WebBackForwardList, dead: Set<String>): Int = BrowserHistory.stepBack(
+        List(history.size) { history.getItemAtIndex(it).url.orEmpty() }, history.currentIndex, dead
+    )
 
     /** The permissions the app declares; the system refuses any other. */
     @JvmStatic

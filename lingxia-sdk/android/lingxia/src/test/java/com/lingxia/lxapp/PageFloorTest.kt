@@ -37,7 +37,9 @@ class PageFloorTest {
         override fun getWebTag() = "app:pages/home#one#1"
         override fun allowsNativeComponentBridge() = false
         override fun pause() = Unit
+        override fun personGoes() = Unit
         override fun resume() = Unit
+        override fun stepBack() = 0
         override fun layFloor() = WebViews.layFloor(this, this)
         override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
         val floor get() = (background as ColorDrawable).color

@@ -354,7 +354,7 @@ internal object LxAppBrowser {
         // Browser history has its own toolbar button. Back on an aside exits
         // the full-screen slot; self mode keeps the familiar history-first
         // behavior.
-        if (!isAsideActive && activeWebView?.canGoBack() == true) {
+        if (!isAsideActive && canStepBack()) {
             navigateBack()
             return true
         }
@@ -512,7 +512,7 @@ internal object LxAppBrowser {
                 if (hasFocus) {
                     NativeApi.browserAddressBarFocused()
                 } else {
-                    updateAddressBar(activeWebView?.url.orEmpty())
+                    updateAddressBar(activeUrl())
                 }
             }
         }
@@ -647,7 +647,7 @@ internal object LxAppBrowser {
         }
         activeWebView = managedWebView
         activeWebViewTabId = tabId
-        updateAddressBar(initialUrl.ifEmpty { managedWebView.url.orEmpty() })
+        updateAddressBar(initialUrl.ifEmpty { activeUrl() })
         refreshChromeFromActiveWebView()
         scheduleChromeRefreshSoon()
     }
@@ -842,12 +842,12 @@ internal object LxAppBrowser {
 
     private fun navigateFromAddressBar(activity: Activity) {
         if (isAsideActive) {
-            updateAddressBar(activeWebView?.url.orEmpty())
+            updateAddressBar(activeUrl())
             return
         }
         val raw = addressField?.text?.toString().orEmpty()
         val submitted = runCatching {
-            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeWebView?.url.orEmpty(), activeTabId.orEmpty()))
+            org.json.JSONObject(NativeApi.browserSubmitAddress(raw, activeUrl(), activeTabId.orEmpty()))
         }.getOrNull()
         if (submitted?.optString("action") == "search") {
             // The web UI took the words: they stay in the field until the results' address replaces them.
@@ -864,7 +864,7 @@ internal object LxAppBrowser {
             else -> normalizeAddressInput(raw)
         }
         if (targetUrl == null) {
-            updateAddressBar(activeWebView?.url.orEmpty())
+            updateAddressBar(activeUrl())
             return
         }
         // An address-bar navigation is a user interaction.
@@ -1178,7 +1178,7 @@ internal object LxAppBrowser {
         // Pre-interaction history is auto-created (redirects/pushState) and
         // must not light the affordances.
         val interacted = activeTabId?.let(interactedTabIds::contains) == true
-        setButtonEnabled(backButton, view?.canGoBack() == true && interacted)
+        setButtonEnabled(backButton, interacted && canStepBack())
         setButtonEnabled(forwardButton, view?.canGoForward() == true && interacted)
         updateTabsBadge()
     }
@@ -1197,7 +1197,7 @@ internal object LxAppBrowser {
         }
         if (attachReplacedWebView()) return
         applyStartPresentation()
-        updateAddressBar(activeWebView?.url.orEmpty())
+        updateAddressBar(activeUrl())
         updateNavigationButtons()
     }
 
@@ -1295,9 +1295,19 @@ internal object LxAppBrowser {
         scheduleChromeRefreshSoon()
     }
 
+    /** The page's address; the one that failed while the error page stands for it. */
+    private fun activeUrl(): String {
+        val tabId = activeWebViewTabId ?: return ""
+        return NativeApi.browserTabFailedUrl(tabId) ?: activeWebView?.url.orEmpty()
+    }
+
+    /** Asked of the engine each time: a page that goes on by script tells the bar nothing. */
+    private fun canStepBack(): Boolean = ((activeWebView as? WebPage)?.stepBack() ?: 0) < 0
+
     private fun navigateBack() {
         val view = activeWebView ?: return
-        if (view.canGoBack()) {
+        if (canStepBack()) {
+            (view as? WebPage)?.personGoes()
             view.goBack()
             scheduleChromeRefreshSoon()
         } else {
@@ -1308,6 +1318,7 @@ internal object LxAppBrowser {
     private fun navigateForward() {
         val view = activeWebView ?: return
         if (view.canGoForward()) {
+            (view as? WebPage)?.personGoes()
             view.goForward()
             scheduleChromeRefreshSoon()
         } else {

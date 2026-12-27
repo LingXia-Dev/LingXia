@@ -256,6 +256,20 @@ public final class CreateOptionsTokenTest {
         assertEquals(1, hidden[0]);
     }
 
+    @Test
+    public void back_passes_an_address_that_failed_whoever_asks() {
+        TestWebView view = new TestWebView(false);
+        for (String url : new String[] {"https://a.test/", "https://dead.test/", "about:blank"}) {
+            Shadows.shadowOf(view).pushEntryToHistory(url);
+        }
+        assertEquals("nothing failed", -1, view.stepBack());
+        new LingXiaWebViewClient(view).onReceivedError(view, -2, "no host", "https://dead.test/");
+        view.goBack();
+        assertEquals(0, view.copyBackForwardList().getCurrentIndex());
+        view.goBack();
+        assertEquals("nothing before", 0, view.copyBackForwardList().getCurrentIndex());
+    }
+
     private static final class TestWebView extends LingXiaWebView {
         private final boolean blockNavigation;
         boolean forceSkipRustIntercept;
@@ -287,6 +301,11 @@ public final class CreateOptionsTokenTest {
             lastSentForm = sendsForm;
             return blockNavigation;
         }
+
+        @Override
+        void onLoadError(
+                String appId, String path, long sessionId, long nativeViewId, long loadToken,
+                String url, int errorCode, String description) { }
 
         @Override
         void loadingEnded() {
