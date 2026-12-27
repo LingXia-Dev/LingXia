@@ -2210,6 +2210,7 @@ enum LxAppSurface {
             if fillsScreen || page != nil {
                 let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(backFromEdgeSwipe(_:)))
                 edge.edges = .left
+                edge.delegate = self
                 view.addGestureRecognizer(edge)
             }
 
@@ -2360,8 +2361,17 @@ enum LxAppSurface {
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let touchedView = touch.view else { return true }
+            guard gestureRecognizer is UITapGestureRecognizer, let touchedView = touch.view else { return true }
             return !touchedView.isDescendant(of: contentView)
+        }
+
+        /// A web document's own scrolling would take the edge swipe; it waits until that has failed.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            gestureRecognizer is UIScreenEdgePanGestureRecognizer && other is UIPanGestureRecognizer
+                && other.view?.isDescendant(of: contentView) == true
         }
     }
 
