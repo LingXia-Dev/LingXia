@@ -26,7 +26,7 @@ export function showWebTargetMenu(
   }
   const link = event.param.getLinkUrl() ?? '';
   const image = event.param.existsImageContents() ? (event.param.getSourceUrl() ?? '') : '';
-  const sheets: Array<SheetInfo> = [];
+  const rows: Array<AlertDialogButtonOptions> = [];
   // The engine waits for one of its own actions or for the end of the menu.
   let ended = false;
   const end = () => {
@@ -36,8 +36,9 @@ export function showWebTargetMenu(
     }
   };
   const add = (key: string, run: () => void) => {
-    sheets.push({
-      title: localizedString(resources, key),
+    rows.push({
+      value: localizedString(resources, key),
+      fontColor: $r('sys.color.ohos_id_color_text_primary'),
       action: () => {
         run();
         end();
@@ -60,14 +61,16 @@ export function showWebTargetMenu(
   if (isWeb(image)) {
     add('lx_browser_download_image', () => actions.download(image));
   }
-  if (sheets.length === 0) {
+  if (rows.length === 0) {
     return false;
   }
-  context.showActionSheet({
+  rows.push({ value: localizedString(resources, 'lx_common_cancel'), action: end });
+  // An action sheet draws its rows without any room between them.
+  context.showAlertDialog({
     title: (link.length > 0 || image.startsWith('data:') ? link : image).slice(0, LONGEST_TITLE),
     message: '',
-    sheets,
-    confirm: { value: localizedString(resources, 'lx_common_cancel'), action: end },
+    buttons: rows,
+    buttonDirection: DialogButtonDirection.VERTICAL,
     // Back and a tap beside it.
     onWillDismiss: (action: DismissDialogAction) => {
       action.dismiss();
