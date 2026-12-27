@@ -1,13 +1,17 @@
 package com.lingxia.lxapp
 
+import android.app.Activity
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import com.lingxia.app.Lingxia
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -92,6 +96,59 @@ class CoverLayoutTest {
         press()
         assertEquals(1, closed)
         assertEquals(0, presses)
+    }
+
+    @Test
+    fun browserPanelsHideThePageAndBarAndGiveFocusBackOnDismissal() {
+        val activity = controller.get()
+        val bar = FrameLayout(activity)
+        val button = Button(activity)
+        var readerReturned = false
+        button.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+                if (action != AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS) {
+                    return super.performAccessibilityAction(host, action, args)
+                }
+                readerReturned = !outOfReach(bar)
+                return true
+            }
+        }
+        bar.addView(button)
+        root.addView(bar)
+        page.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        settle()
+
+        // Install the chrome without starting a native browser session.
+        val browser = LxAppBrowser
+        val container = browser.javaClass.getDeclaredField("overlayContainer").apply { isAccessible = true }
+        container.set(browser, root)
+        try {
+            fun checkPanel(title: Int, dismiss: () -> Unit) {
+                settle()
+                val overlay = root.getChildAt(2)
+                assertEquals(Lingxia.localizedString(activity, title), overlay.accessibilityPaneTitle)
+                assertTrue(outOfReach(page))
+                assertTrue(outOfReach(bar))
+                assertFalse(field.requestFocus())
+                dismiss()
+                settle()
+                assertEquals(2, root.childCount)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, page.importantForAccessibility)
+                assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, bar.importantForAccessibility)
+                assertTrue(field.isFocused)
+            }
+            assertTrue(field.requestFocus())
+            browser.javaClass.getDeclaredMethod("showTabSwitcher", Activity::class.java)
+                .apply { isAccessible = true }.invoke(browser, activity)
+            checkPanel(R.string.lx_browser_tabs) { assertTrue(browser.handleBack()) }
+            browser.javaClass.getDeclaredField("menuButton").apply { isAccessible = true }.set(browser, button)
+            browser.javaClass.getDeclaredMethod("showOverflowMenu", Activity::class.java, View::class.java)
+                .apply { isAccessible = true }.invoke(browser, activity, button)
+            checkPanel(R.string.lx_capsule_more) { press(10f, 10f) }
+            assertTrue(readerReturned)
+        } finally {
+            browser.dismiss()
+        }
     }
 
     @Test

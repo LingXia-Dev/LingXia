@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -875,19 +876,24 @@ internal object LxAppBrowser {
         navigateActiveTab(activity, targetUrl)
     }
 
+    private fun browserOverlay(activity: Activity, @StringRes title: Int, close: () -> Unit) =
+        CoverLayout(activity).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            isFocusableInTouchMode = true
+            ViewCompat.setAccessibilityPaneTitle(this, Lingxia.localizedString(activity, title))
+            addView(View(activity).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                setOnClickListener { close() }
+            })
+        }
+
     private fun showTabSwitcher(activity: Activity) {
         val container = overlayContainer ?: return
         closeOverflowMenu()
         closeTabSwitcher()
 
-        val overlay = FrameLayout(activity).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        val overlay = browserOverlay(activity, R.string.lx_browser_tabs, ::closeTabSwitcher).apply {
             setBackgroundColor(palette.scrim)
-            isClickable = true
-            setOnClickListener { closeTabSwitcher() }
         }
         // Edge-to-edge bottom sheet: flush with the screen sides/bottom, only
         // the top corners rounded, content padded past the navigation bar.
@@ -912,6 +918,7 @@ internal object LxAppBrowser {
             }
             elevation = dp(activity, 12).toFloat()
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 12) + navInset)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { }
         }
 
@@ -964,6 +971,7 @@ internal object LxAppBrowser {
 
         overlay.addView(panel)
         container.addView(overlay)
+        overlay.requestFocus()
         tabSwitcher = overlay
     }
 
@@ -1002,17 +1010,24 @@ internal object LxAppBrowser {
     }
 
     private fun closeTabSwitcher() {
-        tabSwitcher?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        tabSwitcher?.let { removeBrowserOverlay(it, tabsBadge?.parent as? View) }
         tabSwitcher = null
     }
 
     private fun closeOverflowMenu() {
-        overflowMenu?.let { view ->
-            (view.parent as? ViewGroup)?.removeView(view)
-        }
+        overflowMenu?.let { removeBrowserOverlay(it, menuButton) }
         overflowMenu = null
+    }
+
+    private fun removeBrowserOverlay(overlay: View, opener: View?) {
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        // A reader can press a button without giving it keyboard focus. The list may
+        // already have reopened after closing a tab.
+        opener?.post {
+            if (opener.isShown && tabSwitcher == null && overflowMenu == null) {
+                opener.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }
+        }
     }
 
     private fun showOverflowMenu(activity: Activity, anchor: View) {
@@ -1023,16 +1038,9 @@ internal object LxAppBrowser {
         }
         closeTabSwitcher()
 
-        val overlay = FrameLayout(activity).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.TRANSPARENT)
+        val overlay = browserOverlay(activity, R.string.lx_capsule_more, ::closeOverflowMenu).apply {
             elevation = dp(activity, 32).toFloat()
             translationZ = dp(activity, 32).toFloat()
-            isClickable = true
-            setOnClickListener { closeOverflowMenu() }
         }
 
         val panelWidth = dp(activity, 188)
@@ -1072,6 +1080,7 @@ internal object LxAppBrowser {
             }
             elevation = dp(activity, 14).toFloat()
             setPadding(dp(activity, 6), dp(activity, 6), dp(activity, 6), dp(activity, 6))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             setOnClickListener { }
         }
 
@@ -1098,6 +1107,7 @@ internal object LxAppBrowser {
 
         overlay.addView(panel)
         container.addView(overlay)
+        overlay.requestFocus()
         overlay.bringToFront()
         overflowMenu = overlay
     }
