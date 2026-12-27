@@ -1216,6 +1216,9 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge:
     crate::logging::init();
     install_browser_native_input_host();
     install_browser_present_handler();
+    lingxia_view_apple::lingxia_view::renderer::sentinel::install_for_faults(std::path::Path::new(
+        data_dir,
+    ));
     gpu_page::install();
     #[cfg(feature = "standard")]
     gpu_page::install_overlays();

@@ -149,6 +149,9 @@ pub fn init(platform: Platform) -> crate::Result<crate::RuntimeInfo> {
     install_lifecycle_bridge();
     install_runtime_events();
     install_aside_panel_bridge();
+    lingxia_view_windows::lingxia_view::renderer::sentinel::install_for_faults(
+        &platform.app_data_dir(),
+    );
     gpu_page::install();
     #[cfg(feature = "standard")]
     overlay::install();
