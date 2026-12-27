@@ -45,6 +45,85 @@ final class LanguageLabelsTests: XCTestCase {
         view.subviews.flatMap { pictureButtons($0) + [$0].compactMap { $0 as? NSButton }.filter { $0.imagePosition == .imageOnly } }
     }
 
+    func testTheStandardMenuKeepsItsShortcutsAndServicesWhenItChangesLanguage() throws {
+        let app = NSApplication.shared
+        let (main, windows, services) = (app.mainMenu, app.windowsMenu, app.servicesMenu)
+        defer {
+            app.mainMenu = main
+            app.windowsMenu = windows
+            app.servicesMenu = services
+        }
+        app.mainMenu = NSMenu()
+        LxAppMacMainMenu.installIfNeeded()
+        for language in ["en-US", "zh-CN"] {
+            speak(language)
+            let menu = try XCTUnwrap(app.mainMenu?.items.first?.submenu)
+            let submenu = try XCTUnwrap(app.servicesMenu)
+            XCTAssertTrue(menu.item(withTitle: L10n.string("lx_app_services"))?.submenu === submenu)
+            let hide = try XCTUnwrap(menu.items.first {
+                $0.keyEquivalent == "h" && $0.keyEquivalentModifierMask == .command
+            })
+            XCTAssertEqual(hide.action, #selector(NSApplication.hide(_:)))
+            XCTAssertTrue(hide.title.contains(L10n.AppMenu.hostAppName))
+            let others = try XCTUnwrap(menu.items.first {
+                $0.keyEquivalent == "h" && $0.keyEquivalentModifierMask == [.command, .option]
+            })
+            XCTAssertEqual(others.action, #selector(NSApplication.hideOtherApplications(_:)))
+            XCTAssertEqual(others.title, L10n.string("lx_app_hide_others"))
+            XCTAssertEqual(menu.item(withTitle: L10n.string("lx_app_show_all"))?.action,
+                           #selector(NSApplication.unhideAllApplications(_:)))
+            let fullScreen = try XCTUnwrap(app.windowsMenu?.items.first {
+                $0.keyEquivalent == "f" && $0.keyEquivalentModifierMask == [.control, .command]
+            })
+            XCTAssertEqual(fullScreen.action, #selector(NSWindow.toggleFullScreen(_:)))
+            XCTAssertEqual(fullScreen.title, L10n.string("lx_app_enter_full_screen"))
+        }
+    }
+
+    func testTheUpdateCardKeepsTheVersionAndNotesAcrossLanguages() {
+        for store in [false, true] {
+            let info = UpdateReadyInfo(json: """
+                {"version":"1.2.3","releaseNotes":["New feature"],"openStore":\(store)}
+                """)
+            let card = UpdateAvailableCard(info: info, onRestart: { XCTFail() }, onLater: { XCTFail() })
+            assertFollows(card.root, [
+                "lx_update_card_title", "lx_update_card_notes_title", "lx_update_card_later",
+                store ? "lx_update_card_open_store" : "lx_update_card_restart",
+            ])
+            speak("zh-CN")
+            XCTAssertTrue(words(card.root).contains(L10n.string("lx_update_card_version", "1.2.3")))
+            XCTAssertTrue(words(card.root).contains { $0.contains("New feature") })
+            speak("en-US")
+        }
+    }
+
+    func testThePinLimitAlertFollows() {
+        let alert = shellPinLimitAlert()
+        for language in ["zh-CN", "en-US"] {
+            speak(language)
+            XCTAssertEqual(alert.messageText, L10n.string("lx_shell_pin_limit_title"))
+            XCTAssertEqual(alert.informativeText, L10n.string("lx_shell_pin_limit_message"))
+            XCTAssertEqual(alert.buttons.first?.title, L10n.string("lx_common_ok"))
+        }
+    }
+
+    func testRecoveryFollowsEvenDuringRetry() throws {
+        let page = GpuPageView(token: -1)
+        page.showRecovery(message: 2, action: 0, covers: false, back: true, detail: "E_TIMEOUT")
+        let panel = try XCTUnwrap(page.recoveryPanel)
+        assertFollows(panel, ["lx_gpu_recovery_update_failed", "lx_gpu_recovery_back", "lx_gpu_recovery_retry"])
+        func retry(in view: NSView) -> NSButton? {
+            if view.accessibilityIdentifier() == "lx-recovery-action" { return view as? NSButton }
+            return view.subviews.compactMap { retry(in: $0) }.first
+        }
+        let button = try XCTUnwrap(retry(in: panel))
+        button.performClick(nil)
+        assertFollows(panel, ["lx_gpu_recovery_retrying"])
+        XCTAssertFalse(button.isEnabled)
+        XCTAssertTrue(page.recoveryPanel === panel)
+        XCTAssertTrue(words(panel).contains("E_TIMEOUT"))
+    }
+
     func testTheSidebarFollows() {
         let sidebar = SidebarView(frame: NSRect(x: 0, y: 0, width: 240, height: 600))
         sidebar.setBrowserRootVisible(true)

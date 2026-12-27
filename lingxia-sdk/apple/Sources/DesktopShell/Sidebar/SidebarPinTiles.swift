@@ -4,12 +4,20 @@ import CLingXiaRustAPI
 
 @MainActor
 func showShellPinLimitAlert() {
+    shellPinLimitAlert().runModal()
+}
+
+@MainActor
+func shellPinLimitAlert() -> NSAlert {
     let alert = NSAlert()
     alert.alertStyle = .informational
-    alert.messageText = L10n.string("lx_shell_pin_limit_title")
-    alert.informativeText = L10n.string("lx_shell_pin_limit_message")
-    alert.addButton(withTitle: L10n.string("lx_common_ok"))
-    alert.runModal()
+    let ok = alert.addButton(withTitle: "")
+    alert.followLanguage {
+        $0.messageText = L10n.string("lx_shell_pin_limit_title")
+        $0.informativeText = L10n.string("lx_shell_pin_limit_message")
+        ok.title = L10n.string("lx_common_ok")
+    }
+    return alert
 }
 
 /// URL normalization helper shared by sidebar site Pins and tabs.

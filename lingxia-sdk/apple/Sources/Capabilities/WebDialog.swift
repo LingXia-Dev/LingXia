@@ -68,9 +68,11 @@ final class WebDialog: NSObject {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = shortened(message)
-        alert.addButton(withTitle: L10n.string("lx_common_ok"))
+        alert.addButton(withTitle: "").followLanguage { $0.title = L10n.string("lx_common_ok") }
         if kind != .alert {
-            alert.addButton(withTitle: L10n.string("lx_common_cancel")).keyEquivalent = "\u{1b}"
+            let cancel = alert.addButton(withTitle: "")
+            cancel.followLanguage { $0.title = L10n.string("lx_common_cancel") }
+            cancel.keyEquivalent = "\u{1b}"
         }
         var field: NSTextField?
         if kind == .prompt {

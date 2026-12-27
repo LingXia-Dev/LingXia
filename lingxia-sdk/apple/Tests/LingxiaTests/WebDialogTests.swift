@@ -56,6 +56,24 @@ final class WebDialogTests: XCTestCase {
         XCTAssertEqual(page.answers, [Answered(accepted: true, text: "guest")])
     }
 
+    func testAPromptChangesLanguageWithoutLosingTheAnswer() throws {
+        let ask = L10n.askLanguage
+        defer { L10n.askLanguage = ask }
+        L10n.askLanguage = { "en-US" }
+        let page = Page()
+        defer { page.window.close() }
+        let dialog = try XCTUnwrap(page.show(.prompt, text: "guest"))
+        let field = try XCTUnwrap(dialog.alert.accessoryView as? NSTextField)
+        field.stringValue = "edited"
+        L10n.askLanguage = { "zh-CN" }
+        NotificationCenter.default.post(name: Lingxia.displayLanguageDidChangeNotification, object: nil)
+        XCTAssertEqual(dialog.alert.buttons.map(\.title), [L10n.string("lx_common_ok"), L10n.string("lx_common_cancel")])
+        XCTAssertEqual(dialog.alert.buttons[1].keyEquivalent, "\u{1b}")
+        XCTAssertTrue(page.answers.isEmpty)
+        dialog.alert.buttons[0].performClick(nil)
+        XCTAssertEqual(page.answers, [Answered(accepted: true, text: "edited")])
+    }
+
     func testEveryDialogOfAPageComesDownUnanswered() throws {
         let page = Page()
         defer { page.window.close() }
