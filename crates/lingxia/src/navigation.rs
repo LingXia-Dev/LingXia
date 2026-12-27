@@ -94,44 +94,40 @@ fn spawn_open_lxapp_page(
     page: Option<String>,
     query: serde_json::Value,
 ) -> Result<(), String> {
-    std::mem::drop(crate::task::spawn(async move {
-        if let Err(error) = open_lxapp_page(&appid, page.as_deref(), &query).await {
-            log::warn!("navigation could not open {appid}: {error}");
-            service::report_unavailable(&NavigationError::unavailable(error));
-        }
-    }));
+    let options = lxapp::LxAppStartupOptions::for_page(page.as_deref(), Some(&query))?
+        .set_release_type(lxapp::resolve_open_channel(&appid, None));
+    std::mem::drop(crate::task::spawn(open_or_say(appid, options)));
     Ok(())
 }
 
-/// Same steps `lx.nav.go({ app })` takes, minus the caller's lxapp.
-async fn open_lxapp_page(
-    appid: &str,
-    page: Option<&str>,
-    query: &serde_json::Value,
-) -> Result<(), String> {
-    let release_type = lxapp::resolve_open_channel(appid, None);
-    lxapp::prepare_lxapp_open(appid, release_type)
-        .await
-        .inspect_err(lxapp::notify_lxapp_open_blocked)
-        .map_err(|error| error.to_string())?;
-    let _ = lxapp::ensure_lxapp(appid, release_type).map_err(|error| error.to_string())?;
-    let options = lxapp::LxAppStartupOptions::for_page(page, Some(query))?;
-    // Already docked in an aside: an app target opens in main, which an lxapp
-    // holding the aside cannot take. Bring the aside back where it is and ask
-    // it for the page there.
-    if let Some(app) = lxapp::try_get(appid)
-        && let Some(panel_id) = app.open_panel_id()
-    {
-        app.set_shell_surface_visible(&panel_id, true, None, None)
-            .await
-            .map_err(|error| error.to_string())?;
-        return app
-            .deliver_reopen(options)
-            .map_err(|error| error.to_string());
+/// Open what a person pressed outside the lxapps, a link or a notification, and tell them when
+/// it does not open.
+pub(crate) async fn open_or_say(appid: String, options: lxapp::LxAppStartupOptions) {
+    if let Err(error) = lxapp::prepare_lxapp_open(&appid, options.release_type).await {
+        if !lxapp::notify_lxapp_open_blocked(&error) {
+            say_unavailable(&appid, error);
+        }
+        return;
     }
-    lxapp::open_lxapp(appid, options)
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    match lxapp::reopen_in_place(&appid, &options).await {
+        Ok(true) => return,
+        Ok(false) => {}
+        Err(error) => return say_unavailable(&appid, error),
+    }
+    // A cold open waits for the launch decision; keep the executor free while it does.
+    let target = appid.clone();
+    let opened = crate::task::spawn_blocking(move || lxapp::open_lxapp(&target, options)).await;
+    match opened {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => say_unavailable(&appid, error),
+        Err(error) => say_unavailable(&appid, error),
+    }
+}
+
+fn say_unavailable(appid: &str, error: impl std::fmt::Display) {
+    service::report_unavailable(&NavigationError::unavailable(format!(
+        "could not open {appid}: {error}"
+    )));
 }
 
 fn validate_lxapp_page(appid: &str, page: Option<&str>) -> Result<(), NavigationError> {

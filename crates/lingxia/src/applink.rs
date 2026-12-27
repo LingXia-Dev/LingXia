@@ -33,20 +33,9 @@ fn open_target(target: AppLinkTarget) -> i32 {
         .set_release_type(release_type)
         .set_link_url(target.url);
 
-    std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
-        if let Err(err) = lxapp::prepare_lxapp_open(&appid, release_type).await {
-            lxapp::notify_lxapp_open_blocked(&err);
-            return;
-        }
-        // A cold open waits for the launch decision; keep the executor free while it does.
-        let opened = crate::task::spawn_blocking(move || {
-            lxapp::open_lxapp(&appid, options).map_err(|err| (appid, err))
-        })
-        .await;
-        if let Ok(Err((appid, err))) = opened {
-            log::warn!("AppLink open failed for {}: {}", appid, err);
-        }
-    }));
+    std::mem::drop(crate::task::spawn(crate::navigation::open_or_say(
+        appid, options,
+    )));
     1
 }
 
