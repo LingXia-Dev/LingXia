@@ -1921,7 +1921,8 @@ jobs:
     if: ${{ needs.changes.outputs.rust_test == 'true' }}
     name: Test
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Without a build cache: 18 min to build, 8 for the tests, 3 to set up, then the examples.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
 
