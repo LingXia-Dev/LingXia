@@ -7284,10 +7284,10 @@ pub(crate) fn has_main_on_screen(appid: &str) -> bool {
         .is_some_and(|key| key.split_once(':').is_some_and(|(main, _)| main == appid))
 }
 
-/// The app opened something in the main area: what is `newly_shown` there brings the window in
-/// front, what it shows already by [`workspace::follows_the_user`].
+/// The app opened something in the main area or the side panel: what is `newly_shown` there brings
+/// the window in front, what it shows already by [`workspace::follows_the_user`].
 #[cfg(feature = "components")]
-pub(crate) fn come_forward_for_main(newly_shown: bool) {
+pub(crate) fn come_forward_for_shown(newly_shown: bool) {
     let Some(window) = primary_host_window_handle() else {
         return;
     };

@@ -130,7 +130,7 @@ impl WindowsShell for SdkShell {
             return;
         }
         let _ = appid;
-        crate::window_host::come_forward_for_main(newly_shown);
+        crate::window_host::come_forward_for_shown(newly_shown);
     }
 
     fn main_shown(&self, appid: &str) {
@@ -140,6 +140,10 @@ impl WindowsShell for SdkShell {
         }
         #[cfg(not(feature = "shell-chrome"))]
         let _ = appid;
+    }
+
+    fn aside_shown(&self, newly_shown: bool) {
+        crate::window_host::come_forward_for_shown(newly_shown);
     }
 
     fn present_layout(&self, plan: &LayoutPresentationPlan) {

@@ -540,10 +540,10 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
   window, and takes no keyboard.
 - A window that is on screen comes over another program for the same presses, and for one thing
   the app does by itself: `lx.control.workspace.open` or a declared surface puts something new into
-  the main area. What the main area shows already stays behind, however it got there, and so do an
-  lxapp shown by `lx.nav.go({ app })`, the main left by a close and the one left by a move to the
-  side. `lx.control.activate()` brings the app in front at any time. A dev session keeps the window
-  behind in all these cases. The side panel does not follow this yet: there it differs by system.
+  the main area or the side panel, an lxapp once its page shows. What shows there already stays
+  behind, however it got there, and so do an lxapp shown by `lx.nav.go({ app })`, the main left by
+  a close and the one left by a move to the side. `lx.control.activate()` brings the app in front
+  at any time. A dev session keeps the window behind in all these cases.
 - The layout lists the floats lowest first, as they were opened. A press raises a float over the
   others, for its return with the lxapp too; one that lies under a modal float, or is modal,
   stays where it is.

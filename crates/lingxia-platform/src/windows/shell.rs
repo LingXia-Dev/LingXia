@@ -42,6 +42,9 @@ pub trait WindowsShell: Send + Sync + 'static {
     fn activate_main(&self, appid: &str, newly_shown: bool);
     /// The page of `appid` is in the main area now, by an open or a navigation.
     fn main_shown(&self, appid: &str);
+    /// The app opened an lxapp in the side panel, and it shows there: `newly_shown`, or before
+    /// that already.
+    fn aside_shown(&self, newly_shown: bool);
     /// The shared layout plan, after the platform placed its own surfaces.
     fn present_layout(&self, plan: &LayoutPresentationPlan);
     /// `Some` when the shell kept the request in the app (a browser tab); `None` hands

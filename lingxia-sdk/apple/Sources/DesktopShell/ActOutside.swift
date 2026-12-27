@@ -19,8 +19,8 @@ struct ActOutside {
     }
 
     /// Whether the window comes in front for something the app opened: as the answer to the user,
-    /// or in the app the user is in. With `nothingNew`, a main the window shows already, it never
-    /// comes over another program. Otherwise one that is `putAway`, in the Dock or closed, stays
+    /// or in the app the user is in. With `nothingNew`, a main or an aside the window shows
+    /// already, it never comes over another program. Otherwise one that is `putAway`, in the Dock or closed, stays
     /// there, and one that is up stays where it is while a dev session drives the app.
     /// A `float` never comes over another program by itself, it would take what is typed there.
     mutating func bringsForward(

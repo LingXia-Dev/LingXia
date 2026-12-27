@@ -3659,7 +3659,7 @@
       "entry": "global",
       "audience": "controlApp",
       "summary": "Open a surface declared in `lingxia.yaml`.",
-      "description": "Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp\nresolves to that app's `AppSurface`; narrow on `kind`. One that is\nnew in the main area brings the window in front, as with `open`.",
+      "description": "Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp\nresolves to that app's `AppSurface`; narrow on `kind`. One that is\nnew in the main area or the side panel brings the window in front, as with `open`.",
       "signatures": [
         {
           "text": "openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>",
@@ -15918,7 +15918,7 @@
           "type": "\"main\" | \"aside\"",
           "required": true,
           "summary": "`main` takes the primary content area; `aside` a companion region beside it.",
-          "description": "`main` takes the primary content area; `aside` a companion region beside it. An lxapp that\nis new in the main area brings a window that is on screen in front of other programs. One\nthat shows there already does not, and neither does `lx.nav.go({ app })`;\n`lx.control.activate()` brings it in front at any time. Under `lingxia dev` the app stays\nbehind in all these cases."
+          "description": "`main` takes the primary content area; `aside` a companion region beside it. An lxapp that\nis new in either brings a window that is on screen in front of other programs. One\nthat shows there already does not, and neither does `lx.nav.go({ app })`;\n`lx.control.activate()` brings it in front at any time. Under `lingxia dev` the app stays\nbehind in all these cases."
         },
         {
           "name": "edge",
@@ -21237,7 +21237,7 @@
           "type": "(id: string, options?: OpenDeclaredOptions) => Promise<DeclaredSurface | AppSurface>",
           "required": true,
           "summary": "Open a surface declared in `lingxia.yaml`.",
-          "description": "Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp\nresolves to that app's `AppSurface`; narrow on `kind`. One that is\nnew in the main area brings the window in front, as with `open`.",
+          "description": "Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp\nresolves to that app's `AppSurface`; narrow on `kind`. One that is\nnew in the main area or the side panel brings the window in front, as with `open`.",
           "tags": {
             "throws": [
               {

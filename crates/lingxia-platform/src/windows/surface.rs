@@ -92,6 +92,9 @@ pub(super) fn show_webtag_window(
     panel_id: String,
 ) {
     if open_mode == LxAppOpenMode::Panel {
+        if aside_view().asks(&panel_id) {
+            tell_aside_shown(false);
+        }
         remember_runtime_lxapp_aside(&panel_id, webtag.clone(), surface_title.clone());
     }
     let request_key = show_request_key(&webtag, open_mode, &panel_id);
@@ -268,6 +271,7 @@ pub(super) fn hide_lxapp_window(appid: &str, session_id: u64) {
         })
         .unwrap_or_default();
     for panel_id in removed_panel_ids {
+        aside_view().forgets(&panel_id);
         invalidate_show_request(&format!("panel:{panel_id}"));
     }
     for webtag in lingxia_webview::platform::windows::list_content_webtags() {
@@ -327,6 +331,57 @@ fn tell_main_shown(webtag: &WebTag) {
     if let Some(shell) = super::shell::shell() {
         shell.main_shown(&webtag.extract_appid());
     }
+}
+
+fn tell_aside_shown(newly_shown: bool) {
+    if let Some(shell) = super::shell::shell() {
+        shell.aside_shown(newly_shown);
+    }
+}
+
+/// The lxapp the side panel shows, and the one the app asked for that has no page there yet.
+#[derive(Debug, Default)]
+struct AsideView {
+    shown: Option<String>,
+    asked: Option<String>,
+}
+
+impl AsideView {
+    /// The app opens `id`. Whether the panel shows it already.
+    fn asks(&mut self, id: &str) -> bool {
+        let shown = self.shown.as_deref() == Some(id);
+        self.asked = (!shown).then(|| id.to_string());
+        shown
+    }
+
+    /// A plan has the lxapp `active` in front in the panel, its page `presented` or still to
+    /// come. Whether it is one the app asked for that shows only now.
+    fn shows(&mut self, active: Option<&str>, presented: bool) -> bool {
+        // An lxapp that starts anew has no page for a while, and is nothing new then.
+        if presented || self.shown.as_deref() != active {
+            self.shown = active.filter(|_| presented).map(str::to_string);
+        }
+        presented
+            && self
+                .asked
+                .take_if(|asked| Some(asked.as_str()) == active)
+                .is_some()
+    }
+
+    fn forgets(&mut self, id: &str) {
+        self.asked.take_if(|asked| asked == id);
+    }
+}
+
+static ASIDE_VIEW: Mutex<AsideView> = Mutex::new(AsideView {
+    shown: None,
+    asked: None,
+});
+
+fn aside_view() -> std::sync::MutexGuard<'static, AsideView> {
+    ASIDE_VIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Stop hosting the lxapp aside `panel_id` without hiding its page, which is
@@ -856,6 +911,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         lingxia_windows_contract::set_aside_panel_maximized(ASIDE_PANEL_ID, false);
         lingxia_windows_contract::set_aside_panel_collapsed(ASIDE_PANEL_ID, None);
         forget_lxapp_aside_focus_state();
+        aside_view().shows(None, false);
         hide_all_runtime_lxapp_asides();
         return false;
     };
@@ -867,6 +923,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         lingxia_windows_contract::set_aside_panel_collapsed(ASIDE_PANEL_ID, None);
         set_aside_panel_tabs(ASIDE_PANEL_ID, Vec::new());
         forget_lxapp_aside_focus_state();
+        aside_view().shows(None, false);
         hide_all_runtime_lxapp_asides();
         return false;
     }
@@ -973,6 +1030,10 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         let _ = hide_host_panel(ASIDE_PANEL_ID);
     }
     refresh_aside_panel(ASIDE_PANEL_ID);
+    let in_front = active_id.filter(|_| slot.visible && !active_is_web);
+    if aside_view().shows(in_front, active_presented) {
+        tell_aside_shown(true);
+    }
     match lxapp_aside_focus_transition(LxappAsideFocusState {
         collapsed: slot.collapsed,
         maximized: slot.visible && slot.maximized,
@@ -1980,9 +2041,9 @@ mod tests {
     }
 
     use super::{
-        HashMap, LxappAsideFocus, LxappAsideFocusState, RetargetedLxappAside, RuntimeLxappAside,
-        WebTag, lxapp_aside_focus_for, retarget_runtime_lxapp_aside, runtime_lxapp_aside_hosting,
-        should_hide_runtime_lxapp_aside,
+        AsideView, HashMap, LxappAsideFocus, LxappAsideFocusState, RetargetedLxappAside,
+        RuntimeLxappAside, WebTag, lxapp_aside_focus_for, retarget_runtime_lxapp_aside,
+        runtime_lxapp_aside_hosting, should_hide_runtime_lxapp_aside,
     };
     use super::{
         LayoutPresentationPlan, PENDING_PRESENTS, SURFACES, SurfaceContent, SurfaceInteraction,
@@ -2073,5 +2134,30 @@ mod tests {
             "lingxia-chat",
             Some("lingxia-chat"),
         ));
+    }
+
+    #[test]
+    fn only_what_is_new_in_the_side_panel_counts_and_once_its_page_shows() {
+        let mut view = AsideView::default();
+        assert!(!view.asks("notes"));
+        assert!(!view.shows(Some("notes"), false), "its page is to come");
+        assert!(view.shows(Some("notes"), true));
+        assert!(!view.shows(Some("notes"), true), "a later plan");
+        // Shown already, also while it starts anew.
+        assert!(view.asks("notes"));
+        assert!(!view.shows(Some("notes"), false));
+        assert!(!view.shows(Some("notes"), true));
+        assert!(view.asks("notes"));
+        // Behind another one of the panel, or with the panel gone, it is new again.
+        assert!(!view.asks("chat"));
+        assert!(view.shows(Some("chat"), true));
+        assert!(!view.asks("notes"));
+        assert!(view.shows(Some("notes"), true));
+        assert!(!view.shows(None, false));
+        assert!(!view.asks("notes"));
+        // What the person brings up themselves is not what the app asked for.
+        assert!(!view.shows(Some("chat"), true));
+        view.forgets("notes");
+        assert!(!view.shows(Some("notes"), true), "closed before it showed");
     }
 }

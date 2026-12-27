@@ -1330,7 +1330,7 @@ pub(crate) fn request_lxapp_main_activation(appid: &str, newly_shown: bool) {
     // Before the look at the screen: the page may get there meanwhile, and then finds the ask.
     requested_lxapp_main().ask(appid, newly_shown);
     if !newly_shown {
-        crate::window_host::come_forward_for_main(false);
+        crate::window_host::come_forward_for_shown(false);
         return;
     }
     #[cfg(feature = "browser-runtime")]
@@ -1341,7 +1341,7 @@ pub(crate) fn request_lxapp_main_activation(appid: &str, newly_shown: bool) {
         && crate::window_host::has_main_on_screen(appid)
         && requested_lxapp_main().take_raise(appid)
     {
-        crate::window_host::come_forward_for_main(true);
+        crate::window_host::come_forward_for_shown(true);
     }
 }
 
@@ -1365,7 +1365,7 @@ fn answer_lxapp_main_activation(appid: &str, raises: bool) {
         reveal_and_sync_sidebar(&owner_appid, appid);
     }
     if raises {
-        crate::window_host::come_forward_for_main(true);
+        crate::window_host::come_forward_for_shown(true);
     }
 }
 
@@ -4102,6 +4102,10 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     }
 
     for mut request in native_panels {
+        // Declared as a side panel, opened in the main area.
+        if plan.active_main_id.as_deref() == Some(request.panel_id.as_str()) {
+            continue;
+        }
         if Some(request.panel_id.as_str()) == active {
             if let Some(edge) = edge {
                 request.position = panel_position_from_edge(edge);
@@ -6694,9 +6698,16 @@ fn present_main_surface_inner(
 ) -> Result<(), String> {
     #[cfg(feature = "browser-runtime")]
     let mut completion = completion;
-    let content = owner
-        .main_surface_content(surface_id)
-        .ok_or_else(|| format!("unknown main surface: {surface_id}"))?;
+    let content = match owner.main_surface_content(surface_id) {
+        Some(content) => content,
+        // A declared side panel. As on macOS, only a terminal can take the main area instead.
+        None => match panel_target_for_id(surface_id) {
+            Some(PanelTarget::Terminal(request)) => {
+                return present_aside_terminal_as_main(owner, request, completion);
+            }
+            _ => return Err(format!("unknown main surface: {surface_id}")),
+        },
+    };
     let result = crate::window_host::with_host_layout_batch(|| match content {
         lingxia_surface::SurfaceContent::Lxapp { app_id, path } => {
             clear_browser_presentation();
@@ -6776,6 +6787,53 @@ fn present_main_surface_inner(
                 .map_err(|error| Error::internal(error.clone())),
         );
     }
+    result
+}
+
+/// Opens the terminal declared as a side panel in the main area instead. It has no node in the
+/// graph before its first open, so the graph gets it as a main here.
+fn present_aside_terminal_as_main(
+    owner: &LxApp,
+    request: TerminalPanelRequest,
+    completion: Option<ManagedSurfaceCompletion>,
+) -> Result<(), String> {
+    let id = request.panel_id;
+    let content = lingxia_surface::SurfaceContent::Native {
+        capability: "terminal".to_string(),
+        instance_key: None,
+    };
+    let result = crate::window_host::with_host_layout_batch(|| {
+        if !open_managed_native_surface(&id, "terminal", None, "main", "") {
+            return Err(format!("terminal is unavailable: {id}"));
+        }
+        let mut presentation = lingxia_surface::SurfacePresentation::for_content(&content);
+        presentation.automatic_title = Some(lingxia_logic::i18n::t(
+            lingxia_logic::I18nKey::TerminalTitle,
+        ));
+        presentation.capabilities.rename = true;
+        let opened = owner
+            .open_host_main(lxapp::HostMainSurfaceRegistration {
+                id: id.clone(),
+                content,
+                presentation,
+            })
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+        // It is still declared as a side panel, and returns to its edge.
+        owner.register_host_native_aside_declaration(&id, "terminal", panel_edge(request.position));
+        if opened.is_err()
+            && let Err(error) = hide_host_panel(&id)
+        {
+            log::warn!("the terminal {id} stays in the main area: {error}");
+        }
+        opened
+    });
+    PresentationCompletion(completion).finish(
+        result
+            .as_ref()
+            .map(|_| ())
+            .map_err(|error| Error::internal(error.clone())),
+    );
     result
 }
 
@@ -8517,7 +8575,7 @@ fn open_in_main_area(owner: &LxApp, surface_id: &str, open: impl FnOnce() -> boo
     let shown = main_area_shows(owner, surface_id);
     let opened = open();
     if opened {
-        crate::window_host::come_forward_for_main(!shown);
+        crate::window_host::come_forward_for_shown(!shown);
     }
     opened
 }
@@ -8618,6 +8676,7 @@ fn set_managed_surface_visible_inner(
     }
     if shell_surface_is_active(panel_id) && position_override.is_none() {
         sync_shell_layout(&owner_appid);
+        crate::window_host::come_forward_for_shown(false);
         let mut completion = PresentationCompletion(completion);
         completion.finish(Ok(()));
         return true;
@@ -8627,6 +8686,7 @@ fn set_managed_surface_visible_inner(
             owner.focus_shell_surface(panel_id);
         }
         sync_shell_layout(&owner_appid);
+        crate::window_host::come_forward_for_shown(true);
         let mut completion = PresentationCompletion(completion);
         completion.finish(Ok(()));
         return true;
@@ -9087,6 +9147,7 @@ fn panel_item_for_lxapp(
 }
 
 fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(), String> {
+    let shown = shell_surface_is_active(&request.panel_id);
     let position = panel_position(request.position);
     let title = if request.label.trim().is_empty() {
         "Terminal"
@@ -9101,7 +9162,7 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
         crate::window_host::give_keyboard_to_host_panel(&request.panel_id);
         register_managed_native_aside(appid, &request.panel_id, request.position);
         sync_shell_layout(appid);
-        sync_shell_owner_host_layout(appid);
+        sync_shell_owner_host_layout(appid, !shown);
         return Ok(());
     }
     if let Err(err) =
@@ -9116,11 +9177,11 @@ fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(),
     }
     register_managed_native_aside(appid, &request.panel_id, request.position);
     sync_shell_layout(appid);
-    sync_shell_owner_host_layout(appid);
+    sync_shell_owner_host_layout(appid, !shown);
     Ok(())
 }
 
-fn sync_shell_owner_host_layout(appid: &str) {
+fn sync_shell_owner_host_layout(appid: &str, newly_shown: bool) {
     let Some(window) = owner_window_handle(appid) else {
         return;
     };
@@ -9128,7 +9189,7 @@ fn sync_shell_owner_host_layout(appid: &str) {
     // its standalone HWND is hidden. Native panels belong to the shell owner,
     // so explicitly refresh that HWND instead of relying on global focus.
     crate::window_host::request_host_window_layout(WindowsHostWindow { window });
-    crate::window_host::come_forward_for_open(window);
+    crate::window_host::come_forward_for_shown(newly_shown);
 }
 
 fn register_managed_aside(

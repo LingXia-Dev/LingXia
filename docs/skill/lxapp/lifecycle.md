@@ -146,6 +146,9 @@ page instance. They advance independently.
   App `onShow` starts before the page's, and the page's `onHide` before the App's. Phones promise
   no order between the two: set what a page's `onShow` reads in `onLaunch` or a store.
 
+- **What is new comes in front.** An lxapp or declared surface that is new in the main area or the
+  side panel brings a window that is on screen in front of other programs; one that shows there
+  already leaves the window where it is, and `lx.control.activate()` brings it.
 - **An aside does not hide the main.** `lx.control.workspace.open({ app: id }, { placement: 'aside' })`
   opens beside the main, which gets no `onHide`. Collapsing a docked aside is
   a page event, not an App event: the aside lxapp's App hooks stay quiet (see

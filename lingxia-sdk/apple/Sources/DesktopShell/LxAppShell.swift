@@ -509,6 +509,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         if hasShown { orderFrontForOpen(nothingNew: nothingNew) } else { show() }
     }
 
+    /// The same for what opens in the side panel. To be asked before the layout shows it there.
+    func showForOpen(inSidePanel id: String) {
+        showForOpen(nothingNew: workspaceManager.isPanelVisible(id: id))
+    }
+
     public func hide() {
         // The user's act was to close it.
         _ = Self.actOutside.take()
@@ -1884,8 +1889,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         raise()
     }
 
-    /// The app opened something in the window, which stays where the user put it. `nothingNew`: a
-    /// main it shows already.
+    /// The app opened something in the window, which stays where the user put it. `nothingNew`:
+    /// the main area or the side panel shows it already.
     func orderFrontForOpen(nothingNew: Bool = false, float: Bool = false) {
         guard Self.actOutside.bringsForward(
             putAway: isPutAway,

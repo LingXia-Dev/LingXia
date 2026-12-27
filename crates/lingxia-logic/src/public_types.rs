@@ -2210,7 +2210,7 @@ true
         type OpenAppOptions = r###"{
     /**
      * `main` takes the primary content area; `aside` a companion region beside it. An lxapp that
-     * is new in the main area brings a window that is on screen in front of other programs. One
+     * is new in either brings a window that is on screen in front of other programs. One
      * that shows there already does not, and neither does `lx.nav.go({ app })`;
      * `lx.control.activate()` brings it in front at any time. Under `lingxia dev` the app stays
      * behind in all these cases.
@@ -2253,7 +2253,7 @@ true
     /**
      * Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp
      * resolves to that app's `AppSurface`; narrow on `kind`. One that is
-     * new in the main area brings the window in front, as with `open`.
+     * new in the main area or the side panel brings the window in front, as with `open`.
      * @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
      * @throws {E_PERMISSION_DENIED} Options from an lxapp other than the Control app.
      * @throws {E_INVALID_STATE} The root main surface asked to change role: `reason` `'rootSurfaceLocked'`.

@@ -461,6 +461,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             // its appId. Returning false here would fall through to the main
             // tab path — an aside must never enter the sidebar.
             guard let primaryAppId = graphOwnerAppId else { return false }
+            shell.showForOpen(inSidePanel: panelId)
             shell.storeSession(sessionId, for: appId)
             shell.registerPanelWithContent(
                 id: panelId,
@@ -554,6 +555,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             return false
         }
 
+        shell.showForOpen(inSidePanel: panelId)
         shell.storeSession(sessionId, for: appId)
         // Register the aside lxapp panel slot/content (hidden) before mutating
         // the Rust surface graph. The registerHostAside commit below is the only
@@ -646,7 +648,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 managedEdgeOverrides[id] = previousEdge
                 return false
             }
-            shell.showForOpen()
+            shell.showForOpen(inSidePanel: id)
             guard registerHostAside(
                 primaryAppId,
                 id,
@@ -707,6 +709,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             || (nextRole == .aside && nextEdge != previousEdge)
         let wasVisible = visibleSurfaceIDs.contains(id)
         if wasVisible && !presentationChanged && nextRole != .main {
+            shell.showForOpen(nothingNew: true)
             return true
         }
 
@@ -1344,7 +1347,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         if openedSurfaceIDs.contains(surface.id) {
-            shell.showForOpen()
+            shell.showForOpen(inSidePanel: surface.id)
             // The panel is already registered. Re-enter the graph through the
             // commit path so the layout plan places/shows it at the core edge.
             registerHostAsideForSurface(surface)
@@ -1429,7 +1432,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         logTerminal(
             "runtime.openTerminal surface=\(id) position=\(position.rawValue) reused=\(reused) defaultHeight=\(String(format: "%.1f", defaultHeight)) windowFrameBefore=\(lxTerminalRuntimeFormatRect(shell.hostWindow?.frame ?? .zero))"
         )
-        shell.showForOpen()
+        shell.showForOpen(inSidePanel: id)
         let workspace = terminalWorkspaces[id]
             ?? LingXiaTerminalWorkspaceView(surfaceID: id)
         terminalWorkspaces[id] = workspace
@@ -1529,10 +1532,10 @@ final class LxAppMacAppUIRuntime: NSObject {
                     installIndependentPanelOutsideClickMonitorsIfNeeded()
                 }
             } else {
-                shell.showForOpen()
+                shell.showForOpen(nothingNew: mainAreaShows(surface))
             }
         case .aside:
-            shell.showForOpen()
+            shell.showForOpen(inSidePanel: id)
             shell.showPanel(id: id)
         }
     }
