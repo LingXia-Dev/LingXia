@@ -1326,6 +1326,7 @@ mod tests {
 (async () => {
   const host = globalThis.__LINGXIA_AUTOMATION_HOST__;
   const message = (fn) => { try { fn(); return "ok"; } catch (error) { return String(error.message); } };
+  await host.owedFramesPresented();
   const first = host.beginAttempt();
   const twice = message(() => host.beginAttempt());
   const swept = await host.endAttempt(first);
@@ -1334,7 +1335,7 @@ mod tests {
   const second = host.beginAttempt();
   const revoked = await host.revoke("abandoned");
   const after = message(() => host.beginAttempt());
-  return { first, second, twice, swept, again, revoked, after };
+  return { first, second, twice, swept, again, revoked, after, now: host.pageEventsNow() };
 })()
 "#;
         let started = start(&runtime, source, 5_000);
@@ -1347,6 +1348,7 @@ mod tests {
         let output = response.result.expect("result").output.expect("output");
         assert_eq!(output["first"], 1);
         assert_eq!(output["second"], 2);
+        assert!(output["now"].is_number(), "{output}");
         assert!(output["twice"].as_str().unwrap().contains("still open"));
         let none = serde_json::json!({ "routes": 0, "scenarios": 0, "clocks": 0, "droppedTimers": 0, "dialogs": 0, "environments": 0, "systemAnswers": 0 });
         assert_eq!(output["swept"], none);

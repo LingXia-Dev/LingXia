@@ -230,7 +230,9 @@ redacted) as a starting point for scenarios.
 - **Page health fails the test.** A page failing (View error, WebView crash),
   a shown GPU page owing a frame over 1 s, or a page revealed blank fails it
   `E_PAGE_HEALTH`; a test that breaks one on purpose declares
-  `{ expectPageFailure: { page: /re/ } }` (or `{ pageHealth: { frameGap: false } }`).
+  `{ expectPageFailure: { page: /re/ } }` (or `{ pageHealth: { frameGap: false } }`). A test
+  ends once its pages show the frames they owe, so a stall in its last step fails it too;
+  `lxdev logs --grep 'frame gap'` says where the time went.
 - **Logged errors fail the test.** Any error-level log (native, Logic, page
   `console.error`) is `E_UNEXPECTED_ERROR`; declare intended ones with
   `{ expectErrors: [/did not open/] }`.

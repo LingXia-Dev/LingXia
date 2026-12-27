@@ -304,6 +304,16 @@ fn make_host(
         "runsWhileLocked",
         lingxia_platform::screen_session::RUNS_WHILE_LOCKED,
     )?;
+    host.set(
+        "pageEventsNow",
+        JSFunc::new(ctx, || {
+            lxapp::automation::page_events::now_ms().map(|ms| ms as f64)
+        })?,
+    )?;
+    host.set(
+        "owedFramesPresented",
+        JSFunc::new(ctx, lxapp::automation::gpu::owed_frames_presented)?,
+    )?;
     crate::network::attach_host_functions(
         ctx,
         &host,

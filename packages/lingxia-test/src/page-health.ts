@@ -91,6 +91,32 @@ function listEvents(head: string, events: readonly PageEvent[]): string[] {
   return lines;
 }
 
+/** A test's time on the page events' clock; `to` once its events were graded. */
+export interface TestWindow<T> {
+  owner: T;
+  from: number;
+  to?: number;
+}
+
+/**
+ * Takes out the gaps that began in a test that is over: the frame that ends a gap reports it, and
+ * may come in a later test. What began between two tests is left to who reads it.
+ */
+export function partLate<T>(events: readonly PageEvent[], windows: readonly TestWindow<T>[]): {
+  rest: PageEvent[];
+  late: Array<{ owner: T; event: PageEvent }>;
+} {
+  const rest: PageEvent[] = [];
+  const late: Array<{ owner: T; event: PageEvent }> = [];
+  for (const event of events) {
+    const began = event.gapMs === undefined ? undefined : event.atMs - event.gapMs;
+    const window = began === undefined ? undefined : [...windows].reverse().find((each) => each.from <= began);
+    if (window?.to !== undefined && began! <= window.to) late.push({ owner: window.owner, event });
+    else rest.push(event);
+  }
+  return { rest, late };
+}
+
 /** Reads the host's run-wide page events from where the last read stopped. */
 export class PageEventReader {
   private seq = 0;

@@ -700,6 +700,25 @@ impl<F> Main<F> {
             || self.deferred.is_some()
     }
 
+    /// The flight whose frame, or a later one's, shows all this shown page was asked for until
+    /// now; `None` when it owes none. A page yet to draw owes one only once it is shown blank.
+    fn owed_flight(&self) -> Option<u64> {
+        let shows = self.visible
+            && (self.snapshot.is_some() || self.reveal.blank())
+            && !self.disposed
+            && self.failure.is_none()
+            && !self.gave_up()
+            && self.reveal.counts_frames()
+            && !self.interaction.parked();
+        if !shows {
+            return None;
+        }
+        if (self.pending && self.demand_at.is_some()) || (self.reveal.blank() && !self.busy()) {
+            return Some(self.next_flight + 1);
+        }
+        self.busy().then_some(self.next_flight)
+    }
+
     /// The target refused more than [`pump::REFUSED_PRESENTS`] frames in a row: none follows at
     /// once now, an animation's neither.
     fn gave_up(&self) -> bool {
@@ -2083,6 +2102,26 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("data") => self.automation_data(),
             Some("result") => self.automation_result(request["call"].as_u64().unwrap_or(u64::MAX)),
             Some("inputSeq") => Ok(serde_json::json!({ "seq": self.inner.main().pointer_seq })),
+            // Asked again with the `flight` it answered, until that is null.
+            Some("owedFrame") => {
+                // Without a size, or before its Logic has loaded, no frame can start.
+                let can_draw =
+                    self.inner.lifecycle.frame().is_some()
+                        && self.inner.adapter.environment().is_some_and(|environment| {
+                            environment.width > 0 && environment.height > 0
+                        });
+                if !can_draw {
+                    return Ok(serde_json::json!({ "flight": null }));
+                }
+                let main = self.inner.main();
+                let flight = match request["flight"].as_u64() {
+                    Some(asked) => main
+                        .owed_flight()
+                        .and((main.presented_flight < asked).then_some(asked)),
+                    None => main.owed_flight(),
+                };
+                Ok(serde_json::json!({ "flight": flight }))
+            }
             Some("settle") => {
                 let after = request["after"]
                     .as_u64()

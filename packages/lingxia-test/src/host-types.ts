@@ -31,6 +31,10 @@ export interface AutomationHost {
   screenLocked?: () => boolean | undefined;
   /** Whether GPU pages keep working behind a locked screen. */
   runsWhileLocked?: boolean;
+  /** Now on the clock of the page events' `atMs`; `null` while none are recorded. */
+  pageEventsNow?: () => number | null | undefined;
+  /** Resolves once no shown page owes a frame, at the latest after 10 s. */
+  owedFramesPresented?: () => Promise<void>;
   /**
    * Open a spec attempt: routes, mock scenarios and test clocks installed
    * from now on belong to it. Returns its token.

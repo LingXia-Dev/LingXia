@@ -219,6 +219,28 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         })
     }
 
+    fn frame_presented(&self) -> GpuFuture<()> {
+        // One frame may take seconds there, and is no gap before ten.
+        if is_software_gpu() {
+            return Box::pin(async { Ok(()) });
+        }
+        let native = self.native.clone();
+        Box::pin(async move {
+            let page = GpuAutomation { native };
+            let mut flight = Value::Null;
+            loop {
+                flight = page
+                    .request(json!({"op": "owedFrame", "flight": flight}))
+                    .await?["flight"]
+                    .take();
+                if flight.is_null() {
+                    return Ok(());
+                }
+                tokio::time::sleep(ACT_POLL).await;
+            }
+        })
+    }
+
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
         let key = match &action {
             GpuAction::Press { key } if css.is_empty() => Some(key.clone()),

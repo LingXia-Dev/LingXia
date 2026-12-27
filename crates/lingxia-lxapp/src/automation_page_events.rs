@@ -232,6 +232,13 @@ pub fn read(since: u64) -> Option<(Vec<PageEvent>, u64)> {
     Some((events, dropped))
 }
 
+/// Now on the clock of [`PageEvent::at_ms`]; `None` outside a run.
+pub fn now_ms() -> Option<u64> {
+    ring()
+        .as_ref()
+        .map(|ring| ring.started.elapsed().as_millis() as u64)
+}
+
 /// `VIEW_TIMEOUT: render took too long` → the code and the rest.
 fn split_code(error: &str) -> (Option<String>, String) {
     if let Some((code, rest)) = error.split_once(':') {
@@ -265,11 +272,13 @@ mod tests {
     #[test]
     fn records_only_while_armed_and_counts_what_the_bound_lost() {
         record(event("VIEW_TIMEOUT: before"));
-        assert!(read(0).is_none());
+        assert!(read(0).is_none() && now_ms().is_none());
 
         let token = arm();
+        let before = now_ms().unwrap();
         record(event("VIEW_TIMEOUT: render took too long"));
         let (events, dropped) = read(0).unwrap();
+        assert!((before..=now_ms().unwrap()).contains(&events[0].at_ms));
         assert_eq!(dropped, 0);
         assert_eq!(events[0].code.as_deref(), Some("VIEW_TIMEOUT"));
         assert_eq!(events[0].message, "render took too long");

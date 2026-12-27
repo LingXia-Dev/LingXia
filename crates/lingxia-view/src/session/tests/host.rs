@@ -3790,6 +3790,12 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
         blanks(&host).is_empty(),
         "the blank is measured when it ends"
     );
+    let owes = || {
+        host.automation_request(&serde_json::json!({"op": "owedFrame"}))
+            .unwrap()["flight"]
+            .is_u64()
+    };
+    assert!(owes(), "shown blank, it owes its first frame");
     *host.adapter().clock.lock().unwrap() += Duration::from_millis(400);
     host.adapter()
         .pending
@@ -3798,6 +3804,7 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
     platform.settle(&[&host]);
     assert_eq!(last(&host), ["shown"]);
     assert_eq!(revealed(&host), [true, false]);
+    assert!(!owes());
     let reported = blanks(&host);
     assert_eq!(reported.len(), 1);
     assert!(reported[0] >= Duration::from_millis(400), "{reported:?}");
@@ -3823,6 +3830,28 @@ fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was()
     host.request_frame();
     platform.settle(&[&host]);
     assert_eq!(blanks(&host).len(), 1, "stale is not blank");
+}
+
+#[test]
+fn a_blank_page_whose_logic_is_not_connected_owes_no_frame() {
+    let worker = ViewWorker::spawn("test-owed-no-logic").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render({data}){return h('text',{},`count ${data.count}`)}\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};",
+        ),
+        true,
+    );
+    host.set_visible(true);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    platform.advance(crate::session::host::FIRST_FRAME_WATCHDOG);
+    assert_eq!(revealed(&host), [true], "shown with nothing drawn");
+    let owed = host
+        .automation_request(&serde_json::json!({"op": "owedFrame"}))
+        .unwrap();
+    assert!(owed["flight"].is_null(), "{owed}");
 }
 
 #[test]

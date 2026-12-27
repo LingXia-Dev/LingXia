@@ -115,6 +115,97 @@ test("pageHealth turns a check off; its events are recorded, not graded", async 
   assert.equal(blank.status, "failed");
 });
 
+/** A page-event ring on a clock the tests move; `gap(ms)` reports one that ends now. */
+function clockedEvents(host = {}) {
+  const ring = pageEvents();
+  const clock = { now: 1000 };
+  const gap = (gapMs) => ring.push({ kind: "frame_gap", atMs: clock.now, gapMs, message: `no frame for ${gapMs} ms` });
+  const { events } = installFakeHost(createWorld(), { pageEvents: ring, host: { pageEventsNow: () => clock.now, ...host } });
+  return { clock, gap, notes: () => events.filter((event) => event.type === "diagnostic" && event.phase === "page_health") };
+}
+
+/** The second of three tests sees a gap `gapMs` long that ends 100 ms into it; the first is `options`'. */
+async function lateGap(gapMs, options = {}) {
+  const { clock, gap, notes } = clockedEvents();
+  lxTest("asks", options, async () => { clock.now += 2000; });
+  lxTest("next", async () => {
+    clock.now += 100;
+    gap(gapMs);
+    clock.now += 5000;
+  });
+  lxTest("last", async () => {});
+  return { report: await run(), notes: notes() };
+}
+
+test("a test waits for the frame its last step made a page owe, and fails for the gap", async () => {
+  const waits = [];
+  const host = clockedEvents({ async owedFramesPresented() {
+    waits.push(host.clock.now);
+    if (waits.length > 1) return;
+    host.clock.now += 3100;
+    host.gap(3000);
+  } });
+  lxTest("stalls at its end", async () => {});
+  lxTest("exempt", { pageHealth: { frameGap: false } }, async () => {});
+  lxTest("next", async () => {});
+  const report = await run();
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["failed", "passed", "passed"]);
+  assert.equal(report.cases[0].error.code, "E_PAGE_HEALTH");
+  assert.equal(report.cases[0].page_health.events[0].gap_ms, 3000);
+  assert.equal(waits.length, 2, "a test that turned the check off waits for nothing");
+});
+
+test("a gap that ended after its test is noted there, counted, and fails no test", async () => {
+  const { report, notes } = await lateGap(1400);
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "passed", "passed"]);
+  const [asks, next] = report.cases;
+  assert.equal(asks.page_health.events[0].late, true);
+  assert.equal(asks.page_health.events[0].gap_ms, 1400);
+  assert.equal(next.page_health, undefined);
+  assert.deepEqual(report.page_health.late.map((entry) => entry.test), ["asks"]);
+  assert.equal(report.page_health.events, 0);
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].level, "warn", "a warning does not fail the run");
+  assert.match(notes[0].message, /asked for in "asks" came 1400 ms later/);
+});
+
+test("a late gap of a test that turned the check off stays off", async () => {
+  const { report, notes } = await lateGap(1400, { pageHealth: { frameGap: false } });
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "passed", "passed"]);
+  const [late] = report.cases[0].page_health.events;
+  assert.deepEqual([late.late, late.opted_out], [true, true]);
+  assert.equal(report.page_health, undefined);
+  assert.deepEqual(notes, []);
+});
+
+test("a gap that began in the running test fails it", async () => {
+  const { report } = await lateGap(50);
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "failed", "passed"]);
+  assert.equal(report.cases[1].error.code, "E_PAGE_HEALTH");
+});
+
+for (const [options, status] of [[{}, "failed"], [{ pageHealth: { frameGap: false } }, "passed"]]) {
+  test(`a gap that began between two tests is graded by the one it ends in: ${status}`, async () => {
+    const host = clockedEvents({ async endAttempt() { return {}; }, beginAttempt: () => 1 });
+    lxTest("first", async () => { host.clock.now += 1000; });
+    // The clock moves on once the first test's events are read, before the second begins.
+    const emit = globalThis.__LINGXIA_AUTOMATION_HOST__.emit;
+    let began = 0;
+    globalThis.__LINGXIA_AUTOMATION_HOST__.emit = (event) => {
+      if (event.type === "case_started") { began = host.clock.now + 100; host.clock.now += 200; }
+      return emit(event);
+    };
+    lxTest("second", options, async () => {
+      host.clock.now += 1500;
+      host.gap(host.clock.now - began);
+    });
+    const report = await run();
+    assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", status]);
+    assert.equal(report.page_health?.outside.length ?? 0, 0);
+    assert.deepEqual(host.notes(), [], "the run itself does not fail");
+  });
+}
+
 test("a page failure between tests names the test before it", async () => {
   // Reads: before the first test, grading "first", before "second".
   const ring = pageEvents((n, self) => { if (n === 3) self.push({ code: "VIEW_TIMEOUT", message: "late" }); });

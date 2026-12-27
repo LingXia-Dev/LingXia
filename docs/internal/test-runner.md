@@ -160,6 +160,14 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   record, and a spec that already failed gets them appended to its error. Between specs either
   fails the run (`page_health` / `error_log` diagnostic, listed in the report's
   `page_health.outside`), since nothing could declare it. Neither is absorbed by `test.fail`.
+  A frame gap belongs to the test in which its frame was asked for (`atMs - gapMs`, against the
+  host's `pageEventsNow()`), though only the frame that ends it reports it. So a test ends by
+  waiting for the frames shown pages owe (`owedFramesPresented()`; nothing when none is owed or
+  the machine draws in software, at most 10 s), and fails for its own stall. What comes later still is
+  noted on that test (`late`), listed in `page_health.late` (`{ test, event }`) and warned of in CI, and fails none.
+  A gap begun between two tests is graded by the test it ends in, else it is `outside`.
+  Beside each frame gap the host's log has a `frame gap N ms:` line with the time per stage. A
+  blocked main thread shows as time to the main thread, to vsync or to the screen.
 - **Actionability & gestures**: locators require a unique match, enabled/editable state, stable
   geometry, and an unobscured hit point before dispatch, retrying transient page-transition errors
   (`E_PAGE_NOT_ACTIVE`, `E_PAGE_NOT_READY`) and element refusals, but **never** retrying an

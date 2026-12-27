@@ -1,5 +1,6 @@
 //! A real press waits on the page: `settle` after the input seq read before it is done only
 //! once the page took that input and committed what it did, and fails when no input came.
+//! `owedFrame` names the frame a shown page still owes, whoever asked for it.
 use super::*;
 
 fn count(host: &ViewHost<Fake>) -> String {
@@ -67,4 +68,50 @@ fn a_press_that_never_reaches_the_page_fails_its_settle() {
         "{error}"
     );
     assert_eq!(count(&host), "0");
+}
+
+#[test]
+fn a_shown_page_owes_a_frame_only_until_it_presents() {
+    let worker = ViewWorker::spawn("test-owed-frame").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker);
+    let owed = |flight: &serde_json::Value| {
+        host.automation_request(&serde_json::json!({"op": "owedFrame", "flight": flight}))
+            .unwrap()["flight"]
+            .take()
+    };
+    let none = serde_json::Value::Null;
+    assert_eq!(owed(&none), none, "an idle page owes nothing");
+    tap(&host, 40.0, 20.0);
+    let flight = owed(&none);
+    assert!(flight.is_u64(), "{flight}");
+    assert_eq!(owed(&flight), flight, "not presented yet");
+    platform.settle(&[&host]);
+    assert_eq!(count(&host), "1");
+    assert_eq!(owed(&flight), none);
+    tap(&host, 40.0, 20.0);
+    host.set_visible(false);
+    assert_eq!(owed(&none), none, "a hidden page owes nobody a frame");
+}
+
+#[test]
+fn a_page_that_can_draw_nothing_owes_nothing_until_it_can() {
+    let worker = ViewWorker::spawn("test-owed-no-size").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker);
+    let owed = || {
+        host.automation_request(&serde_json::json!({"op": "owedFrame"}))
+            .unwrap()["flight"]
+            .take()
+    };
+    tap(&host, 40.0, 20.0);
+    assert!(owed().is_u64());
+    host.adapter()
+        .environment
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .width = 0;
+    assert!(owed().is_null(), "a target without a size");
 }
