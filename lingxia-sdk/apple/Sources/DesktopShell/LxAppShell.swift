@@ -1908,7 +1908,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         if hasShown { orderFrontForOpen(float: true) }
     }
 
-    private var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
+    var isPutAway: Bool { (window as? LxAppWindow)?.isPutAway == true }
 
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
     /// windows of an already-active app. macOS 14+ may still refuse a

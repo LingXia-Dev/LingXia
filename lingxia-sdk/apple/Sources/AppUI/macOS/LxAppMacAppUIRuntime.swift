@@ -604,8 +604,16 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
     }
 
+    /// Whether a toggle hides `id`. What was open when the window went to the Dock or was closed
+    /// comes back instead. A popover of the menu bar item has a window of its own.
+    private func isOnScreen(_ id: String) -> Bool {
+        guard visibleSurfaceIDs.contains(id) else { return false }
+        if let surface = surfaceById[id], isIndependentPanelSurface(surface) { return true }
+        return shell.window?.isVisible == true && !shell.isPutAway
+    }
+
     private func toggleSurface(id: String, sourceActivatorID: String? = nil) {
-        if visibleSurfaceIDs.contains(id) {
+        if isOnScreen(id) {
             _ = hideManagedSurface(id: id, updateGraph: true)
         } else {
             openSurfaceHandlingError(id: id, sourceActivatorID: sourceActivatorID)
@@ -617,7 +625,7 @@ final class LxAppMacAppUIRuntime: NSObject {
     @discardableResult
     func toggleManagedSurface(id: String) -> Bool {
         if runtimeLxAppPanels[id] != nil {
-            if visibleSurfaceIDs.contains(id) {
+            if isOnScreen(id) {
                 _ = hideManagedSurface(id: id, updateGraph: true)
             } else {
                 _ = openManagedSurface(id: id)
@@ -625,7 +633,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             return true
         }
         guard surfaceById[id] != nil else { return false }
-        if visibleSurfaceIDs.contains(id) {
+        if isOnScreen(id) {
             _ = hideManagedSurface(id: id, updateGraph: true)
         } else {
             _ = openManagedSurface(id: id)
