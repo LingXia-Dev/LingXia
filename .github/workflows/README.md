@@ -29,13 +29,15 @@ Rust tests use `scripts/ci/cargo-test-required.sh` so zero executed tests fail.
 on Linux and Windows; a new file needs no entry.
 
 GitHub keeps 10 GB of caches and drops the one unused for longest, so what one
-run on `main` saves must stay near that, or it drops its own. A job saves a Rust
-cache if every pull request runs it (`Build CLI (linux)`, `Check`, `Control
-security`, `View fuzz smoke`) or if it holds up or serves many others (`Build
-CLI` on macOS and Windows, `Test` for all macOS jobs). The others build without
-one. Pull requests restore from `main`. A manual `automation-windows` run also
-saves the Windows CLI binaries and the host's Rust dependency cache on its
-branch. The test shards share the current run's host artifact and never save
+run on `main` saves must stay near that, or it drops its own. Only these jobs
+save a Rust cache: those every pull request runs (`Build CLI (linux)`, `Check`,
+`Control security`, `View fuzz smoke`), and those that hold up or serve many
+others (`Build CLI` on macOS and Windows, `Test` for all macOS jobs). The others
+build without one, `Android Target` too: it takes four minutes. Gradle's files and the prebuilt WebKit are saved on `main`
+too, by `Android SDK Build` and `Windows Target / lint`: GitHub shows a pull
+request's own cache to nobody else. Pull requests restore from `main`. A manual
+`automation-windows` run also saves the Windows CLI binaries and the host's Rust
+dependency cache on its branch. The test shards share the current run's host artifact and never save
 Rust caches. Dev-profile builds carry `line-tables-only` debuginfo workflow-wide
 to keep those archives and link times small. CLI binary caches remain
 fingerprinted by source inputs, runner OS/architecture and toolchain. Resolve
