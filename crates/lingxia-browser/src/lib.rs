@@ -25,7 +25,7 @@ pub use types::{
     BrowserWaitCondition, BrowserWaitResult,
 };
 
-pub const BUILTIN_BROWSER_APPID: &str = "app.lingxia.browser";
+pub const BUILTIN_BROWSER_APPID: &str = lxapp::BROWSER_SYSTEM_APP_ID;
 /// `(url, title)` observer; `title` is empty when no title has been reported
 /// for that URL yet.
 pub type BrowserPageMetadataHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;

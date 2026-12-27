@@ -202,7 +202,7 @@ async fn resolve(appid: &str, channel: LxAppChannel, timeout: Duration) -> HostG
 /// The framework's own lxapps whose reach it fixes rather than leaving to each product.
 const SYSTEM_NETWORK: &[(&str, &[&str])] = &[
     // Terminal settings fetches the Windows ConPTY package and nothing else.
-    ("app.lingxia.terminal-settings", &["api.nuget.org"]),
+    (super::TERMINAL_SETTINGS_APP_ID, &["api.nuget.org"]),
 ];
 
 fn declared_network(appid: &str) -> Option<Vec<String>> {

@@ -93,6 +93,13 @@ const GATE_LOGIC: &str = r#"
         onError({ source }) { heard.push(`failed ${source.hook}`); },
     });"#;
 
+/// What only the host itself opens, here as bundles that are there to be opened.
+const RESERVED: [&str; 3] = [
+    "app.lingxia.browser",
+    "app.lingxia.terminal-settings",
+    lxapp::HOST_SURFACE_OWNER_APP_ID,
+];
+
 fn __lingxia_install_routes() {}
 
 fn store() -> &'static lingxia::testing::TestStore {
@@ -100,9 +107,10 @@ fn store() -> &'static lingxia::testing::TestStore {
     STORE.get_or_init(|| {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
-        for appid in [
+        let ordinary = [
             HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED, PARAMS,
-        ] {
+        ];
+        for appid in ordinary.into_iter().chain(RESERVED) {
             let dir = packages.path().join(appid);
             std::fs::create_dir_all(&dir).unwrap();
             let mut logic = match appid {
@@ -289,6 +297,35 @@ fn stands<'a>(appid: &'a str, expected: &'a [&'a str]) -> impl Future<Output = (
             "{appid} has a page twice, line {line}"
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_opens_an_lxapp_but_none_that_only_the_host_opens() {
+    let _alone = alone().await;
+    for appid in RESERVED.into_iter().chain([CHAT]) {
+        // Its first start installs it; an app with a session is not asked for again.
+        store().make_live(appid).unwrap();
+        ends(appid).await;
+        assert!(lxapp::try_get(appid).is_none(), "{appid} is still live");
+    }
+    lxapp::host::register_builtin_routes();
+    let host = lingxia::test_host!();
+    let page = host.page();
+    let asks = async |appid: &str| {
+        let input = json!({ "appId": appid });
+        page.call::<()>("navigator.navigateToApp", input).await
+    };
+    for appid in RESERVED {
+        let answer = asks(appid).await;
+        let class = lxapp::try_get(appid).map(|app| app.app_session_class());
+        assert_eq!(class, None, "{appid} got a session: {answer:?}");
+        let refusal = answer.unwrap_err();
+        assert_eq!(refusal.code(), "E_NOT_SUPPORTED", "{appid}: {refusal}");
+        assert!(refusal.message().contains("reserved"), "{appid}: {refusal}");
+    }
+    asks(CHAT).await.unwrap();
+    app(CHAT);
+    ends(CHAT).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -148,6 +148,7 @@ host_api_async!(
     NavigateToAppOptions,
     (),
     |lxapp, options, cancel| async {
+        crate::ensure_ordinary_app_target(&options.appid)?;
         if !should_navigate_to_app(&lxapp, &options)? {
             return Ok(());
         }
