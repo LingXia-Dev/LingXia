@@ -318,13 +318,23 @@ fn lays_out_in_row(parent: &Record) -> bool {
 
 /// A replaced element's fixed length on `axis`: its automatic minimum, as in CSS.
 fn replaced_size<T: taffy::style_helpers::FromLength>(record: &Record, axis: usize) -> Option<T> {
-    if !matches!(
+    replaced(record)
+        .then(|| record.number(axis).map(length))
+        .flatten()
+}
+
+fn replaced(record: &Record) -> bool {
+    matches!(
         record.tag,
         tag::IMAGE | tag::VECTOR | tag::VIDEO | tag::WEBVIEW | tag::CANVAS
-    ) {
-        return None;
-    }
-    record.number(axis).map(length)
+    )
+}
+
+/// Whether a replaced element's axis has a size of its own that the other axis's automatic minimum,
+/// carried over by the ratio, must not push past: a percentage or a maximum.
+fn bounded(record: &Record, percent: usize, max: usize) -> bool {
+    replaced(record)
+        && (record.number(percent).is_some() || dimension::<Dimension>(record, max).is_some())
 }
 
 /// Whether a child keeps its parent's flow: the top layer, positioned and hidden boxes leave it.
@@ -692,6 +702,9 @@ pub(crate) fn node_style(
     let border = record.number(field::BORDER_WIDTH).unwrap_or(0.0);
     let [border_top, border_right, border_bottom, border_left] =
         border_edges(record, rtl).map(|id| record.number(id).unwrap_or(border));
+    let ratio = record
+        .number(field::ASPECT_RATIO)
+        .or((record.tag == tag::VIDEO).then_some(16.0 / 9.0));
     let mut style = Style {
         display: if matches!(display, Some("none" | "contents")) {
             Display::None
@@ -918,6 +931,9 @@ pub(crate) fn node_style(
                 } else if let Some(width) = replaced_size(record, field::WIDTH) {
                     // A replaced element (image, vector) keeps its specified size, as CSS's `<img>`.
                     width
+                } else if ratio.is_some() && bounded(record, field::WIDTH_PERCENT, field::MAX_WIDTH)
+                {
+                    length(0.0)
                 } else {
                     auto()
                 }),
@@ -937,6 +953,10 @@ pub(crate) fn node_style(
                         length(0.0)
                     } else if let Some(height) = replaced_size(record, field::HEIGHT) {
                         height
+                    } else if ratio.is_some()
+                        && bounded(record, field::HEIGHT_PERCENT, field::MAX_HEIGHT)
+                    {
+                        length(0.0)
                     } else {
                         auto()
                     },
@@ -1072,9 +1092,7 @@ pub(crate) fn node_style(
             ),
             top: margin_with_bleed(record, field::MARGIN_TOP, bleed_top),
         },
-        aspect_ratio: record
-            .number(field::ASPECT_RATIO)
-            .or((record.tag == tag::VIDEO).then_some(16.0 / 9.0)),
+        aspect_ratio: ratio,
         ..Default::default()
     };
     // An authored size grows by what it paints past its edges, so its content keeps that size.

@@ -69,3 +69,26 @@ fn a_self_stretched_image_fills_its_line() {
     assert_eq!(image("")[2..], [0.0, 0.0]);
     assert_eq!(image("alignSelf:'stretch'")[2..], [300.0, 0.0]);
 }
+
+#[test]
+fn a_ratio_never_pushes_a_video_past_the_width_or_height_it_was_given() {
+    let video = |parent: &str, style: &str| {
+        bounds(
+            &format!(
+                "h('view',{{style:{{width:300,height:400,{parent}}}}},h('video',{{'data-testid':'v',src:'a.mp4',style:{{{style}}}}}))"
+            ),
+            "v",
+        )[2..]
+            .to_vec()
+    };
+    for parent in ["", "flexDirection:'row'"] {
+        assert_eq!(video(parent, "width:'100%',height:240"), [300.0, 240.0]);
+        assert_eq!(video(parent, "width:'50%',height:240"), [150.0, 240.0]);
+        assert_eq!(video(parent, "maxWidth:'100%',height:240"), [300.0, 240.0]);
+        assert_eq!(video(parent, "width:160,height:'10%'"), [160.0, 40.0]);
+        assert_eq!(video(parent, "width:160,maxHeight:50"), [160.0, 50.0]);
+        // Unstretched, one size alone still sets the other.
+        assert_eq!(video(parent, "alignSelf:'start',height:90"), [160.0, 90.0]);
+        assert_eq!(video(parent, "alignSelf:'start',width:160"), [160.0, 90.0]);
+    }
+}
