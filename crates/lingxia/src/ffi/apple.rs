@@ -2527,19 +2527,13 @@ pub fn start_browser_tab_download(
             Some(cookie),
         ) {
             Ok(()) => {
-                log::info!(
-                    "start_browser_tab_download accepted tab_id={} url={}",
-                    tab_id,
-                    url
-                );
+                log::info!("start_browser_tab_download accepted tab_id={tab_id}");
                 true
             }
             Err(err) => {
                 log::warn!(
-                    "start_browser_tab_download failed tab_id={} url={} error={}",
-                    tab_id,
-                    url,
-                    err
+                    "start_browser_tab_download failed tab_id={tab_id} error={}",
+                    err.code()
                 );
                 false
             }
@@ -3121,11 +3115,7 @@ pub fn on_pushlink_received(url: &str, trigger: self::bridge::PushTrigger) -> i3
         self::bridge::PushTrigger::Launch => "Launch",
     };
 
-    log::info!(
-        "[Apple] Push Link received: {} (trigger: {})",
-        url,
-        trigger_name
-    );
+    log::info!("[Apple] Push Link received (trigger: {trigger_name})");
 
     lingxia_service::applink::deliver(url)
 }

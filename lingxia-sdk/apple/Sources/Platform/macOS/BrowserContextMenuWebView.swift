@@ -360,7 +360,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
 
         evaluateJavaScript(js) { result, error in
             guard error == nil else {
-                Self.logger.error("Resolve download candidate JS failed path=\(self.currentPath ?? "-", privacy: .public) error=\(String(describing: error), privacy: .public)")
+                Self.logger.error("Resolve download candidate JS failed path=\(self.currentPath ?? "-", privacy: .public)")
                 completion(nil)
                 return
             }
@@ -383,7 +383,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
                 return
             }
 
-            Self.logger.info("Resolved download candidate path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(candidate.url, privacy: .public)")
+            Self.logger.info("Resolved download candidate path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             completion(candidate)
         }
     }
@@ -394,7 +394,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
 
     private func presentDownloadContextMenu(for event: NSEvent, candidate: DownloadCandidate) {
         pendingDownloadCandidate = candidate
-        Self.logger.info("Presenting custom browser download menu path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(candidate.url, privacy: .public)")
+        Self.logger.info("Presenting custom browser download menu path=\(self.currentPath ?? "-", privacy: .public) title=\(candidate.menuTitle, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
 
         let menu = super.menu(for: event) ?? NSMenu()
         let item = NSMenuItem(
@@ -436,9 +436,9 @@ final class BrowserContextMenuWebView: InputReportingWebView {
                 ""
             )
             if started {
-                Self.logger.info("Browser download bridge accepted tab=\(tabId, privacy: .public) url=\(candidate.url, privacy: .public)")
+                Self.logger.info("Browser download bridge accepted tab=\(tabId, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             } else {
-                Self.logger.error("Browser download bridge rejected tab=\(tabId, privacy: .public) url=\(candidate.url, privacy: .public)")
+                Self.logger.error("Browser download bridge rejected tab=\(tabId, privacy: .public) url=\(LXLog.loggableURL(candidate.url), privacy: .public)")
             }
         }
     }

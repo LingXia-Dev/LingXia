@@ -370,7 +370,7 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
         return Some(resolved);
     }
     // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
-    let path = request.web_view_path(url).to_string();
+    let path = request.web_view_path().to_string();
     let webtag = WebTag::new(&request.app_id, &path, Some(request.owner_session_id));
     let load_url = url.clone();
     let navigates = request.id.clone();
@@ -461,7 +461,7 @@ fn resolve_url_surface_as_browser_tab(
             request.ephemeral_web_data,
             &request.id,
         )
-        .inspect_err(|err| log::warn!("URL surface browser tab failed: {err}"))
+        .inspect_err(|err| log::warn!("URL surface browser tab failed: {}", err.code()))
         .ok()?,
     };
     let tab = crate::browser::tab_summary(&tab_id)?;

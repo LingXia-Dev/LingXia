@@ -1350,7 +1350,7 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
             } else {
                 WebTag::new(
                     &request.app_id,
-                    request.web_view_path(url),
+                    request.web_view_path(),
                     Some(request.owner_session_id),
                 )
             };
@@ -2013,8 +2013,8 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_ins_web_view_is_not_named_by_its_address() {
-        let address = "https://id.example/?state=marker";
+    fn a_surface_web_view_is_not_named_by_its_address() {
+        let address = "https://user:pw@id.example:8443/private?state=marker#secret";
         for url_callback in [true, false] {
             let id = format!("web-view-name-{url_callback}");
             present_surface(
@@ -2042,7 +2042,8 @@ mod tests {
             )
             .unwrap();
             let shown = SURFACES.lock().unwrap().remove(&id).unwrap();
-            assert_eq!(shown.webtag.to_string().contains("marker"), !url_callback);
+            assert_eq!(shown.webtag, WebTag::new("mail", &id, Some(1)));
+            assert_eq!(shown.title, address);
         }
     }
 

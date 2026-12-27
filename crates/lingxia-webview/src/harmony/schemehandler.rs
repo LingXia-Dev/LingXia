@@ -139,7 +139,7 @@ pub unsafe extern "C" fn on_lx_request_start(
     log::info!(
         "Processing request: {} {} for webtag: {}",
         method,
-        url,
+        crate::url_without_address(&url),
         binding.webtag.as_str()
     );
 

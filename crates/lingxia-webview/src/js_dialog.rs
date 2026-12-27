@@ -213,15 +213,30 @@ fn scheme_and_authority(url: &str) -> Option<(String, http::uri::Authority)> {
     Some((scheme.to_ascii_lowercase(), rest[..end].parse().ok()?))
 }
 
-/// `url` as a log may hold it when its address is not the log's business: scheme and host.
+/// Keep paths only for lxapp files. A blob URL embeds another address.
 pub fn url_without_address(url: &str) -> String {
-    let title = dialog_title(url);
-    match url.trim().split_once("://") {
-        Some((scheme, _)) if !title.ends_with(':') => {
-            format!("{}://{title}", scheme.to_ascii_lowercase())
-        }
-        _ => title,
+    let url = url.trim();
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return "?".to_string();
+    };
+    if !scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    {
+        return "?".to_string();
     }
+    let scheme = scheme.to_ascii_lowercase();
+    if matches!(scheme.as_str(), "lx" | "lingxia") && rest.starts_with("//") {
+        return url[..url.find(['?', '#']).unwrap_or(url.len())].to_string();
+    }
+    if !matches!(scheme.as_str(), "file" | "data" | "blob")
+        && rest.starts_with("//")
+        && let Some(host) = url_host(url)
+    {
+        return format!("{scheme}://{host}");
+    }
+    format!("{scheme}:")
 }
 
 #[cfg(test)]
@@ -406,6 +421,16 @@ mod tests {
             url_without_address("myapp://signed-in?code=secret"),
             "myapp://signed-in"
         );
+        assert_eq!(url_without_address("lx://app/a?q#f"), "lx://app/a");
+        assert_eq!(url_without_address("FILE://share/private"), "file:");
+        assert_eq!(
+            url_without_address("blob:https://id.example/secret"),
+            "blob:"
+        );
+        assert_eq!(url_without_address("data://private/text"), "data:");
+        assert_eq!(url_without_address("https:///private"), "https:");
+        assert_eq!(url_without_address("not an address"), "?");
+        assert_eq!(url_without_address("path?next=https://private"), "?");
         assert_eq!(url_without_address("tel:+123"), "tel:");
         assert_eq!(url_without_address("data:text/html,secret"), "data:");
         assert_eq!(url_without_address("myapp:secret"), "myapp:");

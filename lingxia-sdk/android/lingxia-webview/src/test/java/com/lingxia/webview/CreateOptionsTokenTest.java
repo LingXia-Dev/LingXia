@@ -41,7 +41,6 @@ public final class CreateOptionsTokenTest {
         "embed_mailbox",
         "native_component_bridge",
         "native_console",
-        "logs_urls",
         "new_windows_without_handler",
         "scripted_windows",
         "downloads",
@@ -89,7 +88,6 @@ public final class CreateOptionsTokenTest {
         assertTrue(options.hasDownloadHandler);
         assertTrue(options.rules.nativeConsole);
         assertTrue(options.rules.downloads);
-        assertFalse(options.rules.logsUrls);
         assertFalse(options.rules.newWindowsWithoutHandler);
         assertFalse(options.rules.siteStorage);
         assertFalse(options.rules.proxy);
@@ -102,6 +100,18 @@ public final class CreateOptionsTokenTest {
         assertFalse(options.rules.persistentData);
         assertFalse(options.rules.browser);
         assertFalse(options.rules.whiteGround);
+    }
+
+    @Test
+    public void page_addresses_in_logs_stop_at_the_host() {
+        TestWebView view = new TestWebView(false);
+        assertEquals("https://example.com", view.loggable("https://u:pw@example.com:8443/p?q=s#f"));
+        assertEquals("lingxia://app/a.png", view.loggable("lingxia://app/a.png?v=1#f"));
+        assertEquals("file:", view.loggable("FILE://share/private"));
+        assertEquals("blob:", view.loggable("blob:https://example.com/private"));
+        assertEquals("data:", view.loggable("data:text/plain,private"));
+        assertEquals("tel:", view.loggable("tel:123"));
+        assertEquals("?", view.loggable("not an address"));
     }
 
     @Test
@@ -141,7 +151,7 @@ public final class CreateOptionsTokenTest {
     @Test
     public void permits_nothing_before_a_token_is_applied() {
         ProfileRules none = LingXiaWebView.CreateOptions.unconfigured().rules;
-        assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler || none.scriptedWindows
+        assertFalse(none.nativeConsole || none.newWindowsWithoutHandler || none.scriptedWindows
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
                 || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads

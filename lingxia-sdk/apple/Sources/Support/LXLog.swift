@@ -1,3 +1,4 @@
+import Foundation
 import CLingXiaRustAPI
 
 /// Routes SDK-native logs into the LingXia Rust log pipeline.
@@ -14,6 +15,18 @@ import CLingXiaRustAPI
 /// diagnostics you'd want in an uploaded log bundle. On a genuinely hot path
 /// guard the call with ``isEnabled(_:)``.
 enum LXLog {
+    static func loggableURL(_ address: String) -> String {
+        guard let parts = URLComponents(string: address), let scheme = parts.scheme?.lowercased() else {
+            return "?"
+        }
+        if (scheme == "lx" || scheme == "lingxia"), parts.host != nil {
+            return String(address.prefix { $0 != "?" && $0 != "#" })
+        }
+        guard scheme != "file", scheme != "data", scheme != "blob",
+              let host = parts.percentEncodedHost, !host.isEmpty else { return "\(scheme):" }
+        return "\(scheme)://\(host)"
+    }
+
     /// Mirrors the Rust FFI level contract (see `logging::forward_host_log`).
     enum Level: Int32 {
         case verbose = 0

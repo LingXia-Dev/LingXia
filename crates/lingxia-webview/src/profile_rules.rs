@@ -43,8 +43,6 @@ pub(crate) struct ProfileRules {
     /// Windows). Android and Harmony grant only through the embed mailbox's owner, but for the
     /// browser, which asks the person.
     pub(crate) denies_permissions: bool,
-    /// Logs hold the URLs the view loads. Otherwise only their scheme and host.
-    pub(crate) logs_urls: bool,
     /// A new window may open with no creator handler registered.
     pub(crate) new_windows_without_handler: bool,
     /// A script may ask for a new window by itself. Otherwise only right after the person acted.
@@ -114,7 +112,6 @@ impl SecurityProfile {
                 platform_baseline: true,
                 js_dialogs: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -144,7 +141,6 @@ impl SecurityProfile {
                 platform_baseline: false,
                 js_dialogs: true,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -174,7 +170,6 @@ impl SecurityProfile {
                 platform_baseline: false,
                 js_dialogs: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
@@ -204,7 +199,6 @@ impl SecurityProfile {
                 platform_baseline: false,
                 js_dialogs: true,
                 denies_permissions: true,
-                logs_urls: false,
                 new_windows_without_handler: false,
                 scripted_windows: false,
                 new_window_https_upgrade: false,
@@ -231,12 +225,10 @@ impl SecurityProfile {
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
         let mut rules = self.profile.rules();
-        // A tab that keeps nothing holds a sign-in, whose URLs are worth an account. It is no
-        // window of a browser either.
+        // A tab that keeps nothing holds a sign-in.
         if matches!(self.profile, SecurityProfile::BrowserTab)
             && matches!(self.data_mode, WebViewDataMode::Ephemeral)
         {
-            rules.logs_urls = false;
             rules.scripted_windows = false;
             rules.denies_permissions = true;
             rules.judges_frames = true;
@@ -310,7 +302,6 @@ mod tests {
                 platform_baseline: true,
                 js_dialogs: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -347,7 +338,6 @@ mod tests {
                 platform_baseline: false,
                 js_dialogs: true,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: true,
                 scripted_windows: true,
                 new_window_https_upgrade: true,
@@ -384,7 +374,6 @@ mod tests {
                 platform_baseline: false,
                 js_dialogs: false,
                 denies_permissions: false,
-                logs_urls: true,
                 new_windows_without_handler: false,
                 scripted_windows: true,
                 new_window_https_upgrade: false,
@@ -415,7 +404,6 @@ mod tests {
                 embed_mailbox: false,
                 js_dialogs: true,
                 denies_permissions: true,
-                logs_urls: false,
                 judges_frames: true,
                 scripted_windows: false,
                 clears_shared_data: true,
@@ -451,13 +439,13 @@ mod tests {
     fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
         let tab = options(SecurityProfile::BrowserTab);
         let usual = tab.rules();
-        assert!(usual.logs_urls && usual.scripted_windows && !usual.judges_frames);
+        assert!(usual.scripted_windows && !usual.judges_frames);
         assert!(usual.full_context_menu && usual.browser);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
         };
-        assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
+        assert!(!ephemeral.rules().scripted_windows);
         assert!(ephemeral.rules().denies_permissions);
         assert!(ephemeral.rules().judges_frames);
         assert!(!ephemeral.rules().full_context_menu);
@@ -501,7 +489,6 @@ mod tests {
                 "https_scheme_interception",
                 "js_dialogs",
                 "judges_frames",
-                "logs_urls",
                 "native_component_bridge",
                 "native_console",
                 "new_window_https_upgrade",

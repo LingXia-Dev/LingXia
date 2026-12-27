@@ -555,7 +555,8 @@ fn read_manifest(shell: &dyn Shell, token: i64, url: &str) {
             finished.store(true, Ordering::Release);
             match result {
                 Ok(bytes) => crate::video::store_manifest(&url, &String::from_utf8_lossy(&bytes)),
-                Err(error) => log::debug!(target: "lingxia_view", "video playlist {url}: {error}"),
+                // The error may repeat the address, which often carries a token.
+                Err(_) => log::debug!(target: "lingxia_view", "a video playlist could not be read"),
             }
             let handle = manifest_reads().remove(&url);
             drop(handle);

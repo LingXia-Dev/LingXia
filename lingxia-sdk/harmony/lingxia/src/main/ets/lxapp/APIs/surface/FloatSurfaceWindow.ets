@@ -452,7 +452,7 @@ struct LingXiaFloatSurfacePage {
                 try {
                   loadWebDocument(this.urlController, this.layout!.url);
                 } catch (error) {
-                  LxLog.e(TAG, `failed to load float URL: ${error}`);
+                  LxLog.e(TAG, 'failed to load float URL');
                 }
               })
               .javaScriptOnDocumentStart(incognitoScripts(this.layout!.ephemeralWebData))

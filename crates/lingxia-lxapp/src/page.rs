@@ -4050,7 +4050,14 @@ impl WebViewDelegate for PageInstance {
             ClassifiedNavigation::Started => self.notify_page_started(),
             ClassifiedNavigation::Loaded => self.handle_loaded(),
             ClassifiedNavigation::Failed { description, kind } => {
-                error!("page load failed: {} ({})", description, kind)
+                // Windows reports only a numeric status that automation reads. Other engines
+                // can include the failed address in their description.
+                let diagnostic = if cfg!(target_os = "windows") {
+                    format!("{description} ({kind})")
+                } else {
+                    kind.clone()
+                };
+                error!("page load failed: {diagnostic}")
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
                 #[cfg(feature = "automation")]

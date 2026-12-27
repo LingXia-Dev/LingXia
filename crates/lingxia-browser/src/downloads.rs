@@ -172,6 +172,14 @@ fn source(request: DownloadRequest) -> transfer::runtime::DownloadSource {
     }
 }
 
+fn download_failure_log(err: &transfer::user_cache::DownloadFailure) -> String {
+    let url = lingxia_webview::url_without_address(&err.url);
+    match err.http_status() {
+        Some(status) => format!("url={url} reason={:?} status={status}", err.kind),
+        None => format!("url={url} reason={:?}", err.kind),
+    }
+}
+
 pub(crate) async fn browser_download_resource(
     owner: Arc<LxApp>,
     tab_id: String,
@@ -243,10 +251,9 @@ pub(crate) async fn browser_download_resource(
             return;
         }
         lxapp::warn!(
-            "[InternalBrowser] download task failed tab_id={} url={} reason={}",
+            "[InternalBrowser] download task failed tab_id={} {}",
             tab_id,
-            lingxia_webview::url_without_address(&err.url),
-            err.error
+            download_failure_log(&err)
         );
     }
 }
@@ -391,10 +398,9 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
                 return;
             }
             lxapp::warn!(
-                "[InternalBrowser] retry download task failed task_id={} url={} reason={}",
+                "[InternalBrowser] retry download task failed task_id={} {}",
                 task_id_owned,
-                lingxia_webview::url_without_address(&err.url),
-                err.error
+                download_failure_log(&err)
             );
         }
     });
@@ -491,6 +497,24 @@ mod tests {
         let refused = start(&tab_id).unwrap_err();
         assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
         tabs::lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn a_failure_logs_the_status_without_echoing_the_address() {
+        use transfer::user_cache::{DownloadFailure, DownloadFailureKind};
+
+        let mut err = DownloadFailure {
+            kind: DownloadFailureKind::Server,
+            url: "https://example.com/private".into(),
+            error: "http status 403 for https://example.com/private".into(),
+            downloaded_bytes: 0,
+            total_bytes: None,
+        };
+        let line = download_failure_log(&err);
+        assert!(line.contains("status=403"));
+        assert!(!line.contains("private"));
+        err.kind = DownloadFailureKind::Timeout;
+        assert!(!download_failure_log(&err).contains("status="));
     }
 
     #[test]

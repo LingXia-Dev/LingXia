@@ -928,7 +928,7 @@ pub(crate) fn apply_http_proxy(
 /// Outcome of normalizing a native navigation failure: cancellation is
 /// control flow and never becomes an application-visible `LoadError`.
 enum AppleNavigationFailure {
-    Cancelled { description: String },
+    Cancelled,
     Error(LoadError),
 }
 
@@ -970,7 +970,7 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
         error_code == 102 && domain.is_some_and(|domain| domain.to_string() == "WebKitErrorDomain");
     // NSURLErrorCancelled — supersession, explicit stop, or policy rejection.
     if error_code == -999 || by_policy {
-        return AppleNavigationFailure::Cancelled { description };
+        return AppleNavigationFailure::Cancelled;
     }
     let kind = match error_code {
         -1001 => LoadErrorKind::Timeout,
@@ -997,7 +997,7 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
             {
                 LoadErrorKind::Security
             } else if desc.contains("cancel") || desc.contains("aborted") {
-                return AppleNavigationFailure::Cancelled { description };
+                return AppleNavigationFailure::Cancelled;
             } else if desc.contains("bad url")
                 || desc.contains("invalid url")
                 || desc.contains("malformed")
@@ -1057,14 +1057,14 @@ fn submit_navigation_failure(
 ) {
     let key = unsafe { navigation.as_ref() }.map(apple_navigation_object_key);
     let result = match unsafe { ns_error_to_navigation_failure(error) } {
-        AppleNavigationFailure::Cancelled { description } => {
-            log::debug!("Cancelled navigation webtag={webtag} error={description}");
+        AppleNavigationFailure::Cancelled => {
+            log::debug!("Cancelled navigation webtag={webtag}");
             NativeNavigationResult::Cancelled(None)
         }
         AppleNavigationFailure::Error(load_error) => {
             log::warn!(
-                "WebView navigation failed webtag={webtag} error={}",
-                load_error.description
+                "WebView navigation failed webtag={webtag} error={:?}",
+                load_error.kind
             );
             NativeNavigationResult::Failed(load_error)
         }
@@ -1443,10 +1443,7 @@ define_class!(
                 !navigation_frame.is_null() && unsafe { msg_send![navigation_frame, isMainFrame] };
             let managed_webview =
                 current_native_callback_webview(webtag, self.ivars().native_view_id);
-            let logged_url = match &managed_webview {
-                Some(managed_webview) => managed_webview.loggable_url(&url).into_owned(),
-                None => url_without_address(&url),
-            };
+            let logged_url = url_without_address(&url);
             log::info!(
                 "Apple decidePolicy webtag={} url={} gesture={} main_frame={} intercept_https={}",
                 webtag,
@@ -1600,11 +1597,9 @@ define_class!(
             );
             match response {
                 Some(_) => {
-                    // log::info!("Miniapp handling HTTPS navigation, canceling: {}", url);
                     cancel_navigation();
                 }
                 None => {
-                    // log::info!("Miniapp allows HTTPS navigation: {}", url);
                     allow_navigation();
                 }
             }
@@ -1667,7 +1662,7 @@ define_class!(
                 return;
             }
 
-            let logged_url = managed_webview.loggable_url(&request.url);
+            let logged_url = url_without_address(&request.url);
             if !rules.downloads {
                 log::info!(
                     "Apple blocked download webtag={} url={}",
@@ -1898,7 +1893,7 @@ define_class!(
                                         );
                                         return std::ptr::null_mut();
                                     };
-                                    let logged_url = wv.loggable_url(&url);
+                                    let logged_url = url_without_address(&url);
                                     log::info!(
                                         "Apple createWebView(new-window) webtag={} url={}",
                                         webtag,
@@ -3103,7 +3098,7 @@ impl WebViewInner {
                 let _: *mut AnyObject = msg_send![self.webview, loadHTMLString: &*data_nsstring, baseURL: &*base_url_obj];
                 log::info!(
                     "Loaded HTML data into WebView with base URL: {}",
-                    request.base_url
+                    url_without_address(request.base_url)
                 );
                 Ok(())
             } else {
@@ -5306,7 +5301,7 @@ mod tests {
             let error = &*error as *const NSError as *mut NSError;
             matches!(
                 unsafe { ns_error_to_navigation_failure(error) },
-                AppleNavigationFailure::Cancelled { .. }
+                AppleNavigationFailure::Cancelled
             )
         };
         assert!(ended("WebKitErrorDomain", 102));

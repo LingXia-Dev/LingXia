@@ -1057,9 +1057,8 @@ pub enum LoadErrorKind {
 
 /// Error reported when a main-frame page load fails (DNS, network, TLS, etc.).
 ///
-/// `kind` is the stable value for program logic; `description` is platform
-/// diagnostic text for logs and must not be parsed or shown directly as
-/// localized product copy.
+/// Use `kind` for logic and logging. The platform's `description` may contain
+/// the address and must not be parsed or shown as localized product copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError {
     /// URL that failed to load, if the platform exposes it.

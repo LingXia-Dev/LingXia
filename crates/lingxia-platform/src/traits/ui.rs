@@ -171,10 +171,9 @@ pub struct SurfaceRequest {
 }
 
 impl SurfaceRequest {
-    /// The path of the web view a host makes itself for `url`. Logs name a view by it, so a
-    /// sign-in's is its id.
-    pub fn web_view_path<'a>(&'a self, url: &'a str) -> &'a str {
-        if self.url_callback { &self.id } else { url }
+    /// Logs name the view by its tag, so keep the address out of the tag.
+    pub fn web_view_path(&self) -> &str {
+        &self.id
     }
 }
 

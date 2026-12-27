@@ -470,14 +470,23 @@ public class LingXiaWebView extends WebView {
         return rules().browser;
     }
 
-    /** `url` as a log line of this view may hold it: in full, or only its scheme and host. */
     String loggable(String url) {
-        if (url == null || rules().logsUrls) {
-            return url;
+        if (url == null) return "?";
+        try {
+            java.net.URI uri = new java.net.URI(url);
+            if (uri.getScheme() == null) return "?";
+            String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+            if ((scheme.equals("lx") || scheme.equals("lingxia")) && url.startsWith("//", scheme.length() + 1)) {
+                return url.split("[?#]", 2)[0];
+            }
+            String host = uri.getHost();
+            if (host == null || scheme.equals("file") || scheme.equals("data") || scheme.equals("blob")) {
+                return scheme + ":";
+            }
+            return scheme + "://" + host;
+        } catch (java.net.URISyntaxException e) {
+            return "?";
         }
-        android.net.Uri uri = android.net.Uri.parse(url);
-        String host = uri.getHost();
-        return uri.getScheme() + (host != null && !host.isEmpty() ? "://" + host : ":");
     }
 
     /** Takes the page's open dialogs off the screen, each answered as Cancel. */
@@ -582,7 +591,7 @@ public class LingXiaWebView extends WebView {
             }
             return true;
         } catch (Throwable t) {
-            Log.e(TAG, "Failed to dispatch new-window request: " + loggable(target), t);
+            Log.e(TAG, "Failed to dispatch new-window request: " + loggable(target));
             return false;
         }
     }
@@ -1673,7 +1682,7 @@ public class LingXiaWebView extends WebView {
             try {
                 cookie = CookieManager.getInstance().getCookie(url);
             } catch (Throwable e) {
-                Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url), e);
+                Log.w(TAG, "Failed to read cookie for download URL: " + loggable(url));
             }
         }
 

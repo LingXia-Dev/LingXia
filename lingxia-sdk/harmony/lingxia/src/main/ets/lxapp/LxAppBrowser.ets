@@ -23,7 +23,7 @@ import {
   registerFullScreenExitHandler,
   WebViewInfo
 } from './WebViewBridge';
-import { cookieFor, stepBackPastErrors } from './WebViewCore';
+import { cookieFor, loggableUrl, stepBackPastErrors } from './WebViewCore';
 import {
   resolveBrowserNavigationPolicy,
   type BrowserNavigationPolicyResponse
@@ -446,7 +446,7 @@ export class LxAppBrowserManager {
     try {
       return Boolean(browserTabNavigate(tabId, target));
     } catch (error) {
-      LxLog.e(TAG, `navigateActiveTab failed for tabId=${tabId}: ${error}`);
+      LxLog.e(TAG, `navigateActiveTab failed for tabId=${tabId}: ${loggableUrl(target)}`);
       return false;
     }
   }
@@ -1857,7 +1857,7 @@ export struct LxAppBrowser {
       const answer: string = browserSubmitAddress(this.addressText, this.url, this.activeTabId);
       submitted = answer.length > 0 ? JSON.parse(answer) as AddressSubmit : null;
     } catch (error) {
-      LxLog.e(TAG, `browserSubmitAddress threw: ${error}`);
+      LxLog.e(TAG, 'browserSubmitAddress threw');
     }
     if (submitted?.action === 'search') {
       // The web UI took the words: they stay in the field until the results' address replaces them.
@@ -1947,7 +1947,7 @@ export struct LxAppBrowser {
         ? openAsideBrowserTab(appId, Math.trunc(sessionId), targetUrl)
         : openBrowserTab(appId, Math.trunc(sessionId), targetUrl);
     } catch (error) {
-      LxLog.e(TAG, `onWindowNew: openBrowserTab threw: ${error}`);
+      LxLog.e(TAG, `onWindowNew: openBrowserTab threw: ${loggableUrl(targetUrl)}`);
       return;
     }
     if (!newTabId || newTabId.trim().length === 0) {

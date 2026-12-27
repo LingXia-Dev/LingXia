@@ -195,8 +195,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         CharSequence desc = error.getDescription();
         String description = desc != null ? desc.toString() : "unknown error";
         int errorCode = error.getErrorCode();
-        Log.e(TAG, "Error loading page: " + description +
-              ", code: " + errorCode +
+        Log.e(TAG, "Error loading page, code: " + errorCode +
               ", failing URL: " + loggable(failingUrl));
 
         // Only report main-frame errors to Rust; sub-resource errors are not actionable.
@@ -211,8 +210,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         super.onReceivedError(view, errorCode, description, failingUrl);
         String safeUrl = failingUrl != null ? failingUrl : "";
         String safeDescription = description != null ? description : "unknown error";
-        Log.e(TAG, "Error loading page (legacy callback): " + safeDescription +
-              ", code: " + errorCode +
+        Log.e(TAG, "Error loading page (legacy callback), code: " + errorCode +
               ", failing URL: " + loggable(safeUrl));
         reportMainFrameLoadError(safeUrl, errorCode, safeDescription);
     }

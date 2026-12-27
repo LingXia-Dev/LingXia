@@ -473,7 +473,7 @@ pub(crate) fn browser_create_webview(
             if evaluation.inherited_user_activation {
                 lxapp::debug!(
                     "[InternalBrowser] Inherited transient user activation url={}",
-                    url
+                    lingxia_webview::url_without_address(url)
                 );
             }
             let decision = evaluation.response;
@@ -494,7 +494,7 @@ pub(crate) fn browser_create_webview(
                 BrowserNavigationPolicyDecision::Deny => {
                     lxapp::debug!(
                         "[InternalBrowser] Denied navigation url={} reason={}",
-                        url,
+                        lingxia_webview::url_without_address(url),
                         decision.reason.as_deref().unwrap_or("unspecified")
                     );
                     NavigationPolicy::Cancel
@@ -641,11 +641,11 @@ async fn browser_on_webview_ready(
                 None => pending_url.or_else(|| Some("about:blank".to_string())),
             };
             while let Some(url) = pending_url {
-                if let Err(e) = webview.load_url(&url) {
+                if webview.load_url(&url).is_err() {
                     lxapp::warn!(
                         "[InternalBrowser] Failed to load URL for tab {}: {}",
                         tab_id,
-                        e
+                        lingxia_webview::url_without_address(&url)
                     );
                     browser_clear_pending_if_token_matches(&tab_id, session_id, create_token);
                     break;

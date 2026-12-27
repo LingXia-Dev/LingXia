@@ -1052,11 +1052,7 @@ pub fn on_pushlink_received(url: String, trigger: i32) -> i32 {
         2 => "Launch",
         _ => "Unknown",
     };
-    log::info!(
-        "[Harmony] Push Link received: {} (trigger: {})",
-        url,
-        trigger_name
-    );
+    log::info!("[Harmony] Push Link received (trigger: {trigger_name})");
     lingxia_service::applink::deliver(&url)
 }
 

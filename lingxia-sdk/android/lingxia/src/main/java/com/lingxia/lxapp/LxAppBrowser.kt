@@ -1289,7 +1289,7 @@ internal object LxAppBrowser {
         updateAddressBar(targetUrl)
         val navigated = NativeApi.browserTabNavigate(tabId, targetUrl)
         if (!navigated) {
-            Log.w(TAG, "navigate failed: tabId=$tabId url=$targetUrl")
+            Log.w(TAG, "navigate failed: tabId=$tabId url=${Lingxia.loggableUrl(targetUrl)}")
             scheduleChromeRefreshSoon()
             return false
         }

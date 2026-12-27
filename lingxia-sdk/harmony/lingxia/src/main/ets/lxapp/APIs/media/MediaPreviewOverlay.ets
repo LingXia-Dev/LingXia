@@ -11,6 +11,7 @@ import {
 } from './player/LxNativeVideoPlayer';
 import { VideoControlsView } from './player/VideoControls';
 import { Lingxia } from '../../../app/Lingxia';
+import { loggableUrl } from '../../WebViewCore';
 import { LxMediaFrameCache } from './player/LxMediaFrameCache';
 import { isRemoteHttpUri, resolveLxUriForFileAccess } from './LxUri';
 import { LxLog } from '../../../app/LxLog';
@@ -975,7 +976,7 @@ struct MediaViewer {
     const rotation = this.normalizeRotation(this.item.rotate);
     this.explicitRotation = rotation !== undefined ? rotation : -1;
     this.updateEffectiveRotation();
-    hilog.info(DOMAIN, TAG, `Video player initialized: playerId=${this.playerId}, src=${this.videoConfig.src}`);
+    hilog.info(DOMAIN, TAG, `Video player initialized: playerId=${this.playerId}, src=${loggableUrl(this.videoConfig.src)}`);
   }
 
   private loadFramePreviewForCurrentItem(): void {
@@ -1041,7 +1042,7 @@ struct MediaViewer {
       return;
     }
     this.imageLoadFailed = true;
-    hilog.warn(DOMAIN, TAG, `preview image failed to load: ${this.item.uri}`);
+    hilog.warn(DOMAIN, TAG, `preview image failed to load: ${loggableUrl(this.item.uri)}`);
   }
 
   // ArkUI Image(http) never fires onComplete/onError for some 404s, so the

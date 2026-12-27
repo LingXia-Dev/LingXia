@@ -57,7 +57,6 @@ const TAG = 'LingXia.WebView';
 export interface ProfileRules {
   embedMailbox: boolean;
   nativeComponentBridge: boolean;
-  logsUrls: boolean;
   newWindowsWithoutHandler: boolean;
   scriptedWindows: boolean;
   downloads: boolean;
@@ -128,7 +127,6 @@ export interface WebViewHostHooks {
 interface RawProfileRules {
   embed_mailbox?: boolean;
   native_component_bridge?: boolean;
-  logs_urls?: boolean;
   new_windows_without_handler?: boolean;
   scripted_windows?: boolean;
   downloads?: boolean;
@@ -234,7 +232,6 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
   const rules: ProfileRules = {
     embedMailbox: false,
     nativeComponentBridge: false,
-    logsUrls: false,
     newWindowsWithoutHandler: false,
     scriptedWindows: false,
     downloads: false,
@@ -265,7 +262,6 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   }
   const embedMailbox = raw.embed_mailbox;
   const nativeComponentBridge = raw.native_component_bridge;
-  const logsUrls = raw.logs_urls;
   const newWindowsWithoutHandler = raw.new_windows_without_handler;
   const scriptedWindows = raw.scripted_windows;
   const downloads = raw.downloads;
@@ -278,7 +274,6 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const browser = raw.browser;
   if (typeof embedMailbox !== 'boolean'
     || typeof nativeComponentBridge !== 'boolean'
-    || typeof logsUrls !== 'boolean'
     || typeof newWindowsWithoutHandler !== 'boolean'
     || typeof scriptedWindows !== 'boolean'
     || typeof downloads !== 'boolean'
@@ -294,7 +289,6 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const rules: ProfileRules = {
     embedMailbox,
     nativeComponentBridge,
-    logsUrls,
     newWindowsWithoutHandler,
     scriptedWindows,
     downloads,
@@ -726,7 +720,7 @@ export class WebViewManager {
       ? WebViewManager.documentEnds.get(webtag) : undefined;
     WebViewManager.documentEnds.delete(webtag);
     const documentUrl = nativeLoad?.endUrl(url) ?? url;
-    hilog.info(DOMAIN, TAG, `Native document end normalized=${documentUrl !== url} scheme=${url.split(':')[0]}`);
+    hilog.info(DOMAIN, TAG, `Native document end normalized=${documentUrl !== url} url=${loggableUrl(url)}`);
     return hostHooks.onPageEnd?.(webtag, nativeGeneration, pageEpoch, documentUrl) === true;
   }
 
@@ -864,10 +858,10 @@ export class WebViewManager {
       } else {
         controller.loadUrl(url);
       }
-      hilog.info(DOMAIN, TAG, `Loaded URL in WebView ${webtag}: ${loggableUrl(webtag, url)}`);
+      hilog.info(DOMAIN, TAG, `Loaded URL in WebView ${webtag}: ${loggableUrl(url)}`);
       return true;
     } catch (error) {
-      hilog.error(DOMAIN, TAG, `Failed to load URL in WebView ${webtag}: ${error}`);
+      hilog.error(DOMAIN, TAG, `Failed to load URL in WebView ${webtag}: ${loggableUrl(url)}`);
       return false;
     }
   }
@@ -1246,7 +1240,7 @@ export function handleWebViewLoadError(
   try {
     callback({ webtag, nativeGeneration, pageEpoch, url, errorCode, description });
   } catch (error) {
-    hilog.error(DOMAIN, TAG, `Host hook onLoadError failed for ${webtag}: ${error}`);
+    hilog.error(DOMAIN, TAG, `Host hook onLoadError failed for ${webtag}: ${loggableUrl(url)}`);
   }
 }
 
@@ -1328,7 +1322,7 @@ export function handleWebViewNavigationPolicy(
   try {
     return callback(webtag, nativeViewToken, url, hasUserGesture, isMainFrame, sendsForm) === true;
   } catch (error) {
-    hilog.error(DOMAIN, TAG, `Host hook onNavigationPolicy failed for ${webtag}: ${error}`);
+    hilog.error(DOMAIN, TAG, `Host hook onNavigationPolicy failed for ${webtag}: ${loggableUrl(url)}`);
     return false;
   }
 }
@@ -1377,7 +1371,7 @@ export function handleWebViewDownloadStart(
   try {
     callback(request);
   } catch (error) {
-    hilog.error(DOMAIN, TAG, `Host hook onDownloadStart failed for ${webtag}: ${error}`);
+    hilog.error(DOMAIN, TAG, `Host hook onDownloadStart failed for ${webtag}: ${loggableUrl(url)}`);
   }
 }
 
@@ -1444,7 +1438,7 @@ export function handleWebViewNewWindowPolicy(
   try {
     return hostOnNewWindowPolicy(webtag, nativeViewToken, target);
   } catch (error) {
-    hilog.error(DOMAIN, TAG, `onNewWindowPolicy failed for ${webtag}: ${error}`);
+    hilog.error(DOMAIN, TAG, `onNewWindowPolicy failed for ${webtag}: ${loggableUrl(url)}`);
     return 0;
   }
 }
@@ -1460,16 +1454,21 @@ export function dismissWebJsDialogs(webtag: string): boolean {
   return WebViewManager.dismissJsDialogs(webtag);
 }
 
-/** `url` as a log line of this WebView may hold it: in full, or only its scheme and host. */
-export function loggableUrl(webtag: string, url: string): string {
-  if (getWebViewCreateOptions(webtag).rules.logsUrls) {
-    return url;
-  }
-  const parts = url.match(/^([a-zA-Z][a-zA-Z0-9+.\-]*):(?:\/\/(?:[^\/?#@]*@)?([^\/?#:]*))?/);
+export function loggableUrl(url: string): string {
+  const parts = url.trim().match(/^([a-zA-Z][a-zA-Z0-9+.-]*):(?:\/\/([^\/?#\\]*))?/);
   if (!parts) {
-    return '';
+    return '?';
   }
-  return parts[2] ? `${parts[1]}://${parts[2]}` : `${parts[1]}:`;
+  const scheme = parts[1].toLowerCase();
+  if ((scheme === 'lx' || scheme === 'lingxia') && parts[2] !== undefined) {
+    return url.trim().split(/[?#]/, 1)[0];
+  }
+  if (!parts[2] || scheme === 'file' || scheme === 'data' || scheme === 'blob') {
+    return scheme + ':';
+  }
+  const server = parts[2].slice(parts[2].lastIndexOf('@') + 1);
+  const host = server.match(/^(\[[a-fA-F0-9:.]+\]|[^:\s]+)(?::[0-9]*)?$/);
+  return host ? `${scheme}://${host[1]}` : scheme + ':';
 }
 
 export function exitWebFullscreen(webtag: string): boolean {

@@ -176,7 +176,8 @@ define_class!(
                 // Extract scheme from URL
                 let scheme = url.split("://").next().unwrap_or("").to_string();
 
-                log::info!("Processing {}:// request: {} {}", scheme, method, url);
+                let logged_url = crate::url_without_address(&url);
+                log::info!("Processing request: {} {}", method, logged_url);
 
                 // Get request body
                 let mut body = vec![];
@@ -258,10 +259,10 @@ define_class!(
                     )
                 } else {
                     log::debug!(
-                        "Dropping scheme request from stale Apple WebView webtag={} (scheme={} url={})",
+                        "Dropping scheme request from stale Apple WebView webtag={} (method={} url={})",
                         webtag.as_str(),
-                        scheme,
-                        url
+                        method,
+                        logged_url
                     );
                     is_bridge_downstream_request(&http_request)
                         .then(|| bridge_downstream_shutdown_response(&http_request))
@@ -275,7 +276,7 @@ define_class!(
                         self.send_response_to_task(task, http_response, request);
                     }
                     None => {
-                        log::warn!("No handler for {} {}, sending 404", method, url);
+                        log::warn!("No handler for {} {}, sending 404", method, logged_url);
                         self.send_404_response(task, request);
                     }
                 }

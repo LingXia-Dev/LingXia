@@ -1167,7 +1167,7 @@ extension LxApp {
             owner_session_id,
             target,
             String(describing: openTarget),
-            urlString
+            LXLog.loggableURL(urlString)
         )
 
         if let handler = LxApp.openUrlHandler {

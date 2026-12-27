@@ -819,7 +819,7 @@ final class BrowserTabCoordinator: NSObject {
 
         guard let openedTab else {
             LXLog.error(
-                "openBrowserTab failed for \(owner.appId)/\(owner.sessionId) url=\(url) stableTabId=\(requestedStableTabId ?? "")",
+                "openBrowserTab failed for \(owner.appId)/\(owner.sessionId) url=\(LXLog.loggableURL(url)) stableTabId=\(requestedStableTabId ?? "")",
                 category: "BrowserTabCoordinator"
             )
             return nil

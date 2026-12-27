@@ -16,6 +16,7 @@ import common from '@ohos.app.ability.common';
 import deviceInfo from '@ohos.deviceInfo';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { LxApp } from '../lxapp/LxApp';
+import { loggableUrl } from '../lxapp/WebViewCore';
 import { DevPairingManager } from '../lxapp/DevPairingManager';
 import { LxAppPush } from '../lxapp/APIs/LxAppPush';
 import { PermissionManager } from './PermissionManager';
@@ -580,8 +581,8 @@ export class Lingxia {
       .then(() => {
         hilog.info(DOMAIN, TAG, 'Successfully launched a URL');
       })
-      .catch((err: Error) => {
-        LxLog.e(TAG, `Failed to launch a URL: ${JSON.stringify(err)}`);
+      .catch(() => {
+        LxLog.e(TAG, `Failed to launch a URL: ${loggableUrl(url)}`);
       });
   }
 
@@ -601,7 +602,7 @@ export class Lingxia {
       .catch((err: BusinessError) => {
         // 16000019: no ability matches the link.
         const noApp = err?.code === 16000019;
-        LxLog.e(TAG, `openExternal failed: code=${err?.code ?? '?'} msg=${err?.message ?? ''}`);
+        LxLog.e(TAG, `openExternal failed: code=${err?.code ?? '?'}`);
         onCallback(callbackId, false, noApp ? '1006' : '1000');
       });
     return true;
@@ -618,7 +619,7 @@ export class Lingxia {
       const result: number = onApplinkReceived(url);
       hilog.info(DOMAIN, TAG, `AppLink processed with result: ${result}`);
     } catch (error) {
-      LxLog.e(TAG, `Error processing AppLink: ${url}, error: ${JSON.stringify(error)}`);
+      LxLog.e(TAG, `Error processing AppLink: ${loggableUrl(url)}`);
     }
   }
 
@@ -686,7 +687,7 @@ export class Lingxia {
       hilog.info(DOMAIN, TAG, `Launch AppLink processed with result: ${result}`);
       return result > 0;
     } catch (error) {
-      LxLog.e(TAG, `Error processing launch AppLink: ${url}, error: ${JSON.stringify(error)}`);
+      LxLog.e(TAG, `Error processing launch AppLink: ${loggableUrl(url)}`);
       return false;
     }
   }

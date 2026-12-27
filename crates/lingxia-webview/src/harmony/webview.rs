@@ -3155,11 +3155,7 @@ pub fn on_load_error(
     // Cancellation is control flow, never an application-visible load error.
     let desc = description.trim().to_ascii_lowercase();
     let result = if desc.contains("cancel") || desc.contains("aborted") {
-        log::debug!(
-            "Cancelled navigation webtag={} error={}",
-            webtag,
-            description
-        );
+        log::debug!("Cancelled navigation webtag={webtag} code={error_code}");
         NativeNavigationResult::Cancelled(None)
     } else {
         NativeNavigationResult::Failed(LoadError {

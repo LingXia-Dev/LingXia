@@ -11,13 +11,12 @@ final class ProfileRules {
     static final ProfileRules NONE =
             new ProfileRules(
                     false, false, false, false, false, false, false, false, false, false, false,
-                    false, false, false, false, false);
+                    false, false, false, false);
 
     final boolean bridgeTransport;
     final boolean embedMailbox;
     final boolean nativeComponentBridge;
     final boolean nativeConsole;
-    final boolean logsUrls;
     final boolean newWindowsWithoutHandler;
     final boolean scriptedWindows;
     final boolean downloads;
@@ -35,7 +34,6 @@ final class ProfileRules {
             boolean embedMailbox,
             boolean nativeComponentBridge,
             boolean nativeConsole,
-            boolean logsUrls,
             boolean newWindowsWithoutHandler,
             boolean scriptedWindows,
             boolean downloads,
@@ -51,7 +49,6 @@ final class ProfileRules {
         this.embedMailbox = embedMailbox;
         this.nativeComponentBridge = nativeComponentBridge;
         this.nativeConsole = nativeConsole;
-        this.logsUrls = logsUrls;
         this.newWindowsWithoutHandler = newWindowsWithoutHandler;
         this.scriptedWindows = scriptedWindows;
         this.downloads = downloads;
@@ -75,7 +72,6 @@ final class ProfileRules {
                 rule(rules, "embed_mailbox"),
                 rule(rules, "native_component_bridge"),
                 rule(rules, "native_console"),
-                rule(rules, "logs_urls"),
                 rule(rules, "new_windows_without_handler"),
                 rule(rules, "scripted_windows"),
                 rule(rules, "downloads"),

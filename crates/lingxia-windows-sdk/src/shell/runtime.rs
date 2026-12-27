@@ -7893,7 +7893,11 @@ fn open_or_present_browser_page(appid: &str, session_id: u64, url: &str) -> bool
             true
         }
         Err(err) => {
-            log::error!("failed to open browser page {url} for {appid}: {err}");
+            log::error!(
+                "failed to open browser page {} for {appid}: {}",
+                lingxia_webview::url_without_address(url),
+                err.code()
+            );
             false
         }
     }
@@ -8517,7 +8521,7 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     let tab_id = tab_id.to_string();
     std::mem::drop(lingxia::task::spawn(async move {
         if let Err(err) = navigate_browser_tab(&tab_id, &navigation.url) {
-            log::error!("failed to navigate browser tab {tab_id}: {err}");
+            log::error!("failed to navigate browser tab {tab_id}: {}", err.code());
         }
         // The tabs-changed observer re-syncs as well; sync directly so the
         // capsule reflects the committed URL even without an observer.

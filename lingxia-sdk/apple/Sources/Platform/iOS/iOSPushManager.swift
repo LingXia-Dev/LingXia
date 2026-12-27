@@ -125,7 +125,7 @@ final class iOSPushManager: NSObject {
     /// Handle incoming remote notification
     public func didReceiveRemoteNotification(_ userInfo: [AnyHashable: Any],
                                            fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        os_log("Received remote notification: %{public}@", log: Self.log, type: .info, String(describing: userInfo))
+        os_log("Received remote notification", log: Self.log, type: .info)
 
         // Process the notification
         processNotificationData(userInfo: userInfo, trigger: "background")
@@ -156,7 +156,6 @@ extension iOSPushManager: UNUserNotificationCenterDelegate {
                                      withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
 
         let userInfo = notification.request.content.userInfo
-        os_log("Received notification in foreground: %{public}@", log: Self.log, type: .info, String(describing: userInfo))
 
         // Process the notification directly (foreground - no forwarding to Rust)
         os_log("Foreground notification - not forwarding to Rust", log: Self.log, type: .info)
@@ -177,7 +176,7 @@ extension iOSPushManager: UNUserNotificationCenterDelegate {
                                      withCompletionHandler completionHandler: @escaping () -> Void) {
 
         let userInfo = response.notification.request.content.userInfo
-        os_log("User tapped notification: %{public}@", log: Self.log, type: .info, String(describing: userInfo))
+        os_log("User tapped notification", log: Self.log, type: .info)
 
         if userInfo[MacLocalNotification.localMarker] != nil {
             let token = userInfo[MacLocalNotification.tokenKey] as? String ?? ""
@@ -213,7 +212,7 @@ extension iOSPushManager: UNUserNotificationCenterDelegate {
 
         // Check for applink field and send to native
         if let applink = userInfo["applink"] as? String {
-            os_log("Found applink in push notification (trigger: %{public}@): %{public}@", log: Self.log, type: .info, trigger, applink)
+            os_log("Found applink in push notification (trigger: %{public}@): %{public}@", log: Self.log, type: .info, trigger, LXLog.loggableURL(applink))
             let _ = onPushlinkReceived(applink, pushTrigger)
         }
     }

@@ -6,6 +6,7 @@ import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
 import { PersonActs } from '../PersonActs';
+import { loggableUrl } from '../WebViewCore';
 import { endWebDocument, incognitoScripts, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
@@ -975,7 +976,7 @@ export struct SurfaceManager {
       this.attachUrlSurface(state);
     }
     this.syncFullscreenMode();
-    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : state.url} frame=${state.frame.leftVp},${state.frame.topVp},${state.frame.widthVp},${state.frame.heightVp}`);
+    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : loggableUrl(state.url)} frame=${state.frame.leftVp},${state.frame.topVp},${state.frame.widthVp},${state.frame.heightVp}`);
     return true;
   }
 
@@ -1348,7 +1349,7 @@ export struct SurfaceManager {
                 controller.loadUrl(url);
               }
             } catch (error) {
-              LxLog.e(TAG, `failed to load surface URL: ${error}`);
+              LxLog.e(TAG, `failed to load surface ${surface.id}`);
             }
           }, 0);
         })

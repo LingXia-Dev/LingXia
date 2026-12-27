@@ -1113,8 +1113,8 @@ pub struct EmbeddedWebViewBuilder {
 /// Builder for a third-party document native code opened inside an lxapp page.
 ///
 /// An [`EmbeddedWebViewBuilder`] document without the mailbox to the page. It shows its
-/// `alert`, `confirm` and `prompt` under its own host name, is denied every permission, and no
-/// log holds a URL it loads. Its data is discarded with the view.
+/// `alert`, `confirm` and `prompt` under its own host name and is denied every permission.
+/// Its data is discarded with the view.
 #[must_use = "call .create() to start WebView creation"]
 pub struct WebDocumentWebViewBuilder {
     webtag: WebTag,
@@ -1892,16 +1892,6 @@ impl WebView {
         match outcome {
             SchemeOutcome::Handled(response) => Some(response),
             SchemeOutcome::PassThrough => None,
-        }
-    }
-
-    /// `url` as a log line of this view may hold it.
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
-    pub(crate) fn loggable_url<'a>(&self, url: &'a str) -> std::borrow::Cow<'a, str> {
-        if self.effective_options.rules().logs_urls {
-            url.into()
-        } else {
-            crate::js_dialog::url_without_address(url).into()
         }
     }
 

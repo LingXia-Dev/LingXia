@@ -133,7 +133,7 @@ internal object LxAppSurface {
         /** What the surface shows, as log context. */
         val logPath: String get() = when {
             urlCallback -> "(a sign-in)"
-            content == CONTENT_URL -> url
+            content == CONTENT_URL -> Lingxia.loggableUrl(url)
             else -> webtag
         }
 

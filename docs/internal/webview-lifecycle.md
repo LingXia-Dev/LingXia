@@ -76,7 +76,10 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
 | Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists | No port exists |
 | Pinch zoom, a page over the whole window (Android) | Neither | Both; neither in a sign-in | A `<webview>` fills the window by its owner | Neither |
-| Page URLs in native logs | Yes | Yes, but not of an ephemeral tab | Yes | Scheme and host only |
+
+Native logs keep only the scheme and host of a web address, and only the scheme for `file:`,
+`data:` and `blob:`. An lxapp's own page paths stay intact. For `lx://` and `lingxia://` files,
+omit only the query and fragment.
 
 Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one
 incognito store for the whole app. There an ephemeral `BrowserTab` or `WebDocument` holds a sign-in,

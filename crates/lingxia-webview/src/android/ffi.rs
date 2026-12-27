@@ -633,11 +633,7 @@ pub extern "system" fn Java_com_lingxia_webview_LingXiaWebView_onLoadError(
 
         let webtag = WebTag::new(&appid, &path, session_id);
         let result = if android_error_is_cancellation(&description) {
-            log::debug!(
-                "Cancelled navigation webtag={} error={}",
-                webtag,
-                description
-            );
+            log::debug!("Cancelled navigation webtag={webtag} code={error_code}");
             NativeNavigationResult::Cancelled(None)
         } else {
             NativeNavigationResult::Failed(LoadError {
