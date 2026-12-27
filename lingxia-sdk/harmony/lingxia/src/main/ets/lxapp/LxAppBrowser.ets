@@ -53,10 +53,12 @@ import {
 	  notifyPageInstanceMounted,
 	  notifyPageInstanceVisible,
 	  notifyPageInstanceHidden,
-	  disposePageInstance
+	  disposePageInstance,
+	  gpuPagesReturnFocus
 	} from 'liblingxia.so';
 import { GpuPage } from '../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../view/GpuPages';
+import { hideKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Browser';
@@ -670,7 +672,14 @@ export struct LxAppBrowser {
     this.listener = () => {
       const visible = LxAppBrowserManager.isShowing();
       const shown = visible && !this.isVisible;
+      const closed = !visible && this.isVisible;
       this.isVisible = visible;
+      if (shown) {
+        hideKeyboard();
+      }
+      if (closed) {
+        gpuPagesReturnFocus();
+      }
       if (shown && this.avoidBefore === null) {
         // The start page is full height: lifting it would push its field off screen.
         const context = this.getUIContext();

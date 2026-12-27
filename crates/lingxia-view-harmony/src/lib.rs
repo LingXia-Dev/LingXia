@@ -176,6 +176,10 @@ mod pages {
         PAGES.with(|pages| pages.borrow().hosts.values().cloned().collect())
     }
 
+    pub(crate) fn node(token: i64) -> Option<sys::ArkUI_NodeHandle> {
+        PAGES.with(|pages| Some(pages.borrow().nodes.get(&token)?.handle))
+    }
+
     pub(crate) fn provider(token: i64) -> Option<*mut sys::ArkUI_AccessibilityProvider> {
         PAGES.with(|pages| {
             let provider = pages.borrow().nodes.get(&token)?.provider;
@@ -423,6 +427,15 @@ pub fn release_transient() {
 /// A key moved ArkUI focus to page `token`: keyboard focus walks into it. Main thread only.
 pub fn focus_by_key(token: i64) {
     xcomponent::focus::by_key(token);
+}
+
+/// What covered the pages is gone: the one whose editor is connected takes the hardware keys back.
+/// Main thread only.
+pub fn return_focus() {
+    let page = ime::connected();
+    if let Some((page, node)) = page.and_then(|page| Some((page, pages::node(page)?))) {
+        xcomponent::take_focus(page, node);
+    }
 }
 
 /// The localized phrases the accessibility provider speaks, a JSON object by phrase name;

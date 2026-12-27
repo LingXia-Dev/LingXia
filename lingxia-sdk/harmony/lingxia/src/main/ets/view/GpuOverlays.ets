@@ -1,11 +1,10 @@
 import { display, FrameNode, window } from '@kit.ArkUI';
-import { inputMethod } from '@kit.IMEKit';
 import { gpuOverlayEscape } from 'liblingxia.so';
 import { Lingxia } from '../app/Lingxia';
 import { LxLog } from '../app/LxLog';
 import { GpuPage } from './GpuPage';
 import { GpuPageModel, GpuPages } from './GpuPages';
-import { backClosesKeyboard } from './SoftKeyboard';
+import { backClosesKeyboard, hideKeyboard } from './SoftKeyboard';
 import { CAPSULE_ID, CAPSULE_ROW_ID } from '../lxapp/LxAppDrawables';
 
 const TAG = 'LingXia.Overlay';
@@ -294,11 +293,7 @@ export class GpuOverlays {
     }
     overlay.focused = focused;
     if (focused) {
-      // Opening a dialog hides the soft keyboard; the editor keeps its focus for when it closes.
-      try {
-        inputMethod.getController().hideTextInput().catch(() => {});
-      } catch (_) {
-      }
+      hideKeyboard();
     }
     const win = overlay.win;
     if (win === null) {

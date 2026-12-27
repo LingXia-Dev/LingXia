@@ -211,6 +211,19 @@ pub(crate) fn key_up(page: i64, code: i32) {
     held(page, |held| held.input.key_up(code as u32));
 }
 
+/// The page of the connected editor.
+pub(crate) fn connected() -> Option<i64> {
+    mirror(|m| m.page)
+}
+
+/// Main thread: ArkUI focuses `page` again. The input method may have gone to another component
+/// meanwhile; the on-screen keyboard comes with a touch.
+pub(crate) fn returned(page: i64) {
+    if mirror_of(page, |m| !m.proxied()) == Some(true) {
+        os::rejoin();
+    }
+}
+
 /// Another component has the keyboard.
 pub(crate) fn left(page: i64) {
     let gone = !editing(page) && !focusing(page);
@@ -449,7 +462,11 @@ fn connect(mirror: Mirror) {
     let (page, caret, proxied) = (mirror.page, mirror.caret(), mirror.proxied());
     *MIRROR.lock().unwrap_or_else(|p| p.into_inner()) = Some(mirror);
     pages::with(page, |host| host.caret(true, Some(caret)));
-    let kept = if proxied { os::release() } else { os::attach() };
+    let kept = if proxied {
+        os::release()
+    } else {
+        os::attach(true)
+    };
     if kept {
         *CHANGED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
     }
@@ -1037,11 +1054,11 @@ mod os {
         report(editor, |editor| Typed::FinishPreview { editor });
     }
 
-    /// Main thread: attach the IME to the mirrored editor and show the keyboard; whether it goes on
-    /// from another editor. Each editor attaches, as ArkUI's own fields do: the IME reads its text
+    /// Main thread: attach the IME to the mirrored editor, with its keyboard if `show`; whether it
+    /// goes on from another editor. Each editor attaches, as ArkUI's own fields do: the IME reads its text
     /// config only then. The attachment before is replaced, not detached, which would hide the
     /// keyboard: a finger on its keys then meets the page.
-    pub(super) fn attach() -> bool {
+    pub(super) fn attach(show: bool) -> bool {
         let mut connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
         let Some(editor) = next_editor() else {
             drop(connection);
@@ -1053,7 +1070,7 @@ mod os {
             if let Some(page) = mirror(|m| m.page) {
                 editors(|editors| editors.insert(editor as usize, page));
             }
-            let options = sys::OH_AttachOptions_Create(true);
+            let options = sys::OH_AttachOptions_Create(show);
             let mut proxy = std::ptr::null_mut();
             let code = sys::OH_InputMethodController_Attach(editor, options, &mut proxy);
             sys::OH_AttachOptions_Destroy(options);
@@ -1071,6 +1088,17 @@ mod os {
             editors(|editors| editors.retain(|known, _| *known == editor as usize));
             update();
             before.is_some()
+        }
+    }
+
+    pub(super) fn rejoin() {
+        update();
+        let gone = CONNECTION
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_none();
+        if gone {
+            attach(false);
         }
     }
 

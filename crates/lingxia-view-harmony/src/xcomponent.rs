@@ -75,7 +75,7 @@ impl Velocity {
 
 pub(crate) struct Node {
     token: i64,
-    handle: sys::ArkUI_NodeHandle,
+    pub(crate) handle: sys::ArkUI_NodeHandle,
     pub(crate) content: sys::ArkUI_NodeContentHandle,
     pub(crate) texture: bool,
     holder: *mut sys::OH_ArkUI_SurfaceHolder,
@@ -274,6 +274,23 @@ mod vsync {
     }
 }
 
+/// Asks ArkUI for the focus, and with it for the hardware keys. A node out of sight gets none.
+pub(crate) fn take_focus(token: i64, node: sys::ArkUI_NodeHandle) {
+    if focus::holds(token) {
+        return crate::ime::returned(token);
+    }
+    let Ok(api) = api() else { return };
+    let yes = sys::ArkUI_NumberValue { i32: 1 };
+    let item = sys::ArkUI_AttributeItem {
+        value: &yes,
+        size: 1,
+        string: std::ptr::null(),
+        object: std::ptr::null_mut(),
+    };
+    // SAFETY: main thread; the node of a live page.
+    unsafe { (api.set_attribute)(node, sys::NODE_FOCUS_STATUS, &item) };
+}
+
 impl Drop for Node {
     fn drop(&mut self) {
         focus::lost(self.token);
@@ -389,7 +406,12 @@ pub(crate) mod focus {
 
     pub(super) fn gained(host: &pages::Host, token: i64) {
         HOLDER.set(token);
+        crate::ime::returned(token);
         host.adapter().shell.focus_gained(token);
+    }
+
+    pub(super) fn holds(token: i64) -> bool {
+        HOLDER.get() == token
     }
 
     pub(super) fn lost(token: i64) {
@@ -401,7 +423,8 @@ pub(crate) mod focus {
     /// The shell's answer to `Shell::focus_gained`: a key moved focus to the page, which still
     /// holds it.
     pub(crate) fn by_key(token: i64) {
-        if HOLDER.get() == token {
+        // An editor that kept the input method kept its place, too.
+        if HOLDER.get() == token && !crate::ime::editing(token) {
             pages::with(token, |host| host.focus_entered(false));
         }
     }

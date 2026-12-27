@@ -919,6 +919,12 @@ pub fn gpu_page_focus_by_key(token: i64) {
     lingxia_view_harmony::focus_by_key(token);
 }
 
+/// The browser that covered the pages closed.
+#[napi]
+pub fn gpu_pages_return_focus() {
+    lingxia_view_harmony::return_focus();
+}
+
 /// The container holds a picture over the page; an `uncover` event says when to drop it.
 #[napi]
 pub fn gpu_page_cover(token: i64) {

@@ -36,6 +36,14 @@ export function backClosesKeyboard(context: UIContext): boolean {
   }
 }
 
+/** What opens over a page hides its keyboard; the editor keeps its focus for when that closes. */
+export function hideKeyboard(): void {
+  try {
+    inputMethod.getController().hideTextInput().catch(() => {});
+  } catch (_) {
+  }
+}
+
 /** Whether a keyboard that hides now does so because of Back. */
 export function closedByBack(): boolean {
   return Date.now() - closedAt < CLOSING_MS;

@@ -743,6 +743,8 @@ declare module 'liblingxia.so' {
   export function gpuPagesCancelTouches(): void;
   /** Answers a `focusGained` event whose focus a key moved: keyboard focus walks into the page. */
   export function gpuPageFocusByKey(token: number): void;
+  /** What covered the pages closed: the hardware keys go back to the field that was edited. */
+  export function gpuPagesReturnFocus(): void;
   export function gpuPageReveal(token: number, surfaceHoldsFrame: boolean): void;
   /** The container holds a picture over the page until its `uncover` event. */
   export function gpuPageCover(token: number): void;
