@@ -100,7 +100,9 @@ export struct WebJsDialogPanel {
 
       if (this.content.login !== undefined) {
         TextInput({ placeholder: this.content.login.userName })
-          .type(InputType.USER_NAME)
+          // The system's keyboard starts a user name with a capital, whatever the field asks for.
+          .type(InputType.URL)
+          .contentType(ContentType.USER_NAME)
           .defaultFocus(true)
           .onChange((value: string) => {
             this.text = value;
