@@ -74,6 +74,7 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
 | Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
 | Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists | No port exists |
+| Pinch zoom, a page over the whole window (Android) | Neither | Both; neither in a sign-in | A `<webview>` fills the window by its owner | Neither |
 | Page URLs in native logs | Yes | Yes, but not of an ephemeral tab | Yes | Scheme and host only |
 
 Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one

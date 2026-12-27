@@ -198,6 +198,7 @@ internal object LxAppBrowser {
     }
 
     fun dismiss() {
+        WebFullScreen.end()
         parkStartPage()
         startPage?.let { page ->
             NativeApi.findPageViewByPageInstanceId(page.pageInstanceId)?.let { view ->
@@ -622,6 +623,7 @@ internal object LxAppBrowser {
     private fun attachWebView(managedWebView: android.webkit.WebView, tabId: String, initialUrl: String) {
         val host = contentHost ?: return
         if (activeWebView !== managedWebView) {
+            WebFullScreen.end()
             activeWebView?.pause()
             activeWebView?.let { previous ->
                 (previous.parent as? ViewGroup)?.removeView(previous)
@@ -808,6 +810,7 @@ internal object LxAppBrowser {
         }
 
         if (activeWebViewTabId == normalizedTabId) {
+            WebFullScreen.end()
             activeWebView?.pause()
             activeWebView?.let { view ->
                 (view.parent as? ViewGroup)?.removeView(view)

@@ -11,7 +11,7 @@ final class ProfileRules {
     static final ProfileRules NONE =
             new ProfileRules(
                     false, false, false, false, false, false, false, false, false, false, false,
-                    false, false, false);
+                    false, false, false, false);
 
     final boolean bridgeTransport;
     final boolean embedMailbox;
@@ -27,6 +27,7 @@ final class ProfileRules {
     final boolean proxy;
     final boolean scrollbars;
     final boolean provenDocumentBinding;
+    final boolean browser;
 
     private ProfileRules(
             boolean bridgeTransport,
@@ -42,7 +43,8 @@ final class ProfileRules {
             boolean siteStorage,
             boolean proxy,
             boolean scrollbars,
-            boolean provenDocumentBinding) {
+            boolean provenDocumentBinding,
+            boolean browser) {
         this.bridgeTransport = bridgeTransport;
         this.embedMailbox = embedMailbox;
         this.nativeComponentBridge = nativeComponentBridge;
@@ -57,6 +59,7 @@ final class ProfileRules {
         this.proxy = proxy;
         this.scrollbars = scrollbars;
         this.provenDocumentBinding = provenDocumentBinding;
+        this.browser = browser;
     }
 
     /** A missing or non-boolean rule rejects the token: no rule has a default. */
@@ -78,7 +81,8 @@ final class ProfileRules {
                 rule(rules, "site_storage"),
                 rule(rules, "proxy"),
                 rule(rules, "scrollbars"),
-                rule(rules, "proven_document_binding"));
+                rule(rules, "proven_document_binding"),
+                rule(rules, "browser"));
     }
 
     private static boolean rule(JSONObject rules, String name) {

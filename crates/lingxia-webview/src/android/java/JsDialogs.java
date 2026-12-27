@@ -2,12 +2,8 @@ package com.lingxia.webview;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
-import android.content.ContextWrapper;
 import android.text.InputType;
 import android.util.Log;
-import android.view.View;
-import android.view.ViewParent;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.WebView;
@@ -15,6 +11,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import com.lingxia.app.Lingxia;
 import com.lingxia.lxapp.R;
+import com.lingxia.lxapp.WebViews;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -69,7 +66,7 @@ final class JsDialogs {
 
     private void show(
             String frameUrl, String message, String text, boolean cancelable, JsResult result) {
-        Activity activity = activityOf(webView);
+        Activity activity = WebViews.activityOf(webView);
         boolean onScreen = activity != null && !activity.isFinishing() && !activity.isDestroyed()
                 && webView.isAttachedToWindow();
         String title = onScreen ? gate.admit(frameUrl != null ? frameUrl : "") : null;
@@ -125,21 +122,5 @@ final class JsDialogs {
         } else {
             result.confirm();
         }
-    }
-
-    /** The activity a view is in: its own context is the application's, its parents' are not. */
-    private static Activity activityOf(View view) {
-        View current = view;
-        while (current != null) {
-            for (Context context = current.getContext(); context instanceof ContextWrapper;
-                    context = ((ContextWrapper) context).getBaseContext()) {
-                if (context instanceof Activity) {
-                    return (Activity) context;
-                }
-            }
-            ViewParent parent = current.getParent();
-            current = parent instanceof View ? (View) parent : null;
-        }
-        return null;
     }
 }

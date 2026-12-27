@@ -624,6 +624,7 @@ class LxAppActivity : AppCompatActivity() {
 
     /** Back in what lies over the page, topmost first: `UI_EVENT_RESULT_*`, or null when none took it. */
     private fun backInLayers(): Int? {
+        if (WebFullScreen.end()) return NativeApi.UI_EVENT_RESULT_HANDLED
         // Either lies over everything else in the window.
         if (CapsuleMenuBottomSheet.handleBack(this) || TabBarOverflowSheet.handleBack(this)) {
             return NativeApi.UI_EVENT_RESULT_HANDLED
@@ -1275,6 +1276,15 @@ class LxAppActivity : AppCompatActivity() {
         }
         pendingRelease = release
         orientationHandler.postDelayed(release, ORIENTATION_RETURN_TIMEOUT_MS)
+    }
+
+    /** Whether the window turns with the phone, whatever the page asks for. */
+    internal fun turnFreely(on: Boolean) {
+        if (pendingRelease != null) {
+            cancelOrientationRelease()
+            orientationBeforeForce = null
+        }
+        requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else appliedOrientation ?: hostOrientation
     }
 
     private fun cancelOrientationRelease() {

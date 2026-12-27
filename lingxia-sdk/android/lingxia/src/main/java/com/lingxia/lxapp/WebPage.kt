@@ -1,6 +1,8 @@
 package com.lingxia.lxapp
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
@@ -101,6 +103,26 @@ object WebViews {
         } else {
             null
         }
+    }
+
+    /** The activity a view is in: a page's own context is the application's, its parents' are not. */
+    @JvmStatic
+    fun activityOf(view: View): Activity? =
+        generateSequence(view) { it.parent as? View }
+            .flatMap { generateSequence(it.context) { context -> (context as? ContextWrapper)?.baseContext } }
+            .firstNotNullOfOrNull { it as? Activity }
+
+    /**
+     * Puts an element of [page] over the whole window. [ended] runs once, however it ends;
+     * false, and it never runs, where the page is not on the screen.
+     */
+    @JvmStatic
+    fun showFullScreen(page: View, content: View, ended: Runnable): Boolean =
+        WebFullScreen.show(page, content, ended)
+
+    @JvmStatic
+    fun endFullScreen(page: View) {
+        WebFullScreen.end(page)
     }
 
     @JvmStatic

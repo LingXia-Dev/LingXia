@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.view.View;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 
@@ -44,6 +45,7 @@ public final class CreateOptionsTokenTest {
         "proxy",
         "scrollbars",
         "proven_document_binding",
+        "browser",
     };
 
     private static JSONObject rules(boolean value) throws Exception {
@@ -91,6 +93,7 @@ public final class CreateOptionsTokenTest {
         assertFalse(options.rules.embedMailbox);
         assertFalse(options.rules.reportsBlockedDownloads);
         assertFalse(options.rules.persistentData);
+        assertFalse(options.rules.browser);
     }
 
     @Test
@@ -133,7 +136,8 @@ public final class CreateOptionsTokenTest {
         assertFalse(none.nativeConsole || none.logsUrls || none.newWindowsWithoutHandler || none.scriptedWindows
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
-                || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads);
+                || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads
+                || none.browser);
     }
 
     @Test
@@ -225,6 +229,31 @@ public final class CreateOptionsTokenTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals(Collections.singletonList("keep"), answers);
         assertEquals(1, view.loadingEnds);
+    }
+
+    @Test
+    public void only_the_browser_zooms_and_without_buttons() throws Exception {
+        TestWebView view = new TestWebView(false);
+        for (boolean browser : new boolean[] {true, false}) {
+            LingXiaWebView.applyWebViewSettings(
+                    view.getSettings(),
+                    decode(options("a_profile", rules(false).put("browser", browser))));
+            assertEquals(browser, view.getSettings().supportZoom());
+            assertEquals(browser, view.getSettings().getBuiltInZoomControls());
+            assertFalse(view.getSettings().getDisplayZoomControls());
+        }
+    }
+
+    @Test
+    public void a_page_that_may_not_fill_the_screen_is_told_so_once() {
+        TestWebView view = new TestWebView(false);
+        LingXiaWebChromeClient client = new LingXiaWebChromeClient(view, null);
+        int[] hidden = {0};
+        client.onShowCustomView(new View(view.getContext()), () -> hidden[0]++);
+        assertEquals("not inside the engine's own call", 0, hidden[0]);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        client.onHideCustomView();
+        assertEquals(1, hidden[0]);
     }
 
     private static final class TestWebView extends LingXiaWebView {

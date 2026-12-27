@@ -406,6 +406,11 @@ public class LingXiaWebView extends WebView {
         return rules().nativeConsole;
     }
 
+    /** A page the person browses, not one an app shows for its own ends. */
+    boolean isBrowser() {
+        return rules().browser;
+    }
+
     /** `url` as a log line of this view may hold it: in full, or only its scheme and host. */
     String loggable(String url) {
         if (url == null || rules().logsUrls) {
@@ -866,9 +871,10 @@ public class LingXiaWebView extends WebView {
             settings.setUseWideViewPort(true);
             settings.setLoadWithOverviewMode(true);
 
-            // Disable zoom
-            settings.setSupportZoom(false);
-            settings.setBuiltInZoomControls(false);
+            // By pinch only: the engine's own buttons stay away.
+            settings.setSupportZoom(options.rules.browser);
+            settings.setBuiltInZoomControls(options.rules.browser);
+            settings.setDisplayZoomControls(false);
 
             // Encoding
             settings.setDefaultTextEncodingName("UTF-8");
@@ -1873,6 +1879,7 @@ public class LingXiaWebView extends WebView {
         });
     }
 
+    /** An app's page never zooms. In the browser the page's own viewport stands. */
     public void resetViewport() {
         try {
             evaluateJavascript(
@@ -1880,8 +1887,10 @@ public class LingXiaWebView extends WebView {
                 "var head=document.head||document.getElementsByTagName('head')[0];" +
                 "if(!head){return;}" +
                 "var meta=document.querySelector('meta[name=viewport]');" +
+                (isBrowser() ? "if(meta){return;}" : "") +
                 "if(!meta){meta=document.createElement('meta');meta.setAttribute('name','viewport');head.appendChild(meta);}" +
-                "meta.setAttribute('content','width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');" +
+                "meta.setAttribute('content','width=device-width, initial-scale=1.0" +
+                (isBrowser() ? "" : ", maximum-scale=1.0, user-scalable=no") + "');" +
                 "})();",
                 null
             );
@@ -1900,6 +1909,7 @@ public class LingXiaWebView extends WebView {
             public void run() {
                 try {
                     jsDialogs.dismissAll();
+                    com.lingxia.lxapp.WebViews.endFullScreen(LingXiaWebView.this);
                     setVisibility(View.GONE);
                     stopLoading();
                     setWebViewClient(new WebViewClient());
@@ -1982,6 +1992,7 @@ public class LingXiaWebView extends WebView {
 
     void handleRendererProcessGone() {
         jsDialogs.dismissAll();
+        com.lingxia.lxapp.WebViews.endFullScreen(this);
         revokeDocumentTransport();
         onRendererProcessGone(
                 getAppId() != null ? getAppId() : "",

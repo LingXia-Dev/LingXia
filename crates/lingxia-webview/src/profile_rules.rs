@@ -89,8 +89,8 @@ pub(crate) struct ProfileRules {
     /// A document binds only on proof of its visible commit, never from a
     /// finished load (Android, Harmony). Android mints it no document port.
     pub(crate) proven_document_binding: bool,
-    /// The person browses in it: a page may ask for the camera, the microphone and the location
-    /// (Harmony).
+    /// The person browses in it: a page zooms by pinch and may fill the screen (Android), and may
+    /// ask for the camera, the microphone and the location (Harmony).
     pub(crate) browser: bool,
 }
 
