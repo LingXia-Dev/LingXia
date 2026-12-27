@@ -3669,6 +3669,19 @@ impl LxApp {
             && window_controller(PRIMARY_WINDOW, &self.platform).window_seen(seen)
     }
 
+    /// What a commit does for a new main in front. The one window of a test process may be a
+    /// phone's, which follows none.
+    #[cfg(test)]
+    pub(crate) fn takes_front(&self) {
+        let window = window_controller(PRIMARY_WINDOW, &self.platform);
+        let mut front = window.front.lock().unwrap();
+        front.main = Some(FrontMain {
+            app: Some(self.appid.clone()),
+        });
+        front.shown_later = true;
+        front.show_if_seen();
+    }
+
     /// This lxapp is a main of a desktop window with another main in front.
     pub(crate) fn is_behind_another_main(&self) -> bool {
         self.is_desktop_main()

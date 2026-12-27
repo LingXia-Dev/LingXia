@@ -17,13 +17,18 @@ impl Fixture {
     }
 
     fn with_ack_timeout(ack_timeout: Duration) -> Self {
+        Self::on(Platform::phone(), ack_timeout)
+    }
+
+    fn on(host: Platform, ack_timeout: Duration) -> Self {
         let root = tempfile::tempdir().unwrap();
         let runtime = Platform::new(
             root.path().join("data").display().to_string(),
             root.path().join("cache").display().to_string(),
             "en-US".to_string(),
         )
-        .unwrap();
+        .unwrap()
+        .with_capabilities(host.capabilities());
         let (workers, messages) = LxAppWorkers::manual_for_test(ack_timeout);
         let manager = LxApps::new(runtime, workers.clone(), 1);
         let appid = format!("app.lingxia.restart.{}", Uuid::new_v4());
@@ -439,18 +444,20 @@ async fn restart_survives_the_old_session_being_destroyed_during_the_wait() {
     }
 }
 
-/// The reasons of every `onShow` and `onHide` Logic was told, in order.
+/// The reasons of every `onShow` and `onHide` Logic was told, in order, and each `onOpen`.
 fn told(f: &Fixture) -> Vec<String> {
     let mut told = Vec::new();
     while let Ok(message) = f.messages.try_recv() {
-        if let ServiceMessage::CallAppSvcEvent {
-            event: AppServiceEvent::OnShow | AppServiceEvent::OnHide,
-            args,
-            ..
-        } = message
-        {
-            let args: serde_json::Value = serde_json::from_str(&args.unwrap()).unwrap();
-            told.push(args["reason"].as_str().unwrap().to_owned());
+        let ServiceMessage::CallAppSvcEvent { event, args, .. } = message else {
+            continue;
+        };
+        match event {
+            AppServiceEvent::OnShow | AppServiceEvent::OnHide => {
+                let args: serde_json::Value = serde_json::from_str(&args.unwrap()).unwrap();
+                told.push(args["reason"].as_str().unwrap().to_owned());
+            }
+            AppServiceEvent::OnOpen => told.push(event.to_string()),
+            _ => {}
         }
     }
     told
@@ -460,7 +467,7 @@ fn told(f: &Fixture) -> Vec<String> {
 #[tokio::test]
 async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() {
     use AppServiceEventReason::*;
-    let cases: [(&[AppServiceEventReason], &[&str]); 7] = [
+    let cases: [(&[AppServiceEventReason], &[&str]); 9] = [
         (&[Foreground, Open, Foreground, Open], &["open"]),
         (&[Open, SwitchBack, Foreground], &["open"]),
         (
@@ -477,6 +484,12 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
         ),
         (&[Background, Close], &[]),
         (&[Foreground, Close, Open], &["open"]),
+        // A link asks again for an lxapp whose host still opens it.
+        (&[SwitchBack, Open], &["open"]),
+        (
+            &[SwitchBack, SwitchAway, Open],
+            &["open", "switchAway", "switchBack"],
+        ),
     ];
     for (reasons, expected) in cases {
         let f = Fixture::new();
@@ -522,49 +535,114 @@ async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
 }
 
 const LANDING: &str = "pages/home/index";
+const ASKED: &str = "pages/detail/index";
 
-/// A main with `path` as a page a host can report.
-fn with_page(path: &str) -> Fixture {
-    let f = Fixture::new();
-    let page = PageInstance::new_headless(f.old.appid.clone(), path.into(), &f.old);
-    let mut state = f.old.state.lock().unwrap();
-    state.open_region = Some(LxAppOpenRegion::Main);
-    let mut pages = state.pages_by_id.lock().unwrap();
-    pages.insert(page.instance_id_string(), page.clone());
-    drop(pages);
-    drop(state);
-    f
+/// A main in front of the desktop window, which nobody can see while it is `minimized`.
+struct Main {
+    f: Fixture,
+    _window: host_class::Simulated,
+}
+
+impl Main {
+    fn new(minimized: bool) -> Self {
+        let window = host_class::simulate(host_class::HostClass::Desktop);
+        let f = Fixture::on(Platform::desktop(), Duration::from_secs(3));
+        f.old.config().pages = [("home", LANDING), ("detail", ASKED)]
+            .map(|(name, path)| LxAppPageEntry {
+                name: name.into(),
+                path: path.into(),
+            })
+            .into();
+        let page = PageInstance::new_headless(f.old.appid.clone(), LANDING.into(), &f.old);
+        {
+            let mut state = f.old.state.lock().unwrap();
+            state.open_region = Some(LxAppOpenRegion::Main);
+            let mut pages = state.pages_by_id.lock().unwrap();
+            pages.insert(page.instance_id_string(), page.clone());
+        }
+        f.old.front_main_seen(!minimized);
+        f.old.set_active_main();
+        f.old.takes_front();
+        Self { f, _window: window }
+    }
+
+    /// The host brings it up at `path`; `meanwhile` runs on another thread, from the moment the
+    /// lxapp counts as open.
+    fn opens(&self, path: &str, meanwhile: impl FnOnce(&LxApp) + Send + 'static) {
+        use crate::delegate::LxAppDelegate;
+        let app = self.f.old.clone();
+        let other = std::thread::spawn(move || {
+            while !app.is_opened() {
+                std::hint::spin_loop();
+            }
+            meanwhile(&app);
+        });
+        let session = self.f.old.session_id();
+        self.f.old.clone().on_lxapp_opened(path.into(), session);
+        other.join().unwrap();
+    }
+
+    fn leaves_and_returns(&self) {
+        let left = Some(AppServiceEventReason::SwitchAway.to_args());
+        self.f
+            .old
+            .appservice_notify(AppServiceEvent::OnHide, left)
+            .unwrap();
+        self.f.old.enter_front();
+    }
+}
+
+impl Drop for Main {
+    fn drop(&mut self) {
+        self.f.old.front_main_seen(true);
+        self.f.old.close_main_surface(&self.f.old.appid, "test");
+    }
 }
 
 /// A macOS host brings up a main it declares in front first and opens it then; the main's
 /// entrance is told from another thread, at any moment of that open.
 #[tokio::test]
-async fn the_first_show_is_an_open_however_the_entrance_and_the_open_meet() {
-    use crate::delegate::LxAppDelegate;
+async fn a_hosts_open_is_heard_before_its_show_whenever_the_entrance_comes() {
     let _host = crate::headless_views();
     for round in 0..200 {
-        let f = with_page(LANDING);
-        let opened = Arc::new(AtomicBool::new(false));
-        let enters = {
-            let (app, opened) = (f.old.clone(), opened.clone());
-            std::thread::spawn(move || {
-                while !opened.load(Ordering::SeqCst) {
-                    app.enter_front();
-                }
-            })
-        };
-        let session = f.old.session_id();
-        f.old.clone().on_lxapp_opened(LANDING.into(), session);
-        opened.store(true, Ordering::SeqCst);
-        enters.join().unwrap();
-        assert_eq!(told(&f), ["open"], "round {round}");
+        let main = Main::new(false);
+        main.opens(&format!("{ASKED}?id=1"), LxApp::enter_front);
+        assert_eq!(told(&main.f), ["onOpen", "open"], "round {round}");
     }
+}
+
+/// The window comes into sight at any moment of an open, on another thread.
+#[tokio::test]
+async fn a_hosts_open_is_heard_once_whenever_the_window_is_seen() {
+    let _host = crate::headless_views();
+    for round in 0..400 {
+        let main = Main::new(true);
+        main.opens(LANDING, move |app| {
+            for _ in 0..round * 20 {
+                std::hint::spin_loop();
+            }
+            app.front_main_seen(true);
+            app.enter_front();
+        });
+        assert_eq!(told(&main.f), ["open"], "round {round}");
+    }
+}
+
+#[tokio::test]
+async fn a_hosts_open_nobody_sees_is_heard_with_the_window() {
+    let _host = crate::headless_views();
+    let main = Main::new(true);
+    main.opens(&format!("{ASKED}?id=1"), |_| {});
+    assert_eq!(told(&main.f), ["onOpen"]);
+    main.f.old.front_main_seen(true);
+    main.f.old.enter_front();
+    main.leaves_and_returns();
+    assert_eq!(told(&main.f), ["open", "switchAway", "switchBack"]);
 }
 
 /// However a host's open went, the lxapp hears the next switch away from it and back.
 #[tokio::test]
 async fn a_switch_after_a_hosts_open_is_heard() {
-    use AppServiceEventReason::*;
     let _host = crate::headless_views();
     let nowhere = "pages/nowhere/index";
     for (path, start_only, stale) in [
@@ -574,23 +652,19 @@ async fn a_switch_after_a_hosts_open_is_heard() {
         (nowhere, false, false),
         (LANDING, false, true),
     ] {
-        let f = with_page(LANDING);
-        let session = f.old.session_id();
+        let main = Main::new(false);
+        let session = main.f.old.session_id();
         let open = |session| {
-            let app = f.old.clone();
+            let app = main.f.old.clone();
             app.opened_by_host(path.into(), session, start_only)
         };
         open(session);
         if stale {
             assert_eq!(open(session + 1), "");
         }
-        let left = Some(SwitchAway.to_args());
-        f.old
-            .appservice_notify(AppServiceEvent::OnHide, left)
-            .unwrap();
-        f.old.enter_front();
+        main.leaves_and_returns();
         assert_eq!(
-            told(&f),
+            told(&main.f),
             ["open", "switchAway", "switchBack"],
             "{path:?}, start only: {start_only}, stale: {stale}"
         );

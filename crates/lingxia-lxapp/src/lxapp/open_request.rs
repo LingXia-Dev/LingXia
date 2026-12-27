@@ -199,7 +199,7 @@ impl LxApp {
     }
 
     /// The open of this session was told, or waits until somebody can see it.
-    pub(super) fn open_told(&self) -> bool {
+    fn open_told(&self) -> bool {
         self.open_shown.load(Ordering::SeqCst) || self.held_show().is_some()
     }
 
