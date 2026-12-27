@@ -263,6 +263,19 @@ async fn over_a_cover_of_the_hosts_it_shows_and_closes_with_the_cover() {
     }
 }
 
+/// Windows reports a close to the lxapp in front, whoever opened the window.
+#[tokio::test(flavor = "multi_thread")]
+async fn over_a_cover_a_close_by_the_person_ends_it_whichever_lxapp_is_in_front() {
+    let window = Window::new();
+    window.brings(OTHER);
+    let cover = store().cover(HOME, PAGE).unwrap();
+    let sign_in = SignIn::over(HOME);
+    assert!(sign_in.shows());
+    assert!(app(OTHER).forget_surface_with_reason(&sign_in.id, "user"));
+    assert!(closed(sign_in.ends().await));
+    app(HOME).close_surface(&cover, "user").unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_closed_lxapp_ends_its_sign_in() {
     let window = Window::new();

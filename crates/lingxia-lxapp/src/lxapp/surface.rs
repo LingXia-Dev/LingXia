@@ -4280,7 +4280,8 @@ impl LxApp {
         if let Some(record) = &removed {
             dispose_surface_content(record, reason);
         }
-        let removed = removed.is_some();
+        // Windows tells the lxapp in front, which need not own the surface.
+        let removed = removed.is_some() || remove_surface_record_from_owner(id, reason);
         // Keep the Adaptive Surface Layout core in sync with removals; the
         // controller re-derives and reconciles aside docking.
         let closed = matches!(
