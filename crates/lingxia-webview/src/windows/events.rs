@@ -2,6 +2,7 @@
 //! messages, resource requests).
 
 use super::*;
+use std::cell::Cell;
 
 use crate::events::normalizer::{self, NativeNavigationResult, NativeSignal};
 use crate::traits::{LoadError, LoadErrorKind};
@@ -68,6 +69,97 @@ pub(super) fn current_native_callback_webview(
     find_webview_by_native_view_id(webtag, native_view_id).filter(|webview| {
         native_callback_identity_matches(native_view_id, webview.native_view_id())
     })
+}
+
+/// Answers true once the document has painted. A document of the host's or the engine's own never
+/// does, it lies on the scheme's ground.
+const HAS_PAINTED: &str = r#"new Promise(tell => {
+    if (/^(about|lx|lingxia):$/.test(location.protocol)) return tell(false);
+    new PerformanceObserver((_, observer) => {
+        observer.disconnect();
+        tell(true);
+    }).observe({ type: 'paint', buffered: true });
+})"#;
+
+/// White comes under the first web document that has painted, not before: a stylesheet still
+/// under way holds back the paint, and a dark document would flash.
+pub(crate) fn lay_documents_on_white(
+    webview: &ICoreWebView2,
+    webtag: WebTag,
+    native_view_id: NativeWebViewId,
+    on_white: &Rc<Cell<bool>>,
+) -> StdResult<()> {
+    let ask = {
+        let on_white = Rc::clone(on_white);
+        Rc::new(move |webview: Option<ICoreWebView2>| {
+            if let Some(webview) = webview.filter(|_| !on_white.get()) {
+                ask_about_paint(&webview, webtag.clone(), native_view_id, &on_white);
+            }
+            Ok(())
+        })
+    };
+    let webview2: ICoreWebView2_2 = webview
+        .cast()
+        .map_err(|err| WebViewError::WebView(format!("ICoreWebView2_2 cast failed: {err}")))?;
+    let mut token = 0;
+    unsafe {
+        // The question of a document that has only begun may still reach the one before it.
+        let begun = Rc::clone(&ask);
+        webview
+            .add_ContentLoading(
+                &ContentLoadingEventHandler::create(Box::new(move |webview, _args| begun(webview))),
+                &mut token,
+            )
+            .map_err(|err| WebViewError::WebView(format!("add_ContentLoading failed: {err}")))?;
+        webview2
+            .add_DOMContentLoaded(
+                &DOMContentLoadedEventHandler::create(Box::new(move |webview, _args| ask(webview))),
+                &mut token,
+            )
+            .map_err(|err| WebViewError::WebView(format!("add_DOMContentLoaded failed: {err}")))?;
+    }
+    Ok(())
+}
+
+fn ask_about_paint(
+    webview: &ICoreWebView2,
+    webtag: WebTag,
+    native_view_id: NativeWebViewId,
+    on_white: &Rc<Cell<bool>>,
+) {
+    let on_white = Rc::clone(on_white);
+    let answered =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, answer| {
+            if result.is_ok()
+                && says_painted(&answer)
+                && !on_white.replace(true)
+                && let Some(webview) = current_native_callback_webview(&webtag, native_view_id)
+            {
+                webview.inner.refresh_page_floor();
+            }
+            Ok(())
+        }));
+    let params = serde_json::json!({
+        "expression": HAS_PAINTED,
+        "awaitPromise": true,
+        "returnByValue": true,
+    })
+    .to_string();
+    unsafe {
+        let method = CoTaskMemPWSTR::from("Runtime.evaluate");
+        let params = CoTaskMemPWSTR::from(params.as_str());
+        let _ = webview.CallDevToolsProtocolMethod(
+            *method.as_ref().as_pcwstr(),
+            *params.as_ref().as_pcwstr(),
+            &answered,
+        );
+    }
+}
+
+/// A document that went away before it painted answers with an error.
+fn says_painted(answer: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(answer)
+        .is_ok_and(|answer| answer["result"]["value"] == true)
 }
 
 pub(crate) fn register_event_handlers(
