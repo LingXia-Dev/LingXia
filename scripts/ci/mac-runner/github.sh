@@ -10,8 +10,12 @@ ask() {
 
 # With `pipefail`. The jobs our Mac has or is to have, `RUN STATUS NAME` each. Fails when one answer does not come.
 mac_jobs() {
-  local runs run jobs
-  runs=$(ask "$api/workflows/ci.yml/runs?status=in_progress&per_page=100" | jq -r '.workflow_runs[].id') || return 1
+  local status some runs='' run jobs
+  # A run with a job at work is still called `queued` while others of its jobs wait.
+  for status in in_progress queued; do
+    some=$(ask "$api/workflows/ci.yml/runs?status=$status&per_page=100" | jq -r '.workflow_runs[].id') || return 1
+    runs+=" $some"
+  done
   for run in $runs; do
     jobs=$(ask "$api/runs/$run/jobs?per_page=100" | jq -r --arg label "$MAC_RUNNER_LABEL" \
       '.jobs[] | select(.status != "completed" and any(.labels[]; . == $label)) | "\(.run_id) \(.status) \(.name)"') || return 1

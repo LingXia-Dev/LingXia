@@ -12,7 +12,8 @@ source "$here/rules.sh"
 # shellcheck source=github.sh
 source "$here/github.sh"
 
-every=${WATCH_EVERY:-20}
+# Each look asks once for every run that is not done, and a run's token has 1000 questions an hour.
+every=${WATCH_EVERY:-45}
 gone_limit=${WATCH_GONE_SECONDS:-180}
 wait_limit=${WATCH_WAIT_SECONDS:-1500}
 run=$api/runs/${GITHUB_RUN_ID:?}
