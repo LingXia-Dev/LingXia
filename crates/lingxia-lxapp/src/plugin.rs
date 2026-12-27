@@ -480,7 +480,9 @@ async fn download_plugin_archive(
     if archive_path.exists() {
         let _ = fs::remove_file(&archive_path);
     }
-    lingxia_transfer::scope_host_network_owner(
+    // Boxed: the transfer's state is large, and an lxapp's own install holds a plugin's in turn.
+    // A debug build overflowed a 2 MB thread.
+    Box::pin(lingxia_transfer::scope_host_network_owner(
         "update",
         lingxia_service::package_download::download_package(
             &pkg.url,
@@ -488,7 +490,7 @@ async fn download_plugin_archive(
             &pkg.checksum_sha256,
             None,
         ),
-    )
+    ))
     .await
     .map_err(|e| match e {
         lingxia_service::package_download::PackageDownloadError::StorageFull(_) => {
