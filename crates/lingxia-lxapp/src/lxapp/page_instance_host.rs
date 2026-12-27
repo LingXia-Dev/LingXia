@@ -2013,6 +2013,11 @@ impl LxApp {
         }
     }
 
+    /// An open begins that sends its `onShow` itself.
+    pub(crate) fn expect_show(&self) {
+        self.show_due.store(true, Ordering::SeqCst);
+    }
+
     /// The open under way told its show, ended without one, or caused its entrance: from here on
     /// a switch is told as any other. Returns whether one was under way.
     pub(crate) fn open_settled(&self) -> bool {

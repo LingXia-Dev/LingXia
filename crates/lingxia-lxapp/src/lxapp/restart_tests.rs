@@ -523,6 +523,82 @@ async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     assert!(told.len() >= ROUNDS, "{}", told.len());
 }
 
+const LANDING: &str = "pages/home/index";
+
+/// A main with `path` as a page a host can report.
+fn with_page(path: &str) -> Fixture {
+    let f = Fixture::new();
+    let page = PageInstance::new_headless(f.old.appid.clone(), path.into(), &f.old);
+    let mut state = f.old.state.lock().unwrap();
+    state.open_region = Some(LxAppOpenRegion::Main);
+    let mut pages = state.pages_by_id.lock().unwrap();
+    pages.insert(page.instance_id_string(), page.clone());
+    drop(pages);
+    drop(state);
+    f
+}
+
+/// A macOS host brings up a main it declares in front first and opens it then; the main's
+/// entrance is told from another thread, at any moment of that open.
+#[tokio::test]
+async fn the_first_show_is_an_open_however_the_entrance_and_the_open_meet() {
+    use crate::delegate::LxAppDelegate;
+    let _host = crate::headless_views();
+    for round in 0..200 {
+        let f = with_page(LANDING);
+        let opened = Arc::new(AtomicBool::new(false));
+        let enters = {
+            let (app, opened) = (f.old.clone(), opened.clone());
+            std::thread::spawn(move || {
+                while !opened.load(Ordering::SeqCst) {
+                    app.enter_front();
+                }
+            })
+        };
+        let session = f.old.session_id();
+        f.old.clone().on_lxapp_opened(LANDING.into(), session);
+        opened.store(true, Ordering::SeqCst);
+        enters.join().unwrap();
+        assert_eq!(told(&f), ["open"], "round {round}");
+    }
+}
+
+/// However a host's open went, the lxapp hears the next switch away from it and back.
+#[tokio::test]
+async fn a_switch_after_a_hosts_open_is_heard() {
+    use AppServiceEventReason::*;
+    let _host = crate::headless_views();
+    let nowhere = "pages/nowhere/index";
+    for (path, start_only, stale) in [
+        (LANDING, false, false),
+        (LANDING, true, false),
+        ("", false, false),
+        (nowhere, false, false),
+        (LANDING, false, true),
+    ] {
+        let f = with_page(LANDING);
+        let session = f.old.session_id();
+        let open = |session| {
+            let app = f.old.clone();
+            app.opened_by_host(path.into(), session, start_only)
+        };
+        open(session);
+        if stale {
+            assert_eq!(open(session + 1), "");
+        }
+        let left = Some(SwitchAway.to_args());
+        f.old
+            .appservice_notify(AppServiceEvent::OnHide, left)
+            .unwrap();
+        f.old.enter_front();
+        assert_eq!(
+            told(&f),
+            ["open", "switchAway", "switchBack"],
+            "{path:?}, start only: {start_only}, stale: {stale}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn an_lxapp_a_closing_main_reveals_shows_once_when_its_host_reenters_it_too() {
     use AppServiceEventReason::*;

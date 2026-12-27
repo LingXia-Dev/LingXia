@@ -202,6 +202,10 @@ impl LxApp {
 
         let previous_appid = lxapp::get_current_lxapp().0;
         let was_already_opened = self.is_opened();
+        if !was_already_opened {
+            // Its main can come in front from here on, on another thread: that is this open.
+            self.expect_show();
+        }
         let current_path = self.peek_current_page_path();
 
         if start_only && !path.is_empty() {
