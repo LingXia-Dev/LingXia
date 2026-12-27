@@ -86,6 +86,12 @@ test('requestAdapter: an unknown featureLevel and forceFallbackAdapter resolve n
   assert.equal(await name(gpu.requestAdapter(7)), 'TypeError');
 });
 
+test('requestAdapter: on a device that draws in software, the fallback adapter is the one there is', async t => {
+  native(t, { adapter: JSON.stringify({ features: [], limits: LIMITS, info: { vendor: '', isFallbackAdapter: true } }) });
+  for (const forceFallbackAdapter of [true, false])
+    assert.equal((await done(gpu.requestAdapter({ forceFallbackAdapter }))).info.isFallbackAdapter, true);
+});
+
 test('requestAdapter resolves null and says why when the View has no GPU', async t => {
   const { warnings } = native(t, { adapter: 'null' });
   assert.equal(await done(gpu.requestAdapter()), null);
