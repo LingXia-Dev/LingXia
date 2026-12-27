@@ -8,7 +8,7 @@ MAC_RUNNER_LABEL=lingxia-mac
 # The jobs it may take: none that opens a window, none that is given a secret.
 mac_takes() {
   case $1 in
-    build-cli-macos | sdk-apple | ios) ;;
+    build-cli-macos | ios) ;;
     *) return 1 ;;
   esac
 }

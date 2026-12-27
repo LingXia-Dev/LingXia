@@ -2019,33 +2019,12 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ steps.gradle.outputs.cache-primary-key }}
 
-  mac-next:
-    needs: [changes, mac-first, build-cli-macos]
-    if: ${{ needs.changes.outputs.sdk_apple == 'true' && needs.mac-first.outputs.mac_job != '' }}
-    name: Our Mac or GitHub's for the Apple SDK
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      # What our Mac is doing.
-      actions: read
-    outputs:
-      mac_job: ${{ steps.mac.outputs.mac_job }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: mac
-        continue-on-error: true
-        env:
-          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/mac-runner/pick.sh sdk-apple >> "$GITHUB_OUTPUT"
-
   sdk-apple:
-    needs: [changes, build-cli-macos, mac-next]
-    # mac-next is skipped when our Mac has no part in the run.
+    needs: [changes, build-cli-macos]
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.sdk_apple == 'true' }}
     name: Apple SDK Source Package
-    runs-on: ${{ github.run_attempt == 1 && needs.mac-next.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    # Its tests put windows on the screen, so never on our Mac.
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -2079,23 +2058,6 @@ jobs:
 
       - name: Test linkable Apple admission and Settings contracts
         run: bash scripts/ci/control-security-gates.sh apple
-
-  mac-watch-next:
-    needs: mac-next
-    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-next.outputs.mac_job != '' }}
-    name: Our Mac takes the Apple SDK
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      # Cancel this run.
-      actions: write
-    steps:
-      - uses: actions/checkout@v5
-      - env:
-          JOB_NAME: Apple SDK Source Package
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/mac-runner/watch.sh
 
   harmony-native:
     needs: [changes, build-cli-linux]
@@ -2585,7 +2547,6 @@ jobs:
       - fmt
       # A choice that fails skips its job, which must not pass for "not needed".
       - mac-first
-      - mac-next
       - mac-ios
       - build-cli-linux
       - build-cli-macos
