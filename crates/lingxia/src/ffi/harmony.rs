@@ -940,22 +940,8 @@ fn parse_close_reason(reason: &str) -> CloseReason {
 
 /// Notify that LxApp was closed
 #[napi]
-pub fn on_lxapp_closed(appid: String, session_id: i64) -> bool {
-    if let Some(lxapp) = lxapp::try_get(&appid) {
-        if session_id <= 0 {
-            log::warn!(
-                "on_lxapp_closed called without valid session_id for {}",
-                appid
-            );
-            return false;
-        }
-        if session_id as u64 != lxapp.session_id() {
-            return false;
-        }
-        lxapp.on_lxapp_closed(session_id as u64);
-        return true;
-    }
-    false
+pub fn on_lxapp_closed(appid: String, session_id: i64) -> i32 {
+    crate::close::report(&appid, session_id) as i32
 }
 
 /// The app sheet of `session_id` is laid out and done rising: its `opened` settles.

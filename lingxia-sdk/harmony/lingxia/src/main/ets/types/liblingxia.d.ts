@@ -406,9 +406,9 @@ declare module 'liblingxia.so' {
    * Notify that LxApp was closed
    * @param appid - LxApp ID
    * @param session_id - Runtime session id used to guard stale callbacks
-   * @returns true when close event matches current session and is accepted
+   * @returns 0 for a stale callback, 1 for the current session, 2 when the app is gone
    */
-  export function onLxappClosed(appid: string, session_id: number): boolean;
+  export function onLxappClosed(appid: string, session_id: number): number;
 
   /** The app sheet of `session_id` is laid out and done rising. */
   export function onLxappSheetPresented(appid: string, session_id: number): void;

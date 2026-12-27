@@ -781,23 +781,10 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppClosed(
     _class: JClass,
     appid: JString,
     session_id: jlong,
-) -> jboolean {
-    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+) -> jint {
+    env.with_env(|env| -> Result<jint, jni::errors::Error> {
         let appid: String = appid.try_to_string(env)?;
-        let Some(lxapp) = lxapp::try_get(&appid) else {
-            warn!("Received close event for unknown lxapp: {}", appid);
-            return Ok(false);
-        };
-        if session_id <= 0 {
-            warn!("Ignoring close event with invalid session_id for {}", appid);
-            return Ok(false);
-        }
-        let session_id = session_id as u64;
-        if session_id != lxapp.session_id() {
-            return Ok(false);
-        }
-        lxapp.on_lxapp_closed(session_id);
-        Ok(true)
+        Ok(crate::close::report(&appid, session_id) as jint)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

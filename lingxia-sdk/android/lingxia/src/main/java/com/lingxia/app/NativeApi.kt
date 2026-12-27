@@ -61,6 +61,9 @@ internal object NativeApi {
     const val UI_EVENT_RESULT_HANDLED = 1
     const val UI_EVENT_RESULT_BACKGROUND_HOST = 2
 
+    const val CLOSE_ACCEPTED = 1
+    const val CLOSE_GONE = 2
+
     // UI Event Data Constants
     const val CAPSULE_ACTION_CLOSE = "close"
     const val CAPSULE_ACTION_CLEAN_CACHE_RESTART = "clean_cache_restart"
@@ -187,10 +190,10 @@ internal object NativeApi {
      * Notify native layer that an LxApp has been closed
      * @param appId The ID of the closed app
      * @param sessionId Runtime session id
-     * @return true if close event is accepted for current session, false if stale/rejected
+     * @return 0 for a stale callback, 1 for the current session, 2 when the app is gone
      */
     @JvmStatic
-    external fun onLxAppClosed(appId: String, sessionId: Long): Boolean
+    external fun onLxAppClosed(appId: String, sessionId: Long): Int
 
     /** The app sheet of [sessionId] is laid out and done rising. */
     @JvmStatic

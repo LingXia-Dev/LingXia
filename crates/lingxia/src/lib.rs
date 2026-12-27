@@ -364,6 +364,10 @@ pub mod log {
     };
 }
 
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
+#[path = "ffi/close.rs"]
+mod close;
+
 /// Android platform bridge exports for the native host runtime.
 #[cfg(target_os = "android")]
 #[path = "ffi/android.rs"]

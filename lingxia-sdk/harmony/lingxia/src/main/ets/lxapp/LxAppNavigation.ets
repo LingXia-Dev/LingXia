@@ -25,6 +25,8 @@ import { backClosesKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
+const CLOSE_ACCEPTED = 1;
+const CLOSE_GONE = 2;
 // Far enough below any phone screen that a sheet translated by it is out of view.
 const SHEET_OFFSCREEN_VP: number = 1200;
 // Sheet geometry and motion shared with Android, iOS and the Runner.
@@ -82,28 +84,30 @@ class GuestSlot {
   readonly webTag: string;
   readonly visible: boolean;
   readonly sheet: boolean;
+  readonly sessionId: number;
   /** A sheet sliding out after its close: still drawn, no longer the sheet. */
   readonly closing: boolean;
 
   constructor(appId: string = '', webTag: string = '', visible: boolean = false, sheet: boolean = false,
-    closing: boolean = false) {
+    closing: boolean = false, sessionId: number = 0) {
     this.appId = appId;
     this.webTag = webTag;
     this.visible = visible;
     this.sheet = sheet;
+    this.sessionId = sessionId;
     this.closing = closing;
   }
 
   with(visible: boolean): GuestSlot {
-    return new GuestSlot(this.appId, this.webTag, visible, this.sheet);
+    return new GuestSlot(this.appId, this.webTag, visible, this.sheet, false, this.sessionId);
   }
 
   exiting(): GuestSlot {
-    return new GuestSlot(this.appId, this.webTag, this.visible, this.sheet, true);
+    return new GuestSlot(this.appId, this.webTag, this.visible, this.sheet, true, this.sessionId);
   }
 
   at(webTag: string): GuestSlot {
-    return new GuestSlot(this.appId, webTag, this.visible, this.sheet, this.closing);
+    return new GuestSlot(this.appId, webTag, this.visible, this.sheet, this.closing, this.sessionId);
   }
 }
 
@@ -151,6 +155,7 @@ export struct LxAppNavigation {
   @State homeAppId: string = ''
   // Webtag of the page instance the home container presents.
   @State homeWebTag: string = ''
+  private homeSessionId: number = 0
   @State errorMessage: string = ''
 
   // The touch areas of the full-window layers above the app containers.
@@ -711,7 +716,7 @@ export struct LxAppNavigation {
     return this.guests.length - 1;
   }
 
-  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number = 0): void {
+  private showGuest(appId: string, webtag: string, sheet: boolean, sessionId: number): void {
     const index: number = this.ensureGuestSlot(appId);
     for (let other = 0; other < this.guests.length; other++) {
       if (other === index) {
@@ -733,7 +738,7 @@ export struct LxAppNavigation {
     const alreadyShown: boolean =
       current.appId === appId && current.visible && current.sheet === sheet && !current.closing;
     this.closeTokens[index]++;
-    this.setGuest(index, new GuestSlot(appId, webtag, true, sheet));
+    this.setGuest(index, new GuestSlot(appId, webtag, true, sheet, false, sessionId));
     if (!alreadyShown && current.appId === appId && current.webTag === webtag) {
       // The container keeps the page it had, so nothing else reports it.
       LxAppContainer.notifyForeground(appId);
@@ -866,12 +871,13 @@ export struct LxAppNavigation {
             this.setGuest(index, this.guests[index].with(false));
           }
         }
+        this.homeSessionId = sessionId;
         this.presentHomePage(webtag);
         return;
       }
 
       hilog.info(DOMAIN, TAG, `Showing modal LxApp page: ${webtag}`);
-      this.showGuest(appId, webtag, false);
+      this.showGuest(appId, webtag, false, sessionId);
     } catch (error) {
       LxLog.e(TAG, `Failed to open LxApp ${appId}: ${error}`);
     }
@@ -901,8 +907,12 @@ export struct LxAppNavigation {
 
     try {
       // Call native close handler first - this removes the app from Rust stack
-      const accepted: boolean = onLxappClosed(appId, sessionId);
-      if (!accepted) {
+      const result: number = onLxappClosed(appId, sessionId);
+      const index: number = this.guestIndexOf(appId);
+      const guest = index >= 0 ? this.guest(index) : undefined;
+      const shown = guest && guest.visible && !guest.closing ? guest.sessionId :
+        (appId === this.homeAppId ? this.homeSessionId : 0);
+      if (result !== CLOSE_ACCEPTED && !(result === CLOSE_GONE && shown === sessionId)) {
         hilog.warn(DOMAIN, TAG, `Ignoring stale close callback: ${appId} (session=${sessionId})`);
         return;
       }
@@ -911,16 +921,18 @@ export struct LxAppNavigation {
 
       // Pause native components (video players, etc.) after close is accepted.
       pauseAllComponentsByAppId(appId);
-      const index: number = this.guestIndexOf(appId);
       // A sheet never took its opener off screen, so nothing reopens under it.
-      if (index >= 0 && this.guest(index).visible && this.guest(index).sheet) {
+      if (guest && guest.visible && guest.sheet) {
         hilog.info(DOMAIN, TAG, `Closing sheet LxApp: ${appId}`);
         this.hideGuest(index);
         return;
       }
       if (appId === this.homeAppId) {
         hilog.info(DOMAIN, TAG, `Hiding home app: ${appId}`);
-        // Home app should never be closed, but if it happens, don't hide the container
+        if (result === CLOSE_GONE) {
+          this.homeSessionId = 0;
+          this.homeWebTag = '';
+        }
       } else if (index >= 0) {
         // Only hide: the WebViews stay attached for the next open. Rust
         // destroys them via destroyWebViewController.
