@@ -135,6 +135,8 @@ export class LxAppSurface {
     }
     if (!LxAppSurface.managerRef) {
       LxLog.e(TAG, 'present failed: SurfaceManager not initialized');
+      // The runtime does not get the answer of this call.
+      onSurfaceClosed(appId, id, 'failed');
       return false;
     }
 
