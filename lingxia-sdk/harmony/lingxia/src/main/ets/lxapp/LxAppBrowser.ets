@@ -12,10 +12,12 @@ import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
 import {
+  exitWebFullscreen,
   handleWebViewDownloadStart,
   handleWebViewLoadError,
   WebViewManager,
   notifyWebViewControllerAttached,
+  registerFullScreenExitHandler,
   WebViewInfo
 } from './WebViewBridge';
 import {
@@ -638,6 +640,8 @@ export struct LxAppBrowser {
 	  // Webtags whose `Web` component has already acked attachment to the runtime.
 	  private ackedWebTags: Set<string> = new Set();
   private pageEpochs: Map<string, string> = new Map();
+  /** The web tag of the tab whose page has the whole screen; empty without one. */
+  @State private fullScreenTag: string = '';
   /** Only the tab on screen asks: a question of another would seem to be this one's. */
   private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string): AdmittedDialog | null => {
     const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
@@ -674,6 +678,7 @@ export struct LxAppBrowser {
       this.syncAppearance();
       if (!visible) {
         this.jsDialogs.dismiss();
+        this.leaveFullScreen();
         this.clearAttachRetryTimer();
         // Hiding the shell must retain each live Web component. Detaching it
         // discards ArkWeb's document while Rust still owns the browser tab.
@@ -688,6 +693,7 @@ export struct LxAppBrowser {
       const activeChanged = nextActiveTabId !== this.activeTabId;
       if (activeChanged) {
         this.jsDialogs.dismiss();
+        this.leaveFullScreen();
         // Keep the currently displayed WebView visible until the target tab's
         // managed WebView has resolved (mirrors iOS: no blank flash), but the
         // chrome state switches immediately — address and back/forward are
@@ -1091,12 +1097,14 @@ export struct LxAppBrowser {
 
           Blank()
             .width('100%')
-            .height(this.contentBottomInset())
+            .height(this.fullScreenTag.length > 0 ? 0 : this.contentBottomInset())
         }
         .width('100%')
         .height('100%')
 
+        if (this.fullScreenTag.length === 0) {
 	        this.BottomBar();
+        }
 
         WebJsDialogHost({ dialogs: this.jsDialogs })
 
@@ -1115,7 +1123,7 @@ export struct LxAppBrowser {
       .height(this.isVisible ? '100%' : 0)
       .visibility(this.isVisible ? Visibility.Visible : Visibility.None)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
-      .padding({ top: px2vp(this.topSafeAreaHeight) })
+      .padding({ top: this.fullScreenTag.length > 0 ? 0 : px2vp(this.topSafeAreaHeight) })
       .backgroundColor(this.colors().canvas)
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
@@ -1297,12 +1305,24 @@ export struct LxAppBrowser {
           this.tabRows = this.buildTabRows();
         }
       })
+      .onFullScreenEnter((event) => {
+        registerFullScreenExitHandler(entry.webTag, event.handler);
+        if (!this.onScreen(entry)) {
+          exitWebFullscreen(entry.webTag);
+          return;
+        }
+        this.closeMenus();
+        this.fullScreenTag = entry.webTag;
+        this.showSystemBars(false);
+      })
+      .onFullScreenExit(() => this.fullScreenEnded(entry.webTag))
       .onAlert((event) => this.jsDialogs.alert(entry.webTag, event))
       .onConfirm((event) => this.jsDialogs.confirm(entry.webTag, event))
       .onPrompt((event) => this.jsDialogs.prompt(entry.webTag, event))
       .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
       .onRenderExited(() => {
         this.jsDialogs.dismiss(entry.webTag);
+        this.fullScreenEnded(entry.webTag);
         this.pageEpochs.delete(entry.webTag);
         WebViewManager.renderExited(entry.webTag, entry.controller);
       })
@@ -1886,6 +1906,31 @@ export struct LxAppBrowser {
     LxAppBrowserManager.show(newTabId, targetUrl);
   }
 
+  /** Tells the page, too: it would go on as if it had the screen. */
+  private leaveFullScreen(): boolean {
+    const webTag = this.fullScreenTag;
+    if (webTag.length === 0) {
+      return false;
+    }
+    exitWebFullscreen(webTag);
+    this.fullScreenEnded(webTag);
+    return true;
+  }
+
+  private fullScreenEnded(webTag: string): void {
+    registerFullScreenExitHandler(webTag, null);
+    if (this.fullScreenTag === webTag) {
+      this.fullScreenTag = '';
+      this.showSystemBars(true);
+    }
+  }
+
+  private showSystemBars(shown: boolean): void {
+    Lingxia.mainWindow(getContext(this))
+      .then((main: window.Window) => main.setWindowSystemBarEnable(shown ? ['status', 'navigation'] : []))
+      .catch((error: Error) => LxLog.e(TAG, `full-screen system bars: ${error.message}`));
+  }
+
   private goBack(): void {
     try {
       this.activeController()?.backward();
@@ -1906,6 +1951,9 @@ export struct LxAppBrowser {
   }
 
   private backInside(): boolean {
+    if (this.leaveFullScreen()) {
+      return true;
+    }
     if (this.showOverflowMenu || this.showTabSwitcher) {
       this.closeMenus();
       return true;
