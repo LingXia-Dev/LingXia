@@ -781,13 +781,10 @@ fn page_test_hooks_exist_only_in_dev_builds() {
     assert!(!include_str!("scripts/Page.js").contains(r#"(pageSvc, "actions""#));
 }
 
-/// Tests that open floats share the process's one window layout.
-static WINDOW: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 #[test]
 fn page_startup_a_float_enters_the_layout_once_the_platform_has_its_page() {
     use crate::{PageSurfaceRequest, PageSurfaceTarget, PageTarget};
-    let _alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+    let _window = crate::lxapp::host_class::simulate(crate::lxapp::host_class::HostClass::Desktop);
     let f = Fixture::on_screen();
     let float = |id: &str| {
         PageSurfaceRequest::new(id, PageSurfaceTarget::Page(PageTarget::Path(OTHER.into())))
@@ -829,18 +826,15 @@ struct Desktop {
     home: Fixture,
     other: Fixture,
     host: crate::lxapp::host_class::Simulated,
-    _alone: std::sync::MutexGuard<'static, ()>,
 }
 
 impl Desktop {
     fn new() -> Self {
-        let alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
         let host = crate::lxapp::host_class::simulate(crate::lxapp::host_class::HostClass::Desktop);
         Self {
             home: Fixture::on_screen(),
             other: Fixture::on_screen(),
             host,
-            _alone: alone,
         }
     }
 
@@ -939,7 +933,7 @@ fn page_startup_a_float_shows_while_its_lxapp_has_a_window_of_its_own() {
 fn page_startup_only_the_runtimes_own_float_covers_the_whole_window() {
     use crate::lxapp::host_class::HostClass;
     use crate::{PageSurfaceRequest, PageSurfaceTarget, PageTarget, WindowChrome};
-    let _alone = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+    let _window = crate::lxapp::host_class::simulate(crate::lxapp::host_class::HostClass::Desktop);
     let f = Fixture::on_screen();
     let request = |name: &str| {
         PageSurfaceRequest::new(

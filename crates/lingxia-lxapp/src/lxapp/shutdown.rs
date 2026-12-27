@@ -290,6 +290,8 @@ mod tests {
     #[tokio::test]
     async fn drain_drops_closed_apps_from_the_window_switcher() {
         let _host = crate::headless_views();
+        use crate::lxapp::host_class::{HostClass, simulate};
+        let _window = simulate(HostClass::Desktop);
         let manager = manager();
         let keep = format!("app.switcher-keep.{}", uuid::Uuid::new_v4());
         let id = format!("app.switcher-drain.{}", uuid::Uuid::new_v4());

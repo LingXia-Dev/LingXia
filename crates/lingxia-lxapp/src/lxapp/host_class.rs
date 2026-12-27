@@ -108,7 +108,8 @@ pub fn set_pad(pad: bool) {
     PAD.store(pad, Ordering::Relaxed);
 }
 
-/// Holds the process's one override, which tests read and write, as `class` until dropped.
+/// Holds the process's one override and its one window, which tests share, as a host of `class`
+/// until dropped.
 #[cfg(test)]
 pub(crate) fn simulate(class: HostClass) -> Simulated {
     let alone = OVERRIDDEN.lock().unwrap_or_else(|e| e.into_inner());
