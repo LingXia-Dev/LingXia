@@ -25,6 +25,7 @@ mod registry;
 mod screenshot;
 mod secure_store;
 mod session;
+mod share;
 mod shell;
 mod surface;
 mod toast_activator;

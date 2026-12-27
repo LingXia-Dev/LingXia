@@ -61,10 +61,13 @@ lingxia-windows-contract = { workspace = true }
 # The `implement` macro expands to `windows_core` paths, so the toast COM
 # activator needs the crate in scope by name.
 windows-core = { workspace = true }
+# `windows` takes a list of files as this crate's type and does not re-export it.
+windows-collections = { workspace = true }
 # Hosts every Windows page window, GPU pages included, so it stays without WebView pages.
 lingxia-webview = { workspace = true }
 windows = { workspace = true, features = [
     "ApplicationModel",
+    "ApplicationModel_DataTransfer",
     "Devices_Geolocation",
     "Win32_Devices_FunctionDiscovery",
     "Foundation",
@@ -73,6 +76,8 @@ windows = { workspace = true, features = [
     "Media_Playback",
     "Networking",
     "Networking_Connectivity",
+    "Storage",
+    "Storage_Streams",
     "Win32_Foundation",
     "Win32_Globalization",
     "Win32_Graphics_Dwm",

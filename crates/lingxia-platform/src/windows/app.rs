@@ -1,5 +1,4 @@
 use std::fs::{self, File};
-use std::future::Future;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
@@ -532,21 +531,12 @@ impl crate::traits::ui::NativeSurfaces for Platform {
     }
 }
 impl Share for Platform {
-    // Stubbed: the Windows share sheet (DataTransferManager) must be obtained
-    // through IDataTransferManagerInterop with an owning HWND, and the
-    // platform layer deliberately has no access to shell window handles.
-    fn share(
-        &self,
-        request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
+    async fn share(&self, request: ShareRequest) -> Result<ShareOutcome, Error> {
         #[cfg(feature = "dev")]
-        let answered = crate::system_answer::try_share(&request);
-        #[cfg(not(feature = "dev"))]
-        let answered = {
-            let _ = request;
-            None
-        };
-        async move { answered.unwrap_or_else(|| not_supported("share")) }
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
+        super::share::share(request).await
     }
 }
 
