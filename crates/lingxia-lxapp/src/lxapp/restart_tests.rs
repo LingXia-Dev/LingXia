@@ -509,6 +509,7 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
 #[tokio::test]
 async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     use AppServiceEventReason::*;
+    const ROUNDS: usize = 5_000;
     let f = Fixture::new();
     let start = Arc::new(std::sync::Barrier::new(2));
     let tells = [
@@ -518,8 +519,8 @@ async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     .map(|(event, reason)| {
         let (app, start) = (f.old.clone(), start.clone());
         std::thread::spawn(move || {
-            start.wait();
-            for _ in 0..20_000 {
+            for _ in 0..ROUNDS {
+                start.wait();
                 app.appservice_notify(event, Some(reason.to_args()))
                     .unwrap();
             }
@@ -531,7 +532,8 @@ async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     let told = told(&f);
     let twice = told.windows(2).position(|pair| pair[0] == pair[1]);
     assert_eq!(twice, None, "of {}", told.len());
-    assert!(told.len() > 100, "{}", told.len());
+    // One of the two changes the state in each round, whichever comes first.
+    assert!(told.len() >= ROUNDS, "{}", told.len());
 }
 
 const LANDING: &str = "pages/home/index";
