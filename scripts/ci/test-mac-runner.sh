@@ -86,6 +86,7 @@ pull "$ours" Bot && picks ''
 pull "$ours" User
 
 asked=macos && picks '' # it is given a token
+asked=sdk-apple && picks '' # its tests open windows
 asked=build-cli-macos
 jobs 2 Other in_progress lingxia-mac && picks '' # it works
 jobs 2 Other queued lingxia-mac && picks '' # it is to work
@@ -134,7 +135,7 @@ root, label = ARGV
 jobs = YAML.load_file("#{root}/.github/workflows/ci.yml")['jobs']
 bad = []
 needs = ->(job) { [jobs[job]['needs']].flatten.compact }
-choices = { 'build-cli-macos' => %w[mac-first mac-watch-cli], 'sdk-apple' => %w[mac-next mac-watch-next], 'ios' => %w[mac-ios mac-watch-ios] }
+choices = { 'build-cli-macos' => %w[mac-first mac-watch-cli], 'ios' => %w[mac-ios mac-watch-ios] }
 ours = jobs.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys - ['harmony-har']
 bad << "our Mac is asked for by #{ours}" unless ours.sort == choices.keys.sort
 # Every action a job names, those of our own composite actions included.
@@ -163,8 +164,8 @@ choices.each do |job, (choice, watch)|
 end
 %w[fmt workflow-lint].each { |quick| bad << "the first choice does not wait for #{quick}" unless needs.('mac-first').include?(quick) }
 bad << 'new package versions run on our Mac first' unless jobs['mac-first']['steps'].last['if'].to_s.include?("dependencies != 'true'")
-%w[mac-next mac-ios].each { |choice| bad << "#{choice} joins a run our Mac has no part in" unless jobs[choice]['if'].include?("needs.mac-first.outputs.mac_job != ''") }
-%w[mac-first mac-next mac-ios].each { |choice| bad << "#{choice} does not know whether our Mac is up" unless jobs[choice]['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}' }
+bad << 'mac-ios joins a run our Mac has no part in' unless jobs['mac-ios']['if'].include?("needs.mac-first.outputs.mac_job != ''")
+%w[mac-first mac-ios].each { |choice| bad << "#{choice} does not know whether our Mac is up" unless jobs[choice]['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}' }
 # What may cancel runs stays where no package of a pull request has run.
 jobs.each do |name, job|
   next unless job['permissions'].to_s.include?('write')

@@ -86,10 +86,10 @@ in ADMIN's home that your own builds on that Mac hold with `lockf -k`, so that C
 ### What it does
 
 A full run of a pull request (`full-ci`) or a dispatch on a branch gives it one job at a time, once
-Format and Workflow lint are green: `Build CLI (macos)`, then `Apple SDK Source Package` and
-`example-ios` as it is idle. A run that starts without it stays without it. Everything else, `main`,
-releases, forks, bots, second attempts and pull requests that change a lockfile stay on GitHub's
-machines. Nothing built on our Mac is released.
+Format and Workflow lint are green: `Build CLI (macos)`, then `example-ios` if it is idle. A run
+that starts without it stays without it. Everything else, `main`, releases, forks, bots, second
+attempts and pull requests that change a lockfile stay on GitHub's machines. Nothing built on our
+Mac is released.
 
 - CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets and `down` deletes. There
   is no secret. CI cannot see whether the Mac is awake: a run that chose it and gets no answer for
