@@ -232,6 +232,28 @@ public class GpuImeTest {
             assertEquals("another field can be tapped","hitTest",host.requests.get(2).getString("op"));
         }
     }
+    @Test public void typingGoesOnInTheSameSessionBesideASignThePageRefuses() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("digits",1,"12"),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText(".",1));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("12")));
+        assertTrue("sent before the keyboard could hear of the answer",keyboard.commitText("3",1));
+        assertEquals("123",ime.menuText());
+        assertTrue(keyboard.commitText(".",1)); assertTrue(keyboard.deleteSurroundingText(1,0));
+        assertTrue(keyboard.commitText("4",1));
+        assertEquals(list("digits: .","digits: 3","digits: .","digits: deleteSurrounding","digits: 4"),edits(host));
+    }
+    @Test public void theKeyboardReadsAgainWhereTheSelectionCannotTellItOfThePagesText() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText("x",1));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("X")));
+        assertFalse("same place, other letter",keyboard.commitText("late",1));
+        keyboard=ime.create(new EditorInfo()); assertTrue(keyboard.performEditorAction(EditorInfo.IME_ACTION_SEND));
+        host.replies.get(1).accept(new JSONObject().put("token",1).put("state",state("")));
+        assertFalse("sent and cleared",keyboard.commitText("late",1));
+        assertEquals("",ime.menuText());
+    }
     @Test public void whatABatchHoldsGoesOutWhenAndroidClosesTheKeyboardsConnection() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host);
         ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());

@@ -52,7 +52,7 @@ final class GpuInputConnection extends BaseInputConnection {
     /** Batches the keyboard opened while its edits waited. */
     private int waitingBatches;
     private int depth, queuedBytes, pendingBytes;
-    private boolean closed, submitting, historyPending, movePending, canUndo, canRedo;
+    private boolean closed, submitting, submitPending, historyPending, movePending, canUndo, canRedo;
     private JSONArray queued = new JSONArray();
     private final TreeMap<Long, Integer> pending = new TreeMap<>();
     private long revision;
@@ -103,10 +103,16 @@ final class GpuInputConnection extends BaseInputConnection {
         pending.headMap(acknowledged, true).clear();
         if (acknowledged == revision && queued.length() == 0) {
             String typed = text;
+            int from = anchor, to = focus;
+            boolean composing = composeStart >= 0;
             install(state);
             movePending=false;
+            // A keyboard that composes nothing learns from the selection that the page took typing
+            // back, as from a filtered field. A restart would lose what it is just sending.
+            boolean told = !composing && !submitPending && (anchor != from || focus != to);
+            submitPending=false;
             // Undo, or a value the page set while answering (a submit clearing it): the IME re-reads.
-            boolean resync=historyPending || !text.equals(typed); historyPending=false;
+            boolean resync=historyPending || (!told && !text.equals(typed)); historyPending=false;
             sink.changed();
             return resync;
         }
@@ -124,7 +130,7 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     @Override public void closeConnection() {
         closed = true; queued = new JSONArray(); pending.clear();
-        pendingBytes = queuedBytes = depth = 0; historyPending=movePending=false;
+        pendingBytes = queuedBytes = depth = 0; historyPending=movePending=submitPending=false;
     }
     // Unsupported BaseInputConnection operations must not mutate a second, hidden buffer.
     @Override public android.text.Editable getEditable() { return null; }
@@ -159,7 +165,7 @@ final class GpuInputConnection extends BaseInputConnection {
     private void flush() {
         if (queued.length() == 0 && !submitting) return;
         JSONArray edits = queued; boolean submit = submitting; int bytes = queuedBytes;
-        queued = new JSONArray(); queuedBytes = 0; submitting = false;
+        queued = new JSONArray(); queuedBytes = 0; submitting = false; submitPending|=submit;
         pending.put(++revision, bytes); pendingBytes += bytes;
         sink.send(revision, edits, submit);
         sink.changed();
