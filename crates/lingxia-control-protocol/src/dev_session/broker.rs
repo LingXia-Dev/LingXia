@@ -503,7 +503,7 @@ pub fn run_broker_as(build: Option<BrokerBuild>) -> std::io::Result<bool> {
         Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
             // Either a live broker owns the name, or (unix) a stale socket
             // file survived a crash. Probing with a connect distinguishes.
-            if Stream::connect(name.clone()).is_ok() {
+            if connection(Stream::connect(name.clone()))?.is_some() {
                 return Ok(false);
             }
             #[cfg(unix)]
@@ -638,38 +638,59 @@ fn serve_connection(
 // Client side
 // ---------------------------------------------------------------------------
 
-fn connect() -> std::io::Result<Stream> {
-    Stream::connect(broker_name()?)
+fn connect() -> std::io::Result<Option<Stream>> {
+    connection(Stream::connect(broker_name()?))
+}
+
+fn connection(result: std::io::Result<Stream>) -> std::io::Result<Option<Stream>> {
+    use std::io::ErrorKind::{ConnectionRefused, NotFound, PermissionDenied};
+    match result {
+        Ok(stream) => Ok(Some(stream)),
+        Err(err) if matches!(err.kind(), NotFound | ConnectionRefused) => Ok(None),
+        Err(err) if err.kind() == PermissionDenied => Err(std::io::Error::new(
+            PermissionDenied,
+            "The dev session broker belongs to a process with different privileges, so run the CLI \
+             with the same privileges or stop that `lingxia dev-broker` process and retry.",
+        )),
+        Err(err) => Err(err),
+    }
 }
 
 /// Connect to the broker, spawning it via `spawn_broker` when unreachable.
 /// `spawn_broker` must start a detached `<binary> dev-broker` process and is
 /// allowed to fail (e.g. `lxdev` without a `lingxia` binary on PATH).
-fn connect_or_spawn(spawn_broker: &dyn Fn() -> std::io::Result<()>) -> std::io::Result<Stream> {
-    if let Ok(stream) = connect() {
-        return Ok(stream);
+fn connect_or_spawn(
+    mut connect: impl FnMut() -> std::io::Result<Option<Stream>>,
+    spawn_broker: &dyn Fn() -> std::io::Result<()>,
+) -> std::io::Result<Option<Stream>> {
+    if let Some(stream) = connect()? {
+        return Ok(Some(stream));
     }
-    spawn_broker()?;
-    let mut last_err = std::io::Error::other("broker did not come up");
+    if let Err(err) = spawn_broker() {
+        return match err.kind() {
+            std::io::ErrorKind::NotFound => Ok(None),
+            _ => Err(err),
+        };
+    }
     for _ in 0..20 {
-        match connect() {
-            Ok(stream) => return Ok(stream),
-            Err(err) => last_err = err,
+        if let Some(stream) = connect()? {
+            return Ok(Some(stream));
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(last_err)
+    Ok(None)
 }
 
 /// List live sessions. Never spawns a broker: with no broker there are no
 /// registered sessions, which reads as an empty list.
 pub fn list_sessions() -> std::io::Result<Vec<SessionInfo>> {
-    // A broker path that cannot exist (too long, no home) is an error, not "no sessions".
-    broker_name()?;
-    let stream = match connect() {
-        Ok(stream) => stream,
-        Err(_) => return Ok(Vec::new()),
+    let Some(stream) = connect()? else {
+        return Ok(Vec::new());
     };
+    list_on(stream)
+}
+
+fn list_on(stream: Stream) -> std::io::Result<Vec<SessionInfo>> {
     let mut reader = BufReader::new(stream);
     write_json(
         reader.get_mut(),
@@ -690,9 +711,9 @@ pub fn list_sessions() -> std::io::Result<Vec<SessionInfo>> {
 }
 
 /// Ask the running broker which build it is.
-pub fn probe_broker() -> BrokerProbe {
-    let Ok(stream) = connect() else {
-        return BrokerProbe::Absent;
+pub fn probe_broker() -> std::io::Result<BrokerProbe> {
+    let Some(stream) = connect()? else {
+        return Ok(BrokerProbe::Absent);
     };
     let pid = serving_pid(&stream);
     let mut reader = BufReader::new(stream);
@@ -704,12 +725,12 @@ pub fn probe_broker() -> BrokerProbe {
     )
     .is_err()
     {
-        return BrokerProbe::Unanswered { pid };
+        return Ok(BrokerProbe::Unanswered { pid });
     }
-    match read_json::<_, Response>(&mut reader) {
+    Ok(match read_json::<_, Response>(&mut reader) {
         Ok(Some(Response::Info { info, .. })) => BrokerProbe::Running(info),
         _ => BrokerProbe::Unanswered { pid },
-    }
+    })
 }
 
 /// The process on the other end of `stream`: the broker serving this socket,
@@ -753,7 +774,10 @@ fn serving_pid(stream: &Stream) -> Option<u32> {
 /// Stop the broker if no session is registered with it. `Ok(false)` when it
 /// refused because sessions are live.
 pub fn shutdown_idle_broker() -> std::io::Result<bool> {
-    let mut reader = BufReader::new(connect()?);
+    let Some(stream) = connect()? else {
+        return Ok(true);
+    };
+    let mut reader = BufReader::new(stream);
     write_json(
         reader.get_mut(),
         &Request::Shutdown {
@@ -772,13 +796,15 @@ pub fn shutdown_idle_broker() -> std::io::Result<bool> {
 pub fn list_sessions_spawning(
     spawn_broker: &dyn Fn() -> std::io::Result<()>,
 ) -> std::io::Result<Vec<SessionInfo>> {
-    if connect().is_err() {
-        // Best effort: sessions need a moment to notice and re-register.
-        if connect_or_spawn(spawn_broker).is_ok() {
-            std::thread::sleep(Duration::from_millis(300));
-        }
+    if let Some(stream) = connect()? {
+        return list_on(stream);
     }
-    list_sessions()
+    let Some(stream) = connect_or_spawn(connect, spawn_broker)? else {
+        return Ok(Vec::new());
+    };
+    // Sessions need a moment to notice and re-register.
+    std::thread::sleep(Duration::from_millis(300));
+    list_on(stream)
 }
 
 /// Keeps a session registered for as long as the value lives. The owning
@@ -805,11 +831,23 @@ pub fn register_session(
     let shutdown = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&shutdown);
     std::thread::spawn(move || {
+        let mut reported_denial = false;
         while !flag.load(Ordering::SeqCst) {
-            let Ok(stream) = connect_or_spawn(&spawn_broker) else {
-                std::thread::sleep(Duration::from_secs(1));
-                continue;
+            let stream = match connect_or_spawn(connect, &spawn_broker) {
+                Ok(Some(stream)) => stream,
+                result => {
+                    if let Err(err) = result
+                        && err.kind() == std::io::ErrorKind::PermissionDenied
+                        && !reported_denial
+                    {
+                        eprintln!("{err}");
+                        reported_denial = true;
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
             };
+            reported_denial = false;
             let mut reader = BufReader::new(stream);
             let registered = write_json(
                 reader.get_mut(),
@@ -954,6 +992,27 @@ pub fn same_executable(running: &std::path::Path, recorded: &std::path::Path) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_broker_with_other_privileges_is_neither_absent_nor_retried() {
+        use std::io::ErrorKind::{ConnectionRefused, NotFound, PermissionDenied};
+        let denied = || connection(Err(PermissionDenied.into()));
+        let err = connect_or_spawn(denied, &|| panic!("broker already exists")).unwrap_err();
+        assert_eq!(err.kind(), PermissionDenied);
+        assert!(err.to_string().contains("lingxia dev-broker"));
+
+        let mut attempts = [NotFound, PermissionDenied].into_iter();
+        let err = connect_or_spawn(
+            || connection(Err(attempts.next().expect("retried access denied").into())),
+            &|| Ok(()),
+        )
+        .unwrap_err();
+        assert_eq!(err.kind(), PermissionDenied);
+        for absent in [NotFound, ConnectionRefused] {
+            let result =
+                connect_or_spawn(|| connection(Err(absent.into())), &|| Err(NotFound.into()));
+            assert!(result.unwrap().is_none());
+        }
+    }
 
     #[test]
     fn an_over_long_socket_path_is_an_error_naming_it() {

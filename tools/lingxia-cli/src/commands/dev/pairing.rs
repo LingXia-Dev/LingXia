@@ -971,8 +971,7 @@ pub fn execute_devices(unpair: Option<String>) -> Result<()> {
 
     // Check active broker sessions to show which devices are currently online.
     let online_ids: std::collections::HashSet<String> =
-        lingxia_control_protocol::dev_session::broker::list_sessions()
-            .unwrap_or_default()
+        lingxia_control_protocol::dev_session::broker::list_sessions()?
             .into_iter()
             .filter_map(|s| s.output)
             .filter_map(|out| fs::read_to_string(Path::new(&out).join(BOUND_DEVICE_FILE)).ok())

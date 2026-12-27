@@ -67,7 +67,7 @@ pub(super) fn execute(request: AttachRequest) -> Result<()> {
 
     let source = resolve_source(&request.project_root)?;
     let app_id = read_app_id(&source)?;
-    let mut sessions = broker::list_sessions().context("Failed to list dev sessions")?;
+    let mut sessions = broker::list_sessions()?;
     // A session no app is connected to cannot open this lxapp, so only an
     // explicit `--session` may name one.
     if request.session.is_none() {
@@ -260,10 +260,13 @@ fn host_and_attach(request: AttachRequest) -> Result<()> {
 
 /// A busy port names the session that holds it, when it is one of ours.
 fn port_error(err: anyhow::Error, bind_host: &str, port: u16) -> anyhow::Error {
-    let owner = broker::list_sessions().ok().and_then(|sessions| {
-        sessions.into_iter().find(|session| {
-            parse_ws_addr(&session.ws_url).is_some_and(|addr| addr.ends_with(&format!(":{port}")))
-        })
+    let sessions = match broker::list_sessions() {
+        Ok(sessions) => sessions,
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return error.into(),
+        Err(_) => Vec::new(),
+    };
+    let owner = sessions.into_iter().find(|session| {
+        parse_ws_addr(&session.ws_url).is_some_and(|addr| addr.ends_with(&format!(":{port}")))
     });
     match owner {
         Some(session) => anyhow!(
