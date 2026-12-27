@@ -5411,7 +5411,7 @@ impl LxApp {
         let open = self.is_opened() && self.current_page().is_ok();
         let opening = self.status() == LxAppSessionStatus::Opening;
         if open || !claimed && (opening || !names_page) {
-            self.show_due.store(true, Ordering::SeqCst);
+            self.expect_show();
             return self.reenter(options).inspect_err(|_| {
                 self.open_settled();
                 if claimed {
@@ -5429,7 +5429,7 @@ impl LxApp {
             self.session.revive();
         }
         let asked_by_opener = options.opener.is_some();
-        self.show_due.store(true, Ordering::SeqCst);
+        self.expect_show();
         let result = self.open_claimed(options);
         if result.is_err() {
             self.open_settled();
@@ -5583,14 +5583,17 @@ impl LxApp {
     /// App `onShow` (`reason: 'switchBack'`) for the lxapp a closing main leaves in front: the
     /// open of that main sent it `switchAway`, and its own pages never left the window, so no
     /// host show follows. A host that re-enters the revealed lxapp itself sends one more, which
-    /// is the same show.
+    /// is the same show. One that heard of no open yet hears of that.
     pub(crate) fn show_revealed(&self) {
         let open = self.current_open_region().is_some() || self.is_desktop_main();
         if !open || self.is_behind_another_main() {
             return;
         }
-        let args = crate::lifecycle::AppServiceEventReason::SwitchBack.to_args();
-        let _ = self.notify_app_service(AppServiceEvent::OnShow, Some(args), true);
+        let reason = match self.open_told() {
+            true => crate::lifecycle::AppServiceEventReason::SwitchBack,
+            false => crate::lifecycle::AppServiceEventReason::Open,
+        };
+        let _ = self.notify_app_service(AppServiceEvent::OnShow, Some(reason.to_args()), true);
     }
 
     fn tell_reopened(&self) {
