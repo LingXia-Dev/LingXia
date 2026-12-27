@@ -1214,6 +1214,7 @@ export struct LxAppBrowser {
         } catch {}
 
         if (WebViewManager.consumeDocumentLoad(entry.webTag, entry.controller, targetUrl, isMainFrame)) {
+          this.jsDialogs.loads(entry.webTag, targetUrl);
           return false;
         }
 
@@ -1226,6 +1227,9 @@ export struct LxAppBrowser {
           return true;
         }
         if (policy.decision === 'in_webview') {
+          if (isMainFrame) {
+            this.jsDialogs.loads(entry.webTag, targetUrl);
+          }
           return false;
         }
         if (policy.decision === 'open_external') {
@@ -1283,8 +1287,7 @@ export struct LxAppBrowser {
       // A form goes out again only by the person's hand.
       .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
-        // A question goes with the page that asked.
-        this.jsDialogs.dismiss(entry.webTag);
+        this.jsDialogs.pageBegins(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
           entry.controller,
@@ -1345,7 +1348,7 @@ export struct LxAppBrowser {
       .onConfirm((event) => this.jsDialogs.confirm(entry.webTag, event))
       .onPrompt((event) => this.jsDialogs.prompt(entry.webTag, event))
       .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
-      .onHttpAuthRequest((event) => this.jsDialogs.login(entry.webTag, event))
+      .onHttpAuthRequest((event) => this.jsDialogs.login(entry.webTag, event, entry.controller.getUrl() ?? ''))
       .onRenderExited(() => {
         this.jsDialogs.dismiss(entry.webTag);
         this.fullScreenEnded(entry.webTag);

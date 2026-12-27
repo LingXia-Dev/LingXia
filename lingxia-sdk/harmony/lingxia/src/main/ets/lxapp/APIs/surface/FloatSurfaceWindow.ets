@@ -423,8 +423,13 @@ struct LingXiaFloatSurfacePage {
                 if (PersonActs.started(event!.data)) {
                   urlSurfacePersonActed(this.layout!.id, true);
                 }
-                return !urlSurfaceLoads(this.layout!.id, targetUrl, event!.data.isMainFrame(), false);
+                const allowed: boolean = urlSurfaceLoads(this.layout!.id, targetUrl, event!.data.isMainFrame(), false);
+                if (allowed && event!.data.isMainFrame()) {
+                  this.webDialogs.loads(this.layout!.id, targetUrl);
+                }
+                return !allowed;
               })
+              .onPageBegin(() => this.webDialogs.pageBegins(this.layout!.id))
               .onShowFileSelector((event) => {
                 // A sign-in takes no files; ArkWeb would show a picker of its own.
                 if (this.layout!.urlCallback) {
@@ -436,7 +441,8 @@ struct LingXiaFloatSurfacePage {
               .onConfirm((event) => this.webDialogs.confirm(this.layout!.id, event))
               .onPrompt((event) => this.webDialogs.prompt(this.layout!.id, event))
               .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
-              .onHttpAuthRequest((event) => this.webDialogs.login(this.layout!.id, event))
+              .onHttpAuthRequest((event) => this.webDialogs.login(
+                this.layout!.id, event, this.urlController.getUrl() ?? ''))
               .onPermissionRequest((event) => this.webPermissions.capture(
                 this.layout!.id, event.request, this.layout!.urlCallback || this.layout!.ephemeralWebData))
               .onGeolocationShow((event) => this.webPermissions.location(

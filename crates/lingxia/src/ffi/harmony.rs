@@ -392,6 +392,26 @@ pub fn url_surface_person_acted(surface_id: String, by_engine: bool) {
     lxapp::url_surface_person_acted(&surface_id, by_engine);
 }
 
+#[cfg(feature = "webview")]
+#[napi(object)]
+pub struct LoginServer {
+    pub name: String,
+    pub elsewhere: bool,
+    pub unprotected: bool,
+}
+
+/// See [`lingxia_webview::login_server`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn login_server(host: String, page: String) -> LoginServer {
+    let server = lingxia_webview::login_server(&host, &page);
+    LoginServer {
+        name: server.name,
+        elsewhere: server.elsewhere,
+        unprotected: server.unprotected,
+    }
+}
+
 /// See [`lxapp::url_surface_dialog_title`]; empty for `None`.
 #[cfg(feature = "webview")]
 #[napi]

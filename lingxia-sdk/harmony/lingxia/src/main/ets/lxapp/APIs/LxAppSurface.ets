@@ -1219,7 +1219,11 @@ export struct SurfaceManager {
           if (PersonActs.started(event.data)) {
             urlSurfacePersonActed(surface.id, true);
           }
-          return !urlSurfaceLoads(surface.id, targetUrl, event.data.isMainFrame(), false);
+          const allowed: boolean = urlSurfaceLoads(surface.id, targetUrl, event.data.isMainFrame(), false);
+          if (allowed && event.data.isMainFrame()) {
+            this.webDialogs.loads(surface.id, targetUrl);
+          }
+          return !allowed;
         })
         .onShowFileSelector((event) => {
           // A sign-in takes no files; ArkWeb would show a picker of its own.
@@ -1232,7 +1236,8 @@ export struct SurfaceManager {
         .onConfirm((event) => this.webDialogs.confirm(surface.id, event))
         .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
         .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
-        .onHttpAuthRequest((event) => this.webDialogs.login(surface.id, event))
+        .onHttpAuthRequest((event) => this.webDialogs.login(
+          surface.id, event, this.getWebController(surface).getUrl() ?? ''))
         .onPermissionRequest((event) => this.webPermissions.capture(
           surface.id, event.request, this.takesNoPermission(surface)))
         .onGeolocationShow((event) => this.webPermissions.location(
@@ -1313,6 +1318,7 @@ export struct SurfaceManager {
         .onDisAppear(this.leavesWebDocument(surface))
         .onPageBegin(() => {
           hilog.info(DOMAIN, TAG, `surface page begin ${surface.id}`);
+          this.webDialogs.pageBegins(surface.id);
         })
         .onPageEnd(() => {
           hilog.info(DOMAIN, TAG, `surface page end ${surface.id}`);

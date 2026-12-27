@@ -5,7 +5,7 @@ export interface WebJsDialogContent {
   message: string;
   /** A prompt's first text; `undefined` for the others. */
   text?: string;
-  /** The hints of its two fields when it asks for a user name and a password. */
+  /** Set when it asks for a user name and a password. */
   login?: WebLoginHints;
   cancelable: boolean;
   okLabel: string;
@@ -13,6 +13,9 @@ export interface WebJsDialogContent {
 }
 
 export interface WebLoginHints {
+  /** The sentences of the message. */
+  message: Array<string>;
+  /** The hints of its two fields. */
   userName: string;
   password: string;
 }

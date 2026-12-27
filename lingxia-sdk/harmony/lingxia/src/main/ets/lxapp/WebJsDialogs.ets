@@ -1,6 +1,6 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
-import { admitJsDialog, onJsDialogClosed, urlSurfaceDialogClosed, urlSurfaceDialogTitle } from 'liblingxia.so';
+import { LoginServer, admitJsDialog, loginServer, onJsDialogClosed, urlSurfaceDialogClosed, urlSurfaceDialogTitle } from 'liblingxia.so';
 import { localizedString } from '../app/DisplayLanguageResources';
 import {
   OpenWebJsDialog,
@@ -42,6 +42,8 @@ export class WebJsDialogs {
   /** Set by the [WebJsDialogHost] beside them; it takes the labels by their keys. */
   show: ((dialog: OpenWebJsDialog, content: WebJsDialogContent) => void) | null = null;
   private open: Map<OpenWebJsDialog, string> = new Map();
+  /** The address each view is on its way to. */
+  private loading: Map<string, string> = new Map();
   private gate: DialogGate;
 
   constructor(gate: DialogGate) {
@@ -85,15 +87,36 @@ export class WebJsDialogs {
     this.ask(view, origin, message, undefined, true, answer, 'lx_browser_allow', 'lx_browser_dont_allow');
   }
 
+  /** `view` is about to load `url`. */
+  loads(view: string, url: string): void {
+    this.loading.set(view, url);
+  }
+
+  /** The next page of `view` began: a question goes with the page that asked. */
+  pageBegins(view: string): void {
+    this.loading.delete(view);
+    this.dismiss(view);
+  }
+
   /** Who the person is, asked for a server that wants a user name and a password. */
-  login(view: string, event: OnHttpAuthRequestEvent): boolean {
-    this.ask(view, `https://${event.host}`, 'lx_browser_ask_login', undefined, true, (given: WebJsDialogAnswer) => {
+  login(view: string, event: OnHttpAuthRequestEvent, page: string): boolean {
+    const address = this.loading.get(view) ?? page;
+    const server: LoginServer = loginServer(event.host, address);
+    const message: Array<string> = [server.elsewhere ? 'lx_browser_ask_login_elsewhere' : 'lx_browser_ask_login'];
+    if (server.unprotected) {
+      message.push('lx_browser_login_unprotected');
+    }
+    this.ask(view, address, '', undefined, true, (given: WebJsDialogAnswer) => {
       if (given.accepted) {
         event.handler.confirm(given.text, given.password ?? '');
       } else {
         event.handler.cancel();
       }
-    }, 'lx_browser_sign_in', 'lx_common_cancel', { userName: 'lx_browser_user_name', password: 'lx_browser_password' });
+    }, 'lx_browser_sign_in', 'lx_common_cancel', {
+      message,
+      userName: 'lx_browser_user_name',
+      password: 'lx_browser_password'
+    }, server.name);
     return true;
   }
 
@@ -121,7 +144,8 @@ export class WebJsDialogs {
     answer: (given: WebJsDialogAnswer) => void,
     okKey: string = 'lx_common_ok',
     cancelKey: string = 'lx_common_cancel',
-    login?: WebLoginHints
+    login?: WebLoginHints,
+    title?: string
   ): void {
     const admitted: AdmittedDialog | null = this.show !== null ? this.gate(view, frameUrl) : null;
     if (this.show === null || admitted === null) {
@@ -135,7 +159,7 @@ export class WebJsDialogs {
       answer(given);
     });
     this.open.set(dialog, view);
-    this.show(dialog, { title: admitted.title, message, text, cancelable, okLabel: okKey, cancelLabel: cancelKey, login });
+    this.show(dialog, { title: title ?? admitted.title, message, text, cancelable, okLabel: okKey, cancelLabel: cancelKey, login });
   }
 }
 
@@ -160,8 +184,10 @@ export struct WebJsDialogHost {
     content.okLabel = localizedString(resources, content.okLabel);
     content.cancelLabel = localizedString(resources, content.cancelLabel);
     if (content.login !== undefined) {
-      content.message = localizedString(resources, content.message);
+      const message = content.login.message.map((key: string): string => localizedString(resources, key));
+      content.message = message.join('\n\n');
       content.login = {
+        message,
         userName: localizedString(resources, content.login.userName),
         password: localizedString(resources, content.login.password)
       };

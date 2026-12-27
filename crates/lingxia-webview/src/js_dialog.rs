@@ -119,13 +119,64 @@ pub fn dialog_title(frame_url: &str) -> String {
     }
 }
 
+/// Who asks for a user name and a password, as the question shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoginServer {
+    /// Scheme, host and port; the host alone when it asks from elsewhere.
+    pub name: String,
+    /// It is not the server of the page.
+    pub elsewhere: bool,
+    /// The connection is known to be plain http.
+    pub unprotected: bool,
+}
+
+/// `host` asks in a view at `page`, the address that loads in it if one does. The engines tell the
+/// host alone, so the scheme and the port are known only where the page has it, too.
+pub fn login_server(host: &str, page: &str) -> LoginServer {
+    let host = host.trim().trim_matches(['[', ']']).to_ascii_lowercase();
+    let ends_at = |authority: &http::uri::Authority| {
+        authority
+            .host()
+            .trim_matches(['[', ']'])
+            .to_ascii_lowercase()
+            == host
+    };
+    let asked = scheme_and_authority(page).filter(|(_, authority)| ends_at(authority));
+    let shown = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.clone()
+    };
+    let Some((scheme, authority)) = asked else {
+        return LoginServer {
+            name: shown,
+            elsewhere: true,
+            unprotected: false,
+        };
+    };
+    let port = authority
+        .port_u16()
+        .filter(|port| !matches!((scheme.as_str(), port), ("http", 80) | ("https", 443)))
+        .map(|port| format!(":{port}"))
+        .unwrap_or_default();
+    LoginServer {
+        name: format!("{scheme}://{shown}{port}"),
+        elsewhere: false,
+        unprotected: scheme == "http",
+    }
+}
+
 /// The host of an absolute URL, without port or user name; `None` when it has none.
 pub fn url_host(url: &str) -> Option<String> {
-    let (_, rest) = url.trim().split_once("://")?;
-    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
-    let authority: http::uri::Authority = rest[..end].parse().ok()?;
+    let (_, authority) = scheme_and_authority(url)?;
     let host = authority.host();
     (!host.is_empty()).then(|| host.to_ascii_lowercase())
+}
+
+fn scheme_and_authority(url: &str) -> Option<(String, http::uri::Authority)> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+    Some((scheme.to_ascii_lowercase(), rest[..end].parse().ok()?))
 }
 
 /// `url` as a log may hold it when its address is not the log's business: scheme and host.
@@ -244,6 +295,34 @@ mod tests {
         assert_eq!(dialog_title("data:text/html,<b>My App</b>"), "data:");
         assert_eq!(dialog_title("about:srcdoc"), "about:");
         assert_eq!(dialog_title(""), "about:");
+    }
+
+    #[test]
+    fn a_login_names_its_server_and_says_when_it_is_elsewhere_or_unprotected() {
+        let asked = |host: &str, page: &str| {
+            let server = login_server(host, page);
+            (server.name, server.elsewhere, server.unprotected)
+        };
+        let at = |name: &str, elsewhere, unprotected| (name.to_string(), elsewhere, unprotected);
+        assert_eq!(
+            asked("Router.test", "http://me:pw@router.test:8080/a?b=c d"),
+            at("http://router.test:8080", false, true)
+        );
+        assert_eq!(
+            asked("bank.test", "https://bank.test:443/"),
+            at("https://bank.test", false, false)
+        );
+        assert_eq!(
+            asked("evil.test", "https://bank.test/"),
+            at("evil.test", true, false)
+        );
+        for host in ["::1", "[::1]"] {
+            assert_eq!(
+                asked(host, "http://[::1]:81/"),
+                at("http://[::1]:81", false, true)
+            );
+        }
+        assert_eq!(asked("::1", "about:blank"), at("[::1]", true, false));
     }
 
     #[test]

@@ -235,6 +235,18 @@ declare module 'liblingxia.so' {
   export function urlSurfaceLoads(surfaceId: string, url: string, mainFrame: boolean, newWindow: boolean): boolean;
   export function urlSurfacePersonActed(surfaceId: string, byEngine: boolean): void;
   /** The title of a dialog the frame opens in the URL surface; '' answers it as Cancel, unseen. */
+  /** Who asks for a user name and a password. */
+  export interface LoginServer {
+    name: string;
+    /** It is not the server of the page. */
+    elsewhere: boolean;
+    /** The connection is known to be plain http. */
+    unprotected: boolean;
+  }
+
+  /** `host` asks in a view at `page`, the address that loads in it if one does. */
+  export function loginServer(host: string, page: string): LoginServer;
+
   export function urlSurfaceDialogTitle(surfaceId: string, frameUrl: string): string;
   /** Owed once for each dialog that showed. */
   export function urlSurfaceDialogClosed(surfaceId: string): void;

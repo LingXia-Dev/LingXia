@@ -641,7 +641,7 @@ export struct LingXiaWebView {
       .onConfirm((event) => this.jsDialogs.confirm(this.webTag, event))
       .onPrompt((event) => this.jsDialogs.prompt(this.webTag, event))
       .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
-      .onHttpAuthRequest((event) => this.jsDialogs.login(this.webTag, event))
+      .onHttpAuthRequest((event) => this.jsDialogs.login(this.webTag, event, this.controller.getUrl() ?? ''))
       .onAppear(() => {
         hilog.info(DOMAIN, TAG, `WebView component appeared for webTag: ${this.webTag}`);
         if (!this.controllerAcked) {
