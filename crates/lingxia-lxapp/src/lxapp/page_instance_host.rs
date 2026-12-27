@@ -1638,11 +1638,11 @@ impl LxApp {
                     self.returns_with_host.store(false, Ordering::SeqCst);
                     self.page_returns_with_host.store(false, Ordering::SeqCst);
                 }
-                // Several tell of the same hide.
-                if !self.is_shown() {
+                let closes = reason_of(payload_json.as_deref()).as_deref() == Some("close");
+                // Several tell of the same hide. A close waits for a show that is being told.
+                if !closes && !self.is_shown() {
                     return Ok(());
                 }
-                let closes = reason_of(payload_json.as_deref()).as_deref() == Some("close");
                 // On a desktop the page hides before its lxapp and shows after it, whoever
                 // switches: see `holds_page_show`.
                 if !closes && self.is_desktop_main() {
@@ -1663,6 +1663,9 @@ impl LxApp {
                     return Ok(());
                 }
                 turn = Some(self.show_turn.lock().unwrap_or_else(|e| e.into_inner()));
+                if self.is_ending() {
+                    return Ok(());
+                }
                 let opened = self.open_shown.load(Ordering::SeqCst);
                 if !self.begins_show(by_host, reveal) {
                     drop(turn);
@@ -1982,6 +1985,22 @@ impl LxApp {
         }
         self.shown.store(true, Ordering::SeqCst);
         !told
+    }
+
+    /// Closing or closed: no show is told any more.
+    fn is_ending(&self) -> bool {
+        matches!(
+            self.status(),
+            LxAppSessionStatus::Closing | LxAppSessionStatus::Closed
+        )
+    }
+
+    /// What a closing, uninstalled or evicted session was told of shows does not count for the
+    /// next open. Its status changed before, so a show still being told is the last one.
+    pub(crate) fn end_shows(&self) {
+        let _turn = self.show_turn.lock().unwrap_or_else(|e| e.into_inner());
+        self.mark_hidden();
+        self.open_shown.store(false, Ordering::SeqCst);
     }
 
     /// Another main took this lxapp's place in front of a desktop window.
