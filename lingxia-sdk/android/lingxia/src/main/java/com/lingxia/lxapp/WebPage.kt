@@ -87,7 +87,7 @@ object WebViews {
         val context = view.context
         // Under a cold-start launch cover the launch background is what the user already sees.
         val launch = SplashOverlay.backgroundColor(context)
-        if (launch != null && SplashOverlay.doAfterCoverRemoved { layFloor(view, page) }) {
+        if (launch != null && SplashOverlay.doAfterCoverRemoved { page.layFloor() }) {
             view.setBackgroundColor(launch)
             return
         }

@@ -64,6 +64,7 @@ public class LingXiaWebViewClient extends WebViewClient {
             Log.d(TAG, "Page finished loading: " + webView.loggable(url));
             webView.setPageLoaded(true);
             webView.resetViewport();
+            webView.lookAtGround();
             // Chromium skips onPageCommitVisible for a covered, zero-size or
             // off-screen WebView (splash, preloaded tab, below-the-fold slot).
             // Commit must precede both pushWebViewState (DocumentCommitted
@@ -95,6 +96,7 @@ public class LingXiaWebViewClient extends WebViewClient {
         LingXiaWebView webView = webViewRef.get();
         if (webView != null) {
             webView.noteDocumentDrawn(webView.documentLoadToken());
+            webView.lookAtGround();
         }
         if (webView != null && DocumentCommitCallbackPolicy.canBindDocument(Build.VERSION.SDK_INT)) {
             webView.commitTopLevelDocument();

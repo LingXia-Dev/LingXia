@@ -46,6 +46,7 @@ public final class CreateOptionsTokenTest {
         "scrollbars",
         "proven_document_binding",
         "browser",
+        "white_ground",
     };
 
     private static JSONObject rules(boolean value) throws Exception {
@@ -94,6 +95,7 @@ public final class CreateOptionsTokenTest {
         assertFalse(options.rules.reportsBlockedDownloads);
         assertFalse(options.rules.persistentData);
         assertFalse(options.rules.browser);
+        assertFalse(options.rules.whiteGround);
     }
 
     @Test
@@ -137,7 +139,7 @@ public final class CreateOptionsTokenTest {
                 || none.downloads || none.persistentData || none.siteStorage || none.proxy
                 || none.scrollbars || none.provenDocumentBinding || none.nativeComponentBridge
                 || none.bridgeTransport || none.embedMailbox || none.reportsBlockedDownloads
-                || none.browser);
+                || none.browser || none.whiteGround);
     }
 
     @Test

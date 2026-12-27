@@ -208,6 +208,17 @@ public class LingXiaWebView extends WebView {
             }
         }
     });
+    private final WebGround ground = new WebGround(new WebGround.Page() {
+        @Override
+        public void evaluate(String script, ValueCallback<String> result) {
+            LingXiaWebView.super.evaluateJavascript(script, result);
+        }
+
+        @Override
+        public void lay(int color) {
+            setBackgroundColor(color);
+        }
+    });
     final RequestedServers requestedServers = new RequestedServers();
     private static volatile WebPermissionDelegate sWebPermissionDelegate;
 
@@ -477,6 +488,17 @@ public class LingXiaWebView extends WebView {
     /** Takes the page's open dialogs off the screen, each answered as Cancel. */
     void dismissJsDialogs() {
         ensureMainThread(this::closeQuestions);
+    }
+
+    /** White lies under the page: the floor of its lxapp no longer shows. */
+    protected boolean hasWhiteGround() {
+        return ground.isWhite();
+    }
+
+    void lookAtGround() {
+        if (rules().whiteGround) {
+            ground.look();
+        }
     }
 
     /** A question goes with the page that asked, and with the view it was asked over. */
@@ -872,6 +894,7 @@ public class LingXiaWebView extends WebView {
 
     /** Chromium reports a load it gave up nowhere but here: its progress reaches the end. */
     void noteProgress(int progress) {
+        lookAtGround();
         if (progress < 100) {
             loadingSeen = true;
         } else if (loadingSeen) {

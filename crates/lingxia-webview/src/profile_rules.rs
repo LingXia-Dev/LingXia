@@ -84,7 +84,7 @@ pub(crate) struct ProfileRules {
     /// (Windows).
     pub(crate) full_context_menu: bool,
     /// Under a painted document lies white, as in a browser, where it paints nothing itself.
-    /// Otherwise the ground its lxapp has (Windows, Harmony).
+    /// Otherwise the ground its lxapp has (Windows, Harmony, Android).
     pub(crate) white_ground: bool,
     /// A document binds only on proof of its visible commit, never from a
     /// finished load (Android, Harmony). Android mints it no document port.
