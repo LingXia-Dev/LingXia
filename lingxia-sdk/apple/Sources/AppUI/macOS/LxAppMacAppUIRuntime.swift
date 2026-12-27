@@ -461,7 +461,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             // its appId. Returning false here would fall through to the main
             // tab path — an aside must never enter the sidebar.
             guard let primaryAppId = graphOwnerAppId else { return false }
-            shell.showForOpen(inSidePanel: panelId)
+            if !openedSurfaceIDs.contains(panelId) { showForPanel(panelId) }
             shell.storeSession(sessionId, for: appId)
             shell.registerPanelWithContent(
                 id: panelId,
@@ -555,7 +555,8 @@ final class LxAppMacAppUIRuntime: NSObject {
             return false
         }
 
-        shell.showForOpen(inSidePanel: panelId)
+        // One that starts anew where it is opened already is nothing the app opened.
+        if !openedSurfaceIDs.contains(panelId) { showForPanel(panelId) }
         shell.storeSession(sessionId, for: appId)
         // Register the aside lxapp panel slot/content (hidden) before mutating
         // the Rust surface graph. The registerHostAside commit below is the only
@@ -632,6 +633,15 @@ final class LxAppMacAppUIRuntime: NSObject {
         return true
     }
 
+    /// The window for what opens in the side panel. Back from a close, it has the main it had.
+    private func showForPanel(_ id: String, nothingNew: Bool = false) {
+        shell.showForOpen(nothingNew: nothingNew || shell.workspaceManager.isPanelVisible(id: id))
+        guard shell.window?.isVisible == true, let ownerAppId = graphOwnerAppId,
+              let activeId = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)?.activeSurfaceId
+        else { return }
+        visibleSurfaceIDs.insert(activeId)
+    }
+
     /// Ensure a declared provider is visible with the core-resolved
     /// presentation. Native terminals may move between main and aside without
     /// replacing their workspace.
@@ -648,7 +658,7 @@ final class LxAppMacAppUIRuntime: NSObject {
                 managedEdgeOverrides[id] = previousEdge
                 return false
             }
-            shell.showForOpen(inSidePanel: id)
+            showForPanel(id)
             guard registerHostAside(
                 primaryAppId,
                 id,
@@ -709,7 +719,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             || (nextRole == .aside && nextEdge != previousEdge)
         let wasVisible = visibleSurfaceIDs.contains(id)
         if wasVisible && !presentationChanged && nextRole != .main {
-            shell.showForOpen(nothingNew: true)
+            showForPanel(id, nothingNew: true)
             return true
         }
 
@@ -1330,7 +1340,8 @@ final class LxAppMacAppUIRuntime: NSObject {
     }
 
     private func openAttachPanelSurface(_ surface: LxAppUIConfig.Surface) throws {
-        if let parentID = surface.attachTo, !visibleSurfaceIDs.contains(parentID) {
+        // Only an empty main area gets the parent: a panel docks beside whatever main is there.
+        if let parentID = surface.attachTo, !openedSurfaceIDs.contains(parentID) {
             try openSurface(id: parentID)
         }
 
@@ -1347,7 +1358,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
 
         if openedSurfaceIDs.contains(surface.id) {
-            shell.showForOpen(inSidePanel: surface.id)
+            showForPanel(surface.id)
             // The panel is already registered. Re-enter the graph through the
             // commit path so the layout plan places/shows it at the core edge.
             registerHostAsideForSurface(surface)
@@ -1432,7 +1443,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         logTerminal(
             "runtime.openTerminal surface=\(id) position=\(position.rawValue) reused=\(reused) defaultHeight=\(String(format: "%.1f", defaultHeight)) windowFrameBefore=\(lxTerminalRuntimeFormatRect(shell.hostWindow?.frame ?? .zero))"
         )
-        shell.showForOpen(inSidePanel: id)
+        showForPanel(id)
         let workspace = terminalWorkspaces[id]
             ?? LingXiaTerminalWorkspaceView(surfaceID: id)
         terminalWorkspaces[id] = workspace
