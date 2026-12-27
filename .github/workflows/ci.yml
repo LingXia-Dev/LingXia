@@ -843,11 +843,6 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-linux-android
 
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: rust-android
-
       # The runtime has no Linux host backend, but its published crate must
       # still compile on the registry's default Linux verification target.
       - name: Check WebView compiles for plain Linux
@@ -925,13 +920,6 @@ jobs:
       - name: Point RONG_JSC_CACHE_DIR at ~/.lingxia/cache/webkit
         shell: pwsh
         run: '"RONG_JSC_CACHE_DIR=$env:USERPROFILE\.lingxia\cache\webkit" | Out-File -FilePath $env:GITHUB_ENV -Append'
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          # Restore-only: build-windows-showcase saves the one Windows cache
-          # on main; a second multi-GB copy evicted other OSes from the 10 GB budget.
-          shared-key: windows
-          save-if: false
 
       - uses: taiki-e/install-action@cargo-hack
         if: matrix.suite == 'lint'
@@ -1102,11 +1090,6 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: cli-${{ matrix.platform }}
 
       # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
@@ -1535,7 +1518,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: windows
-          save-if: ${{ github.ref == 'refs/heads/main' || inputs.focus == 'automation-windows' }}
+          save-if: ${{ inputs.focus == 'automation-windows' }}
 
       - uses: ./.github/actions/build-web-packages
 
@@ -1880,10 +1863,6 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: example-android
       - uses: ./.github/actions/build-web-packages
       # Generate the gitignored android SDK drawables/strings the Kotlin
       # references (R.drawable.* / R.string.*).
@@ -1975,11 +1954,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: sdk-android
 
       - name: Cache Gradle
         uses: actions/cache@v5
@@ -2107,11 +2081,6 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: aarch64-unknown-linux-ohos
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: example-harmony
 
       # lxapp web bundle + native client codegen the native build links against.
       - uses: ./.github/actions/build-web-packages
