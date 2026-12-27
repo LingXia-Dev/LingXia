@@ -1487,25 +1487,7 @@ enum LxAppFile {
             panel.allowedContentTypes = contentTypes
         }
 
-        guard panel.runModal() == .OK else {
-            let _ = onCallback(callbackId, true, "{\"canceled\":true,\"paths\":[]}")
-            return true
-        }
-
-        let paths = panel.urls.map(\.path)
-        guard !paths.isEmpty else {
-            let _ = onCallback(callbackId, false, "1000")
-            return false
-        }
-        guard let data = try? JSONSerialization.data(withJSONObject: [
-            "canceled": false,
-            "paths": paths,
-        ]),
-        let json = String(data: data, encoding: .utf8) else {
-            let _ = onCallback(callbackId, false, "1000")
-            return false
-        }
-        let _ = onCallback(callbackId, true, json)
+        outsideMainQueue { answerPaths(of: panel, response: panel.runModal(), callbackId: callbackId) }
         return true
     }
 
@@ -1525,26 +1507,23 @@ enum LxAppFile {
         }
         applyStartIn(startIn, to: panel)
 
-        guard panel.runModal() == .OK else {
-            let _ = onCallback(callbackId, true, "{\"canceled\":true,\"paths\":[]}")
-            return true
-        }
+        outsideMainQueue { answerPaths(of: panel, response: panel.runModal(), callbackId: callbackId) }
+        return true
+    }
 
-        let paths = panel.urls.map(\.path)
-        guard !paths.isEmpty else {
-            let _ = onCallback(callbackId, false, "1000")
-            return false
+    private static func answerPaths(of panel: NSOpenPanel, response: NSApplication.ModalResponse, callbackId: UInt64) {
+        guard response == .OK else {
+            let _ = onCallback(callbackId, true, "{\"canceled\":true,\"paths\":[]}")
+            return
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: [
-            "canceled": false,
-            "paths": paths,
-        ]),
-        let json = String(data: data, encoding: .utf8) else {
+        let paths = panel.urls.map(\.path)
+        guard !paths.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: ["canceled": false, "paths": paths]),
+              let json = String(data: data, encoding: .utf8) else {
             let _ = onCallback(callbackId, false, "1000")
-            return false
+            return
         }
         let _ = onCallback(callbackId, true, json)
-        return true
     }
 
     private static func applyStartIn(_ startIn: String, to panel: NSOpenPanel) {
