@@ -276,7 +276,7 @@ fn resolve_resource_bundle_source(
         .filter(|path| !path.is_empty())
     {
         return Ok(ResourceBundleSource {
-            bundle_dir: project_root.join(path),
+            bundle_dir: super::configured_dir(project_root, path),
             build: true,
         });
     }
@@ -1270,6 +1270,90 @@ mod tests {
                 .join("pages/a/index.js")
                 .is_file()
         );
+    }
+
+    /// The project of an lxapp that the host at `apps/host` names as `../../packages/app`. Its one
+    /// GPU page shows `components/label.tsx`, imported as `import`.
+    #[cfg(unix)]
+    fn lxapp_beside_its_host(base: &Path, import: &str) -> lxapp::Project {
+        // Under a symlink (macOS's temporary folder) names counted from the wrong level can still fit.
+        let base = &dunce::canonicalize(base).unwrap();
+        let app = base.join("packages/app");
+        crate::lxapp::view::compiler::testing::gpu_lxapp(&app);
+        fs::create_dir_all(app.join("components")).unwrap();
+        fs::write(
+            app.join("pages/a/index.tsx"),
+            format!(
+                "import {{ Label }} from '{import}';\nexport function render() {{ return <view><Label /></view>; }}\n"
+            ),
+        )
+        .unwrap();
+        write_label(&app, "First");
+        let host = base.join("apps/host");
+        fs::create_dir_all(&host).unwrap();
+        let bundle = serde_json::from_value(serde_json::json!({
+            "type": "lxapp", "appId": "gpu-test", "path": "../../packages/app",
+        }))
+        .unwrap();
+        let source = resolve_resource_bundle_source(&host, &bundle).unwrap();
+        lxapp::Project::discover(&source.bundle_dir).unwrap()
+    }
+
+    #[cfg(unix)]
+    fn write_label(app: &Path, text: &str) {
+        fs::write(
+            app.join("components/label.tsx"),
+            format!("export function Label() {{ return <text>{text}</text>; }}\n"),
+        )
+        .unwrap();
+    }
+
+    /// The page as a release build writes it.
+    #[cfg(unix)]
+    fn release_page(project: &lxapp::Project) -> String {
+        let options = lxapp::BuildOptions::cli(true, false, Some("plain")).unwrap();
+        crate::lxapp::view::build(project, &options, None).unwrap();
+        fs::read_to_string(project.output_dir.join("pages/a/index.js")).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_release_build_knows_the_files_of_an_lxapp_outside_its_host() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = lxapp_beside_its_host(temp.path(), "../../components/label");
+        let app = temp.path().join("packages/app");
+        assert!(release_page(&project).contains("First"));
+
+        let kept = fs::read(app.join(".lingxia/view/build/compile-cache.json")).unwrap();
+        let kept: serde_json::Value = serde_json::from_slice(&kept).unwrap();
+        let page = &kept["builds"]["release"]["pages"]["pages/a/index.tsx"]["recordedInputs"];
+        let page: Vec<String> = serde_json::from_value(page.clone()).unwrap();
+        assert!(
+            page.contains(&"components/label.tsx".to_owned()),
+            "{page:?}"
+        );
+        // `theme.json` is asked for whether or not the lxapp has one.
+        let lost: Vec<_> = page
+            .iter()
+            .filter(|file| *file != "theme.json" && !app.join(file).is_file())
+            .collect();
+        assert!(lost.is_empty(), "{lost:?}");
+
+        write_label(&app, "Second");
+        assert!(release_page(&project).contains("Second"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_lxapp_outside_its_host_keeps_its_path_aliases() {
+        let temp = tempfile::tempdir().unwrap();
+        let project = lxapp_beside_its_host(temp.path(), "@parts/label");
+        let mut config: serde_json::Value = serde_json::from_str(lxapp::ROOT_TSCONFIG).unwrap();
+        config["compilerOptions"] =
+            serde_json::json!({ "paths": { "@parts/*": ["./components/*"] } });
+        fs::write(project.root.join("tsconfig.json"), config.to_string()).unwrap();
+        crate::lxapp::generate_types(&project).unwrap();
+        assert!(release_page(&project).contains("First"));
     }
 
     #[test]
