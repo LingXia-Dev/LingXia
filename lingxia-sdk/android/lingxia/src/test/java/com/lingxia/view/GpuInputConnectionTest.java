@@ -156,7 +156,10 @@ public class GpuInputConnectionTest {
         assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.selectAll));
-        assertEquals(-1,c.connection.composeStart()); assertEquals(0,c.connection.anchor()); assertEquals(5,c.connection.focus());
+        assertTrue("the page may take it",c.connection.awaitsCore());
+        batch=c.batches.get(c.batches.size()-1);
+        assertEquals("finishComposition",batch.getJSONObject(0).getString("op")); assertEquals("selectAll",batch.getJSONObject(1).getString("op"));
+        assertFalse("the keyboard stays as it is",c.connection.acknowledge(c.connection.revision(),state(c.text(),0,5)));
         clip("new"); assertTrue(c.connection.performContextMenuAction(android.R.id.pasteAsPlainText));
         assertEquals("new",c.text());
     }
@@ -204,6 +207,7 @@ public class GpuInputConnectionTest {
     @Test public void keyboardShortcutsAndMultiplePlainTextItems() throws Exception {
         Client c=new Client("old",3,3);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_A,0,android.view.KeyEvent.META_CTRL_ON)));
+        c.connection.acknowledge(c.connection.revision(),state("old",0,3));
         android.content.ClipData data=android.content.ClipData.newPlainText("",new android.text.SpannableString("first"));
         data.addItem(new android.content.ClipData.Item("second")); clipboard().setPrimaryClip(data);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_V,0,android.view.KeyEvent.META_CTRL_ON)));

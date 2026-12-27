@@ -239,6 +239,7 @@ mod tests {
             on_paste: None,
             hears_history: false,
             hears_copy: [false; 2],
+            hears_select_all: false,
             attributes,
             edit: None,
             edit_token: None,

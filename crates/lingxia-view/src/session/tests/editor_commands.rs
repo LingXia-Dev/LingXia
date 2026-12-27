@@ -175,3 +175,84 @@ fn automation_presses_undo_into_the_editor_it_names_and_into_the_page() {
     assert_eq!(text(), "ab");
     assert_eq!(bench.text("log"), "redo ");
 }
+
+fn select_all() -> Value {
+    json!([{"op":"selectAll"}])
+}
+
+#[test]
+fn the_page_hears_select_all_and_the_editor_selects_what_it_lets_pass() {
+    let (heard, taken) = ("say('all'+e.selection.start)", "e.preventDefault()");
+    for (name, more, handler, selection) in [
+        ("test-all-prevented", "", format!("{taken};{heard}"), [1, 1]),
+        ("test-all-passed", "", heard.to_owned(), [0, 2]),
+        (
+            "test-all-read-only",
+            ",readOnly:true",
+            heard.to_owned(),
+            [0, 2],
+        ),
+        (
+            "test-all-throws",
+            "",
+            "throw new Error('late')".to_owned(),
+            [0, 2],
+        ),
+    ] {
+        let props = format!("bind:v{more},onSelectAll(e){{{handler}}}");
+        let field = Field::open(name, "ab", &props);
+        field.edit(json!([{"op":"selection","anchor":1,"focus":1}]));
+        let left = field.edit(select_all());
+        assert_eq!(left["selection"], json!(selection), "{name}");
+        field.bench.settle();
+        if name != "test-all-throws" {
+            assert_eq!(field.log(), "all1 ", "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_text_put_in_place_of_the_whole_is_not_a_select_all() {
+    let field = Field::open(
+        "test-all-replaced",
+        "ab",
+        "bind:v,onSelectAll(e){e.preventDefault();say('all')}",
+    );
+    let whole = json!([{"op":"finishComposition"}, {"op":"selectAll"}, typed("filled")]);
+    assert_eq!(field.edit(whole)["text"], "filled");
+    field.bench.settle();
+    assert_eq!(field.log(), "-");
+}
+
+#[test]
+fn select_all_ends_a_composition_and_the_next_letter_replaces_everything() {
+    let field = Field::open("test-all-composed", "hello world", "bind:v");
+    field.edit(json!([{"op":"composition","start":6,"end":11}]));
+    let all = field.edit(json!([{"op":"finishComposition"}, {"op":"selectAll"}]));
+    assert_eq!(all["composition"], json!(null));
+    assert_eq!(all["selection"], json!([0, 11]));
+    assert_eq!(field.edit(json!([typed("x")]))["text"], "x");
+}
+
+#[test]
+fn input_behind_a_select_all_the_page_hears_goes_where_the_page_leads() {
+    let heard = Field::open("test-all-holds", "ab", "bind:v,onSelectAll(){}");
+    heard.edit(select_all());
+    heard.bench.settle();
+    assert_eq!(heard.holds(), [Hold::Begin, Hold::End]);
+    let own = Field::open("test-all-holds-not", "ab", "bind:v");
+    own.edit(select_all());
+    own.bench.settle();
+    assert_eq!(own.holds(), []);
+}
+
+#[test]
+fn automation_presses_select_all() {
+    let field = Field::open("test-all-pressed", "ab", "bind:v,onSelectAll(){say('all')}");
+    let press =
+        json!({"op":"act","css":"[data-testid=\"q\"]","action":{"kind":"press","key":"Mod+A"}});
+    field.bench.host.automation_request(&press).unwrap();
+    field.bench.settle();
+    assert_eq!(field.state()["selection"], json!([0, 2]));
+    assert_eq!(field.log(), "all ");
+}

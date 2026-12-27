@@ -102,6 +102,16 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertEqual(ime.editor?.text, "x", "the text goes once the clipboard has it")
     }
 
+    func testSelectAllAsksTheCoreAndInputWaitsForWhereItLeads() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "ab"), ticket: ime.capture())
+        XCTAssertEqual(ime.editor?.selectAll(), true)
+        XCTAssertTrue(ime.waits)
+        XCTAssertEqual(host.edits, ["a: selectAll"])
+        XCTAssertEqual(ime.editor?.anchor, 2, "the page may take it")
+    }
+
     func testAPasteNamesWhatIsTooLargeToBring() throws {
         let host = Host()
         let ime = GpuIme(host: host)
@@ -362,7 +372,7 @@ final class GpuHeldInputTests: XCTestCase {
         let items = [#selector(GpuPageView.copy(_:)), #selector(GpuPageView.cut(_:))].map { NSMenuItem(title: "", action: $0, keyEquivalent: "") }
         page.ime.presented(try node("a", token: 1, text: "ab"), ticket: page.ime.capture())
         XCTAssertEqual(items.map(page.validateMenuItem), [false, false])
-        _ = page.ime.editor?.selectAll()
+        page.ime.editor?.setSelection(0, 2)
         XCTAssertEqual(items.map(page.validateMenuItem), [true, true])
     }
 

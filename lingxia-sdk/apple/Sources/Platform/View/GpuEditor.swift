@@ -45,7 +45,7 @@ final class GpuEditorMirror {
     private var pendingBytes = 0
     private(set) var closed = false
     private var submitting = false
-    /// A caret key, undo, redo, cut or heard paste is out: only the core knows what it leaves. Input
+    /// A caret key, undo, redo, cut, select all or heard paste is out: only the core knows what it leaves. Input
     /// waits for the answer in `GpuIme`.
     private(set) var awaitingCore = false
     private var undoable = false
@@ -339,7 +339,7 @@ final class GpuEditorMirror {
         return true
     }
 
-    /// A caret key: the core moves, extends or deletes on the lines it drew.
+    /// A caret key or select all: the core moves, extends or deletes on the lines it drew.
     @discardableResult
     func move(_ moves: [Edit]) -> Bool {
         guard reserve(composeStart >= 0 ? [.finishComposition] + moves : moves, unseen: true)
@@ -351,7 +351,8 @@ final class GpuEditorMirror {
         return true
     }
 
-    func selectAll() -> Bool { select(0, length) }
+    @discardableResult
+    func selectAll() -> Bool { move([.selectAll]) }
 
     /// A revision for a paste the page hears first; the text changes here once the core answers.
     func reservePaste() -> UInt64? {

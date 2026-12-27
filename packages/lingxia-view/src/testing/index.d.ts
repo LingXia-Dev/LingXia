@@ -170,6 +170,8 @@ export interface Screen {
   copy(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Cut asked for in an editor: as `copy` with its `onCut`, and unprevented the selected text then goes as `onChange`. */
   cut(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Select all asked for in an editor: its `onSelectAll` hears it first, then, unless it called `preventDefault()`, the whole text is selected, as with `selectText`. `selection` as in `paste`. */
+  selectAll(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Files dragged from the desktop and dropped: `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */

@@ -543,6 +543,8 @@ pub struct InputSnapshot {
     /// `onCopy` and `onCut`.
     #[serde(skip)]
     pub hears_copy: [bool; 2],
+    #[serde(skip)]
+    pub hears_select_all: bool,
     /// Attributes the platform input connection maps onto its IME and autofill.
     #[serde(flatten)]
     pub attributes: EditorAttributes,

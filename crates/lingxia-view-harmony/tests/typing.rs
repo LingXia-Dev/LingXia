@@ -118,6 +118,9 @@ fn select_all_behind_an_unanswered_deletion_leaves_the_length_to_the_core() {
         end: 3,
     };
     assert!(ops(take(&mut field, stale)).is_empty());
+    let mut field = mirror(1, "abc");
+    ops(take(&mut field, Typed::Menu(MenuAction::SelectAll)));
+    assert!(field.moved, "the page may take it");
 }
 
 #[test]

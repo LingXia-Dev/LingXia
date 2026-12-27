@@ -81,6 +81,7 @@ impl<A: PlatformAdapter> Inner<A> {
             "\"redo\"",
             "\"copy\"",
             "\"cut\"",
+            "\"selectAll\"",
             "\"submit\":true",
         ];
         if !may.iter().any(|part| request.contains(part)) {

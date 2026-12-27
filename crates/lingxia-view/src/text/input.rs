@@ -90,9 +90,15 @@ impl Edit {
         }
     }
 
-    /// Whether an editor's page may hear it before the editor acts, on what the edits before it left.
-    pub(crate) fn command(&self) -> bool {
-        self.history().is_some() || self.copy().is_some()
+    /// Where a command is among `edits`: a page may hear it before the editor acts, on what the
+    /// edits before it left. A select all with edits behind it only makes way for them.
+    pub(crate) fn command_at(edits: &[Self]) -> Option<usize> {
+        let asked = edits.len().checked_sub(1);
+        edits.iter().enumerate().position(|(at, edit)| {
+            edit.history().is_some()
+                || edit.copy().is_some()
+                || (matches!(edit, Self::SelectAll) && Some(at) == asked)
+        })
     }
 
     /// `Some(cut)` for a copy or a cut.

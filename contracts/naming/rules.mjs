@@ -232,6 +232,7 @@ export const sharedEvents = new Map([
   ['onRedo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onCopy', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onCut', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onSelectAll', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 

@@ -249,6 +249,7 @@ impl Key {
             Key::ModShift('Z') => Some(Edit::Redo),
             Key::Mod('C') => Some(Edit::Copy),
             Key::Mod('X') => Some(Edit::Cut),
+            Key::Mod('A') => Some(Edit::SelectAll),
             _ => None,
         }
     }
@@ -836,6 +837,9 @@ impl ViewInteraction {
             .and_then(|frame| frame.nodes[frame.index_of(identity)?].input.as_ref())
             .is_some_and(|input| match command.copy() {
                 Some(cut) => input.hears_copy[usize::from(cut)],
+                None if matches!(command, crate::text::input::Edit::SelectAll) => {
+                    input.hears_select_all
+                }
                 None => command.history().is_some() && input.hears_history,
             })
     }

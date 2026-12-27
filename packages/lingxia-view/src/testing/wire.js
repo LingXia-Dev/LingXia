@@ -442,6 +442,15 @@ function screen(host, view, resolved) {
     redo: (node, at) => editorCommand('onRedo', node, at),
     copy: (node, at) => copySelected(node, 'onCopy', at),
     cut: (node, at) => copySelected(node, 'onCut', at),
+    selectAll(node, at) {
+      const { prevented } = node.props.onSelectAll ? editorCommand('onSelectAll', node, at) : { prevented: false };
+      const target = again(node);
+      if (prevented || !target) return { prevented };
+      const value = target.props[wired(target, 'value')] ?? '';
+      if (target.props.onSelectionChange) this.selectText(target, 0, value.length);
+      else place(target, value, 0, value.length);
+      return { prevented };
+    },
     submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
     toggle(node, checked) {
       const was = node.props.checked === 1;

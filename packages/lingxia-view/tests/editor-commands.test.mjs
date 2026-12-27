@@ -128,6 +128,29 @@ export function render() {
   assert.throws(() => screen.copy(screen.getByTestId('pin'), at), /password field/);
 }));
 
+test('a page test plays select all: the page may take it, else the whole text is selected', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('abcd'), take = useLocal(false), seen = useLocal('');
+  return <view>
+    <input data-testid="f" bind={text} aria-label="A" onSelectAll={event => { if (take.value) event.preventDefault(); }}
+      onSelectionChange={({ start, end }) => seen.set(start + '-' + end)} />
+    <switch data-testid="take" bind={take} aria-label="Take" />
+    <text data-testid="seen">{seen.value}</text>
+  </view>;
+}
+`, screen => {
+  const f = () => screen.getByTestId('f');
+  screen.selectText(f(), 1);
+  screen.toggle(screen.getByTestId('take'));
+  assert.deepEqual(screen.selectAll(f()), { prevented: true });
+  assert.equal(screen.getByTestId('seen').text, '1-1');
+  screen.toggle(screen.getByTestId('take'));
+  assert.deepEqual(screen.selectAll(f()), { prevented: false });
+  assert.equal(screen.getByTestId('seen').text, '0-4');
+  screen.cut(f());
+  assert.equal(f().props.inputValue, '', 'what comes next acts on the whole text');
+}));
+
 test('a copy whose handler throws goes on, a cut does not', () => {
   reset();
   setLoudFailures(false);
@@ -157,6 +180,7 @@ const refused = [
   [{ canCopy: true }, 'canCopy', 'canCopy needs onCopy or onCut'],
   [{ keys: { 'Mod+C': none } }, "keys={{ 'Mod+C': () => {} }}", 'Mod+C is not a key of the field; use onCopy'],
   [{ keys: { 'Mod+X': none } }, "keys={{ 'Mod+X': () => {} }}", 'Mod+X is not a key of the field; use onCut'],
+  [{ keys: { 'Mod+A': none } }, "keys={{ 'Mod+A': () => {} }}", 'Mod+A is not a key of the field; use onSelectAll'],
   [{ keys: { 'Mod+Z': none } }, "keys={{ 'Mod+Z': () => {} }}", 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'],
 ];
 test('half of an undo, and an editing chord as a key, are refused where they are written and where they are forwarded', () => {

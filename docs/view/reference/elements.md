@@ -259,6 +259,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onRedo` | `(event: EditorCommandEvent) => void` |  | Redo was asked for in this field; unprevented, the field redoes its own typing. If the handler throws, the field does nothing. Goes with `onUndo`. |
 | `onCopy` | `(event: EditorCommandEvent) => void` |  | Copy was asked for in this field, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. A password field hears no copy. |
 | `onCut` | `(event: EditorCommandEvent) => void` |  | Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut. |
+| `onSelectAll` | `(event: EditorCommandEvent) => void` |  | Select all was asked for, from a key, a menu or the selection bar; unprevented, the field selects its text. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `type` | `"text" \| "password" \| "email" \| "number" \| "tel" \| "search" \| "date" \| "time"` |  | The kind of value: picks the keyboard, masking, and the date or time picker. |
@@ -301,6 +302,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onRedo` | `(event: EditorCommandEvent) => void` |  | Redo was asked for in this field; unprevented, the field redoes its own typing. If the handler throws, the field does nothing. Goes with `onUndo`. |
 | `onCopy` | `(event: EditorCommandEvent) => void` |  | Copy was asked for in this field, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. A password field hears no copy. |
 | `onCut` | `(event: EditorCommandEvent) => void` |  | Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut. |
+| `onSelectAll` | `(event: EditorCommandEvent) => void` |  | Select all was asked for, from a key, a menu or the selection bar; unprevented, the field selects its text. |
 | `rows` | `number` |  | Lines it shows when empty; it grows with its text up to `maxRows`. |
 | `maxRows` | `number` |  | Lines it grows to before it scrolls. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text, and in the name or description of what contains it. |

@@ -180,6 +180,7 @@ final class GpuTextInputView: UIView, UITextInput {
         case #selector(UIResponderStandardEditActions.copy(_:)): return editor.canCopy
         case #selector(UIResponderStandardEditActions.cut(_:)): return editor.canCut && writable
         case #selector(UIResponderStandardEditActions.paste(_:)): return writable && UIPasteboard.general.numberOfItems > 0
+        case #selector(UIResponderStandardEditActions.selectAll(_:)): return editor.length > 0
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
@@ -187,6 +188,7 @@ final class GpuTextInputView: UIView, UITextInput {
     override func copy(_ sender: Any?) { page?.runEditorAction(.copy) }
     override func cut(_ sender: Any?) { page?.runEditorAction(.cut) }
     override func paste(_ sender: Any?) { page?.runEditorAction(.paste) }
+    override func selectAll(_ sender: Any?) { page?.runEditorAction(.selectAll) }
 
     override var canBecomeFirstResponder: Bool { page?.ime.editor != nil }
 

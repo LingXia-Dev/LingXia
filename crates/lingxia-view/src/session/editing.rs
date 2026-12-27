@@ -415,10 +415,12 @@ impl ViewSession {
             return Ok(None);
         }
         // A command the page hears answers for itself alone, not for the edits it came with.
-        let (before, edits) = edits.split_at(edits.iter().position(Edit::command).unwrap_or(0));
+        let (before, edits) = edits.split_at(Edit::command_at(edits).unwrap_or(0));
+        // An undo takes the composition back, so its end is left out; a select all takes it in.
+        let ends = matches!(edits.first(), Some(Edit::SelectAll));
         if before
             .iter()
-            .any(|edit| !matches!(edit, Edit::FinishComposition))
+            .any(|edit| ends || !matches!(edit, Edit::FinishComposition))
         {
             self.edit_input(token, identity, before, false)?;
         }
@@ -448,11 +450,8 @@ impl ViewSession {
         let heard = key.map_or(Ok(0), |key| self.hear_edit(identity, key))?;
         self.key_heard = heard != 0;
         let mut taken = heard == 2;
-        if let Some(handle) = edits
-            .iter()
-            .find_map(Edit::history)
-            .and_then(|redo| inputs.history_handler(identity, redo))
-        {
+        let command = Edit::command_at(&edits).map(|at| &edits[at]);
+        if let Some(handle) = command.and_then(|edit| inputs.command_handler(identity, edit)) {
             let outcome = self.hear_command(handle, identity)?;
             self.key_heard = outcome != 0;
             taken = outcome == 2;

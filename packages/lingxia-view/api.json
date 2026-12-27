@@ -10777,6 +10777,12 @@
           "doc": "Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut."
         },
         {
+          "name": "onSelectAll",
+          "type": "(event: EditorCommandEvent) => void",
+          "required": false,
+          "doc": "Select all was asked for, from a key, a menu or the selection bar; unprevented, the field selects its text."
+        },
+        {
           "name": "aria-label",
           "type": "string",
           "required": false,
@@ -11013,6 +11019,12 @@
           "type": "(event: EditorCommandEvent) => void",
           "required": false,
           "doc": "Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut."
+        },
+        {
+          "name": "onSelectAll",
+          "type": "(event: EditorCommandEvent) => void",
+          "required": false,
+          "doc": "Select all was asked for, from a key, a menu or the selection bar; unprevented, the field selects its text."
         },
         {
           "name": "rows",
@@ -13969,6 +13981,21 @@
           "type": "(event: EditorCommandEvent) => void",
           "required": false,
           "doc": "Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut.",
+          "elements": [
+            "input",
+            "textarea"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "onSelectAll",
+      "kind": "prop",
+      "variants": [
+        {
+          "type": "(event: EditorCommandEvent) => void",
+          "required": false,
+          "doc": "Select all was asked for, from a key, a menu or the selection bar; unprevented, the field selects its text.",
           "elements": [
             "input",
             "textarea"

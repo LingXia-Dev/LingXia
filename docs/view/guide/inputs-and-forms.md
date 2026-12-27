@@ -367,6 +367,33 @@ export function render() {
   copes with nothing to copy.
 - A password field hears no copy or cut. A read-only field hears copy.
 
+### Select all of your own
+
+`onSelectAll` hears select all in the field, from a key, a menu or the selection bar, in a read-only field
+too. Unprevented, the field selects its text. A page whose fields are parts of one document prevents it and
+picks the whole document:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const title = useLocal('Trip');
+  const notes = useLocal('Pack on Friday');
+  const isAllPicked = useLocal(false);
+  const pickAll = (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    isAllPicked.set(true);
+  };
+  return (
+    <page className="p-4 gap-2">
+      <input bind={title} onSelectAll={pickAll} aria-label="Title" className="border border-line-strong" />
+      <textarea bind={notes} onSelectAll={pickAll} aria-label="Notes" className="border border-line-strong" />
+      {isAllPicked.value ? <button onClick={() => { title.set(''); notes.set(''); isAllPicked.set(false); }}><text>Clear all</text></button> : null}
+    </page>
+  );
+}
+```
+
 ## Numbers, dates and times
 
 With `type="number"`, `min`, `max` and `step` clamp and snap the text when the editor blurs or

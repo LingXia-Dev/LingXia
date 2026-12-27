@@ -95,6 +95,8 @@ export interface Screen {
   copy(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Cut asked for in an editor: as `copy` with its `onCut`, and unprevented the selected text then goes as `onChange`. */
   cut(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Select all asked for in an editor: its `onSelectAll` hears it first, then, unless it called `preventDefault()`, the whole text is selected, as with `selectText`. `selection` as in `paste`. */
+  selectAll(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */

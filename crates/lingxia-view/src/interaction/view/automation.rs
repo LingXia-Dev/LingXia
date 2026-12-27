@@ -52,6 +52,7 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
     match name {
         "Control+Home" | "Meta+Home" => return Ok((Key::ModHome, false)),
         "Control+End" | "Meta+End" => return Ok((Key::ModEnd, false)),
+        "Mod+A" => return Ok((Key::Mod('A'), false)),
         "Mod+C" => return Ok((Key::Mod('C'), false)),
         "Mod+X" => return Ok((Key::Mod('X'), false)),
         _ => {}
@@ -816,7 +817,7 @@ impl ViewInteraction {
         Ok(effects)
     }
 
-    /// Undo, redo, copy or cut pressed in an editor, as its platform's key would ask for it.
+    /// Undo, redo, copy, cut or select all pressed in an editor, as its platform's key would ask for it.
     fn editor_command(
         &mut self,
         frame: &super::PresentedFrame,
@@ -826,8 +827,8 @@ impl ViewInteraction {
         let Some(input) = editor.input.as_ref().filter(|input| input.enabled) else {
             return false;
         };
-        let copies = key == super::Key::Mod('C');
-        let asked = key.editor_command().is_some() && (copies || !input.attributes.read_only);
+        let keeps = matches!(key, super::Key::Mod('C' | 'A'));
+        let asked = key.editor_command().is_some() && (keeps || !input.attributes.read_only);
         if asked {
             self.dispatches.push(super::Dispatch::EditorCommand {
                 commit: frame.commit,

@@ -40,6 +40,7 @@ fn field(identity: &str, bounds: [f32; 4]) -> NodeSnapshot {
         on_paste: None,
         hears_history: false,
         hears_copy: [false; 2],
+        hears_select_all: false,
         edit: None,
         edit_token: None,
         geometry: None,

@@ -56,6 +56,7 @@ struct Entry {
     /// `onCopy` and `onCut`, and whether the page says the menus offer what it hears.
     on_copy: [Option<u64>; 2],
     offers_copy: Option<bool>,
+    on_select_all: Option<u64>,
     /// A `<textarea>`: a paste keeps its line breaks.
     multiline: bool,
     secure: bool,
@@ -379,6 +380,7 @@ impl Inputs {
                         offers_history: [true; 2],
                         on_copy: [None; 2],
                         offers_copy: None,
+                        on_select_all: None,
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
@@ -428,6 +430,7 @@ impl Inputs {
             };
             entry.on_history = [field::ON_UNDO, field::ON_REDO].map(handler);
             entry.on_copy = [field::ON_COPY, field::ON_CUT].map(handler);
+            entry.on_select_all = handler(field::ON_SELECT_ALL);
             entry.offers_copy = record.number(field::CAN_COPY).map(|can| can != 0.0);
             entry.offers_history =
                 [field::CAN_UNDO, field::CAN_REDO].map(|can| record.number(can) != Some(0.0));
@@ -937,11 +940,17 @@ impl Inputs {
         String::from_utf16(units.get(start as usize..end as usize)?).ok()
     }
 
-    /// The handler editor `id` has for undo or `redo`; `None` while a composition is what an undo
-    /// takes back.
-    pub(crate) fn history_handler(&self, id: &str, redo: bool) -> Option<u64> {
+    /// The handler editor `id` has for an undo, a redo or a select all; `None` while a composition
+    /// is what an undo takes back; a select all has ended it.
+    pub(crate) fn command_handler(&self, id: &str, command: &Edit) -> Option<u64> {
         let entry = self.entries.get(id)?;
-        entry.on_history[usize::from(redo)].filter(|_| !entry.editor.preedit_changed())
+        match command.history() {
+            Some(redo) => {
+                entry.on_history[usize::from(redo)].filter(|_| !entry.editor.preedit_changed())
+            }
+            None if matches!(command, Edit::SelectAll) => entry.on_select_all,
+            None => None,
+        }
     }
 
     pub fn handler(&self, id: &str, submit: bool) -> Option<u64> {

@@ -102,6 +102,7 @@ fn input_behind_a_command_waits_for_the_editor_its_handler_leads_to() {
     for (name, op, handlers) in [
         ("test-hold-undo", "undo", "onUndo:go,onRedo:go"),
         ("test-hold-cut", "cut", "onCut:go"),
+        ("test-hold-all", "selectAll", "onSelectAll:go"),
     ] {
         let page = format!(
             "function render(){{const next=useEditor();const go=e=>{{e.preventDefault();next.focus()}};return h('page',{{}},h('textarea',{{'data-testid':'a',value:'x',autoFocus:true,'aria-label':'A',{handlers}}}),h('textarea',{{'data-testid':'b',value:'',ref:next,'aria-label':'B'}}))}}"

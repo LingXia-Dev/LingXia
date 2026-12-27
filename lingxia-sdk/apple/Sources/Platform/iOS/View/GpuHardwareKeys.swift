@@ -149,6 +149,7 @@ extension GpuPageView {
         case 0x20_0043: .copy
         case 0x20_0058: .cut
         case 0x20_0056: .paste
+        case 0x20_0041: .selectAll
         default: nil
         }
     }

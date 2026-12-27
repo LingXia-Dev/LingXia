@@ -1216,6 +1216,10 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
         // What a password field holds leaves it no way, and a read-only one cuts nothing.
         if (!disabled && !secure && (name === 'onCopy' || props.readOnly !== true)) on(name, props[name], 'command');
       }
+      if (props.onSelectAll !== undefined) {
+        if (typeof props.onSelectAll !== 'function') throw Error('VIEW_INPUT: onSelectAll takes a function');
+        if (!disabled) on('onSelectAll', props.onSelectAll, 'command');
+      }
       for (const name of ['canUndo', 'canRedo', 'canCopy']) if (props[name] !== undefined) {
         if (typeof props[name] !== 'boolean') throw Error(`VIEW_INPUT: ${name} takes a boolean`);
         wire(name, +props[name]);

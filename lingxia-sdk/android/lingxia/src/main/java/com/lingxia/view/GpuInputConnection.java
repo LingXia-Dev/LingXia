@@ -87,7 +87,7 @@ final class GpuInputConnection extends BaseInputConnection {
     long revision() { return revision; }
     String text() { return text; }
     boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty() && !submitting; }
-    /** An undo, redo, cut or caret key is out: only the core knows what it leaves. */
+    /** An undo, redo, cut, select all or caret key is out: only the core knows what it leaves. */
     boolean awaitsCore() { return historyPending || movePending; }
     boolean isClosed() { return closed; }
     int anchor() { return anchor; }
@@ -367,10 +367,10 @@ final class GpuInputConnection extends BaseInputConnection {
             historyPending=true; changed(); return true;
         }
         if (action == android.R.id.selectAll) {
-            JSONObject selection=GpuFrame.InputEdit.selection(0,text.length());
-            JSONObject[] edits=composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),selection} : new JSONObject[]{selection};
-            if (!reserve(edits)) return false;
-            composeStart=composeEnd=-1; anchor=0; focus=text.length(); changed(); return true;
+            JSONObject all=GpuFrame.InputEdit.selectAll();
+            if (!reserve(composeStart >= 0 ? new JSONObject[]{GpuFrame.InputEdit.finishComposition(),all} : new JSONObject[]{all})) return false;
+            // The page may take it, so the selection is the core's to tell.
+            movePending=true; changed(); return true;
         }
         if (action == android.R.id.copy || action == android.R.id.cut) {
             boolean cut=action == android.R.id.cut;

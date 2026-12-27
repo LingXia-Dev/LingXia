@@ -550,7 +550,7 @@ public class GpuImeTest {
         EditorInfo info=new EditorInfo(); InputConnection input=ime.create(info);
         assertEquals(android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD,info.inputType & android.text.InputType.TYPE_MASK_VARIATION);
         assertTrue(input.commitText("password",1));
-        assertTrue(input.performContextMenuAction(android.R.id.selectAll));
+        assertTrue(input.setSelection(0,8));
         assertFalse(input.performContextMenuAction(android.R.id.copy));
         assertFalse(input.performContextMenuAction(android.R.id.cut));
         input.commitText("",1);

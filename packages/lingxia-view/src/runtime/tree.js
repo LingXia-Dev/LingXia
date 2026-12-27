@@ -324,7 +324,7 @@ const cancelEvent = ({ kind, site }, value, timeStamp) => kind === 'paste' ? pas
   : kind === 'key' ? keyEvent(value, timeStamp)
   : kind === 'command' ? commandEvent(value, timeStamp, site[0]) : null;
 // What `preventDefault()` does for each of them, as a failing handler is told.
-const refusals = { key: 'keep the key from the editor', paste: 'take the paste', onUndo: 'take the undo', onRedo: 'take the redo', onCopy: 'take the copy', onCut: 'take the cut' };
+const refusals = { key: 'keep the key from the editor', paste: 'take the paste', onUndo: 'take the undo', onRedo: 'take the redo', onCopy: 'take the copy', onCut: 'take the cut', onSelectAll: 'take the select all' };
 // What the field does as well when a handler that changed the page prevented nothing.
 const repeats = { onUndo: 'undoes', onRedo: 'redoes' };
 
@@ -374,8 +374,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     resetHaptic();
     if (!entry.isolated && loudFailures()) throw error;
     // What it prevented before it threw stays prevented, as in a browser. A command that threw is
-    // half done, so the editor's own must not follow it; a copy harms nothing.
-    const ran = cancel?.state.prevented || (entry.kind === 'command' && entry.site[0] !== 'onCopy') ? 'prevented' : true;
+    // half done, so the editor's own must not follow it; a copy or a selection harms nothing.
+    const ran = cancel?.state.prevented || (entry.kind === 'command' && !['onCopy', 'onSelectAll'].includes(entry.site[0])) ? 'prevented' : true;
     if (cancel) cancel.state.open = false;
     if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return ran; }
     for (const [cell, kept] of previous) page.updates.set(cell, kept);

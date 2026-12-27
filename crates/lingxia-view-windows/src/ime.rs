@@ -138,6 +138,8 @@ impl Mirror {
         // The core knows how long the text is behind a deletion it has not answered.
         edits.pop();
         edits.push(json!({"op": "selectAll"}));
+        // The page may take it, so the selection is the core's to tell.
+        self.moved = true;
         edits
     }
 
