@@ -41,6 +41,7 @@ pub(crate) use app::request_windows_app_exit;
 pub use app::{
     Platform, WindowsTrayChange, current_languages, current_locale, windows_tray_installed,
 };
+pub use badge::taskbar_button_created;
 pub use extension::{
     NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
     register_native_extension,

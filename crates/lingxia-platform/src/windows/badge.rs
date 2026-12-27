@@ -4,6 +4,8 @@
 //! the count has to be drawn. The drawn icon replaces whatever overlay was
 //! there, and a cleared badge removes it.
 
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
 use lingxia_error::Error;
 use windows::Win32::Foundation::{HWND, LPARAM, SIZE};
 use windows::Win32::Graphics::Gdi::{
@@ -18,19 +20,27 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::{ITaskbarList3, TaskbarList};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, DestroyIcon, EnumWindows, GetWindowThreadProcessId, HICON, ICONINFO,
-    IsWindowVisible,
+    IsWindowVisible, RegisterWindowMessageW,
 };
-use windows::core::{BOOL, PCWSTR};
+use windows::core::{BOOL, PCWSTR, w};
 
 /// Overlay icons are small; anything wider than three glyphs is unreadable, so
 /// a larger count becomes `99+` the way every other platform's badge does.
 const MAX_GLYPHS: usize = 3;
 const ICON_SIZE: i32 = 32;
 
+/// The count that shows. Held while it is painted, so that no older one lands on a newer.
+static LABEL: Mutex<Option<String>> = Mutex::new(None);
+
+fn shown_label() -> MutexGuard<'static, Option<String>> {
+    LABEL.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// `Ok(false)` when this process has no taskbar button to overlay yet, or
 /// when the current Windows shell does not implement taskbar overlay icons.
 pub(super) fn set_app_badge(text: &str) -> Result<bool, Error> {
-    let label = badge_label(text);
+    let mut label = shown_label();
+    *label = badge_label(text);
     let windows = top_level_windows();
     let mut painted = false;
     for hwnd in &windows {
@@ -39,6 +49,36 @@ pub(super) fn set_app_badge(text: &str) -> Result<bool, Error> {
         }
     }
     Ok(painted)
+}
+
+/// Whether `message` tells `window` that the taskbar made its button: at first, or anew after the
+/// taskbar restarted. An overlay belongs to the button, so the new one gets the count.
+pub fn taskbar_button_created(window: isize, message: u32) -> bool {
+    on_button_created(window, message, |window, label| {
+        if let Err(error) = apply_overlay(HWND(window as *mut _), Some(label)) {
+            log::warn!("the count did not come back to the taskbar: {error}");
+        }
+    })
+}
+
+fn on_button_created(
+    window: isize,
+    message: u32,
+    paint: impl FnOnce(isize, &str) + Send + 'static,
+) -> bool {
+    static MESSAGE: OnceLock<u32> = OnceLock::new();
+    let created =
+        *MESSAGE.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) });
+    if created == 0 || message != created {
+        return false;
+    }
+    // Not on the window's thread, whose COM apartment is of the other kind.
+    std::thread::spawn(move || {
+        if let Some(label) = shown_label().as_deref() {
+            paint(window, label);
+        }
+    });
+    true
 }
 
 /// `None` clears. A count over two digits becomes `99+`, and a non-count was
@@ -286,7 +326,28 @@ unsafe extern "system" fn collect_window(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
 #[cfg(test)]
 mod tests {
-    use super::badge_label;
+    use super::{badge_label, on_button_created, set_app_badge};
+    use std::sync::mpsc::channel;
+    use windows::Win32::UI::WindowsAndMessaging::{RegisterWindowMessageW, WM_NULL};
+    use windows::core::w;
+
+    #[test]
+    fn a_new_taskbar_button_gets_the_count_that_shows() {
+        let created = unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) };
+        let painted = |message| {
+            let (tell, told) = channel();
+            let heard = on_button_created(7, message, move |window, label| {
+                tell.send((window, label.to_string())).unwrap();
+            });
+            // The sender goes with the closure, painted or not.
+            (heard, told.recv().ok())
+        };
+        set_app_badge("120").unwrap();
+        assert_eq!(painted(created), (true, Some((7, "99+".to_string()))));
+        assert_eq!(painted(WM_NULL), (false, None));
+        set_app_badge("").unwrap();
+        assert_eq!(painted(created), (true, None));
+    }
 
     #[test]
     fn a_cleared_badge_has_no_label() {

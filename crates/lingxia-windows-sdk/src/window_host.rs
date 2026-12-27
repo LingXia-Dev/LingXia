@@ -13011,6 +13011,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 run_posted_window_callback(wparam);
                 LRESULT(0)
             }
+            _ if lingxia_platform::windows::taskbar_button_created(hwnd_handle(hwnd), msg) => {
+                LRESULT(0)
+            }
             _ => unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) },
         }
     }
@@ -14374,7 +14377,6 @@ mod corner_paint_tests {
 #[cfg(test)]
 mod tests {
     #[cfg(feature = "shell-chrome")]
-    #[cfg(feature = "shell-chrome")]
     #[test]
     fn a_press_in_the_sidebar_takes_back_from_the_terminal() {
         use super::*;
@@ -14415,6 +14417,7 @@ mod tests {
         lingxia_windows_contract::clear_host_panel_input_handler(panel);
     }
 
+    #[cfg(feature = "shell-chrome")]
     #[test]
     fn a_rail_popup_goes_with_the_window_that_hides() {
         use super::*;
