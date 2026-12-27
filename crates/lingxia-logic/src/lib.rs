@@ -170,6 +170,8 @@ fn register_platform_i18n() {
             "file_chooser.choose_media" => I18nKey::FileChooserChooseMedia,
             "webview.load_error_title" => I18nKey::WebviewLoadErrorTitle,
             "webview.load_error_message" => I18nKey::WebviewLoadErrorMessage,
+            "webview.crashed_title" => I18nKey::WebviewCrashedTitle,
+            "webview.crashed_message" => I18nKey::WebviewCrashedMessage,
             "webview.retry" => I18nKey::WebviewRetry,
             "lxapp.page_config_error_title" => I18nKey::LxappPageConfigErrorTitle,
             "lxapp.page_config_error_message" => I18nKey::LxappPageConfigErrorMessage,

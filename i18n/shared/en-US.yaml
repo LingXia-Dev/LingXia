@@ -20,6 +20,8 @@ common:
 webview:
   load_error_title: "Couldn't load this page"
   load_error_message: "Check your connection and try again."
+  crashed_title: "This page stopped working"
+  crashed_message: "Try loading it again."
   retry: "Retry"
 
 # Refusing to open an lxapp the registry reports as unavailable
@@ -135,6 +137,26 @@ browser:
   tabs: "Tabs"
   downloads: "Downloads"
   settings: "Settings"
+  # A site asks for the camera, the microphone or the place; the title names the site.
+  ask_camera: "This site wants to use your camera."
+  ask_microphone: "This site wants to use your microphone."
+  ask_camera_microphone: "This site wants to use your camera and microphone."
+  ask_location: "This site wants to know your location."
+  allow: "Allow"
+  dont_allow: "Don't Allow"
+  # A server asks who the person is; the title names it. The second is for a server that is not
+  # that of the page, the third is added where the connection is plain http.
+  ask_login: "This site asks for a user name and password."
+  ask_login_elsewhere: "This server is not the site you are visiting. It asks for a user name and password."
+  login_unprotected: "The connection is not encrypted. Others on the network can read your password."
+  user_name: "User name"
+  password: "Password"
+  sign_in: "Sign In"
+  # A long press on a link or an image.
+  open_link_in_new_tab: "Open in New Tab"
+  copy_link_address: "Copy Link"
+  copy_image: "Copy Image"
+  download_image: "Download Image"
 
 # Pull-to-refresh screen-reader announcements (native shells)
 pull_refresh:
