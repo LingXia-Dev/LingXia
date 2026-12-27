@@ -674,7 +674,6 @@ export struct LxAppBrowser {
 
   aboutToAppear() {
     LxAppBrowserManager.backInside = () => this.backInside();
-    this.systemPages = Boolean(browserSystemPagesEnabled());
     this.listener = () => {
       const visible = LxAppBrowserManager.isShowing();
       const shown = visible && !this.isVisible;
@@ -697,6 +696,8 @@ export struct LxAppBrowser {
         this.avoidBefore = null;
       }
       if (shown) {
+        // The host's configuration is not read yet when this view is made.
+        this.systemPages = Boolean(browserSystemPagesEnabled());
         // A start page that could not be made is retried once per showing, and made before
         // the first New Tab so it opens drawn.
         this.startUnavailable = false;
