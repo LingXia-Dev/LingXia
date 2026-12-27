@@ -184,8 +184,13 @@ fn selectables_share_their_layouts_and_scale_linearly() {
         let display = session.layout(320, 640, 1.0).unwrap();
         (started.elapsed(), display)
     };
-    let (half, _) = build(1000);
-    let (full, display) = build(2000);
+    let (mut half, _) = build(1000);
+    let (mut full, display) = build(2000);
+    // A pause of the machine only ever adds: the smallest of several is the work itself.
+    for _ in 0..4 {
+        half = half.min(build(1000).0);
+        full = full.min(build(2000).0);
+    }
     let selectables: Vec<_> = display.retained.selectables.iter().flatten().collect();
     assert_eq!(selectables.len(), 2000, "no cap");
     let distinct: std::collections::HashSet<_> = selectables
@@ -198,7 +203,7 @@ fn selectables_share_their_layouts_and_scale_linearly() {
         distinct.len()
     );
     assert!(
-        full.as_secs_f64() < half.as_secs_f64() * 4.0 + 0.05,
+        full.as_secs_f64() < half.as_secs_f64() * 3.0,
         "1000: {half:?}, 2000: {full:?}"
     );
 }
