@@ -9,6 +9,7 @@ import { localizedString } from '../app/DisplayLanguageResources';
 import { holdsParsedDocument } from './WebGround';
 import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { WebPermissions } from './WebPermissions';
+import { showWebTargetMenu } from './WebTargetMenu';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
@@ -1241,6 +1242,10 @@ export struct LxAppBrowser {
           this.url
         );
       })
+      .onContextMenuShow((event) => this.onScreen(entry) && showWebTargetMenu(this.getUIContext(), event, {
+        openInNewTab: (url: string) => this.openTargetInNewTab(url),
+        download: (url: string) => this.download(entry, url)
+      }))
       .onDownloadStart((event) => {
         if (!event) {
           return;
@@ -1877,6 +1882,18 @@ export struct LxAppBrowser {
       hilog.warn(DOMAIN, TAG, `browserTabIsAside failed: ${error}`);
       return false;
     }
+  }
+
+  private download(entry: BrowserTabEntry, url: string): void {
+    handleWebViewDownloadStart(
+      entry.webTag,
+      WebViewManager.getGenerationForController(entry.webTag, entry.controller),
+      url,
+      entry.controller.getUserAgent(),
+      '',
+      '',
+      -1
+    );
   }
 
   /**

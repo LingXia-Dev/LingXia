@@ -1,0 +1,80 @@
+import { pasteboard } from '@kit.BasicServicesKit';
+import { UIContext } from '@kit.ArkUI';
+import { localizedString } from '../app/DisplayLanguageResources';
+
+export interface WebTargetActions {
+  openInNewTab: (url: string) => void;
+  download: (url: string) => void;
+}
+
+const LONGEST_TITLE = 120;
+
+function isWeb(url: string): boolean {
+  return url.startsWith('https://') || url.startsWith('http://');
+}
+
+/** The menu of the link or the image under a long press; false leaves the press to the engine. */
+export function showWebTargetMenu(
+  context: UIContext,
+  event: OnContextMenuShowEvent,
+  actions: WebTargetActions
+): boolean {
+  const resources = context.getHostContext()?.resourceManager;
+  if (resources === undefined) {
+    return false;
+  }
+  const link = event.param.getLinkUrl() ?? '';
+  const hasImage = event.param.existsImageContents();
+  const image = hasImage ? (event.param.getSourceUrl() ?? '') : '';
+  const sheets: Array<SheetInfo> = [];
+  // The engine waits for one of its own actions or for the end of the menu.
+  let ended = false;
+  const end = () => {
+    if (!ended) {
+      ended = true;
+      event.result.closeContextMenu();
+    }
+  };
+  const add = (key: string, run: () => void) => {
+    sheets.push({
+      title: localizedString(resources, key),
+      action: () => {
+        run();
+        end();
+      }
+    });
+  };
+  if (isWeb(link)) {
+    add('lx_browser_open_link_in_new_tab', () => actions.openInNewTab(link));
+  }
+  if (link.length > 0) {
+    add('lx_browser_copy_link_address', () => {
+      pasteboard.getSystemPasteboard()
+        .setDataSync(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link));
+    });
+  }
+  if (hasImage) {
+    add('lx_browser_copy_image', () => {
+      ended = true;
+      event.result.copyImage();
+    });
+  }
+  if (isWeb(image)) {
+    add('lx_browser_download_image', () => actions.download(image));
+  }
+  if (sheets.length === 0) {
+    return false;
+  }
+  context.showActionSheet({
+    title: (link.length > 0 || image.startsWith('data:') ? link : image).slice(0, LONGEST_TITLE),
+    message: '',
+    sheets,
+    confirm: { value: localizedString(resources, 'lx_common_cancel'), action: end },
+    // Back and a tap beside it.
+    onWillDismiss: (action: DismissDialogAction) => {
+      action.dismiss();
+      end();
+    }
+  });
+  return true;
+}
