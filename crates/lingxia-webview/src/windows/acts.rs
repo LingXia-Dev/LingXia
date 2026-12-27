@@ -65,28 +65,34 @@ impl Acts {
     }
 
     /// The document sets out for `url`; reports the act the engine credits it to, if it is new.
-    pub(crate) fn navigates(&self, id: u64, user_initiated: bool, url: &str) {
+    /// Whether the person asked for it.
+    pub(crate) fn navigates(&self, id: u64, user_initiated: bool, url: &str) -> bool {
         let word = self
             .engine
             .borrow_mut()
             .navigates(id, user_initiated, Instant::now());
         self.heed(word, url);
+        self.by_person(word, url)
     }
 
-    /// The document asks for a window for `url`.
-    pub(crate) fn asks_for_window(&self, user_initiated: bool, url: &str) {
+    /// The document asks for a window for `url`. Whether the person asked for it.
+    pub(crate) fn asks_for_window(&self, user_initiated: bool, url: &str) -> bool {
         let word = self
             .engine
             .borrow_mut()
             .asks(user_initiated, Instant::now());
         self.heed(word, url);
+        self.by_person(word, url)
+    }
+
+    fn by_person(&self, word: EngineWord, url: &str) -> bool {
+        self.engine.borrow_mut().by_person(word, leads_out(url))
     }
 
     fn heed(&self, word: EngineWord, url: &str) {
-        let scheme = url.split(':').next().unwrap_or_default();
         match word {
             EngineWord::Act => person_acted(&self.webtag, self.native_view_id, false),
-            EngineWord::SameAct if !matches!(scheme, "http" | "https" | "about") => log::info!(
+            EngineWord::SameAct if leads_out(url) => log::info!(
                 "A link to another app counts to an act before it; a key pressed within {}s of that \
                  one cannot be told from it",
                 crate::activation::TRANSIENT_ACTIVATION.as_secs()
@@ -94,4 +100,23 @@ impl Acts {
             EngineWord::SameAct | EngineWord::Nothing => {}
         }
     }
+}
+
+/// Whether `url` is another app's: no engine shows a document there.
+pub(crate) fn leads_out(url: &str) -> bool {
+    let scheme = url.split_once(':').map(|(scheme, _)| scheme.trim_start());
+    scheme.is_some_and(|scheme| {
+        ![
+            "http",
+            "https",
+            "about",
+            "blob",
+            "data",
+            "file",
+            "javascript",
+            "lx",
+        ]
+        .iter()
+        .any(|own| own.eq_ignore_ascii_case(scheme))
+    })
 }

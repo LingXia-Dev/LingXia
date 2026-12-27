@@ -462,8 +462,14 @@ impl crate::traits::links::Links for Platform {
         let url = req.url;
         if req.target == crate::traits::links::OpenUrlTarget::External {
             crate::rt::blocking(move || file::open_url_with_shell(&url)).await?;
-        } else {
+        } else if ["https://", "http://"].iter().any(|web| {
+            url.get(..web.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(web))
+        }) {
             file::open_with_shell_detached(&url)?;
+        } else {
+            // Nobody asked to leave the app for it.
+            return Err(Error::not_supported("no tab for this address".to_string()));
         }
         Ok(Opened::External)
     }

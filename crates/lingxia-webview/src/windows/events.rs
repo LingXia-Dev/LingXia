@@ -208,7 +208,8 @@ pub(crate) fn register_event_handlers(
 
                     let mut user_initiated = BOOL::default();
                     args.IsUserInitiated(&mut user_initiated)?;
-                    started_acts.navigates(navigation_id, user_initiated.as_bool(), &uri);
+                    let by_person =
+                        started_acts.navigates(navigation_id, user_initiated.as_bool(), &uri);
 
                     let loads = started_requests.navigates(&uri, || {
                         // Gone to the runtime: what its document still asks for loads nowhere.
@@ -216,8 +217,12 @@ pub(crate) fn register_event_handlers(
                             .is_some_and(|webview| {
                                 matches!(
                                     webview.handle_navigation(
-                                        &crate::NavigationRequest::new(uri.clone(), false, true)
-                                            .sending_form(has_body.as_bool())
+                                        &crate::NavigationRequest::new(
+                                            uri.clone(),
+                                            by_person,
+                                            true,
+                                        )
+                                        .sending_form(has_body.as_bool())
                                     ),
                                     NavigationPolicy::Allow
                                 )
@@ -561,7 +566,7 @@ pub(crate) fn register_event_handlers(
                     let uri = take_request_string(|slot| args.Uri(slot))?;
                     let mut person_asked = BOOL::default();
                     args.IsUserInitiated(&mut person_asked)?;
-                    new_window_acts.asks_for_window(person_asked.as_bool(), &uri);
+                    let by_person = new_window_acts.asks_for_window(person_asked.as_bool(), &uri);
                     let Some(webview) =
                         current_native_callback_webview(&new_window_tag, new_window_native_view_id)
                             .filter(|_| scripted_windows || person_asked.as_bool())
@@ -569,6 +574,15 @@ pub(crate) fn register_event_handlers(
                         args.SetHandled(true)?;
                         return Ok(());
                     };
+
+                    if acts::leads_out(&uri) {
+                        // A window for another app's link would stay empty.
+                        webview.handle_navigation(&crate::NavigationRequest::new(
+                            uri, by_person, true,
+                        ));
+                        args.SetHandled(true)?;
+                        return Ok(());
+                    }
 
                     match webview.handle_new_window(&uri) {
                         NewWindowPolicy::LoadInSelf => {

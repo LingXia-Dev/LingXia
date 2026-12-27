@@ -64,7 +64,7 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) | No |
 | Native-component bridge & baseline CSS | Yes | No | No | No |
 | `lx://` scheme | Served by default | Creator-registered only (none) | Creator-registered only | None |
-| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; external schemes forwarded) | **Required** (creation fails without it; creator judges every top-level load) | **Required**, as `Embedded` |
+| Navigation handler | Optional (`lingxia-lxapp`: allow `lx`/`data`/`blob`, cancel `about:`, forward the rest to the system URL opener) | Optional (web URLs stay in-WebView; other apps' links forwarded after a tap, except the schemes of `web_navigation.rs` no web content may open) | **Required** (creation fails without it; creator judges every top-level load) | **Required**, as `Embedded` |
 | New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) | Creator handler (default: load in place) |
 | New window a script opens by itself | As above | As above; none in an ephemeral tab | As above | None: only right after a tap or key |
 | Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |

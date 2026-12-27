@@ -241,6 +241,8 @@ fn browser_policy_response(
 /// - `http/https/file` stay in webview; `lx` requires the main frame.
 /// - Potential external schemes require user gesture + main-frame navigation.
 /// - Non-external internal schemes (`javascript:`, `data:`, etc.) are denied.
+/// - What the web documents of lxapps may not open is denied here too: schemes other browsers never
+///   hand to the system, Windows drive paths, another Android app's files.
 pub(crate) fn handle_browser_navigation_policy(
     request: BrowserNavigationPolicyRequest,
 ) -> BrowserNavigationPolicyResponse {
@@ -284,6 +286,13 @@ pub(crate) fn handle_browser_navigation_policy(
         return browser_policy_response(
             BrowserNavigationPolicyDecision::Deny,
             Some("non_external_scheme"),
+        );
+    }
+
+    if lxapp::web_content_may_not_open(trimmed) {
+        return browser_policy_response(
+            BrowserNavigationPolicyDecision::Deny,
+            Some("refused_scheme"),
         );
     }
 
@@ -437,6 +446,40 @@ mod tests {
             response.decision,
             BrowserNavigationPolicyDecision::OpenExternal
         );
+    }
+
+    #[test]
+    fn a_tap_opens_mail_and_phone_but_no_program_or_system_scheme() {
+        let tapped = |url: &str| {
+            handle_browser_navigation_policy(BrowserNavigationPolicyRequest {
+                raw_url: url.to_string(),
+                has_user_gesture: true,
+                is_main_frame: true,
+            })
+            .decision
+        };
+        for url in [
+            "mailto:a@example.com?subject=Hi",
+            "tel:+15550100",
+            "intent://scan/#Intent;scheme=pay-app;package=com.example;end",
+        ] {
+            assert_eq!(
+                tapped(url),
+                BrowserNavigationPolicyDecision::OpenExternal,
+                "{url}"
+            );
+        }
+        for url in [
+            "C:/Windows/System32/calc.exe",
+            "c:%5CWindows%5CSystem32%5Ccalc.exe",
+            "shell:startup",
+            "MS-MSDT:/id",
+            "search-ms:query=x",
+            "content://com.example.files/1",
+            "intent:#Intent;component=com.example/.Admin;end",
+        ] {
+            assert_eq!(tapped(url), BrowserNavigationPolicyDecision::Deny, "{url}");
+        }
     }
 
     #[test]

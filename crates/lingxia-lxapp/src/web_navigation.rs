@@ -100,6 +100,14 @@ fn browsers_refuse(scheme: &str) -> bool {
     BROWSERS_REFUSE.contains(&scheme) || scheme.starts_with("local+")
 }
 
+/// Whether no web content may hand `url` to the system, whoever asked for it.
+pub fn web_content_may_not_open(url: &str) -> bool {
+    matches!(
+        Address::of(url),
+        Address::Refused | Address::Inline | Address::File
+    )
+}
+
 /// The lowercased scheme and what follows its colon. One letter is a Windows drive, no scheme.
 fn split_scheme(url: &str) -> Option<(String, &str)> {
     let (scheme, rest) = url.split_once(':')?;
