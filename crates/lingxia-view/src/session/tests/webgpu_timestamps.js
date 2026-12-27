@@ -25,35 +25,44 @@ if (!a.features.has('timestamp-query')) {
   const target = d.createTexture({ size: [256, 256], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT });
   const resolved = d.createBuffer({ size: 512, usage: U.QUERY_RESOLVE | U.COPY_SRC });
   const back = d.createBuffer({ size: 512, usage: U.MAP_READ | U.COPY_DST });
-  const e = d.createCommandEncoder();
-  const c = e.beginComputePass({ timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } });
-  c.setPipeline(spin);
-  c.setBindGroup(0, d.createBindGroup({ layout: spin.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: sink } }] }));
-  c.dispatchWorkgroups(256);
-  c.end();
-  const r = e.beginRenderPass({
-    colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
-    timestampWrites: { querySet: set, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 },
-  });
-  r.setPipeline(draw);
-  r.draw(3);
-  r.end();
-  e.resolveQuerySet(set, 0, 2, resolved, 0);
-  e.resolveQuerySet(set, 2, 2, resolved, 256);
-  e.copyBufferToBuffer(resolved, 0, back, 0, 512);
-  const started = performance.now();
-  d.queue.submit([e.finish()]);
-  await d.queue.onSubmittedWorkDone();
-  const wallNs = (performance.now() - started) * 1e6;
-  await back.mapAsync(GPUMapMode.READ);
-  const stamps = new BigUint64Array(back.getMappedRange());
-  const [computeStart, computeEnd, renderStart, renderEnd] = [stamps[0], stamps[1], stamps[32], stamps[33]];
-  const computeNs = Number(computeEnd - computeStart);
-  // Passes without a dependency may overlap, so only each pass's own order holds.
-  out.push(`ordered ${computeStart > 0n && computeStart < computeEnd && renderStart > 0n && renderStart < renderEnd}`);
+  // A busy machine reads the wall clock late, so the shortest of five rounds counts.
+  const rounds = [];
+  let ordered = true;
+  for (let round = 0; round < 5; round++) {
+    const e = d.createCommandEncoder();
+    const c = e.beginComputePass({ timestampWrites: { querySet: set, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } });
+    c.setPipeline(spin);
+    c.setBindGroup(0, d.createBindGroup({ layout: spin.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: sink } }] }));
+    c.dispatchWorkgroups(256);
+    c.end();
+    const r = e.beginRenderPass({
+      colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store' }],
+      timestampWrites: { querySet: set, beginningOfPassWriteIndex: 2, endOfPassWriteIndex: 3 },
+    });
+    r.setPipeline(draw);
+    r.draw(3);
+    r.end();
+    e.resolveQuerySet(set, 0, 2, resolved, 0);
+    e.resolveQuerySet(set, 2, 2, resolved, 256);
+    e.copyBufferToBuffer(resolved, 0, back, 0, 512);
+    const started = performance.now();
+    d.queue.submit([e.finish()]);
+    await d.queue.onSubmittedWorkDone();
+    const wallNs = (performance.now() - started) * 1e6;
+    await back.mapAsync(GPUMapMode.READ);
+    const stamps = new BigUint64Array(back.getMappedRange());
+    const [computeStart, computeEnd, renderStart, renderEnd] = [stamps[0], stamps[1], stamps[32], stamps[33]];
+    const computeNs = Number(computeEnd - computeStart);
+    // Passes without a dependency may overlap, so only each pass's own order holds.
+    ordered &&= computeStart > 0n && computeStart < computeEnd && renderStart > 0n && renderStart < renderEnd;
+    rounds.push([computeNs, wallNs]);
+    back.unmap();
+  }
+  out.push(`ordered ${ordered}`);
   // Scale errors are 50-fold (Adreno's 52 ns ticks): the bounds only need to catch those.
-  out.push(`compute within wall ${computeNs <= wallNs * 1.2 && computeNs * 20 >= wallNs}`);
-  globalThis.timestamps = { computeNs, wallNs, renderNs: Number(renderEnd - renderStart) };
+  const [computeNs, wallNs] = [0, 1].map((at) => Math.min(...rounds.map((round) => round[at])));
+  const within = computeNs <= wallNs * 1.2 && computeNs * 20 >= wallNs;
+  out.push(`compute within wall ${within || `[compute, wall] ns ${JSON.stringify(rounds)}`}`);
   const error = await d.popErrorScope();
   out.push(error ? error.message : 'no error');
   d.destroy();
