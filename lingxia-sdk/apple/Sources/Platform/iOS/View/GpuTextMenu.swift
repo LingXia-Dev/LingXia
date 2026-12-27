@@ -43,9 +43,10 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
             return
         }
         textMenu = menu
+        menuShown += 1
         menuChosen = false
         let anchor = CGPoint(x: CGFloat(menu.anchor[0] + menu.anchor[2] / 2), y: CGFloat(menu.anchor[1]))
-        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: anchor))
+        interaction.presentEditMenu(with: UIEditMenuConfiguration(identifier: menuShown, sourcePoint: anchor))
     }
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
@@ -70,7 +71,8 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
 
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
                              animator: UIEditMenuInteractionAnimating) {
-        guard textMenu != nil else { return }
+        // The end of an earlier menu may be told once the next one is up.
+        guard textMenu != nil, configuration.identifier as? Int == menuShown else { return }
         textMenu = nil
         if !menuChosen { gpuPageTextMenuDismissed(token) }
     }

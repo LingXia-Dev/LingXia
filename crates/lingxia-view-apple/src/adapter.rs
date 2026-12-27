@@ -632,6 +632,9 @@ impl HostEvents for AppleAdapter {
     fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
         done.tell(self.shell.copy(&content.text, content.html.as_deref()));
     }
+    fn can_paste(&self) -> bool {
+        self.shell.can_paste()
+    }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         let json = menu
             .and_then(|menu| serde_json::to_string(menu).ok())

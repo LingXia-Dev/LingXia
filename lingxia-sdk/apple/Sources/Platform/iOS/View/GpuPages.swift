@@ -72,6 +72,7 @@ final class GpuPageView: UIView {
     /// The edit menu the core's text menu shows through, and the menu it shows.
     var editMenu: UIEditMenuInteraction?
     var textMenu: GpuFrameTextMenu?
+    var menuShown = 0
     /// Recovery chrome after a failure, and whether it hides the page entirely.
     var recoveryPanel: UIView?
     var recoveryCovers = false
@@ -1424,6 +1425,10 @@ public enum GpuPages {
         MainActor.assumeIsolated {
             if let ime = views[token]?.ime, ime.isActive { ime.clear(blur: true, reason: "a non-editor activation") }
         }
+    }
+    /// These two ask nothing of the person, unlike reading what is there.
+    static func canPaste() -> Bool {
+        UIPasteboard.general.hasStrings || UIPasteboard.general.hasImages
     }
     static func textMenu(token: Int64, menu: RustStr) {
         let menu = menu.toString()

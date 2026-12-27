@@ -83,6 +83,24 @@ impl InputHitMap {
         self.hit_with_edge(identity, point, false, edge)
     }
 
+    /// Whether `point` is on editor `identity`'s text, not beside or below it.
+    pub(crate) fn on_text(&self, identity: &str, point: [f32; 2]) -> bool {
+        let Some((node, shaped)) = self.shaped(identity) else {
+            return false;
+        };
+        let Some(input) = node.input.as_ref().filter(|input| !input.value.is_empty()) else {
+            return false;
+        };
+        let [x, y] = shaped.local(node, input, point);
+        // The one line of a single-line editor is meant wherever in its box the finger lands.
+        let line = shaped
+            .layout
+            .lines()
+            .map(|line| *line.metrics())
+            .find(|line| !input.ime.multiline || y < line.block_max_coord);
+        line.is_some_and(|line| (line.offset..line.offset + line.advance).contains(&x))
+    }
+
     fn hit_with_edge(
         &self,
         identity: &str,
@@ -120,9 +138,7 @@ impl InputHitMap {
             return Some([0, 0]);
         }
         let shaped = self.retained.inputs[*index].as_ref()?;
-        let x = point[0] - node.bounds[0] - shaped.padding[0] + input.scroll_offset[0];
-        let y = point[1] - node.bounds[1] - shaped.padding[1] - shaped.text_offset_y
-            + input.scroll_offset[1];
+        let [x, y] = shaped.local(node, input, point);
         // Masked glyphs must not reveal the underlying password's word boundaries.
         if word && input.secure {
             return Some([0, input.value.encode_utf16().count() as u32]);

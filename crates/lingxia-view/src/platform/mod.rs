@@ -310,6 +310,11 @@ pub trait HostEvents {
     fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
         let _ = (content, done);
     }
+    /// Whether the clipboard holds something to paste, answered without reading it: a read may
+    /// ask the person first.
+    fn can_paste(&self) -> bool {
+        true
+    }
     /// Show, move or hide (`None`) the floating text menu.
     fn text_menu(&self, menu: Option<&crate::session::host::TextMenu>) {
         let _ = menu;

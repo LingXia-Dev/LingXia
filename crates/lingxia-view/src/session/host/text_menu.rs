@@ -1,17 +1,20 @@
 //! The floating text menu: whether it shows, where, and with which actions.
 //! Adapters draw it and report clicks and user dismissal; core decides the rest.
-use super::Inner;
+use super::{FrameSnapshot, Guard, Inner};
+use crate::interaction::view::Dispatch;
 use crate::platform::PlatformAdapter;
 use crate::scene::node::NodeSnapshot;
+use crate::session::lifecycle::CommitTicket;
 use serde::Serialize;
 use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {
     Cut,
     Copy,
-    /// Offered in every editor that takes edits; the platform reads its clipboard only on click.
+    /// Offered while the clipboard holds something; the platform reads it only on click.
     Paste,
     SelectAll,
     Undo,
@@ -35,10 +38,20 @@ pub struct TextMenu {
     pub actions: Vec<MenuAction>,
 }
 
-/// An editor menu asked for by a word selection or a handle release.
+/// A platform may close the menu for a press just before the core hears of that press.
+const CLOSED_BY_PRESS: Duration = Duration::from_millis(100);
+
+/// How long an editor's menu waits for the focus its press asked for. A page may refuse it.
+const FOCUS_WAIT: Duration = Duration::from_secs(1);
+
+/// An editor menu asked for by a press or a handle release.
 #[derive(Debug)]
 struct EditorRequest {
     identity: String,
+    /// Until when the menu waits for the focus the press gives the editor; none once it is there.
+    waits: Option<Duration>,
+    /// The clipboard held something to paste when it was asked for.
+    paste: bool,
     /// Text and whether a range was selected when it first showed; either
     /// changing dismisses it.
     shown: Option<(String, bool)>,
@@ -52,6 +65,9 @@ pub(super) struct MenuState {
     /// A mouse selects without a menu; it shows for the static text a secondary click asked for.
     fine: bool,
     requested: Option<String>,
+    /// When the last press began and when an editor's menu was last closed by hand.
+    pressed_at: Duration,
+    closed_at: Option<Duration>,
 }
 
 fn union(rects: &[[f32; 4]]) -> Option<[f32; 4]> {
@@ -75,7 +91,25 @@ impl MenuState {
         self.fine = fine;
     }
 
-    fn decide(&mut self, nodes: &[NodeSnapshot]) -> Option<TextMenu> {
+    /// The editor menu goes at `now`: remembered when it was on screen.
+    fn close_editor(&mut self, now: Duration) -> bool {
+        if let Some(TextMenu {
+            target: MenuTarget::Editor { .. },
+            ..
+        }) = self.shown
+        {
+            self.closed_at = Some(now);
+        }
+        self.editor.take().is_some()
+    }
+
+    fn closed_by_press(&self) -> bool {
+        self.closed_at
+            .is_some_and(|at| at + CLOSED_BY_PRESS >= self.pressed_at)
+    }
+
+    /// `held`: a finger is down, and an editor's menu waits until it is lifted.
+    fn decide(&mut self, nodes: &[NodeSnapshot], held: bool, now: Duration) -> Option<TextMenu> {
         if self.dragging {
             return None;
         }
@@ -113,6 +147,9 @@ impl MenuState {
                 actions,
             });
         }
+        if (self.editor.as_ref()?.waits).is_some_and(|until| now >= until) {
+            self.editor = None;
+        }
         let request = self.editor.as_mut()?;
         let found = nodes.iter().find_map(|node| {
             let input = node.input.as_ref()?;
@@ -121,9 +158,15 @@ impl MenuState {
                 .then_some((node, input, edit))
         });
         let Some((node, input, edit)) = found else {
-            self.editor = None;
+            if request.waits.is_none() {
+                self.editor = None;
+            }
             return None;
         };
+        request.waits = None;
+        if held {
+            return None;
+        }
         let selected = edit.selection[0] != edit.selection[1];
         match &request.shown {
             None => request.shown = Some((edit.text.clone(), selected)),
@@ -140,7 +183,7 @@ impl MenuState {
         let cuts = edit.can_cut.unwrap_or(selected);
         offer(open && cuts && editable, MenuAction::Cut);
         offer(open && edit.can_copy.unwrap_or(selected), MenuAction::Copy);
-        offer(editable, MenuAction::Paste);
+        offer(editable && request.paste, MenuAction::Paste);
         offer(!edit.text.is_empty(), MenuAction::SelectAll);
         offer(edit.can_undo && editable, MenuAction::Undo);
         offer(edit.can_redo && editable, MenuAction::Redo);
@@ -160,10 +203,12 @@ impl MenuState {
 impl<A: PlatformAdapter> Inner<A> {
     /// Re-decide against the presented frame and tell the adapter about a change.
     pub(super) fn update_text_menu(self: &Arc<Self>) {
+        let now = self.adapter.now();
         let changed = {
             let mut main = self.main();
             let snapshot = main.snapshot.clone();
-            let next = snapshot.and_then(|s| main.text_menu.decide(&s.frame.nodes));
+            let held = !main.text_menu.fine && main.interaction.pointers_down();
+            let next = snapshot.and_then(|s| main.text_menu.decide(&s.frame.nodes, held, now));
             (main.text_menu.shown != next).then(|| {
                 main.text_menu.shown = next.clone();
                 next
@@ -174,21 +219,105 @@ impl<A: PlatformAdapter> Inner<A> {
         }
     }
 
-    /// A long-press word selection or released handle asks for the editor's menu.
-    pub(super) fn request_editor_menu(self: &Arc<Self>, identity: String) {
+    /// A press or a released handle asks for the editor's menu; `waits` when the press also
+    /// gives the editor the focus.
+    pub(super) fn request_editor_menu(self: &Arc<Self>, identity: String, waits: bool) {
+        let paste = self.adapter.can_paste();
+        let waits = waits.then(|| self.adapter.now() + FOCUS_WAIT);
         self.main().text_menu.editor = Some(EditorRequest {
             identity,
+            waits,
+            paste,
             shown: None,
         });
         self.update_text_menu();
     }
 
-    /// A touch on the page or a stopped caret dismisses the editor menu.
+    /// A press on the page began: it closes the editor's menu.
+    pub(super) fn press_text_menu(self: &Arc<Self>) {
+        self.dismiss_editor_menu();
+        self.main().text_menu.pressed_at = self.adapter.now();
+    }
+
+    /// A press or a scroll on the page, or a stopped caret, dismisses the editor menu.
     pub(super) fn dismiss_editor_menu(self: &Arc<Self>) {
-        let had = self.main().text_menu.editor.take().is_some();
+        let now = self.adapter.now();
+        let had = self.main().text_menu.close_editor(now);
         if had {
             self.update_text_menu();
         }
+    }
+
+    /// A finger tapped the focused `editor`: its menu shows when the caret stays where it was,
+    /// unless this press closed it.
+    pub(super) fn editor_tapped(
+        self: &Arc<Self>,
+        editor: &NodeSnapshot,
+        commit: CommitTicket,
+        point: [f32; 2],
+    ) {
+        let caret = editor.input.as_ref().and_then(|input| {
+            input.edit_token.filter(|token| *token > 0)?;
+            let edit = input.edit.as_ref()?;
+            (edit.composition.is_none() && edit.selection[0] == edit.selection[1])
+                .then_some(edit.selection)
+        });
+        let Some(caret) = caret else {
+            return;
+        };
+        if self.main().text_menu.closed_by_press() {
+            return;
+        }
+        let identity = editor.identity.to_string();
+        let tapped = identity.clone();
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| session.hit_test_input(commit, &tapped, point, false),
+            move |inner, hit| {
+                if let Some(Ok(Some(hit))) = hit
+                    && hit == caret
+                {
+                    inner.request_editor_menu(identity, false);
+                }
+            },
+        );
+    }
+
+    /// A double tap or a long press in an editor: its menu shows, with the word under the
+    /// finger selected when there is one.
+    pub(super) fn editor_word_touched(
+        self: &Arc<Self>,
+        mut dispatch: Dispatch,
+        snapshot: Arc<FrameSnapshot>,
+    ) {
+        let Dispatch::Editor {
+            node,
+            commit,
+            point: Some(point),
+            ..
+        } = dispatch
+        else {
+            return;
+        };
+        let Some(editor) = snapshot.frame.nodes.get(node) else {
+            return;
+        };
+        let identity = editor.identity.to_string();
+        let touched = identity.clone();
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| Ok(session.on_input_text(commit, &touched, point)),
+            move |inner, on_text| {
+                let Some(on_text) = on_text else {
+                    return;
+                };
+                if let Dispatch::Editor { word, .. } = &mut dispatch {
+                    *word = matches!(on_text, Ok(true));
+                }
+                inner.adapter.focus(&dispatch, &snapshot);
+                inner.request_editor_menu(identity, true);
+            },
+        );
     }
 
     pub(super) fn set_handle_drag(self: &Arc<Self>, active: bool) {
@@ -213,7 +342,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 .flatten()
         };
         match editor {
-            Some(identity) => self.request_editor_menu(identity.to_string()),
+            Some(identity) => self.request_editor_menu(identity.to_string(), false),
             None => self.update_text_menu(),
         }
     }
@@ -221,9 +350,10 @@ impl<A: PlatformAdapter> Inner<A> {
     /// The user closed the menu (back, outside touch): a static selection goes with it,
     /// except a mouse's, which outlives its context menu.
     pub(super) fn text_menu_dismissed(self: &Arc<Self>) -> bool {
+        let now = self.adapter.now();
         let (shown, fine) = {
             let mut main = self.main();
-            main.text_menu.editor = None;
+            main.text_menu.close_editor(now);
             main.text_menu.requested = None;
             (main.text_menu.shown.take(), main.text_menu.fine)
         };
@@ -274,7 +404,7 @@ impl<A: PlatformAdapter> Inner<A> {
             return true;
         }
         if let Some(identity) = editor {
-            self.request_editor_menu(identity.to_string());
+            self.request_editor_menu(identity.to_string(), false);
             return true;
         }
         // No text menu there: the page's own, when an element under the point asks for one.

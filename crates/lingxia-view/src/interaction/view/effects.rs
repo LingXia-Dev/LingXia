@@ -123,6 +123,18 @@ pub(super) fn press(frame: &PresentedFrame, node: usize) -> Effect {
     }
 }
 
+/// What a finger or pen did in an editor; each may show the text menu once it is lifted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EditorTouch {
+    /// Shows the menu only where the caret already was, and closes the one that is open.
+    Tap,
+    /// A long press that gives the editor the focus.
+    Hold,
+    /// A double tap, or a long press in the focused editor: selects the word under it, if any.
+    Word,
+}
+
 /// Work the View worker runs against the frame it was resolved from.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -133,6 +145,7 @@ pub enum Dispatch {
         commit: CommitTicket,
         point: Option<[f32; 2]>,
         word: bool,
+        touch: Option<EditorTouch>,
         /// Reached by keyboard focus: the session selects a single-line editor's text, or puts
         /// a multiline one's caret at the end, as a browser does on Tab.
         keyboard: bool,

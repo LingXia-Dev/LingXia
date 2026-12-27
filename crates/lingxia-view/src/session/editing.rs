@@ -42,6 +42,20 @@ impl ViewSession {
             .and_then(|hits| hits.hit(identity, point, word)))
     }
 
+    /// Whether `point` is on the text of editor `identity`, as [`Self::hit_test_input`] sees it.
+    pub(crate) fn on_input_text(
+        &self,
+        generation: lifecycle::CommitTicket,
+        identity: &str,
+        point: [f32; 2],
+    ) -> bool {
+        self.presented_layout_commit(generation)
+            && self
+                .input_hits
+                .as_ref()
+                .is_some_and(|hits| hits.on_text(identity, point))
+    }
+
     /// Ignore input from frames superseded while the event was queued.
     pub fn drag_hit_test_input(
         &self,

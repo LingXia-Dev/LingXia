@@ -467,6 +467,9 @@ mod bridge {
             accent: u32,
             dark: bool,
         );
+        // Whether the pasteboard holds something a paste takes, without reading it.
+        #[swift_bridge(swift_name = "GpuPages.canPaste")]
+        fn gpu_pages_can_paste() -> bool;
         // Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
         #[swift_bridge(swift_name = "GpuPages.textMenu")]
         fn gpu_pages_text_menu(token: i64, menu: &str);
@@ -1527,6 +1530,9 @@ mod live {
                 argb(chrome.accent),
                 chrome.dark,
             );
+        }
+        fn can_paste(&self) -> bool {
+            super::bridge::gpu_pages_can_paste()
         }
         fn text_menu(&self, token: i64, menu: &str) {
             super::bridge::gpu_pages_text_menu(token, menu);

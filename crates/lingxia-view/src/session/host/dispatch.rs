@@ -1,6 +1,6 @@
 //! Interaction effects and the worker dispatch they queue.
 use super::{Guard, Inner};
-use crate::interaction::view::{Dispatch, Effect};
+use crate::interaction::view::{Dispatch, EditorTouch, Effect};
 use crate::platform::{ClipboardDone, PlatformAdapter};
 use crate::session::ViewSession;
 use crate::session::lifecycle::{CommitTicket, PageTicket};
@@ -317,10 +317,20 @@ impl<A: PlatformAdapter> Inner<A> {
                     );
                 }
                 Dispatch::Editor {
-                    node,
-                    word,
-                    keyboard,
+                    touch: Some(EditorTouch::Word),
                     ..
+                } => {
+                    if let Some(snapshot) = &snapshot {
+                        self.editor_word_touched(dispatch, snapshot.clone());
+                    }
+                }
+                Dispatch::Editor {
+                    node,
+                    commit,
+                    point,
+                    word,
+                    touch,
+                    keyboard,
                 } => {
                     if let Some(snapshot) = &snapshot {
                         // Queued ahead of the focus request the adapter is about to send.
@@ -339,10 +349,19 @@ impl<A: PlatformAdapter> Inner<A> {
                                 |_, _| {},
                             );
                         }
+                        let editor = snapshot.frame.nodes.get(node);
+                        // Ahead of the adapter's own request, which moves the caret.
+                        if touch == Some(EditorTouch::Tap)
+                            && let (Some(editor), Some(point)) = (editor, point)
+                        {
+                            self.editor_tapped(editor, commit, point);
+                        }
                         self.adapter.focus(&dispatch, snapshot);
-                        // A long-press word selection offers the editor's menu.
-                        if word && let Some(node) = snapshot.frame.nodes.get(node) {
-                            self.request_editor_menu(node.identity.to_string());
+                        let held = touch == Some(EditorTouch::Hold);
+                        if (word || held)
+                            && let Some(editor) = editor
+                        {
+                            self.request_editor_menu(editor.identity.to_string(), held);
                         }
                     }
                 }

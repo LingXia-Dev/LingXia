@@ -1529,6 +1529,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             if (destroyed || android.os.Build.VERSION.SDK_INT < 24) return;
             surface.setPointerIcon(name == null ? null : PointerIcon.getSystemIcon(getContext(), pointerIconType(name)));
         }); }
+        @Override public boolean canPaste() {
+            return ((android.content.ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE)).hasPrimaryClip();
+        }
         @Override public void textMenu(String menu) { onMain(() -> {
             if (destroyed) return;
             try { textMenu.show(menu == null ? null : new JSONObject(menu), frameScale); }

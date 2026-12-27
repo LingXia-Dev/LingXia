@@ -1142,6 +1142,8 @@ public enum GpuPages {
         }
     }
 
+    static func canPaste() -> Bool { true }
+
     static func textMenu(token: Int64, menu: RustStr) {
         let menu = menu.toString()
         MainActor.assumeIsolated { views[token]?.showTextMenu(menu) }

@@ -1269,6 +1269,12 @@ impl HostEvents for AndroidAdapter {
             Ok(())
         })
     }
+    fn can_paste(&self) -> bool {
+        self.java(|env, platform| {
+            env.call_method(platform, jni_str!("canPaste"), jni_sig!("()Z"), &[])?
+                .z()
+        })
+    }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         let encoded = menu.and_then(|menu| serde_json::to_string(menu).ok());
         self.java(|env, platform| {

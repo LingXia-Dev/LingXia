@@ -88,6 +88,7 @@ public class GpuNativeLoadTest {
             chromes.add(new int[] {presented, canvas});
         }
         final ArrayList<String> menus = new ArrayList<>();
+        public boolean canPaste() { return true; }
         public void textMenu(String menu) { menus.add(menu); }
         public void cursor(String name) {}
 

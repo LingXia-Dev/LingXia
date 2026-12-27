@@ -250,6 +250,15 @@ export class GpuPages {
     GpuPages.changed.push(listener);
   }
 
+  /** `menu` without Paste while the clipboard is empty; null when nothing else is offered. */
+  private static pasteable(menu: GpuFrameTextMenu): GpuFrameTextMenu | null {
+    if (menu.actions.indexOf('paste') < 0 || pasteboard.getSystemPasteboard().hasDataSync()) {
+      return menu;
+    }
+    menu.actions = menu.actions.filter((action: string) => action !== 'paste');
+    return menu.actions.length > 0 ? menu : null;
+  }
+
   /** `gpuPageEvent(token, kind, payload)` from Rust; tokens are decimal strings. */
   static event(tokenText: string, kind: string, payload: string): boolean {
     const token = Number.parseInt(tokenText);
@@ -335,7 +344,8 @@ export class GpuPages {
         }
         break;
       case 'textMenu':
-        page.textMenu = payload.length > 0 ? JSON.parse(payload) as GpuFrameTextMenu : null;
+        page.textMenu = payload.length > 0
+          ? GpuPages.pasteable(JSON.parse(payload) as GpuFrameTextMenu) : null;
         break;
       case 'cursor':
         page.cursor?.(payload);

@@ -1501,7 +1501,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return true;
         }
         if event.phase == crate::interaction::view::PointerPhase::Down {
-            self.inner.dismiss_editor_menu();
+            self.inner.press_text_menu();
             self.inner.dismiss_hints_at([event.x, event.y]);
         }
         self.inner.input_now();
@@ -1530,16 +1530,19 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
         }
         let page = self.inner.lifecycle.page();
-        let (handled, effects) = {
+        let ((handled, effects), lifted) = {
             let mut main = self.inner.main();
             let result = main.interaction.pointer(event, page);
             main.pointer_down = main.interaction.pointers_down();
             if !main.pointer_down {
                 main.autoclose.set_press(None);
             }
-            result
+            (result, !main.pointer_down)
         };
         self.inner.deliver(effects);
+        if lifted {
+            self.inner.update_text_menu();
+        }
         if matches!(
             event.phase,
             crate::interaction::view::PointerPhase::Up
@@ -1667,6 +1670,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
             (moved, effects, main.interaction.wheel_open())
         };
         self.inner.deliver(effects);
+        if moved {
+            self.inner.dismiss_editor_menu();
+        }
         self.inner.snap_later();
         // A wheel without phases ends once quiet; one with phases has usually ended already.
         if let Some(serial) = open {
@@ -1864,6 +1870,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn cancel(&self) {
         let effects = self.inner.main().interaction.cancel_all();
         self.inner.deliver(effects);
+        self.inner.update_text_menu();
         let mut main = self.inner.main();
         main.release_seq = main.pointer_seq;
     }

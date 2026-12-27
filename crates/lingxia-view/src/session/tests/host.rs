@@ -140,6 +140,7 @@ struct Fake {
     edit_outcomes: Mutex<std::collections::VecDeque<EditOutcome>>,
     /// The next frame built says it began, then waits to be let go.
     build_gate: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    clipboard_empty: std::sync::atomic::AtomicBool,
 }
 
 impl Fake {
@@ -490,6 +491,11 @@ impl HostEvents for Fake {
     fn clear_webviews(&self) {
         self.main().cleared_webviews += 1;
     }
+    fn can_paste(&self) -> bool {
+        !self
+            .clipboard_empty
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
     fn text_menu(&self, menu: Option<&crate::session::host::TextMenu>) {
         self.main().menus.push(menu.cloned());
     }
@@ -548,6 +554,7 @@ impl Platform {
                 window_gone: Default::default(),
                 no_video: Default::default(),
                 holds_outgoing: Default::default(),
+                clipboard_empty: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
                 build_gate: Default::default(),
@@ -7878,6 +7885,8 @@ mod editor_hold;
 mod editor_keys;
 #[path = "editor_refusal.rs"]
 mod editor_refusal;
+#[path = "editor_touch_menu.rs"]
+mod editor_touch_menu;
 #[path = "failed_first_frame.rs"]
 mod failed_first_frame;
 #[path = "failed_page.rs"]
