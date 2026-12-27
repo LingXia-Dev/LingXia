@@ -10291,7 +10291,6 @@ ${compose(hook, seen)}`;}
   async function waitForAdapter(featureLevel, fallback) {
     await nextTask();
     if (featureLevel !== "core" && featureLevel !== "compatibility") return null;
-    if (fallback) return null;
     const started = Date.now();
     for (; ; ) {
       const answer = native2("Adapter")?.();
@@ -10300,8 +10299,10 @@ ${compose(hook, seen)}`;}
         return null;
       }
       if (answer) {
+        const described = JSON.parse(answer);
+        if (fallback && !described.info.isFallbackAdapter) return null;
         globalThis.__lingxiaGpuTrace?.("requestAdapter: an adapter");
-        return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel);
+        return new GPUAdapter(INTERNAL, described, featureLevel);
       }
       if (Date.now() - started > ADAPTER_WAIT_MS) {
         warn2("the GPU renderer did not open within 3 s, so requestAdapter() resolved null");
