@@ -732,6 +732,7 @@ declare module 'liblingxia.so' {
   export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string): void;
   export function gpuPageAutofillText(token: number, identity: string, text: string): void;
   export function gpuPageAutofillSubmit(token: number, identity: string): void;
+  export function gpuPageKeyboardReturns(token: number): boolean;
   export function gpuPageAutofillBlurred(token: number, identity: string): void;
   export function gpuPageTextHandleDrag(token: number, active: boolean): void;
   export function gpuPageMoveTextSelection(token: number, which: number, x: number, y: number): void;

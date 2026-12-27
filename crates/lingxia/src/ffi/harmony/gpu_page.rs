@@ -982,6 +982,12 @@ pub fn gpu_page_autofill_submit(token: i64, identity: String) {
     with_page(token, |page| page.autofill_submit(&identity));
 }
 
+/// Whether a keyboard that hides now comes back at once for another editor of the page.
+#[napi]
+pub fn gpu_page_keyboard_returns(token: i64) -> bool {
+    with_page(token, |page| page.keyboard_returns()).unwrap_or(false)
+}
+
 /// A credential field's autofill proxy lost the keyboard.
 #[napi]
 pub fn gpu_page_autofill_blurred(token: i64, identity: String) {

@@ -15,7 +15,7 @@ use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 macro_rules! ime_of {
     ($input:expr) => {
@@ -428,12 +428,20 @@ fn connect(mirror: Mirror) {
     let (page, caret, proxied) = (mirror.page, mirror.caret(), mirror.proxied());
     *MIRROR.lock().unwrap_or_else(|p| p.into_inner()) = Some(mirror);
     pages::with(page, |host| host.caret(true, Some(caret)));
-    // A new editor attaches afresh, as ArkUI's own fields do: the IME reads its text config
-    // only on attach, and an attachment another input took over no longer delivers keys.
-    os::release();
-    if !proxied {
-        os::attach();
+    let kept = if proxied { os::release() } else { os::attach() };
+    if kept {
+        *CHANGED.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
     }
+}
+
+/// When the keyboard last went from one editor straight to another.
+static CHANGED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether a keyboard that hides now does so only to come back as another kind, for the next
+/// editor: the session with the input method goes on.
+pub(crate) fn keyboard_returns(page: i64) -> bool {
+    let changed = *CHANGED.lock().unwrap_or_else(|p| p.into_inner());
+    editing(page) && changed.is_some_and(|changed| changed.elapsed() < Duration::from_secs(1))
 }
 
 /// The autofill proxy of editor `identity` holds `text`: what was typed into it, or what Password
@@ -923,26 +931,20 @@ mod os {
         on_main(|| typed(|editor| Typed::FinishPreview { editor }));
     }
 
-    /// Main thread: attach the IME to the mirrored editor and show the keyboard.
-    pub(super) fn attach() {
+    /// Main thread: attach the IME to the mirrored editor and show the keyboard; whether it goes on
+    /// from another editor. Each editor attaches, as ArkUI's own fields do: the IME reads its text
+    /// config only then. The attachment before is replaced, not detached, which would hide the
+    /// keyboard: a finger on its keys then meets the page.
+    pub(super) fn attach() -> bool {
         let mut connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
-        if let Some(existing) = connection.as_ref() {
-            // SAFETY: a live controller proxy.
-            let code = unsafe { sys::OH_InputMethodProxy_ShowKeyboard(existing.proxy) };
-            if code == 0 {
-                drop(connection);
-                return update();
-            }
-            log::warn!(target: "lingxia_view", "VIEW_INPUT: input method show failed ({code}); attaching again");
-            drop(connection);
-            release();
-            connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
-        }
-        // SAFETY: the proxy gets every callback before attaching; both live until `detach`.
+        // SAFETY: the proxy gets every callback before attaching; it lives until the next attach
+        // or detach.
         unsafe {
             let editor = sys::OH_TextEditorProxy_Create();
             if editor.is_null() {
-                return log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
+                drop(connection);
+                log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
+                return release();
             }
             sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
             sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
@@ -965,17 +967,23 @@ mod os {
             sys::OH_AttachOptions_Destroy(options);
             if code != 0 || proxy.is_null() {
                 sys::OH_TextEditorProxy_Destroy(editor);
-                return log::warn!(target: "lingxia_view", "VIEW_INPUT: input method attach failed ({code})");
+                drop(connection);
+                log::warn!(target: "lingxia_view", "VIEW_INPUT: input method attach failed ({code})");
+                return release();
             }
-            *connection = Some(Connection {
+            let before = connection.replace(Connection {
                 editor,
                 proxy,
                 cursor: None,
                 config: mirror(|m| (enter_key(m), text_type(m))).unwrap_or_default(),
             });
+            drop(connection);
+            if let Some(before) = &before {
+                sys::OH_TextEditorProxy_Destroy(before.editor);
+            }
+            update();
+            before.is_some()
         }
-        drop(connection);
-        update();
     }
 
     /// The mirror changed outside the IME (a frame, an automation edit): tell the IME.
@@ -1046,16 +1054,17 @@ mod os {
     /// `IME_ERR_DETACHED`: the proxy no longer holds the input method.
     const DETACHED: i32 = 12800009;
 
-    /// Detach without hiding the keyboard, for an attachment that follows at once.
-    pub(super) fn release() {
+    /// Leave the IME to an ArkUI input, which attaches by itself; false when nothing was attached.
+    pub(super) fn release() -> bool {
         let Some(connection) = CONNECTION.lock().unwrap_or_else(|p| p.into_inner()).take() else {
-            return;
+            return false;
         };
         // SAFETY: releases what `attach` created.
         unsafe {
             sys::OH_InputMethodController_Detach(connection.proxy);
             sys::OH_TextEditorProxy_Destroy(connection.editor);
         }
+        true
     }
 
     pub(super) fn detach() {

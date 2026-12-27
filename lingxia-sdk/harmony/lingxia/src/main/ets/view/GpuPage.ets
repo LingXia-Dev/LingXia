@@ -34,6 +34,7 @@ import {
   gpuPageAutofillText,
   gpuPageAutofillSubmit,
   gpuPageAutofillBlurred,
+  gpuPageKeyboardReturns,
   getDisplayLanguage,
 } from 'liblingxia.so';
 
@@ -197,6 +198,8 @@ const KNOB = 7;
 const LOG_DOMAIN = 0x0000;
 const LOG_TAG = 'LingXia.Container';
 const HANDLE_TOUCH = 40;
+/** How long the keyboard may take to come back as another kind, ms. */
+const KEYBOARD_CHANGE_MS = 500;
 
 interface GpuWebEntry {
   webTag: string;
@@ -455,6 +458,9 @@ export struct GpuPage {
   private onKeyboardHidden: ((info: window.KeyboardInfo) => void) | null = null;
   /** The top of the keyboard panel on screen, device pixels; `null` while it is hidden. */
   @State keyboardTop: number | null = null;
+  /** The keyboard is away between two fields: a finger on its keys must not press the page. */
+  @State keyboardChanges: boolean = false;
+  private keyboardChange: number = -1;
   /** Set once the page goes, so a window lookup still in flight subscribes nothing. */
   private gone: boolean = false;
   /** The newest system configuration (font size, appearance) and the subscription that brings it. */
@@ -602,14 +608,24 @@ export struct GpuPage {
       };
       // Both fire again when the panel changes height: a candidate row, another input method.
       const onKeyboardShown = (info: window.KeyboardInfo): void => {
+        this.endKeyboardChange();
         this.keyboardTop = info.endRect.height > 0 ? info.endRect.top : null;
         hilog.info(LOG_DOMAIN, LOG_TAG,
           `gpu keyboard panel token=${this.page.token} top=${info.endRect.top} height=${info.endRect.height}`);
         this.remeasure();
       };
-      const onKeyboardHidden = (_info: window.KeyboardInfo): void => {
+      const hidden = (): void => {
+        this.endKeyboardChange();
         this.keyboardTop = null;
         this.remeasure();
+      };
+      const onKeyboardHidden = (_info: window.KeyboardInfo): void => {
+        if (!gpuPageKeyboardReturns(this.page.token)) {
+          hidden();
+        } else if (!this.keyboardChanges) {
+          this.keyboardChanges = true;
+          this.keyboardChange = setTimeout(hidden, KEYBOARD_CHANGE_MS);
+        }
       };
       this.onAvoidArea = onAvoidArea;
       this.onWindowVisible = onWindowVisible;
@@ -626,6 +642,11 @@ export struct GpuPage {
       }
       this.remeasure();
     });
+  }
+
+  private endKeyboardChange(): void {
+    clearTimeout(this.keyboardChange);
+    this.keyboardChanges = false;
   }
 
   private ownWindow(): window.Window | undefined {
@@ -650,6 +671,7 @@ export struct GpuPage {
       this.environment = -1;
     }
     this.gone = true;
+    this.endKeyboardChange();
     // A replacement component may already have set its own.
     if (this.page.keyboardFocus === this.keyboardFocus) {
       this.page.keyboardFocus = null;
@@ -1123,6 +1145,13 @@ export struct GpuPage {
           this.pasteRow()
         }
       }, (menu: GpuFrameTextMenu) => `${menu.actions.join(',')}@${menu.anchor.join(',')}`)
+      if (this.keyboardChanges) {
+        Column()
+          .width('100%')
+          .height(Math.max(0, this.pageHeight - this.openBottom()))
+          .position({ x: 0, y: this.openBottom() })
+          .hitTestBehavior(HitTestMode.Block)
+      }
       // Keyed by panel: a new one gets new nodes, so its areas and presses are its own.
       ForEach(this.page.recovery !== null ? [this.page.recovery] : [], (recovery: GpuRecovery) => {
         this.recoveryPanel(recovery)

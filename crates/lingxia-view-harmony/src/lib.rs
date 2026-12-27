@@ -613,6 +613,11 @@ impl Page {
         ime::proxy_submit(self.token, identity);
     }
 
+    /// Whether a keyboard that hides now comes back at once for another editor.
+    pub fn keyboard_returns(&self) -> bool {
+        ime::keyboard_returns(self.token)
+    }
+
     /// Credential field `identity`'s autofill proxy lost the keyboard.
     pub fn autofill_blurred(&self, identity: &str) {
         ime::proxy_blurred(self.token, identity);
