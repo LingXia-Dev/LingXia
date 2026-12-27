@@ -80,7 +80,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let currentPath, currentPath.hasPrefix("/tabs/") else {
+        guard offersDownloads else {
             super.rightMouseDown(with: event)
             return
         }
@@ -92,6 +92,12 @@ final class BrowserContextMenuWebView: InputReportingWebView {
             }
             self.presentDownloadContextMenu(for: event, candidate: candidate)
         }
+    }
+
+    /// A browser tab's menu starts with a download. A sign-in, the one tab that keeps nothing,
+    /// has none, and no address of it is looked up or logged.
+    var offersDownloads: Bool {
+        currentPath?.hasPrefix("/tabs/") == true && configuration.websiteDataStore.isPersistent
     }
 
     private func resolveDownloadCandidate(

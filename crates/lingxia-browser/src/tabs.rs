@@ -211,6 +211,13 @@ fn records_browser_history(tab: &BrowserTabState) -> bool {
     tab.data_mode != WebViewDataMode::Ephemeral && tab.callback_surface.is_none() && !tab.standalone
 }
 
+/// A sign-in's tab: a surface waits for its callback URL.
+pub(crate) fn tab_waits_for_callback(tab_id: &str) -> bool {
+    let state = lock_state();
+    let tab = state.tabs.get(tab_id);
+    tab.is_some_and(|tab| tab.callback_surface.is_some())
+}
+
 fn validate_reused_tab_policy(
     tab: &BrowserTabState,
     data_mode: WebViewDataMode,

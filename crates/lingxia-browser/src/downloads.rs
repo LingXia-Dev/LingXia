@@ -5,7 +5,7 @@ use crate::BUILTIN_BROWSER_APPID;
 use crate::policy::extract_url_scheme;
 use crate::tabs::{
     browser_tab_exists, browser_tab_info, ensure_browser_lxapp, normalize_optional_string,
-    normalize_runtime_tab_id,
+    normalize_runtime_tab_id, tab_waits_for_callback,
 };
 use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
@@ -329,6 +329,11 @@ pub(crate) fn start_native_browser_download(
             normalized_tab_id
         )));
     }
+    if tab_waits_for_callback(&normalized_tab_id) {
+        return Err(lingxia_error::Error::not_supported(
+            "a sign-in downloads nothing".to_string(),
+        ));
+    }
 
     let owner = ensure_browser_lxapp()?;
     let request = DownloadRequest {
@@ -351,4 +356,29 @@ pub(crate) fn start_native_browser_download(
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::start_native_browser_download;
+    use crate::tabs;
+
+    #[test]
+    fn a_menu_of_the_shell_downloads_nothing_from_a_sign_in() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let start = |tab_id: &str| {
+            let url = "https://id.example/logo.png";
+            start_native_browser_download(tab_id, url, None, None, None, None)
+        };
+        let tab_id = "sign-in-with-a-menu".to_string();
+        tabs::insert_blank_main_tab_for_test(&tab_id, 5);
+        tabs::lock_state()
+            .tabs
+            .get_mut(&tab_id)
+            .unwrap()
+            .callback_surface = Some("sign-in".into());
+        let refused = start(&tab_id).unwrap_err();
+        assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
+        tabs::lock_state().tabs.remove(&tab_id);
+    }
 }

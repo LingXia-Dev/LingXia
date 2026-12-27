@@ -141,6 +141,28 @@ final class FloatCardTests: XCTestCase {
         }
     }
 
+    func testOnlyASignInsMenuHasNoDownload() throws {
+        let click = try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        for store in [WKWebsiteDataStore.nonPersistent(), .default()] {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = store
+            let tab = BrowserContextMenuWebView(frame: .zero, configuration: configuration)
+            tab.currentPath = "/tabs/one"
+            XCTAssertEqual(tab.offersDownloads, store.isPersistent)
+            let menu = NSMenu()
+            for name in ["OpenLink", "DownloadLinkedFile", "DownloadImage", "Copy"] {
+                let item = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier\(name)")
+                menu.addItem(item)
+            }
+            tab.willOpenMenu(menu, with: click)
+            XCTAssertEqual(menu.items.filter { $0.title.hasPrefix("Download") }.count, store.isPersistent ? 2 : 0)
+            XCTAssertTrue(menu.items.contains { $0.title == "Copy" })
+        }
+    }
+
     func testASlowWebPageLeavesTheSpinnerOnTheGroundUntilItDraws() {
         let card = card("float-card")
         card.showsPage = false
