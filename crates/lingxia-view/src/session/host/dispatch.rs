@@ -1324,13 +1324,16 @@ impl<A: PlatformAdapter> Inner<A> {
                         .and_then(|reply| reply.get("needsViewRender").and_then(|v| v.as_bool()))
                         .unwrap_or(false)
                 });
+                let put = (edit && result.is_ok())
+                    .then(|| replaced(&parsed))
+                    .flatten();
                 let update = if (edit || fill) && needs_view {
                     inner.drained(session)?
                 } else {
                     None
                 };
                 let (reveal, serial) = (session.wants_reveal(), session.input_serial());
-                Ok((result, update, reveal, serial, shows, tells))
+                Ok((result, update, reveal, serial, shows, tells, put))
             },
             move |inner, result| {
                 inner.main().inputs_in_flight -= 1;
@@ -1340,14 +1343,14 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                     return;
                 };
-                let (value, update, error, reveal, serial, shows, tells) = match result {
-                    Ok((Ok(value), update, reveal, serial, shows, tells)) => {
-                        (Some(value), update, None, reveal, Some(serial), shows, tells)
+                let (value, update, error, reveal, serial, shows, tells, put) = match result {
+                    Ok((Ok(value), update, reveal, serial, shows, tells, put)) => {
+                        (Some(value), update, None, reveal, Some(serial), shows, tells, put)
                     }
-                    Ok((Err(error), update, reveal, serial, shows, _)) => {
-                        (None, update, Some(error), reveal, Some(serial), shows, None)
+                    Ok((Err(error), update, reveal, serial, shows, ..)) => {
+                        (None, update, Some(error), reveal, Some(serial), shows, None, None)
                     }
-                    Err(error) => (None, None, Some(error), false, None, Shows::Next, None),
+                    Err(error) => (None, None, Some(error), false, None, Shows::Next, None, None),
                 };
                 if let Some(serial) = serial
                     && inner.lifecycle.is_current_page(page)
@@ -1380,12 +1383,24 @@ impl<A: PlatformAdapter> Inner<A> {
                     }
                     reply(value);
                 }
+                if let (Some((identity, text)), Some(serial)) = (put, serial) {
+                    inner.edit_answered(&identity, &text, serial);
+                }
                 if holds {
                     inner.handler_ran(shows);
                 }
             },
         );
     }
+}
+
+/// The editor of an edit request and the text it puts there, if it replaces any.
+fn replaced(request: &serde_json::Value) -> Option<(String, String)> {
+    let edit = (request["edits"].as_array()?.iter()).rfind(|edit| edit["op"] == "replace")?;
+    Some((
+        request["identity"].as_str()?.to_owned(),
+        edit["text"].as_str()?.to_owned(),
+    ))
 }
 
 /// `clicked` sits inside an element the focused editor names in `aria-controls`.

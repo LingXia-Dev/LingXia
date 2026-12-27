@@ -17,6 +17,7 @@ are on the `@lingxia/test` declarations.
 - `fill` on a GPU date or time input takes ISO text, and a value past
   `min`/`max` fails naming the bound. `type` into a GPU number field fails at
   once when its keyboard has no such key (`.` in `inputMode="numeric"`).
+  Text the page takes back while you `type` fails at once with `E_EDIT_REFUSED`.
   `E_EDIT_FAILED` / `E_EDIT_REFUSED` are message prefixes, not codes:
   `t.reject(…, { message: /E_EDIT_REFUSED/ })`.
 - `locator.getByRole(...)` searches inside every match of an un-narrowed

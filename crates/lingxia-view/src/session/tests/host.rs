@@ -4915,6 +4915,68 @@ fn edits_for_two_editors_reach_the_platform_one_at_a_time() {
 }
 
 #[test]
+fn a_letter_the_page_takes_back_ends_there_and_the_next_one_goes_to_the_caret() {
+    let worker = ViewWorker::spawn("test-edit-refused").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){const a=useLocal('1');return h('input',{'data-testid':'digits',autoFocus:true,bind:a,onChange:text=>a.set(text.replace(/\\D/g,''))})}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    // Types one letter; the platform sends what every one does for a whole text.
+    let type_letter = |letter: &str| {
+        let sent = sent_edits(&host).len();
+        let request = serde_json::json!({"op": "act", "css": "[data-testid=\"digits\"]", "action": {"kind": "type", "text": letter}});
+        let call = host.automation_request(&request).unwrap()["call"].clone();
+        let text = sent_edits(&host)[sent].clone().unwrap();
+        let (identity, token) = {
+            let snapshot = host.snapshot().unwrap();
+            let node = &snapshot.frame.nodes[0];
+            (
+                node.identity.clone(),
+                node.input.as_ref().unwrap().edit_token.unwrap(),
+            )
+        };
+        let edit = serde_json::json!({
+            "op": "edit", "identity": identity, "token": token, "submit": false,
+            "edits": [
+                {"op": "finishComposition"},
+                {"op": "selectAll"},
+                {"op": "replace", "text": text, "cursor": 1, "composing": false},
+            ],
+        });
+        host.input(edit.to_string(), |_| {});
+        platform.settle(&[&host]);
+        // Answered, and nothing drawn since: too early to call it refused.
+        assert_eq!(sent_edits(&host).len(), sent + 1);
+        host.request_frame();
+        platform.settle(&[&host]);
+        let snapshot = host.snapshot().unwrap();
+        let edit = snapshot.frame.nodes[0].input.as_ref().unwrap().edit.clone();
+        let edit = edit.unwrap();
+        let result = serde_json::json!({ "op": "result", "call": call });
+        (
+            sent_edits(&host)[sent..].to_vec(),
+            (edit.text, edit.selection),
+            host.automation_request(&result),
+        )
+    };
+    let (sent, shown, result) = type_letter("a");
+    assert_eq!(sent, [Some("1a".to_owned())], "neither again nor a caret");
+    assert_eq!(shown, ("1".to_owned(), [1, 1]));
+    assert!(result.unwrap_err().starts_with("E_EDIT_REFUSED"));
+    let (sent, shown, _) = type_letter("2");
+    assert_eq!(
+        sent,
+        [Some("12".to_owned()), None],
+        "the text, then its caret"
+    );
+    assert_eq!(shown, ("12".to_owned(), [2, 2]));
+}
+
+#[test]
 fn an_edit_the_platform_cannot_apply_fails_its_caller() {
     use crate::interaction::view::AccessibilityAction;
     let worker = ViewWorker::spawn("test-edit-failed").unwrap();

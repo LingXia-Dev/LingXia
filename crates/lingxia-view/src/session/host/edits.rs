@@ -45,6 +45,8 @@ struct Edit {
     call: Option<u64>,
     /// Automation's `fill`: an editor without the input method takes it in the core.
     fill: bool,
+    /// The page heard this edit: a frame built after this input shows its answer.
+    answered: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -103,6 +105,8 @@ impl<A: PlatformAdapter> Inner<A> {
             // The call that asked for these edits (a fill) settles when the last one shows.
             let call = main.act_call.take().map(|(call, _)| call);
             let fill = std::mem::take(&mut main.act_fill);
+            // An earlier edit that failed since is not this call's.
+            main.edits.failed = false;
             let queued = main.edits.waiting.len();
             effects.retain(|effect| {
                 let Effect::EditText {
@@ -132,6 +136,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         waiting_since: None,
                         call: None,
                         fill,
+                        answered: None,
                     });
                 }
                 false
@@ -156,6 +161,7 @@ impl<A: PlatformAdapter> Inner<A> {
             let mut main = self.main();
             let snapshot = main.snapshot.clone();
             let retrying = main.edits.retrying;
+            let built_after = snapshot.as_ref().map_or(0, |s| s.input_serial);
             match main.edits.sent.as_mut() {
                 None if retrying => {
                     main.edits.retrying = false;
@@ -182,10 +188,12 @@ impl<A: PlatformAdapter> Inner<A> {
                         main.edits.sent = None;
                         settle(&mut main, call, Ok(serde_json::Value::Null));
                         None
-                    } else if *frames > PATIENCE {
-                        main.edits.sent.take().map(|(edit, _)| edit)
                     } else {
-                        return;
+                        let refused = edit.answered.is_some_and(|input| built_after >= input);
+                        if !refused && *frames <= PATIENCE {
+                            return;
+                        }
+                        main.edits.sent.take().map(|(edit, _)| (edit, refused))
                     }
                 }
             }
@@ -193,10 +201,36 @@ impl<A: PlatformAdapter> Inner<A> {
         self.edit_unshown(unshown);
     }
 
-    /// An applied edit that never showed is sent again, a few times.
-    fn edit_unshown(self: &Arc<Self>, unshown: Option<Edit>) {
-        if let Some(edit) = unshown {
-            if edit.sends < ATTEMPTS {
+    /// The page's handlers ran for the edit that put `text` into `identity`, as input `input`.
+    pub(super) fn edit_answered(&self, identity: &str, text: &str, input: u64) {
+        if let Some((edit, _)) = self.main().edits.sent.as_mut()
+            && edit.identity == identity
+            && edit.text.as_deref() == Some(text)
+        {
+            edit.answered = Some(input);
+        }
+    }
+
+    /// An applied edit that never showed is sent again, a few times, unless the page took it
+    /// back: that one ends here, with the caret that was to follow it.
+    fn edit_unshown(self: &Arc<Self>, unshown: Option<(Edit, bool)>) {
+        if let Some((mut edit, refused)) = unshown {
+            if refused {
+                let mut main = self.main();
+                let caret = main.edits.waiting.front().is_some_and(|next| {
+                    edit.call.is_none() && next.text.is_none() && next.identity == edit.identity
+                });
+                let call = match caret {
+                    true => main.edits.waiting.pop_front().and_then(|caret| caret.call),
+                    false => edit.call,
+                };
+                let reason = format!(
+                    "E_EDIT_REFUSED: the page took the text of {} back",
+                    edit.identity
+                );
+                settle(&mut main, call, Err(reason));
+            } else if edit.sends < ATTEMPTS {
+                edit.answered = None;
                 self.main().edits.waiting.push_front(edit);
             } else {
                 self.adapter.warn(&format!(
@@ -431,7 +465,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     return;
                 }
                 main.edits.retrying = false;
-                main.edits.sent.take().map(|(edit, _)| edit)
+                main.edits.sent.take().map(|(edit, _)| (edit, false))
             };
             host.edit_unshown(unshown);
         });
@@ -473,6 +507,7 @@ mod tests {
                 waiting_since: None,
                 call: None,
                 fill: false,
+                answered: None,
             }
             .shown_in(node)
         };
