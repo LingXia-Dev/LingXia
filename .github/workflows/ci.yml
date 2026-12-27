@@ -1461,7 +1461,7 @@ jobs:
           node scripts/ci/check-release-notes.mjs "origin/$base" HEAD
 
       - name: Test release tooling
-        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs
+        run: node --test scripts/release/changelog.test.mjs scripts/release/verify-view-contract.test.mjs scripts/ci/check-release-notes.test.mjs scripts/automation/warn-showcase-run.test.mjs
 
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
@@ -1716,13 +1716,17 @@ jobs:
         run: |
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
+          warn="scripts/automation/warn-showcase-run.mjs"
+
           for attempt in 1 2; do
             # A full run takes up to 1200 s on a slow runner.
             if bash scripts/automation/run-macos-showcase.sh 1500; then
+              node "$warn" 'macOS Showcase' "$result_dir/report.json" || true
               exit 0
             fi
 
             if [[ "$attempt" -eq 2 ]]; then
+              node "$warn" 'macOS Showcase' "$result_dir/report.json" || true
               exit 1
             fi
 
@@ -1735,6 +1739,7 @@ jobs:
             if [[ -f "$report" ]] && node -e 'const r = require(process.argv[1]); process.exit(!r.partial && r.failed + r.timeout + r.xpass > 0 ? 0 : 1)' "$report"; then
               export LXDEV_TEST_LAST_FAILED="$report"
             fi
+            node "$warn" 'macOS Showcase' "$report" --retry || true
             echo "Retrying macOS Showcase automation after recycling the session..."
           done
 
