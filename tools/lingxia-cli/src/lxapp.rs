@@ -170,18 +170,20 @@ pub(crate) fn native_route_sources(dir: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Where a build writes the native clients of the lxapp at `dir`; only those it needs exist.
+pub(crate) fn native_client_files(dir: &Path) -> [std::path::PathBuf; 3] {
+    [
+        lingxia_native_codegen::LOGIC_CLIENT,
+        lingxia_native_codegen::ViewClient::TypeScript.file_name(),
+        lingxia_native_codegen::ViewClient::BrowserGlobal.file_name(),
+    ]
+    .map(|name| dir.join(".lingxia").join(name))
+}
+
 /// Rewrites the lxapp's native clients from its crate's routes; true when they changed.
 pub(crate) fn regenerate_native_clients(dir: &Path) -> Result<bool> {
     let project = Project::discover(dir)?;
-    let out = dir.join(".lingxia");
-    let read = || {
-        [
-            lingxia_native_codegen::LOGIC_CLIENT,
-            lingxia_native_codegen::ViewClient::TypeScript.file_name(),
-            lingxia_native_codegen::ViewClient::BrowserGlobal.file_name(),
-        ]
-        .map(|name| std::fs::read(out.join(name)).ok())
-    };
+    let read = || native_client_files(dir).map(|file| std::fs::read(file).ok());
     let before = read();
     native_client::generate(&project)?.report(|line| eprintln!("{line}"));
     Ok(read() != before)
