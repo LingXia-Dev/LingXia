@@ -1218,6 +1218,8 @@ export struct LxAppBrowser {
           event.error.getErrorInfo() ?? 'unknown error'
         );
       })
+      // A form goes out again only by the person's hand.
+      .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
