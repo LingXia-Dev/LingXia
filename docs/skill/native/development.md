@@ -434,11 +434,14 @@ return (
 - `reload()` and `goBack()` resolve at once; watch `status` and `loading`.
 - One source is one `<webview>`, once. Moving it takes the same `useWebView()` handle.
 - The safest callback has a scheme of your app's own (`my-app://signed-in`): no web server ever
-  sees it.
+  sees it. On Android two ways inside a frame are not noticed, and the document stays open: a
+  redirect to an `http(s)` callback, which reaches its server, and a form sent to one of your
+  own scheme.
 - Read the callback with `Url::parse(&callback)?.query_pairs()`: it may end in the `#…` of
   the page before.
 - Check `state`: any frame of the document can reach the callback. The site must get
-  there by a link, a redirect or a script; a form post is not delivered.
+  there by a link, a redirect or a script. A form sent there ends the document too; you get
+  the address, not the form's fields.
 - The document is not bound to `security.network.trustedDomains`, but every
   navigation is https (http too in a dev session). It has no camera, microphone, location, file picker
   (Windows, and iOS before 18.4, still show theirs), download or `window.opener`. Each tap or key in it lets one link open another app;

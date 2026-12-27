@@ -202,21 +202,6 @@ public class LingXiaWebViewClient extends WebViewClient {
         return true;
     }
 
-    private static boolean isNonGetMainFrameNavigation(String method) {
-        return method != null && !method.isEmpty() && !"GET".equalsIgnoreCase(method);
-    }
-
-    private static WebResourceResponse cancelledMainFrameResponse() {
-        return new WebResourceResponse(
-            "text/plain",
-            "UTF-8",
-            204,
-            "No Content",
-            java.util.Collections.emptyMap(),
-            new ByteArrayInputStream(new byte[0])
-        );
-    }
-
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         if (request == null || request.getUrl() == null) {
@@ -225,21 +210,21 @@ public class LingXiaWebViewClient extends WebViewClient {
         String url = request.getUrl().toString();
         String method = request.getMethod();
         LingXiaWebView webView = webViewRef.get();
-        // Chromium skips shouldOverrideUrlLoading for POST navigations. Check top-level
-        // non-GET navigations here before any proxy short-circuit or network send, and
-        // answer blocked ones with 204 No Content so the untrusted origin never commits.
+        // Chromium skips shouldOverrideUrlLoading for these. Check them here before any proxy
+        // short-circuit or network send, and answer blocked ones with 204 No Content so the
+        // untrusted origin never commits.
+        boolean sendsForm = UnaskedNavigations.sendsForm(request);
         if (webView != null
-                && request.isForMainFrame()
-                && isNonGetMainFrameNavigation(method)) {
-            if (PersonActs.started(request)) {
+                && (request.isForMainFrame() ? sendsForm : UnaskedNavigations.isOfFrame(request))) {
+            if (request.isForMainFrame() && PersonActs.started(request)) {
                 webView.reportPersonActed(true);
             }
             if (webView.checkNavigationPolicy(
                     url,
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && request.hasGesture(),
-                    true,
-                    true)) {
-                return cancelledMainFrameResponse();
+                    request.isForMainFrame(),
+                    sendsForm)) {
+                return UnaskedNavigations.refusal();
             }
         }
         if (webView != null && webView.shouldSkipRustIntercept(url)) {
