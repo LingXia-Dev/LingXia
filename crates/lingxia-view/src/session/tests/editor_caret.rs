@@ -166,7 +166,7 @@ fn left_and_right_read_the_paragraph_the_caret_is_in() {
     field.at(7);
     assert_eq!(
         field.go(Unit::Word, Toward::Right),
-        4,
+        if WINDOWS { 6 } else { 4 },
         "back into the line above"
     );
     field.at(7);
@@ -276,6 +276,63 @@ fn windows_goes_to_the_next_word_s_start_and_stays_on_the_outer_lines() {
         panic!("{next:?}")
     };
     assert_eq!([before, after], [0, 4], "the space goes with its word");
+}
+
+#[test]
+fn windows_takes_one_line_break_at_a_time() {
+    use Toward::{Back, Forward};
+    // Where a move from `at` stops, and what a deletion there takes on each side.
+    for (text, toward, at, stop, taken) in [
+        ("one\n\n\ntwo", Forward, 3, 4, [0, 1]),
+        ("one\ntwo", Forward, 3, 4, [0, 1]),
+        ("one\n  two", Forward, 3, 6, [0, 1]),
+        ("one\n   ", Forward, 3, 4, [0, 1]),
+        ("one\n", Forward, 3, 4, [0, 1]),
+        ("one\n\n\ntwo", Back, 6, 5, [1, 0]),
+        ("one\ntwo", Back, 4, 3, [1, 0]),
+        ("one\n  two", Back, 6, 3, [3, 0]),
+        ("one\n", Back, 4, 3, [1, 0]),
+        ("one\n\n", Back, 5, 4, [1, 0]),
+        ("one\ntwo six", Back, 8, 4, [4, 0]),
+    ] {
+        let mut field = Field::open(text, AREA);
+        field.at(at);
+        let mut to = |act| field.resolve(Motion::new(Unit::Word, toward, act), true);
+        match to(Act::Move) {
+            Some(Edit::Caret { focus, .. }) => assert_eq!(focus, stop, "{text:?} {toward:?}"),
+            other => panic!("{text:?}: {other:?}"),
+        }
+        match to(Act::Delete) {
+            Some(Edit::DeleteSurrounding { before, after, .. }) => {
+                assert_eq!([before, after], taken, "{text:?} {toward:?}")
+            }
+            other => panic!("{text:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn each_word_deletion_is_an_undo_step_of_its_own() {
+    let words = "one two six";
+    let breaks = "one\n\n\ntwo";
+    for (text, toward, at) in [
+        (words, Toward::Forward, 0),
+        (words, Toward::Back, 11),
+        (breaks, Toward::Forward, 3),
+        (breaks, Toward::Back, 6),
+    ] {
+        // Elsewhere one press takes the breaks and the word.
+        if text == breaks && !WINDOWS {
+            continue;
+        }
+        let mut field = Field::open(text, AREA);
+        let (once, _) = field.at(at).act(Unit::Word, toward, Act::Delete);
+        field.line();
+        let (twice, _) = field.act(Unit::Word, toward, Act::Delete);
+        assert_ne!(once, twice);
+        assert_eq!(field.edit(&[Edit::Undo]).0, once, "{text:?} {toward:?}");
+        assert_eq!(field.edit(&[Edit::Undo]).0, text, "{toward:?}");
+    }
 }
 
 #[test]

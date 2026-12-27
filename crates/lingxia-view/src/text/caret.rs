@@ -191,6 +191,17 @@ pub(crate) fn resolve<B: Brush>(
             // The end of a paragraph is a stop of its own: deleting its last word joins nothing.
             if from.index() < end.index() && end.index() < next.index() {
                 end
+            } else if from.index() == end.index()
+                && let Some(newline) = from.downstream_cluster(layout)
+            {
+                // One line break at a time; a move goes on to a word on that line.
+                let start = cursor(layout, newline.text_range().end, false);
+                let line = Selection::new(start, start).hard_line_end(layout, false);
+                if motion.act != Act::Delete && next.index() < line.focus().index() {
+                    next
+                } else {
+                    start
+                }
             } else {
                 next
             }
@@ -205,9 +216,19 @@ pub(crate) fn resolve<B: Brush>(
                         .get(last.text_range())
                         .is_some_and(|last| !last.starts_with(char::is_whitespace))
             });
-            match last {
+            let word = match last {
                 Some(last) => cursor(layout, last.text_range().start, false),
                 None => from.previous_logical_word(layout),
+            };
+            // A word on a line above is reached one line break at a time.
+            let start = Selection::new(from, from)
+                .hard_line_start(layout, false)
+                .focus();
+            match start.upstream_cluster(layout) {
+                Some(newline) if word.index() < start.index() => {
+                    cursor(layout, newline.text_range().start, false)
+                }
+                _ => word,
             }
         }
         Unit::Word => word(layout, &shown.shown_text(value), from.index(), forward),
