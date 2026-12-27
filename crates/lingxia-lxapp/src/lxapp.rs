@@ -176,8 +176,8 @@ pub use runtime_ops::{
     notify_lxapp_host_visibility_by_session, notify_page_host_visibility,
     notify_page_host_visibility_by_webtag, notify_page_instance, notify_page_instance_by_id,
     on_low_memory, open_control_lxapp_page, open_control_surface_lxapp_page, open_lxapp,
-    open_lxapp_in_region, refresh_auto_appearances, restart_lxapp, show_lxapp_in_region,
-    terminate_lxapp, uninstall_lxapp,
+    open_lxapp_in_region, refresh_auto_appearances, reopen_in_place, restart_lxapp,
+    show_lxapp_in_region, terminate_lxapp, uninstall_lxapp,
 };
 pub(crate) use runtime_registry::get_lxapps_manager;
 #[cfg(feature = "testing")]

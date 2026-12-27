@@ -153,6 +153,22 @@ pub async fn show_lxapp_in_region(
     }
 }
 
+/// Answer a link or a notification for an lxapp open as an aside or a sheet where it stands:
+/// such an open asks for the main area, which that lxapp cannot take. `false` for any other.
+pub async fn reopen_in_place(
+    appid: &str,
+    options: &LxAppStartupOptions,
+) -> Result<bool, lingxia_error::Error> {
+    let app = ensure_lxapp(appid, options.release_type)?;
+    let region = match app.current_open_region() {
+        Some(region @ (LxAppOpenRegion::Aside | LxAppOpenRegion::Sheet)) => region,
+        Some(LxAppOpenRegion::Main) | None => return Ok(false),
+    };
+    let app = show_lxapp_in_region(Some(&app), appid, region, None).await?;
+    app.deliver_reopen(options.clone())?;
+    Ok(true)
+}
+
 pub fn open_lxapp(
     appid: &str,
     options: LxAppStartupOptions,
