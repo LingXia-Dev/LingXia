@@ -241,6 +241,18 @@ impl Key {
         matches!(self, Key::Mod('Z') | Key::ModShift('Z'))
     }
 
+    /// The command it is in an editor.
+    pub(crate) fn editor_command(self) -> Option<crate::text::input::Edit> {
+        use crate::text::input::Edit;
+        match self {
+            Key::Mod('Z') => Some(Edit::Undo),
+            Key::ModShift('Z') => Some(Edit::Redo),
+            Key::Mod('C') => Some(Edit::Copy),
+            Key::Mod('X') => Some(Edit::Cut),
+            _ => None,
+        }
+    }
+
     /// Outside Apple, Ctrl+Y is redo as well.
     fn redoes(self, apple: bool) -> Key {
         match self {
@@ -817,12 +829,15 @@ impl ViewInteraction {
             .is_some_and(|(_, keys)| keys.contains(&key))
     }
 
-    /// Whether the page hears undo and redo in editor `identity`.
-    pub(crate) fn hears_history(&self, identity: &str) -> bool {
+    /// Whether the page hears `command` in editor `identity`.
+    pub(crate) fn hears_command(&self, identity: &str, command: &crate::text::input::Edit) -> bool {
         self.frame
             .as_ref()
             .and_then(|frame| frame.nodes[frame.index_of(identity)?].input.as_ref())
-            .is_some_and(|input| input.hears_history)
+            .is_some_and(|input| match command.copy() {
+                Some(cut) => input.hears_copy[usize::from(cut)],
+                None => command.history().is_some() && input.hears_history,
+            })
     }
 
     /// A keyboard focus waits for the frame that shows its target.

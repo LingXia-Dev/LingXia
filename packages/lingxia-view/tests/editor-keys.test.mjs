@@ -33,9 +33,9 @@ test('keys takes only the supported keys mapped to functions; a disabled editor 
   const page = props => () => prepare(() => h('page', {}, h('input', { value: '', 'aria-label': 'A', ...props })), { env: {} });
   assert.throws(page({ keys: { F1() {} } }), /VIEW_INPUT: keys maps ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Shift\+ArrowUp, Shift\+ArrowDown, Enter, Shift\+Enter, Escape, Home, End, PageUp, PageDown, Backspace, Delete, Tab, Shift\+Tab, Mod\+Shift\+<A-Y> or a useKeyCommand chord to functions/);
   for (const [key, use] of [['Mod+Z', 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'], ['Mod+Shift+Z', 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'],
-    ['Mod+Y', 'Mod+Y is not a key of the field; use onRedo'], ['Mod+V', 'Mod+V is not a key of the field; use onPaste']])
+    ['Mod+Y', 'Mod+Y is not a key of the field; use onRedo'], ['Mod+C', 'Mod+C is not a key of the field; use onCopy'], ['Mod+X', 'Mod+X is not a key of the field; use onCut'], ['Mod+V', 'Mod+V is not a key of the field; use onPaste']])
     assert.throws(page({ keys: { [key]() {} } }), error => error.message.split('\n')[0] === `VIEW_INPUT: ${use}`, key);
-  for (const key of ['Mod+C', 'Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowLeft', 'Shift+Delete', 'Alt+Enter'])
+  for (const key of ['Mod+Shift+v', 'Mod+ArrowUp', 'Alt+ArrowLeft', 'Shift+ArrowLeft', 'Shift+Delete', 'Alt+Enter'])
     assert.throws(page({ keys: { [key]() {} } }), /VIEW_INPUT: keys maps/, key);
   assert.throws(page({ keys: { Enter: true } }), /VIEW_INPUT: keys maps/);
   assert.throws(page({ keys: {} }), /VIEW_INPUT: keys maps/);

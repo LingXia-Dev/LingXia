@@ -110,9 +110,8 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         log::log!(target: "lingxia_view::console", level, "{message}");
     }
-    fn copy_text(&self, text: &str);
-    /// Put `text` on the clipboard; `done` hears it back once it is there. Once, on any thread.
-    fn cut_text(&self, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>);
+    /// Put `text` on the clipboard; `done` hears whether it is there. Once, on any thread.
+    fn copy(&self, text: &str, done: Box<dyn FnOnce(bool) + Send>);
     /// Read the clipboard's text; `done` runs once, on any thread.
     fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>);
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).

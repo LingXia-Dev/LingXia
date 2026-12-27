@@ -315,6 +315,8 @@ export async function render(page, view, options) {
     paste: act('paste'),
     undo: act('undo'),
     redo: act('redo'),
+    copy: act('copy'),
+    cut: act('cut'),
     drop: act('drop'),
     dragOver: act('dragOver'),
     image: (element, ...rest) => wire.image(nodeOf(element), ...rest),

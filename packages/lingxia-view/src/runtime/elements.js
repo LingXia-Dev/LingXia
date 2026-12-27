@@ -1211,7 +1211,12 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
         // A read-only editor has nothing to undo: its undo is the page's.
         if (!disabled && props.readOnly !== true) on(name, props[name], 'command');
       }
-      for (const name of ['canUndo', 'canRedo']) if (props[name] !== undefined) {
+      for (const name of ['onCopy', 'onCut']) if (props[name] !== undefined) {
+        if (typeof props[name] !== 'function') throw Error(`VIEW_INPUT: ${name} takes a function`);
+        // What a password field holds leaves it no way, and a read-only one cuts nothing.
+        if (!disabled && !secure && (name === 'onCopy' || props.readOnly !== true)) on(name, props[name], 'command');
+      }
+      for (const name of ['canUndo', 'canRedo', 'canCopy']) if (props[name] !== undefined) {
         if (typeof props[name] !== 'boolean') throw Error(`VIEW_INPUT: ${name} takes a boolean`);
         wire(name, +props[name]);
       }

@@ -1,7 +1,7 @@
 //! Interaction effects and the worker dispatch they queue.
 use super::{Guard, Inner};
 use crate::interaction::view::{Dispatch, Effect};
-use crate::platform::PlatformAdapter;
+use crate::platform::{ClipboardDone, PlatformAdapter};
 use crate::session::ViewSession;
 use crate::session::lifecycle::{CommitTicket, PageTicket};
 use std::sync::Arc;
@@ -502,15 +502,15 @@ impl<A: PlatformAdapter> Inner<A> {
                     true,
                     Box::new(move |session| session.submit_editor(commit, &identity)),
                 ),
-                Dispatch::EditorHistory {
+                Dispatch::EditorCommand {
                     commit,
                     identity,
-                    redo,
-                } => self.activate(
-                    page,
-                    true,
-                    Box::new(move |session| session.history_editor(commit, &identity, redo)),
-                ),
+                    key,
+                } => {
+                    if let Some(command) = key.editor_command() {
+                        self.command_editor(page, commit, identity, command);
+                    }
+                }
                 Dispatch::ContextMenu {
                     commit,
                     handle,
@@ -814,6 +814,21 @@ impl<A: PlatformAdapter> Inner<A> {
                 inner.activated(page, announce, result, shows);
                 then(inner, shows);
             }),
+        );
+    }
+
+    /// `command` in an editor, asked for by something else than its platform's keyboard.
+    pub(super) fn command_editor(
+        self: &Arc<Self>,
+        page: PageTicket,
+        commit: crate::session::lifecycle::CommitTicket,
+        identity: String,
+        command: crate::text::input::Edit,
+    ) {
+        self.activate(
+            page,
+            true,
+            Box::new(move |session| session.command_editor(commit, &identity, command)),
         );
     }
 
@@ -1296,72 +1311,181 @@ impl<A: PlatformAdapter> Inner<A> {
         request: String,
         reply: Box<dyn FnOnce(Option<String>) + Send>,
     ) {
-        let page = self.lifecycle.page();
         let (number, told) = {
             let mut main = self.main();
-            main.inputs_in_flight += 1;
             main.requests_sent += 1;
             (main.requests_sent, main.told_changes)
         };
-        let holds = self.hold_request(&request);
+        let asked = Asked {
+            number,
+            told,
+            holds: self.hold_request(&request),
+            shows: Shows::Nowhere,
+            reply,
+        };
+        self.answer(asked, move |session| {
+            let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
+            let edit = parsed["op"] == "edit";
+            let result = session.input_request(&request);
+            if result.is_err() && edit {
+                // Reject later queued edits against the failed mirror before they run.
+                let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
+                let _ = session.input_request(&blur.to_string());
+            }
+            let put = (edit && result.is_ok())
+                .then(|| replaced(&parsed))
+                .flatten();
+            Answer {
+                result,
+                changes: edit || parsed["op"] == "fill",
+                submits: parsed["submit"] == true,
+                // The other replies say nothing of the text.
+                tells: matches!(
+                    parsed["op"].as_str(),
+                    Some("edit" | "focus" | "paste" | "query")
+                ),
+                put,
+            }
+        });
+    }
+
+    /// The platform wrote `write` to the clipboard, or not: whoever waits for it goes on.
+    fn clipboard_written(
+        self: &Arc<Self>,
+        page: PageTicket,
+        write: crate::session::clipboard::Write,
+        done: bool,
+    ) {
+        let asked = write.cut().and_then(|cut| self.main().cuts.remove(&cut));
+        let Some(asked) = asked else {
+            self.work(
+                Guard::Page(page),
+                move |_, session| session.clipboard_written(write, done).map(drop),
+                |inner, result| match result {
+                    Some(Ok(())) => {
+                        inner.main().dirty = true;
+                        inner.schedule();
+                    }
+                    Some(Err(error)) => inner.fail(error),
+                    None => {}
+                },
+            );
+            return;
+        };
+        self.answer(asked, move |session| Answer {
+            result: session
+                .clipboard_written(write, done)
+                .and_then(|reply| serde_json::to_string(&reply).map_err(|e| e.to_string())),
+            changes: true,
+            submits: false,
+            tells: true,
+            put: None,
+        });
+    }
+
+    /// Hands the clipboard what a job of the page `page` asked for.
+    pub(super) fn write_clipboard(
+        self: &Arc<Self>,
+        page: PageTicket,
+        writes: Vec<crate::session::clipboard::Write>,
+    ) {
+        for write in writes {
+            let content = write.content.clone();
+            let inner = self.clone();
+            let done = ClipboardDone::new(move |done| {
+                let host = inner.clone();
+                inner
+                    .adapter
+                    .post(Box::new(move || host.clipboard_written(page, write, done)));
+            });
+            self.adapter.write_clipboard(&content, done);
+        }
+    }
+
+    /// Runs `job` for a request of the input method and answers it, a cut once its text is gone.
+    fn answer(
+        self: &Arc<Self>,
+        asked: Asked,
+        job: impl FnOnce(&mut crate::session::ViewSession) -> Answer + Send + 'static,
+    ) {
+        let page = self.lifecycle.page();
+        self.main().inputs_in_flight += 1;
+        let (number, told) = (asked.number, asked.told);
         self.work(
             Guard::Page(page),
             move |inner, session| {
                 inner.requests_ran.fetch_max(number, Ordering::AcqRel);
-                let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
-                let edit = parsed["op"] == "edit";
-                let fill = parsed["op"] == "fill";
                 session.set_host_behind(told != session.text_changes());
-                let result = session.input_request(&request);
-                let shows = if session.take_key_heard() || parsed["submit"] == true {
+                let Answer {
+                    result,
+                    changes,
+                    submits,
+                    tells,
+                    put,
+                } = job(session);
+                let shows = if session.take_key_heard() || submits {
                     Shows::Next
                 } else {
                     Shows::Nowhere
                 };
-                // The other replies say nothing of the text.
-                let tells = matches!(
-                    parsed["op"].as_str(),
-                    Some("edit" | "focus" | "paste" | "query")
-                );
                 let tells = tells.then(|| session.text_changes());
-                if result.is_err() && edit {
-                    // Reject later queued edits against the failed mirror before they run.
-                    let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
-                    let _ = session.input_request(&blur.to_string());
-                }
+                let cut = session.cut_waits();
                 let needs_view = result.as_ref().map_or(true, |reply| {
                     serde_json::from_str::<serde_json::Value>(reply)
                         .ok()
                         .and_then(|reply| reply.get("needsViewRender").and_then(|v| v.as_bool()))
                         .unwrap_or(false)
                 });
-                let put = (edit && result.is_ok())
-                    .then(|| replaced(&parsed))
-                    .flatten();
-                let update = if (edit || fill) && needs_view {
+                let update = if changes && needs_view {
                     inner.drained(session)?
                 } else {
                     None
                 };
                 let (reveal, serial) = (session.wants_reveal(), session.input_serial());
-                Ok((result, update, reveal, serial, shows, tells, put))
+                Ok((result, update, reveal, serial, shows, tells, cut, put))
             },
             move |inner, result| {
                 inner.main().inputs_in_flight -= 1;
                 let Some(result) = result else {
-                    if holds {
+                    if asked.holds {
                         inner.handler_ran(Shows::Nowhere);
                     }
                     return;
                 };
-                let (value, update, error, reveal, serial, shows, tells, put) = match result {
-                    Ok((Ok(value), update, reveal, serial, shows, tells, put)) => {
-                        (Some(value), update, None, reveal, Some(serial), shows, tells, put)
-                    }
-                    Ok((Err(error), update, reveal, serial, shows, ..)) => {
-                        (None, update, Some(error), reveal, Some(serial), shows, None, None)
-                    }
-                    Err(error) => (None, None, Some(error), false, None, Shows::Next, None, None),
+                let (value, update, error, reveal, serial, shows, tells, cut, put) = match result {
+                    Ok((Ok(value), update, reveal, serial, shows, tells, cut, put)) => (
+                        Some(value),
+                        update,
+                        None,
+                        reveal,
+                        Some(serial),
+                        shows,
+                        tells,
+                        cut,
+                        put,
+                    ),
+                    Ok((Err(error), update, reveal, serial, shows, ..)) => (
+                        None,
+                        update,
+                        Some(error),
+                        reveal,
+                        Some(serial),
+                        shows,
+                        None,
+                        None,
+                        None,
+                    ),
+                    Err(error) => (
+                        None,
+                        None,
+                        Some(error),
+                        false,
+                        None,
+                        Shows::Next,
+                        None,
+                        None,
+                        None,
+                    ),
                 };
                 if let Some(serial) = serial
                     && inner.lifecycle.is_current_page(page)
@@ -1383,7 +1507,18 @@ impl<A: PlatformAdapter> Inner<A> {
                 {
                     inner.fail(error);
                 }
-                if !inner.main().disposed && inner.lifecycle.is_current_page(page) {
+                let shows = if shows == Shows::Nowhere {
+                    asked.shows
+                } else {
+                    shows
+                };
+                let alive = !inner.main().disposed && inner.lifecycle.is_current_page(page);
+                if alive && let Some(cut) = cut {
+                    let waits = Asked { shows, ..asked };
+                    inner.main().cuts.insert(cut, waits);
+                    return;
+                }
+                if alive {
                     {
                         let mut main = inner.main();
                         main.text_changes = tells.unwrap_or(main.text_changes);
@@ -1392,17 +1527,39 @@ impl<A: PlatformAdapter> Inner<A> {
                             main.told_changes = main.text_changes;
                         }
                     }
-                    reply(value);
+                    (asked.reply)(value);
                 }
                 if let (Some((identity, text)), Some(serial)) = (put, serial) {
                     inner.edit_answered(&identity, &text, serial);
                 }
-                if holds {
+                if asked.holds {
                     inner.handler_ran(shows);
                 }
             },
         );
     }
+}
+
+/// A request of the input method that waits for its answer.
+pub(super) struct Asked {
+    /// Counts the requests, and the core's changes of the text the platform knew when it sent this.
+    number: u64,
+    told: u64,
+    holds: bool,
+    /// Where what its handler changed shows, once it ran.
+    shows: Shows,
+    reply: Box<dyn FnOnce(Option<String>) + Send>,
+}
+
+struct Answer {
+    result: Result<String, String>,
+    /// It edits, so what a handler changed goes on to Logic.
+    changes: bool,
+    submits: bool,
+    /// The answer says what the text is.
+    tells: bool,
+    /// The editor and the text an edit put there.
+    put: Option<(String, String)>,
 }
 
 /// The editor of an edit request and the text it puts there, if it replaces any.

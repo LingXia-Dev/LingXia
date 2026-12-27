@@ -782,10 +782,12 @@ impl HostEvents for WindowsAdapter {
             }
         }));
     }
-    fn copy_text(&self, text: &str) {
-        if let Err(error) = crate::clipboard::set_text(text) {
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        let written = crate::clipboard::write(content);
+        if let Err(error) = &written {
             log::warn!(target: "lingxia_view", "copy failed: {error}");
         }
+        done.tell(written.is_ok());
     }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         crate::text_menu::show(self, menu);

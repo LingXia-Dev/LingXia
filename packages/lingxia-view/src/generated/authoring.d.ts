@@ -958,12 +958,15 @@ export interface CloseRequestEvent extends CancelableEvent {
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
+ * HarmonyOS brings no `html`. Text over 64 KiB is for the handler alone: the field does not insert it.
  */
 export interface PasteEvent extends CancelableEvent {
+  /** `''` when the source gave only `html` or files. */
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
-  readonly omitted: readonly ("html" | "files")[];
+  /** With `"text"` (over 2 MiB), `text` is `''`; not prevented, nothing is inserted and the selection stays. */
+  readonly omitted: readonly ("text" | "html" | "files")[];
   /** The UTF-16 range the paste replaces. */
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
@@ -1069,12 +1072,16 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
  * reached through an action. A device or host without haptics ignores it.
  */
 export declare function haptics(kind?: HapticKind): void;
+/** What `copy` puts on the clipboard: `text` for every app, `html` for those that take formatting. */
+export interface ClipboardContent { readonly text: string; readonly html?: string }
 /**
- * From a handler: the page's Logic puts `text` on the system clipboard, as `lx.clipboard.writeText`
- * does, so it pastes in other apps. Settles once it is there; rejects as an action does when the
- * platform refuses it.
+ * Puts text on the system clipboard, with `html` for apps that take formatting, up to 2 MiB each; settles
+ * once it is there. From a handler; in `onCopy` and `onCut`, call it before the first `await`. Rejects with
+ * `E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
+ * `lx.clipboard` is what Logic calls. `copy` is the page's own, and mocks of `lx.clipboard` do not see it.
+ * HarmonyOS leaves `html` out.
  */
-export declare function copy(text: string): Promise<void>;
+export declare function copy(content: string | ClipboardContent): Promise<void>;
 
 /** What the person did to leave: Back, or Home. */
 export type LeaveReason = "back" | "home";
@@ -2886,8 +2893,11 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. */ onPaste?: (event: PasteEvent) => void;
   /** Whether the menus offer Undo, grayed or left out (default: true with `onUndo`). A key press always reaches the handler, so the handler copes with nothing to undo. */ canUndo?: boolean;
   /** Whether the menus offer Redo, grayed or left out (default: true with `onRedo`). A key press always reaches the handler, so the handler copes with nothing to redo. */ canRedo?: boolean;
+  /** Whether the menus offer the Copy and Cut you handle, grayed or left out (default: whether something is selected). A key press always reaches the handler, so the handler copes with nothing to copy. Goes with `onCopy` or `onCut`. */ canCopy?: boolean;
   /** Undo was asked for in this field, from a key, a menu, the selection bar or a gesture; unprevented, the field takes back its own typing. Take every undo, or say exactly which you leave to the field. While an input method composes, the field takes back the composition and the handler is not called. If the handler throws, the field does nothing. Goes with `onRedo`. */ onUndo?: (event: EditorCommandEvent) => void;
   /** Redo was asked for in this field; unprevented, the field redoes its own typing. If the handler throws, the field does nothing. Goes with `onUndo`. */ onRedo?: (event: EditorCommandEvent) => void;
+  /** Copy was asked for in this field, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. A password field hears no copy. */ onCopy?: (event: EditorCommandEvent) => void;
+  /** Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut. */ onCut?: (event: EditorCommandEvent) => void;
   /** The accessible name, spoken in place of its text, and in the name or description of what contains it. */ "aria-label"?: string;
   /** Shown while the value is empty. */ placeholder?: string;
   /** The kind of value: picks the keyboard, masking, and the date or time picker. */ type?: "text" | "password" | "email" | "number" | "tel" | "search" | "date" | "time";
@@ -2923,8 +2933,11 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. */ onPaste?: (event: PasteEvent) => void;
   /** Whether the menus offer Undo, grayed or left out (default: true with `onUndo`). A key press always reaches the handler, so the handler copes with nothing to undo. */ canUndo?: boolean;
   /** Whether the menus offer Redo, grayed or left out (default: true with `onRedo`). A key press always reaches the handler, so the handler copes with nothing to redo. */ canRedo?: boolean;
+  /** Whether the menus offer the Copy and Cut you handle, grayed or left out (default: whether something is selected). A key press always reaches the handler, so the handler copes with nothing to copy. Goes with `onCopy` or `onCut`. */ canCopy?: boolean;
   /** Undo was asked for in this field, from a key, a menu, the selection bar or a gesture; unprevented, the field takes back its own typing. Take every undo, or say exactly which you leave to the field. While an input method composes, the field takes back the composition and the handler is not called. If the handler throws, the field does nothing. Goes with `onRedo`. */ onUndo?: (event: EditorCommandEvent) => void;
   /** Redo was asked for in this field; unprevented, the field redoes its own typing. If the handler throws, the field does nothing. Goes with `onUndo`. */ onRedo?: (event: EditorCommandEvent) => void;
+  /** Copy was asked for in this field, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. A password field hears no copy. */ onCopy?: (event: EditorCommandEvent) => void;
+  /** Cut was asked for; as `onCopy`, and unprevented the field then removes the selected text. A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits behind it. If the clipboard refuses, nothing is removed. Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied. If the handler throws, the field does nothing. A password or read-only field hears no cut. */ onCut?: (event: EditorCommandEvent) => void;
   /** Lines it shows when empty; it grows with its text up to `maxRows`. */ rows?: number;
   /** Lines it grows to before it scrolls. */ maxRows?: number;
   /** The accessible name, spoken in place of its text, and in the name or description of what contains it. */ "aria-label"?: string;

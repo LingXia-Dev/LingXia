@@ -2,7 +2,7 @@
 //! focused editor, what it types as the session's edits, and how what waited is played back.
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
 use lingxia_view::interaction::view::Key;
-use lingxia_view::session::host::{CaretState, MenuAction};
+use lingxia_view::session::host::{CaretState, MenuAction, paste_request};
 use lingxia_view::text::caret::{CaretKey, motions};
 use serde_json::{Value, json};
 use std::ops::Range;
@@ -179,25 +179,18 @@ impl Mirror {
                 self.moved = true;
                 self.in_flight += 1;
                 // The core inserts it unless the page's `onPaste` does something else with it.
-                Next::Ask(
-                    json!({"op": "paste", "identity": self.identity, "token": self.token, "text": text, "plain": false}),
-                )
+                Next::Ask(paste_request(
+                    &self.identity,
+                    self.token,
+                    &text,
+                    None,
+                    Vec::new(),
+                    false,
+                ))
             }
             // The bar has the system's paste button.
             Clipboard::Withheld => Next::Bar,
             Clipboard::Empty => Next::Nothing,
-        }
-    }
-
-    /// The clipboard's answer to a cut: `text` goes once it is there, if it is still selected.
-    pub(crate) fn cut(&mut self, asked: u64, text: String, clipboard: Clipboard) -> Next {
-        self.stop_asking(Some(asked));
-        if String::from_utf16_lossy(&self.text[self.selected()]) == text
-            && clipboard == Clipboard::Text(text)
-        {
-            Next::Edits(remove_selected(self))
-        } else {
-            Next::Nothing
         }
     }
 
@@ -304,9 +297,7 @@ pub(crate) fn extended(action: i32) -> Option<MenuAction> {
 pub(crate) enum Asks {
     Edits(Vec<Value>),
     Submit,
-    Copy(String),
-    /// The clipboard answers both later: [`Mirror::cut`], [`Mirror::pasted`].
-    Cut(String),
+    /// The clipboard answers later: [`Mirror::pasted`].
     Paste,
     Nothing,
 }
@@ -315,7 +306,6 @@ pub(crate) enum Asks {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Next {
     Ask(Value),
-    Edits(Vec<Value>),
     Bar,
     Nothing,
 }
@@ -338,7 +328,7 @@ pub(crate) fn takes(page: i64, connected: Option<i64>, raises: bool, let_go: boo
     connected == Some(page) || raises && !let_go
 }
 
-/// What the clipboard holds after it was read or written.
+/// What the clipboard holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Clipboard {
     Text(String),
@@ -439,17 +429,12 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
 
 fn command(m: &mut Mirror, action: MenuAction) -> Asks {
     match action {
-        MenuAction::Copy | MenuAction::Cut => {
-            let selected = &m.text[m.selected()];
-            if m.secure || selected.is_empty() {
-                return Asks::Nothing;
-            }
-            let text = String::from_utf16_lossy(selected);
-            if action == MenuAction::Cut {
-                Asks::Cut(text)
-            } else {
-                Asks::Copy(text)
-            }
+        MenuAction::Copy | MenuAction::Cut if m.secure => Asks::Nothing,
+        // The core hands the clipboard what the page leaves to it, with nothing selected too.
+        MenuAction::Copy => Asks::Edits(vec![json!({"op": "copy"})]),
+        MenuAction::Cut => {
+            m.moved = true;
+            Asks::Edits(vec![json!({"op": "cut"})])
         }
         MenuAction::Paste => Asks::Paste,
         MenuAction::SelectAll => {

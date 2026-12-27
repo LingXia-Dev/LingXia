@@ -303,14 +303,17 @@ impl Shell for Bridge {
     fn console(&self, token: i64, level: log::Level, message: &str) {
         gpu_page::console(token, level, message);
     }
-    fn copy_text(&self, text: &str) {
-        arkts(0, "copy", text);
-    }
-    fn cut_text(&self, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>) {
-        ask_clipboard("cut", text, done);
+    fn copy(&self, text: &str, done: Box<dyn FnOnce(bool) + Send>) {
+        let id = ask(&COPY_WAITERS, done);
+        if !arkts_called(id as Token, "copy", text) {
+            answer(&COPY_WAITERS, id, false);
+        }
     }
     fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>) {
-        ask_clipboard("readClipboard", "", done);
+        let id = ask(&CLIPBOARD_WAITERS, done);
+        if !arkts_called(id as Token, "readClipboard", "") {
+            answer(&CLIPBOARD_WAITERS, id, Clipboard::Empty);
+        }
     }
     fn text_menu(&self, token: i64, menu: &str) {
         arkts(token, "textMenu", menu);
@@ -422,29 +425,25 @@ static SCREENSHOT_WAITERS: std::sync::LazyLock<ScreenshotWaiters> =
     std::sync::LazyLock::new(Default::default);
 static NEXT_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-type ClipboardWaiters = std::sync::Mutex<HashMap<u64, Box<dyn FnOnce(Clipboard) + Send>>>;
-static CLIPBOARD_WAITERS: std::sync::LazyLock<ClipboardWaiters> =
-    std::sync::LazyLock::new(Default::default);
+/// Who waits for `GpuPages` to answer request `id`.
+type Waiters<T> = std::sync::LazyLock<std::sync::Mutex<HashMap<u64, Box<dyn FnOnce(T) + Send>>>>;
+static CLIPBOARD_WAITERS: Waiters<Clipboard> = Waiters::new(Default::default);
+static COPY_WAITERS: Waiters<bool> = Waiters::new(Default::default);
 
-/// `GpuPages` does `kind` with the clipboard and answers with what that then holds.
-fn ask_clipboard(kind: &str, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>) {
+fn ask<T>(waiters: &Waiters<T>, done: Box<dyn FnOnce(T) + Send>) -> u64 {
     let id = NEXT_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    CLIPBOARD_WAITERS
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .insert(id, done);
-    if !arkts_called(id as Token, kind, text) {
-        clipboard_read(id, Clipboard::Empty);
-    }
+    let mut waiters = waiters.lock().unwrap_or_else(|p| p.into_inner());
+    waiters.insert(id, done);
+    id
 }
 
-fn clipboard_read(id: u64, clipboard: Clipboard) {
-    let waiter = CLIPBOARD_WAITERS
+fn answer<T>(waiters: &Waiters<T>, id: u64, with: T) {
+    let waiter = waiters
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .remove(&id);
     if let Some(waiter) = waiter {
-        waiter(clipboard);
+        waiter(with);
     }
 }
 
@@ -962,11 +961,19 @@ pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {
     with_page(token, |page| page.text_menu_action(action)).unwrap_or(false)
 }
 
-/// The clipboard after a `readClipboard` or `cut` event: whether it says it holds text, and the text.
+/// The clipboard after a `readClipboard` event: whether it says it holds text, and the text.
 #[napi]
 pub fn gpu_page_clipboard_read(request_id: String, offered: bool, text: String) {
     if let Ok(id) = request_id.parse::<u64>() {
-        clipboard_read(id, Clipboard::read(offered, text));
+        answer(&CLIPBOARD_WAITERS, id, Clipboard::read(offered, text));
+    }
+}
+
+/// Whether the clipboard took the text of a `copy` event.
+#[napi]
+pub fn gpu_page_copied(request_id: String, written: bool) {
+    if let Ok(id) = request_id.parse::<u64>() {
+        answer(&COPY_WAITERS, id, written);
     }
 }
 

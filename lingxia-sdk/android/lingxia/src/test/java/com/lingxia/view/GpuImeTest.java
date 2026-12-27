@@ -3,6 +3,7 @@ package com.lingxia.view;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import com.lingxia.view.generated.GpuInput;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -78,6 +79,23 @@ public class GpuImeTest {
         assertEquals("paste",paste.getString("op"));
         assertEquals("lx://temp/transfer/lx_1.png",paste.getJSONArray("files").getJSONObject(0).getString("path"));
         assertEquals("files",paste.getJSONArray("omitted").getString(0));
+    }
+
+    @Test public void aPasteNamesWhatIsTooLargeToBring() throws Exception {
+        String large=new String(new char[GpuInput.LIMIT_CLIPBOARD_BYTES+1]).replace('\0','t');
+        for (String[] clip:new String[][]{{"a",large,"html"},{large,"<b>","text"}}) {
+            Host host=new Host(); GpuIme ime=ime(host);
+            JSONObject node=node(7,""); node.getJSONObject("input").put("onPaste",3);
+            ime.presented(new JSONObject().put("nodes",new JSONArray().put(node)),ime.capture());
+            InputConnection connection=ime.create(new EditorInfo());
+            ((android.content.ClipboardManager)RuntimeEnvironment.getApplication().getSystemService(android.content.Context.CLIPBOARD_SERVICE))
+                .setPrimaryClip(android.content.ClipData.newHtmlText("",clip[0],clip[1]));
+            assertTrue(connection.performContextMenuAction(android.R.id.paste));
+            JSONObject paste=host.requests.get(0);
+            assertEquals(new JSONArray().put(clip[2]).toString(),paste.getJSONArray("omitted").toString());
+            assertEquals("html".equals(clip[2]) ? clip[0] : "",paste.getString("text"));
+            assertEquals("html".equals(clip[2]) ? null : clip[1],paste.isNull("html") ? null : paste.getString("html"));
+        }
     }
 
     @Test public void searchUsesSearchActionAndKeepsTheEditingConnectionAfterSubmit() throws Exception {

@@ -267,7 +267,10 @@ export function render() {
   pasted pictures or files as `lx://temp/…` copies in `files`. Call `event.preventDefault()` before
   any `await` and insert your own result with the handle's `replaceRange(event.selection.start,
   event.selection.end, …)`; otherwise the plain text goes in. macOS pastes pictures and files, iOS
-  pictures; on the other platforms `files` stays empty.
+  pictures; on the other platforms `files` stays empty. HarmonyOS brings no `html`. Text and `html` come
+  up to 2 MiB each; `omitted` names what was larger. With `"text"` in it, `text` is `''`; not prevented,
+  nothing is inserted and the selection stays, as with text over 64 KiB, which no field inserts by itself.
+  `text` is `''` too when the source gave only `html` or files.
 
 ### An undo of your own
 
@@ -320,6 +323,49 @@ export function render() {
   reaches the handler, so the handler copes with nothing to undo.
 - A password field hears undo and redo. In a read-only field undo is the page's:
   [`useKeyCommand('Mod+Z', …)`](interaction.md#key-commands), as with nothing focused.
+
+### Copy and cut of your own
+
+`onCopy` and `onCut` hear copy and cut in the field, from a key, a menu or the selection bar. `copy()` in
+the handler takes the place of the selected text, without `preventDefault()`:
+
+```tsx
+import { copy, useLocal } from '@lingxia/view';
+import type { EditorCommandEvent } from '@lingxia/view';
+
+export function render() {
+  const text = useLocal('Two eggs, one lemon');
+  const failed = useLocal(false);
+  const withFormat = ({ selection }: EditorCommandEvent) => {
+    const picked = text.value.slice(selection.start, selection.end);
+    if (!picked) return;
+    const html = `<em>${picked.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</em>`;
+    copy({ text: picked, html }).catch(() => failed.set(true));
+  };
+  return (
+    <page className="p-4 gap-2">
+      <textarea bind={text} onCopy={withFormat} onCut={withFormat} aria-label="Recipe" className="border border-line-strong" />
+      {failed.value ? <text>The clipboard did not take it.</text> : null}
+    </page>
+  );
+}
+```
+
+| The handler | Clipboard | After a cut |
+| --- | --- | --- |
+| does nothing | the selected text | that text is removed |
+| calls `copy(x)` | `x` | the selected text is removed |
+| prevents and calls `copy(x)` | `x` | nothing is removed |
+| prevents | unchanged | nothing is removed |
+
+- Call `copy` before the first `await`.
+- A cut removes exactly the text it copied, once the clipboard has it. Input that arrives meanwhile waits
+  behind it. If the clipboard refuses, or `onCut` throws, nothing is removed.
+- Once prevented, the cut is yours: input goes on while you await `copy`, so remove only what you copied.
+- `canCopy` says whether the menus offer the Copy and Cut you handle; left out, and for the one you do not
+  handle, they do while something is selected. A key press always reaches the handler, so the handler
+  copes with nothing to copy.
+- A password field hears no copy or cut. A read-only field hears copy.
 
 ## Numbers, dates and times
 

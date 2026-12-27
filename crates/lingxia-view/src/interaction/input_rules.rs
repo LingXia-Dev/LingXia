@@ -49,6 +49,8 @@ pub(crate) fn typed(
         focused: true,
         can_undo: false,
         can_redo: false,
+        can_copy: None,
+        can_cut: None,
         line_end: false,
     };
     let kept = rules.filter(&snapshot, text);
@@ -287,6 +289,8 @@ mod tests {
             focused: true,
             can_undo: false,
             can_redo: false,
+            can_copy: None,
+            can_cut: None,
             line_end: false,
         }
     }
@@ -359,6 +363,8 @@ mod tests {
             focused: true,
             can_undo: false,
             can_redo: false,
+            can_copy: None,
+            can_cut: None,
             line_end: false,
         };
         assert_eq!(r.fit(&before, "de😀"), "de");

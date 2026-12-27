@@ -38,6 +38,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native long nativeHostCreate(GpuPlatform platform, String worker, boolean logic, long imageOwner);
     static native void nativeHostRelease(long host);
     static native void nativeRunTask(long task);
+    static native void nativeCopied(long done, boolean written);
     static native void nativeLoad(long host, String source);
     static native void nativeReload(long host);
     static native void nativePark(long host);
@@ -754,10 +755,18 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         return nativeAutomate(host, request);
     }
 
-    private void writeClipboard(String text) {
+    private boolean writeClipboard(String text, String html) {
         android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE);
-        try { if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", text)); }
-        catch (SecurityException | IllegalStateException unavailable) { Log.w("LingXia.UI", "clipboard unavailable", unavailable); }
+        if (clipboard == null) return false;
+        try {
+            clipboard.setPrimaryClip(html == null ? android.content.ClipData.newPlainText("", text)
+                : android.content.ClipData.newHtmlText("", text, html));
+            return true;
+        } catch (RuntimeException refused) {
+            // Also what a clip too large for one system call comes back as.
+            Log.w("LingXia.UI", "clipboard unavailable", refused);
+            return false;
+        }
     }
 
     /** Copy the static-text selection to the clipboard; the core then drops it. */
@@ -766,7 +775,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         long callback = ++nextInputReply;
         inputReplies.put(callback, reply -> {
             String text = reply == null ? null : new GpuFrame.CopyReply(reply).text();
-            if (text != null && !text.isEmpty()) writeClipboard(text);
+            if (text != null && !text.isEmpty()) writeClipboard(text, null);
         });
         nativeCopyTextSelection(host, callback);
     }
@@ -1513,7 +1522,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void recovery(int message, int action, boolean retained, String error, String detail) { onMain(() -> {
             showFailure(message, action, retained, error, detail);
         }); }
-        @Override public void copyText(String text) { onMain(() -> { if (!destroyed) writeClipboard(text); }); }
+        @Override public void copy(String text, String html, long done) {
+            onMain(() -> nativeCopied(done, !destroyed && writeClipboard(text, html)));
+        }
         @Override public void cursor(String name) { onMain(() -> {
             if (destroyed || android.os.Build.VERSION.SDK_INT < 24) return;
             surface.setPointerIcon(name == null ? null : PointerIcon.getSystemIcon(getContext(), pointerIconType(name)));
@@ -2221,7 +2232,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     } else if (shared == GpuAccessibility.PASTE) {
                         argument = GpuInputConnection.clipboardText(
                             (android.content.ClipboardManager)getContext().getSystemService(Context.CLIPBOARD_SERVICE));
-                        if (argument == null) return false;
+                        if (argument == null || !GpuInputConnection.validText(argument)) return false;
                     }
                     return nativeAccessibility(host, id, shared, number, argument);
                 }

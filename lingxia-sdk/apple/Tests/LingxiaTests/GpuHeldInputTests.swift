@@ -31,13 +31,13 @@ final class GpuHeldInputTests: XCTestCase {
         }
     }
 
-    private func node(_ identity: String, token: Int, text: String = "") throws -> GpuFrameNode {
+    private func node(_ identity: String, token: Int, text: String = "", hears: Bool = false) throws -> GpuFrameNode {
         let end = text.utf16.count
         let edit = #"{"text":"\#(text)","selection":[\#(end),\#(end)],"focused":true,"canUndo":false,"canRedo":false}"#
         let ime = #"{"keyboard":"text","secure":false,"multiline":true,"capitalize":"none","suggestions":true,"returnKey":"default","returnInsertsNewline":true,"hideOnSubmit":false}"#
         let input = """
         {"value":"","placeholder":"","secure":false,"keyboard":"text","autoFocus":true,"submitOnEnter":false,
-         "enabled":true,"edit":\(edit),"editToken":\(token),"scrollOffset":[0,0],"ime":\(ime),"raiseKeyboard":true}
+         "enabled":true,"edit":\(edit),"editToken":\(token),"scrollOffset":[0,0],"ime":\(ime),"raiseKeyboard":true\(hears ? #","onPaste":7"# : "")}
         """
         let json = """
         {"identity":"\(identity)","tag":"textarea","testId":"","text":"","bounds":[0,0,9,9],
@@ -88,6 +88,36 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertEqual(ime.editor?.history(undo: true), true, "at once, behind a letter still on its way")
         XCTAssertEqual(host.edits, ["a: y", "a: undo"])
         XCTAssertTrue(ime.waits, "only the core knows what it leaves")
+    }
+
+    func testCopyAndCutAskTheCoreWithNothingSelectedAndInputWaitsBehindACut() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "x"), ticket: ime.capture())
+        XCTAssertEqual(ime.editor?.copy(cut: false), true)
+        XCTAssertFalse(ime.waits, "a copy changes nothing")
+        XCTAssertEqual(ime.editor?.copy(cut: true), true)
+        XCTAssertTrue(ime.waits)
+        XCTAssertEqual(host.edits, ["a: copy", "a: cut"])
+        XCTAssertEqual(ime.editor?.text, "x", "the text goes once the clipboard has it")
+    }
+
+    func testAPasteNamesWhatIsTooLargeToBring() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        let large = String(repeating: "t", count: GpuFrameInputLimits.clipboardBytes + 1)
+        for (text, html, omitted) in [("a", large, ["html"]), (large, "<b>", ["text"]), (large, large, ["text", "html"])] {
+            ime.presented(try node("a", token: host.sent.count + 1, hears: true), ticket: ime.capture())
+            XCTAssertTrue(ime.paste(text, html: html, plain: false))
+            let sent = try XCTUnwrap(host.sent.last)
+            XCTAssertEqual(sent["omitted"] as? [String], omitted)
+            XCTAssertEqual(sent["text"] as? String, omitted.contains("text") ? "" : text)
+            XCTAssertEqual(sent["html"] as? String, omitted.contains("html") ? nil : html)
+        }
+    }
+
+    func testHtmlComesBackFromTheClipboardAsItWent() {
+        for html in ["<b>a</b>", "<b>\u{4F60}</b>"] { XCTAssertEqual(GpuClipboardHtml.read(GpuClipboardHtml.written(html)), html) }
     }
 
     func testADeletionGoesToTheCoreWithNothingLeftToDelete() throws {
@@ -327,7 +357,16 @@ final class GpuHeldInputTests: XCTestCase {
         XCTAssertFalse(page.validateMenuItem(undo), "the field has no step, and undo is the field's")
     }
 
-    func testCommandZIsThePagesBeforeAMenuEntryCanSwallowIt() throws {
+    func testTheEditMenuOffersCopyAndCutWithTextSelected() throws {
+        let page = GpuPageView(token: -1)
+        let items = [#selector(GpuPageView.copy(_:)), #selector(GpuPageView.cut(_:))].map { NSMenuItem(title: "", action: $0, keyEquivalent: "") }
+        page.ime.presented(try node("a", token: 1, text: "ab"), ticket: page.ime.capture())
+        XCTAssertEqual(items.map(page.validateMenuItem), [false, false])
+        _ = page.ime.editor?.selectAll()
+        XCTAssertEqual(items.map(page.validateMenuItem), [true, true])
+    }
+
+    func testAnEditingCommandIsThePagesBeforeAMenuEntryCanSwallowIt() throws {
         let page = GpuPageView(token: -1)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 9, height: 9), styleMask: [], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -341,6 +380,12 @@ final class GpuHeldInputTests: XCTestCase {
         page.offerEditorKey = { _, _ in false }
         page.ime.presented(try node("a", token: 1), ticket: page.ime.capture())
         XCTAssertTrue(page.performKeyEquivalent(with: press))
+        XCTAssertEqual(page.ime.editor?.awaitingCore, true)
+        page.ime.presented(try node("b", token: 2), ticket: page.ime.capture())
+        let cut = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 7))
+        XCTAssertTrue(page.performKeyEquivalent(with: cut), "with nothing selected as well")
         XCTAssertEqual(page.ime.editor?.awaitingCore, true)
     }
 

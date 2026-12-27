@@ -1026,8 +1026,12 @@ impl HostEvents for HarmonyAdapter {
     fn blank_shown(&self, blank: std::time::Duration) {
         self.shell.blank_shown(self.token, blank.as_millis() as u64);
     }
-    fn copy_text(&self, text: &str) {
-        self.shell.copy_text(text);
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        // What is typed waits behind a cut.
+        let [done, late] = done.split();
+        dispatch::post_after(crate::ime::CLIPBOARD, Box::new(move || late.tell(false)));
+        self.shell
+            .copy(&content.text, Box::new(|written| done.tell(written)));
     }
     fn text_menu(&self, menu: Option<&TextMenu>) {
         let shown = menu.cloned().zip(self.snapshot());

@@ -52,6 +52,8 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
     match name {
         "Control+Home" | "Meta+Home" => return Ok((Key::ModHome, false)),
         "Control+End" | "Meta+End" => return Ok((Key::ModEnd, false)),
+        "Mod+C" => return Ok((Key::Mod('C'), false)),
+        "Mod+X" => return Ok((Key::Mod('X'), false)),
         _ => {}
     }
     let (shift, name) = match name.strip_prefix("Shift+") {
@@ -742,7 +744,7 @@ impl ViewInteraction {
                 {
                     return Ok(effects);
                 }
-                if self.editor_history(&frame, target, key) {
+                if self.editor_command(&frame, target, key) {
                     return Ok(vec![Effect::Dispatch]);
                 }
                 if let Some(effects) = self.key_command(&frame, key, Some(false)) {
@@ -783,7 +785,7 @@ impl ViewInteraction {
             {
                 return Ok(vec![Effect::Dispatch]);
             }
-            if self.editor_history(&frame, editor, key) {
+            if self.editor_command(&frame, editor, key) {
                 return Ok(vec![Effect::Dispatch]);
             }
             // As from a hardware keyboard: a chord the editor does not list goes to the page's
@@ -814,23 +816,23 @@ impl ViewInteraction {
         Ok(effects)
     }
 
-    /// Undo or redo pressed in an editor that takes edits, as its platform's key would ask for it.
-    fn editor_history(
+    /// Undo, redo, copy or cut pressed in an editor, as its platform's key would ask for it.
+    fn editor_command(
         &mut self,
         frame: &super::PresentedFrame,
         editor: &crate::scene::node::NodeSnapshot,
         key: super::Key,
     ) -> bool {
-        let edits = editor
-            .input
-            .as_ref()
-            .is_some_and(|input| input.enabled && !input.attributes.read_only);
-        let asked = key.history() && edits;
+        let Some(input) = editor.input.as_ref().filter(|input| input.enabled) else {
+            return false;
+        };
+        let copies = key == super::Key::Mod('C');
+        let asked = key.editor_command().is_some() && (copies || !input.attributes.read_only);
         if asked {
-            self.dispatches.push(super::Dispatch::EditorHistory {
+            self.dispatches.push(super::Dispatch::EditorCommand {
                 commit: frame.commit,
                 identity: editor.identity.to_string(),
-                redo: key == super::Key::ModShift('Z'),
+                key,
             });
         }
         asked

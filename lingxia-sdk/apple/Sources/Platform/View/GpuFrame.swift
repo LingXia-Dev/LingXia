@@ -515,6 +515,8 @@ public struct GpuFrameEdit: Decodable, Sendable {
     public let focused: Bool
     public let canUndo: Bool
     public let canRedo: Bool
+    public let canCopy: Bool?
+    public let canCut: Bool?
 
     enum CodingKeys: String, CodingKey {
         case text = "text"
@@ -523,6 +525,8 @@ public struct GpuFrameEdit: Decodable, Sendable {
         case focused = "focused"
         case canUndo = "canUndo"
         case canRedo = "canRedo"
+        case canCopy = "canCopy"
+        case canCut = "canCut"
     }
 }
 
@@ -1485,6 +1489,8 @@ public struct GpuFrameEditorState: Decodable, Sendable {
     public let focused: Bool
     public let canUndo: Bool
     public let canRedo: Bool
+    public let canCopy: Bool?
+    public let canCut: Bool?
 
     enum CodingKeys: String, CodingKey {
         case text = "text"
@@ -1493,6 +1499,8 @@ public struct GpuFrameEditorState: Decodable, Sendable {
         case focused = "focused"
         case canUndo = "canUndo"
         case canRedo = "canRedo"
+        case canCopy = "canCopy"
+        case canCut = "canCut"
     }
 }
 
@@ -1550,7 +1558,7 @@ public enum GpuFrameInputLimits {
     public static let inputRequestBytes = 524288
     public static let inputBatchEdits = 64
     public static let clipboardItems = 128
-    public static let pasteHtmlBytes = 2097152
+    public static let clipboardBytes = 2097152
     public static let pasteRequestBytes = 6291456
     public static let transferFiles = 64
 }
@@ -1640,6 +1648,8 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
     case finishComposition
     case undo
     case redo
+    case copy
+    case cut
     case deleteSurrounding(before: UInt32, after: UInt32, codePoints: Bool)
 
     public func encode(to encoder: Encoder) throws {
@@ -1672,6 +1682,10 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
             try container.encode("undo", forKey: GpuFrameKey("op"))
         case .redo:
             try container.encode("redo", forKey: GpuFrameKey("op"))
+        case .copy:
+            try container.encode("copy", forKey: GpuFrameKey("op"))
+        case .cut:
+            try container.encode("cut", forKey: GpuFrameKey("op"))
         case .deleteSurrounding(let before, let after, let codePoints):
             try container.encode("deleteSurrounding", forKey: GpuFrameKey("op"))
             try container.encode(before, forKey: GpuFrameKey("before"))

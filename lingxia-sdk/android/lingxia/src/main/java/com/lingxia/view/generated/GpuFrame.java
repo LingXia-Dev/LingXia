@@ -76,6 +76,8 @@ public final class GpuFrame {
     public static final String INPUT_EDIT_FINISH_COMPOSITION = "finishComposition";
     public static final String INPUT_EDIT_UNDO = "undo";
     public static final String INPUT_EDIT_REDO = "redo";
+    public static final String INPUT_EDIT_COPY = "copy";
+    public static final String INPUT_EDIT_CUT = "cut";
     public static final String INPUT_EDIT_DELETE_SURROUNDING = "deleteSurrounding";
     public static final String AUTOMATION_ACTION_CLICK = "click";
     public static final String AUTOMATION_ACTION_FILL = "fill";
@@ -497,6 +499,10 @@ public final class GpuFrame {
         public boolean canUndo() { return GpuFrame.readBoolean(json, "canUndo", true); }
         /** `canRedo`: bool */
         public boolean canRedo() { return GpuFrame.readBoolean(json, "canRedo", true); }
+        /** `canCopy`: bool? */
+        public Boolean canCopy() { return GpuFrame.readBoolean(json, "canCopy", false); }
+        /** `canCut`: bool? */
+        public Boolean canCut() { return GpuFrame.readBoolean(json, "canCut", false); }
     }
 
     public static final class Ime {
@@ -800,6 +806,10 @@ public final class GpuFrame {
         public static JSONObject undo() { return GpuFrame.message("op", "undo"); }
         /** A `redo` InputEdit. */
         public static JSONObject redo() { return GpuFrame.message("op", "redo"); }
+        /** A `copy` InputEdit. */
+        public static JSONObject copy() { return GpuFrame.message("op", "copy"); }
+        /** A `cut` InputEdit. */
+        public static JSONObject cut() { return GpuFrame.message("op", "cut"); }
         /** A `deleteSurrounding` InputEdit. */
         public static JSONObject deleteSurrounding(long before, long after, boolean codePoints) { GpuFrame.requireSafeLong(before, "before", true); GpuFrame.requireSafeLong(after, "after", true); return GpuFrame.message("op", "deleteSurrounding", "before", before, "after", after, "codePoints", codePoints); }
     }
@@ -1418,6 +1428,10 @@ public final class GpuFrame {
         public boolean canUndo() { return GpuFrame.readBoolean(json, "canUndo", true); }
         /** `canRedo`: bool */
         public boolean canRedo() { return GpuFrame.readBoolean(json, "canRedo", true); }
+        /** `canCopy`: bool? */
+        public Boolean canCopy() { return GpuFrame.readBoolean(json, "canCopy", false); }
+        /** `canCut`: bool? */
+        public Boolean canCut() { return GpuFrame.readBoolean(json, "canCut", false); }
     }
 
     public static final class CopyReply {

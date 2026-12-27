@@ -133,39 +133,27 @@ public class GpuInputConnectionTest {
         assertTrue(c.connection.settled()); assertTrue(c.connection.selectFromTouch(3,1));
         assertEquals("\ud83d\ude00",c.connection.getSelectedText(0));
     }
-    @org.robolectric.annotation.Implements(android.content.ClipboardManager.class)
-    public static class DeniedClipboard {
-        @org.robolectric.annotation.Implementation protected void setPrimaryClip(android.content.ClipData data) {
-            throw new SecurityException("Clipboard unavailable");
-        }
-    }
-    @Test @Config(shadows=DeniedClipboard.class)
-    public void deniedCutRollsBackReservationWithoutLosingEarlierBatchEdits() throws Exception {
-        Client c=new Client("abc",0,3); c.connection.beginBatchEdit();
-        assertTrue(c.connection.setComposingRegion(0,3));
-        assertFalse(c.connection.performContextMenuAction(android.R.id.cut));
-        assertEquals("abc",c.text()); assertEquals(0,c.connection.composeStart());
-        assertEquals(0,c.connection.anchor()); assertEquals(3,c.connection.focus());
-        for(int i=0;i<63;i++) assertTrue(c.connection.setSelection(0,3));
-        c.connection.endBatchEdit(); assertEquals(64,c.batches.get(0).length());
-        assertEquals("composition",c.batches.get(0).getJSONObject(0).getString("op"));
-    }
     private static android.content.ClipboardManager clipboard() {
         return (android.content.ClipboardManager)RuntimeEnvironment.getApplication().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
     }
     private static void clip(String text) { clipboard().setPrimaryClip(android.content.ClipData.newPlainText("",text)); }
-    @Test public void clipboardUsesSelectionAndFinishesCompositionAtomically() throws Exception {
-        Client c=new Client("a\ud83d\ude00bc",4,1);
-        c.connection.setComposingRegion(0,1);
+    @Test public void copyAndCutAskTheCoreWithNothingSelectedAndInputWaitsBehindACut() throws Exception {
+        Client c=new Client("abc",1,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.copy));
-        assertEquals("\ud83d\ude00b",clipboard().getPrimaryClip().getItemAt(0).getText().toString());
-        assertEquals("a\ud83d\ude00bc",c.text()); assertEquals(0,c.connection.composeStart());
+        assertFalse("a copy changes nothing",c.connection.awaitsCore());
         assertTrue(c.connection.performContextMenuAction(android.R.id.cut));
-        assertEquals("ac",c.text()); assertEquals(1,c.connection.focus());
-        JSONArray batch=c.batches.get(c.batches.size()-1);
-        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
+        assertEquals("copy",c.batches.get(0).getJSONObject(0).getString("op"));
+        assertEquals("cut",c.batches.get(1).getJSONObject(0).getString("op"));
+        assertTrue(c.connection.awaitsCore());
+        assertEquals("the text goes once the clipboard has it","abc",c.text());
+    }
+    @Test public void pasteAndSelectAllFinishTheComposition() throws Exception {
+        Client c=new Client("ac",1,1); clip("\ud83d\ude00b");
+        c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
         assertEquals("a\ud83d\ude00bc",c.text());
+        JSONArray batch=c.batches.get(c.batches.size()-1);
+        assertEquals(2,batch.length()); assertEquals("finishComposition",batch.getJSONObject(0).getString("op"));
         c.connection.setComposingRegion(0,1);
         assertTrue(c.connection.performContextMenuAction(android.R.id.selectAll));
         assertEquals(-1,c.connection.composeStart()); assertEquals(0,c.connection.anchor()); assertEquals(5,c.connection.focus());
@@ -193,7 +181,6 @@ public class GpuInputConnectionTest {
         clip("unchanged"); c.connection.beginBatchEdit();
         c.connection.setComposingRegion(0,3);
         for(int i=0;i<62;i++) assertTrue(c.connection.setSelection(0,3));
-        assertFalse(c.connection.performContextMenuAction(android.R.id.cut));
         assertFalse(c.connection.performContextMenuAction(android.R.id.selectAll));
         assertEquals("unchanged",clipboard().getPrimaryClip().getItemAt(0).getText().toString());
         assertEquals("abc",c.text()); assertEquals(0,c.connection.composeStart());

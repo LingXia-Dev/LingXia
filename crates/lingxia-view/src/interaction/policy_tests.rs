@@ -802,6 +802,7 @@ fn projection_exposes_roles_ranges_masked_text_and_only_enabled_actions() {
         on_submit: None,
         on_paste: None,
         hears_history: false,
+        hears_copy: [false; 2],
         edit: Some(crate::text::input::Snapshot {
             text: "a😀b".into(),
             selection: [1, 3],
@@ -809,6 +810,8 @@ fn projection_exposes_roles_ranges_masked_text_and_only_enabled_actions() {
             focused: true,
             can_undo: false,
             can_redo: false,
+            can_copy: None,
+            can_cut: None,
             line_end: false,
         }),
         edit_token: Some(7),

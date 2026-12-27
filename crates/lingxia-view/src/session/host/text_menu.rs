@@ -136,8 +136,10 @@ impl MenuState {
         let editable = !input.attributes.read_only;
         let mut actions = Vec::new();
         let mut offer = |offered: bool, action| actions.extend(offered.then_some(action));
-        offer(selected && !input.secure && editable, MenuAction::Cut);
-        offer(selected && !input.secure, MenuAction::Copy);
+        let open = !input.secure;
+        let cuts = edit.can_cut.unwrap_or(selected);
+        offer(open && cuts && editable, MenuAction::Cut);
+        offer(open && edit.can_copy.unwrap_or(selected), MenuAction::Copy);
         offer(editable, MenuAction::Paste);
         offer(!edit.text.is_empty(), MenuAction::SelectAll);
         offer(edit.can_undo && editable, MenuAction::Undo);

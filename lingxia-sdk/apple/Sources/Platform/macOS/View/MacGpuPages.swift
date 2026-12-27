@@ -755,13 +755,17 @@ final class GpuPageView: NSView {
         press(event)
     }
 
-    /// Undo and redo are entries of the Edit menu too, which is asked after this view: a grayed one
-    /// would swallow the key.
+    /// An editing command is an entry of the Edit menu too, which is asked after this view: a grayed
+    /// one would swallow the key.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard window?.firstResponder === self, let chord = Self.chordCode(event),
-              chord == Self.historyChord(undo: true) || chord == Self.historyChord(undo: false),
-              !gpuPageInputBlocked(token), ime.waits || ime.editor != nil || bindsKey(chord)
-        else { return super.performKeyEquivalent(with: event) }
+        guard window?.firstResponder === self, let chord = Self.chordCode(event), !gpuPageInputBlocked(token) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let history = chord == Self.historyChord(undo: true) || chord == Self.historyChord(undo: false)
+        let copies = chord == Self.copyChord || chord == Self.cutChord
+        guard history || copies, ime.waits || ime.editor != nil || (history && bindsKey(chord)) else {
+            return super.performKeyEquivalent(with: event)
+        }
         keyDown(with: event)
         return true
     }
@@ -1086,11 +1090,13 @@ public enum GpuPages {
         MainActor.assumeIsolated { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
     }
 
-    static func copyText(text: RustStr) {
-        let text = text.toString()
-        MainActor.assumeIsolated {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
+    static func copy(text: RustStr, html: RustStr) -> Bool {
+        let (text, html) = (text.toString(), html.toString())
+        return MainActor.assumeIsolated {
+            let board = NSPasteboard.general
+            board.clearContents()
+            let written = board.setString(text, forType: .string)
+            return html.isEmpty ? written : board.setString(GpuClipboardHtml.written(html), forType: .html) && written
         }
     }
 

@@ -62,6 +62,9 @@ struct Log {
     /// Covers taken off by a frame, with the presents seen by then.
     uncovered: Vec<usize>,
     copied: Vec<String>,
+    copied_html: Vec<Option<String>>,
+    /// When set, the clipboard keeps who asks waiting here.
+    clipboard: Option<Vec<crate::platform::ClipboardDone>>,
     /// Host chrome pushes, in order, with the frames presented before each.
     chrome: Vec<(usize, crate::platform::HostChrome)>,
     /// Edits offered to the input method and what it answered.
@@ -451,8 +454,19 @@ impl HostEvents for Fake {
         let shown = log.shown.len();
         log.uncovered.push(shown);
     }
-    fn copy_text(&self, text: &str) {
-        self.main().copied.push(text.into());
+    fn write_clipboard(
+        &self,
+        content: &crate::platform::ClipboardContent,
+        done: crate::platform::ClipboardDone,
+    ) {
+        let mut log = self.main();
+        log.copied.push(content.text.clone());
+        log.copied_html.push(content.html.clone());
+        if let Some(waiting) = &mut log.clipboard {
+            return waiting.push(done);
+        }
+        drop(log);
+        done.tell(true);
     }
     fn host_chrome(&self, chrome: &crate::platform::HostChrome) {
         let mut log = self.main();
@@ -6660,6 +6674,7 @@ fn an_editor_selection_offers_copy_cut_and_paste_to_assistive_tech() {
         actions(name)
     );
     assert!(host.accessibility(name, AccessibilityAction::Copy));
+    platform.settle(&[&host]);
     assert_eq!(host.adapter().log.lock().unwrap().copied, ["Hello"]);
     assert!(host.accessibility(name, AccessibilityAction::Paste("Hi".into())));
     platform.settle(&[&host]);
@@ -7824,6 +7839,8 @@ mod combobox_semantics;
 mod context_menu;
 #[path = "editor_commands.rs"]
 mod editor_commands;
+#[path = "editor_copy.rs"]
+mod editor_copy;
 #[path = "editor_edges.rs"]
 mod editor_edges;
 #[path = "editor_hold.rs"]

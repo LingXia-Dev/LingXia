@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -166,6 +166,10 @@ export interface Screen {
   undo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Redo asked for in an editor; as `undo`. */
   redo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Copy asked for in an editor: its `onCopy` hears it first, then, unless it prevented that or called `copy()`, the selected text lands on `clipboard`. `selection` as in `paste`. */
+  copy(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Cut asked for in an editor: as `copy` with its `onCut`, and unprevented the selected text then goes as `onChange`. */
+  cut(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Files dragged from the desktop and dropped: `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
   drop(element: TestElement, files: readonly TestFile[], options?: { omitted?: boolean }): void;
   /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */
@@ -207,8 +211,8 @@ export interface Screen {
   command(key: KeyCommandName): boolean;
   /** The pulse a handler asked for with `haptics()` since the last call; `null` for none. */
   haptics(): HapticKind | null;
-  /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
-  readonly clipboard: readonly string[];
+  /** What went on the clipboard, by the page's `copy` or a field's own, oldest first; each succeeds. */
+  readonly clipboard: readonly ClipboardContent[];
   /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
   takeRequests(): Array<{ kind: string; [field: string]: unknown }>;
   /** The test's clock, epoch ms. */

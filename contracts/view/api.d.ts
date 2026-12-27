@@ -969,12 +969,15 @@ export interface CloseRequestEvent extends CancelableEvent {
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
+ * HarmonyOS brings no `html`. Text over 64 KiB is for the handler alone: the field does not insert it.
  */
 export interface PasteEvent extends CancelableEvent {
+  /** `''` when the source gave only `html` or files. */
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
-  readonly omitted: readonly ("html" | "files")[];
+  /** With `"text"` (over 2 MiB), `text` is `''`; not prevented, nothing is inserted and the selection stays. */
+  readonly omitted: readonly ("text" | "html" | "files")[];
   /** The UTF-16 range the paste replaces. */
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
@@ -1080,12 +1083,16 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
  * reached through an action. A device or host without haptics ignores it.
  */
 export declare function haptics(kind?: HapticKind): void;
+/** What `copy` puts on the clipboard: `text` for every app, `html` for those that take formatting. */
+export interface ClipboardContent { readonly text: string; readonly html?: string }
 /**
- * From a handler: the page's Logic puts `text` on the system clipboard, as `lx.clipboard.writeText`
- * does, so it pastes in other apps. Settles once it is there; rejects as an action does when the
- * platform refuses it.
+ * Puts text on the system clipboard, with `html` for apps that take formatting, up to 2 MiB each; settles
+ * once it is there. From a handler; in `onCopy` and `onCut`, call it before the first `await`. Rejects with
+ * `E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
+ * `lx.clipboard` is what Logic calls. `copy` is the page's own, and mocks of `lx.clipboard` do not see it.
+ * HarmonyOS leaves `html` out.
  */
-export declare function copy(text: string): Promise<void>;
+export declare function copy(content: string | ClipboardContent): Promise<void>;
 
 /** What the person did to leave: Back, or Home. */
 export type LeaveReason = "back" | "home";

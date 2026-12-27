@@ -178,6 +178,7 @@ impl ViewSession {
         );
         std::mem::swap(&mut self.isolate, &mut other.isolate);
         // Fetch ids are unique across isolates: one the old isolate started lands on nothing.
+        std::mem::swap(&mut self.clipboard, &mut other.clipboard);
         std::mem::swap(&mut self.fetches, &mut other.fetches);
         std::mem::swap(&mut self.yield_wanted, &mut other.yield_wanted);
         std::mem::swap(&mut self.task_window, &mut other.task_window);

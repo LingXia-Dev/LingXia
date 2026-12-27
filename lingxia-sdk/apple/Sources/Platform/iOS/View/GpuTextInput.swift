@@ -172,6 +172,22 @@ final class GpuTextInputView: UIView, UITextInput {
 
     // MARK: Responder
 
+    /// What the system's gestures and the keyboard's own buttons ask.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        guard let page, let editor = page.ime.editor else { return super.canPerformAction(action, withSender: sender) }
+        let writable = page.ime.input?.readOnly != true
+        switch action {
+        case #selector(UIResponderStandardEditActions.copy(_:)): return editor.canCopy
+        case #selector(UIResponderStandardEditActions.cut(_:)): return editor.canCut && writable
+        case #selector(UIResponderStandardEditActions.paste(_:)): return writable && UIPasteboard.general.numberOfItems > 0
+        default: return super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    override func copy(_ sender: Any?) { page?.runEditorAction(.copy) }
+    override func cut(_ sender: Any?) { page?.runEditorAction(.cut) }
+    override func paste(_ sender: Any?) { page?.runEditorAction(.paste) }
+
     override var canBecomeFirstResponder: Bool { page?.ime.editor != nil }
 
     @discardableResult

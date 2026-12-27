@@ -91,32 +91,22 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
         return []
     }
 
-    private func runEditorAction(_ action: GpuFrameMenuAction) {
+    func runEditorAction(_ action: GpuFrameMenuAction) {
         if ime.waits, ime.hold({ [weak self] in self?.runEditorAction(action) }) { return }
         guard let editor = ime.editor else { return }
         switch action {
-        case .cut, .copy:
-            guard !editor.secure, editor.anchor != editor.focus else { return }
-            let selected = editor.substring(editor.selection)
-            if action == .copy {
-                UIPasteboard.general.string = selected
-            } else {
-                editor.replace("", composing: false, key: true) {
-                    UIPasteboard.general.string = selected
-                    return true
-                }
-            }
+        case .cut: editor.copy(cut: true)
+        case .copy: editor.copy(cut: false)
         case .paste:
             let board = UIPasteboard.general
-            let value = board.string.flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
+            let value = board.string
             let html = ime.hearsPaste
-                ? board.data(forPasteboardType: "public.html").flatMap { String(data: $0, encoding: .utf8) } : nil
+                ? board.data(forPasteboardType: "public.html").flatMap { String(data: $0, encoding: .utf8) }
+                    .map(GpuClipboardHtml.read) : nil
             let sources = ime.hearsPaste && !editor.secure ? Self.pastedFiles(board) : []
             guard !sources.isEmpty else {
-                guard let value else { return }
-                if !ime.paste(value, html: html, plain: false) {
-                    editor.replace(value, composing: false, key: true)
-                }
+                if value != nil || html != nil, ime.paste(value ?? "", html: html, plain: false) { return }
+                if let value { editor.replace(value, composing: false, key: true) }
                 return
             }
             // The copies are made off the main thread; the page hears the paste once they exist.

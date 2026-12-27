@@ -101,6 +101,8 @@ enum HostEdit {
     FinishComposition,
     Undo,
     Redo,
+    Copy,
+    Cut,
     DeleteSurrounding {
         before: u32,
         after: u32,
@@ -128,6 +130,8 @@ impl From<HostEdit> for Edit {
             HostEdit::FinishComposition => Self::FinishComposition,
             HostEdit::Undo => Self::Undo,
             HostEdit::Redo => Self::Redo,
+            HostEdit::Copy => Self::Copy,
+            HostEdit::Cut => Self::Cut,
             HostEdit::DeleteSurrounding {
                 before,
                 after,
@@ -164,10 +168,10 @@ impl Request {
     }
 }
 
-/// The key that `edits` of a request are, when an editor's `keys` hear it from there.
-pub(crate) fn key_of(edits: &serde_json::Value) -> Option<crate::interaction::view::Key> {
+/// The last of a request's `edits`: the one a page may hear before the editor acts.
+pub(crate) fn last_of(edits: &serde_json::Value) -> Option<Edit> {
     let last = edits.as_array()?.last()?;
-    Edit::from(HostEdit::deserialize(last).ok()?).key()
+    Some(HostEdit::deserialize(last).ok()?.into())
 }
 
 /// Whether `request` is a well-formed host input request (the platforms' builders are tested against it).
@@ -263,6 +267,7 @@ impl ViewSession {
                 omitted,
             } => {
                 use crate::session::files;
+                const FLAVORS: &[&str] = &["text", "html", "files"];
                 if size > MAX_PASTE_REQUEST_BYTES {
                     log::error!(target: "lingxia_view", "editor {identity} left out a paste of {size} bytes");
                     let reply = self.edit_input(token, &identity, &[], false)?;
@@ -275,15 +280,70 @@ impl ViewSession {
                     text,
                     html,
                     plain,
-                    html_omitted: files::omits(&omitted, &["html", "files"], "html")?,
+                    text_omitted: files::omits(&omitted, FLAVORS, "text")?,
+                    html_omitted: files::omits(&omitted, FLAVORS, "html")?,
                     files,
-                    files_omitted: files::omits(&omitted, &["html", "files"], "files")?,
+                    files_omitted: files::omits(&omitted, FLAVORS, "files")?,
                 };
                 self.paste_input(token, &identity, paste)?
             }
         };
         serde_json::to_string(&reply).map_err(|e| e.to_string())
     }
+}
+
+/// The input protocol's `paste` request. Text and html past their cap or the request's budget are
+/// left out and named in `omitted`, never sent to be refused.
+pub fn paste_request(
+    identity: &str,
+    token: u64,
+    text: &str,
+    html: Option<&str>,
+    files: Vec<serde_json::Value>,
+    files_omitted: bool,
+) -> serde_json::Value {
+    use crate::protocol::limits;
+    use serde_json::json;
+    let build = |text: Option<&str>, html_kept: bool| {
+        let mut request = json!({
+            "op": "paste",
+            "identity": identity,
+            "token": token,
+            "text": text.unwrap_or_default(),
+            "plain": false,
+        });
+        if let Some(html) = html.filter(|_| html_kept) {
+            request["html"] = json!(html);
+        }
+        if !files.is_empty() {
+            request["files"] = json!(files);
+        }
+        let omitted: Vec<&str> = [
+            (text.is_none(), "text"),
+            (html.is_some() && !html_kept, "html"),
+            (files_omitted, "files"),
+        ]
+        .into_iter()
+        .filter_map(|(left_out, name)| left_out.then_some(name))
+        .collect();
+        if !omitted.is_empty() {
+            request["omitted"] = json!(omitted);
+        }
+        request
+    };
+    let fits = |request: &serde_json::Value| request.to_string().len() <= MAX_PASTE_REQUEST_BYTES;
+    let text = Some(text).filter(|text| text.len() <= limits::CLIPBOARD_BYTES);
+    let mut request = build(
+        text,
+        html.is_some_and(|html| html.len() <= limits::CLIPBOARD_BYTES),
+    );
+    if !fits(&request) {
+        request = build(text, false);
+    }
+    if !fits(&request) {
+        request = build(None, false);
+    }
+    request
 }
 
 #[cfg(test)]
@@ -411,7 +471,7 @@ mod tests {
         assert_eq!(reply["state"]["text"], "a<3*4>x\nyb");
         assert_eq!(seen(&mut page)[1], Value::Null);
         // Too large an html is left out and named.
-        let big = "<p>".repeat(crate::protocol::limits::PASTE_HTML_BYTES / 3 + 1);
+        let big = "<p>".repeat(crate::protocol::limits::CLIPBOARD_BYTES / 3 + 1);
         request(
             &mut page,
             json!({"op":"paste","identity":doc,"token":token,"text":"","html":big,"plain":false}),
@@ -569,6 +629,52 @@ mod tests {
         .unwrap();
         assert!(
             matches!(Edit::from(edit), Edit::Replace { text, cursor: -1, composing: true } if text == "\u{4f60}\u{1f600}")
+        );
+    }
+
+    #[test]
+    fn a_paste_carries_its_files_and_names_what_it_left_out() {
+        use serde_json::json;
+        let file = json!({"path": "lx://temp/abc", "type": "text/plain", "size": 1});
+        let request = paste_request("doc", 7, "x", Some("<b>x</b>"), vec![file.clone()], true);
+        assert_eq!(
+            request,
+            json!({
+                "op": "paste", "identity": "doc", "token": 7, "text": "x", "plain": false,
+                "html": "<b>x</b>", "files": [file], "omitted": ["files"],
+            })
+        );
+        let bare = paste_request("doc", 7, "x", None, Vec::new(), false);
+        assert!(bare.get("files").is_none() && bare.get("omitted").is_none());
+    }
+
+    #[test]
+    fn what_is_past_its_cap_or_the_request_budget_is_left_out_and_named() {
+        use serde_json::json;
+        let left = |text: &str, html: &str, files_omitted| {
+            let request = paste_request("doc", 1, text, Some(html), Vec::new(), files_omitted);
+            assert!(request.to_string().len() <= MAX_PASTE_REQUEST_BYTES);
+            let html = request.get("html").is_some();
+            (
+                request["text"] == json!(text),
+                html,
+                request["omitted"].clone(),
+            )
+        };
+        let long = "a".repeat(crate::protocol::limits::CLIPBOARD_BYTES + 1);
+        assert_eq!(left("x", &long, false), (true, false, json!(["html"])));
+        assert_eq!(left(&long, "<b>", false), (false, true, json!(["text"])));
+        // Escaped, a quote takes two bytes and a control letter six.
+        let whole = "h".repeat(crate::protocol::limits::CLIPBOARD_BYTES);
+        let quotes = "\"".repeat(crate::protocol::limits::CLIPBOARD_BYTES);
+        assert_eq!(
+            left(&quotes, &whole, true),
+            (true, false, json!(["html", "files"]))
+        );
+        let control = "\u{1}".repeat(crate::protocol::limits::CLIPBOARD_BYTES);
+        assert_eq!(
+            left(&control, "<b>", false),
+            (false, false, json!(["text", "html"]))
         );
     }
 }

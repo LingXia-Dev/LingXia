@@ -87,6 +87,59 @@ test('a handler that changes the page and lets the field undo as well is warned 
   } finally { delete globalThis.__lingxiaWarn; }
 });
 
+test('a page test plays copy and cut as the field does, with what the handler leaves to it', () => withPage(`import { copy, useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('abcd'), mode = useLocal('');
+  const heard = event => {
+    if (mode.value.includes('prevent')) event.preventDefault();
+    if (mode.value.includes('copy')) copy({ text: 'mine', html: '<b>mine</b>' });
+    if (mode.value.includes('empty')) copy('').catch(() => {});
+    if (mode.value.includes('rewrite')) text.set('xyz!');
+  };
+  return <view>
+    <textarea data-testid="f" bind={text} aria-label="A" onCopy={heard} onCut={heard} />
+    <textarea data-testid="own" bind={text} aria-label="B" />
+    <input data-testid="mode" bind={mode} aria-label="Mode" />
+    <input data-testid="pin" type="password" value="1234" aria-label="PIN" onCopy={heard} />
+  </view>;
+}
+`, screen => {
+  const at = { selection: { start: 1, end: 3 } };
+  const cases = [['', { text: 'bc' }, 'ad'], ['copy', { text: 'mine', html: '<b>mine</b>' }, 'ad'],
+    ['prevent copy', { text: 'mine', html: '<b>mine</b>' }, 'abcd'], ['prevent', null, 'abcd'], ['empty', null, 'abcd']];
+  for (const [mode, clipboard, left] of cases) {
+    screen.type(screen.getByTestId('f'), 'abcd');
+    screen.type(screen.getByTestId('mode'), mode);
+    const before = screen.clipboard.length, prevented = mode.includes('prevent');
+    assert.deepEqual(screen.copy(screen.getByTestId('f'), at), { prevented }, mode);
+    assert.equal(screen.getByTestId('f').props.inputValue, 'abcd');
+    assert.deepEqual(screen.cut(screen.getByTestId('f'), at), { prevented }, mode);
+    assert.equal(screen.getByTestId('f').props.inputValue, left, mode);
+    assert.deepEqual(screen.clipboard.slice(before), clipboard ? [clipboard, clipboard] : [], mode);
+  }
+  screen.type(screen.getByTestId('f'), 'abcd');
+  screen.type(screen.getByTestId('mode'), 'rewrite');
+  screen.cut(screen.getByTestId('f'), at);
+  assert.equal(screen.getByTestId('f').props.inputValue, 'xyz!', 'only what was copied goes');
+  screen.type(screen.getByTestId('own'), 'xyz');
+  screen.cut(screen.getByTestId('own'), at);
+  assert.deepEqual(screen.clipboard.at(-1), { text: 'yz' });
+  assert.equal(screen.getByTestId('own').props.inputValue, 'x');
+  assert.throws(() => screen.copy(screen.getByTestId('pin'), at), /password field/);
+}));
+
+test('a copy whose handler throws goes on, a cut does not', () => {
+  reset();
+  setLoudFailures(false);
+  try {
+    const onCopy = () => { throw new Error('half done'); };
+    const f = field(render(() => h('page', {}, editor({ onCopy, onCut: onCopy }))));
+    assert.equal(dispatch(f.props.onCopy, asked(0)), true);
+    assert.equal(dispatch(f.props.onCut, asked(0)), 'prevented');
+    takeActionErrors();
+  } finally { setLoudFailures(true); }
+});
+
 test('a disabled or read-only field hears no undo', () => {
   for (const props of [{ disabled: true }, { readOnly: true }]) {
     reset();
@@ -101,6 +154,9 @@ const refused = [
   [{ onRedo: none }, 'onRedo={() => {}}', 'onRedo needs onUndo: who takes redo takes undo'],
   [{ canUndo: false }, 'canUndo={false}', 'canUndo needs onUndo; without it the field knows its own steps'],
   [{ canRedo: true }, 'canRedo', 'canRedo needs onRedo; without it the field knows its own steps'],
+  [{ canCopy: true }, 'canCopy', 'canCopy needs onCopy or onCut'],
+  [{ keys: { 'Mod+C': none } }, "keys={{ 'Mod+C': () => {} }}", 'Mod+C is not a key of the field; use onCopy'],
+  [{ keys: { 'Mod+X': none } }, "keys={{ 'Mod+X': () => {} }}", 'Mod+X is not a key of the field; use onCut'],
   [{ keys: { 'Mod+Z': none } }, "keys={{ 'Mod+Z': () => {} }}", 'Mod+Z is not a key of the field; use onUndo (Mod+Shift+Z: onRedo)'],
 ];
 test('half of an undo, and an editing chord as a key, are refused where they are written and where they are forwarded', () => {

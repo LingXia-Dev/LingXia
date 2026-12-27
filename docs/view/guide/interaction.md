@@ -442,8 +442,10 @@ From a handler, `haptics(kind = 'selection')` plays a pulse with the frame the h
 came to rest; `'short'` and `'long'` are vibrations, as Logic's `lx.device.haptics(kind)` names them.
 After an `await` or from a timer it plays nothing (`VIEW_HAPTIC` in a dev build); a pulse for a result is
 Logic's `lx.device.haptics()`.
-`copy(text)` puts text on the system clipboard and settles once it is there, rejecting as an action does
-when the platform refuses.
+`copy(text)` puts text on the system clipboard, and `copy({ text, html })` also `html` for apps that take
+formatting (HarmonyOS leaves it out), up to 2 MiB each. It settles once it is there, and rejects with
+`E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
+`lx.clipboard` is what Logic calls; its mocks do not see `copy`.
 
 ## Dialogs, popovers and menus
 

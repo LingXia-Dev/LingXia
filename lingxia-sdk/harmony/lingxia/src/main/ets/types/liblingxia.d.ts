@@ -731,6 +731,8 @@ declare module 'liblingxia.so' {
   export function gpuPageTextMenuDismissed(token: number): void;
   /** Answers `gpuPageEvent(0, 'readClipboard', id)`: whether the clipboard says it holds text, and the text. */
   export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string): void;
+  /** Answers a `copy` event, whose token is the request's id: whether the clipboard took it. */
+  export function gpuPageCopied(requestId: string, written: boolean): void;
   export function gpuPageAutofillText(token: number, identity: string, text: string): void;
   export function gpuPageAutofillSubmit(token: number, identity: string): void;
   export function gpuPageKeyboardReturns(token: number): boolean;

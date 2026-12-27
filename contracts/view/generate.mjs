@@ -1138,7 +1138,7 @@ ${[...options('input-keyboard'), ...options('enter-key-hint'), ...options('auto-
   ...Object.entries(keys).map(([name, key]) => `    public static final String KEY_${constant(name)} = ${JSON.stringify(key)};`)].join('\n')}
 
     /** The core's editor limits; an input mirror holds itself to them. */
-${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static final int LIMIT_${constant(name)} = ${schema.limits[name]};`).join('\n')}
+${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'clipboardBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static final int LIMIT_${constant(name)} = ${schema.limits[name]};`).join('\n')}
 
     /** The Android autofill hint for an HTML autocomplete token, or null. */
     public static String autofillHint(String token) {
@@ -1568,7 +1568,7 @@ ${structs.join('\n\n')}
 public enum GpuFrameInputLimits {
     public static let maxSafeInteger: UInt64 = 9_007_199_254_740_991
     public static let minSafeInteger: Int64 = -9_007_199_254_740_991
-${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static let ${name} = ${schema.limits[name]}`).join('\n')}
+${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'clipboardBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static let ${name} = ${schema.limits[name]}`).join('\n')}
 }
 
 /// A JSON key named at run time, for request encoders.

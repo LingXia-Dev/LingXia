@@ -98,8 +98,11 @@ fn input_behind_a_key_waits_for_an_editor_that_was_there_all_along() {
 }
 
 #[test]
-fn input_behind_an_undo_waits_for_the_editor_its_handler_leads_to() {
-    for (name, op, handlers) in [("test-hold-undo", "undo", "onUndo:go,onRedo:go")] {
+fn input_behind_a_command_waits_for_the_editor_its_handler_leads_to() {
+    for (name, op, handlers) in [
+        ("test-hold-undo", "undo", "onUndo:go,onRedo:go"),
+        ("test-hold-cut", "cut", "onCut:go"),
+    ] {
         let page = format!(
             "function render(){{const next=useEditor();const go=e=>{{e.preventDefault();next.focus()}};return h('page',{{}},h('textarea',{{'data-testid':'a',value:'x',autoFocus:true,'aria-label':'A',{handlers}}}),h('textarea',{{'data-testid':'b',value:'',ref:next,'aria-label':'B'}}))}}"
         );

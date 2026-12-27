@@ -5,7 +5,8 @@ pub(crate) struct Paste {
     pub text: String,
     pub html: Option<String>,
     pub plain: bool,
-    /// The platform left the html out to keep the request in budget.
+    /// The platform left it out to keep the request in budget.
+    pub text_omitted: bool,
     pub html_omitted: bool,
     pub files: Vec<crate::session::files::HostFile>,
     /// The platform could not copy some files.
@@ -339,20 +340,18 @@ impl ViewSession {
             .is_some())
     }
 
-    /// Undo or redo in an editor as its platform's key would, focusing it first.
-    pub fn history_editor(
+    /// A command in an editor as its platform's key or menu would ask for it, focusing it first.
+    pub fn command_editor(
         &mut self,
         generation: lifecycle::CommitTicket,
         identity: &str,
-        redo: bool,
+        command: crate::text::input::Edit,
     ) -> Result<bool, String> {
-        use crate::text::input::Edit;
         let Some(focused) = self.focus_input(generation, identity)? else {
             return Ok(false);
         };
-        let edit = if redo { Edit::Redo } else { Edit::Undo };
         Ok(self
-            .edit_input(focused.token, identity, &[edit], false)?
+            .edit_input(focused.token, identity, &[command], false)?
             .is_some())
     }
 
@@ -416,8 +415,7 @@ impl ViewSession {
             return Ok(None);
         }
         // A command the page hears answers for itself alone, not for the edits it came with.
-        let command = |edit: &Edit| edit.history().is_some();
-        let (before, edits) = edits.split_at(edits.iter().position(command).unwrap_or(0));
+        let (before, edits) = edits.split_at(edits.iter().position(Edit::command).unwrap_or(0));
         if before
             .iter()
             .any(|edit| !matches!(edit, Edit::FinishComposition))
@@ -428,32 +426,39 @@ impl ViewSession {
         let mut edits = edits.to_vec();
         // A keyboard may end its composition with the key; a key the page hears finds none.
         let key = edits.split_last().and_then(|(last, before)| {
-            let ends = |edit| matches!(edit, &crate::text::input::Edit::FinishComposition);
+            let ends = |edit| matches!(edit, &Edit::FinishComposition);
             last.key().filter(|_| hears && before.iter().all(ends))
         });
         // A read-only editor keeps its text: the caret and the selection still move.
         if self.read_only(identity) {
-            use crate::text::{caret::Act, input::Edit};
+            use crate::text::caret::Act;
             edits.retain(|edit| match edit {
                 Edit::Move(motion) => motion.act != Act::Delete,
-                Edit::Focus | Edit::Blur | Edit::Selection { .. } | Edit::SelectAll => true,
+                Edit::Focus
+                | Edit::Blur
+                | Edit::Selection { .. }
+                | Edit::SelectAll
+                | Edit::Copy => true,
                 _ => false,
             });
         }
         if submit {
-            edits.push(crate::text::input::Edit::FinishComposition);
+            edits.push(Edit::FinishComposition);
         }
         let heard = key.map_or(Ok(0), |key| self.hear_edit(identity, key))?;
         self.key_heard = heard != 0;
         let mut taken = heard == 2;
         if let Some(handle) = edits
             .iter()
-            .find_map(crate::text::input::Edit::history)
+            .find_map(Edit::history)
             .and_then(|redo| inputs.history_handler(identity, redo))
         {
             let outcome = self.hear_command(handle, identity)?;
             self.key_heard = outcome != 0;
             taken = outcome == 2;
+        }
+        if let Some(cut) = edits.iter().find_map(Edit::copy) {
+            self.key_heard = self.copy_edit(token, identity, cut)?;
         }
         let committed = if taken {
             None
@@ -659,6 +664,7 @@ impl ViewSession {
             text,
             html,
             plain,
+            text_omitted,
             html_omitted,
             files,
             files_omitted,
@@ -667,10 +673,6 @@ impl ViewSession {
         if !self.inputs.valid(identity, token) || self.read_only(identity) {
             return Ok(None);
         }
-        if text.len() > crate::text::input::MAX_TEXT_BYTES {
-            log::error!(target: "lingxia_view", "editor {identity} left out a paste of {} bytes", text.len());
-            return self.edit_input(token, identity, &[], false);
-        }
         let Some((handle, multiline, secure, [start, end])) = self.inputs.paste_target(identity)
         else {
             return Ok(None);
@@ -678,6 +680,10 @@ impl ViewSession {
         let mut handled = false;
         if let Some(handle) = handle.filter(|_| self.presented_commit(self.generation)) {
             let mut omitted = Vec::new();
+            let text_fits = text.len() <= crate::protocol::limits::CLIPBOARD_BYTES;
+            if text_omitted || !text_fits {
+                omitted.push("text");
+            }
             if html_omitted && !plain && !secure {
                 omitted.push("html");
             }
@@ -689,14 +695,14 @@ impl ViewSession {
             let html = html
                 .filter(|_| !plain && !secure && !html_omitted)
                 .filter(|html| {
-                    let fits = html.len() <= crate::protocol::limits::PASTE_HTML_BYTES;
+                    let fits = html.len() <= crate::protocol::limits::CLIPBOARD_BYTES;
                     if !fits {
                         omitted.push("html");
                     }
                     fits
                 });
             let payload = serde_json::json!({
-                "text": text,
+                "text": if text_fits { text.as_str() } else { "" },
                 "html": html,
                 "selection": [start, end],
                 "plain": plain,
@@ -717,9 +723,13 @@ impl ViewSession {
             }
             handled = outcome == 1;
         }
+        let too_long = text.len() > crate::text::input::MAX_TEXT_BYTES;
+        if too_long {
+            log::error!(target: "lingxia_view", "editor {identity} left out a paste of {} bytes", text.len());
+        }
         // A picture-only paste, or one whose files all failed, inserts nothing: an empty
         // replace would delete the selection.
-        if text.is_empty() {
+        if text.is_empty() || too_long {
             let mut reply = self.edit_input(token, identity, &[Edit::FinishComposition], false)?;
             if handled && let Some(reply) = &mut reply {
                 reply.needs_view_render = true;

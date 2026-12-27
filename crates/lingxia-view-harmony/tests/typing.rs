@@ -24,8 +24,6 @@ fn ops(asks: Asks) -> Vec<Value> {
     match asks {
         Asks::Edits(edits) => edits,
         Asks::Submit => vec![json!("submit")],
-        Asks::Copy(text) => vec![json!({ "copy": text })],
-        Asks::Cut(text) => vec![json!({ "cut": text })],
         Asks::Paste => vec![json!("paste")],
         Asks::Nothing => Vec::new(),
     }
@@ -257,30 +255,23 @@ fn the_input_method_s_own_buttons_are_the_same_commands() {
 }
 
 #[test]
-fn copy_and_cut_take_the_selection_but_never_from_a_password() {
-    let copied = |field: &mut Mirror, action| ops(take(field, Typed::Menu(action)));
-    let mut field = selected("a\u{1f600}b", 3, 1);
+fn copy_and_cut_ask_the_core_with_nothing_selected_but_never_from_a_password() {
+    let asked = |field: &mut Mirror, action| ops(take(field, Typed::Menu(action)));
+    let mut field = mirror(1, "ab");
+    assert_eq!(asked(&mut field, MenuAction::Copy), [json!({"op": "copy"})]);
+    assert!(!field.moved, "a copy changes nothing");
+    assert_eq!(asked(&mut field, MenuAction::Cut), [json!({"op": "cut"})]);
+    assert!(field.moved, "what is typed waits behind it");
     assert_eq!(
-        copied(&mut field, MenuAction::Copy),
-        [json!({"copy": "\u{1f600}"})]
-    );
-    assert_eq!(field.text.len(), 4);
-    assert_eq!(
-        copied(&mut field, MenuAction::Cut),
-        [json!({"cut": "\u{1f600}"})]
-    );
-    assert_eq!(field.text.len(), 4, "it goes once the clipboard has it");
-    (field.anchor, field.focus) = (1, 1);
-    assert!(
-        copied(&mut field, MenuAction::Copy).is_empty(),
-        "no selection"
+        field.text.len(),
+        2,
+        "the text goes once the clipboard has it"
     );
     let mut secret = selected("abc", 0, 3);
     secret.secure = true;
     for action in [MenuAction::Copy, MenuAction::Cut] {
-        assert!(copied(&mut secret, action).is_empty(), "{action:?}");
+        assert!(asked(&mut secret, action).is_empty(), "{action:?}");
     }
-    assert_eq!(secret.text.len(), 3);
 }
 
 #[test]
@@ -305,28 +296,6 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
         "the bar has the system's button"
     );
     assert_eq!(paste(Clipboard::Empty), (Next::Nothing, false, 0));
-}
-
-#[test]
-fn a_cut_removes_only_what_the_clipboard_took() {
-    let cut = |clipboard, at: [u32; 2]| {
-        let mut field = selected("abcd", 1, 3);
-        let asked = field.ask_clipboard();
-        (field.anchor, field.focus) = (at[0], at[1]);
-        let next = field.cut(asked, "bc".into(), clipboard);
-        (next, String::from_utf16(&field.text).unwrap())
-    };
-    let took = || Clipboard::Text("bc".into());
-    assert_eq!(
-        cut(took(), [1, 3]),
-        (Next::Edits(vec![removal()]), "ad".into())
-    );
-    assert_eq!(
-        cut(Clipboard::Empty, [1, 3]),
-        (Next::Nothing, "abcd".into())
-    );
-    let moved = cut(took(), [0, 1]);
-    assert_eq!(moved, (Next::Nothing, "abcd".into()), "no longer selected");
 }
 
 #[test]

@@ -3,7 +3,7 @@
  * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
  * `@lingxia/view/testing`.
  */
-import type { Env, HapticKind, KeyCommandName, PageChannel } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, KeyCommandName, PageChannel } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -91,6 +91,10 @@ export interface Screen {
   undo(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Redo asked for in an editor; as `undo`. */
   redo(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Copy asked for in an editor: its `onCopy` hears it first, then, unless it prevented that or called `copy()`, the selected text lands on `clipboard`. `selection` as in `paste`. */
+  copy(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
+  /** Cut asked for in an editor: as `copy` with its `onCut`, and unprevented the selected text then goes as `onChange`. */
+  cut(node: WireNode, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
@@ -142,8 +146,8 @@ export interface Screen {
   lastRender(): { nodes: number; components: number };
   /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
   takeRequests(): Array<{ kind: string; [field: string]: unknown }>;
-  /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
-  readonly clipboard: readonly string[];
+  /** What went on the clipboard, by the page's `copy` or a field's own, oldest first; each succeeds. */
+  readonly clipboard: readonly ClipboardContent[];
 }
 
 /** A phone: 390×844 light, ltr, `en-US`, coarse pointer, no insets; `overrides` replace fields. */

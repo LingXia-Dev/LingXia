@@ -492,8 +492,8 @@ mod bridge {
         fn gpu_pages_chrome_snapshot(token: i64, generation: u64);
         #[swift_bridge(swift_name = "GpuPages.claim")]
         fn gpu_pages_claim(token: i64, exclusive: bool);
-        #[swift_bridge(swift_name = "GpuPages.copyText")]
-        fn gpu_pages_copy_text(text: &str);
+        #[swift_bridge(swift_name = "GpuPages.copy")]
+        fn gpu_pages_copy(text: &str, html: &str) -> bool;
         #[swift_bridge(swift_name = "GpuPages.accessibilityEvent")]
         fn gpu_pages_accessibility_event(token: i64, kind: u8, id: u32, text: &str);
 
@@ -1098,7 +1098,7 @@ fn gpu_page_copy_selection(token: i64) {
     with_page(token, |page| {
         page.host().copy_text_selection(|text| {
             if let Some(text) = text {
-                bridge::gpu_pages_copy_text(&text);
+                bridge::gpu_pages_copy(&text, "");
             }
         })
     });
@@ -1583,8 +1583,8 @@ mod live {
         fn claim(&self, token: i64, exclusive: bool) {
             super::bridge::gpu_pages_claim(token, exclusive);
         }
-        fn copy_text(&self, text: &str) {
-            super::bridge::gpu_pages_copy_text(text);
+        fn copy(&self, text: &str, html: Option<&str>) -> bool {
+            super::bridge::gpu_pages_copy(text, html.unwrap_or_default())
         }
         fn accessibility_event(&self, token: i64, kind: u8, id: u32, text: &str) {
             super::bridge::gpu_pages_accessibility_event(token, kind, id, text);

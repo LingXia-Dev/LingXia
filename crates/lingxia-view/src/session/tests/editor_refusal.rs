@@ -13,8 +13,12 @@ pub(super) struct Field {
 impl Field {
     /// A page with one editor of `props`, focused; `v` is its cell, `log` a second one.
     pub(super) fn open(name: &'static str, start: &str, props: &str) -> Self {
+        Self::open_as("textarea", name, start, props)
+    }
+
+    pub(super) fn open_as(tag: &str, name: &'static str, start: &str, props: &str) -> Self {
         let page = format!(
-            "function render(){{const v=useLocal('{start}'),log=useLocal('');const say=s=>log.set(log.value+s+' ');return h('page',{{}},h('textarea',{{'data-testid':'q','aria-label':'Q',{props}}}),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'cell'}},v.value||'-'))}}"
+            "function render(){{const v=useLocal('{start}'),log=useLocal('');const say=s=>log.set(log.value+s+' ');return h('page',{{}},h('{tag}',{{'data-testid':'q','aria-label':'Q',{props}}}),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'cell'}},v.value||'-'))}}"
         );
         let bench = Bench::with(name, &page);
         let (identity, token) = bench.focus("q");
@@ -28,6 +32,13 @@ impl Field {
 
     fn request(&self, edits: Value) -> Value {
         json!({"op":"edit","identity":self.identity,"token":self.token,"submit":false,"edits":edits})
+    }
+
+    /// `request` about this editor.
+    pub(super) fn ask(&self, mut request: Value) -> Value {
+        request["identity"] = self.identity.clone();
+        request["token"] = self.token.clone();
+        self.bench.ask(request)
     }
 
     /// The editor's state in the reply.

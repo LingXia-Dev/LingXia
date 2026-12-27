@@ -18,7 +18,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `transitionMs` | 10000 | Longest transition duration or delay, in milliseconds. |
 | `evalBudgetMs` | 100 | CPU-time budget for one View render or callback. A render that finishes past it is kept and warned about (`VIEW_OVERRUN`); a callback past it keeps its effects. |
 | `editorTextBytes` | 65536 (64 KiB) | Text one editor holds, as UTF-8. |
-| `pasteHtmlBytes` | 2097152 (2 MiB) | The HTML flavor an `onPaste` event carries; a larger one is listed in `omitted`. |
+| `clipboardBytes` | 2097152 (2 MiB) | The text and the HTML of one `copy()`, each, and of an `onPaste` event, where a larger one is listed in `omitted`. |
 | `transferFiles` | 64 | Files one paste or drop carries; the platform leaves the rest out and names `files` in `omitted`. |
 | `textBytes` | 65536 (64 KiB) | Text of one node, as UTF-8; a `<text>` with `<span>` and `<link>` runs counts all of them together. |
 | `identifierBytes` | 256 | One `key` or `data-testid`, as UTF-8. |

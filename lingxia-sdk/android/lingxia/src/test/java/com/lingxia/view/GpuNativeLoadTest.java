@@ -77,7 +77,7 @@ public class GpuNativeLoadTest {
         volatile String failure;
         public void recovery(int message, int action, boolean retained, String error, String detail) { if (message >= 0) failure = error; }
         final ArrayList<String> copied = new ArrayList<>();
-        public void copyText(String text) { copied.add(text); }
+        public void copy(String text, String html, long done) { copied.add(text); GpuView.nativeCopied(done, true); }
         public void revealed(boolean hold) { }
         /** Frames presented when each cover came off. */
         final ArrayList<Integer> uncovered = new ArrayList<>();

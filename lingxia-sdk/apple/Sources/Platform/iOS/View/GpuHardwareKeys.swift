@@ -141,6 +141,18 @@ extension GpuPageView {
         }
     }
 
+    /// The editing command a chord is.
+    private static func command(_ chord: Int64) -> GpuFrameMenuAction? {
+        switch chord {
+        case 0x20_005A: .undo
+        case 0x40_005A: .redo
+        case 0x20_0043: .copy
+        case 0x20_0058: .cut
+        case 0x20_0056: .paste
+        default: nil
+        }
+    }
+
     /// Left, Right or Delete at an end of the text, and Shift with Up or Down.
     private static func leaves(_ editor: GpuEditorMirror, _ pressed: UIKey) -> Bool {
         let flags = pressed.modifierFlags.intersection([.command, .control, .alternate, .shift])
@@ -198,8 +210,11 @@ extension GpuPageView {
                 }
                 return true
             }
-            if let chord = Self.chordCode(pressed), chord & 0x1F_FFFF == 0x5A {
-                editor.history(undo: chord < 0x40_0000)
+            if let chord = Self.chordCode(pressed), let command = Self.command(chord),
+               // A credential field takes the paste itself, as it does what the system fills in.
+               command != .paste || credentials.focused == nil {
+                credentials.followCore()
+                runEditorAction(command)
                 return true
             }
             // A credential field keeps its caret keys, except where an editor's `keys` may hear them.

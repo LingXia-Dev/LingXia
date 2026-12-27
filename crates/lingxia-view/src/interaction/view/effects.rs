@@ -310,11 +310,11 @@ pub enum Dispatch {
         commit: CommitTicket,
         identity: String,
     },
-    /// Automation's undo or redo in a text editor.
-    EditorHistory {
+    /// Automation's undo, redo, copy or cut in a text editor.
+    EditorCommand {
         commit: CommitTicket,
         identity: String,
-        redo: bool,
+        key: Key,
     },
     /// Automation's `blur()`, or keyboard focus moving off the editor: the session blurs it
     /// when it holds focus.

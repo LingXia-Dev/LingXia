@@ -6,7 +6,7 @@ import { BusinessError, commonEventManager, pasteboard } from '@kit.BasicService
 import { LxLog } from '../app/LxLog';
 import { GpuFrameTextMenu } from './generated/GpuFrame';
 import {
-  gpuPageClipboardRead, gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
+  gpuPageClipboardRead, gpuPageCopied, gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
 } from 'liblingxia.so';
 import { webview } from '@kit.ArkWeb';
 import { WebViewManager } from '../lxapp/WebViewBridge';
@@ -242,13 +242,9 @@ export class GpuPages {
   /** `gpuPageEvent(token, kind, payload)` from Rust; tokens are decimal strings. */
   static event(tokenText: string, kind: string, payload: string): boolean {
     const token = Number.parseInt(tokenText);
-    if (kind === 'copy') {
-      GpuPages.copy(payload);
-      return true;
-    }
     // Both are answered, by what stands in place of a page's token.
-    if (kind === 'cut') {
-      GpuPages.cut(tokenText, payload);
+    if (kind === 'copy') {
+      GpuPages.copy(tokenText, payload);
       return true;
     }
     if (kind === 'readClipboard') {
@@ -584,20 +580,16 @@ export class GpuPages {
     }
   }
 
-  private static async copy(text: string): Promise<boolean> {
+  private static async copy(requestId: string, text: string): Promise<void> {
+    let written = false;
     try {
       await pasteboard.getSystemPasteboard()
         .setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
-      return true;
+      written = true;
     } catch (error) {
       LxLog.e(TAG, `copy failed: ${(error as BusinessError)?.message ?? error}`);
-      return false;
     }
-  }
-
-  private static async cut(requestId: string, text: string): Promise<void> {
-    const copied = await GpuPages.copy(text);
-    gpuPageClipboardRead(requestId, copied, copied ? text : '');
+    gpuPageCopied(requestId, written);
   }
 
   /** What the clipboard holds is told to anyone; the text itself only after a `PasteButton` press. */

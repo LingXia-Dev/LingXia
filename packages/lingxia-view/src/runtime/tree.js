@@ -312,7 +312,7 @@ function keyEvent(payload, timeStamp) {
   }, `keys.${key}`);
 }
 
-// Undo or redo asked for in an editor; `name` is its handler's.
+// A command asked for in an editor; `name` is its handler's.
 function commandEvent(payload, timeStamp, name) {
   const { selection } = JSON.parse(payload);
   return cancelable({
@@ -324,7 +324,9 @@ const cancelEvent = ({ kind, site }, value, timeStamp) => kind === 'paste' ? pas
   : kind === 'key' ? keyEvent(value, timeStamp)
   : kind === 'command' ? commandEvent(value, timeStamp, site[0]) : null;
 // What `preventDefault()` does for each of them, as a failing handler is told.
-const refusals = { key: 'keep the key from the editor', paste: 'take the paste', onUndo: 'take the undo', onRedo: 'take the redo' };
+const refusals = { key: 'keep the key from the editor', paste: 'take the paste', onUndo: 'take the undo', onRedo: 'take the redo', onCopy: 'take the copy', onCut: 'take the cut' };
+// What the field does as well when a handler that changed the page prevented nothing.
+const repeats = { onUndo: 'undoes', onRedo: 'redoes' };
 
 const where = ({ site }) => site
   ? `${site[0]} of <${site[1]}${typeof site[2] === 'string' ? ` data-testid="${site[2]}"` : ''}>` : 'A handler';
@@ -342,14 +344,14 @@ export function dispatch(handle, value, timeStamp, detail) {
     const epoch = actionEpochNow();
     hapticTurn(true);
     cancel = cancelEvent(entry, value, timeStamp);
-    const written = entry.kind === 'command' && globalThis.__lingxiaWarn ? new Map(page.updates) : null;
+    const written = entry.kind === 'command' && repeats[entry.site[0]] && globalThis.__lingxiaWarn ? new Map(page.updates) : null;
     const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
       : cancel ? entry.callback(cancel.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
     if (cancel) { cancel.state.open = false; refuseBoolean(result, where(entry), refusals[entry.kind] ?? refusals[entry.site[0]]); }
     if (written && !cancel.state.prevented && [...page.updates].some(([cell, next]) => !written.has(cell) || !Object.is(written.get(cell), next)))
-      globalThis.__lingxiaWarn(`VIEW_INPUT: ${entry.site[0]} changed the page and the field ${entry.site[0] === 'onUndo' ? 'undoes' : 'redoes'} as well; call event.preventDefault()`);
+      globalThis.__lingxiaWarn(`VIEW_INPUT: ${entry.site[0]} changed the page and the field ${repeats[entry.site[0]]} as well; call event.preventDefault()`);
     hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
       // A cancel is not a failure: a handler that awaits a hook its component no longer has ends here.
@@ -372,8 +374,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     resetHaptic();
     if (!entry.isolated && loudFailures()) throw error;
     // What it prevented before it threw stays prevented, as in a browser. A command that threw is
-    // half done, so the editor's own must not follow it.
-    const ran = cancel?.state.prevented || entry.kind === 'command' ? 'prevented' : true;
+    // half done, so the editor's own must not follow it; a copy harms nothing.
+    const ran = cancel?.state.prevented || (entry.kind === 'command' && entry.site[0] !== 'onCopy') ? 'prevented' : true;
     if (cancel) cancel.state.open = false;
     if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return ran; }
     for (const [cell, kept] of previous) page.updates.set(cell, kept);

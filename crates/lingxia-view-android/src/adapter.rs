@@ -1326,17 +1326,31 @@ impl HostEvents for AndroidAdapter {
             Ok(())
         })
     }
-    fn copy_text(&self, text: &str) {
-        self.java(|env, platform| {
-            let text = env.new_string(text)?;
+    fn write_clipboard(&self, content: &ClipboardContent, done: ClipboardDone) {
+        // Java hands it back once, through `nativeCopied`.
+        let done = Box::into_raw(Box::new(done));
+        let handed = self.java(|env, platform| {
+            let text = env.new_string(&content.text)?;
+            let html = match &content.html {
+                Some(html) => JObject::from(env.new_string(html)?),
+                None => JObject::null(),
+            };
             env.call_method(
                 platform,
-                jni_str!("copyText"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&text)],
+                jni_str!("copy"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;J)V"),
+                &[
+                    JValue::Object(&text),
+                    JValue::Object(&html),
+                    JValue::Long(done as i64),
+                ],
             )?;
-            Ok(())
-        })
+            Ok(true)
+        });
+        if !handed {
+            // SAFETY: the call never reached Java, so the box is still ours.
+            drop(unsafe { Box::from_raw(done) });
+        }
     }
     fn warn(&self, message: &str) {
         log(message);

@@ -53,6 +53,9 @@ struct Entry {
     /// `onUndo` and `onRedo`, and whether the page offers each: its steps, not the editor's.
     on_history: [Option<u64>; 2],
     offers_history: [bool; 2],
+    /// `onCopy` and `onCut`, and whether the page says the menus offer what it hears.
+    on_copy: [Option<u64>; 2],
+    offers_copy: Option<bool>,
     /// A `<textarea>`: a paste keeps its line breaks.
     multiline: bool,
     secure: bool,
@@ -67,6 +70,7 @@ impl Entry {
     /// except for a composition, which the editor takes back itself.
     fn state(&self) -> crate::text::input::Snapshot {
         let mut state = self.editor.snapshot();
+        [state.can_copy, state.can_cut] = self.on_copy.map(|handler| handler.and(self.offers_copy));
         if !self.editor.preedit_changed() {
             let own = [&mut state.can_undo, &mut state.can_redo];
             for (own, (handler, offered)) in own
@@ -373,6 +377,8 @@ impl Inputs {
                         on_paste: None,
                         on_history: [None; 2],
                         offers_history: [true; 2],
+                        on_copy: [None; 2],
+                        offers_copy: None,
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
@@ -414,13 +420,15 @@ impl Inputs {
                 .iter()
                 .find(|(id, _)| *id == field::ON_PASTE)
                 .and_then(|(_, v)| v.as_u64());
-            entry.on_history = [field::ON_UNDO, field::ON_REDO].map(|handler| {
-                record
-                    .fields
-                    .iter()
-                    .find(|(id, _)| *id == handler)
-                    .and_then(|(_, v)| v.as_u64())
-            });
+            let handler = |prop| {
+                let mut fields = record.fields.iter();
+                fields
+                    .find(|(id, _)| *id == prop)
+                    .and_then(|(_, value)| value.as_u64())
+            };
+            entry.on_history = [field::ON_UNDO, field::ON_REDO].map(handler);
+            entry.on_copy = [field::ON_COPY, field::ON_CUT].map(handler);
+            entry.offers_copy = record.number(field::CAN_COPY).map(|can| can != 0.0);
             entry.offers_history =
                 [field::CAN_UNDO, field::CAN_REDO].map(|can| record.number(can) != Some(0.0));
             entry.multiline = record.tag == tag::TEXTAREA;
@@ -911,6 +919,22 @@ impl Inputs {
         let entry = self.entries.get(id)?;
         let selection = ordered(entry.editor.snapshot().selection);
         Some((entry.on_paste, entry.multiline, entry.secure, selection))
+    }
+
+    /// What a copy or `cut` in editor `id` finds: its handler, the selected text and where it is.
+    /// `None` when there is nothing to do, or nothing that may leave the editor.
+    pub(crate) fn copied(&self, id: &str, cut: bool) -> Option<(Option<u64>, String, [u32; 2])> {
+        let entry = self.entries.get(id).filter(|entry| !entry.secure)?;
+        let range = ordered(entry.editor.snapshot().selection);
+        let text = self.text_between(id, range)?;
+        let handler = entry.on_copy[usize::from(cut)];
+        (handler.is_some() || !text.is_empty()).then_some((handler, text, range))
+    }
+
+    /// The text of editor `id` between two UTF-16 offsets.
+    pub(crate) fn text_between(&self, id: &str, [start, end]: [u32; 2]) -> Option<String> {
+        let units: Vec<u16> = self.entries.get(id)?.editor.text().encode_utf16().collect();
+        String::from_utf16(units.get(start as usize..end as usize)?).ok()
     }
 
     /// The handler editor `id` has for undo or `redo`; `None` while a composition is what an undo

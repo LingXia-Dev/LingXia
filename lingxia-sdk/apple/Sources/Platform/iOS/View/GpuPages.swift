@@ -2,6 +2,7 @@ import Foundation
 #if os(iOS)
 import UIKit
 import QuartzCore
+import UniformTypeIdentifiers
 import CLingXiaRustAPI
 
 /// A GPU page's view. Rust owns the page; this view reports its measurements
@@ -1374,9 +1375,17 @@ public enum GpuPages {
         MainActor.assumeIsolated { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
     }
 
-    static func copyText(text: RustStr) {
-        let text = text.toString()
-        MainActor.assumeIsolated { UIPasteboard.general.string = text }
+    static func copy(text: RustStr, html: RustStr) -> Bool {
+        let (text, html) = (text.toString(), html.toString())
+        return MainActor.assumeIsolated {
+            var item: [String: Any] = [UTType.utf8PlainText.identifier: text]
+            if !html.isEmpty { item[UTType.html.identifier] = Data(GpuClipboardHtml.written(html).utf8) }
+            let board = UIPasteboard.general
+            // UIKit says nothing of a write that did not happen, but counts those that did.
+            let count = board.changeCount
+            board.setItems([item])
+            return board.changeCount != count
+        }
     }
 
     static func imePresented(token: Int64, generation: UInt64, node: RustStr) {

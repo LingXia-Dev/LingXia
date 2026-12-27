@@ -1,8 +1,9 @@
-//! Accessibility Copy, Cut and Paste on an editor: the selection goes to the platform
-//! clipboard and the text change runs through the same edit path as SetText.
+//! Accessibility Copy, Cut and Paste on an editor. Copy and Cut are the editor's own commands, which
+//! the page may hear; pasted text runs through the same edit path as SetText.
 use super::ViewHost;
 use crate::interaction::view::{AccessibilityAction, Effect};
 use crate::platform::PlatformAdapter;
+use crate::text::input::Edit;
 
 /// `text` split at UTF-16 offsets `start..end`, clamped to whole characters.
 fn split(text: &str, start: u32, end: u32) -> (&str, &str, &str) {
@@ -45,7 +46,26 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return Some(false);
         };
         let [start, end] = edit.selection;
-        let (before, selected, after) = split(&edit.text, start, end);
+        let (before, _, after) = split(&edit.text, start, end);
+        let command = match action {
+            AccessibilityAction::Copy => Some(Edit::Copy),
+            AccessibilityAction::Cut => Some(Edit::Cut),
+            _ => None,
+        };
+        if let Some(command) = command {
+            let offered = if command.copy() == Some(true) {
+                let writable = input.enabled && !input.attributes.read_only;
+                writable && edit.can_cut.unwrap_or(start != end)
+            } else {
+                edit.can_copy.unwrap_or(start != end)
+            };
+            if offered {
+                let identity = snapshot.frame.nodes[index].identity.to_string();
+                let (page, commit) = (self.inner.lifecycle.page(), snapshot.generation);
+                self.inner.command_editor(page, commit, identity, command);
+            }
+            return Some(offered);
+        }
         let replace = |inserted: &str| {
             let caret = (before.encode_utf16().count() + inserted.encode_utf16().count()) as i32;
             vec![
@@ -64,14 +84,6 @@ impl<A: PlatformAdapter> ViewHost<A> {
             ]
         };
         let effects = match action {
-            AccessibilityAction::Copy if !selected.is_empty() => {
-                self.adapter().copy_text(selected);
-                return Some(true);
-            }
-            AccessibilityAction::Cut if input.enabled && !selected.is_empty() => {
-                self.adapter().copy_text(selected);
-                replace("")
-            }
             AccessibilityAction::Paste(text)
                 if input.enabled && text.len() <= crate::text::input::MAX_TEXT_BYTES =>
             {

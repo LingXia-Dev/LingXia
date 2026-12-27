@@ -134,6 +134,7 @@ export const facts = new Map([
   ['Video.canSeek', 'the player accepts seeks'],
   ['canUndo', 'there is a step to undo'],
   ['canRedo', 'there is a step to redo'],
+  ['canCopy', 'there is something to copy'],
   ['hasMore', 'the source has rows beyond those loaded'],
   ['hasMedia', 'the message carries a picture or video'],
   ['canSaveAs', 'the source supplies a saveAs handler'],
@@ -229,6 +230,8 @@ export const sharedEvents = new Map([
   ['onPointer', ['PointerInputEvent', "the web's PointerEvent has another shape"]],
   ['onUndo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onRedo', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onCopy', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
+  ['onCut', ['EditorCommandEvent', 'the commands of a text field carry one shape']],
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 

@@ -9,7 +9,7 @@ use super::lifecycle::{
 };
 use crate::interaction::frame::PresentedFrame;
 use crate::interaction::view::{AccessibilityAction, Key, Pointer, ViewInteraction};
-use crate::platform::{FrameEnvironment, PlatformAdapter};
+use crate::platform::{ClipboardContent, ClipboardDone, FrameEnvironment, PlatformAdapter};
 use crate::semantics::projection::Projection;
 use crate::{ImageSource, ViewPageId};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -57,8 +57,8 @@ mod webview;
 mod worker;
 
 /// Largest input-method request [`ViewHost::input`] accepts, in bytes.
-pub use super::input_protocol::MAX_PASTE_REQUEST_BYTES;
 pub use super::input_protocol::MAX_REQUEST_BYTES as MAX_INPUT_REQUEST_BYTES;
+pub use super::input_protocol::{MAX_PASTE_REQUEST_BYTES, paste_request};
 pub use bridge::BridgeUpdate;
 pub(crate) use frame_stats::SPARK as HUD_SPARK;
 pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
@@ -508,6 +508,8 @@ struct Main<F> {
     inputs_in_flight: u32,
     /// How many input-method requests went to the worker.
     requests_sent: u64,
+    /// Cuts whose text the clipboard does not have yet, by id.
+    cuts: std::collections::HashMap<u32, dispatch::Asked>,
     /// The session's `text_changes` as of the newest reply, and of the last one the platform took.
     text_changes: u64,
     told_changes: u64,
@@ -866,6 +868,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     wake_missed: false,
                     inputs_in_flight: 0,
                     requests_sent: 0,
+                    cuts: Default::default(),
                     text_changes: 0,
                     told_changes: 0,
                     replied_input: 0,
@@ -1805,7 +1808,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                         if let (Some(host), Some(text)) = (host.upgrade(), text)
                             && !text.is_empty()
                         {
-                            host.adapter().copy_text(&text);
+                            host.inner.copy_out(text, |_, _| {});
                         }
                     });
                     true
@@ -1915,7 +1918,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     if let (Some(host), Some(text)) = (host.upgrade(), text)
                         && !text.is_empty()
                     {
-                        host.adapter().copy_text(&text);
+                        host.inner.copy_out(text, |_, _| {});
                     }
                 });
                 Some(true)
@@ -2717,6 +2720,21 @@ impl<A: PlatformAdapter> Inner<A> {
             .unwrap_or_else(|poison| poison.into_inner())
     }
 
+    /// Puts `text`, not a page's own, on the clipboard; `then` hears whether it is there.
+    fn copy_out(
+        self: &Arc<Self>,
+        text: String,
+        then: impl FnOnce(&Arc<Self>, bool) + Send + 'static,
+    ) {
+        let inner = self.clone();
+        let done = ClipboardDone::new(move |done| {
+            let host = inner.clone();
+            inner.adapter.post(Box::new(move || then(&host, done)));
+        });
+        self.adapter
+            .write_clipboard(&ClipboardContent { text, html: None }, done);
+    }
+
     pub(super) fn motion_now(&self) -> Duration {
         let now = self.adapter.now();
         let main = self.main();
@@ -2783,6 +2801,8 @@ impl<A: PlatformAdapter> Inner<A> {
             // No session means the load failed and showed why; a later job has nothing to run on.
             let id = *inner.page.lock().unwrap_or_else(|p| p.into_inner());
             let (mut asked_frame, mut yielded) = (false, false);
+            let mut writes = Vec::new();
+            let page = inner.lifecycle.page();
             let result = id.filter(|_| inner.current(guard)).map(|id| {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
@@ -2798,6 +2818,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     if let Some(due) = session.take_standard_due() {
                         inner.standard_reported(due);
                     }
+                    writes = session.take_clipboard_writes();
                     let wanted = session.take_fetches();
                     if !wanted.is_empty() {
                         inner.fetches_wanted(wanted);
@@ -2828,6 +2849,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     host.schedule();
                 }
                 done(&host, result);
+                // After `done`, which keeps what waits for them.
+                host.write_clipboard(page, writes);
                 // After `done`, whose frame for what the job changed then reaches the worker
                 // first: as in a browser, a yield's continuation waits behind a due frame.
                 if yielded {

@@ -2,10 +2,10 @@
 //! the IME C API into [`Typed`] input; the IME queries text around the caret synchronously from
 //! its own thread.
 use crate::typing::{
-    Asks, Clipboard, Fill, Ime, Mirror, Next, Press, Typed, extended, go, reaches,
-    replace_all_edits, replay, select_edits, take, takes,
+    Asks, Fill, Ime, Mirror, Next, Press, Typed, extended, go, reaches, replace_all_edits, replay,
+    select_edits, take, takes,
 };
-use crate::{Shell, dispatch, pages, sys};
+use crate::{dispatch, pages, sys};
 use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
 use lingxia_view::interaction::view::Key;
@@ -92,14 +92,10 @@ fn answered(page: i64, editor: u64, reply: Option<String>) {
 }
 
 /// How long what is typed waits for the clipboard: another device's may take seconds.
-const CLIPBOARD: Duration = Duration::from_secs(2);
+pub(crate) const CLIPBOARD: Duration = Duration::from_secs(2);
 
-/// Main thread: `ask` asks the clipboard for the connected editor, `then` takes the answer.
-fn ask_clipboard(
-    page: i64,
-    ask: impl FnOnce(&dyn Shell, Box<dyn FnOnce(Clipboard) + Send>),
-    then: impl FnOnce(&mut Mirror, u64, Clipboard) -> Next + Send + 'static,
-) {
+/// Main thread: what the clipboard holds is pasted into the connected editor.
+fn ask_clipboard(page: i64) {
     let Some(shell) = pages::with(page, |host| host.adapter().shell.clone()) else {
         return;
     };
@@ -111,11 +107,10 @@ fn ask_clipboard(
     let done = move |clipboard| {
         on_main(move || {
             let next = mirror_of(page, |m| {
-                (m.token == editor).then(|| then(m, asked, clipboard))
+                (m.token == editor).then(|| m.pasted(asked, clipboard))
             });
             match next.flatten() {
-                Some(Next::Ask(request)) => return self::ask(page, editor, &request),
-                Some(Next::Edits(edits)) => send(page, edits, false),
+                Some(Next::Ask(request)) => return ask(page, editor, &request),
                 Some(Next::Bar) => {
                     pages::with(page, |host| host.text_handle_drag(false));
                 }
@@ -124,7 +119,7 @@ fn ask_clipboard(
             resume(page);
         });
     };
-    ask(&*shell, Box::new(done));
+    shell.paste(Box::new(done));
 }
 
 fn stop_asking(page: i64, editor: u64, asked: Option<u64>) {
@@ -328,18 +323,7 @@ fn act(page: i64, input: Typed) {
     match mirror_of(page, |m| take(m, input)) {
         Some(Asks::Edits(edits)) => send(page, edits, false),
         Some(Asks::Submit) => send(page, Vec::new(), true),
-        Some(Asks::Copy(text)) => {
-            pages::with(page, |host| host.adapter().shell.copy_text(&text));
-        }
-        Some(Asks::Cut(text)) => {
-            let copied = text.clone();
-            ask_clipboard(
-                page,
-                move |shell, done| shell.cut_text(&copied, done),
-                move |m, asked, clipboard| m.cut(asked, text, clipboard),
-            );
-        }
-        Some(Asks::Paste) => ask_clipboard(page, |shell, done| shell.paste(done), Mirror::pasted),
+        Some(Asks::Paste) => ask_clipboard(page),
         Some(Asks::Nothing) | None => {}
     }
 }

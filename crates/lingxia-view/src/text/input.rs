@@ -70,6 +70,9 @@ pub enum Edit {
     FinishComposition,
     Undo,
     Redo,
+    /// The text stays until the clipboard has it, so the session does both.
+    Copy,
+    Cut,
     DeleteSurrounding {
         before: u32,
         after: u32,
@@ -83,6 +86,20 @@ impl Edit {
         match self {
             Self::Undo => Some(false),
             Self::Redo => Some(true),
+            _ => None,
+        }
+    }
+
+    /// Whether an editor's page may hear it before the editor acts, on what the edits before it left.
+    pub(crate) fn command(&self) -> bool {
+        self.history().is_some() || self.copy().is_some()
+    }
+
+    /// `Some(cut)` for a copy or a cut.
+    pub(crate) fn copy(&self) -> Option<bool> {
+        match self {
+            Self::Copy => Some(false),
+            Self::Cut => Some(true),
             _ => None,
         }
     }
@@ -119,6 +136,11 @@ pub struct Snapshot {
     pub focused: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Whether the page says the menus offer Copy and Cut; else they do with text selected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_copy: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_cut: Option<bool>,
     /// The caret stands between two drawn lines and shows at the end of the first.
     #[serde(skip)]
     pub line_end: bool,
@@ -290,6 +312,8 @@ impl Editor {
             focused: self.focused,
             can_undo: self.history.can_undo() || self.preedit_changed(),
             can_redo: self.history.can_redo() && !self.preedit_changed(),
+            can_copy: None,
+            can_cut: None,
             line_end: self.placed().line_end,
         }
     }
@@ -367,6 +391,8 @@ impl Editor {
                     | Edit::PageValue { .. }
                     | Edit::Undo
                     | Edit::Redo
+                    | Edit::Copy
+                    | Edit::Cut
             );
             let before = record_history.then(|| next.history_point());
             // A select-all that a replacement brings along is not the person's: undoing or
@@ -704,7 +730,7 @@ impl Editor {
                 };
                 Ok(false)
             }
-            Edit::Move(_) => Ok(false),
+            Edit::Move(_) | Edit::Copy | Edit::Cut => Ok(false),
             Edit::SelectAll => {
                 self.selection = [0, self.visual.raw_text().len()];
                 Ok(false)

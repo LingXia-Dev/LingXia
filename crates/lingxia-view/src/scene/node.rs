@@ -540,6 +540,9 @@ pub struct InputSnapshot {
     /// `onUndo` and `onRedo` hear what the editor would take back.
     #[serde(skip)]
     pub hears_history: bool,
+    /// `onCopy` and `onCut`.
+    #[serde(skip)]
+    pub hears_copy: [bool; 2],
     /// Attributes the platform input connection maps onto its IME and autofill.
     #[serde(flatten)]
     pub attributes: EditorAttributes,

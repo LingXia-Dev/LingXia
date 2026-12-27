@@ -987,9 +987,6 @@ fn act(page: &Page, typed: Typed, offered: bool) -> Option<LRESULT> {
                 lparam,
                 system: false,
             };
-            if ime.settles_first(vk, held.command(), again) {
-                return Some(LRESULT(0));
-            }
             // An editor's `keys`, then the page's key commands, before the editor edits.
             if offer(
                 crate::keys::editor_code(vk, held, layout_char(vk)),

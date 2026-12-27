@@ -274,7 +274,16 @@ function screen(host, view, resolved) {
   // The page's shown time, which timers count on; it moves only by `advance`.
   let shownTime = 0;
   const clipboard = [];
-  const bridge = serveBridge(host, rest.actions, served, clipboard);
+  let copyRefused = false, copies = 0;
+  // The system's side of `copy()`: it always takes it, a moment later.
+  host.__lingxiaCopy = (text, html) => {
+    const id = ++copies;
+    clipboard.push(Object.freeze({ text, ...(html === undefined ? {} : { html }) }));
+    queueMicrotask(() => host.__lingxiaCopied(id, true));
+    return id;
+  };
+  host.__lingxiaCopyRefused = () => { copyRefused = true; };
+  const bridge = serveBridge(host, rest.actions, served);
   current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   let buffer;
@@ -361,6 +370,23 @@ function screen(host, view, resolved) {
     refresh();
     return { prevented: outcome === 'prevented' };
   };
+  // Copy or cut as the field does it: what the handler leaves to it goes on the clipboard.
+  const copySelected = (node, name, { selection } = {}) => {
+    if (node.props.secure) throw Error(`${label(node)} is a password field: it hears no copy or cut`);
+    const value = node.props[wired(node, 'value')] ?? '';
+    const [start, end] = selected(node, value, selection);
+    const before = copies;
+    copyRefused = false;
+    const { prevented } = node.props[name] ? editorCommand(name, node, { selection: { start, end } }) : { prevented: false };
+    if (prevented || copyRefused || start === end) return { prevented };
+    if (copies === before) clipboard.push(Object.freeze({ text: value.slice(start, end) }));
+    const target = again(node) ?? node;
+    // The handler may have changed the text: only what was copied goes.
+    const now = target.props[wired(target, 'value')] ?? '';
+    if (name === 'onCut' && now.slice(start, end) === value.slice(start, end) && target.props[wired(target, 'onInput')])
+      fire(target, 'onInput', now.slice(0, start) + now.slice(end));
+    return { prevented };
+  };
   return {
     get root() { return nodes[0]; },
     get nodes() { return nodes; },
@@ -414,6 +440,8 @@ function screen(host, view, resolved) {
     },
     undo: (node, at) => editorCommand('onUndo', node, at),
     redo: (node, at) => editorCommand('onRedo', node, at),
+    copy: (node, at) => copySelected(node, 'onCopy', at),
+    cut: (node, at) => copySelected(node, 'onCut', at),
     submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
     toggle(node, checked) {
       const was = node.props.checked === 1;
@@ -538,7 +566,7 @@ function screen(host, view, resolved) {
     lastRender: () => ({ nodes: nodes.length, components: host.__lingxiaLastRenderComponents() }),
     /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
     takeRequests: () => bridge.take(),
-    /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
+    /** What went on the clipboard, by the page's `copy` or a field's own, oldest first; each succeeds. */
     get clipboard() { return [...clipboard]; },
     async settle() {
       for (let round = 0; round < 50; round++) {
@@ -552,14 +580,6 @@ function screen(host, view, resolved) {
   };
 }
 
-// Logic's answer to the page's `copy(text)`: the text lands on the test's clipboard.
-function answersCopy(message, clipboard, receive) {
-  if (message.kind !== 'req' || message.method !== 'clipboard.writeText') return false;
-  clipboard.push(message.params.text);
-  receive({ v: 2, kind: 'res', id: message.id, ok: true });
-  return true;
-}
-
 const isStream = fn => fn?.[Symbol.toStringTag] === 'AsyncGeneratorFunction';
 const wireError = error => ({ code: typeof error?.code === 'string' ? error.code : 'E_INTERNAL', message: String(error?.message ?? error),
   ...(error?.data !== undefined ? { data: JSON.parse(JSON.stringify(error.data)) } : {}), ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) });
@@ -567,8 +587,8 @@ const wireError = error => ({ code: typeof error?.code === 'string' ? error.code
 // Plays Logic's side of the page bridge, as on a device: each action and channel is in the page's
 // action catalog, so `useRead`, `useAction` and `useChannel` take them. A unary action is called
 // as its request is taken (a plain return value answers at once); an `async function*` streams its
-// yields and answers with its return value. Copies land on the clipboard; the rest wait for `takeRequests`.
-function serveBridge(host, actions = {}, channels = {}, clipboard) {
+// yields and answers with its return value. The rest wait for `takeRequests`.
+function serveBridge(host, actions = {}, channels = {}) {
   for (const [kind, table] of [['actions', actions], ['channels', channels]])
     for (const name of Object.keys(table)) if (typeof table[name] !== 'function') throw Error(`render: ${kind}.${name} must be a function`);
   const both = Object.keys(actions).filter(name => Object.hasOwn(channels, name));
@@ -662,7 +682,7 @@ function serveBridge(host, actions = {}, channels = {}, clipboard) {
           for (const listener of [...open.get(message.id)?.data ?? []]) listener(copy(message.payload));
         } else if (message.kind === 'ch.close') {
           open.get(message.id)?.end(message.error === undefined ? undefined : copy(message.error));
-        } else if (!answersCopy(message, clipboard, receive)) {
+        } else {
           if (message.kind === 'req' && (message.method === 'host.navigation.setLeaveGuard' || message.method === 'host.navigation.leave')) {
             receive({ v: 2, kind: 'res', id: message.id, ok: true });
           }
