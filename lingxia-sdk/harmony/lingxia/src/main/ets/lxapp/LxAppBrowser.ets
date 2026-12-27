@@ -450,6 +450,16 @@ export class LxAppBrowserManager {
     }
   }
 
+  /** Set by the browser on screen: whether Back did something in it. */
+  public static backInside: (() => boolean) | null = null;
+
+  /** Back in the browser: its menus, then the page's history, then the browser itself. */
+  public static back(): void {
+    if (LxAppBrowserManager.backInside?.() !== true) {
+      LxAppBrowserManager.hide();
+    }
+  }
+
   public static hide(): void {
     LxAppBrowserManager.showing = false;
     LxAppBrowserManager.notifyListeners();
@@ -638,6 +648,7 @@ export struct LxAppBrowser {
   private keyboardWindow: window.Window | null = null;
 
   aboutToAppear() {
+    LxAppBrowserManager.backInside = () => this.backInside();
     this.systemPages = Boolean(browserSystemPagesEnabled());
     this.listener = () => {
       const visible = LxAppBrowserManager.isShowing();
@@ -709,6 +720,7 @@ export struct LxAppBrowser {
 	  }
 
 	  aboutToDisappear() {
+	    LxAppBrowserManager.backInside = null;
 	    StatusBarArbiter.suspend(false);
 	    this.clearAttachRetryTimer();
     this.stopKeyboardMonitor();
@@ -1435,15 +1447,7 @@ export struct LxAppBrowser {
             .enabled(this.canGoBack)
             .accessibilityText(this.named('lx_common_back'))
             .onClick(() => {
-              const controller = this.activeController();
-              if (!controller) {
-                return;
-              }
-              try {
-                controller.backward();
-              } catch (error) {
-                hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);
-              }
+              this.goBack();
             })
 
           Image($rawfile('icons/icon_forward.svg'))
@@ -1880,6 +1884,38 @@ export struct LxAppBrowser {
 
     this.closeMenus();
     LxAppBrowserManager.show(newTabId, targetUrl);
+  }
+
+  private goBack(): void {
+    try {
+      this.activeController()?.backward();
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);
+    }
+  }
+
+  /** Asked of the engine: a page that goes on by script tells the bar nothing. */
+  private hasPageBefore(): boolean {
+    try {
+      // History made before the person touched the page is not theirs.
+      return this.interactedTabIds.has(this.activeTabId) && this.activeController()?.accessBackward() === true;
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `accessBackward failed: ${error}`);
+      return false;
+    }
+  }
+
+  private backInside(): boolean {
+    if (this.showOverflowMenu || this.showTabSwitcher) {
+      this.closeMenus();
+      return true;
+    }
+    // A browser in the side panel's place is left at once; its bar has a button for the history.
+    if (!this.isAsideActive && !this.startShown && this.hasPageBefore()) {
+      this.goBack();
+      return true;
+    }
+    return false;
   }
 
   private toggleTabSwitcher(): void {

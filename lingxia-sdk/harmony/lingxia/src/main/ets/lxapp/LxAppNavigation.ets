@@ -273,8 +273,8 @@ export struct LxAppNavigation {
     // Keep ordering aligned with zIndex (topmost first).
     try {
       if (LxAppBrowserManager.isShowing()) {
-        hilog.info(DOMAIN, TAG, 'BackPress: closing LxAppBrowser');
-        LxAppBrowserManager.hide();
+        hilog.info(DOMAIN, TAG, 'BackPress: in LxAppBrowser');
+        LxAppBrowserManager.back();
         return true;
       }
     } catch (error) {
