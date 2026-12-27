@@ -129,8 +129,8 @@ pub(crate) mod version;
 use crate::lifecycle::AppServiceEvent;
 pub use crate::page::runtime::{
     CloseReason, CreatePageInstanceRequest, CreatedPageInstance, PageDefinition, PageInstanceEvent,
-    PageInstanceRuntimeInfo, PageOwner, PageQueryInput, PageTarget, PresentationKind, ResolvedPage,
-    SceneId,
+    PageInstanceRuntimeInfo, PageNamedBy, PageOwner, PageQueryInput, PageTarget, PresentationKind,
+    ResolvedPage, SceneId,
 };
 use crate::page::runtime::{
     PageInstanceLifecycleState, PageInstanceRuntimeRecord, transition_page_instance_lifecycle,

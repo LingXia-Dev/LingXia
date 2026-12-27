@@ -1,7 +1,7 @@
 use crate::PageLifecycleEvent;
 use crate::lifecycle::AppServiceEvent;
 use crate::lxapp::LxAppSessionStatus;
-use crate::page::runtime::CloseReason;
+use crate::page::runtime::{CloseReason, PageNamedBy};
 use crate::page::{LeaveReason, NavigationType};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
@@ -187,13 +187,12 @@ impl LxApp {
 }
 
 impl LxApp {
-    /// See [`LxAppDelegate::on_lxapp_opened`]. `start_only`: the host configuration declares `path`
-    /// as the page the lxapp starts at.
+    /// See [`LxAppDelegate::on_lxapp_opened`].
     pub(crate) fn opened_by_host(
         self: Arc<Self>,
         path: String,
         session_id: u64,
-        start_only: bool,
+        named_by: PageNamedBy,
     ) -> String {
         let current_session = self.session_id();
         if session_id != current_session || self.session.is_cancelled() {
@@ -209,7 +208,7 @@ impl LxApp {
         }
         let current_path = self.peek_current_page_path();
 
-        if start_only && !path.is_empty() {
+        if named_by == PageNamedBy::HostConfig && !path.is_empty() {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
             state.named_start = Some(path.clone());
         }
@@ -272,7 +271,8 @@ impl LxApp {
             let start = self.start_page();
             if presented.is_none() && !start.0.is_empty() {
                 // At the start page, and asked for the page the host names, if it is another.
-                if resolved_path != start.0 || query.unwrap_or_default() != start.1 {
+                let other = resolved_path != start.0 || query.unwrap_or_default() != start.1;
+                if other && named_by == PageNamedBy::HostCode {
                     self.ask_by_host(&raw_url);
                 }
                 let picked = (self.launch_gate.start_page())
@@ -343,7 +343,7 @@ impl LxApp {
             match presented {
                 Some(first) if !first.chosen || on_stack && first.query.is_empty() => {}
                 Some(first) => self.open_asked(Some(first.url())),
-                None if start_only || bare && on_stack => {}
+                None if named_by != PageNamedBy::HostCode || bare && on_stack => {}
                 None => self.ask_by_host(&raw_url),
             }
             resolved_path = current_path;
@@ -396,7 +396,7 @@ impl LxApp {
 
 impl LxAppDelegate for LxApp {
     fn on_lxapp_opened(self: Arc<Self>, path: String, session_id: u64) -> String {
-        self.opened_by_host(path, session_id, false)
+        self.opened_by_host(path, session_id, PageNamedBy::HostCode)
     }
 
     fn on_lxapp_closed(self: &Arc<Self>, session_id: u64) {

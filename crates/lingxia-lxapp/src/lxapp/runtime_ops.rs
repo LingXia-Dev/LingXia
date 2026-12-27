@@ -370,7 +370,7 @@ pub fn create_page_instance(
         req.query,
         req.surface,
         isolated,
-        req.start_only,
+        req.named_by,
     )
 }
 

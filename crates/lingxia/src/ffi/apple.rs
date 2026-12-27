@@ -1,7 +1,7 @@
 use lingxia_messaging::invoke_callback;
 use lxapp::{
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppStartupOptions, LxAppUiEventType,
-    OrientationConfig, PageInstanceEvent, PageInstanceId, PageOrientation, PageOwner,
+    OrientationConfig, PageInstanceEvent, PageInstanceId, PageNamedBy, PageOrientation, PageOwner,
     PageQueryInput, PageTarget, PresentationKind, SceneId,
 };
 #[cfg(all(target_os = "macos", feature = "browser-runtime"))]
@@ -391,6 +391,7 @@ mod bridge {
             surface: i32,
             owner_page_instance_id: &str,
             start_only: bool,
+            runtime_named: bool,
         ) -> CreatePageInstanceResult;
 
         #[swift_bridge(swift_name = "isLxappRestartClosing")]
@@ -2739,6 +2740,8 @@ fn map_presentation_kind(surface: i32) -> PresentationKind {
     }
 }
 
+/// `start_only`: the configuration declares that the lxapp starts at `path`. `runtime_named`:
+/// the runtime named it, and the host only says that it shows it.
 pub fn create_page_instance_for_open(
     appid: &str,
     path: &str,
@@ -2746,6 +2749,7 @@ pub fn create_page_instance_for_open(
     surface: i32,
     owner_page_instance_id: &str,
     start_only: bool,
+    runtime_named: bool,
 ) -> self::bridge::CreatePageInstanceResult {
     if session_id == 0 {
         return self::bridge::CreatePageInstanceResult {
@@ -2805,7 +2809,11 @@ pub fn create_page_instance_for_open(
         target: PageTarget::Path(path.to_string()),
         query: None::<PageQueryInput>,
         surface: map_presentation_kind(surface),
-        start_only,
+        named_by: match (start_only, runtime_named) {
+            (true, _) => PageNamedBy::HostConfig,
+            (false, true) => PageNamedBy::Runtime,
+            (false, false) => PageNamedBy::HostCode,
+        },
     }) {
         Ok(created) => self::bridge::CreatePageInstanceResult {
             ok: true,

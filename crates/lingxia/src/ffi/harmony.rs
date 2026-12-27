@@ -6,8 +6,8 @@ use lingxia_platform::harmony::camera;
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventResult, LxAppUiEventType,
-    OrientationConfig, PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind,
-    SceneId,
+    OrientationConfig, PageInstanceEvent, PageNamedBy, PageOrientation, PageOwner, PageTarget,
+    PresentationKind, SceneId,
 };
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::Object;
@@ -714,9 +714,15 @@ pub fn get_navigation_bar_state(appid: String, path: String) -> Option<Navigatio
 }
 
 /// Notify that LxApp was opened. Returns the webtag of the page instance the
-/// open landed on, empty when the open is rejected.
+/// open landed on, empty when the open is rejected. `runtime_named`: the
+/// runtime named `path`, and the host only says that it shows it.
 #[napi]
-pub fn on_lxapp_opened(appid: String, path: String, session_id: i64) -> String {
+pub fn on_lxapp_opened(
+    appid: String,
+    path: String,
+    session_id: i64,
+    runtime_named: bool,
+) -> String {
     if session_id <= 0 {
         log::warn!(
             "on_lxapp_opened called without valid session_id for {}",
@@ -737,7 +743,10 @@ pub fn on_lxapp_opened(appid: String, path: String, session_id: i64) -> String {
         target: PageTarget::Path(path),
         query: None,
         surface: PresentationKind::Window,
-        start_only: false,
+        named_by: match runtime_named {
+            true => PageNamedBy::Runtime,
+            false => PageNamedBy::HostCode,
+        },
     })
     .ok()
     .and_then(|created| lxapp_instance.get_page_by_instance_id(&created.page_instance_id))

@@ -649,18 +649,19 @@ async fn a_hosts_open_nobody_sees_is_heard_with_the_window() {
 async fn a_switch_after_a_hosts_open_is_heard() {
     let _host = crate::headless_views();
     let nowhere = "pages/nowhere/index";
-    for (path, start_only, stale) in [
-        (LANDING, false, false),
-        (LANDING, true, false),
-        ("", false, false),
-        (nowhere, false, false),
-        (LANDING, false, true),
+    for (path, named_by, stale) in [
+        (LANDING, PageNamedBy::HostCode, false),
+        (LANDING, PageNamedBy::HostConfig, false),
+        (LANDING, PageNamedBy::Runtime, false),
+        ("", PageNamedBy::HostCode, false),
+        (nowhere, PageNamedBy::HostCode, false),
+        (LANDING, PageNamedBy::HostCode, true),
     ] {
         let main = Main::new(false);
         let session = main.f.old.session_id();
         let open = |session| {
             let app = main.f.old.clone();
-            app.opened_by_host(path.into(), session, start_only)
+            app.opened_by_host(path.into(), session, named_by)
         };
         open(session);
         if stale {
@@ -670,7 +671,7 @@ async fn a_switch_after_a_hosts_open_is_heard() {
         assert_eq!(
             told(&main.f),
             ["open", "switchAway", "switchBack"],
-            "{path:?}, start only: {start_only}, stale: {stale}"
+            "{path:?}, named by: {named_by:?}, stale: {stale}"
         );
     }
 }

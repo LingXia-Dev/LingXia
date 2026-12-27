@@ -106,7 +106,9 @@ final class LxAppCore {
         }
 
         // owner_page_instance_id is for nested page ownership, not UI panel id.
-        let created = createPageInstance(appId, path, sessionId, presentation, "", startOnly)
+        let created = createPageInstance(
+            appId, path, sessionId, presentation, "", startOnly, pageInstanceId != nil
+        )
         let finalPath = created.resolved_path.toString()
         let createError = created.error.toString()
         guard created.ok, !finalPath.isEmpty else {

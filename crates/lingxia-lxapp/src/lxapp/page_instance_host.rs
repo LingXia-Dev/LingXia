@@ -344,10 +344,16 @@ impl LxApp {
         surface: PresentationKind,
         isolated: bool,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
-        self.create_page_instance_for_host(owner, target, query, surface, isolated, false)
+        self.create_page_instance_for_host(
+            owner,
+            target,
+            query,
+            surface,
+            isolated,
+            PageNamedBy::Runtime,
+        )
     }
 
-    /// `start_only`: see [`CreatePageInstanceRequest`].
     pub(crate) fn create_page_instance_for_host(
         &self,
         owner: PageOwner,
@@ -355,7 +361,7 @@ impl LxApp {
         query: Option<PageQueryInput>,
         surface: PresentationKind,
         isolated: bool,
-        start_only: bool,
+        named_by: PageNamedBy,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
         // A host reacting to this session's close (revealing the "next" app) can still hold
         // it; a page made here would run on no Logic and present nothing.
@@ -394,7 +400,7 @@ impl LxApp {
             }
             false => {
                 let opened_path =
-                    (self.clone_arc()).opened_by_host(target_url, self.session.id, start_only);
+                    (self.clone_arc()).opened_by_host(target_url, self.session.id, named_by);
                 if opened_path.is_empty() {
                     return Err(lingxia_error::Error::not_supported(
                         "failed to open page instance for current session",

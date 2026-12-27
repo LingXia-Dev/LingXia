@@ -11,7 +11,8 @@ use lingxia_platform::CachedClass;
 use log::{error, info, warn};
 use lxapp::{
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
-    PageInstanceEvent, PageOrientation, PageOwner, PageTarget, PresentationKind, SceneId,
+    PageInstanceEvent, PageNamedBy, PageOrientation, PageOwner, PageTarget, PresentationKind,
+    SceneId,
 };
 use std::sync::OnceLock;
 
@@ -1036,7 +1037,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppOpened<'a>(
             target: PageTarget::Path(path),
             query: None,
             surface: PresentationKind::Window,
-            start_only: false,
+            named_by: PageNamedBy::HostCode,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
@@ -1085,7 +1086,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onLxAppPageOpened<'a>(
             target: PageTarget::Path(route),
             query: None,
             surface: PresentationKind::Window,
-            start_only: false,
+            named_by: PageNamedBy::Runtime,
         })
         .map(|created| created.resolved_path)
         .unwrap_or_default();
