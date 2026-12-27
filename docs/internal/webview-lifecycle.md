@@ -178,6 +178,10 @@ process-wide and **not reentrant**, ingress checks must obey
   lifecycle handler for bfcache binding reset), registers the WebView, and reports ready
   immediately. Presentation resolves the webtag to its page instance once; containers reparent and
   report the page shown.
+  WebKit starts a web process on the main thread at a view's first load. So the documents of
+  `<webview>`s start one at a time in the whole app, the next after a turn of the main thread, in
+  the top layer first and off screen last (`gpu_page/webviews.rs`); a document opened another way
+  passes this line by. Browser tabs and WebView pages do not wait in it.
   All Apple builds use **public APIs only** — no private selectors, KVC, or WebKit swizzling
   (`isInspectable` exposes Web Inspector; an injected script reports file-input `accept` filters
   before macOS opens `NSOpenPanel`).

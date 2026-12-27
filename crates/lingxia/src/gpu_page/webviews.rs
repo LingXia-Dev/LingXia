@@ -248,23 +248,33 @@ pub(crate) fn sync_webviews(
         }));
     }
 
+    let shown = |action: &Action| Shown {
+        token,
+        web_id: action.web_id.clone(),
+        doc_id: action.doc_id.clone(),
+        deliver,
+        ui_sync,
+    };
+    // New documents start in turn, what the person looks at first; one already open waits for none.
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    let actions = {
+        let (open, mut new): (Vec<_>, Vec<_>) = actions.into_iter().partition(|a| a.was_opened);
+        new.sort_by_key(|a| start_rank(mounts, &a.web_id));
+        if !new.is_empty() {
+            let new: Vec<_> = new.into_iter().map(|a| (shown(&a), a.src)).collect();
+            std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
+                for (shown, src) in new {
+                    reconcile_one(shown, src, false).await;
+                }
+            }));
+        }
+        open
+    };
     for action in actions {
-        let Action {
-            web_id,
-            doc_id,
-            src,
-            was_opened,
-        } = action;
-        let shown = Shown {
-            token,
-            web_id,
-            doc_id,
-            deliver,
-            ui_sync,
-        };
+        let shown = shown(&action);
         std::mem::drop(
             rong_rt::RongExecutor::global()
-                .spawn(async move { reconcile_one(shown, src, was_opened).await }),
+                .spawn(async move { reconcile_one(shown, action.src, action.was_opened).await }),
         );
     }
 }
@@ -478,8 +488,58 @@ async fn reconcile_one(shown: Shown, src: String, was_opened: bool) {
 
 /// Opens the document of `shown` with its `src`, whichever that is by then, at `start_at` when the
 /// document was there before.
-async fn open(shown: Shown, page: lxapp::PageInstance, mut start_at: Option<String>) {
+async fn open(shown: Shown, page: lxapp::PageInstance, start_at: Option<String>) {
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    one_at_a_time(&STARTING, open_now(shown, page, start_at), main_turn()).await;
+    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    open_now(shown, page, start_at).await;
+}
+
+/// WebKit starts a document's web process on the main thread, reading every installed font for
+/// it: tens of ms each, over a hundred on a slow Mac. Started together, a page's documents would
+/// hold the main thread in one turn and no frame of the page could show between them.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+static STARTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The top layer's `<webview>` starts before the page's, and those off screen last.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+fn start_rank(mounts: &[WebViewMount], web_id: &str) -> u8 {
+    let Some(mount) = mounts.iter().find(|mount| mount.web_id == web_id) else {
+        return 2;
+    };
+    let [_, _, width, height] = mount.visible_bounds;
+    match (width > 0.0 && height > 0.0, mount.in_top_layer) {
+        (false, _) => 2,
+        (true, false) => 1,
+        (true, true) => 0,
+    }
+}
+
+/// Runs `start` once those before it are done and the main thread took a turn after each.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+async fn one_at_a_time(
+    line: &tokio::sync::Mutex<()>,
+    start: impl Future<Output = ()>,
+    turn: impl Future<Output = ()>,
+) {
+    let _place = line.lock().await;
+    start.await;
+    turn.await;
+}
+
+/// Returns once the main thread is past what is queued for it now.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+async fn main_turn() {
+    let (passed, wait) = tokio::sync::oneshot::channel();
+    lingxia_view_apple::post_main(Box::new(move || {
+        let _ = passed.send(());
+    }));
+    let _ = wait.await;
+}
+
+async fn open_now(shown: Shown, page: lxapp::PageInstance, mut start_at: Option<String>) {
     loop {
+        // Its page or `<webview>` may be gone by the time its turn comes.
         let Some(((src, revision), _)) = shown.update(|entry| (entry.src.clone(), entry.revision))
         else {
             return;
@@ -704,6 +764,92 @@ mod tests {
             radii: None,
             occluders: Vec::new(),
         }
+    }
+
+    // Six documents started in one turn held a page's frames for a second on a slow Mac.
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[tokio::test]
+    async fn the_main_thread_gets_a_turn_between_two_documents_that_start() {
+        let line = tokio::sync::Mutex::new(());
+        let (main, mut queue) = tokio::sync::mpsc::unbounded_channel();
+        let document = |id: u32| {
+            let (start, turn) = (main.clone(), main.clone());
+            super::one_at_a_time(
+                &line,
+                async move {
+                    // As a load does: queued for the main thread, not waited for.
+                    start.send((id, None)).unwrap();
+                },
+                async move {
+                    let (passed, wait) = tokio::sync::oneshot::channel();
+                    turn.send((id, Some(passed))).unwrap();
+                    wait.await.unwrap();
+                },
+            )
+        };
+        let main_thread = async {
+            let mut turns: Vec<Vec<u32>> = Vec::new();
+            while turns.iter().flatten().count() < 3 {
+                tokio::task::yield_now().await;
+                let mut turn = Vec::new();
+                while let Ok((id, passed)) = queue.try_recv() {
+                    match passed {
+                        Some(passed) => passed.send(()).unwrap(),
+                        None => turn.push(id),
+                    }
+                }
+                turns.push(turn);
+            }
+            turns.retain(|turn| !turn.is_empty());
+            turns
+        };
+        let (.., turns) = tokio::join!(document(1), document(2), document(3), main_thread);
+        assert_eq!(turns, [[1], [2], [3]]);
+    }
+
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[test]
+    fn what_the_person_looks_at_starts_first() {
+        let below = WebViewMount {
+            visible_bounds: [0.0, 900.0, 300.0, 0.0],
+            ..mount("below", "https://a.example/")
+        };
+        let sheet = WebViewMount {
+            in_top_layer: true,
+            ..mount("sheet", "https://a.example/")
+        };
+        let mounts = [
+            below,
+            mount("first", "https://a.example/"),
+            mount("second", "https://a.example/"),
+            sheet,
+        ];
+        let mut actions = PageWebViews::default().apply(&mounts).actions;
+        actions.sort_by_key(|action| super::start_rank(&mounts, &action.web_id));
+        let order: Vec<_> = actions.iter().map(|a| a.web_id.as_str()).collect();
+        assert_eq!(order, ["sheet", "first", "second", "below"]);
+    }
+
+    // What `open_now` asks before it opens anything.
+    #[test]
+    fn a_closed_page_has_no_document_left_to_open() {
+        let token = Token::MAX - 1;
+        let mut views = PageWebViews::default();
+        let action = views
+            .apply(&[mount("wv-1", "https://a.example/")])
+            .actions
+            .remove(0);
+        let shown = Shown {
+            token,
+            web_id: action.web_id,
+            doc_id: action.doc_id,
+            deliver: |_, _, _| {},
+            ui_sync: |_, _| {},
+        };
+        web_registry().insert(token, views);
+        assert!(shown.update(|_| ()).is_some());
+        super::clear_webviews(token, None);
+        assert!(shown.update(|_| ()).is_none());
     }
 
     // One view would keep the history and cookies of what it showed before.

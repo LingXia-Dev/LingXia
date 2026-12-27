@@ -84,9 +84,8 @@ for (const { name } of showcasePages) {
     id: `PAGE-CONTENT-${name}`,
     app: SHOWCASE_APP_ID,
     ...(fixture ? {} : { start: { page: name } }),
-    // Synchronous WKWebView creation/snapshot on slow macOS CI VMs can stall the
-    // host page just past the 1 s frame_gap threshold.
-    ...(name === 'view-web' ? { pageHealth: { frameGap: false }, timeout: 90_000 } : {}),
+    // Six web views take long to draw on a slow Mac.
+    ...(name === 'view-web' ? { timeout: 90_000 } : {}),
   }, async (t) => {
     if (fixture) return t.skip(fixture);
     let probe: Shot;
