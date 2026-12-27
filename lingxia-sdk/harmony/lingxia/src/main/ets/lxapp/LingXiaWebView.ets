@@ -35,9 +35,6 @@ import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
-import { hasPaintedDocument } from './WebGround';
-import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
-import { localizedString } from '../app/DisplayLanguageResources';
 import { holdsParsedDocument } from './WebGround';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
@@ -45,10 +42,8 @@ import { LxLog } from '../app/LxLog';
 import { PermissionManager } from '../app/PermissionManager';
 import { PermissionFeature } from '../app/PermissionGate';
 import {
-  admitJsDialog,
   checkWebPermissionPolicy,
   notifyWebViewState,
-  onJsDialogClosed,
   onWebFullscreenChanged
 } from 'liblingxia.so';
 
@@ -244,15 +239,6 @@ export struct LingXiaWebView {
   private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string) =>
     admitWebViewDialog(webTag, this.controller, frameUrl))
   private dismissJsDialogs: () => void = () => this.jsDialogs.dismiss()
-  private permissions: WebPermissions = new WebPermissions(
-    this.jsDialogs,
-    (key: string) => localizedString(getContext(this).resourceManager, key),
-    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller) ?? '')
-  )
-
-  private sightChanged(): void {
-    this.jsDialogs.sees(this.webTag, this.inSight);
-  }
 
   aboutToAppear() {
     WebViewManager.setJsDialogDismisser(this.webTag, this.dismissJsDialogs);
@@ -273,6 +259,7 @@ export struct LingXiaWebView {
         }, (componentId: string) => componentId)
       }
       this.buildManagedWeb()
+      WebJsDialogHost({ dialogs: this.jsDialogs })
     }
     .width('100%')
     .height('100%')
@@ -292,48 +279,6 @@ export struct LingXiaWebView {
 
   private rules(): ProfileRules {
     return profileRules(this.webTag);
-  }
-
-  /** Shows a dialog the page opened, or answers it as Cancel when the runtime says so. */
-  private showJsDialog(
-    frameUrl: string,
-    message: string,
-    text: string | undefined,
-    cancelable: boolean,
-    answer: (accepted: boolean, text: string) => void
-  ): void {
-    const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
-    const title: string = token ? admitJsDialog(this.webTag, token, frameUrl) : '';
-    if (!token || title.length === 0) {
-      hilog.info(DOMAIN, TAG, `Answered a JavaScript dialog unseen for ${this.webTag}`);
-      answer(false, '');
-      return;
-    }
-    const dialog: OpenWebJsDialog = new OpenWebJsDialog((accepted: boolean, value: string) => {
-      this.jsDialogs.delete(dialog);
-      onJsDialogClosed(this.webTag, token);
-      answer(accepted, value);
-    });
-    this.jsDialogs.add(dialog);
-    const resources = getContext(this).resourceManager;
-    const content: WebJsDialogContent = {
-      title,
-      message,
-      text,
-      cancelable,
-      okLabel: localizedString(resources, 'lx_common_ok'),
-      cancelLabel: localizedString(resources, 'lx_common_cancel')
-    };
-    this.jsDialogController = new CustomDialogController({
-      builder: WebJsDialogPanel({
-        content,
-        done: (accepted: boolean, value: string) => dialog.finish(accepted, value)
-      }),
-      autoCancel: false,
-      // Back, which on a phone is how a person says Cancel.
-      onWillDismiss: () => dialog.finish(false, '')
-    });
-    dialog.open(this.jsDialogController);
   }
 
   private documentStartScripts(): Array<ScriptItem> {
@@ -714,35 +659,10 @@ export struct LingXiaWebView {
           ''
         );
       })
-      .onAlert((event) => {
-        this.showJsDialog(event.url, event.message, undefined, false, () => event.result.handleConfirm());
-        return true;
-      })
-      .onConfirm((event) => {
-        this.showJsDialog(event.url, event.message, undefined, true, (accepted: boolean) => {
-          if (accepted) {
-            event.result.handleConfirm();
-          } else {
-            event.result.handleCancel();
-          }
-        });
-        return true;
-      })
-      .onPrompt((event) => {
-        this.showJsDialog(event.url, event.message, event.value, true, (accepted: boolean, text: string) => {
-          if (accepted) {
-            event.result.handlePromptConfirm(text);
-          } else {
-            event.result.handleCancel();
-          }
-        });
-        return true;
-      })
-      .onBeforeUnload((event) => {
-        // Never asked: Cancel would keep the page from ever being left.
-        event.result.handleConfirm();
-        return true;
-      })
+      .onAlert((event) => this.jsDialogs.alert(this.webTag, event))
+      .onConfirm((event) => this.jsDialogs.confirm(this.webTag, event))
+      .onPrompt((event) => this.jsDialogs.prompt(this.webTag, event))
+      .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
       .onAppear(() => {
         hilog.info(DOMAIN, TAG, `WebView component appeared for webTag: ${this.webTag}`);
         if (!this.controllerAcked) {

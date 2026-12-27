@@ -27,7 +27,7 @@ import { backInSurface } from './SurfaceBack';
 import { backClosesKeyboard } from '../../../view/SoftKeyboard';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './SurfaceChrome';
-import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
+import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../../WebJsDialogs';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../../../view/GpuPages';
@@ -229,7 +229,7 @@ struct LingXiaFloatSurfacePage {
   };
   private pageController: webview.WebviewController = new webview.WebviewController();
   private personActs: PersonActs = new PersonActs();
-  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
+  private webDialogs: WebJsDialogs = new WebJsDialogs(admitSurfaceDialog);
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
     if (action === 'create') {
@@ -492,7 +492,7 @@ struct LingXiaFloatSurfacePage {
         .borderRadius(this.isFullscreen() ? 0 : FLOAT_CORNER_RADIUS)
         .clip(!this.isFullscreen())
         if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
-          SurfaceWebDialogHost({ dialogs: this.webDialogs })
+          WebJsDialogHost({ dialogs: this.webDialogs })
         }
         if (this.layout!.closeButton) {
           SurfaceCloseButton({

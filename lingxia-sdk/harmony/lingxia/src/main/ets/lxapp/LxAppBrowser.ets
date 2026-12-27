@@ -6,11 +6,8 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
-import { BLANK_PAGE, WebFirstPages } from './WebFirstPage';
-import { hasPaintedDocument } from './WebGround';
+import { holdsParsedDocument } from './WebGround';
 import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
-import { webViewAnswers, WebPermissions } from './WebPermissions';
-import { showWebTargetMenu } from './WebTargetMenu';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
@@ -630,6 +627,11 @@ export struct LxAppBrowser {
 	  // Webtags whose `Web` component has already acked attachment to the runtime.
 	  private ackedWebTags: Set<string> = new Set();
   private pageEpochs: Map<string, string> = new Map();
+  /** Only the tab on screen asks: a question of another would seem to be this one's. */
+  private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string): AdmittedDialog | null => {
+    const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
+    return entry !== undefined && this.onScreen(entry) ? admitWebViewDialog(webTag, entry.controller, frameUrl) : null;
+  });
   private keyboardMonitorTimer: number | null = null;
   private keyboardMonitorActive: boolean = false;
   private keyboardWindow: window.Window | null = null;
@@ -659,6 +661,7 @@ export struct LxAppBrowser {
       this.tabCount = LxAppBrowserManager.getTabCount();
       this.syncAppearance();
       if (!visible) {
+        this.jsDialogs.dismiss();
         this.clearAttachRetryTimer();
         // Hiding the shell must retain each live Web component. Detaching it
         // discards ArkWeb's document while Rust still owns the browser tab.
@@ -672,6 +675,7 @@ export struct LxAppBrowser {
       const nextActiveTabId = LxAppBrowserManager.getActiveTabId();
       const activeChanged = nextActiveTabId !== this.activeTabId;
       if (activeChanged) {
+        this.jsDialogs.dismiss();
         // Keep the currently displayed WebView visible until the target tab's
         // managed WebView has resolved (mirrors iOS: no blank flash), but the
         // chrome state switches immediately — address and back/forward are
@@ -995,6 +999,10 @@ export struct LxAppBrowser {
     return null;
   }
 
+  private onScreen(entry: BrowserTabEntry): boolean {
+    return this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId);
+  }
+
   private entryKey(entry: BrowserTabEntry): string {
     return `${entry.tabId}@${entry.nativeGeneration}`;
   }
@@ -1077,6 +1085,8 @@ export struct LxAppBrowser {
 
 	        this.BottomBar();
 
+        WebJsDialogHost({ dialogs: this.jsDialogs })
+
 	        // The tab switcher overlays the whole browser, bar included.
 	        if (this.showTabSwitcher) {
           this.TabSwitcher();
@@ -1108,7 +1118,7 @@ export struct LxAppBrowser {
       .darkMode(this.appearanceDark ? WebDarkMode.On : WebDarkMode.Off)
       .forceDarkAccess(false)
       .backgroundColor(this.tabsOnWhite.includes(this.entryKey(entry)) ? Color.White : this.colors().canvas)
-      .visibility(this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId) ? Visibility.Visible : Visibility.Hidden)
+      .visibility(this.onScreen(entry) ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
       // Observe-only: the first touch marks the tab as user-interacted for
       // the back/forward history gate; the event passes through to the page.
@@ -1260,7 +1270,12 @@ export struct LxAppBrowser {
           this.tabRows = this.buildTabRows();
         }
       })
+      .onAlert((event) => this.jsDialogs.alert(entry.webTag, event))
+      .onConfirm((event) => this.jsDialogs.confirm(entry.webTag, event))
+      .onPrompt((event) => this.jsDialogs.prompt(entry.webTag, event))
+      .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
       .onRenderExited(() => {
+        this.jsDialogs.dismiss(entry.webTag);
         this.pageEpochs.delete(entry.webTag);
         WebViewManager.renderExited(entry.webTag, entry.controller);
       })

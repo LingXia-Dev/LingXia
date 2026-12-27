@@ -14,7 +14,7 @@ import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceClos
 import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
-import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
+import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../WebJsDialogs';
 import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, LayerFrame, NO_FRAME, WINDOW_FRAME } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
@@ -889,7 +889,7 @@ export struct SurfaceManager {
   @StorageProp('lxAsideState') @Watch('publishFrame') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
-  private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
+  private webDialogs: WebJsDialogs = new WebJsDialogs(admitSurfaceDialog);
   private webControllers: Map<string, webview.WebviewController> = new Map();
   private windowOpVersion: number = 0;
   private fullscreenWindowActive: boolean = false;
@@ -1076,7 +1076,7 @@ export struct SurfaceManager {
         ForEach(this.surfaces, (surface: SurfaceRenderState) => {
           this.SurfaceLayer(surface)
         }, (surface: SurfaceRenderState) => this.surfaceKey(surface.id, surface.appId))
-        SurfaceWebDialogHost({ dialogs: this.webDialogs })
+        WebJsDialogHost({ dialogs: this.webDialogs })
       }
       .width('100%')
       .height('100%')
