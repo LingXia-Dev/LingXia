@@ -512,8 +512,14 @@ pub(crate) fn go_forward(tab_id: &str) -> bool {
     }
 }
 
-/// Reloads the tab's webview.
-#[cfg(target_os = "windows")]
+/// The person's Reload.
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "android",
+    target_env = "ohos"
+))]
 pub(crate) fn reload(tab_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::reload(tab_id).is_ok();

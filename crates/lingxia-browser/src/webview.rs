@@ -667,14 +667,15 @@ pub(crate) fn browser_find_webview(
     })
 }
 
+/// For an address that comes from outside the page, which counts as the person's.
 pub(crate) fn browser_load_url(
     path: &str,
     session_id: u64,
     url: &str,
 ) -> Result<(), lingxia_error::Error> {
-    browser_find_webview(path, session_id)?
-        .load_url(url)
-        .map_err(lingxia_error::Error::from)
+    let webview = browser_find_webview(path, session_id)?;
+    webview.person_loads();
+    webview.load_url(url).map_err(lingxia_error::Error::from)
 }
 
 pub(crate) fn browser_reload_document(
@@ -688,9 +689,9 @@ pub(crate) fn browser_reload_document(
             "browser tab generation is stale: {tab_id}"
         )));
     }
-    browser_find_webview(path, session_id)?
-        .reload()
-        .map_err(lingxia_error::Error::from)
+    let webview = browser_find_webview(path, session_id)?;
+    webview.person_loads();
+    webview.reload().map_err(lingxia_error::Error::from)
 }
 
 pub(crate) fn browser_destroy_webview_if_matches(expected: &Arc<WebView>) -> bool {

@@ -708,6 +708,10 @@ mod bridge {
         #[swift_bridge(swift_name = "browserTabNavigate")]
         fn browser_tab_navigate(tab_id: &str, url: &str) -> bool;
 
+        // The person's Reload.
+        #[swift_bridge(swift_name = "browserTabReload")]
+        fn browser_tab_reload(tab_id: &str) -> bool;
+
         // Discard a background tab's WebView to free memory; keeps the entry.
         #[swift_bridge(swift_name = "browserTabDiscard")]
         fn browser_tab_discard(tab_id: &str) -> bool;
@@ -1897,6 +1901,12 @@ pub fn browser_tab_close(tab_id: &str) -> bool {
 pub fn browser_tab_navigate(tab_id: &str, url: &str) -> bool {
     ffi_catch_unwind!("browser_tab_navigate", false, || {
         crate::browser::navigate(tab_id, url).is_ok()
+    })
+}
+
+pub fn browser_tab_reload(tab_id: &str) -> bool {
+    ffi_catch_unwind!("browser_tab_reload", false, || {
+        crate::browser::reload(tab_id)
     })
 }
 

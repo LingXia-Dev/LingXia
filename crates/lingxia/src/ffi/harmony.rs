@@ -523,6 +523,12 @@ pub fn browser_tab_navigate(tab_id: String, url: String) -> bool {
     crate::browser::navigate(&tab_id, &url).is_ok()
 }
 
+/// The person's Reload.
+#[napi]
+pub fn browser_tab_reload(tab_id: String) -> bool {
+    crate::browser::reload(&tab_id)
+}
+
 /// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
 /// owed focus.
 #[napi]

@@ -315,6 +315,9 @@ declare module 'liblingxia.so' {
    */
   export function browserTabNavigate(tabId: string, url: string): boolean;
 
+  /** The person's Reload. */
+  export function browserTabReload(tabId: string): boolean;
+
   /**
    * Sync the Rust-side active browser tab when switching to an already-live tab.
    */

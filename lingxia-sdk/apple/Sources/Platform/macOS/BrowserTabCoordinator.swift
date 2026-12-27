@@ -1042,7 +1042,8 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     @objc private func refreshClicked() {
-        activeWebView?.reload()
+        guard activeWebView != nil, let activeTabId else { return }
+        _ = browserTabReload(tabIdString(activeTabId))
     }
 
     // MARK: - Page menu / bookmarks

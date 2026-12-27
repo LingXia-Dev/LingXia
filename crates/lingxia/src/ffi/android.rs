@@ -2000,6 +2000,19 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabNavigate(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabReload(
+    mut env: EnvUnowned,
+    _class: JClass,
+    tab_id: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let tab_id: String = tab_id.try_to_string(env)?.to_string();
+        Ok(crate::browser::reload(&tab_id))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_browserTabActivate(
     mut env: EnvUnowned,
     _class: JClass,

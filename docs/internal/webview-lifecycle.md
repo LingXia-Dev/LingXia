@@ -68,7 +68,7 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | New window | Creator handler, else dropped | Creator handler (opens managed tab) | Creator handler (default: judge & load in place) | Creator handler (default: load in place) |
 | New window a script opens by itself | As above | As above; none in an ephemeral tab | As above | None: only right after a tap or key |
 | Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
-| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown | Answered without UI | Shown |
+| JS `alert`/`confirm`/`prompt` | Answered without UI | Shown; after a fourth quick one none until the person reloads or enters an address | Answered without UI | Shown; after a fourth quick one none again |
 | JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
 | Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile. An ephemeral tab refuses camera and microphone, location as a `WebDocument`, and files where the engine asks | Not refused by the profile | Refused; WebKit does not ask the host for a location, and WebView2, and WebKit on iOS before 18.4, not for files |
 | Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |

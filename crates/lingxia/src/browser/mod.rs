@@ -33,10 +33,6 @@ pub(crate) fn native_control_authority()
     })
 }
 
-#[cfg(target_os = "android")]
-pub(crate) use runtime::navigate;
-#[cfg(all(target_env = "ohos", not(any(target_os = "ios", target_os = "macos"))))]
-pub(crate) use runtime::navigate;
 pub(crate) use runtime::open_standalone_for_app;
 pub(crate) use runtime::open_system_page;
 #[cfg(any(
@@ -74,7 +70,11 @@ pub(crate) use runtime::{
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{clear_active, discard, reactivate};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-pub(crate) use runtime::{download, navigate, tab_exists, update_tab};
+pub(crate) use runtime::{download, navigate, reload, tab_exists, update_tab};
+#[cfg(target_os = "android")]
+pub(crate) use runtime::{navigate, reload};
+#[cfg(all(target_env = "ohos", not(any(target_os = "ios", target_os = "macos"))))]
+pub(crate) use runtime::{navigate, reload};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(crate) use runtime::{open, open_declared_main};
 pub(crate) use runtime::{open_aside_for_app, tab_is_aside};

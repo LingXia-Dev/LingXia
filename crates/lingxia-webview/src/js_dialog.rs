@@ -1,6 +1,8 @@
-//! What every platform's `alert`, `confirm` and `prompt` share: when one may show, and whose
-//! name it carries.
+//! What every platform's `alert`, `confirm` and `prompt`, and our own questions about a site, share:
+//! when one may show, whose name it carries, and how long an answer holds.
 
+use crate::activation::TRANSIENT_ACTIVATION;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Dialogs a document may open in a row before the next one goes unseen.
@@ -8,13 +10,17 @@ const QUICK_DIALOGS: u32 = 3;
 /// Opened sooner than this after the last one closed, a dialog is one of a row.
 const QUICK: Duration = Duration::from_secs(1);
 
-/// Keeps a document from holding the person in dialog after dialog.
+/// Keeps a site from holding the person in dialog after dialog, also over documents it loads itself.
 #[derive(Debug, Default)]
 pub struct DialogGate {
     row: u32,
     closed_at: Option<Instant>,
     muted: bool,
     ended: bool,
+    /// The host of the page.
+    site: Option<String>,
+    /// The person's last act that led to no other site yet.
+    acted_at: Option<Instant>,
 }
 
 impl DialogGate {
@@ -36,8 +42,26 @@ impl DialogGate {
         self.closed_at = Some(now);
     }
 
-    /// Another document took the view: the last one's row is not its own.
-    pub(crate) fn new_document(&mut self) {
+    pub fn person_acted(&mut self, now: Instant) {
+        self.acted_at = Some(now);
+    }
+
+    /// The view goes to `url`. A site does not answer for the one before it, but only the person
+    /// leaves one: two sites that send each other on would go on asking.
+    pub fn goes_to(&mut self, url: &str, now: Instant) {
+        let site = url_host(url);
+        if site == self.site {
+            return;
+        }
+        self.site = site;
+        let acted = self.acted_at.take();
+        if acted.is_some_and(|at| now.saturating_duration_since(at) < TRANSIENT_ACTIVATION) {
+            self.person_loads();
+        }
+    }
+
+    /// The person loaded something: the row before is over.
+    pub(crate) fn person_loads(&mut self) {
         self.row = 0;
         self.closed_at = None;
         self.muted = false;
@@ -46,6 +70,30 @@ impl DialogGate {
     /// No dialog shows again, whatever document comes.
     pub(crate) fn end(&mut self) {
         self.ended = true;
+    }
+}
+
+/// What the person answered to our questions about sites, such as whether one gets the camera.
+/// Each answer is for one origin and one question of one view.
+#[derive(Debug, Default)]
+pub(crate) struct SiteAnswers(HashMap<(String, String), bool>);
+
+impl SiteAnswers {
+    pub(crate) fn get(&self, origin: &str, question: &str) -> Option<bool> {
+        self.0
+            .get(&(origin.to_string(), question.to_string()))
+            .copied()
+    }
+
+    pub(crate) fn keep(&mut self, origin: &str, question: &str, yes: bool) {
+        self.0
+            .insert((origin.to_string(), question.to_string()), yes);
+    }
+
+    /// The person loaded something: a no may be asked again. A site that loads itself changes
+    /// nothing, or it could ask in a loop.
+    pub(crate) fn person_loads(&mut self) {
+        self.0.retain(|_, yes| *yes);
     }
 }
 
@@ -123,7 +171,7 @@ mod tests {
     }
 
     #[test]
-    fn another_document_starts_its_own_row_unless_dialogs_ended() {
+    fn the_person_s_own_load_starts_a_new_row_unless_dialogs_ended() {
         let mut gate = DialogGate::default();
         let now = Instant::now();
         for _ in 0..4 {
@@ -131,12 +179,59 @@ mod tests {
             gate.closed(now);
         }
         assert!(!gate.admit(now));
-        gate.new_document();
+        gate.person_loads();
         assert!(gate.admit(now));
 
         gate.end();
-        gate.new_document();
+        gate.person_loads();
         assert!(!gate.admit(now));
+    }
+
+    #[test]
+    fn a_muted_site_mutes_no_other_the_person_goes_to() {
+        let start = Instant::now();
+        let muted = || {
+            let mut gate = DialogGate::default();
+            gate.goes_to("https://a.test/", start);
+            for _ in 0..4 {
+                gate.admit(start);
+                gate.closed(start);
+            }
+            gate
+        };
+        let later = start + 10_000 * MS;
+
+        let mut gate = muted();
+        gate.person_acted(later);
+        gate.goes_to("https://a.test/next", later);
+        assert!(!gate.admit(later), "the same site");
+        gate.goes_to("https://b.test/", later);
+        assert!(gate.admit(later), "a redirect of the same tap");
+
+        let mut gate = muted();
+        gate.goes_to("https://b.test/", later);
+        gate.goes_to("https://a.test/", later);
+        assert!(!gate.admit(later), "sites that send each other on");
+
+        let mut gate = muted();
+        gate.person_acted(start);
+        gate.goes_to("https://b.test/", later);
+        assert!(!gate.admit(later), "a tap long before");
+    }
+
+    #[test]
+    fn an_answer_is_for_one_origin_and_question_and_the_person_s_load_forgets_a_no() {
+        let mut answers = SiteAnswers::default();
+        answers.keep("https://a.test", "camera", true);
+        answers.keep("https://a.test", "location", false);
+        assert_eq!(answers.get("https://a.test", "camera"), Some(true));
+        assert_eq!(answers.get("https://a.test", "location"), Some(false));
+        assert_eq!(answers.get("http://a.test", "camera"), None);
+        assert_eq!(answers.get("https://a.test", "microphone"), None);
+
+        answers.person_loads();
+        assert_eq!(answers.get("https://a.test", "camera"), Some(true));
+        assert_eq!(answers.get("https://a.test", "location"), None);
     }
 
     #[test]

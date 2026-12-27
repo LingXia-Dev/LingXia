@@ -902,7 +902,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
             applyStartPresentation()
             if pendingReloadTabId == activeTabId {
                 pendingReloadTabId = nil
-                webView.reload()
+                _ = browserTabReload(activeTabId)
             }
             return
         }
@@ -1069,8 +1069,8 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
 
     @objc private func refreshTapped() {
         guard let tabId = LxAppBrowser.activeTabId else { return }
-        if activeWebViewTabId == tabId, let webView = activeBrowserWebView {
-            webView.reload()
+        if activeWebViewTabId == tabId, activeBrowserWebView != nil {
+            _ = browserTabReload(tabId)
             return
         }
 

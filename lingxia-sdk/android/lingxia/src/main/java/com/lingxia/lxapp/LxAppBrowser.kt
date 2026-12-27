@@ -516,8 +516,7 @@ internal object LxAppBrowser {
             }
         }
         val refreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.secondaryIcon) {
-            activeWebView?.reload()
-            scheduleChromeRefreshSoon()
+            reloadActiveTab()
         }
 
         addressPill.addView(addrIcon)
@@ -555,8 +554,7 @@ internal object LxAppBrowser {
         }
 
         val asideRefreshBtn = createIconButton(activity, R.drawable.icon_browser_refresh, R.string.lx_common_refresh, 32, palette.icon) {
-            activeWebView?.reload()
-            scheduleChromeRefreshSoon()
+            reloadActiveTab()
         }
         asideRefreshBtn.visibility = View.GONE
 
@@ -1286,6 +1284,12 @@ internal object LxAppBrowser {
         beginAttachActiveTab(activity, targetUrl)
         scheduleChromeRefreshSoon()
         return true
+    }
+
+    private fun reloadActiveTab() {
+        val tabId = activeWebViewTabId?.takeIf { it == activeTabId } ?: return
+        NativeApi.browserTabReload(tabId)
+        scheduleChromeRefreshSoon()
     }
 
     private fun navigateBack() {

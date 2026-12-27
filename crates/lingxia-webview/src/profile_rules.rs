@@ -39,9 +39,6 @@ pub(crate) struct ProfileRules {
     /// `alert` / `confirm` / `prompt` show their UI. Otherwise they are
     /// answered without one.
     pub(crate) js_dialogs: bool,
-    /// Past the limit on quick dialogs the view never shows one again. Otherwise its next
-    /// document starts afresh.
-    pub(crate) mutes_dialogs_for_good: bool,
     /// Camera, microphone and every other permission is denied without asking (Apple,
     /// Windows). Android grants only through the embed mailbox's owner; so does Harmony, but
     /// for its browser, which asks the person.
@@ -113,7 +110,6 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
@@ -143,7 +139,6 @@ impl SecurityProfile {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: true,
@@ -173,7 +168,6 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
@@ -203,7 +197,6 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: true,
                 denies_permissions: true,
                 logs_urls: false,
                 new_windows_without_handler: false,
@@ -306,7 +299,6 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
@@ -343,7 +335,6 @@ mod tests {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: true,
@@ -380,7 +371,6 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
-                mutes_dialogs_for_good: false,
                 denies_permissions: false,
                 logs_urls: true,
                 new_windows_without_handler: false,
@@ -411,7 +401,6 @@ mod tests {
             ProfileRules {
                 embed_mailbox: false,
                 js_dialogs: true,
-                mutes_dialogs_for_good: true,
                 denies_permissions: true,
                 logs_urls: false,
                 judges_frames: true,
@@ -496,7 +485,6 @@ mod tests {
                 "js_dialogs",
                 "judges_frames",
                 "logs_urls",
-                "mutes_dialogs_for_good",
                 "native_component_bridge",
                 "native_console",
                 "new_window_https_upgrade",

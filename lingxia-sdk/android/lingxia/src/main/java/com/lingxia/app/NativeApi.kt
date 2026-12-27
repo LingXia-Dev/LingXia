@@ -401,6 +401,10 @@ internal object NativeApi {
     @JvmStatic
     external fun browserTabNavigate(tabId: String, url: String): Boolean
 
+    /** The person's Reload. */
+    @JvmStatic
+    external fun browserTabReload(tabId: String): Boolean
+
     /**
      * Sync Rust-side active browser tab after switching native chrome.
      */

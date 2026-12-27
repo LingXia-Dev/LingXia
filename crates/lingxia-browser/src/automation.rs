@@ -464,12 +464,16 @@ pub fn browser_set_user_agent_override(
 }
 
 pub fn browser_go_back(tab_id: &str) -> Result<(), BrowserAutomationError> {
-    browser_tab_webview(tab_id)?.go_back()?;
+    let webview = browser_tab_webview(tab_id)?;
+    webview.person_goes();
+    webview.go_back()?;
     Ok(())
 }
 
 pub fn browser_go_forward(tab_id: &str) -> Result<(), BrowserAutomationError> {
-    browser_tab_webview(tab_id)?.go_forward()?;
+    let webview = browser_tab_webview(tab_id)?;
+    webview.person_goes();
+    webview.go_forward()?;
     Ok(())
 }
 

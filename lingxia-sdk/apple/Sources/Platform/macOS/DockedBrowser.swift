@@ -788,7 +788,8 @@ final class DockedBrowser: NSObject {
     }
 
     @objc private func refreshClicked() {
-        activeTab()?.webView?.reload()
+        guard let tab = activeTab(), tab.webView != nil else { return }
+        _ = browserTabReload(tab.browserTabId)
     }
 
     func setMaximized(_ maximized: Bool) {

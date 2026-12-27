@@ -333,7 +333,12 @@ impl UrlSurface {
 
     fn loads(&self, url: &str, main_frame: bool, new_window: bool) -> bool {
         match self.step(url, main_frame, new_window) {
-            Step::Load => true,
+            Step::Load => {
+                if main_frame {
+                    lock(&self.dialogs).goes_to(url, Instant::now());
+                }
+                true
+            }
             Step::Cancel => false,
             Step::Leave(address) => {
                 if let Some(app) = self.app.upgrade() {
@@ -407,6 +412,7 @@ pub fn url_surface_person_acted(id: &str, by_engine: bool) {
         && lock(&surface.acts).is_new_act(by_engine, Instant::now())
     {
         surface.gate.acted();
+        lock(&surface.dialogs).person_acted(Instant::now());
     }
 }
 

@@ -32,6 +32,7 @@ import {
 	  browserTabClose,
 	  browserTabIsAside,
 	  browserTabNavigate,
+	  browserTabReload,
 	  browserUrlIsHidden as nativeBrowserUrlIsHidden,
 	  browserSystemPagesEnabled,
 	  getBuiltinBrowserAppId,
@@ -1463,17 +1464,7 @@ export struct LxAppBrowser {
               .height(32)
               .margin({ right: 4 })
               .accessibilityText(this.named('lx_common_refresh'))
-              .onClick(() => {
-                const controller = this.activeController();
-                if (!controller) {
-                  return;
-                }
-                try {
-                  controller.refresh();
-                } catch (error) {
-                  hilog.warn(DOMAIN, TAG, `refresh failed: ${error}`);
-                }
-              })
+              .onClick(() => this.reload())
           }
           .width('100%')
           .height(34)
@@ -1527,17 +1518,7 @@ export struct LxAppBrowser {
               .width(40)
               .height(36)
               .accessibilityText(this.named('lx_common_refresh'))
-              .onClick(() => {
-                const controller = this.activeController();
-                if (!controller) {
-                  return;
-                }
-                try {
-                  controller.refresh();
-                } catch (error) {
-                  hilog.warn(DOMAIN, TAG, `refresh failed: ${error}`);
-                }
-              })
+              .onClick(() => this.reload())
           }
 
           Blank()
@@ -1943,6 +1924,12 @@ export struct LxAppBrowser {
 
     this.closeMenus();
     LxAppBrowserManager.show(newTabId, targetUrl);
+  }
+
+  private reload(): void {
+    if (this.activeController() !== null) {
+      browserTabReload(this.activeTabId);
+    }
   }
 
   /** Tells the page, too: it would go on as if it had the screen. */

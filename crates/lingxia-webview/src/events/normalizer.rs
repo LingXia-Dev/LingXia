@@ -814,6 +814,14 @@ impl EventNormalizer {
             );
             return;
         }
+        if let Output::Nav(NavigationEvent::Started {
+            requested_url: url, ..
+        })
+        | Output::State(WebViewStateChange::Location { url }) = output
+            && let Some(webview) = find_webview_by_native_view_id(&self.webtag, self.native_view_id)
+        {
+            webview.goes_to(url);
+        }
         let delegate = find_webview_delegate_by_native_view_id(&self.webtag, self.native_view_id);
         match output {
             Output::Nav(event) => {
@@ -841,11 +849,6 @@ impl EventNormalizer {
                 generation,
                 navigation_id,
             } => {
-                if let Some(webview) =
-                    find_webview_by_native_view_id(&self.webtag, self.native_view_id)
-                {
-                    webview.document_committed();
-                }
                 if let Some(delegate) = &delegate {
                     notify_document_committed(
                         delegate,

@@ -45,7 +45,7 @@ pub(crate) struct WebViewInner {
     webtag: WebTag,
 }
 
-use crate::js_dialog::DialogGate;
+use crate::js_dialog::{DialogGate, SiteAnswers};
 use crate::traits::{
     AsyncSchemeHandler, ClickOptions, ContextualSchemeRequest, DownloadHandler, DownloadRequest,
     FileChooserRequest, FileChooserResponse, FillOptions, NativeWebViewId, NavigationHandler,
@@ -1511,6 +1511,7 @@ pub struct WebView {
     permission_origin_handler: RwLock<Option<PermissionOriginHandler>>,
     message_ingress: Arc<WebMessageIngress>,
     dialogs: Mutex<DialogGate>,
+    site_answers: Mutex<SiteAnswers>,
     acts: Mutex<crate::activation::EngineActivation>,
 }
 
@@ -1586,6 +1587,7 @@ impl WebView {
             permission_origin_handler: RwLock::new(None),
             message_ingress: Arc::new(WebMessageIngress::default()),
             dialogs: Mutex::default(),
+            site_answers: Mutex::default(),
             acts: Mutex::default(),
         }
     }
@@ -1913,11 +1915,30 @@ impl WebView {
         lock_or_recover(&self.dialogs, "js_dialogs").closed(Instant::now());
     }
 
-    /// The view's top-level document was replaced.
-    pub(crate) fn document_committed(&self) {
-        if !self.effective_options.rules().mutes_dialogs_for_good {
-            lock_or_recover(&self.dialogs, "js_dialogs").new_document();
-        }
+    /// The person reloads or enters an address: a muted site may show dialogs again, and a refused
+    /// question may be asked again. Never called for a load the site starts.
+    pub fn person_loads(&self) {
+        lock_or_recover(&self.dialogs, "js_dialogs").person_loads();
+        lock_or_recover(&self.site_answers, "site_answers").person_loads();
+    }
+
+    /// The person acts in the page, or goes back or forward: a muted site mutes no other that
+    /// comes of it.
+    pub fn person_goes(&self) {
+        lock_or_recover(&self.dialogs, "js_dialogs").person_acted(Instant::now());
+    }
+
+    pub(crate) fn goes_to(&self, url: &str) {
+        lock_or_recover(&self.dialogs, "js_dialogs").goes_to(url, Instant::now());
+    }
+
+    /// What the person answered to `question` about `origin` in this view.
+    pub fn site_answer(&self, origin: &str, question: &str) -> Option<bool> {
+        lock_or_recover(&self.site_answers, "site_answers").get(origin, question)
+    }
+
+    pub fn keep_site_answer(&self, origin: &str, question: &str, yes: bool) {
+        lock_or_recover(&self.site_answers, "site_answers").keep(origin, question, yes);
     }
 
     /// Answers a dialog on screen as Cancel, and every later one unseen.
@@ -3606,7 +3627,11 @@ pub(crate) fn person_acted(webtag: &WebTag, native_view_id: NativeWebViewId, by_
         return;
     };
     let new = lock_or_recover(&webview.acts, "acts").is_new_act(by_engine, Instant::now());
-    if new && let Some(delegate) = webview.get_delegate() {
+    if !new {
+        return;
+    }
+    webview.person_goes();
+    if let Some(delegate) = webview.get_delegate() {
         delegate.on_person_acted();
     }
 }
