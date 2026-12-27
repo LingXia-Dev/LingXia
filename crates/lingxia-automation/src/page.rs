@@ -732,8 +732,7 @@ impl JSPageDriver {
         Ok(seq as f64)
     }
 
-    /// Resolves once the GPU page took a pointer input past `after` and committed what it
-    /// did, as a semantic act settles.
+    /// Waits for the GPU page's press past `after` to end and its effects to commit.
     #[js_method]
     async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
@@ -1333,7 +1332,7 @@ impl JSFeedbackDriver {
         Ok(auto::feedback_input_seq(&app).await.map_err(auto_err)? as f64)
     }
 
-    /// Resolves once the layer took a pointer input past `after` and committed what it did.
+    /// Waits for the layer's press past `after` to end and its effects to commit.
     #[js_method]
     async fn settle(&self, ctx: JSContext, options: JSSettleOptions) -> JSResult<()> {
         let app = self.app(&ctx, &options.page)?;

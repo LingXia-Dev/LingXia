@@ -89,8 +89,8 @@ pub trait GpuPageAutomation: Send + Sync {
     fn input_seq(&self) -> GpuFuture<u64> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
     }
-    /// Resolves once the page took a pointer input past `after` and committed what it did, as
-    /// a semantic act settles; `E_TIMEOUT` when no input reached it.
+    /// Waits for the press past `after` to end and its effects to commit.
+    /// Returns `E_TIMEOUT` when no input reached the page.
     fn settle(&self, _after: u64) -> GpuFuture<()> {
         Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding counts no input".to_owned()) })
     }

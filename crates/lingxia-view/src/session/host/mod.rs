@@ -574,6 +574,8 @@ struct Main<F> {
     next_automation_call: u64,
     /// Pointer inputs the page accepted, counted for a real press to wait on.
     pointer_seq: u64,
+    /// A queued press can leave the page idle between its down and its up.
+    release_seq: u64,
     /// `settle` calls waiting for input past their seq: that seq and when they began.
     settle_inputs: std::collections::HashMap<u64, (u64, Duration)>,
     /// A test's `advanceFrames`: its call, the steps left and each step's length in ms.
@@ -920,6 +922,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     settle_after: Default::default(),
                     next_automation_call: 0,
                     pointer_seq: 0,
+                    release_seq: 0,
                     settle_inputs: Default::default(),
                     frame_steps: None,
                     act_call: None,
@@ -1537,6 +1540,14 @@ impl<A: PlatformAdapter> ViewHost<A> {
             result
         };
         self.inner.deliver(effects);
+        if matches!(
+            event.phase,
+            crate::interaction::view::PointerPhase::Up
+                | crate::interaction::view::PointerPhase::Cancel
+        ) {
+            let mut main = self.inner.main();
+            main.release_seq = main.pointer_seq;
+        }
         self.inner.snap_later();
         if event.kind != crate::interaction::view::PointerKind::Touch {
             self.inner.main().cursor_point = Some([event.x, event.y]);
@@ -1853,6 +1864,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn cancel(&self) {
         let effects = self.inner.main().interaction.cancel_all();
         self.inner.deliver(effects);
+        let mut main = self.inner.main();
+        main.release_seq = main.pointer_seq;
     }
 
     /// A key moved system focus to the view: keyboard focus walks in and shows its ring. Never
@@ -2461,17 +2474,19 @@ impl<A: PlatformAdapter> ViewHost<A> {
     fn automation_result(&self, call: u64) -> Result<serde_json::Value, String> {
         let now = self.inner.adapter.now();
         let mut main = self.inner.main();
-        // A real press settles only after the page took its input; one that never came was lost.
+        let left = !main.visible || main.interaction.parked() || main.disposed;
         if let Some(&(after, began)) = main.settle_inputs.get(&call) {
-            if main.pointer_seq <= after {
-                if now.saturating_sub(began) < PRESS_GRACE {
-                    return Ok(serde_json::json!({ "done": false }));
-                }
-                main.settle_inputs.remove(&call);
+            // A menu can take the up without sending a cancel. Only a missing press times out.
+            let arrived = main.pointer_seq > after;
+            let ended = main.release_seq > after || (arrived && left);
+            if !ended && now.saturating_sub(began) < PRESS_GRACE {
+                return Ok(serde_json::json!({ "done": false }));
+            }
+            main.settle_inputs.remove(&call);
+            if !arrived {
                 main.automation_calls.remove(&call);
                 return Err("E_TIMEOUT: the press never reached the page".into());
             }
-            main.settle_inputs.remove(&call);
         }
         // Work the answer started that has not reached the main thread yet.
         let quiet = main.activating == 0 && main.inputs_in_flight == 0;
@@ -2488,7 +2503,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let shown = (!main.dirty && !main.busy()) || (main.acked_flight >= after && !main.moving);
         // An update that failed is the act's outcome: the frame it waited for never comes.
         let failed = main.failure.is_some();
-        let settled = quiet && (shown || failed || main.interaction.parked() || !main.visible);
+        let settled = quiet && (shown || failed || left);
         if settled || matches!(main.automation_calls.get(&call), Some(Some(Err(_))) | None) {
             main.settle_after.remove(&call);
         }

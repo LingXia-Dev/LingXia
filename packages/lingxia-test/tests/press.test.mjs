@@ -50,6 +50,23 @@ test("a click on a host that injects is a real tap at the receiver's window poin
   assert.equal(world.gestureHost.settles, 1, "it returned once the page took the press");
 });
 
+test("a press that replaces its page does not wait for input on the new page", async () => {
+  const { world } = touchWorld(onPage);
+  world.gestureHost.onPerform = () => { void world.app.nav.go({ page: "detail" }, { replace: true }); };
+  world.app.page.settle = async ({ page }) => {
+    if (!page || page === world.currentPage.instanceId) {
+      throw Object.assign(new Error("no press on the new page"), { code: "E_TIMEOUT" });
+    }
+    throw Object.assign(new Error("the pressed page was removed"), { code: "E_NOT_SUPPORTED" });
+  };
+  installFakeHost(world);
+  lxTest("replace", (t) => t.app.view.testId("save").click({ timeout: 1_000 }));
+  const protocol = await globalThis.__LINGXIA_TEST__.run();
+  assert.equal(protocol.failed, 0);
+  assert.equal(world.currentPage.name, "detail");
+  assert.equal(world.gestureCalls.length, 1);
+});
+
 test("a double click is one two-press tap the system counts as a double click", async () => {
   const { world } = touchWorld(onPage);
   const { attachments } = installFakeHost(world);

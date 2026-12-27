@@ -185,8 +185,9 @@ the run. Only the hang watchdog, which waits on events and not on any single pol
   `selectOption` (reason `value`) and `performAction` (`explicit`). The run emits one `input_dispatch` diagnostic. A press
   the receiver gives to a GPU page (or the layer) returns as a semantic act does: it reads the
   page's pointer-input count (`{op: "inputSeq"}`) before the tap, then `{op: "settle", after}`
-  waits until the count passed it and the frame its effects made is committed. No input within
-  300 ms is `E_TIMEOUT` "the press never reached the page": a host lost it.
+  on that instance waits for release or cancellation and the frame its effects made.
+  If another view takes the release, a press that reached the page settles when the page
+  leaves or after 300 ms. No input within 300 ms is `E_TIMEOUT` "the press never reached the page".
 - **Display & locked screens**: runs keep the display awake on macOS, Windows and HarmonyOS.
   Before each test it runs, the runner asks whether the screen is locked. Where the host says
   GPU pages work behind it (`runsWhileLocked`: macOS, Windows) it opens the app under test if
