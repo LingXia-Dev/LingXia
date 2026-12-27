@@ -390,7 +390,8 @@ final class GpuInputConnection extends BaseInputConnection {
                 return true;
             }
             String value=pasteText();
-            return value != null && replace(value,1,false,true);
+            // Without text it leaves what is selected.
+            return value != null && !value.isEmpty() && replace(value,1,false,true);
         }
         return false;
     }

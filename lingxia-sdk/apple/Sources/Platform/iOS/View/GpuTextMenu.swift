@@ -108,15 +108,14 @@ extension GpuPageView: @preconcurrency UIEditMenuInteractionDelegate {
             let sources = ime.hearsPaste && !editor.secure ? Self.pastedFiles(board) : []
             guard !sources.isEmpty else {
                 if value != nil || html != nil, ime.paste(value ?? "", html: html, plain: false) { return }
-                if let value { editor.replace(value, composing: false, key: true) }
+                editor.paste(value)
                 return
             }
             // The copies are made off the main thread; the page hears the paste once they exist.
             GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
                 guard let self, self.ime.editor === editor else { return }
-                if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
-                   let value {
-                    editor.replace(value, composing: false, key: true)
+                if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted) {
+                    editor.paste(value)
                 }
             }
         case .selectAll: _ = editor.selectAll()

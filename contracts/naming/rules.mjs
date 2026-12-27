@@ -136,6 +136,7 @@ export const facts = new Map([
   ['prop canUndo', 'there is a step to undo'],
   ['canRedo', 'there is a step to redo'],
   ['prop canRedo', 'there is a step to redo'],
+  ['canCopy', 'there is something to copy'],
   ['prop canCopy', 'there is something to copy'],
   ['hasMore', 'the source has rows beyond those loaded'],
   ['hasMedia', 'the message carries a picture or video'],

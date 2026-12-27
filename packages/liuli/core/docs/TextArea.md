@@ -155,6 +155,15 @@ export function CheckedOnLeave() {
 | `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
+| `onPaste` | `((event: PasteEvent) => void)` |  | Before a paste goes in, with its `text`, `html` and `files`. |
+| `onCopy` | `((event: EditorCommandEvent) => void)` |  | Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. |
+| `onCut` | `((event: EditorCommandEvent) => void)` |  | Cut; as `onCopy`, and the field then removes the selected text. |
+| `onUndo` | `((event: EditorCommandEvent) => void)` |  | Undo, from a key, a menu, the selection bar or a gesture. Goes with `onRedo`. |
+| `onRedo` | `((event: EditorCommandEvent) => void)` |  | Redo. Goes with `onUndo`. |
+| `onSelectAll` | `((event: EditorCommandEvent) => void)` |  | Select all, from a key, a menu or the selection bar. |
+| `canUndo` | `boolean` |  | Whether the menus offer Undo; left out, they do. Needs `onUndo`. |
+| `canRedo` | `boolean` |  | Whether the menus offer Redo; left out, they do. Needs `onRedo`. |
+| `canCopy` | `boolean` |  | Whether the menus offer the Copy and Cut you handle; left out, they do while text is selected. Needs `onCopy` or `onCut`. |
 | `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
 | `rows` | `number` | `3` | Lines shown while empty or short. |
@@ -217,6 +226,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Set `rows` to the length you expect, so the box says how much to write.
 - Do: Use enterKeyHint="send" for a chat or reply box, so Return sends and Shift+Return adds a line.
 - Do: To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.signIn(); if (!ok) password.focus();`.
+- Do: To handle a paste, copy, cut, undo, redo or select all yourself, use `onPaste`, `onCopy` and the others: they work as on the View's `<textarea>`, so call `event.preventDefault()` to keep the field from doing its own.
 - Don't: Use it for a name, an email or a code; use TextInput.
 - Don't: Let it grow without a `maxRows` in a sheet or a short screen; the keyboard covers the rest.
 

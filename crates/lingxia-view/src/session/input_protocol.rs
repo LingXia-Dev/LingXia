@@ -486,29 +486,35 @@ mod tests {
         assert_eq!(reply["state"]["text"], "one two");
     }
 
-    /// A paste with no text (a picture, or files that all failed to copy) leaves the selection
-    /// standing when the page does not take it.
+    /// A paste with no text (html alone, a picture, or files that all failed to copy) leaves the
+    /// selection standing when the page does not take it.
     #[test]
     fn a_paste_without_text_keeps_the_selection() {
         use serde_json::{Value, json};
-        let source = crate::session::tests::source(
-            "function render(){const doc=useLocal('abc');return h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste(){}})}",
-        );
-        let mut page = ViewSession::new(&source).unwrap();
-        let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
-        let doc = frame.nodes[0].identity.to_string();
-        let generation = page.generation();
-        let token = page.focus_input(generation, &doc).unwrap().unwrap().token;
-        let mut request = |value: Value| -> Value {
-            serde_json::from_str(&page.input_request(&value.to_string()).unwrap()).unwrap()
-        };
-        request(
-            json!({"op":"edit","identity":doc,"token":token,"edits":[{"op":"selection","anchor":0,"focus":3}],"submit":false}),
-        );
-        let reply = request(
-            json!({"op":"paste","identity":doc,"token":token,"text":"","plain":false,"omitted":["files"]}),
-        );
-        assert_eq!(reply["state"]["text"], "abc");
+        for handler in ["", ",onPaste(){}"] {
+            let source = crate::session::tests::source(&format!(
+                "function render(){{const doc=useLocal('abc');return h('textarea',{{bind:doc,'aria-label':'Doc',style:{{height:60}}{handler}}})}}",
+            ));
+            let mut page = ViewSession::new(&source).unwrap();
+            let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
+            let doc = frame.nodes[0].identity.to_string();
+            let generation = page.generation();
+            let token = page.focus_input(generation, &doc).unwrap().unwrap().token;
+            let mut request = |value: Value| -> Value {
+                serde_json::from_str(&page.input_request(&value.to_string()).unwrap()).unwrap()
+            };
+            request(
+                json!({"op":"edit","identity":doc,"token":token,"edits":[{"op":"selection","anchor":1,"focus":3}],"submit":false}),
+            );
+            for (flavor, brought) in [("html", json!("<img>")), ("omitted", json!(["files"]))] {
+                let mut paste =
+                    json!({"op":"paste","identity":doc,"token":token,"text":"","plain":false});
+                paste[flavor] = brought;
+                let state = &request(paste)["state"];
+                assert_eq!(state["text"], "abc", "{flavor}{handler}");
+                assert_eq!(state["selection"], json!([1, 3]), "{flavor}{handler}");
+            }
+        }
     }
 
     /// A platform that left the html out to stay in budget names it; the page hears that, and

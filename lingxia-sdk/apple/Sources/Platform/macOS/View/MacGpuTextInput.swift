@@ -151,14 +151,13 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         let sources = ime.hearsPaste && !plain && !editor.secure ? Self.pastedFiles(board) : []
         guard !sources.isEmpty else {
             if value != nil || html != nil, ime.paste(value ?? "", html: html, plain: plain) { return true }
-            return value.map { editor.replace($0, composing: false, key: true) } ?? false
+            return editor.paste(value)
         }
         // The copies are made off the main thread; the page hears the paste once they exist.
         GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
             guard let self, self.ime.editor === editor else { return }
-            if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
-               let value {
-                _ = editor.replace(value, composing: false, key: true)
+            if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted) {
+                editor.paste(value)
             }
         }
         return true

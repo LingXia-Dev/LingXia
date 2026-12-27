@@ -24097,6 +24097,60 @@
           ]
         },
         {
+          "name": "onPaste",
+          "type": "((event: PasteEvent) => void)",
+          "required": false,
+          "description": "Before a paste goes in, with its `text`, `html` and `files`."
+        },
+        {
+          "name": "onCopy",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text."
+        },
+        {
+          "name": "onCut",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Cut; as `onCopy`, and the field then removes the selected text."
+        },
+        {
+          "name": "onUndo",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Undo, from a key, a menu, the selection bar or a gesture. Goes with `onRedo`."
+        },
+        {
+          "name": "onRedo",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Redo. Goes with `onUndo`."
+        },
+        {
+          "name": "onSelectAll",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Select all, from a key, a menu or the selection bar."
+        },
+        {
+          "name": "canUndo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer Undo; left out, they do. Needs `onUndo`."
+        },
+        {
+          "name": "canRedo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer Redo; left out, they do. Needs `onRedo`."
+        },
+        {
+          "name": "canCopy",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer the Copy and Cut you handle; left out, they do while text is selected. Needs `onCopy` or `onCut`."
+        },
+        {
           "name": "ref",
           "type": "ElementHandle | Editor",
           "required": false,
@@ -24597,6 +24651,60 @@
           "requiredWith": [
             "value"
           ]
+        },
+        {
+          "name": "onPaste",
+          "type": "((event: PasteEvent) => void)",
+          "required": false,
+          "description": "Before a paste goes in, with its `text`, `html` and `files`."
+        },
+        {
+          "name": "onCopy",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text."
+        },
+        {
+          "name": "onCut",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Cut; as `onCopy`, and the field then removes the selected text."
+        },
+        {
+          "name": "onUndo",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Undo, from a key, a menu, the selection bar or a gesture. Goes with `onRedo`."
+        },
+        {
+          "name": "onRedo",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Redo. Goes with `onUndo`."
+        },
+        {
+          "name": "onSelectAll",
+          "type": "((event: EditorCommandEvent) => void)",
+          "required": false,
+          "description": "Select all, from a key, a menu or the selection bar."
+        },
+        {
+          "name": "canUndo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer Undo; left out, they do. Needs `onUndo`."
+        },
+        {
+          "name": "canRedo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer Redo; left out, they do. Needs `onRedo`."
+        },
+        {
+          "name": "canCopy",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the menus offer the Copy and Cut you handle; left out, they do while text is selected. Needs `onCopy` or `onCut`."
         },
         {
           "name": "ref",

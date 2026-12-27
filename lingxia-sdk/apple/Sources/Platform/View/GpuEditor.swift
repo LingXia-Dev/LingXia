@@ -224,6 +224,13 @@ final class GpuEditorMirror {
         return true
     }
 
+    /// A paste the page does not hear. Without text it leaves what is selected.
+    @discardableResult
+    func paste(_ value: String?) -> Bool {
+        guard let value, !value.isEmpty else { return false }
+        return replace(value, composing: false, key: true)
+    }
+
     private func fit(_ insert: String, _ start: Int, _ end: Int) -> String {
         guard maxLength >= 0 else { return insert }
         var room = maxLength - (start + length - end)

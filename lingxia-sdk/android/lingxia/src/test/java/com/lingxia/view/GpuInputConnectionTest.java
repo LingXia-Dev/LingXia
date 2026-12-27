@@ -181,6 +181,8 @@ public class GpuInputConnectionTest {
         }
         clipboard().setPrimaryClip(android.content.ClipData.newRawUri("",android.net.Uri.parse("content://unread/item")));
         assertFalse(c.connection.performContextMenuAction(android.R.id.paste));
+        clipboard().setPrimaryClip(android.content.ClipData.newHtmlText("","","<img>"));
+        assertFalse(c.connection.performContextMenuAction(android.R.id.paste)); assertEquals("no text to paste","abc",c.text());
         clip("unchanged"); c.connection.beginBatchEdit();
         c.connection.setComposingRegion(0,3);
         for(int i=0;i<62;i++) assertTrue(c.connection.setSelection(0,3));

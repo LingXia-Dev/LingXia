@@ -266,11 +266,11 @@ export function render() {
 - `onPaste(event)` hears a paste before anything is inserted: `text`, the source's `html`, and
   pasted pictures or files as `lx://temp/…` copies in `files`. Call `event.preventDefault()` before
   any `await` and insert your own result with the handle's `replaceRange(event.selection.start,
-  event.selection.end, …)`; otherwise the plain text goes in. Android, macOS and Windows
-  paste pictures and files, iOS pictures; on HarmonyOS `files` stays empty. Text and `html` come up to
+  event.selection.end, …)`; otherwise the plain text goes in. Android, HarmonyOS, macOS and
+  Windows paste pictures and files, iOS pictures. Text and `html` come up to
   2 MiB each; `omitted` names what was larger. With `"text"` in it, `text` is `''`; not prevented,
   nothing is inserted and the selection stays, as with text over 64 KiB, which no field inserts by itself.
-  `text` is `''` too when the source gave only `html` or files.
+  `text` is `''` too when the source gave only `html` or files, and the field then stays as it is.
 
 ### An undo of your own
 

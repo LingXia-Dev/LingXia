@@ -126,6 +126,19 @@ final class GpuHeldInputTests: XCTestCase {
         }
     }
 
+    func testAPasteWithoutTextLeavesWhatIsSelected() throws {
+        let host = Host()
+        let ime = GpuIme(host: host)
+        ime.presented(try node("a", token: 1, text: "abc"), ticket: ime.capture())
+        ime.editor?.setSelection(0, 3)
+        let sent = host.edits.count
+        for empty in [nil, ""] { XCTAssertEqual(ime.editor?.paste(empty), false) }
+        XCTAssertEqual(ime.editor?.text, "abc")
+        XCTAssertEqual(host.edits.count, sent)
+        XCTAssertEqual(ime.editor?.paste("x"), true)
+        XCTAssertEqual(ime.editor?.text, "x")
+    }
+
     func testHtmlComesBackFromTheClipboardAsItWent() {
         for html in ["<b>a</b>", "<b>\u{4F60}</b>"] { XCTAssertEqual(GpuClipboardHtml.read(GpuClipboardHtml.written(html)), html) }
     }

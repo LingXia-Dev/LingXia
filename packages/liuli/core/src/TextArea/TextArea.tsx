@@ -1,15 +1,16 @@
 import { cx, type AutoComplete, type Editor, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
-import type { TextInputBinding } from '../TextInput/TextInput';
+import type { TextEditingProps, TextInputBinding } from '../TextInput/TextInput';
 import { textAreaRecipe as r } from './TextArea.recipe';
 import { dataOf } from '../internal/data';
+import { editingOf } from '../internal/editing';
 
 export type TextAreaInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
 export type TextAreaEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
 export type TextAreaAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
 
-export type TextAreaProps = FieldOwnProps & TextInputBinding & {
+export type TextAreaProps = FieldOwnProps & TextInputBinding & TextEditingProps & {
   /** A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle | Editor;
   /** A hint shown while empty; never a substitute for `label`. */
@@ -100,6 +101,7 @@ export function TextArea(props: TextAreaProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
+              {...editingOf(props)}
               className={editorClass}
             />
           ) : (
@@ -127,6 +129,7 @@ export function TextArea(props: TextAreaProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
+              {...editingOf(props)}
               className={editorClass}
             />
           )}

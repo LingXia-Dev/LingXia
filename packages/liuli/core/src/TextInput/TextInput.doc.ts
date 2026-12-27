@@ -48,6 +48,7 @@ export const doc: ComponentDoc = {
       'Check a value the person has finished typing in `onBlur`, not on every keystroke.',
       'To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.signIn(); if (!ok) password.focus();`.',
       'To change what is typed as it is typed, such as upper-casing a code, control the field: `value={code.value} onChange={next => code.set(next.toUpperCase())}`.',
+      'To handle a paste, copy, cut, undo, redo or select all yourself, use `onPaste`, `onCopy` and the others: they work as on the View\'s `<input>`, so call `event.preventDefault()` to keep the field from doing its own.',
     ],
     dont: [
       'Leave out label because a placeholder is shown; use labelHidden when the label must not be drawn.',

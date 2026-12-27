@@ -160,7 +160,7 @@ export interface Screen {
   blur(element: TestElement, options?: { visible?: boolean; relatedId?: string }): void;
   /** The person moves the caret to `start`, or selects `start..end`: `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(element: TestElement, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
-  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. */
+  /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. Without text, nothing changes. */
   paste(element: TestElement, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
   /** Undo asked for in an editor: its `onUndo` hears it. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
   undo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
