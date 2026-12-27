@@ -6,7 +6,8 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
-import { holdsParsedDocument } from './WebGround';
+import { BLANK_PAGE, WebFirstPages } from './WebFirstPage';
+import { hasPaintedDocument } from './WebGround';
 import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { webViewAnswers, WebPermissions } from './WebPermissions';
 import { showWebTargetMenu } from './WebTargetMenu';
@@ -651,6 +652,7 @@ export struct LxAppBrowser {
 	  // Webtags whose `Web` component has already acked attachment to the runtime.
 	  private ackedWebTags: Set<string> = new Set();
   private pageEpochs: Map<string, string> = new Map();
+  private firstPages: WebFirstPages = new WebFirstPages();
   /** The web tag of the tab whose page has the whole screen; empty without one. */
   @State @Watch('coverNotices') private fullScreenTag: string = '';
   /** What the bar covers at the window's bottom, px, as last laid out. */
@@ -1161,7 +1163,7 @@ export struct LxAppBrowser {
 
   @Builder
   TabWeb(entry: BrowserTabEntry) {
-    Web({ src: '', controller: entry.controller })
+    Web({ src: BLANK_PAGE, controller: entry.controller })
       .width('100%')
       .height('100%')
       // prefers-color-scheme follows the product; sites without a dark
@@ -1201,11 +1203,13 @@ export struct LxAppBrowser {
         const nativeViewToken = WebViewManager.getGenerationForController(entry.webTag, entry.controller);
         const attachKey = `${entry.webTag}@${nativeViewToken}`;
         if (nativeViewToken && !this.ackedWebTags.has(attachKey)) {
-          notifyWebViewControllerAttached(
-            entry.webTag,
-            nativeViewToken
-          );
           this.ackedWebTags.add(attachKey);
+          this.firstPages.open(entry.controller, () => {
+            // The tab may be closed by now.
+            if (WebViewManager.getGenerationForController(entry.webTag, entry.controller) === nativeViewToken) {
+              notifyWebViewControllerAttached(entry.webTag, nativeViewToken);
+            }
+          });
         }
       })
       .onLoadIntercept((event) => {
@@ -1217,7 +1221,7 @@ export struct LxAppBrowser {
         }
         const request = event.data;
         const targetUrl = request.getRequestUrl();
-        if (!targetUrl) {
+        if (!targetUrl || (targetUrl === BLANK_PAGE && this.firstPages.isBlank(entry.controller))) {
           return false;
         }
 
@@ -1296,6 +1300,9 @@ export struct LxAppBrowser {
         if (!event || !event.request || !event.error || !event.request.isMainFrame()) {
           return;
         }
+        if (event.request.getRequestUrl() === BLANK_PAGE && this.firstPages.isBlank(entry.controller)) {
+          return;
+        }
         handleWebViewLoadError(
           entry.webTag,
           WebViewManager.getGenerationForController(entry.webTag, entry.controller),
@@ -1308,6 +1315,9 @@ export struct LxAppBrowser {
       // A form goes out again only by the person's hand.
       .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
+        if (this.firstPages.begins(entry.controller, event?.url ?? '')) {
+          return;
+        }
         this.jsDialogs.pageBegins(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
@@ -1333,6 +1343,9 @@ export struct LxAppBrowser {
         );
       })
       .onPageEnd((event) => {
+        if (this.firstPages.ends(entry.controller, event?.url ?? '')) {
+          return;
+        }
         this.layOnWhite(entry);
         WebViewManager.pageEnd(
           entry.webTag,
@@ -1374,9 +1387,14 @@ export struct LxAppBrowser {
         this.jsDialogs.dismiss(entry.webTag);
         this.fullScreenEnded(entry.webTag);
         this.pageEpochs.delete(entry.webTag);
-        WebViewManager.renderExited(entry.webTag, entry.controller);
+        if (!this.firstPages.crashes(entry.controller)) {
+          WebViewManager.renderExited(entry.webTag, entry.controller);
+        }
       })
       .onProgressChange((event) => {
+        if (this.firstPages.isBlank(entry.controller)) {
+          return;
+        }
         this.layOnWhite(entry);
         if (event && event.newProgress > 30) {
           this.pushWebViewState(entry);
@@ -2104,7 +2122,7 @@ export struct LxAppBrowser {
     }
     try {
       const managedController = WebViewManager.findBrowserWebview(tabId);
-      if (managedController) {
+      if (managedController && !this.firstPages.isBlank(managedController)) {
         const title = String(managedController.getTitle() ?? '').trim();
         if (title) {
           return title;
@@ -2131,7 +2149,7 @@ export struct LxAppBrowser {
   private updateActiveState(): void {
     this.applyStartPresentation();
     const controller = this.activeController();
-    if (!controller) {
+    if (!controller || this.firstPages.isBlank(controller)) {
       return;
     }
     try {
