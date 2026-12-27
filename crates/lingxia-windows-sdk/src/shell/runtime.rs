@@ -7580,47 +7580,14 @@ fn present_browser_tab_when_ready_inner(
                         );
                         return;
                     }
-                    if let Some(surface_id) = activate_surface_id.as_deref() {
-                        let Some(owner) = lxapp::try_get(&owner_appid) else {
-                            finish_browser_presentation(
-                                epoch,
-                                &mut completion,
-                                Err(Error::not_found(format!(
-                                    "surface owner closed before presentation: {owner_appid}"
-                                ))),
-                            );
-                            return;
-                        };
-                        if !owner.set_active_main_surface(surface_id) {
-                            set_presented_browser_tab(previous_tab.clone());
-                            set_presented_browser_group_appid(previous_group.clone());
-                            // A tab moved into the side panel meanwhile stays there.
-                            if let Some(previous_tab) = previous_tab
-                                .clone()
-                                .filter(|tab| !lingxia_browser::tab_is_standalone(tab))
-                            {
-                                present_browser_tab_when_ready(&owner_appid, previous_tab);
-                            } else if let Err(error) = restore_presented_group_main() {
-                                log::warn!(
-                                    "failed to restore previous main after browser activation race: {error}"
-                                );
-                            }
-                            finish_browser_presentation(
-                                epoch,
-                                &mut completion,
-                                Err(Error::invalid_arg(format!(
-                                    "unknown declared browser surface: {surface_id}"
-                                ))),
-                            );
-                            return;
-                        }
-                        hide_inactive_native_main_panels(&owner, surface_id);
-                    }
-                    // The target is visible with the final layout now; this
-                    // pass only mirrors that state to hidden lxapp webtags and
-                    // refreshes chrome data that changed while it was loading.
-                    sync_shell_layout(&owner_appid);
-                    finish_browser_presentation(epoch, &mut completion, Ok(()));
+                    settle_browser_presentation(
+                        &owner_appid,
+                        activate_surface_id.as_deref(),
+                        epoch,
+                        previous_tab,
+                        previous_group,
+                        &mut completion,
+                    );
                     return;
                 }
                 Err(err) => {
@@ -7646,6 +7613,68 @@ fn present_browser_tab_when_ready_inner(
             .await;
         }
     }));
+}
+
+/// Makes the surface of presentation `epoch` the active main, now that its tab was shown. A main
+/// asked for since has the window, and stays the active one.
+#[cfg(feature = "browser-runtime")]
+fn settle_browser_presentation(
+    owner_appid: &str,
+    activate_surface_id: Option<&str>,
+    epoch: u64,
+    previous_tab: Option<String>,
+    previous_group: Option<String>,
+    completion: &mut PresentationCompletion,
+) {
+    if BROWSER_PRESENT_EPOCH.load(Ordering::Relaxed) != epoch {
+        finish_browser_presentation(
+            epoch,
+            completion,
+            Err(Error::internal(
+                "browser presentation was superseded".to_string(),
+            )),
+        );
+        return;
+    }
+    if let Some(surface_id) = activate_surface_id {
+        let Some(owner) = lxapp::try_get(owner_appid) else {
+            finish_browser_presentation(
+                epoch,
+                completion,
+                Err(Error::not_found(format!(
+                    "surface owner closed before presentation: {owner_appid}"
+                ))),
+            );
+            return;
+        };
+        if !owner.set_active_main_surface(surface_id) {
+            set_presented_browser_tab(previous_tab.clone());
+            set_presented_browser_group_appid(previous_group);
+            // A tab moved into the side panel meanwhile stays there.
+            if let Some(previous_tab) =
+                previous_tab.filter(|tab| !lingxia_browser::tab_is_standalone(tab))
+            {
+                present_browser_tab_when_ready(owner_appid, previous_tab);
+            } else if let Err(error) = restore_presented_group_main() {
+                log::warn!(
+                    "failed to restore previous main after browser activation race: {error}"
+                );
+            }
+            finish_browser_presentation(
+                epoch,
+                completion,
+                Err(Error::invalid_arg(format!(
+                    "unknown declared browser surface: {surface_id}"
+                ))),
+            );
+            return;
+        }
+        hide_inactive_native_main_panels(&owner, surface_id);
+    }
+    // The target is visible with the final layout now; this pass only mirrors that state to
+    // hidden lxapp webtags and refreshes chrome data that changed while it was loading.
+    sync_shell_layout(owner_appid);
+    finish_browser_presentation(epoch, completion, Ok(()));
 }
 
 /// Ends presentation `epoch` for its caller and every request that joined it.
@@ -9229,6 +9258,33 @@ mod tests {
         completion.finish(Err(Error::internal("platform callback dropped")));
         drop(completion);
         assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[cfg(feature = "browser-runtime")]
+    #[test]
+    fn a_browser_surface_shown_after_another_main_was_asked_for_does_not_become_active() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let settled = |epoch| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let mut completion = PresentationCompletion(Some(Box::new(move |result| {
+                tx.send(result).unwrap();
+            })));
+            let surface = Some("surface");
+            super::settle_browser_presentation(
+                "test.unknown-owner",
+                surface,
+                epoch,
+                None,
+                None,
+                &mut completion,
+            );
+            rx.try_recv().unwrap().unwrap_err().to_string()
+        };
+        let epoch = super::BROWSER_PRESENT_EPOCH.load(Relaxed);
+        // It gets as far as the activation, which this owner has nothing for.
+        assert!(settled(epoch).contains("test.unknown-owner"));
+        super::cancel_pending_browser_presentation();
+        assert!(settled(epoch).contains("superseded"));
     }
 
     #[cfg(feature = "browser-shell")]
