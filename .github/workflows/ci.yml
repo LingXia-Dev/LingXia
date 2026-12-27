@@ -1702,7 +1702,8 @@ jobs:
           result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
           for attempt in 1 2; do
-            if bash scripts/automation/run-macos-showcase.sh 1200; then
+            # A full run takes up to 1200 s on a slow runner.
+            if bash scripts/automation/run-macos-showcase.sh 1500; then
               exit 0
             fi
 
