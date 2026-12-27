@@ -2,6 +2,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { Lingxia } from '../app/Lingxia';
 import { HostPalette, hostRolesRevision } from './HostRole';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
@@ -319,30 +320,57 @@ export class AsideRegionModel {
     AsideRegionModel.publish();
   }
 
-  /** The region's area, the whole window, changed: a rotation or fold moves the system's insets too. */
-  static areaChanged(context: Context, area: Area): void {
-    const width = Number(area.width) || 0;
-    const height = Number(area.height) || 0;
-    const top = Math.max(0, Math.round(Number(area.globalPosition?.y ?? 0)));
-    AsideRegionModel.setWindow(width, height, AsideRegionModel.statusTop, AsideRegionModel.insetLeft,
-      AsideRegionModel.insetRight, AsideRegionModel.insetBottom, AsideRegionModel.rightBlocks);
-    window.getLastWindow(context).then((win: window.Window) => {
-      const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-      const navigation = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      const systemTop = Math.round(px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
-      AsideRegionModel.setWindow(width, height,
-        // The strip starts below the status bar where the region reaches under it.
-        Math.max(0, systemTop - top),
-        Math.round(px2vp(Math.max(system.leftRect.width, cutout.leftRect.width, navigation.leftRect.width))),
-        Math.round(px2vp(Math.max(system.rightRect.width, cutout.rightRect.width, navigation.rightRect.width))),
-        Math.round(px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height))),
-        [system.rightRect, cutout.rightRect, navigation.rightRect]
-          .filter((rect: window.Rect) => rect.width > 0 && rect.height > 0)
-          .map((rect: window.Rect): number[] => [px2vp(rect.top) - top, px2vp(rect.top + rect.height) - top]));
-    }).catch((error: Error) => {
+  /** The region's area, the whole window, changed. */
+  static areaChanged(area: Area): void {
+    AsideRegionModel.areaTop = Math.max(0, Math.round(Number(area.globalPosition?.y ?? 0)));
+    AsideRegionModel.setWindow(Number(area.width) || 0, Number(area.height) || 0, AsideRegionModel.statusTop,
+      AsideRegionModel.insetLeft, AsideRegionModel.insetRight, AsideRegionModel.insetBottom,
+      AsideRegionModel.rightBlocks);
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      AsideRegionModel.readInsets(win);
+      if (AsideRegionModel.insetsWindow !== win) {
+        AsideRegionModel.insetsWindow?.off('avoidAreaChange', AsideRegionModel.insetsChanged);
+        // After a rotation the window may answer with the old insets until it tells of the new ones.
+        win.on('avoidAreaChange', AsideRegionModel.insetsChanged);
+        AsideRegionModel.insetsWindow = win;
+      }
+    } catch (error) {
       hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
-    });
+    }
+  }
+
+  private static areaTop: number = 0;
+  private static insetsWindow: window.Window | null = null;
+  private static readonly insetsChanged: (options: window.AvoidAreaOptions) => void =
+    (_options: window.AvoidAreaOptions): void => {
+      try {
+        if (AsideRegionModel.insetsWindow !== null) {
+          AsideRegionModel.readInsets(AsideRegionModel.insetsWindow);
+        }
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
+      }
+    };
+
+  private static readInsets(win: window.Window): void {
+    const top = AsideRegionModel.areaTop;
+    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const navigation = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    const systemTop = Math.round(px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
+    AsideRegionModel.setWindow(AsideRegionModel.width, AsideRegionModel.height,
+      // The strip starts below the status bar where the region reaches under it.
+      Math.max(0, systemTop - top),
+      Math.round(px2vp(Math.max(system.leftRect.width, cutout.leftRect.width, navigation.leftRect.width))),
+      Math.round(px2vp(Math.max(system.rightRect.width, cutout.rightRect.width, navigation.rightRect.width))),
+      Math.round(px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height))),
+      [system.rightRect, cutout.rightRect, navigation.rightRect]
+        .filter((rect: window.Rect) => rect.width > 0 && rect.height > 0)
+        .map((rect: window.Rect): number[] => [px2vp(rect.top) - top, px2vp(rect.top + rect.height) - top]));
   }
 
   /** The lxapp on screen changed scheme. */

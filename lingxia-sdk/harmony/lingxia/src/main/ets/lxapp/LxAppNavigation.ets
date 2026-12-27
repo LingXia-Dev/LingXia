@@ -1584,7 +1584,7 @@ export struct LxAppNavigation {
     }
     .width('100%')
     .height('100%')
-    .onAreaChange((_: Area, area: Area) => AsideRegionModel.areaChanged(getContext(this), area))
+    .onAreaChange((_: Area, area: Area) => AsideRegionModel.areaChanged(area))
     .focusable(true)
     .onKeyEvent((event: KeyEvent): void => this.handleKeyEvent(event))
   }
