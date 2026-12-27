@@ -671,7 +671,7 @@ fn tab_at_start(tab: &BrowserTabState) -> bool {
         && blank(&tab.current_url)
 }
 
-fn is_blank_url(url: &str) -> bool {
+pub(crate) fn is_blank_url(url: &str) -> bool {
     url.trim().eq_ignore_ascii_case("about:blank")
 }
 
@@ -1342,6 +1342,7 @@ fn open_internal_browser_tab_with_scope(
             token,
             data_mode,
             callback_surface.clone(),
+            None,
         ) {
             lock_state().tabs.remove(&tab_id);
             return Err(e);
@@ -1407,6 +1408,7 @@ fn open_internal_browser_tab_with_scope(
                         token,
                         data_mode,
                         callback_surface.clone(),
+                        None,
                     )
                 {
                     lock_state().tabs.remove(&tab_id);
@@ -1797,6 +1799,55 @@ pub(crate) fn discard_browser_tab(tab_id: &str) -> Result<(), lingxia_error::Err
     Ok(())
 }
 
+/// Gives the tab a new view in place of one that crashed. It says so and offers to load `url`
+/// again, or stays blank.
+pub(crate) fn replace_crashed_webview(
+    tab_id: &str,
+    session_id: u64,
+    create_token: u64,
+    url: Option<String>,
+) {
+    let path = browser_tab_path_for_runtime_id(tab_id);
+    let crashed = browser_find_webview_for_generation(tab_id, &path, session_id, create_token);
+    let (token, data_mode, callback_surface) = {
+        let mut state = lock_state();
+        let Some(tab) = state
+            .tabs
+            .get_mut(tab_id)
+            .filter(|tab| tab_generation_matches(tab, session_id, create_token))
+        else {
+            return;
+        };
+        tab.create_token = next_browser_create_token();
+        tab.create_in_flight = true;
+        (
+            tab.create_token,
+            tab.data_mode,
+            tab.callback_surface.clone(),
+        )
+    };
+    if let Some(webview) = crashed {
+        browser_destroy_webview_if_matches(&webview);
+    }
+    if let Err(error) = browser_create_webview(
+        &path,
+        session_id,
+        tab_id,
+        token,
+        data_mode,
+        callback_surface,
+        url,
+    ) {
+        lxapp::warn!("[InternalBrowser] No new view for crashed tab {tab_id}: {error}");
+        if let Some(tab) = lock_state().tabs.get_mut(tab_id)
+            && tab.create_token == token
+        {
+            tab.discarded = true;
+            tab.create_in_flight = false;
+        }
+    }
+}
+
 /// Mark a tab as the active one without touching its WebView. Lets the SDK keep
 /// the Rust-side active tab in sync when switching to an already-live tab, so
 /// the discard policy doesn't mistake a backgrounded tab for the active one.
@@ -1863,6 +1914,7 @@ pub(crate) fn reactivate_browser_tab(tab_id: &str) -> Result<(), lingxia_error::
             token,
             data_mode,
             callback_surface,
+            None,
         ) {
             if let Some(tab) = lock_state().tabs.get_mut(&normalized) {
                 tab.discarded = true;
@@ -2166,6 +2218,44 @@ mod tests {
         lock_state().tabs.remove(&tab_id);
         lock_state().tabs.remove(&other);
         clear_active_browser_tab();
+    }
+
+    #[test]
+    fn a_crashed_tab_leaves_its_old_view_behind_and_can_come_back_without_a_new_one() {
+        let _active = active_tab_test_lock();
+        let tab_id = generate_tab_id();
+        insert_blank_main_tab_for_test(&tab_id, 5);
+        let crashed = next_browser_create_token();
+        lock_state().tabs.get_mut(&tab_id).unwrap().create_token = crashed;
+        let url = "https://example.test/";
+        browser_update_tab_info(&tab_id, Some(url), None);
+
+        replace_crashed_webview(&tab_id, 5, 0, Some(url.to_string()));
+        let token = lock_state().tabs[&tab_id].create_token;
+        assert_eq!(token, crashed, "not its view");
+
+        // No runtime stands behind the test, so the new view cannot be made.
+        replace_crashed_webview(&tab_id, 5, crashed, Some(url.to_string()));
+        {
+            let state = lock_state();
+            let tab = &state.tabs[&tab_id];
+            assert_ne!(tab.create_token, crashed);
+            assert!(tab.discarded && !tab.create_in_flight);
+        }
+        browser_update_tab_info_if_token_matches(
+            &tab_id,
+            5,
+            crashed,
+            Some("https://late.test/"),
+            None,
+        );
+        let current = browser_tab_info(&tab_id).unwrap().current_url;
+        assert_eq!(
+            current.as_deref(),
+            Some(url),
+            "the crashed view says no more"
+        );
+        lock_state().tabs.remove(&tab_id);
     }
 
     #[test]

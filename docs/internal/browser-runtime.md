@@ -45,6 +45,10 @@ flowchart LR
   - **No bridge on tab documents**: browser tabs never install the LingXia bridge. History
     recording skips ephemeral, standalone, callback-window, and load-error documents (tracked via
     explicit error-page flags rather than URL matching).
+  - **A crashed page** gives way to the error document, whose Retry is the person's; nothing loads it
+    again by itself, or a page that crashes on load would do so in a loop. Android's view is dead
+    then, so the tab gets a new one under a new creation token; a surface that holds the tab puts
+    it in the old one's place. An error document that crashed before it was drawn is not tried again.
 - **Page script**: snapshots, refs, actionability and synthesized input run in the document as
   `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs
   are numbered past every earlier document of the same tab (or page instance), so a ref never names

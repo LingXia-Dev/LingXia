@@ -85,7 +85,8 @@ internal object LxAppSurface {
         val appId: String,
         val pageInstanceId: String?,
         val overlay: FrameLayout,
-        val contentView: View,
+        /** A browser tab gets a new one after a crash. */
+        var contentView: View,
         val browserTabId: String?,
         val fullScreen: Boolean,
         val modal: Boolean,
@@ -578,7 +579,8 @@ internal object LxAppSurface {
         val closeButton = if (request.closeButton) createSurfaceCloseButton(activity, request) else null
         closeButton?.let { surface.addView(it) }
         val layOut = {
-            applySafeLayout(activity, rootView, overlay, surface, contentView, closeButton, request)
+            val shown = synchronized(stateLock) { entries[request.id] }?.contentView ?: contentView
+            applySafeLayout(activity, rootView, overlay, surface, shown, closeButton, request)
         }
 
         layOut()
@@ -636,6 +638,7 @@ internal object LxAppSurface {
         synchronized(stateLock) {
             entries[request.id] = entry
         }
+        followTabView(activity, surface, entry)
 
         if (requestedVisibility == PendingVisibility.HIDE) {
             applyEntryVisibility(activity, entry, false)
@@ -671,18 +674,53 @@ internal object LxAppSurface {
             inAside = true,
         )
         synchronized(stateLock) { entries[request.id] = entry }
+        followTabView(activity, holder, entry)
         val host = request.url.takeIf { request.content == CONTENT_URL }
             ?.let { Uri.parse(it).host?.removePrefix("www.") }
         activity.aside.adopt(
             request.id,
             holder,
             title = {
-                (contentView as? android.webkit.WebView)?.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+                (entry.contentView as? android.webkit.WebView)?.title?.takeIf { it.isNotBlank() && !it.startsWith("http") }
                     ?: host ?: request.id
             },
             close = { close(request.id, request.appId, "user") },
         )
         Log.d(TAG, "presented id=${request.id} appId=${request.appId} content=${request.logPath} in side panel")
+    }
+
+    /** The runtime takes a crashed view of a browser tab out of [place] and makes a new one. */
+    private fun followTabView(activity: Activity, place: ViewGroup, entry: Entry) {
+        if (entry.browserTabId == null) return
+        place.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+            override fun onChildViewAdded(parent: View, child: View) = Unit
+
+            override fun onChildViewRemoved(parent: View, child: View) {
+                if (child === entry.contentView) placeNewTabView(activity, place, entry, 0)
+            }
+        })
+    }
+
+    private fun placeNewTabView(activity: Activity, place: ViewGroup, entry: Entry, attempt: Int) {
+        val tabId = entry.browserTabId ?: return
+        if (synchronized(stateLock) { entries[entry.id] } !== entry) return
+        val view = NativeApi.findBrowserTabWebView(tabId)?.takeIf { it !== entry.contentView }
+        if (view == null) {
+            if (attempt < MOUNT_RETRY_COUNT) {
+                activity.window?.decorView?.postDelayed(
+                    { placeNewTabView(activity, place, entry, attempt + 1) },
+                    MOUNT_RETRY_DELAY_MS
+                )
+            } else {
+                LxLog.w(TAG, "no new view for crashed tabId=$tabId", appId = entry.appId)
+            }
+            return
+        }
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.visibility = if (entry.inAside) View.VISIBLE else entry.overlay.visibility
+        val params = entry.contentView.layoutParams
+        entry.contentView = view
+        place.addView(view, 0, params)
     }
 
     /**
@@ -884,9 +922,8 @@ internal object LxAppSurface {
             NativeApi.browserTabClose(entry.browserTabId)
         } else if (entry.pageInstanceId != null) {
             entry.contentView.pause()
-        } else if (entry.contentView is android.webkit.WebView) {
-            entry.contentView.stopLoading()
-            entry.contentView.destroy()
+        } else {
+            (entry.contentView as? android.webkit.WebView)?.let { it.stopLoading(); it.destroy() }
         }
 
         if (notifyNative) {

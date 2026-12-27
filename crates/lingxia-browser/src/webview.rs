@@ -23,7 +23,7 @@ use lingxia_webview::{
     FileChooserResponse, IncomingWebMessage, LoadDataRequest, LoadError, LoadErrorPage, LogLevel,
     NativeWebViewId, NavigationEvent, NavigationPolicy, NavigationProgress, NewWindowPolicy,
     UserAgentOverride, WebTag, WebView, WebViewBuilder, WebViewController, WebViewDataMode,
-    WebViewDelegate, WebViewSession, WebViewStateChange, render_load_error_page,
+    WebViewDelegate, WebViewError, WebViewSession, WebViewStateChange, render_load_error_page,
 };
 use std::sync::Arc;
 
@@ -56,6 +56,19 @@ struct BrowserTabNavigationState {
     /// The error document was handed to the WebView and its own load has
     /// not started yet.
     error_document_pending: bool,
+    /// The error document is there. One that crashes before is not tried again.
+    error_document_drawn: bool,
+}
+
+impl BrowserTabNavigationState {
+    /// The first load will be the error document.
+    fn at_error_document() -> Self {
+        Self {
+            showing_error_page: true,
+            error_document_pending: true,
+            ..Self::default()
+        }
+    }
 }
 
 /// The error document's URL. Engines report it differently, so the
@@ -91,25 +104,18 @@ impl BrowserTabDelegate {
             (!failing_url.is_empty()).then_some(failing_url),
             Some(&title),
         );
-
-        let Ok(webview) = browser_find_webview(&self.page_path, self.session_id) else {
-            return;
-        };
         let message = lingxia_platform::i18n::text(
             "webview.load_error_message",
             "Check your connection and try again.",
         );
-        let retry = lingxia_platform::i18n::text("webview.retry", "Retry");
-        let html = render_load_error_page(LoadErrorPage {
-            title: &title,
-            message: &message,
-            retry_label: &retry,
-            retry_url: failing_url,
-        });
-        if let Err(err) = webview.load_data(
-            LoadDataRequest::new(&html, BROWSER_LOAD_ERROR_URL)
-                .with_history_url(BROWSER_LOAD_ERROR_URL),
-        ) {
+        self.show_error_document(&title, &message, failing_url);
+    }
+
+    fn show_error_document(&self, title: &str, message: &str, retry_url: &str) {
+        let Ok(webview) = browser_find_webview(&self.page_path, self.session_id) else {
+            return;
+        };
+        if let Err(err) = load_error_document(&webview, title, message, retry_url) {
             if let Ok(mut navigation) = self.navigation.lock() {
                 navigation.showing_error_page = false;
                 navigation.error_document_pending = false;
@@ -122,6 +128,65 @@ impl BrowserTabDelegate {
             );
         }
     }
+
+    /// The person decides whether the page is loaded again: a load of ours could crash it in a loop.
+    fn show_crash(&self) {
+        let url = crate::tabs::browser_tab_info(&self.tab_id)
+            .and_then(|tab| tab.current_url)
+            .filter(|url| !crate::tabs::is_blank_url(url));
+        // An error document that crashed unseen is not tried again: the tab goes blank.
+        let mut shows = false;
+        if url.is_some() {
+            let mut navigation = self.navigation.lock().unwrap_or_else(|e| e.into_inner());
+            shows = !navigation.showing_error_page || navigation.error_document_drawn;
+            navigation.showing_error_page = shows;
+            navigation.error_document_pending = shows;
+            navigation.error_document_drawn = false;
+            drop(navigation);
+            self.set_error_document(shows);
+        }
+        let url = url.filter(|_| shows);
+        if !VIEW_SURVIVES_CRASH {
+            crate::tabs::replace_crashed_webview(
+                &self.tab_id,
+                self.session_id,
+                self.create_token,
+                url,
+            );
+        } else if let Some(url) = url {
+            let (title, message) = crash_texts();
+            self.show_error_document(&title, &message, &url);
+        }
+    }
+}
+
+/// Android's view is of no use once its process is gone; the others load again.
+const VIEW_SURVIVES_CRASH: bool = !cfg!(target_os = "android");
+
+fn crash_texts() -> (String, String) {
+    (
+        lingxia_platform::i18n::text("webview.crashed_title", "This page stopped working"),
+        lingxia_platform::i18n::text("webview.crashed_message", "Try loading it again."),
+    )
+}
+
+fn load_error_document(
+    webview: &WebView,
+    title: &str,
+    message: &str,
+    retry_url: &str,
+) -> Result<(), WebViewError> {
+    let retry = lingxia_platform::i18n::text("webview.retry", "Retry");
+    let html = render_load_error_page(LoadErrorPage {
+        title,
+        message,
+        retry_label: &retry,
+        retry_url,
+    });
+    webview.load_data(
+        LoadDataRequest::new(&html, BROWSER_LOAD_ERROR_URL)
+            .with_history_url(BROWSER_LOAD_ERROR_URL),
+    )
 }
 
 impl WebViewDelegate for BrowserTabDelegate {
@@ -143,6 +208,7 @@ impl WebViewDelegate for BrowserTabDelegate {
             NavigationEvent::Succeeded { id, final_url } => {
                 let is_error_document = navigation.showing_error_page;
                 navigation.error_document_pending = false;
+                navigation.error_document_drawn = is_error_document;
                 let newest = navigation.progress.is_current(*id);
                 drop(navigation);
                 if newest {
@@ -205,7 +271,9 @@ impl WebViewDelegate for BrowserTabDelegate {
     fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
         if let Some(surface) = &self.callback_surface {
             lxapp::url_surface_crashed(surface);
+            return;
         }
+        self.show_crash();
     }
 
     fn on_person_acted(&self) {
@@ -332,6 +400,7 @@ pub(crate) fn browser_create_webview(
     create_token: u64,
     data_mode: WebViewDataMode,
     callback_surface: Option<Arc<str>>,
+    crashed_url: Option<String>,
 ) -> Result<(), lingxia_error::Error> {
     let webtag = browser_webtag(path, session_id, create_token);
     let browser_owner = ensure_browser_lxapp()?;
@@ -361,7 +430,11 @@ pub(crate) fn browser_create_webview(
         create_token,
         data_mode,
         callback_surface: callback_surface.clone(),
-        navigation: std::sync::Mutex::new(BrowserTabNavigationState::default()),
+        navigation: std::sync::Mutex::new(if crashed_url.is_some() {
+            BrowserTabNavigationState::at_error_document()
+        } else {
+            BrowserTabNavigationState::default()
+        }),
     });
     let session = WebViewBuilder::browser_tab(webtag)
         .data_mode(data_mode)
@@ -490,7 +563,8 @@ pub(crate) fn browser_create_webview(
         .create();
 
     rong::RongExecutor::global().spawn(async move {
-        browser_on_webview_ready(session_id, tab_id_owned, create_token, session).await;
+        browser_on_webview_ready(session_id, tab_id_owned, create_token, session, crashed_url)
+            .await;
     });
     Ok(())
 }
@@ -500,6 +574,7 @@ async fn browser_on_webview_ready(
     tab_id: String,
     create_token: u64,
     session: WebViewSession,
+    crashed_url: Option<String>,
 ) {
     let webview = match session.wait_ready().await {
         Ok(webview) => webview,
@@ -541,7 +616,20 @@ async fn browser_on_webview_ready(
             // Replay a target that arrived while this load was still running.
             // Same-URL opens are not a second load: commit already dropped them.
             // A tab opened without a target starts blank.
-            let mut pending_url = pending_url.or_else(|| Some("about:blank".to_string()));
+            let mut pending_url = match crashed_url {
+                Some(url) => {
+                    let (title, message) = crash_texts();
+                    if let Err(e) = load_error_document(&webview, &title, &message, &url) {
+                        lxapp::warn!(
+                            "[InternalBrowser] Failed to show the crash in tab {}: {}",
+                            tab_id,
+                            e
+                        );
+                    }
+                    pending_url
+                }
+                None => pending_url.or_else(|| Some("about:blank".to_string())),
+            };
             while let Some(url) = pending_url {
                 if let Err(e) = webview.load_url(&url) {
                     lxapp::warn!(
@@ -614,7 +702,8 @@ mod tests {
     use super::{BrowserTabDelegate, BrowserTabNavigationState};
     use crate::tabs;
     use lingxia_webview::{
-        LoadError, LoadErrorKind, NavigationEvent, NavigationId, WebViewDataMode, WebViewDelegate,
+        LoadError, LoadErrorKind, NativeWebViewId, NavigationEvent, NavigationId, WebViewDataMode,
+        WebViewDelegate,
     };
     use std::sync::Mutex;
 
@@ -754,6 +843,49 @@ mod tests {
         assert!(!showing_error(&delegate));
         started(&delegate, 3, "https://up.example");
         assert!(!showing_error(&delegate));
+    }
+
+    fn drawn(delegate: &BrowserTabDelegate, raw: u64) {
+        delegate.on_navigation_event(NavigationEvent::Succeeded {
+            id: NavigationId::from_raw(raw),
+            final_url: "about:blank".to_string(),
+        });
+    }
+
+    fn crashed(delegate: &BrowserTabDelegate) {
+        delegate.on_web_content_process_terminated(NativeWebViewId::for_test(1));
+    }
+
+    #[test]
+    fn a_crashed_page_gives_way_to_the_error_document_unless_that_one_crashed_unseen() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let tab_id = "crashed-page".to_string();
+        tabs::insert_blank_main_tab_for_test(&tab_id, 9);
+        let delegate = error_test_delegate(&tab_id);
+        let shows_error = || tabs::lock_state().tabs[&tab_id].error_document;
+        crashed(&delegate);
+        assert!(!shows_error(), "a blank tab has nothing to load again");
+
+        tabs::lock_state()
+            .tabs
+            .get_mut(&tab_id)
+            .unwrap()
+            .current_url = Some("https://up.example".to_string());
+        // No view stands behind the test: the state alone says what would show.
+        crashed(&delegate);
+        assert!(showing_error(&delegate) && shows_error(), "a page");
+
+        delegate.navigation.lock().unwrap().showing_error_page = true;
+        delegate.navigation.lock().unwrap().error_document_pending = true;
+        crashed(&delegate);
+        assert!(!showing_error(&delegate) && !shows_error(), "never drawn");
+
+        *delegate.navigation.lock().unwrap() = BrowserTabNavigationState::at_error_document();
+        started(&delegate, 1, "about:blank");
+        drawn(&delegate, 1);
+        crashed(&delegate);
+        assert!(shows_error(), "drawn before");
+        tabs::lock_state().tabs.remove(&tab_id);
     }
 
     #[test]

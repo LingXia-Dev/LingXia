@@ -1194,9 +1194,19 @@ internal object LxAppBrowser {
             updateTabsBadge()
             return
         }
+        if (attachReplacedWebView()) return
         applyStartPresentation()
         updateAddressBar(activeWebView?.url.orEmpty())
         updateNavigationButtons()
+    }
+
+    /** After a crash the runtime gives the tab a new view. */
+    private fun attachReplacedWebView(): Boolean {
+        val activity = currentActivity ?: return false
+        val live = activeTabId?.let(::findManagedWebView) ?: return false
+        if (live === activeWebView) return false
+        beginAttachActiveTab(activity)
+        return true
     }
 
     // Blank the per-tab chrome immediately on a tab switch and re-derive the
