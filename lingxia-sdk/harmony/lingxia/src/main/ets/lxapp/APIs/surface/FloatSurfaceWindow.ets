@@ -429,6 +429,7 @@ struct LingXiaFloatSurfacePage {
               .onConfirm((event) => this.webDialogs.confirm(this.layout!.id, event))
               .onPrompt((event) => this.webDialogs.prompt(this.layout!.id, event))
               .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
+              .onHttpAuthRequest((event) => this.webDialogs.login(this.layout!.id, event))
               .multiWindowAccess(this.layout!.urlCallback)
               .allowWindowOpenMethod(false)
               .onTouch((event: TouchEvent) => {

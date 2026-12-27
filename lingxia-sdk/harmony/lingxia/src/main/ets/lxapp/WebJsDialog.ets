@@ -1,19 +1,27 @@
-/** What a page's `alert`, `confirm` or `prompt` shows; ArkWeb draws none of its own. */
+/** What a page's `alert`, `confirm` or `prompt`, or our own question, shows; ArkWeb draws none. */
 export interface WebJsDialogContent {
   /** The host that asked, which the runtime names. */
   title: string;
   message: string;
   /** A prompt's first text; `undefined` for the others. */
   text?: string;
+  /** The hints of its two fields when it asks for a user name and a password. */
+  login?: WebLoginHints;
   cancelable: boolean;
   okLabel: string;
   cancelLabel: string;
+}
+
+export interface WebLoginHints {
+  userName: string;
+  password: string;
 }
 
 /** How a dialog went. */
 export interface WebJsDialogAnswer {
   accepted: boolean;
   text: string;
+  password?: string;
   /** Otherwise it was taken from the screen, or never came there. */
   byPerson: boolean;
 }
@@ -53,6 +61,7 @@ export struct WebJsDialogPanel {
   };
   done: (answer: WebJsDialogAnswer) => void = () => {};
   @State private text: string = '';
+  private password: string = '';
 
   aboutToAppear(): void {
     this.text = this.content.text ?? '';
@@ -87,6 +96,20 @@ export struct WebJsDialogPanel {
           })
       }
 
+      if (this.content.login !== undefined) {
+        TextInput({ placeholder: this.content.login.userName })
+          .type(InputType.USER_NAME)
+          .defaultFocus(true)
+          .onChange((value: string) => {
+            this.text = value;
+          })
+        TextInput({ placeholder: this.content.login.password })
+          .type(InputType.Password)
+          .onChange((value: string) => {
+            this.password = value;
+          })
+      }
+
       Row({ space: 12 }) {
         if (this.content.cancelable) {
           Button(this.content.cancelLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
@@ -95,7 +118,12 @@ export struct WebJsDialogPanel {
         }
         Button(this.content.okLabel, { buttonStyle: ButtonStyleMode.TEXTUAL })
           .layoutWeight(1)
-          .onClick(() => this.done({ accepted: true, text: this.text, byPerson: true }))
+          .onClick(() => this.done({
+            accepted: true,
+            text: this.text,
+            password: this.password,
+            byPerson: true
+          }))
       }
       .width('100%')
     }

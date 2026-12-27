@@ -1341,6 +1341,7 @@ export struct LxAppBrowser {
       .onConfirm((event) => this.jsDialogs.confirm(entry.webTag, event))
       .onPrompt((event) => this.jsDialogs.prompt(entry.webTag, event))
       .onBeforeUnload((event) => this.jsDialogs.beforeUnload(event))
+      .onHttpAuthRequest((event) => this.jsDialogs.login(entry.webTag, event))
       .onRenderExited(() => {
         this.jsDialogs.dismiss(entry.webTag);
         this.fullScreenEnded(entry.webTag);

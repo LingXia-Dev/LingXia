@@ -1214,6 +1214,7 @@ export struct SurfaceManager {
         .onConfirm((event) => this.webDialogs.confirm(surface.id, event))
         .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
         .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
+        .onHttpAuthRequest((event) => this.webDialogs.login(surface.id, event))
         .multiWindowAccess(surface.urlCallback)
         .allowWindowOpenMethod(false)
         .onTouch((event: TouchEvent) => {

@@ -7,7 +7,8 @@ import {
   UNASKED,
   WebJsDialogAnswer,
   WebJsDialogContent,
-  WebJsDialogPanel
+  WebJsDialogPanel,
+  WebLoginHints
 } from './WebJsDialog';
 import { WebViewManager } from './WebViewBridge';
 
@@ -84,6 +85,18 @@ export class WebJsDialogs {
     this.ask(view, origin, message, undefined, true, answer, 'lx_browser_allow', 'lx_browser_dont_allow');
   }
 
+  /** Who the person is, asked for a server that wants a user name and a password. */
+  login(view: string, event: OnHttpAuthRequestEvent): boolean {
+    this.ask(view, `https://${event.host}`, 'lx_browser_ask_login', undefined, true, (given: WebJsDialogAnswer) => {
+      if (given.accepted) {
+        event.handler.confirm(given.text, given.password ?? '');
+      } else {
+        event.handler.cancel();
+      }
+    }, 'lx_browser_sign_in', 'lx_common_cancel', { userName: 'lx_browser_user_name', password: 'lx_browser_password' });
+    return true;
+  }
+
   /** Never asked: Cancel would keep the document from ever being left. */
   beforeUnload(event: OnBeforeUnloadEvent): boolean {
     event.result.handleConfirm();
@@ -107,7 +120,8 @@ export class WebJsDialogs {
     cancelable: boolean,
     answer: (given: WebJsDialogAnswer) => void,
     okKey: string = 'lx_common_ok',
-    cancelKey: string = 'lx_common_cancel'
+    cancelKey: string = 'lx_common_cancel',
+    login?: WebLoginHints
   ): void {
     const admitted: AdmittedDialog | null = this.show !== null ? this.gate(view, frameUrl) : null;
     if (this.show === null || admitted === null) {
@@ -121,7 +135,7 @@ export class WebJsDialogs {
       answer(given);
     });
     this.open.set(dialog, view);
-    this.show(dialog, { title: admitted.title, message, text, cancelable, okLabel: okKey, cancelLabel: cancelKey });
+    this.show(dialog, { title: admitted.title, message, text, cancelable, okLabel: okKey, cancelLabel: cancelKey, login });
   }
 }
 
@@ -145,6 +159,13 @@ export struct WebJsDialogHost {
     const resources = getContext(this).resourceManager;
     content.okLabel = localizedString(resources, content.okLabel);
     content.cancelLabel = localizedString(resources, content.cancelLabel);
+    if (content.login !== undefined) {
+      content.message = localizedString(resources, content.message);
+      content.login = {
+        userName: localizedString(resources, content.login.userName),
+        password: localizedString(resources, content.login.password)
+      };
+    }
     this.controller = new CustomDialogController({
       builder: WebJsDialogPanel({
         content,
