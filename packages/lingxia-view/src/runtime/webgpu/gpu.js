@@ -131,8 +131,6 @@ async function waitForAdapter(featureLevel, fallback) {
   await nextTask();
   // Any other feature level resolves null (L2527; CTS requestAdapter_invalid_featureLevel).
   if (featureLevel !== 'core' && featureLevel !== 'compatibility') return null;
-  // There is no software fallback adapter.
-  if (fallback) return null;
   const started = Date.now();
   for (;;) {
     const answer = native('Adapter')?.();
@@ -140,7 +138,13 @@ async function waitForAdapter(featureLevel, fallback) {
       if (answer === 'null') warn(native('AdapterWhy')?.() || 'this device has no WebGPU adapter: the View renders on the CPU');
       return null;
     }
-    if (answer) { globalThis.__lingxiaGpuTrace?.('requestAdapter: an adapter'); return new GPUAdapter(INTERNAL, JSON.parse(answer), featureLevel); }
+    if (answer) {
+      const described = JSON.parse(answer);
+      // The one adapter is the renderer's: a software one only where the device has no other.
+      if (fallback && !described.info.isFallbackAdapter) return null;
+      globalThis.__lingxiaGpuTrace?.('requestAdapter: an adapter');
+      return new GPUAdapter(INTERNAL, described, featureLevel);
+    }
     if (Date.now() - started > ADAPTER_WAIT_MS) {
       warn('the GPU renderer did not open within 3 s, so requestAdapter() resolved null');
       return null;

@@ -92,7 +92,7 @@ pub(crate) fn info_json(info: &wgpu::AdapterInfo) -> serde_json::Value {
         "description": info.name,
         "subgroupMinSize": info.subgroup_min_size,
         "subgroupMaxSize": info.subgroup_max_size,
-        "isFallbackAdapter": false,
+        "isFallbackAdapter": crate::renderer::gpu::software(info),
     })
 }
 
@@ -115,4 +115,22 @@ pub(crate) fn publish_for_tests() -> Option<Published> {
             published().ok().flatten()
         })
         .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_software_adapter_reads_as_the_fallback() {
+        let flag = |name: &str, kind| {
+            let mut info = wgpu::AdapterInfo::new(kind, wgpu::Backend::Dx12);
+            info.name = name.into();
+            super::info_json(&info)["isFallbackAdapter"] == true
+        };
+        assert!(!flag("Fake GPU", wgpu::DeviceType::IntegratedGpu));
+        assert!(flag("llvmpipe", wgpu::DeviceType::Cpu));
+        assert!(flag(
+            "Microsoft Basic Render Driver",
+            wgpu::DeviceType::Other
+        ));
+    }
 }
