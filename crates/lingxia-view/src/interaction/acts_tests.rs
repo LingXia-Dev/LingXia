@@ -53,6 +53,7 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
             edit_token: None,
             geometry: None,
             scroll_offset: [0.0; 2],
+            scrolled: false,
             ime: Default::default(),
             raise_keyboard: false,
             show_picker: false,

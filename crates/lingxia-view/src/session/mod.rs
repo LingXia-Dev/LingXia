@@ -199,6 +199,8 @@ pub struct ViewSession {
     reveal_input: bool,
     /// The editor keyboard focus is starting, and whether it selects all its text on arrival.
     keyboard_entry: Option<(String, bool)>,
+    /// The last input request was a deletion that the editor's `keys` heard as Backspace.
+    key_heard: bool,
     pending_inputs: Option<crate::interaction::input_state::Inputs>,
     input_serial: u64,
     metrics: crate::FrameMetrics,
@@ -705,6 +707,7 @@ impl ViewSession {
             input_rebuild: false,
             reveal_input: false,
             keyboard_entry: None,
+            key_heard: false,
             pending_inputs: None,
             input_serial: 0,
             metrics: Default::default(),

@@ -796,6 +796,9 @@ public struct GpuFrameInputEdit: Decodable, Sendable {
     public let text: String?
     public let cursor: Int64?
     public let composing: Bool?
+    public let unit: String?
+    public let toward: String?
+    public let act: String?
     public let before: UInt32?
     public let after: UInt32?
     public let codePoints: Bool?
@@ -809,6 +812,9 @@ public struct GpuFrameInputEdit: Decodable, Sendable {
         case text = "text"
         case cursor = "cursor"
         case composing = "composing"
+        case unit = "unit"
+        case toward = "toward"
+        case act = "act"
         case before = "before"
         case after = "after"
         case codePoints = "codePoints"
@@ -1629,6 +1635,7 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
     case selection(anchor: UInt32, focus: UInt32)
     case composition(start: UInt32, end: UInt32)
     case replace(text: String, cursor: Int64, composing: Bool)
+    case move(unit: String, toward: String, act: String)
     case selectAll
     case finishComposition
     case undo
@@ -1652,6 +1659,11 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
             try container.encode(text, forKey: GpuFrameKey("text"))
             try container.encode(cursor, forKey: GpuFrameKey("cursor"))
             try container.encode(composing, forKey: GpuFrameKey("composing"))
+        case .move(let unit, let toward, let act):
+            try container.encode("move", forKey: GpuFrameKey("op"))
+            try container.encode(unit, forKey: GpuFrameKey("unit"))
+            try container.encode(toward, forKey: GpuFrameKey("toward"))
+            try container.encode(act, forKey: GpuFrameKey("act"))
         case .selectAll:
             try container.encode("selectAll", forKey: GpuFrameKey("op"))
         case .finishComposition:

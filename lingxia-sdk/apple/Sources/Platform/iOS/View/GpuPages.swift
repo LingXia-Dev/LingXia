@@ -56,6 +56,14 @@ final class GpuPageView: UIView {
     private lazy var semantics = GpuAccessibility(view: self)
     lazy var ime = GpuIme(host: self)
     lazy var credentials = GpuCredentialFields(page: self)
+    /// The caret key held down on a hardware keyboard; UIKit reports its press once.
+    var keyRepeat: KeyRepeat?
+    struct KeyRepeat {
+        let key: Int
+        /// Pressed with a modifier.
+        let modified: Bool
+        let timer: Timer
+    }
     var inputReplies: [UInt64: (GpuFrameInputReply?) -> Void] = [:]
     var nextInputReply: UInt64 = 0
     /// Takes the keyboard for the connected editor.
@@ -1422,6 +1430,14 @@ public enum GpuPages {
                 contentMuted: color(contentMuted), accent: color(accent), dark: dark)
         }
     }
+    static func imeHold(token: Int64, state: UInt8) {
+        MainActor.assumeIsolated { views[token]?.ime.hold(state) }
+    }
+
+    static func imeKeyLeft(token: Int64) {
+        MainActor.assumeIsolated { views[token]?.ime.keyLeft() }
+    }
+
     static func imeReset(token: Int64) {
         MainActor.assumeIsolated { views[token]?.ime.reset() }
     }

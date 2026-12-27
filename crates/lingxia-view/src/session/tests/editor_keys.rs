@@ -4,9 +4,9 @@ use crate::interaction::view::Key;
 
 const PAGE: &str = "function render(){const q=useLocal(''),open=useLocal(true),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),keys:{ArrowDown:take('down'),Enter:take('enter'),PageDown:take('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onOpenChange(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
 
-struct Bench {
-    platform: Platform,
-    host: ViewHost<Fake>,
+pub(super) struct Bench {
+    pub(super) platform: Platform,
+    pub(super) host: ViewHost<Fake>,
 }
 
 impl Bench {
@@ -14,7 +14,7 @@ impl Bench {
         Self::with(name, PAGE)
     }
 
-    fn with(name: &'static str, page: &str) -> Self {
+    pub(super) fn with(name: &'static str, page: &str) -> Self {
         let worker = ViewWorker::spawn(name).unwrap();
         let platform = Platform::new(&[&worker]);
         let host = platform.host(&worker, &source(page), false);
@@ -23,14 +23,14 @@ impl Bench {
         Self { platform, host }
     }
 
-    fn settle(&self) {
+    pub(super) fn settle(&self) {
         self.platform.settle(&[&self.host]);
         self.host.request_frame();
         self.platform.settle(&[&self.host]);
         run_frames(&self.platform, &self.host, 2);
     }
 
-    fn ask(&self, request: serde_json::Value) -> serde_json::Value {
+    pub(super) fn ask(&self, request: serde_json::Value) -> serde_json::Value {
         let (tx, rx) = channel();
         self.host.input(request.to_string(), move |reply| {
             let _ = tx.send(reply);
@@ -40,7 +40,7 @@ impl Bench {
     }
 
     /// Focuses the editor `id` as a platform editor does; its identity and token.
-    fn focus(&self, id: &str) -> (serde_json::Value, serde_json::Value) {
+    pub(super) fn focus(&self, id: &str) -> (serde_json::Value, serde_json::Value) {
         let snapshot: serde_json::Value =
             serde_json::from_str(self.host.snapshot().unwrap().json()).unwrap();
         let identity = snapshot["nodes"]
@@ -55,13 +55,13 @@ impl Bench {
         (identity, token)
     }
 
-    fn key(&self, key: Key) -> bool {
+    pub(super) fn key(&self, key: Key) -> bool {
         let taken = self.host.editor_key(key);
         self.settle();
         taken
     }
 
-    fn text(&self, id: &str) -> String {
+    pub(super) fn text(&self, id: &str) -> String {
         self.host
             .automation_request(
                 &serde_json::json!({"op": "query", "css": format!("[data-testid=\"{id}\"]")}),
@@ -451,7 +451,7 @@ fn an_editors_repeat_flag_runs_quick_presses_and_swallows_a_held_chord() {
 const DEFAULTS: &str = "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal(''),log=useLocal('');const say=s=>log.set(log.value+s+' ');const keys=take=>({Backspace(e){say('back@'+e.selection.start+'-'+e.selection.end);if(take)e.preventDefault()},Enter(e){say('enter');if(take)e.preventDefault()}});return h('page',{},h('textarea',{'data-testid':'take',bind:a,'aria-label':'Take',keys:keys(true)}),h('textarea',{'data-testid':'pass',bind:b,'aria-label':'Pass',keys:keys(false)}),h('input',{'data-testid':'line',bind:c,'aria-label':'Line',onSubmit(){say('submit')},keys:keys(false)}),h('text',{'data-testid':'log'},log.value||'-'),h('text',{'data-testid':'values'},JSON.stringify([a.value,b.value,c.value])))}";
 
 #[test]
-fn backspace_and_enter_edit_after_the_page_hears_them_unless_it_prevents_them() {
+fn enter_edits_after_the_page_hears_it_and_backspace_before() {
     let bench = Bench::with("test-editor-keys-defaults", DEFAULTS);
     let press = |key: &str| {
         bench
@@ -474,13 +474,10 @@ fn backspace_and_enter_edit_after_the_page_hears_them_unless_it_prevents_them() 
     }
     assert_eq!(
         bench.text("values"),
-        r#"["ab","a\n","a"]"#,
-        "prevented: untouched; not prevented: deleted, then a line break or a submit"
+        r#"["a","a\n","a"]"#,
+        "Backspace has text to delete; Enter prevented does nothing, else a line break or a submit"
     );
-    assert_eq!(
-        bench.text("log"),
-        "back@2-2 enter back@2-2 enter back@2-2 enter submit "
-    );
+    assert_eq!(bench.text("log"), "enter enter enter submit ");
 }
 
 /// A page binding the plain arrows beside a slider and an editor, which use them.

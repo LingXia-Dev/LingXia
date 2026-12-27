@@ -1,77 +1,19 @@
-//! The focused editor's input connection. `Mirror` is platform-neutral: it holds what an
-//! input method sees of the editor (UTF-16 text, selection, composition) and turns edits into
-//! the session's input protocol. The OHOS binding below only translates the IME C API into
-//! mirror calls; the IME queries text around the caret synchronously from its own thread.
+//! The focused editor's input connection: the OHOS binding of [`crate::typing`]. It translates
+//! the IME C API into [`Typed`] input; the IME queries text around the caret synchronously from
+//! its own thread.
+use crate::typing::{
+    Asks, Fill, Ime, Mirror, Press, Typed, go, replace_all_edits, replay, select_edits, take,
+};
 use crate::{dispatch, pages, sys};
+use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
-use lingxia_view::platform::EditOutcome;
-use lingxia_view::session::host::{CaretState, FrameSnapshot};
+use lingxia_view::interaction::view::Key;
+use lingxia_view::platform::{EditOutcome, Hold};
+use lingxia_view::session::host::FrameSnapshot;
+use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
-
-/// What the input method sees of the focused editor.
-#[derive(Clone, Debug)]
-struct Mirror {
-    page: i64,
-    /// The editor's frame identity and edit token, which every request names.
-    identity: String,
-    token: u64,
-    text: Vec<u16>,
-    anchor: u32,
-    focus: u32,
-    composition: Option<(u32, u32)>,
-    /// Edit batches the core has not answered; frames do not overwrite the mirror meanwhile.
-    in_flight: u32,
-    keyboard: Keyboard,
-    return_key: ReturnKey,
-    secure: bool,
-    multiline: bool,
-    fill: Fill,
-    /// The caret on screen, device pixels: left, top, width, height.
-    cursor: Option<[f64; 4]>,
-}
-
-/// The keyboard configuration of a frame node's input, by field (the input type is not exported).
-#[derive(Clone, Copy, Debug)]
-struct Ime {
-    keyboard: Keyboard,
-    return_key: ReturnKey,
-    secure: bool,
-    multiline: bool,
-    fill: Fill,
-}
-
-/// The `autoComplete` tokens the input method has its own text type for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fill {
-    None,
-    Username,
-    CurrentPassword,
-    NewPassword,
-    OneTimeCode,
-}
-
-impl Fill {
-    fn of(token: Option<&str>) -> Self {
-        match token {
-            Some("username") => Self::Username,
-            Some("current-password") => Self::CurrentPassword,
-            Some("new-password") => Self::NewPassword,
-            Some("one-time-code") => Self::OneTimeCode,
-            _ => Self::None,
-        }
-    }
-}
-
-impl Mirror {
-    /// A credential field: its autofill proxy holds the keyboard, not the IME connection.
-    fn proxied(&self) -> bool {
-        matches!(
-            self.fill,
-            Fill::Username | Fill::CurrentPassword | Fill::NewPassword
-        )
-    }
-}
 
 macro_rules! ime_of {
     ($input:expr) => {
@@ -85,78 +27,9 @@ macro_rules! ime_of {
     };
 }
 
-impl Mirror {
-    fn from_state(page: i64, identity: &str, token: u64, state: &Value, ime: Option<Ime>) -> Self {
-        let mut mirror = Self {
-            page,
-            identity: identity.to_owned(),
-            token,
-            text: Vec::new(),
-            anchor: 0,
-            focus: 0,
-            composition: None,
-            in_flight: 0,
-            keyboard: Keyboard::Text,
-            return_key: ReturnKey::Done,
-            secure: false,
-            multiline: false,
-            fill: Fill::None,
-            cursor: None,
-        };
-        mirror.take_state(state);
-        if let Some(ime) = ime {
-            mirror.configure(ime);
-        }
-        mirror
-    }
-
-    fn configure(&mut self, ime: Ime) {
-        self.keyboard = ime.keyboard;
-        self.return_key = ime.return_key;
-        self.secure = ime.secure;
-        self.multiline = ime.multiline;
-        self.fill = ime.fill;
-    }
-
-    /// The core's editor state (`EditorState` of the input protocol).
-    fn take_state(&mut self, state: &Value) {
-        self.text = state["text"]
-            .as_str()
-            .unwrap_or_default()
-            .encode_utf16()
-            .collect();
-        let pair = |v: &Value| Some((v[0].as_u64()? as u32, v[1].as_u64()? as u32));
-        let (anchor, focus) =
-            pair(&state["selection"]).unwrap_or((self.text.len() as u32, self.text.len() as u32));
-        self.anchor = anchor;
-        self.focus = focus;
-        self.composition = pair(&state["composition"]);
-    }
-
-    fn caret(&self) -> CaretState {
-        let (start, end) = self
-            .composition
-            .map_or((-1, -1), |(s, e)| (s as i32, e as i32));
-        CaretState {
-            text: String::from_utf16_lossy(&self.text),
-            anchor: self.anchor as i32,
-            focus: self.focus as i32,
-            composition: (start, end),
-        }
-    }
-
-    fn caret_at(&self) -> usize {
-        (self.anchor.min(self.focus) as usize).min(self.text.len())
-    }
-
-    fn boundary(&self, offset: i32) -> bool {
-        offset >= 0 && (offset as usize) <= self.text.len()
-    }
-}
-
 static MIRROR: Mutex<Option<Mirror>> = Mutex::new(None);
-/// A focus request is on its way to the core; edits wait for it.
-static FOCUSING: Mutex<Option<String>> = Mutex::new(None);
+/// The page whose focus request is on its way to the core; edits wait for it.
+static FOCUSING: Mutex<Option<i64>> = Mutex::new(None);
 /// The page and edit token this side last blurred: frames drawn before the core saw the blur
 /// still show that editor focused, and must not raise the keyboard for it again.
 static BLURRED: Mutex<Option<(i64, u64)>> = Mutex::new(None);
@@ -187,40 +60,204 @@ fn send(edits: Vec<Value>, submit: bool) {
             if reply.is_none() {
                 log::debug!(target: "lingxia_view", "VIEW_INPUT: edit batch went stale");
             }
-            dispatch::post_main(Box::new(|| {
-                mirror(|m| m.in_flight = m.in_flight.saturating_sub(1));
-            }));
+            on_main(|| answered(reply));
         });
     });
+}
+
+/// Main thread: the core answered an edit batch.
+fn answered(reply: Option<String>) {
+    let reply: Value = reply
+        .and_then(|reply| serde_json::from_str(&reply).ok())
+        .unwrap_or_default();
+    let settled = mirror(|m| m.answered(&reply).then(|| (m.page, m.caret())));
+    if let Some(Some((page, caret))) = settled {
+        pages::with(page, |host| host.caret(true, Some(caret)));
+        os::update();
+    }
+}
+
+#[derive(Default)]
+struct Held {
+    input: HeldInput<Typed>,
+    /// The key the page took, for what follows should the page let it pass.
+    offered: Option<Press>,
+}
+
+/// What was typed on each page while it could not be told into which editor.
+static HELD: Mutex<BTreeMap<i64, Held>> = Mutex::new(BTreeMap::new());
+
+fn held<T>(page: i64, work: impl FnOnce(&mut Held) -> T) -> T {
+    let mut held = HELD.lock().unwrap_or_else(|p| p.into_inner());
+    work(held.entry(page).or_default())
+}
+
+fn focusing(page: i64) -> bool {
+    *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) == Some(page)
+}
+
+/// `page` waits for no editor any more.
+fn forget_focusing(page: i64) {
+    let mut focusing = FOCUSING.lock().unwrap_or_else(|p| p.into_inner());
+    focusing.take_if(|focusing| *focusing == page);
+}
+
+fn waits(page: i64) -> bool {
+    focusing(page) || held(page, |held| held.input.waits())
+}
+
+/// The page the input method types into: its editor may be gone, and the next one not here yet.
+fn typing_page() -> Option<i64> {
+    mirror(|m| m.page)
+        .or(*FOCUSING.lock().unwrap_or_else(|p| p.into_inner()))
+        .or_else(|| {
+            let held = HELD.lock().unwrap_or_else(|p| p.into_inner());
+            held.iter()
+                .find(|(_, held)| held.input.waits())
+                .map(|(page, _)| *page)
+        })
+}
+
+/// Main thread: input behind a key the page took waits as it came, then goes to the editor
+/// focused by then.
+pub(crate) fn hold(page: i64, hold: Hold) {
+    match hold {
+        Hold::Begin => held(page, |held| held.input.hold()),
+        Hold::End => {
+            held(page, |held| held.input.release());
+            resume(page);
+        }
+        Hold::Drop => {
+            HELD.lock().unwrap_or_else(|p| p.into_inner()).remove(&page);
+            forget_focusing(page);
+        }
+    }
+}
+
+/// Main thread: the page let the key it took pass: it does what it does unlisted.
+pub(crate) fn key_left(page: i64) {
+    if let Some(press) = held(page, |held| held.offered.take()) {
+        act_key(page, press, true);
+    }
+}
+
+pub(crate) fn key_up(page: i64, code: i32) {
+    held(page, |held| held.input.key_up(code as u32));
+}
+
+/// Another component has the keyboard.
+pub(crate) fn left(page: i64) {
+    let gone = !editing(page) && !focusing(page);
+    held(page, |held| {
+        held.input.keys_up();
+        if gone {
+            held.input.clear();
+        }
+    });
+}
+
+/// Main thread: a key press; whether the page took it.
+pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
+    // A remote's keys type nothing and follow nothing typed.
+    let remote = matches!(
+        press.key,
+        Some(Key::Device(_) | Key::HeadsetHook | Key::Confirm)
+    );
+    if remote || !waits(page) {
+        return act_key(page, press, false);
+    }
+    // The input method still gets what it types, and that waits as text.
+    if matches!(press.key, Some(Key::Char(_) | Key::Space)) && editing(page) {
+        return false;
+    }
+    held(page, |held| {
+        held.input.key(code as u32, press.repeat, Typed::Key(press));
+    });
+    true
+}
+
+/// `ours`: the system no longer has the key, so what it does with it is done here.
+fn act_key(page: i64, press: Press, ours: bool) -> bool {
+    if editing(page) {
+        let took = |key| {
+            pages::with(page, |host| {
+                host.editor_key_repeating(key, Some(press.repeat))
+            }) == Some(true)
+        };
+        let composing = mirror(|m| m.composition.is_some()) == Some(true);
+        if !composing && press.offered.is_some_and(took) {
+            let passed = Press {
+                offered: None,
+                ..press
+            };
+            held(page, |held| held.offered = Some(passed));
+            return true;
+        }
+        if let Some(key) = press.caret
+            && !composing
+        {
+            if let Some(edits) = mirror(|m| go(m, key, press.shift, press.ctrl)) {
+                send(edits, false);
+            }
+            return true;
+        }
+        if press.key != Some(Key::Tab) {
+            let multiline = mirror(|m| m.multiline) == Some(true);
+            let Some(typed) = press.typed(multiline).filter(|_| ours) else {
+                return false;
+            };
+            act(page, typed);
+            return true;
+        }
+    }
+    press.key.is_some_and(|key| {
+        pages::with(page, |host| host.key(key, press.shift, press.repeat)) == Some(true)
+    })
+}
+
+/// Main thread: what the input method did.
+fn typed(input: impl FnOnce(u64) -> Typed) {
+    let Some(page) = typing_page() else {
+        return;
+    };
+    let input = input(mirror(|m| m.token).unwrap_or_default());
+    if waits(page) {
+        held(page, |held| held.input.other(input));
+    } else {
+        act(page, input);
+    }
+}
+
+/// What waited goes on, until a key among it holds the rest again.
+fn resume(page: i64) {
+    replay(
+        || {
+            if focusing(page) {
+                return None;
+            }
+            let connected = editing(page);
+            let input = held(page, |held| held.input.next(connected))?;
+            Some((input, mirror(|m| m.token)))
+        },
+        |input| act(page, input),
+    );
+}
+
+fn act(page: i64, input: Typed) {
+    if let Typed::Key(press) = input {
+        act_key(page, press, true);
+        return;
+    }
+    match mirror(|m| take(m, input)) {
+        Some(Asks::Edits(edits)) => send(edits, false),
+        Some(Asks::Submit) => send(Vec::new(), true),
+        Some(Asks::Nothing) | None => {}
+    }
 }
 
 /// Any thread: run `work` on the main thread.
 fn on_main(work: impl FnOnce() + Send + 'static) {
     dispatch::post_main(Box::new(work));
-}
-
-fn replace_all_edits(m: &mut Mirror, text: &str) -> Vec<Value> {
-    m.text = text.encode_utf16().collect();
-    m.anchor = m.text.len() as u32;
-    m.focus = m.anchor;
-    m.composition = None;
-    vec![
-        json!({"op": "finishComposition"}),
-        // The core's own extent: a mirror refreshed from an older frame must not shrink it.
-        json!({"op": "selectAll"}),
-        json!({"op": "replace", "text": text, "cursor": 1, "composing": false}),
-    ]
-}
-
-fn select_edits(m: &mut Mirror, start: u32, end: u32) -> Vec<Value> {
-    let mut edits = Vec::new();
-    if m.composition.take().is_some() {
-        edits.push(json!({"op": "finishComposition"}));
-    }
-    m.anchor = start;
-    m.focus = end;
-    edits.push(json!({"op": "selection", "anchor": start, "focus": end}));
-    edits
 }
 
 /// A caret rect in surface dp on screen, device pixels, for the IME's candidate window.
@@ -408,19 +445,19 @@ pub(crate) fn focus_editor(
 
 /// Ask the core to focus editor `identity` of frame `generation`, then run `then` on the mirror.
 fn focus(page: i64, identity: &str, generation: u64, then: Option<AfterFocus>) {
-    *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = Some(identity.to_owned());
+    *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = Some(page);
     let request = json!({"op": "focus", "identity": identity, "generation": generation});
     let identity = identity.to_owned();
     let asked = pages::with(page, move |host| {
         host.input(request.to_string(), move |reply| {
             on_main(move || {
-                *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                forget_focusing(page);
                 let reply: Value = reply
                     .and_then(|r| serde_json::from_str(&r).ok())
                     .unwrap_or_default();
                 let (Some(token), Some(state)) = (reply["token"].as_u64(), reply.get("state"))
                 else {
-                    return;
+                    return resume(page);
                 };
                 let snapshot = pages::with(page, |host| host.snapshot()).flatten();
                 let ime = snapshot.as_deref().and_then(|frame| {
@@ -440,13 +477,14 @@ fn focus(page: i64, identity: &str, generation: u64, then: Option<AfterFocus>) {
                 {
                     send(edits, false);
                 }
+                resume(page);
                 pages::with(page, |host| host.redraw());
             });
         });
     });
     // Gone, the page never answers: a pending focus would hold every frame and edit back.
     if asked.is_none() {
-        *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        forget_focusing(page);
     }
 }
 
@@ -570,7 +608,7 @@ fn drop_connection(page: i64) -> Option<Mirror> {
 
 /// The page ended: drop the connection without telling the core.
 pub(crate) fn reset(page: i64) {
-    *FOCUSING.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    hold(page, Hold::Drop);
     BLURRED
         .lock()
         .unwrap_or_else(|p| p.into_inner())
@@ -667,47 +705,14 @@ mod os {
         length: usize,
     ) {
         // SAFETY: `length` UTF-16 units at `text` for this call.
-        let units = unsafe { std::slice::from_raw_parts(text, length) }.to_vec();
-        on_main(move || {
-            let Ok(text) = String::from_utf16(&units) else {
-                return;
-            };
-            let edits = mirror(|m| {
-                let (start, end) = m
-                    .composition
-                    .take()
-                    .unwrap_or((m.anchor.min(m.focus), m.anchor.max(m.focus)));
-                let (start, end) = (start as usize, (end as usize).min(m.text.len()));
-                m.text.splice(start.min(end)..end, units.iter().copied());
-                let caret = (start + units.len()) as u32;
-                m.anchor = caret;
-                m.focus = caret;
-                vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
-            });
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        let units = unsafe { std::slice::from_raw_parts(text, length) };
+        if let Ok(text) = String::from_utf16(units) {
+            on_main(move || typed(|_| Typed::Insert(text)));
+        }
     }
 
     fn delete(before: i32, after: i32) {
-        on_main(move || {
-            let edits = mirror(|m| {
-                let caret = m.caret_at();
-                let from = caret.saturating_sub(before.max(0) as usize);
-                let to = (caret + after.max(0) as usize).min(m.text.len());
-                m.text.drain(from..to);
-                m.anchor = from as u32;
-                m.focus = from as u32;
-                m.composition = None;
-                vec![
-                    json!({"op": "deleteSurrounding", "before": before.max(0), "after": after.max(0), "codePoints": false}),
-                ]
-            });
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        on_main(move || typed(|_| Typed::Delete { before, after }));
     }
 
     unsafe extern "C" fn delete_backward(_: *mut sys::InputMethod_TextEditorProxy, length: i32) {
@@ -721,42 +726,18 @@ mod os {
     unsafe extern "C" fn keyboard_status(_: *mut sys::InputMethod_TextEditorProxy, _: i32) {}
 
     unsafe extern "C" fn enter(_: *mut sys::InputMethod_TextEditorProxy, _: i32) {
-        on_main(|| {
-            let multiline =
-                mirror(|m| m.multiline && m.return_key == ReturnKey::Newline).unwrap_or(false);
-            if multiline {
-                mirror(|m| {
-                    let caret = m.caret_at();
-                    m.text.insert(caret, u16::from(b'\n'));
-                    m.anchor = caret as u32 + 1;
-                    m.focus = m.anchor;
-                });
-                send(
-                    vec![json!({"op": "replace", "text": "\n", "cursor": 1, "composing": false})],
-                    false,
-                );
-            } else {
-                send(Vec::new(), true);
-            }
-        });
+        on_main(|| typed(|_| Typed::Enter));
     }
 
     unsafe extern "C" fn move_cursor(_: *mut sys::InputMethod_TextEditorProxy, direction: i32) {
-        on_main(move || {
-            let edits = mirror(|m| {
-                let at = m.focus as i32
-                    + match direction {
-                        3 => -1,
-                        4 => 1,
-                        _ => 0,
-                    };
-                let at = at.clamp(0, m.text.len() as i32) as u32;
-                select_edits(m, at, at)
-            });
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        let key = match direction {
+            1 => CaretKey::Up,
+            2 => CaretKey::Down,
+            3 => CaretKey::Left,
+            4 => CaretKey::Right,
+            _ => return,
+        };
+        on_main(move || typed(|_| Typed::Caret(key)));
     }
 
     unsafe extern "C" fn set_selection(
@@ -764,29 +745,12 @@ mod os {
         start: i32,
         end: i32,
     ) {
-        on_main(move || {
-            let edits = mirror(|m| {
-                (m.boundary(start) && m.boundary(end))
-                    .then(|| select_edits(m, start as u32, end as u32))
-            })
-            .flatten();
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        on_main(move || typed(|editor| Typed::Select { editor, start, end }));
     }
 
     unsafe extern "C" fn extend_action(_: *mut sys::InputMethod_TextEditorProxy, action: i32) {
         if action == 0 {
-            on_main(|| {
-                let edits = mirror(|m| {
-                    let end = m.text.len() as u32;
-                    select_edits(m, 0, end)
-                });
-                if let Some(edits) = edits {
-                    send(edits, false);
-                }
-            });
+            on_main(|| typed(|_| Typed::SelectAll));
         }
     }
 
@@ -848,46 +812,22 @@ mod os {
         end: i32,
     ) -> i32 {
         // SAFETY: `length` UTF-16 units at `text` for this call.
-        let units = unsafe { std::slice::from_raw_parts(text, length) }.to_vec();
-        on_main(move || {
-            let Ok(text) = String::from_utf16(&units) else {
-                return;
-            };
-            let edits = mirror(|m| {
-                let mut edits = Vec::new();
-                let range = if start >= 0 && end >= start && m.boundary(end) {
-                    edits.push(json!({"op": "composition", "start": start, "end": end}));
-                    (start as usize, end as usize)
-                } else {
-                    let (s, e) = m
-                        .composition
-                        .unwrap_or((m.anchor.min(m.focus), m.anchor.max(m.focus)));
-                    (s as usize, (e as usize).min(m.text.len()))
-                };
-                m.text.splice(range.0..range.1, units.iter().copied());
-                m.composition = Some((range.0 as u32, (range.0 + units.len()) as u32));
-                m.anchor = (range.0 + units.len()) as u32;
-                m.focus = m.anchor;
-                edits.push(json!({"op": "replace", "text": text, "cursor": 1, "composing": true}));
-                edits
+        let units = unsafe { std::slice::from_raw_parts(text, length) };
+        if let Ok(text) = String::from_utf16(units) {
+            on_main(move || {
+                typed(|editor| Typed::Preview {
+                    editor,
+                    text,
+                    start,
+                    end,
+                })
             });
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        }
         0
     }
 
     unsafe extern "C" fn finish_preview(_: *mut sys::InputMethod_TextEditorProxy) {
-        on_main(|| {
-            let edits = mirror(|m| {
-                m.composition = None;
-                vec![json!({"op": "finishComposition"})]
-            });
-            if let Some(edits) = edits {
-                send(edits, false);
-            }
-        });
+        on_main(|| typed(|editor| Typed::FinishPreview { editor }));
     }
 
     /// Main thread: attach the IME to the mirrored editor and show the keyboard.

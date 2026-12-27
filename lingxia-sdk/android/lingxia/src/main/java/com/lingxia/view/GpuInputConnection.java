@@ -8,6 +8,7 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.SurroundingText;
+import androidx.core.util.Consumer;
 import com.lingxia.view.generated.GpuFrame;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -21,7 +22,18 @@ final class GpuInputConnection extends BaseInputConnection {
         /** {@code files}: the clipboard's content URIs, for the host to copy, or null. */
         void paste(String text, String html, boolean plain, android.net.Uri[] files);
         void changed();
+        default JSONArray caretMoves(int key, boolean shift, boolean ctrl) { return new JSONArray(); }
+        /** Whether input has to wait: behind a key the page took, or for the core's answer. */
+        default boolean waits() { return false; }
+        /** True when it has to; {@code run} then acts on the editor that has the focus in its turn. */
+        default boolean hold(int code, boolean repeats, Consumer<GpuInputConnection> run) { return false; }
+        default void keyUp(int code) { }
+        /** {@code own}: only while the keyboard still edits as it does now. */
+        default boolean hold(boolean own, Consumer<GpuInputConnection> run) { return false; }
+        default boolean holdText(CharSequence text, int cursor, boolean composing) { return false; }
     }
+    /** The caret keys as the core numbers them. */
+    static final int CARET_LEFT=0, CARET_RIGHT=1, CARET_UP=2, CARET_DOWN=3, CARET_HOME=4, CARET_END=5, CARET_BACKSPACE=6, CARET_DELETE=7;
     // The core's editor limits; the mirror refuses what the core would reject.
     private static final int MAX_BYTES = GpuInput.LIMIT_EDITOR_TEXT_BYTES, MAX_PENDING_BYTES = GpuInput.LIMIT_INPUT_REQUEST_BYTES,
         MAX_EDITS = GpuInput.LIMIT_INPUT_BATCH_EDITS;
@@ -37,8 +49,10 @@ final class GpuInputConnection extends BaseInputConnection {
     final long token;
     private String text;
     private int anchor, focus, composeStart = -1, composeEnd = -1;
+    /** Batches the keyboard opened while its edits waited. */
+    private int waitingBatches;
     private int depth, queuedBytes, pendingBytes;
-    private boolean closed, submitting, historyPending, canUndo, canRedo;
+    private boolean closed, submitting, submitPending, historyPending, movePending, canUndo, canRedo;
     private JSONArray queued = new JSONArray();
     private final TreeMap<Long, Integer> pending = new TreeMap<>();
     private long revision;
@@ -73,6 +87,8 @@ final class GpuInputConnection extends BaseInputConnection {
     long revision() { return revision; }
     String text() { return text; }
     boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty() && !submitting; }
+    /** An undo, redo or caret key is out: only the core knows what it leaves. */
+    boolean awaitsCore() { return historyPending || movePending; }
     boolean isClosed() { return closed; }
     int anchor() { return anchor; }
     int focus() { return focus; }
@@ -87,9 +103,16 @@ final class GpuInputConnection extends BaseInputConnection {
         pending.headMap(acknowledged, true).clear();
         if (acknowledged == revision && queued.length() == 0) {
             String typed = text;
+            int from = anchor, to = focus;
+            boolean composing = composeStart >= 0;
             install(state);
+            movePending=false;
+            // A keyboard that composes nothing learns from the selection that the page took typing
+            // back, as from a filtered field. A restart would lose what it is just sending.
+            boolean told = !composing && !submitPending && (anchor != from || focus != to);
+            submitPending=false;
             // Undo, or a value the page set while answering (a submit clearing it): the IME re-reads.
-            boolean resync=historyPending || !text.equals(typed); historyPending=false;
+            boolean resync=historyPending || (!told && !text.equals(typed)); historyPending=false;
             sink.changed();
             return resync;
         }
@@ -107,21 +130,29 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     @Override public void closeConnection() {
         closed = true; queued = new JSONArray(); pending.clear();
-        pendingBytes = queuedBytes = depth = 0; historyPending=false;
+        pendingBytes = queuedBytes = depth = 0; historyPending=movePending=submitPending=false;
     }
     // Unsupported BaseInputConnection operations must not mutate a second, hidden buffer.
     @Override public android.text.Editable getEditable() { return null; }
     @Override public boolean beginBatchEdit() {
-        if (closed || historyPending || depth >= MAX_EDITS) return false;
+        if (closed) return false;
+        if (sink.waits()) { waitingBatches++; return true; }
+        if (awaitsCore() || depth >= MAX_EDITS) return false;
         depth++; return true;
     }
     @Override public boolean endBatchEdit() {
+        if (waitingBatches > 0) return --waitingBatches > 0 || depth > 0;
         if (closed || depth == 0) return false;
         if (--depth == 0) flush();
         return depth > 0;
     }
+    /** The keyboard's session is over: it closes none of its batches any more, so what they hold goes out now. */
+    void endBatches() {
+        waitingBatches=0;
+        if (depth > 0) { depth=0; flush(); }
+    }
     private boolean reserve(JSONObject... edits) {
-        if (closed || historyPending || submitting || queued.length() + edits.length > MAX_EDITS || pending.size() >= MAX_EDITS) return false;
+        if (closed || awaitsCore() || submitting || queued.length() + edits.length > MAX_EDITS || pending.size() >= MAX_EDITS) return false;
         int bytes = 0;
         for (JSONObject edit : edits) bytes += edit.toString().getBytes(StandardCharsets.UTF_8).length + EDIT_OVERHEAD;
         if (pendingBytes + queuedBytes + bytes > MAX_PENDING_BYTES) return false;
@@ -134,7 +165,7 @@ final class GpuInputConnection extends BaseInputConnection {
     private void flush() {
         if (queued.length() == 0 && !submitting) return;
         JSONArray edits = queued; boolean submit = submitting; int bytes = queuedBytes;
-        queued = new JSONArray(); queuedBytes = 0; submitting = false;
+        queued = new JSONArray(); queuedBytes = 0; submitting = false; submitPending|=submit;
         pending.put(++revision, bytes); pendingBytes += bytes;
         sink.send(revision, edits, submit);
         sink.changed();
@@ -192,7 +223,7 @@ final class GpuInputConnection extends BaseInputConnection {
         if (Character.isHighSurrogate(insert.charAt(room - 1))) room--;
         return insert.substring(0, room);
     }
-    @Override public boolean commitText(CharSequence text, int cursor) { return replace(text,cursor,false); }
+    @Override public boolean commitText(CharSequence text, int cursor) { return sink.holdText(text,cursor,false) || replace(text,cursor,false); }
     boolean replaceAll(String value) {
         value = fit(value, 0, text.length());
         if (!validText(value) || !reserve(GpuFrame.InputEdit.finishComposition(),
@@ -201,8 +232,9 @@ final class GpuInputConnection extends BaseInputConnection {
         text=value; anchor=focus=value.length(); composeStart=composeEnd=-1;
         changed(); return true;
     }
-    @Override public boolean setComposingText(CharSequence text, int cursor) { return replace(text,cursor,true); }
+    @Override public boolean setComposingText(CharSequence text, int cursor) { return sink.holdText(text,cursor,true) || replace(text,cursor,true); }
     @Override public boolean setSelection(int start, int end) {
+        if (sink.waits() && sink.hold(true,editor -> editor.setSelection(start,end))) return true;
         if (!boundary(text,start) || !boundary(text,end) || !reserve(GpuFrame.InputEdit.selection(start,end))) return false;
         anchor=start; focus=end; changed(); return true;
     }
@@ -214,12 +246,14 @@ final class GpuInputConnection extends BaseInputConnection {
         composeStart=composeEnd=-1; anchor=start; focus=end; changed(); return true;
     }
     @Override public boolean setComposingRegion(int start, int end) {
+        if (sink.waits() && sink.hold(true,editor -> editor.setComposingRegion(start,end))) return true;
         if (!boundary(text,start) || !boundary(text,end) || !reserve(GpuFrame.InputEdit.composition(start,end))) return false;
         composeStart = start == end ? -1 : Math.min(start,end);
         composeEnd = start == end ? -1 : Math.max(start,end);
         changed(); return true;
     }
     @Override public boolean finishComposingText() {
+        if (sink.waits() && sink.hold(true,GpuInputConnection::finishComposingText)) return true;
         if (!reserve(GpuFrame.InputEdit.finishComposition())) return false;
         composeStart=composeEnd=-1; changed(); return true;
     }
@@ -235,6 +269,7 @@ final class GpuInputConnection extends BaseInputConnection {
         }
     }
     private boolean delete(int before, int after, boolean codePoints) {
+        if (sink.waits() && sink.hold(false,editor -> editor.delete(before,after,codePoints))) return true;
         if (before < 0 || after < 0 || closed) return false;
         int start=Math.min(anchor,focus), end=Math.max(anchor,focus);
         int left = codePoints ? text.offsetByCodePoints(start,-Math.min(before,text.codePointCount(0,start))) : Math.max(0,start-before);
@@ -244,25 +279,33 @@ final class GpuInputConnection extends BaseInputConnection {
     }
     @Override public boolean deleteSurroundingText(int before,int after) { return delete(before,after,false); }
     @Override public boolean deleteSurroundingTextInCodePoints(int before,int after) { return delete(before,after,true); }
+    /** What is selected goes, or what is beside the caret, counted from there: the core may have changed the text since. */
     private boolean deleteKey(KeyEvent event) {
+        if (anchor != focus) return replace("",1,false,true);
         // Use the device's TextView deletion rules, without giving it the authoritative buffer.
         android.text.SpannableStringBuilder candidate=new android.text.SpannableStringBuilder(text);
         android.text.Selection.setSelection(candidate,anchor,focus);
         boolean deleted=event.getKeyCode() == KeyEvent.KEYCODE_FORWARD_DEL
             ? DELETE_KEYS.forwardDelete(targetView,candidate,event.getKeyCode(),event)
             : DELETE_KEYS.backspace(targetView,candidate,event.getKeyCode(),event);
-        if (!deleted) return true;
+        if (!deleted) {
+            // Nothing to delete here; the core hands it to an editor's `keys` when its own text has nothing either.
+            if (event.getKeyCode() != KeyEvent.KEYCODE_DEL || composeStart >= 0) return true;
+            if (!reserve(GpuFrame.InputEdit.deleteSurrounding(1,0,true))) return false;
+            changed(); return true;
+        }
         int start=android.text.Selection.getSelectionEnd(candidate), end=start+text.length()-candidate.length();
         if (!boundary(text,start) || !boundary(text,end) || end < start
             || !candidate.toString().equals(text.substring(0,start)+text.substring(end))) return false;
-        JSONObject selection=GpuFrame.InputEdit.selection(start,end);
-        JSONObject replacement=GpuFrame.InputEdit.replace("",1,false);
-        if (!(composeStart >= 0 ? reserve(GpuFrame.InputEdit.finishComposition(),selection,replacement) : reserve(selection,replacement))) return false;
+        if (start > focus || end < focus) return false;
+        JSONObject deletion=GpuFrame.InputEdit.deleteSurrounding(text.codePointCount(start,focus),text.codePointCount(focus,end),true);
+        if (!(composeStart >= 0 ? reserve(GpuFrame.InputEdit.finishComposition(),deletion) : reserve(deletion))) return false;
         text=candidate.toString(); anchor=focus=start; composeStart=composeEnd=-1;
         changed(); return true;
     }
     @Override public boolean performEditorAction(int action) {
-        if (closed || historyPending || submitting || queued.length() >= MAX_EDITS || pending.size() >= MAX_EDITS) return false;
+        if (sink.waits() && sink.hold(false,editor -> editor.performEditorAction(action))) return true;
+        if (closed || awaitsCore() || submitting || queued.length() >= MAX_EDITS || pending.size() >= MAX_EDITS) return false;
         submitting=true; composeStart=composeEnd=-1; changed(); return true;
     }
     private boolean copy(String value) {
@@ -328,7 +371,8 @@ final class GpuInputConnection extends BaseInputConnection {
     }
 
     @Override public boolean performContextMenuAction(int action) {
-        if (closed || historyPending) return false;
+        if (sink.waits() && sink.hold(false,editor -> editor.performContextMenuAction(action))) return true;
+        if (closed || awaitsCore()) return false;
         if (action == android.R.id.undo || action == android.R.id.redo) {
             boolean undo=action == android.R.id.undo;
             if (!(undo ? canUndo() : canRedo()) || !reserve((undo ? GpuFrame.InputEdit.undo() : GpuFrame.InputEdit.redo()))) return false;
@@ -382,10 +426,40 @@ final class GpuInputConnection extends BaseInputConnection {
         result.partialStartOffset=result.partialEndOffset=-1; result.selectionStart=anchor; result.selectionEnd=focus;
         return result;
     }
+    /** A caret key's edits, null for another key. Alt goes to the edges, as in the platform's own fields. */
+    private JSONArray caretMoves(KeyEvent event) {
+        boolean ctrl=event.isCtrlPressed(), alt=event.isAltPressed(), shift=event.isShiftPressed();
+        if (event.isMetaPressed() || (ctrl && alt)) return null;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: return sink.caretMoves(alt ? CARET_HOME : CARET_LEFT,shift,ctrl);
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return sink.caretMoves(alt ? CARET_END : CARET_RIGHT,shift,ctrl);
+            case KeyEvent.KEYCODE_DPAD_UP: return sink.caretMoves(alt ? CARET_HOME : CARET_UP,shift,ctrl || alt);
+            case KeyEvent.KEYCODE_DPAD_DOWN: return sink.caretMoves(alt ? CARET_END : CARET_DOWN,shift,ctrl || alt);
+            case KeyEvent.KEYCODE_MOVE_HOME: return sink.caretMoves(CARET_HOME,shift,ctrl);
+            case KeyEvent.KEYCODE_MOVE_END: return sink.caretMoves(CARET_END,shift,ctrl);
+            case KeyEvent.KEYCODE_DEL: return ctrl ? sink.caretMoves(CARET_BACKSPACE,shift,true) : null;
+            case KeyEvent.KEYCODE_FORWARD_DEL: return ctrl ? sink.caretMoves(CARET_DELETE,shift,true) : null;
+            default: return null;
+        }
+    }
+    /** The core moves, extends or deletes on the lines it drew. */
+    private boolean move(JSONArray moves) {
+        boolean composing=composeStart >= 0;
+        JSONObject[] edits=new JSONObject[moves.length()+(composing ? 1 : 0)];
+        if (composing) edits[0]=GpuFrame.InputEdit.finishComposition();
+        for (int i=0; i<moves.length(); i++) edits[edits.length-moves.length()+i]=moves.optJSONObject(i);
+        if (!reserve(edits)) return false;
+        composeStart=composeEnd=-1; movePending=true;
+        changed(); return true;
+    }
     @Override public boolean sendKeyEvent(KeyEvent event) {
-        if (closed || historyPending) return false;
-        if (event.getAction() == KeyEvent.ACTION_UP) return true;
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+            && sink.waits() && sink.hold(event.getKeyCode(),event.getRepeatCount() > 0,editor -> editor.sendKeyEvent(event))) return true;
+        if (event.getAction() == KeyEvent.ACTION_UP) { sink.keyUp(event.getKeyCode()); return !closed; }
+        if (closed || awaitsCore()) return false;
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        JSONArray moves=caretMoves(event);
+        if (moves != null) return move(moves);
         if (event.isCtrlPressed() && !event.isAltPressed() && !event.isMetaPressed()) {
             switch (event.getKeyCode()) {
                 case KeyEvent.KEYCODE_A: return performContextMenuAction(android.R.id.selectAll);

@@ -101,6 +101,16 @@ extension GpuPageView: GpuImeHost {
         let rest = pressesToPage(presses)
         if !rest.isEmpty { super.pressesBegan(rest, with: event) }
     }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keysUp(presses)
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        keysUp(presses)
+        super.pressesCancelled(presses, with: event)
+    }
 }
 
 /// UIKit text input for a GPU page's focused editor; the text lives in the core. It lies over the
@@ -271,9 +281,11 @@ final class GpuTextInputView: UIView, UITextInput {
 
     // MARK: UIKeyInput
 
-    var hasText: Bool { (page?.ime.editor?.length ?? 0) > 0 }
+    /// A keyboard is silent about its delete key without text, and the page may want it there.
+    var hasText: Bool { page?.ime.editor != nil }
 
     func insertText(_ text: String) {
+        if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in self?.insertText(text) }) { return }
         guard let editor = page?.ime.editor else { return }
         // UIKit sends Return as a newline.
         if text == "\n" {
@@ -290,11 +302,12 @@ final class GpuTextInputView: UIView, UITextInput {
     }
 
     func deleteBackward() {
+        if let ime = page?.ime, ime.waits, ime.hold({ [weak self] in self?.deleteBackward() }) { return }
         guard let editor = page?.ime.editor else { return }
         if editor.marked != nil {
             editor.replace("", composing: false)
-        } else if let range = editor.deletionRange(forward: false) {
-            editor.delete(range)
+        } else {
+            editor.deleteKey(forward: false)
         }
     }
 
@@ -309,6 +322,7 @@ final class GpuTextInputView: UIView, UITextInput {
     }
 
     func replace(_ range: UITextRange, withText text: String) {
+        if let ime = page?.ime, ime.waits, ime.hold(own: true, { [weak self] in self?.replace(range, withText: text) }) { return }
         guard let editor = page?.ime.editor, let range = self.range(range), editor.beginBatch() else { return }
         defer { editor.endBatch() }
         editor.select(range.location, range.location + range.length)
@@ -318,6 +332,7 @@ final class GpuTextInputView: UIView, UITextInput {
     var selectedTextRange: UITextRange? {
         get { page?.ime.editor.map { GpuTextRange($0.selection) } }
         set {
+            if let ime = page?.ime, ime.waits, ime.hold(own: true, { [weak self] in self?.selectedTextRange = newValue }) { return }
             guard let editor = page?.ime.editor, let newValue, let range = self.range(newValue) else { return }
             editor.setSelection(range.location, range.location + range.length)
         }
@@ -331,6 +346,11 @@ final class GpuTextInputView: UIView, UITextInput {
     }
 
     func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        if let ime = page?.ime, ime.waits, ime.hold(text: { [weak self] in
+            self?.setMarkedText(markedText, selectedRange: selectedRange)
+        }, composing: true, elsewhere: { [weak self] in
+            self?.insertText(markedText ?? "")
+        }) { return }
         guard let editor = page?.ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
         let text = markedText ?? ""
@@ -343,7 +363,10 @@ final class GpuTextInputView: UIView, UITextInput {
         editor.setSelection(caret, min(start + length, caret + selectedRange.length))
     }
 
-    func unmarkText() { page?.ime.editor?.finishComposition() }
+    func unmarkText() {
+        if let ime = page?.ime, ime.waits, ime.hold(own: true, { [weak self] in self?.unmarkText() }) { return }
+        page?.ime.editor?.finishComposition()
+    }
 
     var beginningOfDocument: UITextPosition { GpuTextPosition(0) }
     var endOfDocument: UITextPosition { GpuTextPosition(page?.ime.editor?.length ?? 0) }

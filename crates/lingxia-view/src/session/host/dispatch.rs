@@ -5,8 +5,9 @@ use crate::platform::PlatformAdapter;
 use crate::session::ViewSession;
 use crate::session::lifecycle::{CommitTicket, PageTicket};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
-type Activation = Box<dyn FnOnce(&mut ViewSession) -> Result<bool, String> + Send>;
+pub(super) type Activation = Box<dyn FnOnce(&mut ViewSession) -> Result<bool, String> + Send>;
 
 /// An `onPointer`, `onPinch` or `onWheel` call for the View.
 pub(super) struct InputReport {
@@ -85,6 +86,8 @@ pub(super) enum Shows {
 /// Input waiting for the worker.
 pub(super) struct Queued<A: PlatformAdapter> {
     page: PageTicket,
+    /// The input-method requests sent before it, which run first: a handler reads what was typed.
+    after: u64,
     /// `run` calls the page's handler: `Ok(true)` says it ran, not that it changed anything.
     event: bool,
     run: Activation,
@@ -451,11 +454,47 @@ impl<A: PlatformAdapter> Inner<A> {
                     handle,
                     identity,
                     key,
-                } => self.activate(
-                    page,
-                    false,
-                    Box::new(move |session| session.editor_key(commit, handle, &identity, &key)),
-                ),
+                    repeat,
+                } => {
+                    let left = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let passed = left.clone();
+                    self.activate_key(
+                        page,
+                        false,
+                        Box::new(move |session| {
+                            let run = session.editor_key(commit, handle, &identity, key)?;
+                            passed.store(run.left, Ordering::Release);
+                            Ok(run.ran)
+                        }),
+                        move |inner| {
+                            if left.load(Ordering::Acquire) {
+                                inner.editor_key_left(key, repeat, page);
+                            }
+                        },
+                    );
+                }
+                Dispatch::ScrollEditor { identity, key } => {
+                    let still = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    let stayed = still.clone();
+                    let around = identity.clone();
+                    self.activate_reporting(
+                        page,
+                        false,
+                        String::new(),
+                        false,
+                        Box::new(move |session| {
+                            let moved = session.scroll_editor(&identity, key)?;
+                            stayed.store(!moved, Ordering::Release);
+                            Ok(moved)
+                        }),
+                        move |inner, _| {
+                            if still.load(Ordering::Acquire) {
+                                let effects = inner.main().interaction.scroll_around(&around, key);
+                                inner.deliver(effects);
+                            }
+                        },
+                    );
+                }
                 Dispatch::SubmitEditor { commit, identity } => self.activate(
                     page,
                     true,
@@ -484,11 +523,15 @@ impl<A: PlatformAdapter> Inner<A> {
                         session.grid_page_event(commit, handle, &identity, next)
                     }),
                 ),
-                Dispatch::BlurEditor { identity } => self.activate(
-                    page,
-                    false,
-                    Box::new(move |session| session.blur_editor(&identity)),
-                ),
+                Dispatch::BlurEditor { identity } => {
+                    let blur: Activation = Box::new(move |session| session.blur_editor(&identity));
+                    // Input behind a key must not reach the editor the key leaves.
+                    if self.holds_input() {
+                        self.activate_key(page, false, blur, |_| {});
+                    } else {
+                        self.activate(page, false, blur);
+                    }
+                }
                 Dispatch::SnapChange {
                     commit,
                     handle,
@@ -634,12 +677,22 @@ impl<A: PlatformAdapter> Inner<A> {
                     )
                 }
                 Dispatch::Escape { reason } => {
-                    self.activate(page, false, Box::new(move |session| session.escape(reason)))
+                    let escape: Activation = Box::new(move |session| session.escape(reason));
+                    if reason == "escape" && self.editing() {
+                        self.activate_key(page, false, escape, |_| {});
+                    } else {
+                        self.activate(page, false, escape);
+                    }
                 }
-                Dispatch::KeyCommand { key, repeat } => self.hear(
-                    page,
-                    Box::new(move |session| session.key_command(&key, repeat)),
-                ),
+                Dispatch::KeyCommand { key, repeat } => {
+                    let command: Activation =
+                        Box::new(move |session| session.key_command(&key, repeat));
+                    if self.editing() {
+                        self.activate_key(page, true, command, |_| {});
+                    } else {
+                        self.hear(page, command);
+                    }
+                }
                 Dispatch::PickerKey { key } => self.activate(
                     page,
                     false,
@@ -701,7 +754,7 @@ impl<A: PlatformAdapter> Inner<A> {
 
     /// Like `activate`, naming `identity` when the session refuses a superseded click; `then`
     /// runs on the main thread with where its change shows.
-    fn activate_reporting(
+    pub(super) fn activate_reporting(
         self: &Arc<Self>,
         page: PageTicket,
         announce: bool,
@@ -832,11 +885,13 @@ impl<A: PlatformAdapter> Inner<A> {
         run: Activation,
         done: Done<A>,
     ) {
+        let after = self.main().requests_sent;
         self.input
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .push_back(Queued {
                 page,
+                after,
                 event,
                 run,
                 done,
@@ -866,7 +921,11 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.work(
             Guard::Page(page),
-            |inner, session| Ok(inner.run_input(session)),
+            move |inner, session| {
+                // Those before it ran, or went with their page.
+                inner.requests_ran.fetch_max(after, Ordering::AcqRel);
+                Ok(inner.run_input(session))
+            },
             move |inner, result| match result {
                 Some(Ok(run)) => inner.input_ran(run, false),
                 Some(Err(error)) => {
@@ -880,15 +939,17 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
-    /// Run queued input against `session`, oldest first. Worker only.
+    /// Run queued input against `session`, oldest first, up to one behind a letter that has not run:
+    /// a frame may have been queued before both. Its own job runs that. Worker only.
     pub(super) fn run_input(self: &Arc<Self>, session: &mut ViewSession) -> InputRun<A> {
         self.set_loudness(session);
-        let queued: Vec<_> = self
-            .input
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .drain(..)
-            .collect();
+        let queued: Vec<_> = {
+            let ran = self.requests_ran.load(Ordering::Acquire);
+            let mut queue = self.input.lock().unwrap_or_else(|p| p.into_inner());
+            let due = queue.iter().take_while(|queued| queued.after <= ran);
+            let due = due.count();
+            queue.drain(..due).collect()
+        };
         let mut changed = None;
         let mut heard = false;
         let mut last = None;
@@ -896,6 +957,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let mut panicked = None;
         for Queued {
             page,
+            after: _,
             event,
             run,
             done,
@@ -1224,15 +1286,33 @@ impl<A: PlatformAdapter> Inner<A> {
         reply: Box<dyn FnOnce(Option<String>) + Send>,
     ) {
         let page = self.lifecycle.page();
-        self.main().inputs_in_flight += 1;
+        let (number, told) = {
+            let mut main = self.main();
+            main.inputs_in_flight += 1;
+            main.requests_sent += 1;
+            (main.requests_sent, main.told_changes)
+        };
+        let holds = self.hold_request(&request);
         self.work(
             Guard::Page(page),
             move |inner, session| {
-                let parsed: serde_json::Value =
-                    serde_json::from_str(&request).unwrap_or_default();
+                inner.requests_ran.fetch_max(number, Ordering::AcqRel);
+                let parsed: serde_json::Value = serde_json::from_str(&request).unwrap_or_default();
                 let edit = parsed["op"] == "edit";
                 let fill = parsed["op"] == "fill";
+                session.set_host_behind(told != session.text_changes());
                 let result = session.input_request(&request);
+                let shows = if session.take_key_heard() || parsed["submit"] == true {
+                    Shows::Next
+                } else {
+                    Shows::Nowhere
+                };
+                // The other replies say nothing of the text.
+                let tells = matches!(
+                    parsed["op"].as_str(),
+                    Some("edit" | "focus" | "paste" | "query")
+                );
+                let tells = tells.then(|| session.text_changes());
                 if result.is_err() && edit {
                     // Reject later queued edits against the failed mirror before they run.
                     let blur = serde_json::json!({"op":"blur","identity":parsed["identity"],"token":parsed["token"]});
@@ -1249,21 +1329,25 @@ impl<A: PlatformAdapter> Inner<A> {
                 } else {
                     None
                 };
-                Ok((result, update, session.wants_reveal(), session.input_serial()))
+                let (reveal, serial) = (session.wants_reveal(), session.input_serial());
+                Ok((result, update, reveal, serial, shows, tells))
             },
             move |inner, result| {
                 inner.main().inputs_in_flight -= 1;
                 let Some(result) = result else {
+                    if holds {
+                        inner.handler_ran(Shows::Nowhere);
+                    }
                     return;
                 };
-                let (value, update, error, reveal, serial) = match result {
-                    Ok((Ok(value), update, reveal, serial)) => {
-                        (Some(value), update, None, reveal, Some(serial))
+                let (value, update, error, reveal, serial, shows, tells) = match result {
+                    Ok((Ok(value), update, reveal, serial, shows, tells)) => {
+                        (Some(value), update, None, reveal, Some(serial), shows, tells)
                     }
-                    Ok((Err(error), update, reveal, serial)) => {
-                        (None, update, Some(error), reveal, Some(serial))
+                    Ok((Err(error), update, reveal, serial, shows, _)) => {
+                        (None, update, Some(error), reveal, Some(serial), shows, None)
                     }
-                    Err(error) => (None, None, Some(error), false, None),
+                    Err(error) => (None, None, Some(error), false, None, Shows::Next, None),
                 };
                 if let Some(serial) = serial
                     && inner.lifecycle.is_current_page(page)
@@ -1286,7 +1370,18 @@ impl<A: PlatformAdapter> Inner<A> {
                     inner.fail(error);
                 }
                 if !inner.main().disposed && inner.lifecycle.is_current_page(page) {
+                    {
+                        let mut main = inner.main();
+                        main.text_changes = tells.unwrap_or(main.text_changes);
+                        // The platform keeps its own text while something newer is on its way.
+                        if number == main.requests_sent {
+                            main.told_changes = main.text_changes;
+                        }
+                    }
                     reply(value);
+                }
+                if holds {
+                    inner.handler_ran(shows);
                 }
             },
         );

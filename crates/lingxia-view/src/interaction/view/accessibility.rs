@@ -228,7 +228,7 @@ impl ViewInteraction {
                 } else {
                     super::Key::Down
                 };
-                let stepped = self.editor_key_dispatch(&frame, node, key);
+                let stepped = self.editor_key_dispatch(&frame, node, key, Some(false));
                 (
                     stepped,
                     if stepped {
@@ -325,7 +325,7 @@ impl ViewInteraction {
                 let length = match scroll.axis {
                     ScrollAxis::Horizontal => node.visible_bounds[2],
                     ScrollAxis::Vertical => node.visible_bounds[3],
-                } * 0.8;
+                } * super::SCROLL_PAGE;
                 let distance = if action == AccessibilityAction::ScrollForward {
                     length
                 } else {

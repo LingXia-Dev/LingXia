@@ -1574,6 +1574,7 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         // A frame built before a focus, blur or edit the platform already has the reply to would
         // undo it (a keyboard dropped as it rose, typed text reverted): one built after follows.
+        let mut connected = false;
         if snapshot.input_serial >= self.main().replied_input {
             let fillable = crate::interaction::ime::autofillable(&snapshot.frame.nodes);
             let filling = std::mem::replace(&mut self.main().autofillable, fillable);
@@ -1581,11 +1582,15 @@ impl<A: PlatformAdapter> Inner<A> {
                 self.adapter.autofill_ended();
             }
             self.adapter.reconcile(&snapshot);
+            connected = true;
         } else {
             self.main().dirty = true;
             self.schedule();
         }
         self.deliver(presented.effects);
+        if connected {
+            self.settle_input();
+        }
         self.glide_later();
         if let Some(reach) = presented.reach {
             self.reach(page, reach);

@@ -219,6 +219,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeLongPress", "(J)V", long_press),
         method!("nativeKey", "(JIZZ)Z", key),
         method!("nativeEditorKey", "(JIZ)Z", editor_key),
+        method!("nativeCaretMoves", "(IZZ)Ljava/lang/String;", caret_moves),
         method!("nativeCancel", "(J)V", cancel),
         method!("nativeFocusEntered", "(JZ)V", focus_entered),
         method!("nativeFocusLeft", "(J)V", focus_left),
@@ -1034,6 +1035,37 @@ extern "system" fn editor_key<'a>(
             return Ok(false);
         };
         Ok(host(handle)?.editor_key_repeating(key, Some(repeat)))
+    })
+}
+
+extern "system" fn caret_moves<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    key: jint,
+    shift: jboolean,
+    ctrl: jboolean,
+) -> JString<'a> {
+    use lingxia_view::text::caret::{CaretKey, motions};
+    // In the order of `GpuInputConnection`'s `CARET_*`.
+    const KEYS: [CaretKey; 8] = [
+        CaretKey::Left,
+        CaretKey::Right,
+        CaretKey::Up,
+        CaretKey::Down,
+        CaretKey::Home,
+        CaretKey::End,
+        CaretKey::Backspace,
+        CaretKey::Delete,
+    ];
+    run(&mut env, |env| {
+        let moves: Vec<_> = KEYS
+            .get(key as usize)
+            .map(|key| motions(*key, shift, ctrl))
+            .unwrap_or_default()
+            .iter()
+            .map(|motion| motion.edit())
+            .collect();
+        Ok(env.new_string(serde_json::Value::from(moves).to_string())?)
     })
 }
 

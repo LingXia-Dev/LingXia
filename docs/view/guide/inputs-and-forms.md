@@ -90,6 +90,27 @@ is composing (pinyin, kana, a swipe-typed word, or any word on keyboards that co
 the value holds the composed text and the composition stays open for the input method. Leaving the
 editor finishes the composition, so the last composed text is the value.
 
+With `bind`, an editor shows what `onChange` leaves in the cell. Setting the cell back refuses the typing:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const code = useLocal('');
+  return (
+    <page className="p-4">
+      <input bind={code} aria-label="Code" onChange={text => code.set(text.replace(/\D/g, ''))} className="border border-line-strong" />
+    </page>
+  );
+}
+```
+
+Refused typing leaves no undo step; a text the page rewrote (capitals, digit groups) is one step with
+the typing that caused it, and the caret stays behind the character it stood behind. While an input
+method composes, the field takes the cell's text when the composition ends. An editor with `value`
+keeps what is typed when `value` does not change, since a value from Logic may still be on its way; to
+refuse typing, use `bind`.
+
 ## Editors
 
 | Prop | Applies to | Effect |
@@ -105,12 +126,18 @@ editor finishes the composition, so the last composed text is the value.
 | `autoFocus` | all | focus when it first appears |
 | `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text; the editor then handles the key (Backspace deletes, Enter submits or breaks the line) unless the handler calls `event.preventDefault()`, as a chat input's Enter that sends must. `event.selection` is where the key arrived; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
+| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text (Backspace only with the caret at the start and nothing selected; elsewhere the field deletes); the editor then handles the key (Enter submits or breaks the line) unless the handler calls `event.preventDefault()`, as a chat input's Enter that sends must. `event.selection` is where the key arrived; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
 next field on its own. On a `<textarea>`, `enterKeyHint` `send`, `go`, `done` or `search` makes Return
-submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount.
+submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `autoFocus` places focus on mount while no other
+editor has it; call the `focus()` of `useEditor()` to take it from one. A `keys` or `onSubmit` handler
+that moves the focus does it before its first `await`: what is typed behind the key waits only until there.
+
+On HarmonyOS an input whose `autoComplete` is `username`, `current-password` or `new-password` is
+typed into through the system's own box: letters typed right behind an Enter that moves the focus
+stay in that field.
 
 ### After a server error
 

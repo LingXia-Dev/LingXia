@@ -20,3 +20,8 @@ serde_json = { workspace = true }
 libc = { workspace = true }
 napi-sys-ohos = { workspace = true, features = ["napi4"] }
 raw-window-handle = { workspace = true }
+
+# `tests/typing.rs` runs the platform-neutral half on any host.
+[dev-dependencies]
+lingxia-view = { workspace = true }
+serde_json = { workspace = true }

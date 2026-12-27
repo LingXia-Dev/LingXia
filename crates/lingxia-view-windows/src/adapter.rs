@@ -596,6 +596,12 @@ impl InputMethod for WindowsAdapter {
     fn reset(&self) {
         crate::ime::reset(self);
     }
+    fn hold_input(&self, hold: Hold) {
+        crate::ime::hold(self, hold);
+    }
+    fn editor_key_left(&self, _: lingxia_view::interaction::view::Key) {
+        crate::ime::key_left(self);
+    }
     fn edit_text(&self, node: usize, text: Option<&str>, start: i32, end: i32) -> EditOutcome {
         let Some(frame) = self
             .host

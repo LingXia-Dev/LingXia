@@ -9,6 +9,13 @@ pub(crate) struct Held {
     pub(crate) alt: bool,
 }
 
+impl Held {
+    /// Ctrl for a command. AltGr reports Ctrl and Alt and types a letter (ą, €).
+    pub(crate) fn command(self) -> bool {
+        self.ctrl && !self.alt
+    }
+}
+
 const VK_BACK: u16 = 0x08;
 const VK_TAB: u16 = 0x09;
 const VK_RETURN: u16 = 0x0D;

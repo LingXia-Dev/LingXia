@@ -35,6 +35,8 @@ final class GpuIme {
         default void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
             done.accept(new JSONObject[0], uris.length > 0);
         }
+        /** The core's `move` edits for caret key {@code key}, a {@link GpuInputConnection} `CARET_*`. */
+        default JSONArray caretMoves(int key,boolean shift,boolean ctrl) { return new JSONArray(); }
     }
     static final class Ticket {
         final long epoch, revision;
@@ -57,10 +59,20 @@ final class GpuIme {
     private boolean pendingFocus;
     /** The editor that closed because the view lost focus, until anything else is edited or closed. */
     private String left;
+    /** An edit found its editor replaced: until the next frame shows by which one, the keyboard stays and what it types waits. */
+    private boolean handoffPending;
     /** The edit token this side last blurred: a frame drawn before the core saw the blur still shows it focused. */
     private long blurred=-1;
     private long epoch, touchSerial;
     private boolean caretActive = true;
+    /** The page took a key: what is typed behind it waits until its result is on screen. */
+    private boolean holding;
+    private final GpuHeldInput held=new GpuHeldInput();
+    /** Held input is being acted on; what it leads to, {@code late} of it so far, goes before the rest. */
+    private boolean running;
+    private int late;
+    /** What this side does with the key the page took, should the page let it pass. */
+    private Runnable passed;
 
     GpuIme(View view, Host host) {
         this.view=view; this.host=host;
@@ -69,6 +81,64 @@ final class GpuIme {
     static boolean editable(JSONObject node) {
         GpuFrame.Input input=node == null ? null : new GpuFrame.Node(node).input();
         return input != null && input.enabled();
+    }
+    private boolean blocked() { return pendingFocus || handoffPending || (connection != null && connection.awaitsCore()); }
+    /** Whether what is typed now has to wait. Ask before building what {@code hold} would keep: most keys wait for nothing. */
+    boolean waits() { return blocked() || (!running && (holding || !held.isEmpty())); }
+    /** True when a key press has to wait: {@code run} acts on it in its turn. */
+    boolean hold(int code,boolean repeats,Runnable run) {
+        if (!waits()) return false;
+        held.key(code,repeats,run);
+        return true;
+    }
+    private int place() { return running ? late++ : held.size(); }
+    /** As for a key, for what comes without one; {@code own}: only while the keyboard still edits as it does now. */
+    private boolean hold(boolean own,Consumer<GpuInputConnection> run) {
+        if (!waits()) return false;
+        Object session=wrapper;
+        held.command(place(),() -> {
+            if (connection != null && (!own || (session != null && session == wrapper))) run.accept(connection);
+        });
+        return true;
+    }
+    private boolean holdText(CharSequence text,int cursor,boolean composing) {
+        if (!waits()) return false;
+        Object session=wrapper; String typed=text == null ? "" : text.toString();
+        held.text(place(),composing,() -> {
+            if (connection == null) return;
+            // The keyboard lost its composition with the editor it was in: the letters stay, as plain text.
+            if (composing && session != null && session == wrapper) connection.setComposingText(typed,cursor);
+            else connection.commitText(typed,composing ? 1 : cursor);
+        });
+        return true;
+    }
+    void keyUp(int code) { held.keyUp(code); }
+    /** The core's `Hold`: 0 begins, 1 ends and 2 drops what waits. */
+    void hold(int state) {
+        holding=state == 0;
+        if (holding) return;
+        passed=null;
+        if (state == 2) held.clear();
+        resume();
+    }
+    /** The page took a key; {@code run} does what this side does with it unlisted. */
+    void offered(Runnable run) { passed=run; }
+    void keyLeft() {
+        Runnable run=passed; passed=null;
+        if (run != null) act(run);
+    }
+    private void act(Runnable run) {
+        boolean outer=running; running=true; late=0;
+        run.run();
+        running=outer;
+    }
+    /** What waits is acted on as if typed now: without an editor, text goes nowhere and a fresh press to what has the focus. */
+    private void resume() {
+        while (!running && !holding && !blocked()) {
+            Runnable run=held.next(connection != null);
+            if (run == null) return;
+            act(run);
+        }
     }
     Ticket capture() { return new Ticket(epoch,connection); }
     boolean hasFocus() { return connection != null; }
@@ -84,7 +154,7 @@ final class GpuIme {
         if (connection == null) { host.caret(caretActive,null,0,0,-1,-1); return; }
         host.caret(caretActive,connection.getExtractedText(null,0).text.toString(),connection.anchor(),connection.focus(),connection.composeStart(),connection.composeEnd());
     }
-    boolean isActive() { return connection != null || pendingFocus; }
+    boolean isActive() { return connection != null || pendingFocus || handoffPending; }
     boolean key(android.view.KeyEvent event) {
         if (connection == null) return false;
         return connection.sendKeyEvent(event);
@@ -189,6 +259,7 @@ final class GpuIme {
             if (pickerKind().isEmpty()) manager.showSoftInput(view,InputMethodManager.SHOW_IMPLICIT);
             return;
         }
+        invalidateWrapper();
         drop(false); pendingFocus=true;
         final long requested=epoch;
         host.request(GpuFrame.InputRequest.focus(identity,generation),reply -> {
@@ -196,7 +267,7 @@ final class GpuIme {
                 if (!pendingFocus && connection == null && reply != null) {
                     blurred=token(reply);
                     host.request(GpuFrame.InputRequest.blur(identity,blurred),ignored -> host.render(false));
-                }
+                } else resume();
                 return;
             }
             pendingFocus=false;
@@ -207,11 +278,16 @@ final class GpuIme {
                 });
             }
             host.render(false);
+            resume();
         });
     }
     void presented(JSONObject frame,Ticket ticket) {
         this.frame=frame;
         if (ticket.epoch != epoch || pendingFocus) return;
+        follow(frame,ticket);
+        resume();
+    }
+    private void follow(JSONObject frame,Ticket ticket) {
         GpuFrame.Node[] nodes=new GpuFrame.FrameSnapshot(frame).nodes();
         GpuFrame.Node focused=null;
         for (int i=0; nodes != null && i<nodes.length; i++) {
@@ -219,7 +295,7 @@ final class GpuIme {
             Long token=input == null ? null : input.editToken();
             if (token != null && token > 0 && editable(nodes[i].json)) { focused=nodes[i]; break; }
         }
-        if (focused == null) { if (connection != null) drop(true); return; }
+        if (focused == null) { if (connection != null || handoffPending) drop(true); return; }
         GpuFrame.Input input=focused.input();
         long token=input.editToken();
         GpuFrame.Edit edit=input.edit();
@@ -233,7 +309,7 @@ final class GpuIme {
             if (replaced) invalidateWrapper();
             if (replaced || !previous.equals(ime().json.toString())) manager.restartInput(view);
             host.editingChanged();
-        } else if (connection != null || (input.raiseKeyboard() && token != blurred)) {
+        } else if (connection != null || handoffPending || (input.raiseKeyboard() && token != blurred)) {
             activate(focused.json,token,editState);
         }
     }
@@ -282,14 +358,16 @@ final class GpuIme {
                         if (next != null && editable(next)) activate(next,token(reply),state(reply));
                         else { drop(true); }
                         host.render(needsViewRender(reply));
+                        resume();
                         return;
                     }
                     if (reply == null || token(reply) != current.token) {
-                        drop(true); host.render(false); return;
+                        drop(false); handoffPending=true; host.render(false); return;
                     }
                     if (current.acknowledge(revision,state(reply))) {
                         invalidateWrapper(); manager.restartInput(view);
                     }
+                    resume();
                     if (submit && ime().hideOnSubmit()) manager.hideSoftInputFromWindow(view.getWindowToken(),0);
                     host.render(needsViewRender(reply));
                 });
@@ -318,7 +396,16 @@ final class GpuIme {
                 });
             }
             @Override public void changed() { selectionChanged(); }
+            @Override public JSONArray caretMoves(int key,boolean shift,boolean ctrl) { return host.caretMoves(key,shift,ctrl); }
+            @Override public boolean waits() { return GpuIme.this.waits(); }
+            @Override public boolean hold(int code,boolean repeats,Consumer<GpuInputConnection> run) {
+                return GpuIme.this.hold(code,repeats,() -> { if (connection != null) run.accept(connection); });
+            }
+            @Override public void keyUp(int code) { GpuIme.this.keyUp(code); }
+            @Override public boolean hold(boolean own,Consumer<GpuInputConnection> run) { return GpuIme.this.hold(own,run); }
+            @Override public boolean holdText(CharSequence text,int cursor,boolean composing) { return GpuIme.this.holdText(text,cursor,composing); }
         });
+        handoffPending=false;
         configure(connection);
         // Publish external text/selection before the keyboard can read its initial state.
         if (initialize != null) initialize.accept(connection);
@@ -338,18 +425,21 @@ final class GpuIme {
     }
     private void drop(boolean hide) {
         epoch++; pendingFocus=false; left=null;
-        invalidateWrapper();
-        boolean editing = connection != null;
+        boolean editing = connection != null, typing = editing || handoffPending;
+        if (hide) handoffPending=false;
         if (editing) connection.closeConnection();
+        invalidateWrapper();
         connection=null;
         if (editing) host.editorChanged(null);
        
         host.caret(caretActive,null,0,0,-1,-1);
         // Without an editor there is no keyboard to hide; the IME round trip would still relayout the window.
-        if (hide && editing) { manager.hideSoftInputFromWindow(view.getWindowToken(),0); manager.restartInput(view); }
+        if (hide && typing) { manager.hideSoftInputFromWindow(view.getWindowToken(),0); manager.restartInput(view); }
     }
     void clear(boolean blur) {
         GpuInputConnection previous=connection;
+        // What a batch still holds belongs to the editor being left, and goes ahead of its blur.
+        if (blur) invalidateWrapper();
         drop(true);
         if (blur && previous != null) {
             blurred=previous.token;
@@ -368,17 +458,20 @@ final class GpuIme {
         left=null;
         if (node != null) focus(node,generation);
     }
-    void reset() { clear(false); blurred=-1; }
+    void reset() { hold(2); clear(false); blurred=-1; }
     private BaseInputConnection inert() {
         return new BaseInputConnection(view,true) {
             @Override public android.text.Editable getEditable() { return null; }
-            @Override public boolean commitText(CharSequence text,int cursor) { return false; }
-            @Override public boolean setComposingText(CharSequence text,int cursor) { return false; }
+            // The keyboard types on until it meets the next editor: that gets what waits.
+            @Override public boolean commitText(CharSequence text,int cursor) { return holdText(text,cursor,false); }
+            @Override public boolean setComposingText(CharSequence text,int cursor) { return holdText(text,cursor,true); }
             @Override public boolean sendKeyEvent(android.view.KeyEvent event) { return false; }
         };
     }
     private void invalidateWrapper() {
-        if (wrapper != null) { wrapper.setTarget(inert()); wrapper=null; }
+        if (wrapper == null) return;
+        wrapper.setTarget(inert()); wrapper=null;
+        if (connection != null) connection.endBatches();
     }
     /** The IME action for the core's return key. */
     static int action(String returnKey) {
@@ -429,6 +522,7 @@ final class GpuIme {
         wrapper=new InputConnectionWrapper(connection,true) {
             @Override public void closeConnection() {
                 setTarget(inert());
+                if (this == wrapper) connection.endBatches();
             }
         };
         return wrapper;

@@ -36,6 +36,16 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         var core = ""
         /// A password, current or new, and not a username.
         var secret = false
+        /// Backspace with nothing before the caret, which changes no text here.
+        var backspaceAtStart: (() -> Void)?
+        override func deleteBackward() {
+            if markedTextRange == nil, let range = selectedTextRange, range.isEmpty,
+               offset(from: beginningOfDocument, to: range.start) == 0 {
+                backspaceAtStart?()
+            } else {
+                super.deleteBackward()
+            }
+        }
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     }
 
@@ -160,6 +170,7 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         field.isAccessibilityElement = false
         field.accessibilityElementsHidden = true
         field.addTarget(self, action: #selector(changed(_:)), for: .editingChanged)
+        field.backspaceAtStart = { [weak page] in page?.textInput.deleteBackward() }
         page.addSubview(field)
         fields[identity] = field
         return field
@@ -206,7 +217,17 @@ final class GpuCredentialFields: NSObject, UITextFieldDelegate {
         if (start, end) != (editor.anchor, editor.focus) { _ = editor.select(start, end) }
     }
 
+    /// Typing behind a key goes to the field that has the focus afterwards, not to this one.
+    func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
+                   replacementString string: String) -> Bool {
+        guard textField.isFirstResponder else { return true }
+        return !page.ime.hold(text: { [weak page] in
+            if string.isEmpty { page?.textInput.deleteBackward() } else { page?.textInput.insertText(string) }
+        })
+    }
+
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        if page.ime.hold({ [weak page] in page?.textInput.insertText("\n") }) { return false }
         guard let field = textField as? Field, let editor = page.ime.editor,
               editor.identity == field.identity else { return false }
         // The page may refuse what was entered: the fields stay until it takes its own away, and

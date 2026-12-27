@@ -1,8 +1,9 @@
 use super::*;
 use crate::interaction::composite::{Composites, Move};
 use crate::interaction::keyboard as navigation;
+use crate::text::caret::{self, Act, CaretKey, Motion, Toward, Unit};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Key {
     Tab,
     Up,
@@ -133,7 +134,52 @@ const EDITING_KEYS: [(&str, Key); 12] = [
     ("Shift+Tab", Key::ShiftTab),
 ];
 
+/// The share of a box's height that Page Up and Page Down scroll.
+pub(crate) const SCROLL_PAGE: f32 = 0.8;
+
+fn focused_editor(frame: &PresentedFrame) -> Option<&NodeSnapshot> {
+    frame.nodes.iter().find(|node| {
+        node.input
+            .as_ref()
+            .is_some_and(|input| input.edit_token.is_some())
+    })
+}
+
 impl Key {
+    pub(crate) const APPLE: bool = cfg!(target_vendor = "apple");
+
+    /// Whether an editor scrolls with this key and leaves its caret, `apple` being the platform.
+    fn scrolls(self, apple: bool) -> bool {
+        matches!(self, Key::PageUp | Key::PageDown)
+            || (apple && matches!(self, Key::Home | Key::End))
+    }
+
+    /// What the caret does with a listed key, as unlisted; empty for a key that is not its own.
+    pub(crate) fn motions(self, apple: bool) -> Vec<Motion> {
+        let go = Motion::new;
+        match self {
+            Key::Up => caret::motions(CaretKey::Up, false, false),
+            Key::Down => caret::motions(CaretKey::Down, false, false),
+            Key::Backspace => caret::motions(CaretKey::Backspace, false, false),
+            // Option goes on from a paragraph's edge to the next one's.
+            Key::AltUp if apple => vec![
+                go(Unit::Character, Toward::Back, Act::Move),
+                go(Unit::Paragraph, Toward::Back, Act::Move),
+            ],
+            Key::AltDown if apple => vec![
+                go(Unit::Character, Toward::Forward, Act::Move),
+                go(Unit::Paragraph, Toward::Forward, Act::Move),
+            ],
+            Key::ModShiftUp if apple => vec![go(Unit::Text, Toward::Back, Act::Extend)],
+            Key::ModShiftDown if apple => vec![go(Unit::Text, Toward::Forward, Act::Extend)],
+            Key::Home if !apple => caret::motions(CaretKey::Home, false, false),
+            Key::End if !apple => caret::motions(CaretKey::End, false, false),
+            Key::ModShiftUp => caret::motions(CaretKey::Up, true, true),
+            Key::ModShiftDown => caret::motions(CaretKey::Down, true, true),
+            _ => Vec::new(),
+        }
+    }
+
     /// A key of an editor's `keys` map, by its DOM name.
     pub fn from_editor_name(name: &str) -> Option<Key> {
         if let Some((_, key)) = EDITING_KEYS.iter().find(|(editing, _)| *editing == name) {
@@ -191,7 +237,7 @@ impl Key {
         )
     }
 
-    fn editor_name(self) -> Option<String> {
+    pub(crate) fn editor_name(self) -> Option<String> {
         if let Key::ModShift(letter) = self
             && letter.is_ascii_uppercase()
         {
@@ -608,7 +654,7 @@ impl ViewInteraction {
             .and_then(|input| input.edit.as_ref())
             .is_some_and(|edit| edit.composition.is_some());
         // Backspace is the page's only at the start: elsewhere the editor deletes a whole
-        // character and repeats while held, which a handler cannot.
+        // character and repeats while held, which a handler cannot. The worker looks again.
         let at_start = editor
             .input
             .as_ref()
@@ -623,10 +669,21 @@ impl ViewInteraction {
         if composing || (key == Key::Backspace && !at_start) {
             return (false, Vec::new());
         }
-        if self.editor_key_dispatch(&frame, editor, key) {
+        if self.editor_key_dispatch(&frame, editor, key, repeat) {
             return (true, vec![Effect::Dispatch]);
         }
-        if let Some(effects) = self.key_command(&frame, key, repeat) {
+        self.editor_key_unlisted(&frame, editor, key, repeat)
+    }
+
+    /// The View's own use of a key in an editor that does not list it.
+    fn editor_key_unlisted(
+        &mut self,
+        frame: &PresentedFrame,
+        editor: &NodeSnapshot,
+        key: Key,
+        repeat: Option<bool>,
+    ) -> (bool, Vec<Effect>) {
+        if let Some(effects) = self.key_command(frame, key, repeat) {
             return (true, effects);
         }
         if key == Key::Escape
@@ -634,7 +691,105 @@ impl ViewInteraction {
         {
             return (true, effects);
         }
+        if key.scrolls(Key::APPLE) {
+            self.dispatches.push(super::Dispatch::ScrollEditor {
+                identity: editor.identity.to_string(),
+                key,
+            });
+            return (true, vec![Effect::Dispatch]);
+        }
         (false, Vec::new())
+    }
+
+    /// A listed key its handler let pass, less what the editor itself did with it.
+    pub fn editor_key_left(
+        &mut self,
+        key: Key,
+        repeat: Option<bool>,
+        page: PageTicket,
+    ) -> (bool, Vec<Effect>) {
+        let Some(frame) = self.frame.clone().filter(|_| !self.inert) else {
+            return (false, Vec::new());
+        };
+        if matches!(key, Key::Tab | Key::ShiftTab) {
+            return self.key(Key::Tab, key == Key::ShiftTab, repeat == Some(true), page);
+        }
+        match focused_editor(&frame) {
+            Some(editor) => self.editor_key_unlisted(&frame, editor, key, repeat),
+            None => (false, Vec::new()),
+        }
+    }
+
+    pub(crate) fn editing(&self) -> bool {
+        self.frame
+            .as_ref()
+            .is_some_and(|frame| focused_editor(frame).is_some())
+    }
+
+    /// Whether Return's action in editor `identity` is the page's, or moves to the next field.
+    pub(crate) fn submits(&self, identity: &str) -> bool {
+        self.frame
+            .as_ref()
+            .and_then(|frame| frame.nodes[frame.index_of(identity)?].input.as_ref())
+            .is_some_and(|input| {
+                input.on_submit.is_some()
+                    || matches!(
+                        input.attributes.enter_key_hint.as_deref(),
+                        Some("next" | "previous")
+                    )
+            })
+    }
+
+    /// Whether editor `identity` lists Backspace in its `keys`.
+    pub(crate) fn hears_backspace(&self, identity: &str) -> bool {
+        self.frame
+            .as_ref()
+            .and_then(|frame| frame.nodes[frame.index_of(identity)?].key_map.as_ref())
+            .is_some_and(|(_, keys)| keys.contains(&Key::Backspace))
+    }
+
+    /// A keyboard focus waits for the frame that shows its target.
+    pub(crate) fn focus_pending(&self) -> bool {
+        self.pending_focus.is_some()
+    }
+
+    /// Scrolls what is around editor `identity` as `key` does, the nearest box with room first.
+    pub fn scroll_around(&mut self, identity: &str, key: Key) -> Vec<Effect> {
+        let Some(frame) = self.frame.clone() else {
+            return Vec::new();
+        };
+        let forward = matches!(key, Key::End | Key::PageDown);
+        let Some(id) = frame
+            .index_of(identity)
+            .and_then(|index| {
+                self.scroll.movable_toward(
+                    frame.nodes[index].scroll_parent.as_deref(),
+                    if forward { 1 } else { -1 },
+                    ScrollAxis::Vertical,
+                )
+            })
+            .map(str::to_owned)
+        else {
+            return Vec::new();
+        };
+        let moved = match key {
+            Key::Home => self.scroll.scroll_to_by_reader(&id, 0.0),
+            Key::End => self.scroll.scroll_to_by_reader(&id, f32::MAX),
+            _ => {
+                let page = frame
+                    .nodes
+                    .iter()
+                    .find(|node| node.scroll.as_ref().is_some_and(|scroll| scroll.id == id))
+                    .map_or(0.0, |node| node.visible_bounds[3] * SCROLL_PAGE);
+                self.scroll
+                    .scroll_by(&id, if forward { page } else { -page })
+            }
+        };
+        if moved {
+            vec![Effect::StopFling, Effect::Redraw]
+        } else {
+            Vec::new()
+        }
     }
 
     /// Queues `key` for `editor`'s `keys` when its map lists it.
@@ -643,18 +798,20 @@ impl ViewInteraction {
         frame: &PresentedFrame,
         editor: &crate::scene::node::NodeSnapshot,
         key: Key,
+        repeat: Option<bool>,
     ) -> bool {
         let Some((handle, keys)) = &editor.key_map else {
             return false;
         };
-        let Some(name) = key.editor_name().filter(|_| keys.contains(&key)) else {
+        if key.editor_name().is_none() || !keys.contains(&key) {
             return false;
-        };
+        }
         self.dispatches.push(super::Dispatch::EditorKey {
             commit: frame.commit,
             handle: *handle,
             identity: editor.identity.to_string(),
-            key: name,
+            key,
+            repeat,
         });
         true
     }

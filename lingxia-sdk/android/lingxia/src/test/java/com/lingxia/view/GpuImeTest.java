@@ -108,6 +108,203 @@ public class GpuImeTest {
         assertTrue(ime.create(new EditorInfo()).commitText("!",1)); assertEquals("other!",ime.menuText());
     }
 
+    private static JSONObject frame(String identity,long token,String text) throws Exception {
+        JSONObject frame=frame(token,text); frame.getJSONArray("nodes").getJSONObject(0).put("identity",identity); return frame;
+    }
+    /** The edits sent, as "editor: op op"; an inserted text for its op, "*" behind one being composed. */
+    private static ArrayList<String> edits(Host host) throws Exception {
+        ArrayList<String> sent=new ArrayList<>();
+        for (JSONObject request:host.requests) {
+            if (!"edit".equals(request.getString("op"))) continue;
+            StringBuilder ops=new StringBuilder(request.getString("identity")).append(':');
+            JSONArray edits=request.getJSONArray("edits");
+            for (int i=0; i<edits.length(); i++) {
+                JSONObject edit=edits.getJSONObject(i);
+                ops.append(' ').append(edit.optString("text",edit.getString("op"))).append(edit.optBoolean("composing") ? "*" : "");
+            }
+            if (request.getBoolean("submit")) ops.append(" submit");
+            sent.add(ops.toString());
+        }
+        return sent;
+    }
+    private static java.util.List<String> list(String... values) { return java.util.Arrays.asList(values); }
+
+    @Test public void typingBehindATakenKeyGoesInOrderToTheEditorItsResultFocuses() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText("now",1)); assertEquals(list("a: now"),edits(host));
+        ime.hold(0);
+        assertTrue(keyboard.commitText("x",1));
+        assertTrue(ime.hold(android.view.KeyEvent.KEYCODE_Y,false,() -> ime.key(new android.view.KeyEvent(0,android.view.KeyEvent.KEYCODE_Y))));
+        assertTrue(keyboard.deleteSurroundingText(1,0)); assertTrue(keyboard.setSelection(0,0));
+        assertEquals(1,edits(host).size());
+        ime.presented(frame("b",2,""),ime.capture());
+        assertTrue("the keyboard has not met the next editor yet",keyboard.commitText("z",1));
+        assertEquals("the core says when the result is on screen",1,edits(host).size());
+        ime.hold(1);
+        assertEquals(list("a: now","b: x","b: y","b: deleteSurrounding","b: z"),edits(host)); assertEquals("xz",ime.menuText());
+    }
+    @Test public void aCompositionGoesOnInItsOwnEditorAndLeavesItsLettersInAnother() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        ime.hold(0);
+        keyboard.beginBatchEdit(); assertTrue(keyboard.setComposingText("n",1)); keyboard.endBatchEdit(); assertTrue(keyboard.setComposingText("ni",1));
+        ime.hold(1); assertEquals(list("a: ni*"),edits(host));
+        ime.hold(0); assertTrue(keyboard.setComposingText("hao",1));
+        ime.presented(frame("b",2,""),ime.capture());
+        ime.hold(1); assertEquals(list("a: ni*","b: hao"),edits(host));
+        keyboard=ime.create(new EditorInfo()); ime.hold(0);
+        assertTrue(keyboard.setComposingText("hao",1)); assertTrue(keyboard.commitText("\u597d",1));
+        ime.presented(frame("c",3,""),ime.capture());
+        ime.hold(1); assertEquals("c: \u597d",edits(host).get(2)); assertEquals(3,edits(host).size());
+    }
+    @Test public void whatWaitsIsDroppedWithoutAnEditorAndWithThePage() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        ime.hold(0); keyboard.commitText("x",1);
+        ime.hold(66,true,() -> pressed.add("held enter")); ime.hold(61,false,() -> pressed.add("tab"));
+        ime.presented(new JSONObject().put("nodes",new JSONArray()),ime.capture());
+        ime.hold(1); assertEquals(list("tab"),pressed);
+        ime.presented(frame("b",2,""),ime.capture()); keyboard=ime.create(new EditorInfo());
+        ime.hold(0); keyboard.commitText("y",1); ime.hold(2);
+        ime.hold(0); keyboard.commitText("z",1); ime.reset();
+        ime.presented(frame("c",3,""),ime.capture());
+        assertEquals(list(),edits(host));
+    }
+    @Test public void aHeldKeyWaitsOnceAndLettingGoEndsIt() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();
+        ime.presented(frame("a",1,""),ime.capture());
+        ime.hold(0); for (int i=0; i<5; i++) ime.hold(66,true,() -> pressed.add("repeat"));
+        ime.hold(1); assertEquals(list("repeat"),pressed);
+        ime.hold(0); ime.hold(66,true,() -> pressed.add("late")); ime.hold(54,false,() -> pressed.add("z")); ime.keyUp(66);
+        ime.hold(1); assertEquals(list("repeat","z"),pressed);
+    }
+    @Test public void aKeyThePageLetPassRunsAheadOfWhatWaits() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();
+        ime.presented(frame("a",1,""),ime.capture());
+        ime.hold(0); ime.offered(() -> pressed.add("escape")); ime.hold(54,false,() -> pressed.add("z"));
+        ime.keyLeft(); ime.keyLeft(); ime.hold(1);
+        assertEquals(list("escape","z"),pressed);
+    }
+    @Test public void typingBehindAnUndoWaitsForTheTextItLeaves() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host); JSONObject initial=frame("a",1,"hello");
+        initial.getJSONArray("nodes").getJSONObject(0).getJSONObject("input").getJSONObject("edit").put("canUndo",true);
+        ime.presented(initial,ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.performContextMenuAction(android.R.id.undo));
+        assertTrue(keyboard.commitText("x",1)); assertEquals(list("a: undo"),edits(host));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("he")));
+        assertEquals(list("a: undo","a: x"),edits(host)); assertEquals("hex",ime.menuText());
+    }
+
+    @Test public void lettersBehindOneWhoseEditorThePageLeftGoToTheEditorTheNextFrameShows() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText("x",1));
+        host.replies.get(0).accept(null);
+        assertTrue("the keyboard stays",ime.isActive());
+        assertTrue(keyboard.commitText("y",1)); assertTrue(keyboard.commitText("z",1));
+        JSONObject next=frame("b",2,"");
+        next.getJSONArray("nodes").getJSONObject(0).getJSONObject("input").put("raiseKeyboard",false);
+        ime.presented(next,ime.capture());
+        assertEquals(list("a: x","b: y","b: z"),edits(host));
+        keyboard=ime.create(new EditorInfo()); host.replies.get(1).accept(null);
+        ime.presented(new JSONObject().put("nodes",new JSONArray()),ime.capture());
+        assertFalse("nothing to type in",ime.isActive());
+    }
+
+    /** Android tells a keyboard whose session ended nothing, and drops the end of the batch it had open. */
+    @Test public void aBatchTheKeyboardCannotEndAnyMoreHoldsNothingBack() throws Exception {
+        for (boolean waiting : new boolean[]{false,true}) {
+            Host host=new Host(); GpuIme ime=ime(host);
+            ime.presented(frame("digits",1,"12"),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+            assertTrue(keyboard.setComposingText("a",1));
+            if (waiting) ime.hold(0);
+            assertTrue(keyboard.beginBatchEdit());
+            if (waiting) ime.hold(1);
+            // The page refuses the letter, which restarts the keyboard.
+            host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("12")));
+            keyboard.endBatchEdit();
+            keyboard=ime.create(new EditorInfo());
+            keyboard.beginBatchEdit(); assertTrue(keyboard.commitText("3",1)); keyboard.endBatchEdit();
+            assertEquals(list("digits: a*","digits: 3"),edits(host));
+            host.replies.get(1).accept(new JSONObject().put("token",1).put("state",state("123")));
+            ime.touch(node(0,""),12,10,10,false);
+            assertEquals("another field can be tapped","hitTest",host.requests.get(2).getString("op"));
+        }
+    }
+    @Test public void typingGoesOnInTheSameSessionBesideASignThePageRefuses() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("digits",1,"12"),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText(".",1));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("12")));
+        assertTrue("sent before the keyboard could hear of the answer",keyboard.commitText("3",1));
+        assertEquals("123",ime.menuText());
+        assertTrue(keyboard.commitText(".",1)); assertTrue(keyboard.deleteSurroundingText(1,0));
+        assertTrue(keyboard.commitText("4",1));
+        assertEquals(list("digits: .","digits: 3","digits: .","digits: deleteSurrounding","digits: 4"),edits(host));
+    }
+    @Test public void theKeyboardReadsAgainWhereTheSelectionCannotTellItOfThePagesText() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText("x",1));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("X")));
+        assertFalse("same place, other letter",keyboard.commitText("late",1));
+        keyboard=ime.create(new EditorInfo()); assertTrue(keyboard.performEditorAction(EditorInfo.IME_ACTION_SEND));
+        host.replies.get(1).accept(new JSONObject().put("token",1).put("state",state("")));
+        assertFalse("sent and cleared",keyboard.commitText("late",1));
+        assertEquals("",ime.menuText());
+    }
+    @Test public void whatABatchHoldsGoesOutWhenAndroidClosesTheKeyboardsConnection() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("a",1,""),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("x",1));
+        assertEquals(list(),edits(host));
+        keyboard.getClass().getMethod("closeConnection").invoke(keyboard);
+        assertEquals(list("a: x"),edits(host));
+        keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("y",1));
+        ime.create(new EditorInfo());
+        assertEquals(list("a: x","a: y"),edits(host));
+    }
+
+    @Test public void whatABatchHoldsGoesToItsOwnEditorAndNotOverTheTextThePageSets() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        ime.presented(frame("digits",1,"12"),ime.capture()); InputConnection keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.commitText("a",1));
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("3",1));
+        host.replies.get(0).accept(new JSONObject().put("token",1).put("state",state("12")));
+        ime.create(new EditorInfo());
+        assertEquals("only what was typed, not the text around it",list("digits: a","digits: 3"),edits(host));
+        host.replies.get(1).accept(new JSONObject().put("token",1).put("state",state("123")));
+        assertEquals("123",ime.menuText());
+
+        keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("4",1));
+        ime.focus(node(0,""),12);
+        assertEquals(list("digits: a","digits: 3","digits: 4"),edits(host));
+        assertEquals("the next editor is asked for afterwards","focus",host.requests.get(3).getString("op"));
+        host.replies.get(3).accept(new JSONObject().put("token",2).put("state",state("long")));
+        host.replies.get(2).accept(new JSONObject().put("token",1).put("state",state("1234")));
+        assertEquals("long",ime.menuText());
+
+        keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("!",1));
+        ime.clear(true);
+        assertEquals("editor: !",edits(host).get(3)); assertEquals("blur",host.requests.get(5).getString("op"));
+
+        ime.reset(); ime.presented(frame("digits",1,""),ime.capture()); keyboard=ime.create(new EditorInfo());
+        assertTrue(keyboard.beginBatchEdit()); assertTrue(keyboard.commitText("5",1));
+        ime.reset();
+        assertEquals("the next page may give its editor the same token",4,edits(host).size());
+    }
+    @Test public void aKeyBehindAFocusThatIsGivenUpAndRefusedStillRuns() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host); ArrayList<String> pressed=new ArrayList<>();
+        ime.focus(node(0,""),12);
+        assertTrue(ime.hold(61,false,() -> pressed.add("tab")));
+        ime.clear(true); host.replies.get(0).accept(null);
+        assertEquals(list("tab"),pressed); assertFalse(ime.waits());
+    }
+
     @Test public void accessibilityReplacementIsAtomicAndSelectionRejectsSplitSurrogates() throws Exception {
         Host host=new Host(); GpuIme ime=ime(host); JSONObject node=node(7,"a😀b");
         ime.presented(frame(7,"a😀b"),ime.capture());

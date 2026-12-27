@@ -30,6 +30,8 @@ impl Shell for Quiet {
     fn ime_focus(&self, _: i64, _: u64, _: &str, _: Option<[f32; 2]>, _: bool) {}
     fn autofill_ended(&self, _: i64) {}
     fn ime_activation(&self, _: i64) {}
+    fn ime_hold(&self, _: i64, _: u8) {}
+    fn ime_key_left(&self, _: i64) {}
     fn ime_reset(&self, _: i64) {}
     fn ime_edit(
         &self,

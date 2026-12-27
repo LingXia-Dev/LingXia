@@ -92,31 +92,31 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         }
     }
 
-    /// True when the focused editor took the key.
-    func editorKeyDown(_ event: NSEvent) -> Bool {
-        guard let editor = ime.editor else {
-            return ime.deferDuringHandoff { [weak self] in
-                _ = self?.editorKeyDown(event)
-            }
+    /// True when the focused editor took the key. A key the page was `offered` before is not
+    /// offered to it again.
+    func editorKeyDown(_ event: NSEvent, offered: Bool = false) -> Bool {
+        guard let editor = ime.editor else { return false }
+        pressing = event
+        defer { pressing = nil }
+        let offer = { (code: Int64) in
+            guard !offered, !self.hasMarkedText(), self.offerEditorKey(code, event.isARepeat) else { return false }
+            self.ime.offered { [weak self] in self?.press(event, offered: true) }
+            return true
         }
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         // Tab and ⇧Tab go to the page when its `keys` list them; otherwise Tab leaves the editor
         // for focus traversal.
         if event.keyCode == 48 {
-            if flags.isSubset(of: .shift), !hasMarkedText(), gpuPageEditorKey(token, flags.isEmpty ? 0 : 13, event.isARepeat) {
-                return true
-            }
+            if flags.isSubset(of: .shift), offer(flags.isEmpty ? 0 : 13) { return true }
             ime.clear(blur: true)
             return false
         }
         // Keys the page's `keys` map lists go to the page while nothing is being composed, then a
         // chord the page's `useKeyCommand` binds; an Escape neither takes closes an open overlay.
         // The rest stay with the editor.
-        if flags.isEmpty, !hasMarkedText(), let key = Self.pageKeys[event.keyCode], gpuPageEditorKey(token, key, event.isARepeat) {
-            return true
-        }
-        if !hasMarkedText(), let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: true),
-           gpuPageEditorKey(token, chord, event.isARepeat) {
+        if flags.isEmpty, let key = Self.pageKeys[event.keyCode], offer(key) { return true }
+        if let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: true),
+           offer(chord) {
             return true
         }
         if flags.contains(.command), let key = event.charactersIgnoringModifiers?.lowercased() {
@@ -127,13 +127,18 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
             // ⌥⇧⌘V pastes and matches style: the page hears it as plain.
             case "v": return pasteEditor(plain: flags.contains(.option))
             case "z": return editor.history(undo: !flags.contains(.shift))
-            default: return false
+            // Command with an arrow or Delete is a caret key, which the text system names.
+            default: if !Self.caretKeys.contains(event.keyCode) { return false }
             }
         }
         return inputContext?.handleEvent(event) ?? false
     }
 
+    /// The arrows, Backspace and Delete.
+    private static let caretKeys: Set<UInt16> = [123, 124, 125, 126, 51, 117]
+
     private func copyEditor(cut: Bool) -> Bool {
+        if ime.waits, ime.hold({ [weak self] in _ = self?.copyEditor(cut: cut) }) { return true }
         guard let editor = ime.editor, !editor.secure, editor.anchor != editor.focus else { return false }
         let selected = editor.substring(editor.selection)
         let copy = {
@@ -144,6 +149,7 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     }
 
     private func pasteEditor(plain: Bool = false) -> Bool {
+        if ime.waits, ime.hold({ [weak self] in _ = self?.pasteEditor(plain: plain) }) { return true }
         let board = NSPasteboard.general
         guard let editor = ime.editor else { return false }
         let value = board.string(forType: .string).flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
@@ -189,6 +195,7 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     @objc func paste(_ sender: Any?) { _ = pasteEditor() }
     @objc func pasteAsPlainText(_ sender: Any?) { _ = pasteEditor(plain: true) }
     override func selectAll(_ sender: Any?) {
+        if ime.waits, ime.hold({ [weak self] in self?.selectAll(sender) }) { return }
         if let editor = ime.editor { _ = editor.selectAll() } else { _ = gpuPageSelectAllText(token) }
     }
 
@@ -199,6 +206,11 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     }
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        if ime.waits, ime.hold(text: { [weak self] in
+            self?.insertText(string, replacementRange: replacementRange)
+        }, elsewhere: { [weak self] in
+            self?.insertText(string, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }) { return }
         guard let editor = ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
         if replacementRange.location != NSNotFound, editor.marked == nil {
@@ -208,6 +220,11 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     }
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        if ime.waits, ime.hold(text: { [weak self] in
+            self?.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        }, composing: true, elsewhere: { [weak self] in
+            self?.insertText(string, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }) { return }
         guard let editor = ime.editor, editor.beginBatch() else { return }
         defer { editor.endBatch() }
         if replacementRange.location != NSNotFound, editor.marked == nil {
@@ -224,7 +241,10 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         editor.setSelection(caret, min(start + length, caret + selectedRange.length))
     }
 
-    func unmarkText() { ime.editor?.finishComposition() }
+    func unmarkText() {
+        if ime.waits, ime.hold(own: true, { [weak self] in self?.unmarkText() }) { return }
+        ime.editor?.finishComposition()
+    }
 
     func selectedRange() -> NSRange { ime.editor?.selection ?? NSRange(location: NSNotFound, length: 0) }
 
@@ -255,17 +275,74 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }
 
+    /// The caret keys by the names the text system gives them.
+    static let moves: [Selector: [GpuEditorMirror.Edit]] = {
+        let to = { (unit: String, toward: String) in GpuEditorMirror.Edit.move(unit: unit, toward: toward, act: "move") }
+        let over = { (unit: String, toward: String) in GpuEditorMirror.Edit.move(unit: unit, toward: toward, act: "extend") }
+        let cut = { (unit: String, toward: String) in GpuEditorMirror.Edit.move(unit: unit, toward: toward, act: "delete") }
+        return [
+            #selector(moveLeft(_:)): [to("character", "left")],
+            #selector(moveRight(_:)): [to("character", "right")],
+            #selector(moveBackward(_:)): [to("character", "back")],
+            #selector(moveForward(_:)): [to("character", "forward")],
+            #selector(moveUp(_:)): [to("line", "back")],
+            #selector(moveDown(_:)): [to("line", "forward")],
+            #selector(moveWordLeft(_:)): [to("word", "left")],
+            #selector(moveWordRight(_:)): [to("word", "right")],
+            #selector(moveWordBackward(_:)): [to("word", "back")],
+            #selector(moveWordForward(_:)): [to("word", "forward")],
+            #selector(moveToLeftEndOfLine(_:)): [to("lineEdge", "left")],
+            #selector(moveToRightEndOfLine(_:)): [to("lineEdge", "right")],
+            #selector(moveToBeginningOfLine(_:)): [to("lineEdge", "back")],
+            #selector(moveToEndOfLine(_:)): [to("lineEdge", "forward")],
+            #selector(moveToBeginningOfParagraph(_:)): [to("paragraph", "back")],
+            #selector(moveToEndOfParagraph(_:)): [to("paragraph", "forward")],
+            #selector(moveToBeginningOfDocument(_:)): [to("text", "back")],
+            #selector(moveToEndOfDocument(_:)): [to("text", "forward")],
+            #selector(moveLeftAndModifySelection(_:)): [over("character", "left")],
+            #selector(moveRightAndModifySelection(_:)): [over("character", "right")],
+            #selector(moveBackwardAndModifySelection(_:)): [over("character", "back")],
+            #selector(moveForwardAndModifySelection(_:)): [over("character", "forward")],
+            #selector(moveUpAndModifySelection(_:)): [over("line", "back")],
+            #selector(moveDownAndModifySelection(_:)): [over("line", "forward")],
+            #selector(moveWordLeftAndModifySelection(_:)): [over("word", "left")],
+            #selector(moveWordRightAndModifySelection(_:)): [over("word", "right")],
+            #selector(moveWordBackwardAndModifySelection(_:)): [over("word", "back")],
+            #selector(moveWordForwardAndModifySelection(_:)): [over("word", "forward")],
+            #selector(moveToLeftEndOfLineAndModifySelection(_:)): [over("lineEdge", "left")],
+            #selector(moveToRightEndOfLineAndModifySelection(_:)): [over("lineEdge", "right")],
+            #selector(moveToBeginningOfLineAndModifySelection(_:)): [over("lineEdge", "back")],
+            #selector(moveToEndOfLineAndModifySelection(_:)): [over("lineEdge", "forward")],
+            #selector(moveToBeginningOfParagraphAndModifySelection(_:)): [over("paragraph", "back")],
+            #selector(moveToEndOfParagraphAndModifySelection(_:)): [over("paragraph", "forward")],
+            // From a paragraph's edge these go on to the next one's.
+            #selector(moveParagraphBackwardAndModifySelection(_:)): [over("character", "back"), over("paragraph", "back")],
+            #selector(moveParagraphForwardAndModifySelection(_:)): [over("character", "forward"), over("paragraph", "forward")],
+            #selector(moveToBeginningOfDocumentAndModifySelection(_:)): [over("text", "back")],
+            #selector(moveToEndOfDocumentAndModifySelection(_:)): [over("text", "forward")],
+            #selector(deleteWordBackward(_:)): [cut("word", "back")],
+            #selector(deleteWordForward(_:)): [cut("word", "forward")],
+            #selector(deleteToBeginningOfLine(_:)): [cut("lineEdge", "back")],
+            #selector(deleteToEndOfLine(_:)): [cut("lineEdge", "forward")],
+            #selector(deleteToBeginningOfParagraph(_:)): [cut("paragraph", "back")],
+            #selector(deleteToEndOfParagraph(_:)): [cut("paragraph", "forward")],
+        ]
+    }()
+
     override func doCommand(by selector: Selector) {
         // A web page inside this one hands up what it has no use for, an Escape among it.
         if window?.firstResponder !== self { return super.doCommand(by: selector) }
         guard let editor = ime.editor else { return }
-        let length = editor.length
-        let shift = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
+        if let moves = Self.moves[selector] {
+            editor.move(moves)
+            return
+        }
+        let shift = (pressing ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true
         switch selector {
         case #selector(deleteBackward(_:)), #selector(deleteBackwardByDecomposingPreviousCharacter(_:)):
-            if let range = editor.deletionRange(forward: false) { editor.delete(range) }
+            editor.deleteKey(forward: false)
         case #selector(deleteForward(_:)):
-            if let range = editor.deletionRange(forward: true) { editor.delete(range) }
+            editor.deleteKey(forward: true)
         case #selector(insertNewline(_:)), #selector(insertLineBreak(_:)):
             if editor.returnInsertsNewline || (editor.multiline && shift) {
                 editor.replace("\n", composing: false, key: true)
@@ -279,40 +356,6 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
             ime.clear(blur: true)
             // Nothing in the field to cancel: Escape goes on, as from any other focus.
             if !composing { window?.closeFrontFloat() }
-        case #selector(moveLeft(_:)), #selector(moveRight(_:)):
-            let left = selector == #selector(moveLeft(_:))
-            let range = editor.selection
-            let caret: Int
-            if range.length > 0 {
-                caret = left ? range.location : range.location + range.length
-            } else if left {
-                caret = editor.deletionRange(forward: false)?.location ?? 0
-            } else {
-                caret = editor.deletionRange(forward: true).map { $0.location + $0.length } ?? length
-            }
-            editor.select(caret, caret)
-        case #selector(moveLeftAndModifySelection(_:)), #selector(moveRightAndModifySelection(_:)):
-            let ns = editor.text as NSString
-            let left = selector == #selector(moveLeftAndModifySelection(_:))
-            var focus = editor.focus
-            if left, focus > 0 { focus = ns.rangeOfComposedCharacterSequence(at: focus - 1).location }
-            if !left, focus < length {
-                let range = ns.rangeOfComposedCharacterSequence(at: focus)
-                focus = range.location + range.length
-            }
-            editor.select(editor.anchor, focus)
-        case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfDocument(_:)),
-             #selector(moveToBeginningOfParagraph(_:)), #selector(moveUp(_:)):
-            editor.select(0, 0)
-        case #selector(moveToEndOfLine(_:)), #selector(moveToEndOfDocument(_:)),
-             #selector(moveToEndOfParagraph(_:)), #selector(moveDown(_:)):
-            editor.select(length, length)
-        case #selector(moveToBeginningOfLineAndModifySelection(_:)), #selector(moveToBeginningOfDocumentAndModifySelection(_:)),
-             #selector(moveUpAndModifySelection(_:)):
-            editor.select(editor.anchor, 0)
-        case #selector(moveToEndOfLineAndModifySelection(_:)), #selector(moveToEndOfDocumentAndModifySelection(_:)),
-             #selector(moveDownAndModifySelection(_:)):
-            editor.select(editor.anchor, length)
         case #selector(selectAll(_:)):
             _ = editor.selectAll()
         default:

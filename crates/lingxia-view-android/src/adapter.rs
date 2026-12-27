@@ -1028,6 +1028,25 @@ impl InputMethod for AndroidAdapter {
     fn activation(&self) {
         self.void(jni_str!("imeActivation"));
     }
+    fn hold_input(&self, hold: Hold) {
+        let state = match hold {
+            Hold::Begin => 0,
+            Hold::End => 1,
+            Hold::Drop => 2,
+        };
+        self.java(|env, platform| {
+            env.call_method(
+                platform,
+                jni_str!("imeHold"),
+                jni_sig!("(I)V"),
+                &[JValue::Int(state)],
+            )?;
+            Ok(())
+        });
+    }
+    fn editor_key_left(&self, _: lingxia_view::interaction::view::Key) {
+        self.void(jni_str!("imeKeyLeft"));
+    }
     fn reset(&self) {
         self.void(jni_str!("imeReset"));
     }

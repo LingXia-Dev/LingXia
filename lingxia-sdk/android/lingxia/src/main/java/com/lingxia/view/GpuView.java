@@ -94,6 +94,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native void nativeLongPress(long host);
     static native boolean nativeKey(long host, int key, boolean shift, boolean repeat);
     static native boolean nativeEditorKey(long host, int key, boolean repeat);
+    /** The `move` edits of caret key {@code key}, a {@link GpuInputConnection} `CARET_*`, as a JSON array. */
+    static native String nativeCaretMoves(int key, boolean shift, boolean ctrl);
     static native void nativeCancel(long host);
     static native void nativeFocusEntered(long host, boolean backward);
     static native void nativeFocusLeft(long host);
@@ -402,6 +404,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }
             @Override public void editorChanged(String identity) { autofillEntered(identity); }
             @Override public void editorText(String text) { autofillValue(text); }
+            @Override public org.json.JSONArray caretMoves(int key, boolean shift, boolean ctrl) {
+                try { return new org.json.JSONArray(nativeCaretMoves(key, shift, ctrl)); }
+                catch (org.json.JSONException error) { throw new IllegalStateException("Invalid caret edits", error); }
+            }
             @Override public JSONObject frame() { return snapshot(); }
             @Override public void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
                 GpuView.this.importFiles(uris, null, done);
@@ -1464,6 +1470,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }); }
         @Override public void autofillEnded() { onMain(() -> { if (!destroyed) endAutofill(false); }); }
         @Override public void imeActivation() { onMain(() -> { if (ime.isActive()) ime.clear(true); }); }
+        @Override public void imeHold(int state) { onMain(() -> { ime.hold(state); }); }
+        @Override public void imeKeyLeft() { onMain(() -> { ime.keyLeft(); }); }
         @Override public void imeReset() { onMain(() -> { ime.reset(); }); }
         @Override public void inputReply(long callback, String reply) { onMain(() -> {
             androidx.core.util.Consumer<JSONObject> consumer = inputReplies.remove(callback);
@@ -2057,18 +2065,31 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (taken) takenDeviceKeys.add(keyCode); else takenDeviceKeys.remove(keyCode);
                 return taken || super.onKeyDown(keyCode, event);
             }
+            // System keys, a modifier alone and a remote's OK type nothing.
+            boolean types = !event.isSystem() && !KeyEvent.isModifierKey(keyCode) && keyCode != KeyEvent.KEYCODE_DPAD_CENTER;
+            if (types && ime.waits() && ime.hold(keyCode, event.getRepeatCount() > 0, () -> {
+                // Another view may have the keyboard by then.
+                if (!destroyed && isFocused()) press(keyCode, event, false);
+            })) return true;
+            return press(keyCode, event, false) || super.onKeyDown(keyCode, event);
+        }
+        /** {@code offered}: the page heard the key before and let it pass. */
+        private boolean press(int keyCode, KeyEvent event, boolean offered) {
             int meta = event.getMetaState(), unshifted = event.getUnicodeChar(0);
             if (ime.hasFocus()) {
                 // The editor's `keys` and the page's key commands come before the input method.
-                int offered = editorKey(keyCode, meta, unshifted);
-                if (offered >= 0 && nativeEditorKey(host, offered, event.getRepeatCount() > 0)) return true;
-                if (keyCode != KeyEvent.KEYCODE_TAB) return ime.key(event) || super.onKeyDown(keyCode, event);
+                int code = offered ? -1 : editorKey(keyCode, meta, unshifted);
+                if (code >= 0 && nativeEditorKey(host, code, event.getRepeatCount() > 0)) {
+                    ime.offered(() -> press(keyCode, event, true));
+                    return true;
+                }
+                if (keyCode != KeyEvent.KEYCODE_TAB) return ime.key(event);
                 ime.clear(true);
             }
             int chord = chord(meta, unshifted);
             if (chord < 0) chord = enterChord(keyCode, meta, false);
             if (chord < 0) chord = arrowChord(keyCode, meta);
-            if (chord >= 0) return nativeKey(host, chord, false, event.getRepeatCount() > 0) || super.onKeyDown(keyCode, event);
+            if (chord >= 0) return nativeKey(host, chord, false, event.getRepeatCount() > 0);
             int key = key(keyCode, event.getUnicodeChar(0));
             // Ctrl+Home and Ctrl+End reach a grid's ends.
             if (event.isCtrlPressed() && (key == 5 || key == 6)) key += 10;
@@ -2076,10 +2097,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (keyCode == KeyEvent.KEYCODE_MENU || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) takenDeviceKeys.add(keyCode);
                 return true;
             }
-            return super.onKeyDown(keyCode, event);
+            return false;
         }
         /** The release of a key the page took is the page's too, so the system never sees half a press. */
         @Override public boolean onKeyUp(int keyCode, KeyEvent event) {
+            if (ime != null) ime.keyUp(keyCode);
             if (!takenDeviceKeys.remove(keyCode)) return super.onKeyUp(keyCode, event);
             if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && !destroyed) nativeKey(host, CONFIRM_UP, false, false);
             return true;
@@ -2091,7 +2113,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
             super.onFocusChanged(focused, direction, previouslyFocusedRect);
             if (destroyed) return;
-            if (!focused) { nativeFocusLeft(host); if (ime != null) ime.leave(); }
+            if (!focused) { nativeFocusLeft(host); if (ime != null) { ime.leave(); ime.keyUp(-1); } }
             else if (!isInTouchMode() && (ime == null || !ime.isActive()))
                 nativeFocusEntered(host, direction == View.FOCUS_BACKWARD || direction == View.FOCUS_UP);
         }

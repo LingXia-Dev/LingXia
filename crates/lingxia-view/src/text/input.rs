@@ -18,6 +18,12 @@ pub enum Error {
     TooManyEdits,
 }
 
+impl Error {
+    pub(crate) fn message(self) -> String {
+        format!("VIEW_INPUT: {self:?}")
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum OffsetUnit {
     Utf16,
@@ -38,6 +44,16 @@ pub enum Edit {
     Selection {
         anchor: u32,
         focus: u32,
+    },
+    /// A caret key. Only a layout can answer it, so the session turns it into one of the others.
+    Move(super::caret::Motion),
+    /// Where a caret key put the selection: `line_end` keeps a caret between two lines at the end
+    /// of the first, and `column` is the x that line moves in a row share.
+    Caret {
+        anchor: u32,
+        focus: u32,
+        line_end: bool,
+        column: Option<f32>,
     },
     /// Select the editor's whole text as the core holds it, whatever the host last saw.
     SelectAll,
@@ -60,6 +76,18 @@ pub enum Edit {
     },
 }
 
+impl Edit {
+    /// Whether it is what a platform sends for Backspace.
+    pub(crate) fn deletes_back(&self) -> bool {
+        use super::caret::{Act, Toward};
+        match self {
+            Self::Move(motion) => motion.act == Act::Delete && motion.toward == Toward::Back,
+            Self::DeleteSurrounding { before, after, .. } => *before > 0 && *after == 0,
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -69,6 +97,9 @@ pub struct Snapshot {
     pub focused: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The caret stands between two drawn lines and shows at the end of the first.
+    #[serde(skip)]
+    pub line_end: bool,
 }
 
 #[derive(Debug)]
@@ -84,6 +115,7 @@ pub struct Editor {
     // IME positions may be inside a grapheme; Parley cursors snap to clusters.
     selection: [usize; 2],
     composition: Option<Range<usize>>,
+    placed: Placed,
     controlled: String,
     published: String,
     /// Values sent to Logic as input that it has not echoed back yet, oldest first.
@@ -97,6 +129,22 @@ pub struct Editor {
     /// No `value` from Logic: the text is the editor's own, as an uncontrolled DOM input's.
     uncontrolled: bool,
     history: History,
+    /// What the page left in the field's cell for the text being composed; shown once the
+    /// composition ends.
+    owed: Option<String>,
+    /// The edits that run come from a host that has not heard yet how the core changed the text.
+    host_behind: bool,
+    /// What such a host still shows: this editor before the change, with the host's edits since.
+    /// Its offsets count in that text.
+    host: Option<Box<Editor>>,
+}
+
+/// What the last caret key left beside the offset; it holds while the caret is still at `at`.
+#[derive(Clone, Copy, Default)]
+struct Placed {
+    at: usize,
+    line_end: bool,
+    column: Option<f32>,
 }
 
 /// Unechoed values kept; Logic that never echoes cannot grow the list.
@@ -125,11 +173,13 @@ impl Editor {
             + self.published.len()
             + self.unechoed_bytes()
             + self.history.bytes()
+            + self.host.as_ref().map_or(0, |host| host.byte_len())
     }
     fn unechoed_bytes(&self) -> usize {
         self.unechoed
             .iter()
             .chain(&self.echoed)
+            .chain(&self.owed)
             .map(String::len)
             .sum()
     }
@@ -141,6 +191,7 @@ impl Editor {
             visual,
             selection: [value.len(); 2],
             composition: None,
+            placed: Placed::default(),
             controlled: value.into(),
             published: value.into(),
             unechoed: Default::default(),
@@ -149,6 +200,9 @@ impl Editor {
             focused: false,
             uncontrolled: false,
             history: History::default(),
+            owed: None,
+            host_behind: false,
+            host: None,
         })
     }
 
@@ -174,6 +228,34 @@ impl Editor {
         self.uncontrolled = uncontrolled;
     }
 
+    /// Whether it keeps what a host behind it shows.
+    pub(crate) fn has_host(&self) -> bool {
+        self.host.is_some()
+    }
+
+    /// Set around the host's edits alone: offsets of the page and the core count in this text.
+    pub(crate) fn set_host_behind(&mut self, behind: bool) {
+        self.host_behind = behind;
+    }
+
+    /// The host heard of every change: it shows this text.
+    pub(crate) fn forget_host(&mut self) {
+        self.host = None;
+    }
+
+    fn placed(&self) -> Placed {
+        if self.placed.at == self.selection[1] {
+            self.placed
+        } else {
+            Placed::default()
+        }
+    }
+
+    /// The x that line moves in a row share.
+    pub(crate) fn column(&self) -> Option<f32> {
+        self.placed().column
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let text = self.visual.raw_text();
         Snapshot {
@@ -186,6 +268,7 @@ impl Editor {
             focused: self.focused,
             can_undo: self.history.can_undo() || self.preedit_changed(),
             can_redo: self.history.can_redo() && !self.preedit_changed(),
+            line_end: self.placed().line_end,
         }
     }
 
@@ -269,6 +352,10 @@ impl Editor {
             changes += usize::from(was.is_some_and(|was| was != next.visual.raw_text()));
             if let Some(before) = before {
                 next.record_edit(edit, before, composing, Instant::now());
+                if let Some(host) = &mut next.host {
+                    // One it cannot take is a caret the core placed, which the host waits for.
+                    let _ = host.edit(edit.clone());
+                }
             }
             // Every value change is input, composing or not, as DOM `input` events are.
             let text = next.visual.raw_text();
@@ -281,23 +368,96 @@ impl Editor {
         if changes > 1
             && let Some(text) = &input
         {
-            if next.scattered.len() == MAX_UNECHOED {
-                next.scattered.pop_front();
-            }
-            next.scattered.push_back(text_hash(text));
+            next.note_scattered(text);
         }
-        // Restore exact composition and its approximate visual selection together.
-        let sync_compose = next.visual.raw_compose() != &next.composition;
-        let mut driver = next.visual.driver(fonts, layouts);
+        next.show(fonts, layouts);
+        let snapshot = next.snapshot();
+        Ok((Some(next), Change { snapshot, input }))
+    }
+
+    /// Restore exact composition and its approximate visual selection together.
+    fn show(
+        &mut self,
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) {
+        let sync_compose = self.visual.raw_compose() != &self.composition;
+        let mut driver = self.visual.driver(fonts, layouts);
         if sync_compose {
             driver.finish_compose();
-            if let Some(r) = &next.composition {
+            if let Some(r) = &self.composition {
                 driver.set_compose_byte_range(r.start, r.end);
             }
         }
-        driver.select_byte_range(next.selection[0], next.selection[1]);
-        let snapshot = next.snapshot();
-        Ok((Some(next), Change { snapshot, input }))
+        driver.select_byte_range(self.selection[0], self.selection[1]);
+    }
+
+    /// The editor once the page answered the input that made it from `before`: `left` is what
+    /// `onChange` left in the field's cell when that is not the input itself. The text from
+    /// before refuses the input, which then leaves no undo step; any other text ends the step
+    /// the input made. While an input method composes, the answer waits for its end. `None`
+    /// when nothing changes.
+    pub(crate) fn answered(
+        &self,
+        before: &Self,
+        left: Option<String>,
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) -> Option<Self> {
+        let left = left.or_else(|| self.owed.clone())?;
+        // A text too long is refused by the render that brings it.
+        if !self.focused || check_size(&left).is_err() {
+            return None;
+        }
+        let mut next = self.clone();
+        if self.composition.is_some() {
+            next.owed = Some(left);
+            return Some(next);
+        }
+        next.owed = None;
+        let typed = self.visual.raw_text();
+        if left != typed && self.host.is_none() {
+            let mut host = self.clone();
+            host.history = History::default();
+            next.host = Some(Box::new(host));
+        }
+        let base = before.history.pending.clone();
+        let base = base.unwrap_or_else(|| before.history_point());
+        if *base.text == *left {
+            // The newest step says where the caret stood when the input came.
+            next.selection = self.history.before(&left).unwrap_or(base.selection);
+            next.history = before.history.clone();
+            next.history.pending = None;
+        } else if left != typed {
+            next.selection = self
+                .selection
+                .map(|at| map_through_change(typed, &left, at, false));
+            next.history.end_at(
+                typed,
+                Point {
+                    text: left.as_str().into(),
+                    selection: next.selection,
+                },
+            );
+            next.note_scattered(&left);
+        }
+        next.visual.set_text(&left);
+        next.placed = Placed::default();
+        next.unechoed.clear();
+        next.echoed.clear();
+        if left != next.controlled {
+            next.unechoed.push_back(left.clone());
+        }
+        next.published = left;
+        next.show(fonts, layouts);
+        Some(next)
+    }
+
+    fn note_scattered(&mut self, text: &str) {
+        if self.scattered.len() == MAX_UNECHOED {
+            self.scattered.pop_front();
+        }
+        self.scattered.push_back(text_hash(text));
     }
 
     /// The values the editor's text went through after Logic's `value`, ending with its text,
@@ -347,7 +507,10 @@ impl Editor {
         ) {
             return;
         }
-        if matches!(edit, Edit::Selection { .. } | Edit::SelectAll) {
+        if matches!(
+            edit,
+            Edit::Selection { .. } | Edit::Caret { .. } | Edit::SelectAll
+        ) {
             if before.selection != self.selection {
                 self.history.boundary();
             }
@@ -378,6 +541,9 @@ impl Editor {
             }
             Edit::Blur => {
                 self.focused = false;
+                if let Some(owed) = self.owed.take() {
+                    self.controlled = owed;
+                }
                 if self.uncontrolled {
                     self.controlled = self.visual.raw_text().to_owned();
                 } else {
@@ -405,19 +571,8 @@ impl Editor {
                 }
                 self.history.boundary();
                 let text = self.visual.raw_text();
-                let boundary = |at: u32| {
-                    let mut units = 0;
-                    let mut bytes = 0;
-                    for ch in text.chars() {
-                        if units + ch.len_utf16() as u32 > at {
-                            break;
-                        }
-                        units += ch.len_utf16() as u32;
-                        bytes += ch.len_utf8();
-                    }
-                    bytes
-                };
-                self.selection = selection.map(boundary);
+                self.selection = selection.map(|at| offset_within(text, at));
+                self.placed = Placed::default();
                 if changes {
                     let after = self.history_point();
                     self.history.record(before, after, false, Instant::now());
@@ -426,6 +581,11 @@ impl Editor {
             }
             Edit::Value(value) => {
                 check_size(&value)?;
+                // The page's answer to the text being composed waits for the composition's end.
+                if self.owed.as_ref() == Some(&value) {
+                    self.controlled = value;
+                    return Ok(false);
+                }
                 // An echo of input this editor sent: Logic caught up, the text already shows it.
                 if let Some(at) = self.unechoed.iter().position(|sent| *sent == value) {
                     for sent in self.unechoed.drain(..=at) {
@@ -457,7 +617,7 @@ impl Editor {
                         self.echoed.clear();
                         let selection = self
                             .selection
-                            .map(|at| map_through_change(self.visual.raw_text(), &value, at));
+                            .map(|at| map_through_change(self.visual.raw_text(), &value, at, true));
                         self.install_value(value);
                         self.selection = selection;
                     }
@@ -469,6 +629,7 @@ impl Editor {
             _ if !self.focused => return Err(Error::NotFocused),
             _ => {}
         }
+        self.placed = Placed::default();
         match edit {
             Edit::Undo | Edit::Redo => {
                 // IMEs can mark existing text for suggestions without editing it.
@@ -490,19 +651,31 @@ impl Editor {
                 Ok(false)
             }
             Edit::Selection { anchor, focus } => {
-                self.selection = [
-                    byte_offset(self.visual.raw_text(), anchor)?,
-                    byte_offset(self.visual.raw_text(), focus)?,
-                ];
+                self.selection = self.host_offsets(anchor, focus)?;
                 Ok(false)
             }
+            Edit::Caret {
+                anchor,
+                focus,
+                line_end,
+                column,
+            } => {
+                let text = self.visual.raw_text();
+                self.selection = [byte_offset(text, anchor)?, byte_offset(text, focus)?];
+                self.placed = Placed {
+                    at: self.selection[1],
+                    line_end,
+                    column,
+                };
+                Ok(false)
+            }
+            Edit::Move(_) => Ok(false),
             Edit::SelectAll => {
                 self.selection = [0, self.visual.raw_text().len()];
                 Ok(false)
             }
             Edit::Composition { start, end } => {
-                let text = self.visual.raw_text();
-                let (a, b) = (byte_offset(text, start)?, byte_offset(text, end)?);
+                let [a, b] = self.host_offsets(start, end)?;
                 self.composition = (a != b).then_some(a.min(b)..a.max(b));
                 Ok(self.composition.is_none())
             }
@@ -578,6 +751,29 @@ impl Editor {
         }
     }
 
+    /// A range the host sent as bytes of this text, around the same characters it is around there.
+    fn host_offsets(&self, a: u32, b: u32) -> Result<[usize; 2], Error> {
+        let text = self.visual.raw_text();
+        let Some(host) = self.host.as_ref().filter(|_| self.host_behind) else {
+            return if self.host_behind {
+                Ok([a, b].map(|at| offset_within(text, at)))
+            } else {
+                Ok([byte_offset(text, a)?, byte_offset(text, b)?])
+            };
+        };
+        let old = host.visual.raw_text();
+        let carry = |at: u32, start| -> Result<usize, Error> {
+            Ok(map_through_change(old, text, byte_offset(old, at)?, start))
+        };
+        let end = carry(a.max(b), false)?;
+        let start = if a == b {
+            end
+        } else {
+            carry(a.min(b), true)?.min(end)
+        };
+        Ok(if a <= b { [start, end] } else { [end, start] })
+    }
+
     fn selected_range(&self) -> Range<usize> {
         self.selection[0].min(self.selection[1])..self.selection[0].max(self.selection[1])
     }
@@ -597,11 +793,14 @@ impl Editor {
             }
         }
         self.composition = None;
+        self.owed = None;
+        self.host = None;
         self.published = value;
     }
 
     /// `text` goes to Logic as input; its echo will come back as a value.
     fn publish(&mut self, text: String) {
+        self.owed = None;
         if self.unechoed.len() == MAX_UNECHOED {
             self.unechoed.pop_front();
         }
@@ -674,18 +873,70 @@ pub(crate) fn common_ends(old: &str, new: &str) -> (usize, usize) {
     (prefix, suffix)
 }
 
-/// Where byte offset `at` of `old` lands in `new`, the change being what their common prefix
-/// and suffix leave: a caret at the start of replaced text stays before it.
-fn map_through_change(old: &str, new: &str, at: usize) -> usize {
+/// Where byte offset `at` of `old` lands in `new`: at the end if it was there, otherwise behind
+/// the character it stood behind, in either case of letter. Where that one is gone, ahead of the
+/// next one that is left, or else behind the last one before it. `follow` takes it past text
+/// inserted right where it stands, or put in place of what it stood in.
+fn map_through_change(old: &str, new: &str, at: usize, follow: bool) -> usize {
+    if at == old.len() {
+        return new.len();
+    }
     let (prefix, suffix) = common_ends(old, new);
     let end = old.len() - suffix;
-    if at <= prefix && at < end {
-        at
-    } else if at >= end {
-        at + new.len() - old.len()
-    } else {
-        new.len() - suffix
+    if at <= prefix && !(follow && at == end) {
+        return at;
     }
+    if at > end {
+        return at + new.len() - old.len();
+    }
+    let changed = &new[prefix..new.len() - suffix];
+    let (passed, ahead) = (folded(&old[prefix..at]), folded(&old[at..end]));
+    let shown = folded(changed);
+    // Characters are told apart by how many like them stand before, or after, them.
+    let behind = |index: usize| {
+        let (_, ch) = passed[index];
+        let like = passed[..index].iter().filter(|(_, c)| *c == ch).count();
+        let found = shown.iter().filter(|(_, c)| *c == ch).nth(like)?;
+        Some(found.0.end)
+    };
+    let before = |index: usize| {
+        let (_, ch) = ahead[index];
+        let like = ahead[index + 1..].iter().filter(|(_, c)| *c == ch).count();
+        let found = shown.iter().rev().filter(|(_, c)| *c == ch).nth(like)?;
+        Some(found.0.start)
+    };
+    let last = passed.len().checked_sub(1);
+    let at = last
+        .and_then(behind)
+        .or_else(|| follow.then_some(changed.len()))
+        .or_else(|| (0..ahead.len().min(MAX_SOUGHT)).find_map(before))
+        .or_else(|| (0..passed.len()).rev().take(MAX_SOUGHT).find_map(behind));
+    prefix + at.unwrap_or(changed.len())
+}
+
+/// How many characters around a caret are looked for in a text that lost the nearest ones.
+const MAX_SOUGHT: usize = 64;
+
+/// The characters of `text` as capitals, each with the bytes it came from.
+fn folded(text: &str) -> Vec<(Range<usize>, char)> {
+    text.char_indices()
+        .flat_map(|(at, ch)| {
+            ch.to_uppercase()
+                .map(move |capital| (at..at + ch.len_utf8(), capital))
+        })
+        .collect()
+}
+
+/// `offset` in UTF-16 units as bytes of `text`, brought back to the last character it holds whole.
+fn offset_within(text: &str, offset: u32) -> usize {
+    let mut units = 0;
+    for (byte, ch) in text.char_indices() {
+        units += ch.len_utf16() as u32;
+        if units > offset {
+            return byte;
+        }
+    }
+    text.len()
 }
 
 fn utf16_offset(text: &str, byte: usize) -> u32 {
@@ -894,6 +1145,175 @@ mod tests {
             .unwrap();
         assert_eq!(change.snapshot.selection, [2, 2]);
         assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "ab😀c");
+    }
+
+    impl Client {
+        /// Types `text`, which the page answers with `left`.
+        fn type_answered(&mut self, text: &str, left: &str) -> Snapshot {
+            let before = self.editor.clone();
+            assert!(self.replace(text, false).input.is_some());
+            self.answer(&before, Some(left))
+        }
+        fn answer(&mut self, before: &Editor, left: Option<&str>) -> Snapshot {
+            let left = left.map(str::to_owned);
+            if let Some(next) =
+                self.editor
+                    .answered(before, left, &mut self.fonts, &mut self.layouts)
+            {
+                self.editor = next;
+            }
+            self.editor.snapshot()
+        }
+        fn caret(&mut self, at: u32) {
+            self.edit(Edit::Selection {
+                anchor: at,
+                focus: at,
+            })
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn refused_typing_leaves_the_text_the_selection_and_the_steps_as_they_were() {
+        let mut c = Client::new("");
+        c.replace("1", false);
+        c.edit(Edit::Undo).unwrap();
+        let refused = c.type_answered("a", "");
+        assert_eq!((refused.text.as_str(), refused.can_redo), ("", true));
+        c.edit(Edit::Redo).unwrap();
+        c.caret(0);
+        c.replace("2", false);
+        assert_eq!(c.type_answered("a", "21").selection, [1, 1]);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "1");
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        // Over a selection the letter is refused too, and the selection stands.
+        c.edit(Edit::Redo).unwrap();
+        c.edit(Edit::SelectAll).unwrap();
+        assert_eq!(c.type_answered("a", "1").selection, [0, 1]);
+        // An undo the page refuses is one it can still make.
+        let before = c.editor.clone();
+        c.edit(Edit::Undo).unwrap();
+        let kept = c.answer(&before, Some("1"));
+        assert_eq!((kept.text.as_str(), kept.can_undo), ("1", true));
+    }
+
+    #[test]
+    fn a_value_the_view_rendered_before_a_refusal_changes_nothing() {
+        let mut c = Client::new("");
+        c.replace("1", false);
+        c.type_answered("a", "1");
+        // The cell as it was before all this, then as it is.
+        for value in ["", "1", "1"] {
+            c.edit(Edit::Value(value.into())).unwrap();
+            assert_eq!(c.editor.snapshot().text, "1");
+        }
+        assert!(c.editor.snapshot().can_undo);
+        c.edit(Edit::Value("9".into())).unwrap();
+        assert_eq!(c.editor.snapshot().text, "9", "another value still shows");
+    }
+
+    #[test]
+    fn a_text_the_page_rewrites_is_one_step_with_the_typing_that_caused_it() {
+        let mut c = Client::new("");
+        for letter in ["a", "b"] {
+            let text = c.editor.snapshot().text + letter;
+            c.type_answered(letter, &text.to_uppercase());
+        }
+        assert_eq!(c.editor.snapshot().text, "AB");
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        assert_eq!(c.edit(Edit::Redo).unwrap().snapshot.text, "AB");
+        // A page that takes away more than the letter leaves no empty step.
+        let mut c = Client::new("1");
+        let before = c.editor.clone();
+        c.replace("a", false);
+        c.replace("b", false);
+        c.answer(&before, Some("1"));
+        assert!(!c.editor.snapshot().can_undo);
+    }
+
+    #[test]
+    fn a_rewritten_text_keeps_the_caret_behind_its_character() {
+        // The text and the caret with `|` before the letter, the letter, and the page's text.
+        for (typed, letter, left) in [
+            ("x|y", "a", "XA|Y"),
+            ("|xy", "a", "A|XY"),
+            ("xy|", "a", "XYA|"),
+            ("stra|e", "\u{df}", "STRASS|E"),
+            ("12|34", "9", "12,9|34"),
+            ("1,2|345", "6", "12,6|345"),
+            ("123|", "4", "1,234|"),
+            ("|234", "1", "1|,234"),
+            ("aa|a", "a", "AAA|A"),
+            ("12|3", "a", "12|3 "),
+            ("a:|b", ")", "a\u{1f642}|b"),
+        ] {
+            let at = typed.find('|').unwrap() as u32;
+            let mut c = Client::new(&typed.replace('|', ""));
+            c.caret(at);
+            let shown = c.type_answered(letter, &left.replace('|', ""));
+            let end = left.find('|').unwrap();
+            let end = left[..end].encode_utf16().count() as u32;
+            assert_eq!(shown.selection, [end, end], "{typed} {letter} {left}");
+        }
+    }
+
+    #[test]
+    fn a_composition_goes_on_and_what_the_page_left_shows_when_it_ends() {
+        let compose = |c: &mut Client, text: &str, left: Option<&str>| {
+            let before = c.editor.clone();
+            c.replace(text, true);
+            c.answer(&before, left)
+        };
+        for ending in [
+            Edit::FinishComposition,
+            Edit::Blur,
+            Edit::Composition { start: 0, end: 0 },
+        ] {
+            let mut c = Client::new("");
+            c.replace("1", false);
+            c.edit(Edit::Value("1".into())).unwrap();
+            for text in ["n", "ni"] {
+                let composing = compose(&mut c, text, Some("1"));
+                assert_eq!(composing.text, format!("1{text}"));
+                // The frame that brings the cell does not break it off either.
+                let shown = c.edit(Edit::Value("1".into())).unwrap().snapshot;
+                assert_eq!(shown, composing);
+            }
+            let before = c.editor.clone();
+            c.edit(ending.clone()).unwrap();
+            let ended = c.answer(&before, None);
+            assert_eq!((ended.text.as_str(), ended.composition), ("1", None));
+            c.edit(Edit::Focus).unwrap();
+            assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "", "{ending:?}");
+        }
+        // A cell with a third text does not break it off, and shows at the end.
+        let mut c = Client::new("");
+        compose(&mut c, "ni", Some("NI"));
+        let shown = c.edit(Edit::Value("NI".into())).unwrap().snapshot;
+        assert_eq!(
+            (shown.text.as_str(), shown.composition),
+            ("ni", Some([0, 2]))
+        );
+        // The page takes what comes next: nothing is owed any more.
+        compose(&mut c, "nih", None);
+        let before = c.editor.clone();
+        c.edit(Edit::FinishComposition).unwrap();
+        assert_eq!(c.answer(&before, None).text, "nih");
+    }
+
+    #[test]
+    fn an_offset_past_the_text_is_brought_inside_only_for_a_host_that_is_behind() {
+        let mut c = Client::new("a\u{1f600}");
+        let past = |at| Edit::Selection {
+            anchor: at,
+            focus: at,
+        };
+        assert_eq!(c.edit(past(9)).unwrap_err(), Error::InvalidOffset);
+        c.editor.set_host_behind(true);
+        assert_eq!(c.edit(past(9)).unwrap().snapshot.selection, [3, 3]);
+        assert_eq!(c.edit(past(2)).unwrap().snapshot.selection, [1, 1]);
+        let marked = c.edit(Edit::Composition { start: 1, end: 9 }).unwrap();
+        assert_eq!(marked.snapshot.composition, Some([1, 3]));
     }
 
     struct Client {

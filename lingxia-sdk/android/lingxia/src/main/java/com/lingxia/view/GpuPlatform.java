@@ -42,6 +42,10 @@ interface GpuPlatform {
     /** The page's last autofillable field left, before the {@link #frame} without it: a save may be offered. */
     void autofillEnded();
     void imeActivation();
+    /** Input typed behind a key waits (0), goes on (1) or is dropped (2). */
+    void imeHold(int state);
+    /** The page let the editor key it took pass, and the core has no use for it. */
+    void imeKeyLeft();
     void imeReset();
     void inputReply(long callback, String reply);
 

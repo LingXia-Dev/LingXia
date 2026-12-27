@@ -506,14 +506,20 @@ impl DisplayList {
                 node.bounds[0] + shaped.padding[0],
                 node.bounds[1] + shaped.padding[1],
             ];
-            let cursor = |offset| {
+            let placed = |offset, affinity| {
                 shaped
                     .shown
                     .display_byte(&input.value, offset)
-                    .map(|byte| Cursor::from_byte_index(layout, byte, Affinity::Downstream))
+                    .map(|byte| Cursor::from_byte_index(layout, byte, affinity))
+            };
+            let cursor = |offset| placed(offset, Affinity::Downstream);
+            let side = if state.line_end {
+                Affinity::Upstream
+            } else {
+                Affinity::Downstream
             };
             let (Some(anchor), Some(focus)) =
-                (cursor(state.selection[0]), cursor(state.selection[1]))
+                (cursor(state.selection[0]), placed(state.selection[1], side))
             else {
                 continue;
             };
@@ -533,13 +539,18 @@ impl DisplayList {
                     shaped.content_size[0],
                     layout.width(),
                 ),
-                reveal_caret(
-                    input.scroll_offset[1],
-                    local_caret.y0 as f32 + shaped.text_offset_y,
-                    local_caret.y1 as f32 + shaped.text_offset_y,
-                    shaped.content_size[1],
-                    layout.height() + shaped.text_offset_y,
-                ),
+                if input.scrolled {
+                    let room = layout.height() + shaped.text_offset_y - shaped.content_size[1];
+                    input.scroll_offset[1].clamp(0.0, room.max(0.0))
+                } else {
+                    reveal_caret(
+                        input.scroll_offset[1],
+                        local_caret.y0 as f32 + shaped.text_offset_y,
+                        local_caret.y1 as f32 + shaped.text_offset_y,
+                        shaped.content_size[1],
+                        layout.height() + shaped.text_offset_y,
+                    )
+                },
             ];
             for (origin, offset) in origin.iter_mut().zip(input.scroll_offset) {
                 *origin -= offset;
@@ -595,7 +606,7 @@ impl DisplayList {
             if caret[0] < cx + cw && caret[0] + caret[2] > cx {
                 caret[0] = caret[0].min(cx + cw - caret[2]).max(cx);
             }
-            let line = caret_line(layout, &local_caret);
+            let line = crate::text::caret::caret_line(layout, &local_caret);
             let Some(range) = range else {
                 input.geometry = Some(InputGeometry {
                     anchor: bounds(anchor.geometry(layout, 1.5)),
@@ -810,7 +821,7 @@ impl DisplayList {
             content_bounds: content.unwrap_or_default(),
             selection: all,
             composition: Vec::new(),
-            line: caret_line(&focus_text.layout, &caret),
+            line: crate::text::caret::caret_line(&focus_text.layout, &caret),
             end_clips: (anchor_node != focus_node)
                 .then(|| [anchor_node, focus_node].map(|index| self.end_clips(index))),
         };
@@ -1346,17 +1357,4 @@ fn rect_union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
         (a[0] + a[2]).max(b[0] + b[2]) - x,
         (a[1] + a[3]).max(b[1] + b[3]) - y,
     ]
-}
-
-fn caret_line<B: parley::Brush>(
-    layout: &parley::Layout<B>,
-    caret: &parley::BoundingBox,
-) -> [u32; 2] {
-    let middle = ((caret.y0 + caret.y1) / 2.0) as f32;
-    let count = layout.len().max(1);
-    let at = layout
-        .lines()
-        .position(|line| middle < line.metrics().block_max_coord)
-        .unwrap_or(count - 1);
-    [at as u32, count as u32]
 }

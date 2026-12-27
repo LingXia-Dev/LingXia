@@ -141,6 +141,10 @@ pub trait Shell: Send + Sync + 'static {
     fn autofill_ended(&self, token: i64);
     /// A non-editor activation: end text input.
     fn ime_activation(&self, token: i64);
+    /// Input typed behind a key the page took waits (0), goes on (1) or is dropped (2).
+    fn ime_hold(&self, token: i64, state: u8);
+    /// The page let the key it took pass, and the core has no use for it.
+    fn ime_key_left(&self, token: i64);
     /// The page instance ended: drop the editor without blurring.
     fn ime_reset(&self, token: i64);
     /// [`InputMethod::edit_text`] on editor `node` of frame `generation`.

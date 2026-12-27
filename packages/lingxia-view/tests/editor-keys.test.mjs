@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
+import { h, prepare, commit, dispatch, reset, setLoudFailures, takeActionErrors } from '../src/internal.js';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,6 +62,19 @@ test('a handler hears the key and its selection; the editor handles it unless th
   assert.equal(dispatch(a.props.onKeyDown, key('Backspace')), true, 'not prevented: the editor deletes');
 });
 
+test('a key prevented before its handler throws stays prevented', () => {
+  reset();
+  setLoudFailures(false);
+  const nodes = render(() => h('page', {}, h('textarea', { value: '', 'aria-label': 'A', 'data-testid': 'a',
+    keys: { Enter(event) { event.preventDefault(); throw new Error('late'); }, Tab() { throw new Error('early'); } } })));
+  const a = byId(nodes, 'a');
+  try {
+    assert.equal(dispatch(a.props.onKeyDown, key('Enter')), 'prevented');
+    assert.equal(dispatch(a.props.onKeyDown, key('Tab')), true);
+    assert.equal(takeActionErrors().length, 2);
+  } finally { setLoudFailures(true); }
+});
+
 async function withPage(source, run) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-keys-'));
   try {
@@ -77,7 +90,7 @@ export function render() {
   const body = useLocal('hi'), line = useLocal('go'), sent = useLocal(''), take = useLocal(true);
   const send = (what: string) => sent.set(sent.value + what + ';');
   return <view>
-    <textarea data-testid="body" bind={body} aria-label="Body" keys={{
+    <textarea data-testid="body" bind={body} aria-label="Body" onSelectionChange={() => {}} keys={{
       Enter: event => { if (take.value) { event.preventDefault(); send(body.value); } },
       Backspace: event => { if (take.value) event.preventDefault(); },
     }} />
@@ -88,17 +101,30 @@ export function render() {
 }
 `;
 
-test('Enter and Backspace both ways: prevented the editor does nothing; not prevented it breaks the line, submits or deletes', () => withPage(composer, screen => {
+test('Enter breaks the line or submits unless prevented; Backspace deletes, and is heard where nothing is left to delete', () => withPage(composer, screen => {
   const body = () => screen.getByTestId('body');
   assert.deepEqual(screen.key(body(), 'Enter'), { prevented: true });
-  assert.deepEqual(screen.key(body(), 'Backspace', { selection: { start: 2, end: 2 } }), { prevented: true });
-  assert.equal(body().props.inputValue, 'hi', 'prevented: no line break, nothing deleted');
+  assert.deepEqual(screen.key(body(), 'Backspace', { selection: { start: 0, end: 0 } }), { prevented: true });
+  assert.equal(body().props.inputValue, 'hi', 'prevented: no line break');
+  assert.deepEqual(screen.key(body(), 'Backspace', { selection: { start: 0, end: 1 } }), { prevented: false });
+  assert.equal(body().props.inputValue, 'i', 'the selection goes first');
+  screen.type(body(), 'abc');
+  screen.selectText(body(), 2);
+  for (const left of ['ac', 'c']) {
+    screen.key(body(), 'Backspace');
+    assert.equal(body().props.inputValue, left, 'from where the caret was left');
+  }
+  assert.deepEqual(screen.key(body(), 'Backspace'), { prevented: true }, 'at the start now');
+  screen.type(body(), 'hi');
+  screen.key(body(), 'Backspace');
+  assert.equal(body().props.inputValue, 'h', 'another text: from its end');
+  screen.type(body(), 'hi');
   assert.equal(textOf(screen.getByTestId('sent')), 'hi;');
   screen.press(screen.getByTestId('pass'));
   assert.deepEqual(screen.key(body(), 'Enter', { selection: { start: 1, end: 1 } }), { prevented: false });
   assert.equal(body().props.inputValue, 'h\ni', 'not prevented: the line breaks at the caret');
   screen.key(body(), 'Backspace', { selection: { start: 2, end: 2 } });
-  assert.equal(body().props.inputValue, 'hi', 'not prevented: the character before the caret goes');
+  assert.equal(body().props.inputValue, 'hi', 'the character before the caret goes');
   assert.deepEqual(screen.key(screen.getByTestId('line'), 'Enter'), { prevented: false });
   assert.equal(textOf(screen.getByTestId('sent')), 'hi;enter;submit;', 'a single-line editor submits after the handler');
 }));

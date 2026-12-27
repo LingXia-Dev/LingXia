@@ -468,6 +468,17 @@ impl InputMethod for AppleAdapter {
     fn activation(&self) {
         self.shell.ime_activation(self.token);
     }
+    fn hold_input(&self, hold: Hold) {
+        let state = match hold {
+            Hold::Begin => 0,
+            Hold::End => 1,
+            Hold::Drop => 2,
+        };
+        self.shell.ime_hold(self.token, state);
+    }
+    fn editor_key_left(&self, _: lingxia_view::interaction::view::Key) {
+        self.shell.ime_key_left(self.token);
+    }
     fn reset(&self) {
         self.shell.ime_reset(self.token);
     }

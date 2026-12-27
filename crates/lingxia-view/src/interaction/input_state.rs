@@ -54,7 +54,22 @@ struct Entry {
     multiline: bool,
     secure: bool,
     scroll_offset: [f32; 2],
+    /// A scroll key moved the text: the caret may be out of view until it or the text changes.
+    scrolled: bool,
     rules: crate::interaction::input_rules::Rules,
+}
+
+impl Entry {
+    fn drawn_as(&self, value: &str, shown: Option<&crate::text::editing::ShownMap>) -> bool {
+        self.editor.text() == value
+            && shown.is_none_or(|shown| {
+                shown.shorthand.is_empty()
+                    || crate::text::editing::hidden_runs(
+                        &shown.shorthand,
+                        self.editor.focused_selection(),
+                    ) == shown.hidden
+            })
+    }
 }
 
 #[derive(Clone, Default)]
@@ -75,6 +90,11 @@ pub(crate) struct Inputs {
     selection_mark: u64,
     /// A `focus()` request moved the focus in the last decoration; the session reveals the editor.
     focus_requested: bool,
+    /// Times the core itself changed the focused editor's text, which the platform learns only
+    /// from a reply.
+    pub(crate) text_changes: u64,
+    /// The request that runs was sent before the platform learned the last of them.
+    pub(crate) host_behind: bool,
     /// A user activation ran in this frame, allowing `autoFocus` or `focus()` to raise the keyboard.
     user_activation: bool,
 }
@@ -333,6 +353,7 @@ impl Inputs {
                         multiline: false,
                         secure: false,
                         scroll_offset: [0.0; 2],
+                        scrolled: false,
                         rules: Default::default(),
                     },
                 );
@@ -386,7 +407,11 @@ impl Inputs {
                     },
                     _ => Edit::Value(value.into()),
                 };
+                let shown = entry.editor.clone();
                 renderer.edit_text(&mut entry.editor, &[edit])?;
+                if focused && shown.text() != entry.editor.text() {
+                    self.text_changes += 1;
+                }
             }
             // After the value: `replaceRange` sends its text and the caret after it together.
             if let Some((seq, range, page_edit)) = fresh {
@@ -582,6 +607,7 @@ impl Inputs {
                 } else {
                     [0.0; 2]
                 };
+                input.scrolled = entry.scrolled;
                 input.edit = Some(snapshot);
                 input.edit_token =
                     (self.focused.as_deref() == Some(&*node.identity)).then_some(self.token);
@@ -618,21 +644,35 @@ impl Inputs {
             else {
                 return false;
             };
-            entry.editor.text() != input.value
-                || display
-                    .retained
-                    .inputs
-                    .get(index)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|shaped| {
-                        let shown = &shaped.shown;
-                        !shown.shorthand.is_empty()
-                            && crate::text::editing::hidden_runs(
-                                &shown.shorthand,
-                                entry.editor.focused_selection(),
-                            ) != shown.hidden
-                    })
+            let shaped = display.retained.inputs.get(index).and_then(Option::as_ref);
+            !entry.drawn_as(&input.value, shaped.map(|shaped| &shaped.shown))
         })
+    }
+
+    /// Whether editor `id` is drawn as it stands by a layout of `value`, shown as `shown` says.
+    pub(crate) fn drawn_as(
+        &self,
+        id: &str,
+        value: &str,
+        shown: &crate::text::editing::ShownMap,
+    ) -> bool {
+        self.entries
+            .get(id)
+            .is_some_and(|entry| entry.drawn_as(value, Some(shown)))
+    }
+
+    /// Scroll editor `id`'s text down to `y`, wherever its caret is.
+    pub(crate) fn scroll(&mut self, id: &str, y: f32) {
+        if let Some(entry) = self.entries.get_mut(id) {
+            entry.scroll_offset[1] = y;
+            entry.scrolled = true;
+        }
+    }
+
+    /// Editor `id`'s state and the column its line moves keep.
+    pub(crate) fn caret(&self, id: &str) -> Option<(crate::text::input::Snapshot, Option<f32>)> {
+        let editor = &self.entries.get(id)?.editor;
+        Some((editor.snapshot(), editor.column()))
     }
 
     /// A field out of view takes focus too: a keyboard that rose before the focus can cover
@@ -653,6 +693,7 @@ impl Inputs {
         self.text_selection = None;
         let entry = self.entries.get_mut(id).unwrap();
         renderer.edit_text(&mut entry.editor, &[Edit::Focus])?;
+        entry.scrolled = false;
         entry.chose_selection = entry.pending_selection.is_some();
         if let Some(range) = entry.pending_selection.take() {
             select(&mut entry.editor, range, renderer)?;
@@ -846,6 +887,27 @@ impl Inputs {
         edits: &[Edit],
         renderer: &mut Renderer,
     ) -> Result<Option<String>, String> {
+        use crate::text::input::Error;
+        match self.try_edit(id, edits, renderer) {
+            // The reply carries the text as it is, which puts the platform right again.
+            Err(error)
+                if [Error::InvalidOffset, Error::TooLong]
+                    .map(Error::message)
+                    .contains(&error) =>
+            {
+                log::error!(target: "lingxia_view", "editor {id} left out what was sent: {error}");
+                Ok(None)
+            }
+            applied => applied,
+        }
+    }
+
+    fn try_edit(
+        &mut self,
+        id: &str,
+        edits: &[Edit],
+        renderer: &mut Renderer,
+    ) -> Result<Option<String>, String> {
         if edits.iter().any(|e| {
             matches!(
                 e,
@@ -865,15 +927,49 @@ impl Inputs {
             .entries
             .get_mut(id)
             .ok_or("VIEW_INPUT: missing editor")?;
+        entry.scrolled = false;
         let before = entry.editor.clone();
+        if self.host_behind {
+            std::sync::Arc::make_mut(&mut entry.editor).set_host_behind(true);
+        } else if entry.editor.has_host() {
+            std::sync::Arc::make_mut(&mut entry.editor).forget_host();
+        }
         let applied = Self::apply(entry, edits, renderer);
         let applied = applied.and_then(|input| self.check_budget().map(|()| input));
-        if applied.is_err()
-            && let Some(entry) = self.entries.get_mut(id)
-        {
-            entry.editor = before;
+        if let Some(entry) = self.entries.get_mut(id) {
+            if applied.is_err() {
+                entry.editor = before;
+            } else if self.host_behind {
+                std::sync::Arc::make_mut(&mut entry.editor).set_host_behind(false);
+            }
         }
         applied
+    }
+
+    /// The page answered editor `id`'s input, which `before` had not seen: see
+    /// [`Editor::answered`].
+    pub(crate) fn answered(
+        &mut self,
+        id: &str,
+        before: &Self,
+        left: Option<String>,
+        renderer: &mut Renderer,
+    ) {
+        let (Some(entry), Some(old)) = (self.entries.get_mut(id), before.entries.get(id)) else {
+            return;
+        };
+        if let Some(next) = renderer.answered_text(&entry.editor, &old.editor, left) {
+            self.text_changes += u64::from(next.text() != entry.editor.text());
+            entry.editor = std::sync::Arc::new(next);
+        }
+    }
+
+    /// Whether the caret stands at the start of editor `id`, with nothing selected or composed.
+    pub(crate) fn at_start(&self, id: &str) -> bool {
+        self.entries.get(id).is_some_and(|entry| {
+            let state = entry.editor.snapshot();
+            state.selection == [0, 0] && state.composition.is_none()
+        })
     }
 
     /// Replace editor `id`'s text as typing would and answer the input to report. The focus stays
@@ -898,12 +994,12 @@ impl Inputs {
             },
         ];
         if self.focused.as_deref() == Some(id) {
-            return self.edit(id, &edits, renderer);
+            return self.try_edit(id, &edits, renderer);
         }
         let before = entry.editor.clone();
         // An editor takes edits only while it is focused; the page's focus does not move.
         renderer.edit_text(&mut entry.editor, &[Edit::Focus])?;
-        let filled = self.edit(id, &edits, renderer).and_then(|input| {
+        let filled = self.try_edit(id, &edits, renderer).and_then(|input| {
             self.commit(id, renderer)?;
             Ok(input)
         });
@@ -1376,7 +1472,8 @@ mod tests {
                 focus: 99,
             },
         ];
-        assert!(inputs.edit(&ids[0], &edits, &mut renderer).is_err());
+        let edited = inputs.edit(&ids[0], &edits, &mut renderer);
+        assert!(edited.unwrap().is_none());
         assert_eq!(text(&inputs, &ids[0]), "");
     }
 

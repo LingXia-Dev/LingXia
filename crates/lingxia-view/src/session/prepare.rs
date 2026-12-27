@@ -830,28 +830,7 @@ impl ViewSession {
                 animation.validate(&records)?;
                 inputs.reconcile(&records, &mut self.renderer)?;
                 uncontrolled.reconcile(&records);
-                let mut render_records = records.to_vec();
-                strip_record_animations(&mut render_records);
-                inputs.apply_values(&mut render_records);
-                uncontrolled.apply(&mut render_records);
-                self.apply_field_texts(
-                    &records,
-                    &mut render_records,
-                    inputs.focused(),
-                    &mut uncontrolled,
-                );
-                crate::interaction::input_state::apply_checked_styles(&mut render_records)?;
-                crate::interaction::input_state::apply_side_styles(
-                    &mut render_records,
-                    &self.renderer.flipped,
-                    self.renderer.rtl,
-                )?;
-                inputs.apply_styles(&mut render_records)?;
-                self.apply_pointer_styles(&mut render_records)?;
-                crate::layout::style::cap_popovers(
-                    &mut render_records,
-                    &self.renderer.popover_caps,
-                );
+                let render_records = self.drawn_records(&records, &inputs, &mut uncontrolled)?;
                 self.renderer.pressed.clone_from(&self.pressed);
                 self.renderer.focused.clone_from(&self.focused_control);
                 self.renderer.editing = inputs.focused().map(str::to_owned);
@@ -1536,6 +1515,30 @@ fn same_structure(old: &[crate::protocol::Record], new: &[crate::protocol::Recor
                     .filter(|(id, _)| handle(*id))
                     .eq(b.fields.iter().filter(|(id, _)| handle(*id)))
         })
+}
+
+impl ViewSession {
+    /// `records` as a frame lays them out: with the editors' own texts and the styles of what is
+    /// focused, checked, pressed or hovered.
+    pub(super) fn drawn_records(
+        &self,
+        records: &[crate::protocol::Record],
+        inputs: &crate::interaction::input_state::Inputs,
+        uncontrolled: &mut crate::session::uncontrolled::Uncontrolled,
+    ) -> Result<Vec<crate::protocol::Record>, String> {
+        use crate::interaction::input_state::{apply_checked_styles, apply_side_styles};
+        let mut drawn = records.to_vec();
+        strip_record_animations(&mut drawn);
+        inputs.apply_values(&mut drawn);
+        uncontrolled.apply(&mut drawn);
+        self.apply_field_texts(records, &mut drawn, inputs.focused(), uncontrolled);
+        apply_checked_styles(&mut drawn)?;
+        apply_side_styles(&mut drawn, &self.renderer.flipped, self.renderer.rtl)?;
+        inputs.apply_styles(&mut drawn)?;
+        self.apply_pointer_styles(&mut drawn)?;
+        crate::layout::style::cap_popovers(&mut drawn, &self.renderer.popover_caps);
+        Ok(drawn)
+    }
 }
 
 pub(super) fn strip_record_animations(records: &mut [crate::protocol::Record]) {

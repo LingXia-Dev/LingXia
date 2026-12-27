@@ -429,6 +429,12 @@ mod bridge {
         fn gpu_pages_autofill_ended(token: i64);
         #[swift_bridge(swift_name = "GpuPages.imeActivation")]
         fn gpu_pages_ime_activation(token: i64);
+        // Input typed behind a key the page took waits (0), goes on (1) or is dropped (2).
+        #[swift_bridge(swift_name = "GpuPages.imeHold")]
+        fn gpu_pages_ime_hold(token: i64, state: u8);
+        // The page let the key it took pass: the editor does what it does with it unlisted.
+        #[swift_bridge(swift_name = "GpuPages.imeKeyLeft")]
+        fn gpu_pages_ime_key_left(token: i64);
         #[swift_bridge(swift_name = "GpuPages.imeReset")]
         fn gpu_pages_ime_reset(token: i64);
         #[swift_bridge(swift_name = "GpuPages.imeEdit")]
@@ -1457,6 +1463,12 @@ mod live {
         }
         fn ime_activation(&self, token: i64) {
             super::bridge::gpu_pages_ime_activation(token);
+        }
+        fn ime_hold(&self, token: i64, state: u8) {
+            super::bridge::gpu_pages_ime_hold(token, state);
+        }
+        fn ime_key_left(&self, token: i64) {
+            super::bridge::gpu_pages_ime_key_left(token);
         }
         fn ime_reset(&self, token: i64) {
             super::bridge::gpu_pages_ime_reset(token);

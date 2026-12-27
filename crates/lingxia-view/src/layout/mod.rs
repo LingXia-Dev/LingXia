@@ -176,11 +176,67 @@ impl Renderer {
     ) -> Result<crate::text::input::Change, String> {
         let (next, change) = editor
             .batch_applied(edits, &mut self.fonts, &mut self.text)
-            .map_err(|e| format!("VIEW_INPUT: {e:?}"))?;
+            .map_err(crate::text::input::Error::message)?;
         if let Some(next) = next {
             *editor = std::sync::Arc::new(next);
         }
         Ok(change)
+    }
+
+    pub(crate) fn answered_text(
+        &mut self,
+        editor: &crate::text::input::Editor,
+        before: &crate::text::input::Editor,
+        left: Option<String>,
+    ) -> Option<crate::text::input::Editor> {
+        editor.answered(before, left, &mut self.fonts, &mut self.text)
+    }
+
+    /// Editor `identity` of `records` alone, its lines broken at `width`: what its next frame
+    /// draws while its box keeps its width.
+    pub(crate) fn editor_layout(
+        &mut self,
+        records: &[Record],
+        identity: &str,
+        width: f32,
+    ) -> Option<(
+        parley::Layout<crate::text::RunBrush>,
+        crate::text::editing::ShownMap,
+    )> {
+        let index = crate::protocol::identities(records)
+            .iter()
+            .position(|id| &**id == identity)?;
+        let record = &records[index];
+        let directions = style::directions(records, self.rtl);
+        let styles = crate::text::style::computed(records, &directions);
+        let paragraph = crate::text::runs::paragraphs(records, &styles).swap_remove(index);
+        let (text, runs) = match &paragraph {
+            Some(paragraph) => (
+                paragraph.text.clone(),
+                paragraph
+                    .runs
+                    .iter()
+                    .map(|(run, range)| (range.clone(), &styles[*run]))
+                    .collect(),
+            ),
+            None => (
+                crate::text::style::display_texts(records, &styles).swap_remove(index),
+                Vec::new(),
+            ),
+        };
+        let mut shaped = self.shape(record, &styles[index], &text, &runs)?;
+        // A single line never wraps: it scrolls.
+        let width = if record.tag == tag::INPUT {
+            width.max(shaped.full_width())
+        } else {
+            width
+        };
+        self.text_cache
+            .break_lines(&mut shaped, Some(width), Some(styles[index].align));
+        Some((
+            shaped.into_layout(),
+            crate::text::runs::shown_map(record, paragraph.as_ref()),
+        ))
     }
 
     pub fn render(

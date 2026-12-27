@@ -1,5 +1,5 @@
 use super::*;
-use crate::interaction::view::ClickInfo;
+use crate::interaction::view::{ClickInfo, Key};
 
 /// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
 /// was pressed, and the text with an id the press landed on.
@@ -9,6 +9,15 @@ fn click_detail(click: ClickInfo, text: Option<(String, u32)>) -> String {
         detail["text"] = serde_json::json!({ "id": id, "offset": offset });
     }
     detail.to_string()
+}
+
+/// What became of a key an editor's `keys` list.
+#[derive(Default)]
+pub(crate) struct KeyRun {
+    /// The handler ran.
+    pub ran: bool,
+    /// It let the key pass, and the key is not the editor's own to act on.
+    pub left: bool,
 }
 
 impl ViewSession {
@@ -329,15 +338,26 @@ impl ViewSession {
         handle: u64,
         text: &str,
     ) -> Result<bool, String> {
+        Ok(self.text_answer(generation, handle, text)?.is_some())
+    }
+
+    /// [`Self::text_event`], with what a bound editor's `onChange` left in the cell when that
+    /// is not `text`; `None` when no callback ran.
+    pub(super) fn text_answer(
+        &mut self,
+        generation: lifecycle::CommitTicket,
+        handle: u64,
+        text: &str,
+    ) -> Result<Option<Option<String>>, String> {
         if !self.presented_commit(generation) || handle == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         if text.len() > crate::text::input::MAX_TEXT_BYTES {
             return Err("VIEW_INPUT: text too long".into());
         }
         // An unbound select takes the choice itself; its callback hears only a change.
         let took = match self.uncontrolled.choose(handle, text) {
-            uncontrolled::Proposal::Unchanged => return Ok(false),
+            uncontrolled::Proposal::Unchanged => return Ok(None),
             uncontrolled::Proposal::Changed(_) => {
                 self.input_dirty = true;
                 true
@@ -345,8 +365,8 @@ impl ViewSession {
             uncontrolled::Proposal::Bound => false,
         };
         let encoded = serde_json::to_string(text).map_err(|e| e.to_string())?;
-        self.dispatch_payload(handle, &encoded)
-            .map(|ran| ran || took)
+        let answer = self.dispatch_payload(handle, &encoded)?;
+        Ok(answer.or(took.then_some(None)))
     }
 
     /// Collects the `onLayout` elements whose content size differs from the one last reported.
@@ -581,14 +601,15 @@ impl ViewSession {
     }
 
     /// A key the editor `identity` lists in `keys`, through its current callback, with the
-    /// selection it arrived at. Unless the handler prevents it, the editor then edits with it.
-    pub fn editor_key(
+    /// selection it arrived at. Unless the handler prevents it, the editor then does with it what
+    /// it does with the key unlisted; `left` when that is not the editor's own to do.
+    pub(crate) fn editor_key(
         &mut self,
         generation: lifecycle::CommitTicket,
         handle: u64,
         identity: &str,
-        key: &str,
-    ) -> Result<bool, String> {
+        key: Key,
+    ) -> Result<KeyRun, String> {
         let current = self
             .retained
             .as_ref()
@@ -597,20 +618,27 @@ impl ViewSession {
         let handle = match current {
             Some(Some(handle)) => handle,
             None if self.presented_commit(generation) && handle != 0 => handle,
-            _ => return Ok(false),
+            _ => return Ok(KeyRun::default()),
         };
-        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
-        let payload = serde_json::json!({ "key": key, "selection": [start, end] }).to_string();
-        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
-        let time = self.event_time();
-        self.send_loudness()?;
-        let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
-        self.take_handler_failure()?;
-        if outcome != 1 || self.inputs.focused() != Some(identity) {
-            return Ok(outcome != 0);
+        // The frame that offered Backspace may be older than the text: the field tries first.
+        let own = key == Key::Backspace
+            && self.inputs.focused() == Some(identity)
+            && !self.inputs.at_start(identity);
+        let outcome = if own {
+            1
+        } else {
+            self.hear_key(handle, identity, key)?
+        };
+        if outcome != 1
+            || self.inputs.focused() != Some(identity)
+            || (key == Key::Backspace && !own)
+        {
+            return Ok(KeyRun {
+                ran: outcome != 0,
+                left: false,
+            });
         }
-        let reply = self.inputs.reply(identity, false);
-        let token = reply.token;
+        let token = self.inputs.reply(identity, false).token;
         let (multiline, submit_on_enter) = self
             .retained
             .as_ref()
@@ -622,41 +650,92 @@ impl ViewSession {
                 )
             });
         use crate::text::input::Edit;
-        let line_break = [Edit::Replace {
-            text: "\n".into(),
-            cursor: 1,
-            composing: false,
-        }];
+        let mut left = false;
         match key {
-            "Backspace" if reply.state.selection[0] != reply.state.selection[1] => self
-                .edit_input(
-                    token,
-                    identity,
-                    &[Edit::Replace {
-                        text: String::new(),
-                        cursor: 1,
-                        composing: false,
-                    }],
-                    false,
-                )?,
-            "Backspace" => self.edit_input(
-                token,
-                identity,
-                &[Edit::DeleteSurrounding {
-                    before: 1,
-                    after: 0,
-                    unit: crate::text::input::OffsetUnit::CodePoint,
-                }],
-                false,
-            )?,
-            "Enter" if multiline && !submit_on_enter => {
-                self.edit_input(token, identity, &line_break, false)?
+            Key::Activate | Key::ShiftEnter
+                if multiline && (key == Key::ShiftEnter || !submit_on_enter) =>
+            {
+                let line_break = Edit::Replace {
+                    text: "\n".into(),
+                    cursor: 1,
+                    composing: false,
+                };
+                self.edit_input(token, identity, &[line_break], false)?;
             }
-            "Shift+Enter" if multiline => self.edit_input(token, identity, &line_break, false)?,
-            "Enter" | "Shift+Enter" => self.edit_input(token, identity, &[], true)?,
-            _ => None,
+            Key::Activate | Key::ShiftEnter => {
+                self.edit_input(token, identity, &[], true)?;
+            }
+            key => {
+                let motions = key.motions(Key::APPLE);
+                left = motions.is_empty();
+                if !left {
+                    let edits: Vec<_> = motions.into_iter().map(Edit::Move).collect();
+                    self.edit_input(token, identity, &edits, false)?;
+                }
+            }
+        }
+        Ok(KeyRun { ran: true, left })
+    }
+
+    /// Calls the `keys` handler of editor `identity` with `key` and the selection it arrives at;
+    /// the answer is [`Self::dispatch_cancelable`]'s.
+    fn hear_key(&mut self, handle: u64, identity: &str, key: Key) -> Result<i32, String> {
+        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
+        let payload =
+            serde_json::json!({ "key": key.editor_name(), "selection": [start, end] }).to_string();
+        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let time = self.event_time();
+        self.send_loudness()?;
+        let outcome = self.dispatch_cancelable(handle, &encoded, time)?;
+        self.take_handler_failure()?;
+        Ok(outcome)
+    }
+
+    /// A deletion found nothing before the caret of editor `identity`: its `keys` hear it as
+    /// Backspace, if they list it. Whether a handler ran.
+    pub(super) fn hear_backspace(&mut self, identity: &str) -> Result<bool, String> {
+        let handle = self
+            .retained
+            .as_ref()
+            .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
+            .and_then(|node| node.key_map.as_ref())
+            .filter(|(_, keys)| keys.contains(&Key::Backspace))
+            .map(|(handle, _)| *handle);
+        let Some(handle) = handle else {
+            return Ok(false);
         };
-        Ok(true)
+        Ok(self.hear_key(handle, identity, Key::Backspace)? != 0)
+    }
+
+    /// Scrolls the text of editor `identity` under a caret that stays; false when it has no room
+    /// that way.
+    pub(crate) fn scroll_editor(&mut self, identity: &str, key: Key) -> Result<bool, String> {
+        let Some((node, shaped)) = self
+            .input_hits
+            .as_ref()
+            .and_then(|map| map.shaped(identity))
+        else {
+            return Ok(false);
+        };
+        let room = shaped.layout.height() + shaped.text_offset_y - shaped.content_size[1];
+        let page = shaped.content_size[1] * crate::interaction::view::SCROLL_PAGE;
+        let from = node
+            .input
+            .as_ref()
+            .map_or(0.0, |input| input.scroll_offset[1]);
+        let to = match key {
+            Key::Home => 0.0,
+            Key::End => room,
+            Key::PageUp => from - page,
+            _ => from + page,
+        }
+        .clamp(0.0, room.max(0.0));
+        let moved = node.tag == "textarea" && (to - from).abs() > 0.5;
+        if moved {
+            self.inputs.scroll(identity, to);
+            self.input_dirty = true;
+        }
+        Ok(moved)
     }
 
     /// A grid's `onPageTurn` for `identity`, through its current callback.
@@ -854,17 +933,29 @@ impl ViewSession {
             ),
         };
         self.dispatch_payload(handle, &encoded)
-            .map(|ran| ran || took)
+            .map(|answer| answer.is_some() || took)
     }
 
     /// Runs `handle` with a JSON payload, as [`Self::dispatch_handle`] runs a press: the
     /// runtime hears whether failures are loud, and a handler that threw is reported.
-    fn dispatch_payload(&mut self, handle: u64, encoded: &str) -> Result<bool, String> {
+    fn dispatch_payload(
+        &mut self,
+        handle: u64,
+        encoded: &str,
+    ) -> Result<Option<Option<String>>, String> {
         self.send_loudness()?;
         let result = self.dispatch_call(handle, Some(encoded), None, None)?;
-        let ran = self.dispatch_ran(result)?;
+        let answer = if result.is_string() {
+            let left: String = result
+                .to_rust()
+                .map_err(|e| crate::engine::js_error(&self.context, e))?;
+            // The runtime puts a mark before it, so that an empty text is an answer too.
+            Some(left.strip_prefix('=').map(str::to_owned))
+        } else {
+            self.dispatch_ran(result)?.then_some(None)
+        };
         self.take_handler_failure()?;
-        Ok(ran)
+        Ok(answer)
     }
 }
 

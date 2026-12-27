@@ -49,6 +49,7 @@ pub(crate) fn typed(
         focused: true,
         can_undo: false,
         can_redo: false,
+        line_end: false,
     };
     let kept = rules.filter(&snapshot, text);
     (kept.chars().count() == text.chars().count()).then_some(kept)
@@ -286,6 +287,7 @@ mod tests {
             focused: true,
             can_undo: false,
             can_redo: false,
+            line_end: false,
         }
     }
 
@@ -357,6 +359,7 @@ mod tests {
             focused: true,
             can_undo: false,
             can_redo: false,
+            line_end: false,
         };
         assert_eq!(r.fit(&before, "de😀"), "de");
         let replacing = Snapshot {

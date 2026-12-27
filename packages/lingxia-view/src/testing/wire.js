@@ -295,6 +295,13 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
+  // Where `selectText`, or a key after it, left the caret of a field, while its text stays the same.
+  let caret = {};
+  const place = (node, value, start, end = start) => { caret = { at: path(node), value, start, end }; };
+  const selected = (node, value, selection) => {
+    const { start, end } = selection ?? (caret.at === path(node) && caret.value === value ? caret : { start: value.length, end: value.length });
+    return [Math.min(start, end), Math.max(start, end)];
+  };
   const fire = (node, authored, value, relatedId) => {
     const prop = wired(node, authored);
     const handle = node.props[prop];
@@ -338,7 +345,7 @@ function screen(host, view, resolved) {
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
       const value = node.props[wired(node, 'value')] ?? '';
-      const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
+      const [start, end] = selected(node, value, selection);
       let prevented = false;
       if (node.props.onPaste) {
         const outcome = dispatch(host, node.props.onPaste, JSON.stringify({ text, ...(html !== undefined && !plain ? { html } : {}), files: plain ? [] : testFiles(files), selection: [start, end], plain, omitted: [] }), clock);
@@ -371,13 +378,14 @@ function screen(host, view, resolved) {
       ? json(node, 'onError', imageReasons[code] ? { code, reason: imageReasons[code], message: `${code} in a test` } : { code, message: `${code} in a test` })
       : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    /** A key the editor's `keys` lists: unless its handler prevents it, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as the host does. */
+    /** A key the editor's `keys` lists: unless its handler prevents it, Enter submits or breaks the line and Shift+Enter breaks it, as the host does; Backspace deletes, and is heard only with the caret at the start and nothing selected. */
     key(node, key, { selection } = {}) {
       const value = node.props[wired(node, 'value')] ?? '';
-      const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
+      const [start, end] = selected(node, value, selection);
       const handle = node.props[wired(node, 'onKeyDown')];
       if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
-      const outcome = dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
+      const deletes = key === 'Backspace' && end > 0;
+      const outcome = deletes || dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
       if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
       handlerFailed();
       refresh();
@@ -386,15 +394,20 @@ function screen(host, view, resolved) {
       const target = again(node) ?? node;
       const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
       const multiline = target.tag === 'textarea';
-      if (key === 'Backspace') {
+      if (deletes) {
         // A caret deletes the whole character before it, as the editor does.
         const from = start < end ? start : Math.max(0, start - (start > 1 && /[\uDC00-\uDFFF]/.test(value[start - 1]) ? 2 : 1));
-        if (from < end) edit(value.slice(0, from) + value.slice(end));
+        const left = value.slice(0, from) + value.slice(end);
+        edit(left);
+        place(target, left, from);
       } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
       else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
       return { prevented };
     },
-    selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),
+    selectText(node, start, end = start, lines) {
+      place(node, node.props[wired(node, 'value')] ?? '', start, end);
+      json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) });
+    },
     // An editor's focus always shows; a control's shows when a key moved it.
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
     blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),

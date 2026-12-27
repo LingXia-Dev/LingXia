@@ -39,6 +39,10 @@ struct Log {
     events: Vec<AccessibilityEffect>,
     effects: Vec<Effect>,
     editors: Vec<Dispatch>,
+    /// What the platform was told to do with typed input, with the frames reconciled by then.
+    holds: Vec<(Hold, usize)>,
+    /// Keys the page let pass that are the platform's to act on.
+    keys_left: Vec<crate::interaction::view::Key>,
     /// Text input ended by a non-editor activation or a hidden page.
     ended_input: usize,
     messages: Vec<(u64, String)>,
@@ -369,6 +373,14 @@ impl InputMethod for Fake {
     }
     fn activation(&self) {
         self.main().ended_input += 1;
+    }
+    fn hold_input(&self, hold: Hold) {
+        let mut log = self.main();
+        let frames = log.reconciled.len();
+        log.holds.push((hold, frames));
+    }
+    fn editor_key_left(&self, key: crate::interaction::view::Key) {
+        self.main().keys_left.push(key);
     }
     fn reset(&self) {}
     fn edit_text(&self, node: usize, text: Option<&str>, start: i32, end: i32) -> EditOutcome {
@@ -4769,6 +4781,43 @@ fn an_editor_menu_offers_what_the_editor_allows_and_goes_when_its_text_changes()
     assert!(menu(&host).is_none());
 }
 
+#[test]
+fn a_read_only_editor_s_menu_only_copies_and_selects() {
+    use crate::session::host::MenuAction;
+    let shown = |text: &str, focus: u64| {
+        let worker = ViewWorker::spawn("test-read-only-menu").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let page = format!(
+            "function render(){{return h('input',{{value:'{text}',readOnly:true,autoFocus:true,'aria-label':'R'}})}}"
+        );
+        let host = platform.host(&worker, &source(&page), false);
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        let (identity, token) = {
+            let snapshot = host.snapshot().unwrap();
+            let node = &snapshot.frame.nodes[0];
+            let token = node.input.as_ref().unwrap().edit_token.unwrap();
+            (node.identity.clone(), token)
+        };
+        let select = serde_json::json!({
+            "op": "edit", "identity": identity, "token": token, "submit": false,
+            "edits": [{"op": "selection", "anchor": 0, "focus": focus}],
+        });
+        host.input(select.to_string(), |_| {});
+        platform.settle(&[&host]);
+        host.request_frame();
+        platform.settle(&[&host]);
+        host.text_handle_drag(false);
+        menu(&host).map(|menu| menu.actions)
+    };
+    assert_eq!(
+        shown("hi", 2),
+        Some(vec![MenuAction::Copy, MenuAction::SelectAll])
+    );
+    assert_eq!(shown("hi", 0), Some(vec![MenuAction::SelectAll]));
+    assert_eq!(shown("", 0), None, "nothing to offer");
+}
+
 fn sent_edits(host: &ViewHost<Fake>) -> Vec<Option<String>> {
     host.adapter()
         .log
@@ -5892,6 +5941,7 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
         serde_json::json!({"op": "edit", "identity": identity, "token": token, "submit": true, "edits": [
             {"op": "replace", "text": "Ada", "cursor": -1, "composing": true},
             {"op": "selection", "anchor": 0, "focus": 3},
+            {"op": "move", "unit": "word", "toward": "forward", "act": "extend"},
             {"op": "composition", "start": 1, "end": 2},
             {"op": "finishComposition"},
             {"op": "deleteSurrounding", "before": 1, "after": 0, "codePoints": true},
@@ -7681,8 +7731,12 @@ mod close_request;
 mod combobox_semantics;
 #[path = "context_menu.rs"]
 mod context_menu;
+#[path = "editor_hold.rs"]
+mod editor_hold;
 #[path = "editor_keys.rs"]
 mod editor_keys;
+#[path = "editor_refusal.rs"]
+mod editor_refusal;
 #[path = "failed_first_frame.rs"]
 mod failed_first_frame;
 #[path = "failed_page.rs"]

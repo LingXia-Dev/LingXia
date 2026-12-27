@@ -1,7 +1,10 @@
 //! Bounded host input messages. Called only on the owning View worker.
 use crate::{
     ViewSession,
-    text::input::{Edit, MAX_BATCH_EDITS, OffsetUnit},
+    text::{
+        caret::{Act, Motion, Toward, Unit},
+        input::{Edit, MAX_BATCH_EDITS, OffsetUnit},
+    },
 };
 use serde::Deserialize;
 
@@ -80,6 +83,11 @@ enum HostEdit {
         anchor: u32,
         focus: u32,
     },
+    Move {
+        unit: Unit,
+        toward: Toward,
+        act: Act,
+    },
     SelectAll,
     Composition {
         start: u32,
@@ -105,6 +113,7 @@ impl From<HostEdit> for Edit {
     fn from(edit: HostEdit) -> Self {
         match edit {
             HostEdit::Selection { anchor, focus } => Self::Selection { anchor, focus },
+            HostEdit::Move { unit, toward, act } => Self::Move(Motion { unit, toward, act }),
             HostEdit::SelectAll => Self::SelectAll,
             HostEdit::Composition { start, end } => Self::Composition { start, end },
             HostEdit::Replace {
@@ -164,9 +173,6 @@ pub(crate) fn parses(request: &str) -> bool {
 impl ViewSession {
     /// Returns JSON null for an expired connection or stale focus request.
     pub fn input_request(&mut self, request: &str) -> Result<String, String> {
-        if request.len() > MAX_PASTE_REQUEST_BYTES {
-            return Err("VIEW_INPUT: request budget exceeded".into());
-        }
         let size = request.len();
         let request: Request =
             serde_json::from_str(request).map_err(|_| "VIEW_INPUT: invalid host request")?;
@@ -251,6 +257,11 @@ impl ViewSession {
                 omitted,
             } => {
                 use crate::session::files;
+                if size > MAX_PASTE_REQUEST_BYTES {
+                    log::error!(target: "lingxia_view", "editor {identity} left out a paste of {size} bytes");
+                    let reply = self.edit_input(token, &identity, &[], false)?;
+                    return serde_json::to_string(&reply).map_err(|e| e.to_string());
+                }
                 let omitted = omitted.unwrap_or_default();
                 let files = files.unwrap_or_default();
                 files::check(&files)?;

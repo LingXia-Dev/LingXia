@@ -151,6 +151,7 @@ public class GpuFrameVectorsTest {
     static JSONObject rebuild(GpuFrame.InputEdit e) {
         switch (e.op()) {
             case GpuFrame.INPUT_EDIT_SELECTION: return GpuFrame.InputEdit.selection(e.anchor(), e.focus());
+            case GpuFrame.INPUT_EDIT_MOVE: return GpuFrame.InputEdit.move(e.unit(), e.toward(), e.act());
             case GpuFrame.INPUT_EDIT_COMPOSITION: return GpuFrame.InputEdit.composition(e.start(), e.end());
             case GpuFrame.INPUT_EDIT_REPLACE: return GpuFrame.InputEdit.replace(e.text(), e.cursor(), e.composing());
             case GpuFrame.INPUT_EDIT_FINISH_COMPOSITION: return GpuFrame.InputEdit.finishComposition();

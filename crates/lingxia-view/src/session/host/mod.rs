@@ -30,6 +30,7 @@ mod fetch;
 mod fonts;
 mod frame_stats;
 mod glide;
+mod held;
 #[cfg(feature = "hot-swap")]
 mod hot_swap;
 mod reorder;
@@ -432,6 +433,8 @@ struct Inner<A: PlatformAdapter> {
     /// Input resolved on the presented frame, oldest first; every worker frame runs it before
     /// it renders.
     input: Mutex<std::collections::VecDeque<dispatch::Queued<A>>>,
+    /// The newest input-method request that ran on the worker, by its number in `requests_sent`.
+    requests_ran: std::sync::atomic::AtomicU64,
     /// Set off the main thread when a park or reload is requested; the request itself runs later.
     stale: StaleMark,
     /// The View timers' stopwatch and wake; the worker reads it around every job.
@@ -501,6 +504,11 @@ struct Main<F> {
     wake_missed: bool,
     /// Input-method requests on the worker; their View changes land when they return.
     inputs_in_flight: u32,
+    /// How many input-method requests went to the worker.
+    requests_sent: u64,
+    /// The session's `text_changes` as of the newest reply, and of the last one the platform took.
+    text_changes: u64,
+    told_changes: u64,
     /// The newest input request serial the platform has a reply for.
     replied_input: u64,
     /// Bumped per queued input: a frame started before the latest one misses it.
@@ -553,6 +561,8 @@ struct Main<F> {
     pointer_held: Vec<dispatch::InputReport>,
     /// Queued activations whose result has not come back; automation waits for them.
     activating: u32,
+    /// Input waiting behind a key the page took.
+    key_hold: held::KeyHold,
     /// Automation `action`/`data` calls by id; `Some` once answered.
     automation_calls: std::collections::BTreeMap<u64, Option<Result<serde_json::Value, String>>>,
     /// An answered call settles once a frame started after its answer was seen presents.
@@ -816,6 +826,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 page: Mutex::new(None),
                 session_connection: Default::default(),
                 input: Mutex::new(Default::default()),
+                requests_ran: Default::default(),
                 stale: StaleMark(Default::default()),
                 timers: Mutex::new(Default::default()),
                 main: Mutex::new(Main {
@@ -851,6 +862,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     acked_flight: 0,
                     wake_missed: false,
                     inputs_in_flight: 0,
+                    requests_sent: 0,
+                    text_changes: 0,
+                    told_changes: 0,
                     replied_input: 0,
                     input_seq: 0,
                     next_prepared: None,
@@ -876,6 +890,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     pointer_busy: false,
                     pointer_held: Vec::new(),
                     activating: 0,
+                    key_hold: Default::default(),
                     automation_calls: Default::default(),
                     settle_after: Default::default(),
                     next_automation_call: 0,
@@ -999,6 +1014,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn set_visible(&self, visible: bool) {
         self.inner.main().refused_presents = 0;
         if !visible {
+            self.inner.drop_held_input();
             self.inner.main().hover_point = None;
             self.inner.main().cursor_point = None;
             self.inner.sync_cursor();
@@ -1653,6 +1669,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let page = self.inner.lifecycle.page();
         let (handled, effects) = self.inner.main().interaction.key(key, shift, repeat, page);
         self.inner.deliver(effects);
+        // Tab reveals its target first: what is typed behind it waits for that.
+        if handled && key == Key::Tab && self.inner.main().interaction.focus_pending() {
+            self.inner.hold_input();
+        }
         handled
     }
 
@@ -2848,6 +2868,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.styled_hover = None;
             main.styled_focus = (None, false);
             main.replied_input = 0;
+            (main.text_changes, main.told_changes) = (0, 0);
             main.interest.reset();
             main.autoclose.reset();
             main.webviews.reset();
@@ -2861,6 +2882,7 @@ impl<A: PlatformAdapter> Inner<A> {
         self.timers().reset();
         log::info!(target: "lingxia_view", "recovery cleared: the page reloads");
         self.adapter.recovery(None);
+        self.drop_held_input();
         self.adapter.reset();
         // A reload abandons what was entered: nothing to save.
         self.main().autofillable = false;
@@ -2958,6 +2980,7 @@ impl<A: PlatformAdapter> Inner<A> {
         };
         self.timers().reset();
         log::info!(target: "lingxia_view", "recovery cleared: the page is parked");
+        self.drop_held_input();
         self.adapter.recovery(None);
         self.adapter.clear_webviews();
         self.deliver(effects);
@@ -3002,6 +3025,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.images.clear();
             (effects, cancelled)
         };
+        self.drop_held_input();
         self.timers().reset();
         // Queued input never runs now, and its closures may hold this host: drop them here, as
         // its follow-up might never reach a main thread that is gone.
@@ -3267,6 +3291,7 @@ impl<A: PlatformAdapter> Inner<A> {
             (failure, effects, main.failure_repeats, repeated)
         };
         if failure.recovery.kind == FailureKind::Session {
+            self.drop_held_input();
             self.adapter.reset();
         }
         self.deliver(effects);

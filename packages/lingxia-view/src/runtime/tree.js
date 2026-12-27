@@ -12,7 +12,7 @@ import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
 import { hapticTurn, resetHaptic } from './haptic.js';
 import { pickerNode, pickerAnchor, hasPicker, resetPicker } from './picker.js';
-import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView } from './hooks.js';
+import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads, authorView, editorLeft } from './hooks.js';
 import { keysOf } from './keys.js';
 import { finishTopLayer, resetTopLayer, copyLayer, forgetGone } from './toplayer.js';
 import { resetSnaps } from './snap.js';
@@ -323,10 +323,11 @@ export function dispatch(handle, value, timeStamp, detail) {
   const previous = entry.isolated ? new Map(page.updates) : undefined;
   // The picker's state is not in cells.
   if (hasPicker()) page.invalidated = true;
+  let cancel = null;
   try {
     const epoch = actionEpochNow();
     hapticTurn(true);
-    const cancel = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : entry.kind === 'key' ? keyEvent(value, timeStamp) : null;
+    cancel = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : entry.kind === 'key' ? keyEvent(value, timeStamp) : null;
     const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
@@ -341,7 +342,10 @@ export function dispatch(handle, value, timeStamp, detail) {
       if (entry.isolated) report(message); else failHandler(message);
     });
     // The host inserts the pasted text, or edits with the key, unless the handler prevented it.
-    return cancel?.state.prevented ? 'prevented' : true;
+    if (cancel) return cancel.state.prevented ? 'prevented' : true;
+    // The text a bound editor is to show instead of the one it reported; marked, since it may be empty.
+    const left = entry.kind === 'text' ? editorLeft(entry.callback, value) : undefined;
+    return left === undefined ? true : `=${left}`;
   } catch (thrown) {
     const error = sited(thrown);
     reportHandlerFailure(entry.site, error);
@@ -350,10 +354,13 @@ export function dispatch(handle, value, timeStamp, detail) {
     page.updates.clear();
     resetHaptic();
     if (!entry.isolated && loudFailures()) throw error;
-    if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return true; }
+    // What it prevented before it threw stays prevented, as in a browser.
+    const ran = cancel?.state.prevented ? 'prevented' : true;
+    if (cancel) cancel.state.open = false;
+    if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return ran; }
     for (const [cell, kept] of previous) page.updates.set(cell, kept);
     report(error);
-    return true;
+    return ran;
   }
 }
 

@@ -3,9 +3,13 @@
 //! composition into the session's input protocol. The core may call in from any thread;
 //! window and IMM work runs on the page's thread.
 use crate::WindowsAdapter;
+use crate::keys::Held;
+use crate::view::Typed;
+use lingxia_view::interaction::held_input::HeldInput;
 use lingxia_view::interaction::ime::ReturnKey;
-use lingxia_view::platform::EditOutcome;
-use lingxia_view::session::host::{CaretState, FrameSnapshot, ViewHost, WeakViewHost};
+use lingxia_view::platform::{EditOutcome, Hold};
+use lingxia_view::session::host::{CaretState, FrameSnapshot, MenuAction, ViewHost, WeakViewHost};
+use lingxia_view::text::caret::{Act, CaretKey, Motion, Toward, Unit, motions};
 use serde_json::{Value, json};
 use std::sync::Mutex;
 
@@ -21,6 +25,8 @@ pub(crate) struct Mirror {
     composition: Option<(u32, u32)>,
     /// Edit batches the core has not answered; frames do not overwrite the mirror meanwhile.
     in_flight: u32,
+    /// The core answers where one of them put the selection; until then it is not known here.
+    moved: bool,
     multiline: bool,
     /// Return inserts a line break instead of submitting.
     newline: bool,
@@ -54,6 +60,7 @@ impl Mirror {
         self.anchor = anchor.min(end);
         self.focus = focus.min(end);
         self.composition = pair(&state["composition"]);
+        self.moved = false;
     }
 
     fn configure(&mut self, frame: &FrameSnapshot) {
@@ -107,13 +114,12 @@ impl Mirror {
     }
 
     fn replace_all(&mut self, text: &str) -> Vec<Value> {
-        let end = self.text.len();
         self.text = text.encode_utf16().collect();
         self.collapse(self.text.len());
         self.composition = None;
         vec![
             json!({"op": "finishComposition"}),
-            json!({"op": "selection", "anchor": 0, "focus": end}),
+            json!({"op": "selectAll"}),
             json!({"op": "replace", "text": text, "cursor": 1, "composing": false}),
         ]
     }
@@ -126,6 +132,15 @@ impl Mirror {
         self.anchor = anchor;
         self.focus = focus;
         edits.push(json!({"op": "selection", "anchor": anchor, "focus": focus}));
+        edits
+    }
+
+    fn select_all(&mut self) -> Vec<Value> {
+        let end = self.text.len() as u32;
+        let mut edits = self.select(0, end);
+        // The core knows how long the text is behind a deletion it has not answered.
+        edits.pop();
+        edits.push(json!({"op": "selectAll"}));
         edits
     }
 
@@ -164,57 +179,24 @@ impl Mirror {
         Some(edits)
     }
 
-    /// Backspace (`forward` false) or Delete: the selection, else one code point.
-    fn delete(&mut self, forward: bool) -> Option<Vec<Value>> {
-        let (start, end) = self.selection();
-        if start != end {
-            self.text.drain(start..end);
-            self.collapse(start);
-            self.composition = None;
-            return Some(vec![
-                json!({"op": "replace", "text": "", "cursor": 1, "composing": false}),
-            ]);
+    /// Caret keys: the core moves, extends or deletes on the lines it drew.
+    fn go(&mut self, motions: &[Motion]) -> Vec<Value> {
+        let mut edits = Vec::new();
+        if self.composition.take().is_some() {
+            edits.push(json!({"op": "finishComposition"}));
         }
-        let surrogate = |unit: u16| (0xDC00..0xE000).contains(&unit);
-        let (from, to) = if forward {
-            let next = *self.text.get(start)?;
-            let wide = (0xD800..0xDC00).contains(&next)
-                && self.text.get(start + 1).is_some_and(|&u| surrogate(u));
-            (start, start + 1 + usize::from(wide))
-        } else {
-            let previous = *self.text.get(start.checked_sub(1)?)?;
-            let wide = surrogate(previous) && start >= 2;
-            (start - 1 - usize::from(wide), start)
-        };
-        self.text.drain(from..to);
-        self.collapse(from);
-        self.composition = None;
-        let (before, after) = if forward { (0, 1) } else { (1, 0) };
-        Some(vec![json!({
-            "op": "deleteSurrounding", "before": before, "after": after, "codePoints": true,
-        })])
+        self.moved = true;
+        edits.extend(motions.iter().map(|motion| motion.edit()));
+        edits
     }
 
-    /// Move the focus to offset `to`; `extend` keeps the anchor.
-    fn move_caret(&mut self, to: usize, extend: bool) -> Vec<Value> {
-        let to = to.min(self.text.len()) as u32;
-        let anchor = if extend { self.anchor } else { to };
-        self.select(anchor, to)
+    fn history(&mut self, op: &str) -> Vec<Value> {
+        self.moved = true;
+        vec![json!({ "op": op })]
     }
 
-    /// The offset one code point from the focus.
-    fn step(&self, forward: bool) -> usize {
-        let focus = (self.focus as usize).min(self.text.len());
-        let low = |i: usize| {
-            self.text
-                .get(i)
-                .is_some_and(|u| (0xDC00..0xE000).contains(u))
-        };
-        if forward {
-            (focus + 1 + usize::from(low(focus + 1))).min(self.text.len())
-        } else {
-            focus.saturating_sub(1 + usize::from(focus >= 2 && low(focus - 1)))
-        }
+    fn delete_back(&mut self) -> Vec<Value> {
+        self.go(&[Motion::new(Unit::Character, Toward::Back, Act::Delete)])
     }
 }
 
@@ -233,6 +215,18 @@ struct State {
     blurred: Option<u64>,
     /// The high half of a character arriving as two `WM_CHAR`s.
     high: Option<u16>,
+    /// What was typed while it could not be told into which editor.
+    held: HeldInput<Typed>,
+    /// A copy waits for the selection a caret key leaves, or a key the page let pass for its turn.
+    settling: bool,
+    /// The key the page took, for what the window does with it should the page let it pass.
+    offered: Option<Typed>,
+}
+
+impl State {
+    fn waits(&self) -> bool {
+        self.focusing.is_some() || self.settling || self.held.waits()
+    }
 }
 
 /// What a key press does while an editor is connected.
@@ -258,11 +252,117 @@ impl Ime {
     pub(crate) fn connected(&self) -> bool {
         self.state().mirror.is_some()
     }
+
+    /// Whether what is typed now waits: behind a key the page took, or for an editor still
+    /// connecting.
+    pub(crate) fn waits(&self) -> bool {
+        self.state().waits()
+    }
+
+    pub(crate) fn hold_key(&self, vk: u16, repeat: bool, key: Typed) {
+        self.state().held.key(u32::from(vk), repeat, key);
+    }
+
+    pub(crate) fn hold_text(&self, text: Typed) {
+        self.state().held.text(text);
+    }
+
+    pub(crate) fn hold_composition(&self, composition: Typed) {
+        self.state().held.other(composition);
+    }
+
+    /// Whether the last key pressed waits, and so the character it types.
+    pub(crate) fn holds_key(&self) -> bool {
+        self.state().held.has_key()
+    }
+
+    pub(crate) fn key_up(&self, vk: u16) {
+        self.state().held.key_up(u32::from(vk));
+    }
+
+    pub(crate) fn keys_up(&self) {
+        self.state().held.keys_up();
+    }
+
+    pub(crate) fn offered(&self, key: Typed) {
+        self.state().offered = Some(key);
+    }
+
+    /// The key the page let pass; what waits may follow it.
+    pub(crate) fn take_offered(&self) -> Option<Typed> {
+        let mut state = self.state();
+        state.settling = false;
+        state.offered.take()
+    }
+
+    pub(crate) fn drop_held(&self) {
+        self.state().held.clear();
+    }
+
+    /// The next of what waits, once it may go on.
+    pub(crate) fn next(&self) -> Option<Typed> {
+        let mut state = self.state();
+        if state.focusing.is_some() || state.settling {
+            return None;
+        }
+        let editor = state.mirror.is_some();
+        state.held.next(editor)
+    }
+
+    /// Keeps a copy or cut until the core answers where the caret keys before it went.
+    pub(crate) fn settles_first(&self, vk: u16, ctrl: bool, key: impl FnOnce() -> Typed) -> bool {
+        let mut state = self.state();
+        let copies = ctrl && matches!(vk, 0x43 | 0x58);
+        let unsettled = |m: &Mirror| m.moved && m.in_flight > 0;
+        if !copies || !state.mirror.as_ref().is_some_and(unsettled) {
+            return false;
+        }
+        state.settling = true;
+        state.held.put_back(key());
+        true
+    }
 }
 
 fn host_of(adapter: &WindowsAdapter) -> Option<(Host, WeakViewHost<WindowsAdapter>)> {
     let weak = adapter.host.get()?.clone();
     Some((weak.upgrade()?, weak))
+}
+
+/// Input behind a key the page took waits as it came, then goes to the editor focused by then.
+pub(crate) fn hold(adapter: &WindowsAdapter, hold: Hold) {
+    {
+        let mut state = adapter.ime.state();
+        match hold {
+            Hold::Begin => state.held.hold(),
+            Hold::End => state.held.release(),
+            Hold::Drop => state.held.clear(),
+        }
+    }
+    if hold == Hold::End {
+        resume(adapter);
+    }
+}
+
+/// The page let the key it took pass: the window acts on it ahead of what waits.
+pub(crate) fn key_left(adapter: &WindowsAdapter) {
+    {
+        let mut state = adapter.ime.state();
+        if state.offered.is_none() {
+            return;
+        }
+        state.settling = true;
+    }
+    let hwnd = adapter.hwnd.load(std::sync::atomic::Ordering::Acquire);
+    adapter
+        .dispatcher
+        .post(Box::new(move || crate::view::key_left(hwnd)));
+}
+
+fn resume(adapter: &WindowsAdapter) {
+    let hwnd = adapter.hwnd.load(std::sync::atomic::Ordering::Acquire);
+    adapter
+        .dispatcher
+        .post(Box::new(move || crate::view::resume(hwnd)));
 }
 
 /// Send one `edit` batch for the connected editor and show its caret.
@@ -322,6 +422,10 @@ fn answered(host: &Host, reply: Option<String>) {
     });
     if let Some(Some(caret)) = settled {
         host.caret(true, Some(caret));
+    }
+    let settled = ime.mirror(|m| m.in_flight == 0).unwrap_or(true);
+    if settled && std::mem::take(&mut ime.state().settling) {
+        resume(host.adapter());
     }
     if reply["needsViewRender"].as_bool() == Some(true) {
         host.redraw();
@@ -410,6 +514,7 @@ pub(crate) fn focus(
         dispatcher.post(Box::new(move || {
             let Some(host) = weak.upgrade() else { return };
             host.adapter().ime.state().focusing = None;
+            resume(host.adapter());
             let reply: Value = reply
                 .and_then(|r| serde_json::from_str(&r).ok())
                 .unwrap_or_default();
@@ -559,6 +664,9 @@ pub(crate) fn reset(adapter: &WindowsAdapter) {
     state.mirror = None;
     state.blurred = None;
     state.focusing = None;
+    state.settling = false;
+    state.offered = None;
+    state.held.clear();
     drop(state);
     if let Some((host, _)) = host_of(adapter) {
         sync_os(&host);
@@ -586,7 +694,7 @@ pub(crate) fn character(host: &Host, unit: u16) -> bool {
     match unit {
         // Tab and Escape stay the page's: focus moves, overlays close.
         0x09 | 0x1B => false,
-        0x08 => edit(host, |m| m.delete(false)),
+        0x08 => edit(host, |m| Some(m.delete_back())),
         0x0D => {
             let newline = ime.mirror(|m| m.newline).unwrap_or(false);
             if newline {
@@ -616,70 +724,70 @@ pub(crate) fn character(host: &Host, unit: u16) -> bool {
     }
 }
 
-/// Page thread: a key press, by virtual key.
-pub(crate) fn key(host: &Host, vk: u16, shift: bool, ctrl: bool) -> KeyUse {
+/// What an editor makes of a key press.
+#[derive(Clone, Debug, PartialEq)]
+enum Pressed {
+    Caret(Vec<Motion>),
+    Menu(MenuAction),
+    /// Leave it to `WM_CHAR`.
+    Character,
+    Page,
+}
+
+fn pressed(vk: u16, held: Held) -> Pressed {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        VK_BACK, VK_DELETE, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SPACE,
+        VIRTUAL_KEY, VK_BACK, VK_DELETE, VK_DOWN, VK_END, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
+        VK_SPACE, VK_UP,
     };
-    let ime = &host.adapter().ime;
-    if !ime.connected() {
-        return KeyUse::Page;
+    let ctrl = held.command();
+    let caret = match VIRTUAL_KEY(vk) {
+        VK_LEFT => Some(CaretKey::Left),
+        VK_RIGHT => Some(CaretKey::Right),
+        VK_UP => Some(CaretKey::Up),
+        VK_DOWN => Some(CaretKey::Down),
+        VK_HOME => Some(CaretKey::Home),
+        VK_END => Some(CaretKey::End),
+        VK_DELETE => Some(CaretKey::Delete),
+        VK_BACK if ctrl => Some(CaretKey::Backspace),
+        _ => None,
+    };
+    if let Some(key) = caret {
+        return Pressed::Caret(motions(key, held.shift, ctrl));
     }
-    let taken = |done: bool| if done { KeyUse::Taken } else { KeyUse::Page };
     if ctrl {
-        return match vk {
-            0x41 => taken(edit(host, |m| Some(m.select(0, m.text.len() as u32)))),
-            0x43 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Copy,
-            )),
-            0x58 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Cut,
-            )),
-            0x56 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Paste,
-            )),
-            0x5A if shift => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Redo,
-            )),
-            0x5A => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Undo,
-            )),
-            0x59 => taken(menu_action(
-                host,
-                lingxia_view::session::host::MenuAction::Redo,
-            )),
-            _ => KeyUse::Page,
-        };
+        return Pressed::Menu(match vk {
+            0x41 => MenuAction::SelectAll,
+            0x43 => MenuAction::Copy,
+            0x58 => MenuAction::Cut,
+            0x56 => MenuAction::Paste,
+            0x5A if held.shift => MenuAction::Redo,
+            0x5A => MenuAction::Undo,
+            0x59 => MenuAction::Redo,
+            _ => return Pressed::Page,
+        });
     }
-    match vk {
-        v if v == VK_BACK.0 || v == VK_RETURN.0 || v == VK_SPACE.0 => KeyUse::Character,
-        v if v == VK_DELETE.0 => taken(edit(host, |m| m.delete(true))),
-        v if v == VK_LEFT.0 || v == VK_RIGHT.0 => {
-            let forward = v == VK_RIGHT.0;
-            taken(edit(host, |m| {
-                let (start, end) = m.selection();
-                let to = if !shift && start != end {
-                    if forward { end } else { start }
-                } else {
-                    m.step(forward)
-                };
-                Some(m.move_caret(to, shift))
-            }))
-        }
-        v if v == VK_HOME.0 => taken(edit(host, |m| Some(m.move_caret(0, shift)))),
-        v if v == VK_END.0 => taken(edit(host, |m| Some(m.move_caret(m.text.len(), shift)))),
-        _ => KeyUse::Page,
+    match VIRTUAL_KEY(vk) {
+        VK_BACK | VK_RETURN | VK_SPACE => Pressed::Character,
+        _ => Pressed::Page,
     }
 }
 
+/// Page thread: a key press, by virtual key.
+pub(crate) fn key(host: &Host, vk: u16, held: Held) -> KeyUse {
+    if !host.adapter().ime.connected() {
+        return KeyUse::Page;
+    }
+    let done = match pressed(vk, held) {
+        Pressed::Caret(motions) => edit(host, |m| Some(m.go(&motions))),
+        Pressed::Menu(action) => menu_action(host, action),
+        Pressed::Character => return KeyUse::Character,
+        Pressed::Page => false,
+    };
+    if done { KeyUse::Taken } else { KeyUse::Page }
+}
+
 /// An editor menu or shortcut action; false when no editor is connected.
-pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::MenuAction) -> bool {
-    use lingxia_view::session::host::MenuAction;
+pub(crate) fn menu_action(host: &Host, action: MenuAction) -> bool {
     let ime = &host.adapter().ime;
     let Some((selected, secure)) = ime.mirror(|m| (m.selected(), m.secure)) else {
         return false;
@@ -694,7 +802,7 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
                 return true;
             }
             if action == MenuAction::Cut {
-                edit(host, |m| m.delete(false));
+                edit(host, |m| Some(m.delete_back()));
             }
             true
         }
@@ -748,9 +856,9 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
                 Some(m.insert(&text))
             })
         }
-        MenuAction::SelectAll => edit(host, |m| Some(m.select(0, m.text.len() as u32))),
-        MenuAction::Undo => edit(host, |_| Some(vec![json!({"op": "undo"})])),
-        MenuAction::Redo => edit(host, |_| Some(vec![json!({"op": "redo"})])),
+        MenuAction::SelectAll => edit(host, |m| Some(m.select_all())),
+        MenuAction::Undo => edit(host, |m| Some(m.history("undo"))),
+        MenuAction::Redo => edit(host, |m| Some(m.history("redo"))),
     }
 }
 
@@ -891,22 +999,150 @@ mod os {
 
 #[cfg(test)]
 mod tests {
-    use super::Mirror;
+    use super::{CaretKey, Held, MenuAction, Mirror, Pressed, Typed, motions, pressed};
     use serde_json::json;
 
     fn mirror(text: &str, at: u32) -> Mirror {
         Mirror::new("field", 1, &json!({"text": text, "selection": [at, at]}))
     }
 
+    fn typed(state: &mut super::State) -> Vec<char> {
+        std::iter::from_fn(|| state.held.next(true))
+            .map(|typed| match typed {
+                Typed::Char { unit, .. } => char::from_u32(u32::from(unit)).unwrap(),
+                _ => '-',
+            })
+            .collect()
+    }
+
     #[test]
-    fn backspace_after_an_astral_character_removes_both_of_its_units() {
-        let mut m = mirror("a😀", 3);
-        let edits = m.delete(false).unwrap();
-        assert_eq!(String::from_utf16_lossy(&m.text), "a");
-        assert_eq!((m.anchor, m.focus), (1, 1));
-        // One code point, so the core deletes the same span it holds.
-        assert_eq!(edits[0]["codePoints"], json!(true));
-        assert_eq!(edits[0]["before"], json!(1));
+    fn caret_keys_are_sent_as_the_core_s_moves() {
+        let sent = |key, shift, ctrl| {
+            let mut m = mirror("one two", 7);
+            let edits = m.go(&motions(key, shift, ctrl));
+            assert!(m.moved, "the selection is the core's to tell");
+            let word = |edit: &serde_json::Value, key: &str| edit[key].as_str().unwrap().to_owned();
+            edits
+                .iter()
+                .map(|edit| {
+                    ["unit", "toward", "act"]
+                        .map(|key| word(edit, key))
+                        .join(" ")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        assert_eq!(sent(CaretKey::Up, false, false), "line back move");
+        assert_eq!(sent(CaretKey::Down, true, false), "line forward extend");
+        assert_eq!(sent(CaretKey::Left, false, true), "word left move");
+        assert_eq!(sent(CaretKey::Home, false, false), "lineEdge back move");
+        assert_eq!(sent(CaretKey::End, false, true), "text forward move");
+        assert_eq!(sent(CaretKey::Backspace, false, true), "word back delete");
+        assert_eq!(
+            sent(CaretKey::Delete, false, false),
+            "character forward delete"
+        );
+        assert_eq!(
+            sent(CaretKey::Down, false, true),
+            "paragraph forward move, character forward move"
+        );
+    }
+
+    #[test]
+    fn a_letter_typed_right_after_a_caret_key_is_sent_after_it() {
+        let mut m = mirror("one two", 7);
+        let mut edits = m.go(&motions(CaretKey::Up, false, false));
+        edits.extend(m.insert("x"));
+        let ops: Vec<_> = edits
+            .iter()
+            .map(|edit| edit["op"].as_str().unwrap())
+            .collect();
+        assert_eq!(ops, ["move", "replace"]);
+    }
+
+    #[test]
+    fn select_all_behind_an_unanswered_deletion_leaves_the_length_to_the_core() {
+        let mut m = mirror("abc", 3);
+        m.delete_back();
+        assert_eq!(m.select_all(), [json!({"op": "selectAll"})]);
+        let ops = |edits: Vec<serde_json::Value>| {
+            let ops = edits
+                .iter()
+                .map(|edit| edit["op"].as_str().unwrap().to_owned());
+            ops.collect::<Vec<_>>()
+        };
+        m.delete_back();
+        assert_eq!(
+            ops(m.replace_all("x")),
+            ["finishComposition", "selectAll", "replace"]
+        );
+    }
+
+    #[test]
+    fn altgr_types_its_letter_and_ctrl_commands() {
+        let ctrl = Held {
+            ctrl: true,
+            ..Held::default()
+        };
+        let altgr = Held { alt: true, ..ctrl };
+        for (key, action) in [
+            (0x41, MenuAction::SelectAll),
+            (0x43, MenuAction::Copy),
+            (0x58, MenuAction::Cut),
+            (0x56, MenuAction::Paste),
+            (0x5A, MenuAction::Undo),
+            (0x59, MenuAction::Redo),
+        ] {
+            assert_eq!(pressed(key, ctrl), Pressed::Menu(action));
+            assert_eq!(pressed(key, altgr), Pressed::Page, "its character follows");
+        }
+        let shifted = Held {
+            shift: true,
+            ..ctrl
+        };
+        assert_eq!(pressed(0x5A, shifted), Pressed::Menu(MenuAction::Redo));
+    }
+
+    #[test]
+    fn typing_waits_for_the_editor_that_connects() {
+        let ime = super::Ime::default();
+        assert!(!ime.waits(), "typing alone never waits");
+        ime.state().focusing = Some("next".into());
+        ime.state().held.hold();
+        assert!(ime.waits());
+        for unit in ['a', 'b'] {
+            ime.hold_text(Typed::Char {
+                unit: unit as u16,
+                lparam: 0,
+            });
+        }
+        ime.state().held.release();
+        assert!(ime.next().is_none(), "the editor is still connecting");
+        ime.state().focusing = None;
+        ime.state().mirror = Some(mirror("", 0));
+        assert_eq!(typed(&mut ime.state()), ['a', 'b']);
+        assert!(!ime.waits());
+    }
+
+    #[test]
+    fn a_copy_behind_a_caret_key_waits_for_the_selection_it_leaves() {
+        let ime = super::Ime::default();
+        let mut editor = mirror("one two", 7);
+        editor.go(&motions(CaretKey::Left, true, true));
+        editor.in_flight = 1;
+        ime.state().mirror = Some(editor);
+        let copy = || Typed::Char {
+            unit: 'c' as u16,
+            lparam: 0,
+        };
+        assert!(
+            !ime.settles_first(0x43, false, copy),
+            "a plain C is a letter"
+        );
+        assert!(ime.settles_first(0x43, true, copy));
+        assert!(ime.next().is_none());
+        ime.state().settling = false;
+        assert_eq!(typed(&mut ime.state()), ['c']);
     }
 
     #[test]

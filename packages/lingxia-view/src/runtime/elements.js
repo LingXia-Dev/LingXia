@@ -6,7 +6,7 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead, pageSized } from './hooks.js';
+import { cellOf, editorEcho, editorChange, local, envOf, scopedSizeClass, noteViewportRead, pageSized } from './hooks.js';
 import { attachRef, editorRequest, layoutReached, scrollRequest } from './element.js';
 import { located, hostFailure } from './errors.js';
 import { pageFamily } from './fonts.js';
@@ -181,7 +181,8 @@ function bind(tag, element, props, identity) {
     // The cell takes each change first; a handler beside it hears the change after and may rewrite the cell.
     const binding = props.bind, heard = props[event];
     props.value = binding.value;
-    props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    props[event] = tag === 'input' || tag === 'textarea' ? editorChange(binding, heard)
+      : heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
     return binding;
   } else if (props.defaultValue !== undefined && !nativeDefaultTags.has(tag)) {
     if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);

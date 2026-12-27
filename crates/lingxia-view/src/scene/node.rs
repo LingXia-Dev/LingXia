@@ -544,6 +544,9 @@ pub struct InputSnapshot {
     pub edit_token: Option<u64>,
     pub geometry: Option<InputGeometry>,
     pub scroll_offset: [f32; 2],
+    /// `scroll_offset` holds though it leaves the caret out of view.
+    #[serde(skip)]
+    pub scrolled: bool,
     /// The platform keyboard's configuration, decided from the fields above.
     pub ime: crate::interaction::ime::ImeConfig,
     /// The focused editor should bring up the keyboard; false for a focus the page
