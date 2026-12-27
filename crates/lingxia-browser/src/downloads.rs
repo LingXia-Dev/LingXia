@@ -10,10 +10,16 @@ use crate::tabs::{
 use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
 use lingxia_transfer::network::BrowserNetwork;
+use lingxia_transfer::runtime::{
+    BROWSER_DOWNLOAD_EVENT_COMPLETED, BROWSER_DOWNLOAD_EVENT_FAILED,
+    BROWSER_DOWNLOAD_EVENT_STARTED, DOWNLOAD_CANCELED_ERROR,
+};
 use lingxia_webview::DownloadRequest;
+use lxapp::feedback::{FeedbackPosition, FeedbackToast, FeedbackTone};
 use lxapp::{LxApp, publish_app_event};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use uuid::Uuid;
 
 fn download_network() -> &'static std::sync::Mutex<BrowserNetwork> {
@@ -85,7 +91,61 @@ fn task_network(
     }
 }
 
-fn publish_browser_download_event(event_name: &str, payload: serde_json::Value) {
+/// The toast for an event of a download. `file_name` holds the name from the start, since a
+/// failure does not carry it.
+fn notice(
+    file_name: &mut Option<String>,
+    event_name: &str,
+    payload: &serde_json::Value,
+) -> Option<FeedbackToast> {
+    if let Some(name) = payload["fileName"].as_str() {
+        *file_name = Some(name.to_string());
+    }
+    let (key, word, tone) = match event_name {
+        BROWSER_DOWNLOAD_EVENT_STARTED => {
+            ("browser.downloading", "Downloading", FeedbackTone::Neutral)
+        }
+        BROWSER_DOWNLOAD_EVENT_COMPLETED => {
+            ("browser.downloaded", "Downloaded", FeedbackTone::Success)
+        }
+        // Who stopped it knows.
+        BROWSER_DOWNLOAD_EVENT_FAILED if payload["error"] != DOWNLOAD_CANCELED_ERROR => (
+            "browser.download_failed",
+            "Download failed",
+            FeedbackTone::Danger,
+        ),
+        _ => return None,
+    };
+    let word = lingxia_platform::i18n::text(key, word);
+    Some(FeedbackToast {
+        title: match file_name {
+            Some(name) => format!("{word} · {name}"),
+            None => word,
+        },
+        tone,
+        loading: event_name == BROWSER_DOWNLOAD_EVENT_STARTED,
+        modal: false,
+        position: FeedbackPosition::Bottom,
+        duration: Some(Duration::from_secs(2)),
+    })
+}
+
+fn publish_browser_download_event(
+    file_name: &mut Option<String>,
+    event_name: &str,
+    payload: serde_json::Value,
+) {
+    // The desktops show downloads in the bar of the window.
+    if cfg!(any(
+        target_os = "android",
+        target_os = "ios",
+        target_env = "ohos"
+    )) && let Some(toast) = notice(file_name, event_name, &payload)
+        && let Some(layer) = lxapp::feedback::feedback_layer()
+        && let Err(error) = layer.toast(BUILTIN_BROWSER_APPID, toast)
+    {
+        lxapp::warn!("[InternalBrowser] no notice of a download: {}", error);
+    }
     let payload_str = Some(payload.to_string());
     let _ = publish_app_event(BUILTIN_BROWSER_APPID, event_name, payload_str);
 }
@@ -129,11 +189,12 @@ pub(crate) async fn browser_download_resource(
                 &url,
                 &error.to_string(),
             );
-            publish_browser_download_event(event_name, payload);
+            publish_browser_download_event(&mut None, event_name, payload);
             return;
         }
     };
     let tab_id_for_event = tab_id.clone();
+    let mut file_name = None;
 
     let result = transfer::runtime::run_browser_download_task(
         task,
@@ -153,7 +214,7 @@ pub(crate) async fn browser_download_resource(
                     err
                 );
             }
-            publish_browser_download_event(event_name, payload);
+            publish_browser_download_event(&mut file_name, event_name, payload);
         },
     )
     .await;
@@ -165,7 +226,7 @@ pub(crate) async fn browser_download_resource(
         lxapp::warn!(
             "[InternalBrowser] download task failed tab_id={} url={} reason={}",
             tab_id,
-            err.url,
+            lingxia_webview::url_without_address(&err.url),
             err.error
         );
     }
@@ -251,6 +312,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
     let owner_clone = owner.clone();
     let task_id_owned = task_id.to_string();
     let tab_id = record.tab_id.clone();
+    let mut file_name = Some(record.file_name.clone());
 
     rong::RongExecutor::global().spawn(async move {
         let result = transfer::runtime::run_browser_download_task(
@@ -271,7 +333,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
                         err
                     );
                 }
-                publish_browser_download_event(event_name, payload);
+                publish_browser_download_event(&mut file_name, event_name, payload);
             },
         )
         .await;
@@ -283,7 +345,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
             lxapp::warn!(
                 "[InternalBrowser] retry download task failed task_id={} url={} reason={}",
                 task_id_owned,
-                err.url,
+                lingxia_webview::url_without_address(&err.url),
                 err.error
             );
         }
@@ -360,8 +422,9 @@ pub(crate) fn start_native_browser_download(
 
 #[cfg(test)]
 mod tests {
-    use super::start_native_browser_download;
+    use super::*;
     use crate::tabs;
+    use serde_json::json;
 
     #[test]
     fn a_menu_of_the_shell_downloads_nothing_from_a_sign_in() {
@@ -380,5 +443,54 @@ mod tests {
         let refused = start(&tab_id).unwrap_err();
         assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
         tabs::lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn a_download_is_told_at_its_start_and_end_but_not_when_the_person_stopped_it() {
+        let mut file = None;
+        let mut told = |event: &str, payload| {
+            notice(&mut file, event, &payload).map(|toast| (toast.title, toast.tone, toast.loading))
+        };
+        let titled = |title: &str, tone, loading| Some((title.to_string(), tone, loading));
+        assert_eq!(
+            told(
+                BROWSER_DOWNLOAD_EVENT_FAILED,
+                json!({ "error": "no route" })
+            ),
+            titled("Download failed", FeedbackTone::Danger, false),
+            "failed before it had a name"
+        );
+        assert_eq!(
+            told(
+                BROWSER_DOWNLOAD_EVENT_STARTED,
+                json!({ "fileName": "a.pdf" })
+            ),
+            titled("Downloading · a.pdf", FeedbackTone::Neutral, true)
+        );
+        assert_eq!(
+            told("BrowserDownloadProgress", json!({ "downloadedBytes": 1 })),
+            None
+        );
+        assert_eq!(
+            told(
+                BROWSER_DOWNLOAD_EVENT_FAILED,
+                json!({ "error": DOWNLOAD_CANCELED_ERROR })
+            ),
+            None
+        );
+        assert_eq!(
+            told(
+                BROWSER_DOWNLOAD_EVENT_FAILED,
+                json!({ "error": "no route" })
+            ),
+            titled("Download failed · a.pdf", FeedbackTone::Danger, false)
+        );
+        assert_eq!(
+            told(
+                BROWSER_DOWNLOAD_EVENT_COMPLETED,
+                json!({ "fileName": "a.pdf" })
+            ),
+            titled("Downloaded · a.pdf", FeedbackTone::Success, false)
+        );
     }
 }

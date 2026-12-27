@@ -136,6 +136,10 @@ browser:
   new_tab: "新建标签页"
   tabs: "标签页"
   downloads: "下载"
+  # The name of the file follows.
+  downloading: "正在下载"
+  downloaded: "已下载"
+  download_failed: "下载失败"
   settings: "设置"
   # A site asks for the camera, the microphone or the place; the title names the site.
   ask_camera: "此网站想使用相机。"
@@ -157,6 +161,7 @@ browser:
   copy_link_address: "复制链接"
   copy_image: "复制图片"
   download_image: "下载图片"
+  image_not_copied: "无法复制图片"
 
 # 下拉刷新的读屏播报（移动端原生壳）
 pull_refresh:

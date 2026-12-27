@@ -37,6 +37,14 @@ struct Dialog {
     reply: oneshot::Sender<Answer>,
 }
 
+fn is_host(appid: &str) -> bool {
+    #[cfg(feature = "browser-runtime")]
+    if appid == lingxia_browser::BUILTIN_BROWSER_APPID {
+        return true;
+    }
+    appid.is_empty()
+}
+
 #[derive(Default)]
 pub(crate) struct WindowFeedback {
     toast: Option<Toast>,
@@ -50,15 +58,22 @@ impl WindowFeedback {
         self.next_key
     }
 
-    /// Replaces the toast showing; returns its key for the timer.
-    pub fn toast(&mut self, appid: &str, request: ToastRequest) -> u64 {
+    /// Replaces the toast showing; returns its key for the timer. A notice of the
+    /// host or its browser leaves an app's that blocks taps or stays until the app hides it: `None`.
+    pub fn toast(&mut self, appid: &str, request: ToastRequest) -> Option<u64> {
+        let held = self.toast.as_ref().is_some_and(|toast| {
+            !is_host(&toast.appid) && (toast.request.modal || toast.request.duration.is_none())
+        });
+        if is_host(appid) && held {
+            return None;
+        }
         let key = self.key();
         self.toast = Some(Toast {
             key,
             appid: appid.to_string(),
             request,
         });
-        key
+        Some(key)
     }
 
     /// Hides `appid`'s toast, the one with `key` when given; true when one went.

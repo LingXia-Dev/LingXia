@@ -136,6 +136,10 @@ browser:
   new_tab: "New Tab"
   tabs: "Tabs"
   downloads: "Downloads"
+  # The name of the file follows.
+  downloading: "Downloading"
+  downloaded: "Downloaded"
+  download_failed: "Download failed"
   settings: "Settings"
   # A site asks for the camera, the microphone or the place; the title names the site.
   ask_camera: "This site wants to use your camera."
@@ -157,6 +161,7 @@ browser:
   copy_link_address: "Copy Link"
   copy_image: "Copy Image"
   download_image: "Download Image"
+  image_not_copied: "Couldn't copy the image"
 
 # Pull-to-refresh screen-reader announcements (native shells)
 pull_refresh:
