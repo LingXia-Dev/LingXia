@@ -1,6 +1,5 @@
 package com.lingxia.example.lxapp
 
-import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
@@ -21,12 +20,5 @@ class MainActivity : AppCompatActivity() {
         Lingxia.quickStart(this)
 
         Log.d(TAG, "Lingxia is ready")
-    }
-
-    // A link that arrives while this activity is on top lands here.
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        Lingxia.handleAppLink(intent)
     }
 }

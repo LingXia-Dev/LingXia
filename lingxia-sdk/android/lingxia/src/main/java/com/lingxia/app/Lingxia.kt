@@ -108,6 +108,15 @@ object Lingxia {
         deliverAppLinks: Boolean = true,
     ) {
         appLinkDeliveryEnabled = deliverAppLinks
+        activity.addOnNewIntentListener { intent ->
+            // A link can arrive while startup still waits for the native handler.
+            if (deliverAppLinks && LxApp.homeAppId == null &&
+                intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "https"
+            ) {
+                activity.setIntent(intent)
+            }
+            handleAppLink(intent)
+        }
         if (LxApp.homeAppId != null) {
             // Warm relaunch: the runtime is up; resume the live app, else open home.
             openHomeFrom(activity)
@@ -597,14 +606,14 @@ object Lingxia {
     /**
      * Hands an inbound https Intent to the runtime.
      *
-     * The SDK calls this for every activity it sees created. An Intent the runtime accepted is
+     * The SDK calls this at activity creation and for new Intents on the launcher. An accepted Intent is
      * not delivered again; one it could not take yet (`-1`) stays deliverable. Nothing is
      * delivered when the host started with `deliverAppLinks = false`.
      */
     @JvmStatic
     fun handleAppLink(intent: Intent?) {
         com.lingxia.lxapp.DevPairingManager.handleIntent(intent)
-        if (!appLinkDeliveryEnabled) return
+        if (!appLinkDeliveryEnabled || LxApp.homeAppId == null) return
         val data = intent?.data ?: return
         if (intent.action != Intent.ACTION_VIEW || data.scheme != "https") return
         if (intent.getBooleanExtra(APPLINK_CONSUMED_EXTRA, false)) return
