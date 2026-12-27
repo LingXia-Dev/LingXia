@@ -571,6 +571,7 @@ interface BrowserTabEntry {
  */
 @Component
 export struct LxAppBrowser {
+  @StorageProp('lxDisplayLanguage') languageRevision: number = 0;
   @State private isVisible: boolean = false;
   // The displayable tabs (one mounted `Web` each); only the active one shows.
   @State private tabEntries: Array<BrowserTabEntry> = [];
@@ -1340,6 +1341,7 @@ export struct LxAppBrowser {
               .width(32)
               .height(32)
               .margin({ right: 4 })
+              .accessibilityText(this.named('lx_common_refresh'))
               .onClick(() => {
                 const controller = this.activeController();
                 if (!controller) {
@@ -1369,6 +1371,7 @@ export struct LxAppBrowser {
             .width(40)
             .height(36)
             .enabled(this.canGoBack)
+            .accessibilityText(this.named('lx_common_back'))
             .onClick(() => {
               const controller = this.activeController();
               if (!controller) {
@@ -1389,6 +1392,7 @@ export struct LxAppBrowser {
             .width(40)
             .height(36)
             .enabled(this.canGoForward)
+            .accessibilityText(this.named('lx_common_forward'))
             .onClick(() => {
               const controller = this.activeController();
               if (!controller) {
@@ -1409,6 +1413,7 @@ export struct LxAppBrowser {
               .padding(8)
               .width(40)
               .height(36)
+              .accessibilityText(this.named('lx_common_refresh'))
               .onClick(() => {
                 const controller = this.activeController();
                 if (!controller) {
@@ -1431,6 +1436,8 @@ export struct LxAppBrowser {
             }
             .width(40)
             .height(36)
+            .accessibilityGroup(true)
+            .accessibilityText(this.named('lx_browser_new_tab'))
             .onClick(() => {
               this.closeMenus();
               LxAppBrowserManager.openNewTab();
@@ -1465,6 +1472,8 @@ export struct LxAppBrowser {
           }
           .width(40)
           .height(36)
+          .accessibilityGroup(true)
+          .accessibilityText(this.named('lx_browser_tabs'))
           .onClick(() => {
             this.toggleTabSwitcher();
           })
@@ -1476,6 +1485,8 @@ export struct LxAppBrowser {
             }
             .width(40)
             .height(36)
+            .accessibilityGroup(true)
+            .accessibilityText(this.named('lx_capsule_more'))
             .onClick(() => {
               this.toggleOverflowMenu();
             })
@@ -1488,6 +1499,7 @@ export struct LxAppBrowser {
             .padding(8)
             .width(40)
             .height(36)
+            .accessibilityText(this.named('lx_common_close'))
             .onClick(() => {
               LxAppBrowserManager.hide();
             })
@@ -1517,6 +1529,11 @@ export struct LxAppBrowser {
 
   private contentBottomInset(): number {
     return this.bottomBarHeight();
+  }
+
+  /** What the screen reader calls a button; reading the revision has it follow the app's language. */
+  private named(name: string): string {
+    return this.languageRevision >= 0 ? localizedString(getContext(this).resourceManager, name) : '';
   }
 
   private tabCountLabel(): string {
@@ -1618,6 +1635,8 @@ export struct LxAppBrowser {
             }
               .width(40)
               .height(36)
+              .accessibilityGroup(true)
+              .accessibilityText(this.named('lx_browser_new_tab'))
               .onClick(() => {
                 this.toggleTabSwitcher();
                 LxAppBrowserManager.openNewTab();
@@ -1649,6 +1668,7 @@ export struct LxAppBrowser {
                   .padding(10)
                   .width(36)
                   .height(36)
+                  .accessibilityText(this.named('lx_surface_close'))
                   .onClick(() => {
                     this.closeTabFromSwitcher(row.tabId);
                   })
