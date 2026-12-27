@@ -323,17 +323,17 @@
         "canvas": {
           "type": "string",
           "minLength": 1,
-          "description": "The floor a page stands on, and the native floor under it."
+          "description": "The floor of a page that does not float, and the native floor under it."
         },
         "surface": {
           "type": "string",
           "minLength": 1,
-          "description": "What lies on the page floor: cards, cells, fields and bars."
+          "description": "What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color."
         },
         "surface-raised": {
           "type": "string",
           "minLength": 1,
-          "description": "Raised cards and panels that stay in the page."
+          "description": "Raised cards and panels that stay in the page. On `surface-overlay` it has that color."
         },
         "surface-sunken": {
           "type": "string",
@@ -433,7 +433,7 @@
         "scrim": {
           "type": "string",
           "minLength": 1,
-          "description": "Modal backdrop, translucent; a pack without it takes a near-black of its own neutral."
+          "description": "Modal backdrop, translucent; a theme without it takes a near-black of its own neutral."
         },
         "chart-1": {
           "type": "string",
@@ -478,7 +478,7 @@
         "media": {
           "type": "string",
           "minLength": 1,
-          "description": "Translucent dock over video and images; the same in both appearances; a pack without it takes a near-black of its own neutral."
+          "description": "Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral."
         },
         "on-media": {
           "type": "string",
@@ -488,7 +488,7 @@
         "surface-overlay": {
           "type": "string",
           "minLength": 1,
-          "description": "Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark."
+          "description": "Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark."
         },
         "knob": {
           "type": "string",
@@ -513,7 +513,7 @@
         "media-canvas": {
           "type": "string",
           "minLength": 1,
-          "description": "The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a pack without it takes a near-black of its own neutral."
+          "description": "The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral."
         },
         "info": {
           "type": "string",

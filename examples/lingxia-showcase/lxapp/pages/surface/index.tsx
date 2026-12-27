@@ -19,7 +19,7 @@ export function render({ data, actions }: View) {
       ? t('surface.introFloat')
       : t('surface.introPage');
   return (
-    <page title={t('title.surface')} data-testid="surface-page" className="bg-canvas text-text">
+    <page title={t('title.surface')} data-testid="surface-page">
       <scroll data-testid="surface-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <text className="text-sm text-muted text-center line-clamp-3">{intro}</text>

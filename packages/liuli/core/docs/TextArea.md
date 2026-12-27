@@ -189,7 +189,7 @@ export function CheckedOnLeave() {
 - `className`: Classes for the field column.
 - `controlClassName`: Classes for the bordered box.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
+- Color roles it paints with, set by the theme: `accent`, `danger`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 

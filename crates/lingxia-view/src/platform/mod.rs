@@ -32,6 +32,9 @@ pub struct FrameEnvironment {
     pub value: crate::protocol::env::Environment,
     /// A tab bar floating over the page, logical pixels: the page draws its material in this shape.
     pub tab_bar: Option<ChromeShape>,
+    /// The page lies over others, as a sheet, drawer or dialog, which picks the floor it takes
+    /// without a background of its own.
+    pub floats: bool,
 }
 
 /// Host chrome over the page: its box `[x, y, width, height]` from the surface's top left,

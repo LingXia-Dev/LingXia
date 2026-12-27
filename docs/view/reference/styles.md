@@ -231,59 +231,60 @@ Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:
 
 Any CSS color is accepted where a color is; a theme role, optionally with an alpha percent (`accent/12`), follows
 the theme. The utility drops a `text-`
-prefix (`text-muted`, not `text-text-muted`). The theme pack resolves each role per appearance and proves the
-listed contrast minimums. `defaultPalette` from `@lingxia/view/theme` holds the default pack resolved for light,
+prefix (`text-muted`, not `text-text-muted`). The theme resolves each role per appearance and proves the
+listed contrast minimums. `defaultPalette` from `@lingxia/view/theme` holds the default theme resolved for light,
 dark, `high-contrast-light` and `high-contrast-dark`, derived accent roles included, for proving contrast in code.
 In TypeScript a role is `ColorRole`, an app color `AppColor` (`app.<name>`), and any color `Color`. A theme's own `colors` add
 role-shaped classes and `app.<name>` values beside the roles.
 
-A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the
-authored ones and the accent seed, unless a pack sets them.
+A theme writes the authored roles. Fixed roles are the same in every theme, and derived roles are computed from the
+authored ones and the accent seed, unless a theme sets them.
 
-`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it, and its
-floor is `canvas`.
+`shell`, the ground a product draws around pages, belongs to the host's theme: a page cannot name it.
+A page's floor is `canvas`. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there
+a `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window.
 
 | Role | Set by | Minimum contrast | Use |
 | --- | --- | --- | --- |
-| `canvas` | the pack |  | The floor a page stands on, and the native floor under it. |
-| `surface` | the pack |  | What lies on the page floor: cards, cells, fields and bars. |
-| `surface-raised` | the pack |  | Raised cards and panels that stay in the page. |
-| `surface-sunken` | the pack |  | Inset fields and grouped backgrounds. |
-| `line` | the pack | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
-| `text` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
-| `text-muted` | the pack | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
-| `text-faint` | the pack | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
+| `canvas` | the theme |  | The floor of a page that does not float, and the native floor under it. |
+| `surface` | the theme |  | What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color. |
+| `surface-raised` | the theme |  | Raised cards and panels that stay in the page. On `surface-overlay` it has that color. |
+| `surface-sunken` | the theme |  | Inset fields and grouped backgrounds. |
+| `line` | the theme | 1.2:1 on `surface`, 1.1:1 on `canvas`, 1.1:1 on `surface-sunken`, 1.1:1 on `surface-raised` | Decorative separators and card borders; interactive boundaries use line-strong. |
+| `text` | the theme | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `selection`, 4.5:1 on `surface-overlay`, 4.5:1 on `accent-soft`, 4.5:1 on `danger-soft`, 4.5:1 on `success-soft`, 4.5:1 on `warning-soft`, 4.5:1 on `info-soft`, 4.5:1 on `hue-1-soft`, 4.5:1 on `hue-2-soft`, 4.5:1 on `hue-3-soft`, 4.5:1 on `hue-4-soft`, 4.5:1 on `hue-5-soft`, 4.5:1 on `hue-6-soft`, 4.5:1 on `hue-7-soft`, 4.5:1 on `hue-8-soft` | Body text. |
+| `text-muted` | the theme | 4.5:1 on `canvas`, 4.5:1 on `surface`, 4.5:1 on `surface-raised`, 4.5:1 on `surface-sunken`, 4.5:1 on `surface-overlay` | Secondary text. |
+| `text-faint` | the theme | 3:1 on `surface`, 3:1 on `surface-overlay` | Disabled text and decorative marks; never words to read, which take `text-muted`. |
 | `accent` | derived | 4.5:1 on `surface`, 4.5:1 on `canvas`, 4.5:1 on `surface-raised` | Primary actions, selection, links and text buttons: reads as text on canvas and surface. |
 | `on-accent` | derived | 4.5:1 on `accent` | Text and icons on accent. |
 | `accent-soft` | derived |  | Tinted containers and selected rows. |
 | `on-accent-soft` | derived | 4.5:1 on `accent-soft` | Text on accent-soft. |
-| `danger` | the pack | 3:1 on `surface` | Destructive actions and errors. |
+| `danger` | the theme | 3:1 on `surface` | Destructive actions and errors. |
 | `on-danger` | derived | 4.5:1 on `danger` | Text and icons on danger. |
 | `danger-soft` | derived |  | Error containers; text on it uses text. |
-| `success` | the pack | 3:1 on `surface` | Success state. |
+| `success` | the theme | 3:1 on `surface` | Success state. |
 | `on-success` | derived | 4.5:1 on `success` | Text and icons on success. |
 | `success-soft` | derived |  | Success containers; text on it uses text. |
-| `warning` | the pack | 3:1 on `surface` | Warning state. |
+| `warning` | the theme | 3:1 on `surface` | Warning state. |
 | `on-warning` | derived | 4.5:1 on `warning` | Text and icons on warning. |
 | `warning-soft` | derived |  | Warning containers; text on it uses text. |
 | `focus` | derived | 3:1 on `surface`, 3:1 on `canvas` | Focus ring. |
-| `scrim` | fixed |  | Modal backdrop, translucent; a pack without it takes a near-black of its own neutral. |
+| `scrim` | fixed |  | Modal backdrop, translucent; a theme without it takes a near-black of its own neutral. |
 | `chart-1` | derived | 3:1 on `surface`, 3:1 on `canvas` | First categorical series; text in it is moved until it reads. |
 | `chart-2` | derived | 3:1 on `surface`, 3:1 on `canvas` | Second categorical series; text in it is moved until it reads. |
 | `chart-3` | derived | 3:1 on `surface`, 3:1 on `canvas` | Third categorical series; text in it is moved until it reads. |
 | `chart-4` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fourth categorical series; text in it is moved until it reads. |
 | `chart-5` | derived | 3:1 on `surface`, 3:1 on `canvas` | Fifth categorical series; text in it is moved until it reads. |
-| `line-strong` | the pack | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
+| `line-strong` | the theme | 3:1 on `surface`, 3:1 on `canvas` | Interactive boundaries: editor borders and control outlines. |
 | `selection` | derived | 3:1 on `surface`, 3:1 on `canvas` | Selected-text background, from the accent's soft tone. |
 | `shadow` | fixed |  | Elevation shadow ink; `shadow-*` layers take it at their alpha. |
-| `media` | fixed |  | Translucent dock over video and images; the same in both appearances; a pack without it takes a near-black of its own neutral. |
+| `media` | fixed |  | Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral. |
 | `on-media` | fixed | 4.5:1 on `media`, 4.5:1 on `media-canvas` | Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`). |
-| `surface-overlay` | derived |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark. |
+| `surface-overlay` | derived |  | Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark. |
 | `knob` | fixed | 3:1 on `accent-solid` | The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid. |
 | `success-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Success as a dot or shape, never text. |
 | `warning-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Warning as a dot or shape, never text. |
 | `danger-mark` | derived | 3:1 on `surface`, 3:1 on `surface-sunken` | Danger as a dot or shape, never text. |
-| `media-canvas` | fixed |  | The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a pack without it takes a near-black of its own neutral. |
+| `media-canvas` | fixed |  | The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral. |
 | `info` | derived | 3:1 on `surface` | Information that is neither good nor bad: notices and hints; a fixed blue at the accent's strength, or the accent family when the accent is that blue. |
 | `on-info` | derived | 4.5:1 on `info` | Text and icons on info. |
 | `info-soft` | derived |  | Information containers; text on it uses text. |
@@ -311,15 +312,15 @@ floor is `canvas`.
 | `on-accent-solid` | derived | 4.5:1 on `accent-solid`, 4.5:1 on `accent-solid-hover`, 4.5:1 on `accent-solid-pressed` | Text and icons on accent-solid. |
 | `danger-solid` | derived |  | Fill of a destructive control that is pressed and carries white marks; danger in light, a deeper danger in dark. A danger badge or label keeps danger. |
 | `on-danger-solid` | derived | 4.5:1 on `danger-solid`, 4.5:1 on `danger-solid-hover`, 4.5:1 on `danger-solid-pressed` | Text and icons on danger-solid. |
-| `accent-solid-hover` | derived |  | accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it. |
-| `accent-solid-pressed` | derived |  | accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it. |
-| `danger-solid-hover` | derived |  | danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it. |
-| `danger-solid-pressed` | derived |  | danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it. |
+| `accent-solid-hover` | derived |  | accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
+| `accent-solid-pressed` | derived |  | accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
+| `danger-solid-hover` | derived |  | danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it. |
+| `danger-solid-pressed` | derived |  | danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it. |
 | `neutral-soft` | derived | 1.3:1 on `surface`, 1.3:1 on `surface-sunken`, 1.3:1 on `surface-raised`, 1.3:1 on `canvas` | Translucent fill of the theme's own neutral behind initials and placeholders, dark in light and light in dark, raised in alpha only as far as it shows as an edge on every floor; high contrast keeps the same tint, and a component draws its edge with a line role; text on it uses text. |
 
 ### Hover and pressed fills
 
-A pressed or hovered fill deepens; where that would make its label hard to read, it lightens instead. A pack decides
+A pressed or hovered fill deepens; where that would make its label hard to read, it lightens instead. A theme decides
 the direction once per fill, from its pressed state: a brand fill with dark text in dark appearance brightens on press.
 A lighter press keeps its label at 4.5:1 and the fill at 3:1 (or its rest contrast) against `surface` and `canvas`; a
 written fill that holds neither way fails the build, naming the nearest fill that passes.

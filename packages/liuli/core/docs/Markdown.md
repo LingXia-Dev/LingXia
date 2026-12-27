@@ -156,7 +156,7 @@ export function Picture() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--text-callout`, `--text-title`, `--radius-control`, `--radius-checkbox`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `line`, `line-strong`, `on-accent-solid`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `line`, `line-strong`, `on-accent-solid`, `text`, `text-muted`.
 
 ## Accessibility
 

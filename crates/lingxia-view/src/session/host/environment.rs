@@ -272,11 +272,6 @@ impl HostEnvironment {
         })
     }
 
-    /// Whether the page lies over others.
-    pub(super) fn floats(&self) -> bool {
-        self.floats
-    }
-
     /// Replace the test override; true when it changed.
     pub(super) fn set_test(&mut self, test: Option<TestOverride>) -> bool {
         std::mem::replace(&mut self.test, test) != test
@@ -326,18 +321,22 @@ impl HostEnvironment {
         env
     }
 
-    /// `a` and `b` differ only in the appearance and this page's View does not depend on it:
-    /// the page repaints in the new colours without running its View.
+    /// `a` and `b` differ only in the floor, or in the appearance and this page's View does not
+    /// depend on it: the page repaints in the new colours without running its View.
     pub(super) fn repaints_only(
         &self,
         a: &crate::platform::FrameEnvironment,
         b: &crate::platform::FrameEnvironment,
     ) -> bool {
-        if !self.ignores_appearance || (a.width, a.height, a.scale) != (b.width, b.height, b.scale)
-        {
+        if (a.width, a.height, a.scale) != (b.width, b.height, b.scale) {
             return false;
         }
-        self.strip_ignored(&a.value, true) == self.strip_ignored(&b.value, true)
+        // No View reads whether it floats.
+        if a.floats == b.floats && !self.ignores_appearance {
+            return false;
+        }
+        self.strip_ignored(&a.value, self.ignores_appearance)
+            == self.strip_ignored(&b.value, self.ignores_appearance)
     }
 
     /// `a` and `b` differ only in `(width, height)` (and ignored fields) while this page's View
@@ -393,8 +392,8 @@ impl HostEnvironment {
         if a == b {
             return true;
         }
-        // The page draws its material under the tab bar: a moved bar needs a new frame.
-        if a.tab_bar != b.tab_bar {
+        // The page draws its material under the tab bar, and its floor: neither is in `env`.
+        if a.tab_bar != b.tab_bar || a.floats != b.floats {
             return false;
         }
         if (a.width, a.height, a.scale) != (b.width, b.height, b.scale) {
@@ -425,12 +424,18 @@ impl HostEnvironment {
         let (Some(built), Some(mut now)) = (built, now) else {
             return false;
         };
-        self.apply(&mut now.value);
+        self.complete(&mut now);
         self.same(built, &now)
     }
 
+    /// The `measured` environment as this page has it: where it is shown, and every pushed value.
+    pub(super) fn complete(&self, measured: &mut crate::platform::FrameEnvironment) {
+        measured.floats = self.floats;
+        self.apply(&mut measured.value);
+    }
+
     /// Overlays pushed values on the measured `env`; `canDock` is false until a surface push.
-    pub(super) fn apply(&self, env: &mut Environment) {
+    fn apply(&self, env: &mut Environment) {
         if let Some(pin) = self.pin
             && env.appearance != pin
         {
@@ -580,7 +585,7 @@ impl<A: crate::platform::PlatformAdapter> super::Inner<A> {
         let Some(mut env) = self.adapter.environment() else {
             return false;
         };
-        self.main().host_environment.apply(&mut env.value);
+        self.main().host_environment.complete(&mut env);
         env.value.reduced_motion == Some(true) || env.value.motion_scale == Some(0.0)
     }
 }
@@ -718,6 +723,7 @@ mod tests {
                 scale,
                 value: env_with(value),
                 tab_bar: None,
+                floats: false,
             };
         let mut host = HostEnvironment::default();
         let mut built = frame(400, 2.0, json!({"appearance": "light"}));
@@ -1033,6 +1039,7 @@ mod tests {
             height: 600,
             scale: 1.0,
             tab_bar: None,
+            floats: false,
             value: env_with(json!({"appearance": "dark"})),
         };
         host.apply(&mut before.value);
@@ -1043,6 +1050,7 @@ mod tests {
             height: 680,
             scale: 1.0,
             tab_bar: None,
+            floats: false,
             value: env_with(json!({"appearance": "dark"})),
         };
         host.apply(&mut resized.value);

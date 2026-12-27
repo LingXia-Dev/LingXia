@@ -32,8 +32,8 @@ continues from the value on screen.
 
 `ease-spring*` times a transition by a spring instead of a curve ([Springs](#springs)).
 
-The theme pack names the timings a design system should use instead of milliseconds: `duration-fast`,
-`duration-base` and `duration-slow` (150, 200 and 300 ms in the default pack), `ease-standard` for a
+The theme names the timings a design system should use instead of milliseconds: `duration-fast`,
+`duration-base` and `duration-slow` (150, 200 and 300 ms in the default theme), `ease-standard` for a
 change in place, `ease-enter` for what arrives and `ease-exit` for what leaves. They are the theme's
 `motion` block, resolved on the device, so a theme changes them for every component at once. The
 theme's `spring` sets the bounce of `ease-spring`.

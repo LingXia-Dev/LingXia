@@ -151,7 +151,7 @@ export function WithForm() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `focus`, `line`, `surface`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `focus`, `line`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 

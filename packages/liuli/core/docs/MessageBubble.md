@@ -340,7 +340,7 @@ export function Reactions() {
 - `className` on MessageDivider: classes merged after the component's own, so they win.
 - `className` on MessageActions: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-title`, `--radius-control`, `--radius-container`, `--radius-checkbox`, `--animate-typing-1`, `--animate-typing-2`, `--animate-typing-3`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 

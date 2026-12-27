@@ -79,7 +79,7 @@ pub fn looks(pack: Option<&str>) -> Arc<ThemeLooks> {
     }
     let resolved = pack.and_then(|text| {
         serde_json::from_str::<Pack>(text)
-            .map_err(|error| format!("theme pack: {error}"))
+            .map_err(|error| format!("theme: {error}"))
             .and_then(crate::installed)
             .inspect_err(|error| eprintln!("VIEW_ENVIRONMENT: {error}; the default theme applies"))
             .ok()

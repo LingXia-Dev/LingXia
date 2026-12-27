@@ -530,7 +530,7 @@ export function render() {
   const guard = useConfirmLeave({ enabled: draft.value !== saved.value });
   return (
     <page className="p-4 gap-3">
-      <textarea bind={draft} aria-label="Draft" />
+      <textarea bind={draft} aria-label="Draft" className="border border-line-strong" />
       <button onClick={() => saved.set(draft.value)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Save</button>
       <dialog open={guard.leaving !== null} onOpenChange={() => guard.stay()} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
         <text>Discard your changes?</text>

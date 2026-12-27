@@ -406,7 +406,7 @@ struct Gpu<'a, F> {
 pub(crate) struct Kept {
     pub(crate) surface: Surface,
     pub(crate) boxes: Vec<[u16; 4]>,
-    /// The page background the boxes start from: its palette's canvas.
+    /// The fill the boxes start from: the page's floor.
     pub(crate) canvas: [u8; 4],
 }
 

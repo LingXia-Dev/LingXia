@@ -93,7 +93,7 @@ export function Stacked() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `focus`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `focus`, `text`, `text-muted`.
 
 ## Accessibility
 

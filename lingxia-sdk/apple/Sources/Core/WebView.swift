@@ -413,12 +413,14 @@ final class WebViewManager {
         let dark =
             webView.appId
             .flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
+        let floor = transparent ? nil : pageFloor(webView)
         let backgroundColor =
             transparent
             ? PlatformColor.clear
-            : PlatformColor.systemBackground.resolvedColor(
+            : floor ?? PlatformColor.systemBackground.resolvedColor(
                 with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
-        let isOpaque = !transparent
+        // An opaque web view draws white of its own where the page draws nothing.
+        let isOpaque = !transparent && floor == nil
 
         // Configure WebView
         webView.backgroundColor = backgroundColor
@@ -440,7 +442,7 @@ final class WebViewManager {
         #else
         let backgroundColor = transparent
             ? PlatformColor.clear
-            : opaquePageStyle(appId: webView.appId).color
+            : pageFloor(webView) ?? opaquePageStyle(appId: webView.appId).color
         webView.wantsLayer = true
         webView.layer?.backgroundColor = backgroundColor.cgColor
         // AppKit's WKWebView has no public switch for its own background; a
@@ -505,16 +507,25 @@ final class WebViewManager {
     }
     #endif
 
+    /// What lies under what `shown` names (see `floorOf`), as the core answers now; `nil` once it
+    /// is gone.
+    static func floor(appId: String?, shown: String) -> PlatformColor? {
+        NativeComponentColorStyle.parseColor(askFloor(appId ?? "", shown))
+    }
+
+    /// A test answers in the core's place.
+    static var askFloor: (String, String) -> String = { floorOf($0, $1).toString() }
+
+    /// The floor of the lxapp page in `webView`; `nil` for a browser's.
+    static func pageFloor(_ webView: WKWebView) -> PlatformColor? {
+        webView.pageWebTag.flatMap { floor(appId: webView.appId, shown: $0) }
+    }
+
     /// The page floor: `canvas` of the theme the lxapp renders with. Chrome that sits over the
     /// page (a load placeholder, an overflow panel, the ground behind a transition) paints it.
     /// `nil` without an lxapp and without a host theme.
     static func declaredPageColor(appId: String?, dark: Bool) -> PlatformColor? {
         NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "canvas", dark).toString())
-    }
-
-    /// The floor of a page that floats itself, as a dialog, sheet or drawer: `surface-overlay`.
-    static func declaredOverlayColor(appId: String?, dark: Bool) -> PlatformColor? {
-        NativeComponentColorStyle.parseColor(themeRole(appId ?? "", "surface-overlay", dark).toString())
     }
 
     /// The pull-to-refresh spinner: the theme's `accent`.

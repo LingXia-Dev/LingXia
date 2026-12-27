@@ -142,7 +142,7 @@ export function Single() {
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`.
-- Color roles it paints with, set by the theme pack: `media-canvas`, `on-media`.
+- Color roles it paints with, set by the theme: `media-canvas`, `on-media`.
 
 ## Accessibility
 

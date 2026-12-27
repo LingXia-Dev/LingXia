@@ -1,5 +1,4 @@
 import { childrenToArray, createContext, cx, elementKey, Fragment, useAbortSignal, useEnv, useLocal, useRef, type BoxSize, type Child, type ScrollEdgeEvent } from '@lingxia/view';
-import { LayerContext } from './layer';
 
 /**
  * A modal footer's actions. At compact width its Buttons share the row equally, the main one last; when
@@ -48,11 +47,9 @@ export function Footer({ className, rowClassName, stackedClassName, children }: 
   const actions = childrenToArray(children).map((child, at) => <Fragment key={elementKey(child) ?? `#${at}`}>{child}</Fragment>);
   const measure = ({ width }: BoxSize) => seats.set(s => (s.room === width ? s : { ...s, room: width, rows: isStacked(s) ? {} : s.rows }));
   return (
-    <LayerContext.Provider value="overlay">
-      <SharedRowContext.Provider value={row}>
-        <view onLayout={shares ? measure : undefined} className={cx(className, stacked ? stackedClassName : rowClassName)}>{stacked ? actions.reverse() : actions}</view>
-      </SharedRowContext.Provider>
-    </LayerContext.Provider>
+    <SharedRowContext.Provider value={row}>
+      <view onLayout={shares ? measure : undefined} className={cx(className, stacked ? stackedClassName : rowClassName)}>{stacked ? actions.reverse() : actions}</view>
+    </SharedRowContext.Provider>
   );
 }
 

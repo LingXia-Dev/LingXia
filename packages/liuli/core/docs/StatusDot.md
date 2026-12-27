@@ -131,7 +131,7 @@ export function Live() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`.
-- Color roles it paints with, set by the theme pack: `accent`, `danger-mark`, `hue-1`, `hue-2`, `hue-3`, `hue-4`, `hue-5`, `hue-6`, `hue-7`, `hue-8`, `info-mark`, `line-strong`, `success-mark`, `text`, `warning-mark`.
+- Color roles it paints with, set by the theme: `accent`, `danger-mark`, `hue-1`, `hue-2`, `hue-3`, `hue-4`, `hue-5`, `hue-6`, `hue-7`, `hue-8`, `info-mark`, `line-strong`, `success-mark`, `text`, `warning-mark`.
 
 ## Accessibility
 

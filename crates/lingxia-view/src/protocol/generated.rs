@@ -899,7 +899,7 @@ pub mod env {
         /// The resolved theme: `{ revision, colors }`, one #rrggbbaa per role slot; the page never sees it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub palette: Option<serde_json::Value>,
-        /// The resolved pack scales: `{ revision, values }`, one value per scale slot (px, ms for durations, a timing function for easings); the page never sees it.
+        /// The resolved theme scales: `{ revision, values }`, one value per scale slot (px, ms for durations, a timing function for easings); the page never sees it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub scales: Option<serde_json::Value>,
     }

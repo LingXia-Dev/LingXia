@@ -29,6 +29,15 @@ final class FloatCornersTests: XCTestCase {
         XCTAssertEqual(FloatCorners(region: region, card: dialog, clip: region).card, top.union(bottom))
     }
 
+    func testOnlyACardClearOfEverySideHasRoom() {
+        let room = { (card: CGRect) in FloatCorners(region: self.region, card: card, clip: nil).room }
+        XCTAssertEqual(room(CGRect(x: 320, y: 230, width: 360, height: 240)), 180)
+        XCTAssertEqual(room(CGRect(x: 520, y: 230, width: 360, height: 240)), 20)
+        XCTAssertEqual(room(region), 0, "a cover")
+        XCTAssertEqual(room(CGRect(x: 580, y: 50, width: 320, height: 600)), 0, "a drawer")
+        XCTAssertEqual(room(CGRect(x: 200, y: 50.4, width: 600, height: 300)), 0, "a sheet, a fraction off")
+    }
+
     func testARegionUnderAPanelsTabStripMeetsOnlyThePanelsBottom() {
         let panel = CGRect(x: 100, y: 50, width: 800, height: 636)
         XCTAssertEqual(FloatCorners(region: region, card: region, clip: panel).window, bottom)

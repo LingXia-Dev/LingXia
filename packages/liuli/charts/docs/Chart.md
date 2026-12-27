@@ -195,7 +195,7 @@ export function Readout() {
 - `className`: classes merged after the component's own, so they win.
 - `className` on ChartLegend: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `chart-1`, `chart-2`, `chart-3`, `chart-4`, `chart-5`, `chart-6`, `chart-7`, `chart-8`, `danger`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `chart-1`, `chart-2`, `chart-3`, `chart-4`, `chart-5`, `chart-6`, `chart-7`, `chart-8`, `danger`, `line`, `line-strong`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

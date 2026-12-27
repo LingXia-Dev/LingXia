@@ -763,7 +763,7 @@ test('a palette class and a hex style are colors; dark: on a role and a malforme
       'VIEW_COLOR: dark:bg-surface-raised: roles follow appearance; drop dark:');
     for (const name of ['bg-shell', 'hover:bg-shell/40', 'border-shell'])
       await fails(`export function render() { return <button className="${name}">A</button>; }`,
-        `VIEW_COLOR: ${name}: shell belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'`);
+        `VIEW_COLOR: ${name}: shell belongs to the host's theme; leave the page's background out, and use 'surface' for what lies on it`);
     await fails(`export function render() { return <view style={{ backgroundColor: '#12345' }} />; }`,
       'VIEW_COLOR: backgroundColor: ');
     await fails(`export function render() { return <view style={{ backgroundColor: 'rgb(from red r g b)' }} />; }`,

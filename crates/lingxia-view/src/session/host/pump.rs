@@ -228,24 +228,22 @@ impl<A: PlatformAdapter> Inner<A> {
         if wanted {
             self.main().demand_at.get_or_insert(asked);
         }
-        let floats = self.main().host_environment.floats();
         let environment = self.adapter.environment().map(|mut environment| {
-            self.main().host_environment.apply(&mut environment.value);
+            self.main().host_environment.complete(&mut environment);
             environment
         });
         // Chrome takes the palette this page renders with, before the frame that shows it.
         // The environment it was derived from derives it again: no palette decode per frame.
         if let Some(environment) = &environment
-            && !self
-                .main()
-                .chrome_from
-                .as_ref()
-                .is_some_and(|(from, floated)| from == environment && *floated == floats)
+            && self.main().chrome_from.as_ref() != Some(environment)
         {
-            let chrome = crate::platform::HostChrome::from_environment(&environment.value, floats);
+            let chrome = crate::platform::HostChrome::from_environment(
+                &environment.value,
+                environment.floats,
+            );
             let changed = {
                 let mut main = self.main();
-                main.chrome_from = Some((environment.clone(), floats));
+                main.chrome_from = Some(environment.clone());
                 !main.disposed && main.chrome.replace(chrome) != Some(chrome)
             };
             if changed {
@@ -801,6 +799,7 @@ impl<A: PlatformAdapter> Inner<A> {
             scale,
             value,
             tab_bar,
+            floats,
         } = request.environment;
         let mut loaded_images = 0;
         let mut image_buckets = Default::default();
@@ -822,6 +821,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 super::decode::cached(&scope, source, bucket)
             }));
         }
+        session.set_floats(floats);
         session.set_typed_environment(&value)?;
         session.set_animation_target(Some(request.surface), request.visible, now)?;
         session.set_canvas_still(self.main().host_environment.still());
@@ -1430,7 +1430,7 @@ impl<A: PlatformAdapter> Inner<A> {
         ) else {
             return;
         };
-        main.host_environment.apply(&mut wanted.value);
+        main.host_environment.complete(&mut wanted);
         if !super::environment::same_appearance(&shown.value, &wanted.value) {
             return;
         }

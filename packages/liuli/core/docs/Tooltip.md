@@ -124,7 +124,7 @@ export function InSentence() {
 
 - No class props: it takes its look from its props, the tokens and the roles below.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--shadow-raised`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `surface`, `text`.
+- Color roles it paints with, set by the theme: `surface`, `text`.
 
 ## Accessibility
 

@@ -1,28 +1,75 @@
 #if os(macOS)
 import AppKit
 
-/// A float's card: the ground of its lxapp's floating pages, seen until the page draws.
+/// A float's card: the floor of what it holds, seen until that draws, with a
+/// shadow and a hairline that part it from what lies under it.
 final class FloatCard: NSView {
+    /// How far the shadow is seen past the card.
+    static let shadowReach = 2 * shadowBlur + shadowDrop
+    private static let shadowBlur: CGFloat = 20
+    private static let shadowDrop: CGFloat = 6
+    private static let shadowOpacity: Float = 0.18
+
     /// What the page fills: all of the card, or what the strip leaves of it.
     let content = NSView()
+    /// Cuts the page to the card's corners; the card's own layer would cut its shadow as well.
+    private let body = NSView()
     private let strip: CGFloat
     private let appId: String
+    private let surfaceId: String
     private var spinner: NSProgressIndicator?
 
     /// `strip` keeps the top of the card free for the close button of a web document.
-    init(appId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
+    init(appId: String, surfaceId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
         self.appId = appId
+        self.surfaceId = surfaceId
         self.strip = strip
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = cornerRadius
-        layer?.masksToBounds = true
-        layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
+        layer?.masksToBounds = false
+        body.frame = bounds
+        body.autoresizingMask = [.width, .height]
+        body.wantsLayer = true
+        body.layer?.cornerRadius = cornerRadius
+        body.layer?.masksToBounds = true
+        body.layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
+        addSubview(body)
         content.frame = DocumentStrip.document(in: bounds, strip: strip)
         content.autoresizingMask = [.width, .height]
         content.wantsLayer = true
-        addSubview(content)
+        body.addSubview(content)
         updateGround()
+    }
+
+    /// Takes the shape for where the card lies now, at its present size. One that touches its
+    /// region needs no edge; near a side the shadow draws in, as its window ends there.
+    func take(_ corners: FloatCorners) {
+        guard let layer, let shape = body.layer else { return }
+        shape.maskedCorners = corners.card
+        let stands = corners.room > 0
+        self.stands = stands
+        updateHairline()
+        let near = min(1, corners.room / Self.shadowReach)
+        layer.shadowOpacity = stands ? Self.shadowOpacity : 0
+        layer.shadowRadius = Self.shadowBlur * near
+        layer.shadowOffset = CGSize(width: 0, height: -Self.shadowDrop * near)
+        // Without a path the shadow is taken from the page again in every frame it draws.
+        let radius = min(shape.cornerRadius, bounds.width / 2, bounds.height / 2)
+        layer.shadowPath = stands
+            ? CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil) : nil
+    }
+
+    private var stands = false
+
+    /// One device pixel, also on another screen.
+    private func updateHairline() {
+        let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+        body.layer?.borderWidth = stands ? 1 / scale : 0
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        updateHairline()
     }
 
     required init?(coder: NSCoder) {
@@ -64,14 +111,26 @@ final class FloatCard: NSView {
         updateGround()
     }
 
-    /// In the lxapp's own scheme, which its float's window does not carry.
+    /// The colours, in the look of what the card holds, which its float's window does not carry.
     func updateGround() {
         let dark = WebViewManager.resolvedDarkAppearance(appId: appId)
         guard let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) else { return }
-        let ground = WebViewManager.declaredOverlayColor(appId: appId, dark: dark)
+        let ground = WebViewManager.floor(appId: appId, shown: surfaceId)
             ?? LxAppHostTheme.resolved(.overlayBackground, for: appearance)
-        appearance.performAsCurrentDrawingAppearance { layer?.backgroundColor = ground.cgColor }
-        spinner?.appearance = appearance
+        appearance.performAsCurrentDrawingAppearance {
+            body.layer?.backgroundColor = ground.cgColor
+            body.layer?.borderColor = (role("line-on-overlay") ?? .separatorColor).cgColor
+            layer?.shadowColor = (role("shadow") ?? .black).cgColor
+        }
+        // Against the ground, as a page can have another appearance than its lxapp.
+        if let color = ground.usingColorSpace(.sRGB) {
+            let luminance = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent
+            spinner?.appearance = NSAppearance(named: luminance < 0.5 ? .darkAqua : .aqua)
+        }
+    }
+
+    private func role(_ name: String) -> NSColor? {
+        NativeComponentColorStyle.parseColor(roleOf(appId, surfaceId, name).toString())
     }
 }
 #endif

@@ -15201,7 +15201,7 @@
       ],
       "severity": "error",
       "when": "A theme scale step is combined with unsupported arithmetic or used on a field that does not accept steps. At build, a warning where an app stylesheet sets a package's step alias (`--radius-control`) to a literal, which does not follow the theme.",
-      "fix": "Use a single pack step (or literal length) without combining two steps or applying min()/max() over steps; point an alias at a step: `--radius-control: var(--radius-xl)`."
+      "fix": "Use a single theme step (or literal length) without combining two steps or applying min()/max() over steps; point an alias at a step: `--radius-control: var(--radius-xl)`."
     },
     {
       "name": "VIEW_SCOPE",

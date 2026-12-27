@@ -33,19 +33,6 @@ test('Sizes: heights come from the control tokens', async () => {
   assert.deepEqual(screen.queryAll(node => node.tag === 'button').map(node => node.props.minHeight), [32, 40, 48]);
 });
 
-test('off: the page\'s surface on a page, the overlay\'s in a sheet\'s footer; on keeps its fill', async () => {
-  const screen = await renderPage(`
-    import { ToggleButton } from '@liulidesign/core/ToggleButton';
-    import { Dialog } from '@liulidesign/core/Dialog';
-    export function render() { return <page>
-      <ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="page" />
-      <Dialog placement="bottom" open onOpenChange={() => {}} label="Format" actions={<><ToggleButton label="Italic" value={false} onChange={() => {}} data-testid="off" /><ToggleButton label="Mono" value onChange={() => {}} data-testid="on" /></>} />
-    </page>; }`);
-  assert.equal(screen.getByTestId('page').props.background, 'surface');
-  assert.equal(screen.getByTestId('off').props.background, 'surface-overlay');
-  assert.notEqual(screen.getByTestId('on').props.background, 'surface-overlay');
-});
-
 test('Icons: icon-only toggles are named by their labels; pressedIcon swaps the picture, not the name', async () => {
   const screen = await renderExample('ToggleButton/ToggleButton', 'Icons');
   const mute = () => screen.getByTestId('icons-mute');

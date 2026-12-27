@@ -368,10 +368,13 @@ function textOf(role, names) {
   return names.includes(base) && base;
 }
 
-/** Each surface that hands its contents other roles: surface → { base role → internal role }. */
-function surfaceLines(schema) {
+/**
+ * Each surface that hands its contents other roles: surface → { role → the role it draws as }. On an overlay the
+ * page's surfaces are the overlay: in dark they are darker, and would be holes in it.
+ */
+function surfaceRoles(schema) {
   const names = schema.roles.map(role => role.name);
-  const scoped = {};
+  const scoped = { 'surface-overlay': { surface: 'surface-overlay', 'surface-raised': 'surface-overlay' } };
   for (const role of schema.roles.filter(role => role.internal && surfaceLine(role, names))) {
     const { base, surface } = surfaceLine(role, names);
     (scoped[surface] ??= {})[base] = role.name;
@@ -526,10 +529,11 @@ ${roles.map(role => `            Role::${roleVariant(role.name)} => ${JSON.strin
         )
     }
 
-    /// The role this one draws as inside \`surface\`: a line or \`danger\` keeps its contrast on a lifted surface.
+    /// The role this one draws as inside \`surface\`: a line or \`danger\` keeps its contrast on a lifted surface, and
+    /// \`surface\` and \`surface-raised\` on an overlay are the overlay.
     pub const fn under(self, surface: Role) -> Role {
         match (surface, self) {
-${Object.entries(surfaceLines(schema)).flatMap(([surface, bases]) => Object.entries(bases).map(([base, internal]) => `            (Role::${roleVariant(surface)}, Role::${roleVariant(base)}) => Role::${roleVariant(internal)},`)).join('\n')}
+${Object.entries(surfaceRoles(schema)).flatMap(([surface, bases]) => Object.entries(bases).map(([base, drawn]) => `            (Role::${roleVariant(surface)}, Role::${roleVariant(base)}) => Role::${roleVariant(drawn)},`)).join('\n')}
             _ => self,
         }
     }
@@ -1113,7 +1117,7 @@ export const roles = ${JSON.stringify(pageRoles(schema).map(role => role.name))}
 /** Color roles only a host's theme sets, for what the product draws around pages. */
 export const hostRoles = ${JSON.stringify(schema.roles.filter(role => role.scope === 'host').map(role => role.name))};
 /** What a lifted surface hands its contents: surface → { role → the role it draws as there }. */
-export const surfaceLines = ${JSON.stringify(surfaceLines(schema))};
+export const surfaceRoles = ${JSON.stringify(surfaceRoles(schema))};
 /** Scale slots in wire order: a \`[slot, times, plus]\` reference names one by index. */
 export const scales = ${JSON.stringify(schema.scales.map(({ name, family }) => ({ name, family })))};
 /** Each slot's value in the built-in pack: where a step cannot follow the pack, it takes this. */
@@ -1746,10 +1750,11 @@ ${namedDeclarations(authoring, WEBVIEW_CANVAS_TYPES)}`;
 /** CSS system colors, lower-cased, to the role each paints as. */
 export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};
 `;
+  // The View draws a line on an overlay in its pair by itself; a web page has to name it.
   const css = `/* Generated from contracts/view/schema.json; do not edit. */
 /* The View's color roles as Tailwind colors over the host's \`--lx-<role>\` variables: \`text-muted\` is \`muted\`, as in the View. */
 @theme inline {
-${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});`).join('\n')}
+${[...roles, 'line-on-overlay'].map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});`).join('\n')}
 }
 `;
   return {

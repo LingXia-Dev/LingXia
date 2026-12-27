@@ -1,5 +1,3 @@
-import type { Layer } from '../internal/layer';
-
 export const detailsParts = {
   group: 'view',
   root: 'view',
@@ -16,9 +14,7 @@ export const detailsParts = {
 /** A disclosure row: the summary is the press target, the chevron turns as it opens. */
 export const detailsRecipe = {
   group: {
-    base: 'overflow-hidden rounded-container border border-line divide-y divide-line',
-    /** One rung up from what it sits on; inside an overlay it takes the overlay's surface. */
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    base: 'overflow-hidden rounded-container border border-line bg-surface divide-y divide-line',
   },
   /** A row moves with the one above it as that one opens or closes. */
   root: {

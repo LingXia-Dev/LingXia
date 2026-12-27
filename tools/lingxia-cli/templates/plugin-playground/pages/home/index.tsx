@@ -181,7 +181,7 @@ export function render({ data, actions }: View) {
   const clearance = useCapsuleClearance();
 
   return (
-    <page className="bg-canvas">
+    <page>
       <view className="flex-row flex-wrap items-center gap-3 px-4 py-3 bg-surface border-b border-line" style={clearance}>
         <view className="flex-1 min-w-0 gap-0.5">
           <text role="heading" aria-level={1} className="font-mono text-base font-semibold truncate">

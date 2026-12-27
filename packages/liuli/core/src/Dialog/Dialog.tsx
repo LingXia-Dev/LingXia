@@ -5,7 +5,6 @@ import { reportFailure } from '../internal/report';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { warnOnce } from '../internal/warn';
-import { LayerContext } from '../internal/layer';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
 import { Footer, useBodyEdges, useOpenings } from '../internal/footer';
@@ -216,15 +215,13 @@ function Panel({ props, isAlert }: { props: DialogProps; isAlert: boolean }) {
         </view>
       )}
       {(isDescribed || inBody) && (
-        <LayerContext.Provider value="overlay">
-          <scroll className={cx(r.body.base, inBody && (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>
-            {isDescribed && <text id={descriptionId} className={cx(r.description.base, inBody && r.description.above)}>{description}</text>}
-            {inBody && children}
-          </scroll>
-        </LayerContext.Provider>
+        <scroll className={cx(r.body.base, inBody && (isFull || placement !== 'center') && r.body.fill, isSheet && r.body.sheet, bodyEdges.className)} scrollEdgeAction={bodyEdges.scrollEdgeAction}>
+          {isDescribed && <text id={descriptionId} className={cx(r.description.base, inBody && r.description.above)}>{description}</text>}
+          {inBody && children}
+        </scroll>
       )}
       {contentScrolls && children !== undefined && (
-        <LayerContext.Provider value="overlay"><view className={cx(r.content.base, isDescribed && r.content.described)}>{children}</view></LayerContext.Provider>
+        <view className={cx(r.content.base, isDescribed && r.content.described)}>{children}</view>
       )}
       {isAlert && children}
       {actions !== undefined && <Footer className={r.footer.base} rowClassName={r.footer.row} stackedClassName={r.footer.stacked}>{actions}</Footer>}

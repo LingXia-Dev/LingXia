@@ -140,7 +140,7 @@ export function AskAgent() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--text-caption`, `--text-footnote`, `--text-title`, `--shadow-raised`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `canvas`, `danger`, `danger-soft`, `focus`, `info`, `info-soft`, `line`, `line-strong`, `success`, `success-soft`, `surface`, `surface-overlay`, `surface-raised`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning-soft`.
 
 ## Accessibility
 
@@ -199,6 +199,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
+- The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.
 - History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
 - A table's header row scrolls with the page; it does not stay pinned.

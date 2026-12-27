@@ -155,7 +155,7 @@ export function Unreachable() {
 
 - `className`: Classes for the frame, such as its aspect ratio or width.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-container`, `--radius-segment`.
-- Color roles it paints with, set by the theme pack: `media`, `on-media`.
+- Color roles it paints with, set by the theme: `media`, `on-media`.
 
 ## Accessibility
 

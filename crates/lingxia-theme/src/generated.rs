@@ -4,11 +4,11 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum Role {
-    /// The floor a page stands on, and the native floor under it.
+    /// The floor of a page that does not float, and the native floor under it.
     Canvas = 0,
-    /// What lies on the page floor: cards, cells, fields and bars.
+    /// What lies on the page floor: cards, cells, fields and bars. On `surface-overlay` it has that color.
     Surface = 1,
-    /// Raised cards and panels that stay in the page.
+    /// Raised cards and panels that stay in the page. On `surface-overlay` it has that color.
     SurfaceRaised = 2,
     /// Inset fields and grouped backgrounds.
     SurfaceSunken = 3,
@@ -48,7 +48,7 @@ pub enum Role {
     WarningSoft = 20,
     /// Focus ring.
     Focus = 21,
-    /// Modal backdrop, translucent; a pack without it takes a near-black of its own neutral.
+    /// Modal backdrop, translucent; a theme without it takes a near-black of its own neutral.
     Scrim = 22,
     /// First categorical series; text in it is moved until it reads.
     Chart1 = 23,
@@ -66,11 +66,11 @@ pub enum Role {
     Selection = 29,
     /// Elevation shadow ink; `shadow-*` layers take it at their alpha.
     Shadow = 30,
-    /// Translucent dock over video and images; the same in both appearances; a pack without it takes a near-black of its own neutral.
+    /// Translucent dock over video and images; the same in both appearances; a theme without it takes a near-black of its own neutral.
     Media = 31,
     /// Text and icons over media; tracks and buffered ranges take it at an alpha (`on-media/25`).
     OnMedia = 32,
-    /// Anything floating over the page: menus, popovers, toasts, dialogs and sheets; surface-raised, a step lighter in dark.
+    /// Anything floating over the page: menus, popovers, toasts, dialogs and sheets, and the floor of a page shown as a float, sheet or drawer; surface-raised, a step lighter in dark.
     SurfaceOverlay = 33,
     /// The thumb of a switch or slider, drawn on an accent-solid track; white by default, or the dark ink of a light seed's accent-solid.
     Knob = 34,
@@ -80,7 +80,7 @@ pub enum Role {
     WarningMark = 36,
     /// Danger as a dot or shape, never text.
     DangerMark = 37,
-    /// The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a pack without it takes a near-black of its own neutral.
+    /// The whole screen behind a full-screen picture or video: opaque, near-black in both appearances; a theme without it takes a near-black of its own neutral.
     MediaCanvas = 38,
     /// Information that is neither good nor bad: notices and hints; a fixed blue at the accent's strength, or the accent family when the accent is that blue.
     Info = 39,
@@ -136,13 +136,13 @@ pub enum Role {
     DangerSolid = 64,
     /// Text and icons on danger-solid.
     OnDangerSolid = 65,
-    /// accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it.
+    /// accent-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it.
     AccentSolidHover = 66,
-    /// accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it.
+    /// accent-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it.
     AccentSolidPressed = 67,
-    /// danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a pack does not write it.
+    /// danger-solid under a hovering pointer: a visible step deeper, or lighter where deeper would make its label hard to read; hue kept. Always derived; a theme does not write it.
     DangerSolidHover = 68,
-    /// danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a pack does not write it.
+    /// danger-solid while pressed: the same step again past hover, in the same direction. Always derived; a theme does not write it.
     DangerSolidPressed = 69,
     /// Translucent fill of the theme's own neutral behind initials and placeholders, dark in light and light in dark, raised in alpha only as far as it shows as an edge on every floor; high contrast keeps the same tint, and a component draws its edge with a line role; text on it uses text.
     NeutralSoft = 70,
@@ -418,15 +418,18 @@ impl Role {
         )
     }
 
-    /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface.
+    /// The role this one draws as inside `surface`: a line or `danger` keeps its contrast on a lifted surface, and
+    /// `surface` and `surface-raised` on an overlay are the overlay.
     pub const fn under(self, surface: Role) -> Role {
         match (surface, self) {
-            (Role::SurfaceRaised, Role::Line) => Role::LineOnRaised,
-            (Role::SurfaceRaised, Role::LineStrong) => Role::LineStrongOnRaised,
-            (Role::SurfaceRaised, Role::Danger) => Role::DangerOnRaised,
+            (Role::SurfaceOverlay, Role::Surface) => Role::SurfaceOverlay,
+            (Role::SurfaceOverlay, Role::SurfaceRaised) => Role::SurfaceOverlay,
             (Role::SurfaceOverlay, Role::Line) => Role::LineOnOverlay,
             (Role::SurfaceOverlay, Role::LineStrong) => Role::LineStrongOnOverlay,
             (Role::SurfaceOverlay, Role::Danger) => Role::DangerOnOverlay,
+            (Role::SurfaceRaised, Role::Line) => Role::LineOnRaised,
+            (Role::SurfaceRaised, Role::LineStrong) => Role::LineStrongOnRaised,
+            (Role::SurfaceRaised, Role::Danger) => Role::DangerOnRaised,
             _ => self,
         }
     }

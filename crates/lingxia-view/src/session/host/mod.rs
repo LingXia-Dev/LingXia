@@ -583,9 +583,8 @@ struct Main<F> {
     activations: u64,
     /// The host chrome last pushed to the adapter.
     chrome: Option<crate::platform::HostChrome>,
-    /// The environment the frame loop last derived `chrome` from, and whether the page floated;
-    /// the same two derive it again.
-    chrome_from: Option<(FrameEnvironment, bool)>,
+    /// The environment the frame loop last derived `chrome` from; the same one derives it again.
+    chrome_from: Option<FrameEnvironment>,
     /// A frame was declined while others still held the presenter's targets; presenting
     /// one frees a target, so the next vsync retries.
     declined: bool,
@@ -2710,7 +2709,7 @@ impl<A: PlatformAdapter> Inner<A> {
             return false;
         };
         let main = self.main();
-        main.host_environment.apply(&mut environment.value);
+        main.host_environment.complete(&mut environment);
         main.presented_environment
             .as_ref()
             .is_some_and(|presented| main.host_environment.same(presented, &environment))
@@ -3272,14 +3271,12 @@ impl<A: PlatformAdapter> Inner<A> {
         }
         self.deliver(effects);
         // A panel shown before any frame still wears the page's theme.
-        if let Some(environment) = self.adapter.environment() {
-            let mut value = environment.value;
-            let floats = {
-                let main = self.main();
-                main.host_environment.apply(&mut value);
-                main.host_environment.floats()
-            };
-            let chrome = crate::platform::HostChrome::from_environment(&value, floats);
+        if let Some(mut environment) = self.adapter.environment() {
+            self.main().host_environment.complete(&mut environment);
+            let chrome = crate::platform::HostChrome::from_environment(
+                &environment.value,
+                environment.floats,
+            );
             self.main().chrome_from = None;
             if self.main().chrome.replace(chrome) != Some(chrome) {
                 self.adapter.host_chrome(&chrome);

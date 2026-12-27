@@ -88,7 +88,7 @@ export function OnMedia() {
 
 - `className`: classes merged after the component's own, so they win.
 - It reads no Liuli scale token.
-- Color roles it paints with, set by the theme pack: `accent`, `focus`, `line-strong`, `on-media`, `text`.
+- Color roles it paints with, set by the theme: `accent`, `focus`, `line-strong`, `on-media`, `text`.
 
 ## Accessibility
 

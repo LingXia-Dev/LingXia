@@ -148,6 +148,7 @@ impl DeviceFacts {
             scale: self.scale,
             value,
             tab_bar,
+            floats: false,
         })
     }
 }

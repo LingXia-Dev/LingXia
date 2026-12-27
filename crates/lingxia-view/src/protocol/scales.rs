@@ -84,7 +84,7 @@ impl Scales {
                 let value = (!pointer.is_empty())
                     .then(|| pack.pointer(pointer))
                     .flatten();
-                let missing = || format!("VIEW_ENVIRONMENT: theme pack has no {name}");
+                let missing = || format!("VIEW_ENVIRONMENT: the theme has no {name}");
                 Ok(match (*family, value) {
                     ("em", _) => Slot::None,
                     ("ease", Some(Value::String(css))) => {

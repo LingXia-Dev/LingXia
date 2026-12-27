@@ -2666,7 +2666,7 @@ export type OpenLink = {
  * `handle.placement` says which the host chose.
  */
 export type OpenPageOptions = (OpenPageShared & {
-    /** Floating over the page that opened it. The page sets the floor of a float itself: `<page className="bg-surface-overlay">`. */
+    /** Floating over the page that opened it. */
     placement: 'float';
     /** Where the float anchors. */
     position?: SurfaceFloatPosition;

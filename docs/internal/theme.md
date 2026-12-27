@@ -59,9 +59,23 @@ Add a role only when a component needs a colour no existing role carries with a 
 ### Grounds
 
 `shell` is what the product draws around pages, `canvas` a page's floor and the native floor under
-it, `surface` what lies on the floor, `surface-overlay` everything that floats. A page shown as a
-sheet, drawer or dialog floats: the core tells its View (`floats`), and the native floor is
-`surface-overlay` there.
+it, `surface` what lies on the floor, `surface-overlay` everything that floats: a dialog, a menu, and
+the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window or
+writes a background. The core tells the View that it floats (`floats`).
+
+On `surface-overlay`, `surface` and `surface-raised` have its color, so what lies there needs a
+`border border-line`. In the dark both are darker than it, and a card would be a hole. The rule is one
+table, `surfaceRoles` in `contracts/view/generate.mjs`, which also gives the lines and `danger` their
+pair on a lifted surface; `Role::under` and `roleUnder` are written from it. The scene resolves every
+role a node names (a fill, a gradient, a mark cut out in the ground's colour) under its nearest
+surface. Another one, such as `surface-sunken` under a raised thumb, ends it. A component never
+chooses between the two. A move between places repaints the committed records; the View does not run.
+
+What a host shows under a page, before it draws and where it draws nothing (the band under a sheet),
+is the core's answer to `theme::floor_of(appid, shown)`: the floor of that one page, with its own
+theme, pin and place. No host picks a role or a colour for it. It asks again when the scheme, theme,
+contrast or place changes. `role_of` gives the line and shadow of a card in the same look. A WebView
+page gets the same ground, except on macOS, where WebKit always draws a base of its own under it.
 
 `shell` has `scope: "host"` in the schema: a role only a host's theme sets.
 

@@ -212,7 +212,7 @@ export function Vertical() {
 
 - `className`: classes merged after the component's own, so they win.
 - It reads no Liuli scale token.
-- Color roles it paints with, set by the theme pack: `line`.
+- Color roles it paints with, set by the theme: `line`.
 
 ## Accessibility
 

@@ -51,6 +51,14 @@ impl ViewSession {
         })
     }
 
+    /// Where the page is shown picks its floor: the committed records repaint without the View.
+    pub(crate) fn set_floats(&mut self, floats: bool) {
+        if std::mem::replace(&mut self.renderer.floats, floats) != floats {
+            self.retained = None;
+            self.input_dirty = true;
+        }
+    }
+
     /// Fast path for host frames whose typed environment is unchanged since the last apply.
     pub(crate) fn set_typed_environment(
         &mut self,

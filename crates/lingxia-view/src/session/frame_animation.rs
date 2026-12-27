@@ -164,8 +164,8 @@ fn transition_inputs(
         let blocked = blocked.get_or_insert_with(|| retained.transform_blocked());
         let target = retained.resolved(index, blocked[index]);
         let [_, _, w, h] = retained.nodes[index].bounds;
-        // Presence values resolve as the build did: lines inside a lifted surface take its pair.
-        let palette = palette.under(retained.surfaces[index]);
+        // Presence values resolve as the build did: on the node's ground.
+        let palette = palette.under(retained.grounds[index]);
         let presence = |id| {
             record
                 .state_style(id)

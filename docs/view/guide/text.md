@@ -33,7 +33,7 @@ style down: `text-*`, `font-*`, `leading-*`, `tracking-*` and the other typograp
 ## Defaults
 
 Text is 14 px, weight 400, in the system sans font, colored with the `text` role. Buttons are unstyled,
-editors draw a `surface`, and the root `canvas`. Roles follow the theme and
+editors draw a `surface` without a line, and the page [its floor](styling.md). Roles follow the theme and
 appearance, so pages never set dark colors themselves.
 
 ## Whitespace
@@ -81,7 +81,7 @@ longhands `fontStyle` (`normal`, `italic`, `oblique 12deg`), `fontVariantCaps` (
 `em` and `%` sizes are the parent's, `rem` is 16 px; all scale with the system text size.
 
 `font-sans` (the default), `font-serif` and `font-mono` are `sans-serif`, `serif` and `monospace`,
-which take the faces the theme pack names in `type.family` (`{ "sans": "Brand Sans", "serif":
+which take the faces the theme names in `type.family` (`{ "sans": "Brand Sans", "serif":
 "system", "mono": "system" }`, a declared face or `system`), so a theme can re-font every page.
 `system-ui`, `ui-sans-serif`, `ui-serif`, `ui-monospace` and `ui-rounded` stay the platform's faces.
 A custom family is a face file bundled with the lxapp and declared in the page's theme stylesheet:

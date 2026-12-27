@@ -161,7 +161,7 @@ export function Narrow() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--radius-control`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `danger`, `danger-solid`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `danger`, `danger-solid`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `text`, `text-muted`.
 
 ## Accessibility
 

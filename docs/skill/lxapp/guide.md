@@ -361,8 +361,7 @@ does not join the stack; `await lx.openExternal(url)` hands a URL to the system 
 `lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
 handle, with `show`/`hide`, `visible` (a `Live<boolean>`), `alive` and `closed` (a promise of
 `{ reason }`); the floated page reaches its opener
-through `page.opener` and its surface through `surface`. It sets the floor of a float itself:
-`<page className="bg-surface-overlay">`, else it keeps a page's `bg-canvas`.
+through `page.opener` and its surface through `surface`.
 A press beside a float closes it and does not reach the page; so does an Escape its page has no use
 for. On Windows an Escape pressed inside an `<iframe>` stays there; on macOS it closes the float too.
 To let people work beside a float, pass `interaction: { dismiss: 'none', closeButton: true }`.

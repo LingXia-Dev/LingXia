@@ -6,9 +6,9 @@ use lingxia_theme::Role;
 use serde_json::json;
 
 #[test]
-fn lines_inside_a_lifted_surface_take_its_pair_until_another_surface() {
+fn lines_inside_a_lifted_surface_take_its_pair_until_a_well() {
     let module = super::source(
-        "function render(){const b=(w,c)=>h('view',{style:{width:w,height:10,borderWidth:1,borderColor:c||'line'}});return h('page',{},b(10),h('view',{style:{backgroundColor:'surface-overlay'}},b(20),h('view',{style:{backgroundColor:'accent'}},b(30)),h('view',{style:{backgroundColor:'surface'}},b(40))),h('view',{style:{backgroundColor:'surface-raised/90'}},b(50,'line-strong/50')))}",
+        "function render(){const b=(w,c)=>h('view',{style:{width:w,height:10,borderWidth:1,borderColor:c||'line'}});return h('page',{},b(10),h('view',{style:{backgroundColor:'surface-overlay'}},b(20),h('view',{style:{backgroundColor:'accent'}},b(30)),h('view',{style:{backgroundColor:'surface'}},b(40)),h('view',{style:{backgroundColor:'surface-sunken'}},b(45))),h('view',{style:{backgroundColor:'surface-raised/90'}},b(50,'line-strong/50')))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.set_environment(json!({"appearance":"dark","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false}))
@@ -39,7 +39,12 @@ fn lines_inside_a_lifted_surface_take_its_pair_until_another_surface() {
         role(Role::LineOnOverlay),
         "a filled control keeps its surface's lines"
     );
-    assert_eq!(border(40.0), role(Role::Line), "a surface resets them");
+    assert_eq!(
+        border(40.0),
+        role(Role::LineOnOverlay),
+        "a surface on an overlay is the overlay"
+    );
+    assert_eq!(border(45.0), role(Role::Line), "a well resets them");
     let [r, g, b, a] = role(Role::LineStrongOnRaised);
     assert_eq!(
         border(50.0),

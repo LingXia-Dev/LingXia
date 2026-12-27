@@ -161,19 +161,6 @@ test('edge: a ghost button at the end of a row hangs its padding past the edge, 
   assert.equal(screen.getByTestId('plain').props.maxWidthPercent, 100);
 });
 
-test('secondary: the page\'s surface on a page, the overlay\'s in a dialog\'s footer, where the page\'s would read as a hole', async () => {
-  const screen = await renderPage(`
-    import { Button } from '@liulidesign/core/Button';
-    import { Dialog } from '@liulidesign/core/Dialog';
-    export function render() { return <page>
-      <Button label="Share" data-testid="page" />
-      <Dialog open onOpenChange={() => {}} label="Share" actions={<><Button label="Cancel" data-testid="footer" /><Button label="Send" variant="primary" data-testid="primary" /></>} />
-    </page>; }`);
-  assert.equal(screen.getByTestId('page').props.background, 'surface');
-  assert.equal(screen.getByTestId('footer').props.background, 'surface-overlay');
-  assert.equal(screen.getByTestId('primary').props.background, 'accent-solid', 'a solid keeps its own fill');
-});
-
 test('tonal: a soft ink fill with no edge or shadow, firmer pressed; disabled keeps the fill and mutes the label', async () => {
   const screen = await renderExample('Button/Button', 'Variants');
   const tonal = screen.getByTestId('tonal');

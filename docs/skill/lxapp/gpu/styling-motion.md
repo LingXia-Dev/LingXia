@@ -12,9 +12,10 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   `light-dark()`, `color-mix()`, a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
   A bad literal fails the build (`VIEW_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
 - Prefer theme roles to fixed colours; roles follow appearance, so `dark:` on a role fails (`VIEW_COLOR`):
-  - grounds: page floor `bg-canvas` (what `<page>` has unless you set one), cards `bg-surface` with `border-line`,
-    lifted `bg-surface-raised`, floating `bg-surface-overlay`. A page shown as a float, sheet or drawer floats itself:
-    its floor is `bg-surface-overlay`, cards and fields on it `bg-surface`. Text `text-muted`, tints `bg-text/8`.
+  - grounds: leave a `<page>`'s own background out: its floor is `canvas`. Cards and fields on it `bg-surface` with
+    `border-line`, lifted `bg-surface-raised`, floating `bg-surface-overlay`. On `surface-overlay`, `surface` and
+    `surface-raised` have its color, so give what lies there a `border border-line`. It is the floor of a page shown
+    as a float, sheet or drawer, unless the page covers the whole window or writes a background. Text `text-muted`, tints `bg-text/8`.
   - edges: `border-line` (decorative), `border-line-strong` (editors, controls), dividers `bg-line`. An edge in
     another role at an opacity fails `VIEW_CLASS_EDGE`. Inside a raised or overlay surface keep writing `border-line`.
   - `bg-accent-solid text-on-accent-solid` for pressed or switched controls; badges and labels keep `bg-accent text-on-accent`.
@@ -46,7 +47,7 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
   to every page, and a page that imports it fails (`VIEW_CSS`). The build writes the theme's steps to
   `.lingxia/theme/tokens.css`; `"names": "@liulidesign/core"` in `theme.json` adds Liuli's names, and
   `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` gives the editor their completion.
-- A palette the host pushes wins over the pack. Host chrome around the page (bars, window floor) takes the page's palette.
+- A palette the host pushes wins over the theme. Host chrome around the page (bars, window floor) takes the page's palette.
 
 ## Variants and motion
 

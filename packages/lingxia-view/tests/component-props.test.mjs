@@ -111,8 +111,8 @@ test("a component of the app's own: what it hands on decides about a name it doe
   const own = (component, jsx) => problems(page(jsx, `${component}\n`));
   // Drops it.
   assert.deepEqual(await own('function Card({ title }: { title: string }) { return <text>{title}</text>; }', '<Card title="A" aria-label="B" data-testid="card" />'), [
-    'page.tsx:3:57: VIEW_PROP: aria-label is not a property of <Card>',
-    'page.tsx:3:72: VIEW_PROP: data-testid is not a property of <Card>',
+    "page.tsx:3:57: VIEW_PROP: aria-label is not a property of <Card>, which would drop it: declare it in Card's props and hand it to an element, or remove it",
+    "page.tsx:3:72: VIEW_PROP: data-testid is not a property of <Card>, which would drop it: declare it in Card's props and hand it to an element, or remove it",
   ]);
   // Spreads it on an element, or on a component, that takes the one and not the other.
   for (const component of [
@@ -209,13 +209,13 @@ test('declared props are followed through the forms a props type is written in',
   const lines = async jsx => (await problems(page(jsx, before), files)).map(line => line.replace(/^.*?VIEW_PROP: /, ''));
   assert.deepEqual(await lines('<Panel heading="A" size="sm" on /><Primary label="A" variant="primary" /><Panel.Head label="A" /><Twice one="A" /><Twice two="A" />'), []);
   assert.deepEqual(await lines('<Panel heading="A" aria-title="B" /><Primary label="A" aria-disabled /><Panel.Head aria-label="A" label="B" />'), [
-    'aria-title is not a property of <Panel>',
-    'aria-disabled is not a property of <Primary>',
+    "aria-title is not a property of <Panel>, which would drop it: declare it in Panel's props and hand it to an element, or remove it",
+    "aria-disabled is not a property of <Primary>, which would drop it: declare it in Primary's props and hand it to an element, or remove it",
     'aria-label is not a property of <Panel.Head>; did you mean label?',
   ]);
   // `keyof` counts when every name in it is known.
   assert.deepEqual(await lines('<Wholly aria-title="A" /><Partly aria-title="A" aria-note="B" />'), []);
-  assert.deepEqual(await lines('<Wholly aria-title="A" aria-note="B" />'), ['aria-note is not a property of <Wholly>']);
+  assert.deepEqual(await lines('<Wholly aria-title="A" aria-note="B" />'), ["aria-note is not a property of <Wholly>, which would drop it: declare it in Wholly's props and hand it to an element, or remove it"]);
 });
 
 test('the default of a type parameter may name the parameter before it', async () => {

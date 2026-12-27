@@ -261,7 +261,7 @@ export function RingInRows() {
 - `className`: classes merged after the component's own, so they win.
 - `className` on Spinner: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-callout`, `--animate-progress-march`, `--animate-progress-march-rtl`.
-- Color roles it paints with, set by the theme pack: `accent`, `danger-mark`, `line`, `on-media`, `success-mark`, `surface-raised`, `text`, `text-muted`, `warning-mark`.
+- Color roles it paints with, set by the theme: `accent`, `danger-mark`, `line`, `on-media`, `success-mark`, `surface-raised`, `text`, `text-muted`, `warning-mark`.
 
 ## Accessibility
 

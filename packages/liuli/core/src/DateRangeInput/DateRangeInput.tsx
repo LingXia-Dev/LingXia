@@ -6,7 +6,6 @@ import { comboboxRecipe as c } from '../Combobox/Combobox.recipe';
 import { Field, type FieldOwnProps, type FieldControl } from '../Field/Field';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
-import { LayerContext } from '../internal/layer';
 import { dateRangeInputRecipe as r } from './DateRangeInput.recipe';
 import { dataOf } from '../internal/data';
 import { useToday } from '../internal/clock';
@@ -134,47 +133,45 @@ export function DateRangeInput(props: DateRangeInputProps) {
           ))}
         </view>
       )}
-      <LayerContext.Provider value="overlay">
-        {isPair ? (
-          <view className={r.months.base}>
-            {[0, 1].map(offset => (
-              <Calendar
-                key={String(offset)}
-                label={label}
-                today={today}
-                selection="range"
-                value={range}
-                onChange={pick}
-                min={min}
-                max={max}
-                disabledDays={disabledDays}
-                minRangeSpan={minRangeSpan}
-                maxRangeSpan={maxRangeSpan}
-                firstWeekday={firstWeekday}
-                monthButtons={offset ? 'next' : 'previous'}
-                {...month(after(firstMonth, offset), offset)}
-                className={r.month.base}
-                data-testid={testId && `${testId}-calendar${offset ? '-next' : ''}`}
-              />
-            ))}
-          </view>
-        ) : (
-          <Calendar
-            label={label}
-            today={today}
-            selection="range"
-            value={range}
-            onChange={pick}
-            min={min}
-            max={max}
-            disabledDays={disabledDays}
-            minRangeSpan={minRangeSpan}
-            maxRangeSpan={maxRangeSpan}
-            firstWeekday={firstWeekday}
-            data-testid={testId && `${testId}-calendar`}
-          />
-        )}
-      </LayerContext.Provider>
+      {isPair ? (
+        <view className={r.months.base}>
+          {[0, 1].map(offset => (
+            <Calendar
+              key={String(offset)}
+              label={label}
+              today={today}
+              selection="range"
+              value={range}
+              onChange={pick}
+              min={min}
+              max={max}
+              disabledDays={disabledDays}
+              minRangeSpan={minRangeSpan}
+              maxRangeSpan={maxRangeSpan}
+              firstWeekday={firstWeekday}
+              monthButtons={offset ? 'next' : 'previous'}
+              {...month(after(firstMonth, offset), offset)}
+              className={r.month.base}
+              data-testid={testId && `${testId}-calendar${offset ? '-next' : ''}`}
+            />
+          ))}
+        </view>
+      ) : (
+        <Calendar
+          label={label}
+          today={today}
+          selection="range"
+          value={range}
+          onChange={pick}
+          min={min}
+          max={max}
+          disabledDays={disabledDays}
+          minRangeSpan={minRangeSpan}
+          maxRangeSpan={maxRangeSpan}
+          firstWeekday={firstWeekday}
+          data-testid={testId && `${testId}-calendar`}
+        />
+      )}
     </>
   );
   const dock = useClearDock(16);

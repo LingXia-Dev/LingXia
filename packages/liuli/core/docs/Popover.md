@@ -297,7 +297,7 @@ export function Term() {
 
 - `panelClassName`: Classes for the panel.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-body`, `--shadow-raised`, `--radius-container`, `--radius-checkbox`.
-- Color roles it paints with, set by the theme pack: `focus`, `line`, `surface-overlay`, `text`.
+- Color roles it paints with, set by the theme: `focus`, `line`, `surface-overlay`, `text`.
 
 ## Accessibility
 

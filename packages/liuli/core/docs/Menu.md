@@ -656,7 +656,7 @@ export function ContextSubmenu() {
 - `panelClassName`: Classes for the menu panel.
 - `className`: Classes for the wrapper around the target. Only with `openOn="context"`.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--shadow-modal`, `--radius-control`, `--radius-container`, `--radius-dialog`.
-- Color roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `scrim`, `surface-overlay`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `danger`, `line`, `scrim`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
 

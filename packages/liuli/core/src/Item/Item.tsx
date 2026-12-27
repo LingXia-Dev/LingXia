@@ -4,7 +4,6 @@ import type { IconRef } from '../Icon/Icon';
 import { describedBy } from '../internal/describedBy';
 import { Glyph, useTextGrowth } from '../internal/Glyph';
 import { FirstLine } from '../internal/firstLine';
-import { LayerContext } from '../internal/layer';
 import { itemRecipe as r } from './Item.recipe';
 import { dataOf } from '../internal/data';
 import { dataDirection } from '../internal/direction';
@@ -125,7 +124,6 @@ export function Item(props: ItemProps) {
   const listDensity = useContext(ItemDensityContext);
   const screenDensity = useDensity();
   const density = props.density ?? listDensity ?? screenDensity;
-  const layer = useContext(LayerContext);
   const baseId = useId();
   const open = useLocal(0);
   // A label-hidden control's failure, drawn under the row's words; the control reads it itself.
@@ -257,7 +255,7 @@ export function Item(props: ItemProps) {
         aria-label={label}
         aria-actions={actions.map(actionId).join(' ')}
         data-testid={testId === undefined ? undefined : `${testId}-swipe`}
-        className={cx(r.slide.base, r.slide.layer[layer])}
+        className={r.slide.base}
       >
         <ItemStatusContext.Provider value={report}>{row}</ItemStatusContext.Provider>
       </view>
@@ -294,7 +292,6 @@ export interface ItemListProps {
 
 /** Rows in one bordered list, read as a list: each row reports its position. */
 export function ItemList({ children, label, title, description, density, flush = false, onReorder: ownReorder, rowKeys, reorderLabel, className, 'data-testid': testId, ...attributes }: ItemListProps) {
-  const layer = useContext(LayerContext);
   const hasFrame = title !== undefined || description !== undefined;
   const all = childrenToArray(children);
   if (ownReorder && rowKeys?.length !== all.length) warnOnce('ItemList onReorder needs one rowKeys entry per row, in order, or a moved row takes its neighbor\'s state.');
@@ -303,7 +300,7 @@ export function ItemList({ children, label, title, description, density, flush =
   const gripLabel = (index: number) => reorderLabel?.(index) ?? liuliText('@liuli.reorderItem', { number: index + 1 });
   // A button keeps its own role, so each row sits in a listitem that carries the position.
   const list = (
-    <view role="list" aria-label={label ?? title} onReorder={onReorder} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !flush && cx(r.list.framed, r.list.layer[layer]), !wrapped && className)}>
+    <view role="list" aria-label={label ?? title} onReorder={onReorder} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, !flush && r.list.framed, !wrapped && className)}>
       {all.map((row, index) => {
         const key = rowKeys?.[index] ?? String(index);
         return onReorder

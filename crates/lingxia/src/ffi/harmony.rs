@@ -245,6 +245,15 @@ pub fn theme_role(appid: String, role: String, dark: bool) -> String {
         .unwrap_or_default()
 }
 
+/// What lies under a page (`shown` is its instance id or webtag, empty for the page the lxapp
+/// shows) or a float (its surface id), as `#rrggbb`; empty once it is gone.
+#[napi]
+pub fn floor_of(appid: String, shown: String) -> String {
+    lxapp::theme::floor_of(&appid, &shown)
+        .map(lingxia_theme::Rgba::argb_hex)
+        .unwrap_or_default()
+}
+
 #[napi]
 pub fn forward_host_log(
     level: i32,

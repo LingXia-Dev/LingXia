@@ -48,11 +48,10 @@ impl HostChrome {
             .as_ref()
             .and_then(|pushed| Palette::decode(pushed).ok())
             .unwrap_or_else(|| Palette::builtin_for(dark, high_contrast));
-        let mut chrome = HostChrome::from_palette(&palette);
-        if floats {
-            chrome.canvas = palette.role(Role::SurfaceOverlay);
+        HostChrome {
+            canvas: palette.role(crate::theme::floor(floats)),
+            ..HostChrome::from_palette(&palette)
         }
-        chrome
     }
 
     /// The chrome of the built-in palette for a look: what a host paints before a page's own

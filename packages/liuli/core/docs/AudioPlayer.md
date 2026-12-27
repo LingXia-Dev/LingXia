@@ -197,7 +197,7 @@ export function Failed() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--text-caption`, `--text-footnote`, `--text-body`, `--text-title`, `--shadow-contact`, `--shadow-control-solid`, `--shadow-raised`, `--radius-control`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `focus`, `knob`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `focus`, `knob`, `line`, `line-strong`, `on-accent-solid`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

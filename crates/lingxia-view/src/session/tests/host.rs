@@ -72,6 +72,8 @@ struct Log {
     rects: Vec<([u8; 4], [f32; 4])>,
     /// Every prepared frame's filled rectangles, in order.
     rect_history: Vec<Vec<([u8; 4], [f32; 4])>>,
+    /// Every prepared frame's base fill, in order.
+    fills: Vec<[u8; 4]>,
     /// The last prepared frame's strokes: their points and width.
     strokes: Vec<(Vec<[f32; 2]>, f32)>,
     /// Generations the host reported presented (`HostEvents::presented`).
@@ -185,6 +187,7 @@ impl Presenter for Fake {
                 .collect();
             let rects = log.rects.clone();
             log.rect_history.push(rects);
+            log.fills.push(display.canvas);
             log.strokes = display
                 .commands
                 .iter()
@@ -6767,6 +6770,166 @@ fn host_chrome_takes_the_page_palette_before_its_first_frame_and_follows_the_loo
         dark.role(lingxia_theme::Role::SurfaceOverlay),
         "a page shown as a sheet lies on an overlay"
     );
+}
+
+#[test]
+fn a_page_that_reads_the_look_moves_without_its_view_whatever_else_the_move_changes() {
+    let worker = ViewWorker::spawn("test-floor-look").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "let runs=0;function render(){return h('page',{},h('text',{},`run ${++runs} ${useEnv().appearance}`))}",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let place = |revision: u32, class: &str, floats: bool| {
+        host.update_environment(
+            &serde_json::json!({"kind": "surface", "revision": revision, "context":
+                {"sizeClass": class, "canDock": !floats, "width": 200.0, "height": 100.0}})
+            .to_string(),
+        )
+        .unwrap();
+        host.update_environment(&format!(r#"{{"kind":"floats","floats":{floats}}}"#))
+            .unwrap();
+        platform.settle(&[&host]);
+        let log = host.adapter().log.lock().unwrap();
+        (
+            *log.fills.last().unwrap(),
+            log.presented.last().unwrap()[0].clone(),
+        )
+    };
+    let light = crate::theme::Palette::builtin(false);
+    for (revision, class, floats, floor) in [
+        (1, "compact", true, lingxia_theme::Role::SurfaceOverlay),
+        (2, "regular", false, lingxia_theme::Role::Canvas),
+    ] {
+        assert_eq!(
+            place(revision, class, floats),
+            (light.role(floor), "run 1 light".to_owned())
+        );
+    }
+}
+
+/// `background` on a page with a line and a card on it, shown floating and then in the main place, in every
+/// look: what the page paints and its frame starts from, in every frame, beside the native floor.
+fn floors(background: &str, check: impl Fn(&crate::theme::Palette, bool, &[Floor])) {
+    let worker = ViewWorker::spawn(&format!("test-floor-{background}")).unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(&format!(
+        "let runs=0;function render(){{const env=useEnv();return h('page',{{style:{{{background}}}}},h('view',{{style:{{height:1,backgroundColor:'line'}}}}),h('view',{{style:{{height:9,backgroundColor:'surface'}}}}),h('text',{{}},`run ${{++runs}} ${{env.appearance}}`))}}"
+    ));
+    for (dark, more) in [(false, false), (true, false), (false, true), (true, true)] {
+        let palette = crate::theme::Palette::builtin_for(dark, more);
+        let host = platform.host(&worker, &page, false);
+        if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+            if dark {
+                environment.value.appearance = crate::protocol::env::Appearance::Dark;
+            }
+            environment.value.high_contrast = Some(more);
+        }
+        for (floats, width) in [(true, 200), (false, 200), (true, 200), (false, 300)] {
+            let shown = host.adapter().log.lock().unwrap().fills.len();
+            // Resized as it moves, as a drawer that becomes the main page is.
+            if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+                environment.width = width;
+            }
+            host.update_environment(&format!(r#"{{"kind":"floats","floats":{floats}}}"#))
+                .unwrap();
+            host.set_visible(true);
+            platform.settle(&[&host]);
+            let log = host.adapter().log.lock().unwrap();
+            let native = log.chrome.last().unwrap().1.canvas;
+            let frames: Vec<Floor> = log.fills[shown..]
+                .iter()
+                .zip(&log.rect_history[shown..])
+                .map(|(fill, rects)| Floor {
+                    native,
+                    fill: *fill,
+                    page: rects[0].0,
+                    line: rects[1].0,
+                    card: rects[2].0,
+                })
+                .collect();
+            assert!(!frames.is_empty(), "the page moved and drew nothing");
+            check(&palette, floats, &frames);
+            assert!(
+                log.presented.last().unwrap()[0].starts_with("run 1 "),
+                "a move ran the View: {:?}",
+                log.presented.last()
+            );
+        }
+        host.dispose();
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct Floor {
+    native: [u8; 4],
+    fill: [u8; 4],
+    page: [u8; 4],
+    line: [u8; 4],
+    card: [u8; 4],
+}
+
+#[test]
+fn a_page_without_a_background_takes_the_floor_of_where_it_is_shown() {
+    use lingxia_theme::Role;
+    floors("", |palette, floats, frames| {
+        let (floor, line, card) = if floats {
+            (
+                Role::SurfaceOverlay,
+                Role::LineOnOverlay,
+                Role::SurfaceOverlay,
+            )
+        } else {
+            (Role::Canvas, Role::Line, Role::Surface)
+        };
+        let expected = Floor {
+            native: palette.role(floor),
+            fill: palette.role(floor),
+            page: palette.role(floor),
+            line: palette.role(line),
+            card: palette.role(card),
+        };
+        for frame in frames {
+            assert_eq!(*frame, expected, "floats={floats}");
+        }
+    });
+}
+
+#[test]
+fn a_written_page_background_wins_where_the_page_floats() {
+    use lingxia_theme::Role;
+    for (value, role, alpha) in [
+        ("canvas", Role::Canvas, 255),
+        ("surface/50", Role::Surface, 128),
+    ] {
+        floors(
+            &format!("backgroundColor:'{value}'"),
+            |palette, floats, frames| {
+                let floor = if floats {
+                    Role::SurfaceOverlay
+                } else {
+                    Role::Canvas
+                };
+                let floor = palette.role(floor);
+                let [r, g, b, _] = palette.role(role);
+                for frame in frames {
+                    assert_eq!(frame.page, [r, g, b, alpha], "{value}, floats={floats}");
+                    assert_eq!(
+                        (frame.fill, frame.native),
+                        (floor, floor),
+                        "{value} lies on the floor of its place, floats={floats}"
+                    );
+                    assert_eq!(
+                        (frame.line, frame.card),
+                        (palette.role(Role::Line), palette.role(Role::Surface)),
+                        "{value} ends the floor's rule, floats={floats}"
+                    );
+                }
+            },
+        );
+    }
 }
 
 #[test]

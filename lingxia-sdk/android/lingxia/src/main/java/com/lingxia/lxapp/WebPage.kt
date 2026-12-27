@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.WebView
+import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.NativeComponents.NativeBridge
 import com.lingxia.view.GpuView
 import com.lingxia.view.GpuWebLayer
@@ -17,6 +19,8 @@ interface WebPage {
     fun allowsNativeComponentBridge(): Boolean
     fun pause()
     fun resume()
+    /** Lays the page's floor under it, as it is now: a page without a background shows it. */
+    fun layFloor()
     var pullToRefreshCallback: ((MotionEvent) -> Boolean)?
 }
 
@@ -61,12 +65,28 @@ object WebViews {
     @JvmStatic
     fun module(): WebViewModule? = module
 
-    /** The canvas a new page shows before its first paint. */
+    /** See [WebPage.layFloor]. */
     @JvmStatic
-    fun pageBackground(context: Context): Int? {
+    fun layFloor(view: View, page: WebPage) {
+        val context = view.context
         // Under a cold-start launch cover the launch background is what the user already sees.
         val launch = SplashOverlay.backgroundColor(context)
-        if (launch != null && SplashOverlay.coverOnScreen()) return launch
+        if (launch != null && SplashOverlay.doAfterCoverRemoved { layFloor(view, page) }) {
+            view.setBackgroundColor(launch)
+            return
+        }
+        val floor = page.getWebTag()?.takeIf { it.isNotEmpty() }
+            ?.let { NativeApi.floorColor(page.getAppId().orEmpty(), it) }
+        (floor ?: windowBackground(context))?.let(view::setBackgroundColor)
+    }
+
+    /** Every WebView page in [root] takes its floor again. */
+    internal fun layFloors(root: View) {
+        if (root is WebPage) root.layFloor()
+        else if (root is ViewGroup) for (at in 0 until root.childCount) layFloors(root.getChildAt(at))
+    }
+
+    private fun windowBackground(context: Context): Int? {
         val background = android.util.TypedValue()
         return if (context.theme.resolveAttribute(android.R.attr.colorBackground, background, true)) {
             background.data

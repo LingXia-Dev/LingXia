@@ -10,7 +10,7 @@ import { endWebDocument, leaveWebDocument, loadWebDocument } from '../WebDocumen
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
-import { documentTopVp, followSafeTop, hasDocumentStrip, stripFloor, SurfaceCloseButton } from './surface/SurfaceChrome';
+import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './surface/SurfaceChrome';
 import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
@@ -1560,11 +1560,12 @@ export struct SurfaceManager {
   }
 
   private cardColor(surface: SurfaceRenderState): ResourceColor {
-    if (hasDocumentStrip(surface)) {
-      const dark = FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId);
-      return stripFloor(surface.appId, dark, this.rolesRevision + this.appearanceRevision);
+    // A web address expects the browser's.
+    if (surface.content === CONTENT_URL && !hasDocumentStrip(surface)) {
+      return Color.White;
     }
-    return surface.content === CONTENT_URL ? Color.White : Color.Transparent;
+    const dark = FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId);
+    return floatFloor(surface, dark, this.rolesRevision + this.appearanceRevision);
   }
 
   private shouldUseFullscreenWindow(surface: SurfaceRenderState): boolean {

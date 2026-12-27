@@ -11,7 +11,7 @@ export function render({ data, actions }: View) {
   return (
     <page>
       <view className="p-4 gap-2">
-        <input type="search" bind={query} aria-label="Search products" placeholder="Search" />
+        <input type="search" bind={query} aria-label="Search products" placeholder="Search" className="border border-line-strong" />
         {results.pending && <text className="text-xs text-muted">Searching…</text>}
       </view>
       <List

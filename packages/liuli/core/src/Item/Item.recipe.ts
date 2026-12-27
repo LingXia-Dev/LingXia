@@ -1,4 +1,3 @@
-import type { Layer } from '../internal/layer';
 import type { Density } from '../density';
 import type { ItemSwipeVariant, ItemVariant } from './Item';
 
@@ -43,9 +42,7 @@ export const itemRecipe = {
   list: {
     base: 'divide-y divide-line',
     /** Its own border and corners, unless it fills a pane that has them. */
-    framed: 'overflow-hidden rounded-container border border-line',
-    /** One rung up from what it sits on; inside an overlay it takes the overlay's surface. */
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    framed: 'overflow-hidden rounded-container border border-line bg-surface',
   },
   listitem: {
     base: 'self-stretch',
@@ -116,8 +113,7 @@ export const itemRecipe = {
     base: 'relative self-stretch overflow-hidden',
   },
   slide: {
-    base: 'self-stretch transition-transform duration-slow ease-standard',
-    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    base: 'self-stretch bg-surface transition-transform duration-slow ease-standard',
   },
   actions: {
     base: 'absolute inset-y-0 end-0 flex-row items-stretch',

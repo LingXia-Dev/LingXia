@@ -166,7 +166,7 @@ export function Dashboard() {
 
 - `className`: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-callout`, `--text-title`, `--text-display`.
-- Color roles it paints with, set by the theme pack: `danger`, `success`, `text`, `text-muted`.
+- Color roles it paints with, set by the theme: `danger`, `success`, `text`, `text-muted`.
 
 ## Accessibility
 

@@ -21847,7 +21847,7 @@
           "type": "\"float\"",
           "required": true,
           "summary": "Floating over the page that opened it.",
-          "description": "Floating over the page that opened it. The page sets the floor of a float itself: `<page className=\"bg-surface-overlay\">`."
+          "description": "Floating over the page that opened it."
         },
         {
           "name": "position",

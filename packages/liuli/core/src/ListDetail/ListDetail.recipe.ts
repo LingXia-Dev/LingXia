@@ -16,33 +16,33 @@ export const listDetailParts = {
 } as const;
 
 /**
- * A list and its detail on the canvas, parted by a hairline, each scrolling on its own. The detail is
+ * A list and its detail on the page's floor, parted by a hairline, each scrolling on its own. The detail is
  * capped so a line stays readable, and starts a fixed gutter from the hairline, so a wider window adds
  * room on the far side. On a phone one pane takes the width inside the page gutter, the detail under its
  * way back.
  */
 export const listDetailRecipe = {
   root: {
-    base: 'grow min-h-0 bg-canvas',
+    base: 'grow min-h-0',
     regular: 'flex-row',
-    // A pane that slides is cut at the root's own edge.
-    compact: 'overflow-hidden',
+    // A pane that slides is cut at the root's own edge, and all three are one opaque ground meanwhile.
+    compact: 'overflow-hidden bg-canvas',
   },
   /**
    * The list. On a phone it stays mounted while the detail covers it, so its scroll survives; it gives
    * way a quarter of its width and comes back from there. Reduced motion changes panes at once.
    */
   list: {
-    base: 'min-h-0 bg-canvas',
+    base: 'min-h-0',
     regular: 'relative shrink-0 border-e border-line',
-    compact: 'grow shrink basis-0 transition-transform duration-slow ease-standard',
+    compact: 'grow shrink basis-0 bg-canvas transition-transform duration-slow ease-standard',
     hidden: 'hidden',
     returning: 'motion-safe:starting:-translate-x-1/4 rtl:motion-safe:starting:translate-x-1/4',
   },
   /** The detail. On a phone it is pushed in from the end edge and leaves the same way. */
   detail: {
-    base: 'grow shrink basis-0 min-w-0 min-h-0 bg-canvas',
-    compact: 'transition-transform duration-slow ease-standard motion-safe:starting:translate-x-full motion-safe:exit:translate-x-full rtl:motion-safe:starting:-translate-x-full rtl:motion-safe:exit:-translate-x-full',
+    base: 'grow shrink basis-0 min-w-0 min-h-0',
+    compact: 'bg-canvas transition-transform duration-slow ease-standard motion-safe:starting:translate-x-full motion-safe:exit:translate-x-full rtl:motion-safe:starting:-translate-x-full rtl:motion-safe:exit:-translate-x-full',
   },
   /** Phone: the way back, over the detail and outside its scroll. */
   back: {
@@ -79,7 +79,7 @@ export const listDetailRecipe = {
   },
   /** The record's actions, under its scroll behind a hairline, starting on the detail's own edge. */
   actions: {
-    base: 'flex-row flex-wrap items-center gap-2 border-t border-line bg-canvas',
+    base: 'flex-row flex-wrap items-center gap-2 border-t border-line',
     regular: 'ps-10 pe-8 py-3',
     compact: 'px-4 pt-3 pb-1',
   },

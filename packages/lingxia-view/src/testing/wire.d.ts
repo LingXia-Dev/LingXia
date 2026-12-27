@@ -147,7 +147,7 @@ export function defaultEnv(overrides?: Partial<Env>): Env;
 
 /**
  * Builds a GPU page with the View compiler and renders it in Node. With `points`, every node's props
- * read in points under the built-in pack (see `points`), across re-renders. `messages` is what `t`
+ * read in points under the built-in theme (see `points`), across re-renders. `messages` is what `t`
  * reads: a compiled i18n `index.js`, or a `.lingxia/i18n/build`; by default the project's, once
  * `lingxia gen` wrote it (a project with `i18n/` and none throws); `null` for none.
  */
@@ -160,7 +160,7 @@ export function find(root: WireNode, test: (node: WireNode) => boolean): WireNod
 export function textOf(node: WireNode): string;
 /**
  * `value` with every theme step (`[slot, times, plus]`: `p-4`, `text-sm`, `rounded-lg`, `duration-fast`)
- * resolved as a host does under the built-in pack, at any depth; `em` steps stay as they are, and a
+ * resolved as a host does under the built-in theme, at any depth; `em` steps stay as they are, and a
  * list on a field that takes no step is left alone.
  */
 export function points<T>(value: T): T;

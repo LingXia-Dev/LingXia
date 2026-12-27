@@ -137,7 +137,7 @@ function identColor(cursor, token) {
   }
   const role = systemColors[word] ?? (ROLES.has(word) ? word : undefined);
   if (role) return { kind: 'role', role, alpha: alphaSuffix(cursor, token) };
-  if (HOST_ROLES.has(word)) unsupported(`${word} belongs to the host's theme; a page paints its floor with 'canvas' and what lies on it with 'surface'`);
+  if (HOST_ROLES.has(word)) unsupported(`${word} belongs to the host's theme; leave the page's background out, and use 'surface' for what lies on it`);
   if (NAMED[word]) return hexColor(NAMED[word]);
   if (DEPRECATED_SYSTEM.has(word)) unsupported(`${token.raw} is a deprecated CSS system color; use a role such as 'surface' or 'text'`);
   invalid(`'${token.raw}' is not a color${nearest(word)}`);

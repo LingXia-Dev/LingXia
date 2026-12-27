@@ -259,8 +259,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         asideRegion = LxAppAsideRegion(owner: self)
     }
 
-    /// The canvas behind the page: the `canvas` role of the lxapp's theme, or `surface-overlay` in
-    /// a sheet, so a strip the page does
+    /// The canvas behind the page: the page's own floor, so a strip it does
     /// not cover (pull-to-refresh, a navigation transition) reads as part of the page.
     private func resolvedCanvasColor() -> UIColor {
         // A GPU page names its own floor.
@@ -268,10 +267,9 @@ final class LxAppViewController: UIViewController, ObservableObject {
         let appId = LxAppCore.currentAppId
         let dark = appId.flatMap { LxAppAppearanceRegistry.resolvedDark(appId: $0) } ?? false
 
-        let declared = isSheetHosted
-            ? WebViewManager.declaredOverlayColor(appId: appId, dark: dark)
-            : WebViewManager.declaredPageColor(appId: appId, dark: dark)
-        if let declared { return declared }
+        if let floor = WebViewManager.floor(appId: appId, shown: getCurrentWebView()?.pageWebTag ?? "") {
+            return floor
+        }
         if let underPage = getCurrentWebView()?.underPageBackgroundColor {
             return underPage
         }
@@ -985,7 +983,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // Check if WebView is already properly attached
         if webView.superview == rootContainer && !webView.isHidden {
             // WebView is already attached and visible, just ensure it's configured
-            configureWebView(webView, transparent: shouldUseTransparentMode(for: appId, path: path))
+            configureWebView(webView)
             // Always ensure WebView is resumed, even if already visible
             webView.resumeWebView()
 
@@ -1018,7 +1016,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         webView.setup(appId: appId, path: path)
 
         // Configure WebView appearance
-        configureWebView(webView, transparent: shouldUseTransparentMode(for: appId, path: path))
+        configureWebView(webView)
 
         // Calculate correct top offset based on the target page's NavigationBar state
         // This prevents the timing issue where navigationAreaHeight might not be updated yet
@@ -1186,7 +1184,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         if shouldUseTransparent {
             setCompleteTransparency()
             if let webView = getCurrentWebView() {
-                configureWebView(webView, transparent: true)
+                configureWebView(webView)
             }
         } else {
             setOpaqueBackgrounds()
@@ -1268,31 +1266,13 @@ final class LxAppViewController: UIViewController, ObservableObject {
         // Configure current WebView only - no need to iterate all apps
         if LxAppCore.currentAppId != nil,
            let webView = getCurrentWebView() {
-            configureWebView(webView, transparent: false)
+            configureWebView(webView)
         }
     }
 
-    private func configureWebView(_ webView: WKWebView, transparent: Bool) {
-        // Opaque scheme-resolved canvas, even for "transparent" (Custom Nav)
-        // pages: opacity prevents the system background from showing through,
-        // and resolving the color keeps dark lxapps off the old fixed white.
-        let backgroundColor = resolvedCanvasColor()
-        let isOpaque = true
-
-        // Configure WebView
-        webView.backgroundColor = backgroundColor
-        webView.isOpaque = isOpaque
-        webView.layer.backgroundColor = backgroundColor.cgColor
-
-        // Configure ScrollView
-        webView.scrollView.backgroundColor = backgroundColor
-        webView.scrollView.isOpaque = isOpaque
-        webView.scrollView.layer.backgroundColor = backgroundColor.cgColor
-        webView.scrollView.layer.isOpaque = isOpaque
-
-        // Configure scroll behavior
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        webView.scrollView.indicatorStyle = .default
+    /// On its page's floor, also where the page draws its own navigation bar: no system background shows through.
+    private func configureWebView(_ webView: WKWebView) {
+        WebViewManager.configureWebViewTransparency(webView, transparent: false)
         WebViewManager.hideLxAppScrollIndicators(webView)
     }
 
@@ -1838,7 +1818,7 @@ final class LxAppViewController: UIViewController, ObservableObject {
         rootContainer.bringSubviewToFront(targetWebView)
 
         // Configure WebView appearance
-        configureWebView(targetWebView, transparent: shouldUseTransparentMode(for: appId, path: path))
+        configureWebView(targetWebView)
         targetWebView.resumeWebView()
 
         // Handle same WebView case (forward/backward to same page)

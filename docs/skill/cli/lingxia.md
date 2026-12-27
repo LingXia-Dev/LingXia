@@ -141,8 +141,9 @@ A scaffold's `prepare` script runs it on `npm install`.
 ## `lingxia theme`
 
 `new`, `check`, `preview` (`--help` for each). A host theme is
-`lingxia theme new <id> -o themes/<id>.json`; `check` names the nearest passing
-value for each contrast miss.
+`lingxia theme new <id> -o themes/<id>.json`. `check` takes a file, else every theme
+the project ships, a host's `themes/` included; it names the nearest passing value for
+each contrast miss.
 
 ## `lingxia clean`
 

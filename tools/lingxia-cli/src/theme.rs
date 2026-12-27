@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 /// Where an lxapp keeps its own theme; without one the built-in default applies.
 pub const THEME_PATH: &str = "theme.json";
 
+/// The theme of the lxapp a host project embeds.
+const LXAPP_THEME: &str = "lxapp/theme.json";
+
 #[derive(Subcommand, Debug)]
 pub enum ThemeCommand {
     /// Start a theme file: one accent seed, everything else from the theme it extends
@@ -31,7 +34,7 @@ pub enum ThemeCommand {
     },
     /// Run the build's checks on a theme: every contrast pair in light, dark and high contrast
     Check {
-        /// The theme file (default: `theme.json`, else `lxapp/theme.json`)
+        /// The theme file (default: `theme.json`; in a host project `lxapp/theme.json` and every file in `themes/`)
         file: Option<PathBuf>,
         /// Complete it from this theme instead of the built-in one: `default`, a file, or `themes/<id>.json`
         #[arg(long)]
@@ -50,31 +53,61 @@ pub fn run(command: ThemeCommand) -> Result<()> {
             out,
         } => new(&id, seed.as_deref(), extends.as_deref(), &out),
         ThemeCommand::Check { file, extends } => {
-            let file = match file {
-                Some(file) => file,
-                None => [THEME_PATH, "lxapp/theme.json"]
-                    .into_iter()
-                    .map(PathBuf::from)
-                    .find(|path| path.is_file())
-                    .with_context(|| format!("no {THEME_PATH} here; name the theme file"))?,
+            let files = match file {
+                Some(file) => vec![file],
+                None => project_files(Path::new("")),
             };
-            let pack = match extends.as_deref() {
-                Some(id) => load_from(&file, base_file(id)?.as_deref())?,
-                None if is_lxapps(&file) => load_lxapp(Some(&file))?,
-                None => load(Some(&file))?,
-            };
-            println!(
-                "{}: {} passes every pair in light, dark and high contrast",
-                file.display(),
-                pack.name
-            );
-            for line in app_color_pairs(&pack) {
-                println!("  {line}");
+            if files.is_empty() {
+                bail!(
+                    "no theme here: no {THEME_PATH}, {LXAPP_THEME} or {HOST_THEMES_DIR}/<id>.json; name the theme file"
+                );
             }
-            Ok(())
+            check_files(&files, extends.as_deref())
         }
         ThemeCommand::Preview => preview::run(),
     }
+}
+
+/// The themes the project at `root` ships: an lxapp's own, or its lxapp's and all of a host's.
+fn project_files(root: &Path) -> Vec<PathBuf> {
+    let own = root.join(THEME_PATH);
+    if own.is_file() {
+        return vec![own];
+    }
+    let lxapp = Some(root.join(LXAPP_THEME)).filter(|path| path.is_file());
+    lxapp.into_iter().chain(host_files(root)).collect()
+}
+
+/// Checks each of `files`, says which pass, and fails with every problem of those that do not.
+fn check_files(files: &[PathBuf], extends: Option<&str>) -> Result<()> {
+    let base = extends.map(base_file).transpose()?;
+    let mut failed = Vec::new();
+    for file in files {
+        let pack = match &base {
+            Some(base) => load_from(file, base.as_deref()),
+            None if is_lxapps(file) => load_lxapp(Some(file)),
+            None => load(Some(file)),
+        };
+        let pack = match pack {
+            Ok(pack) => pack,
+            Err(error) => {
+                failed.push(format!("{error:#}"));
+                continue;
+            }
+        };
+        println!(
+            "{}: {} passes every pair in light, dark and high contrast",
+            file.display(),
+            pack.name
+        );
+        for line in app_color_pairs(&pack) {
+            println!("  {line}");
+        }
+    }
+    if !failed.is_empty() {
+        bail!("{}", failed.join("\n"));
+    }
+    Ok(())
 }
 
 /// The theme at `path` completed from the built-in one, under what it extends; or the built-in
@@ -399,11 +432,9 @@ fn overlay(base: &mut Value, top: Value) {
 /// Where a host keeps its themes: `themes/<id>.json`, the file name being the id.
 pub const HOST_THEMES_DIR: &str = "themes";
 
-/// The host's theme, completed: `id` names one of `themes/<id>.json`; without one, the only file
-/// there. Every file there is checked, so a broken theme fails the build even when unused.
-pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<Pack>> {
-    let dir = root.join(HOST_THEMES_DIR);
-    let mut files: Vec<PathBuf> = match fs::read_dir(&dir) {
+/// Every theme file of the host project at `root`, in order of their names.
+fn host_files(root: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = match fs::read_dir(root.join(HOST_THEMES_DIR)) {
         Ok(entries) => entries
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
@@ -411,11 +442,17 @@ pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<Pack>> {
         Err(_) => Vec::new(),
     };
     files.sort();
+    files
+}
+
+/// The host's theme, completed: `id` names one of `themes/<id>.json`; without one, the only file
+/// there. Every file there is checked, so a broken theme fails the build even when unused.
+pub fn host_theme(root: &Path, id: Option<&str>) -> Result<Option<Pack>> {
     let id_of = |path: &Path| path.file_stem().and_then(|s| s.to_str()).map(str::to_owned);
     let mut packs = Vec::new();
-    for file in &files {
-        let pack = load(Some(file))?;
-        packs.push((id_of(file).unwrap_or_default(), pack));
+    for file in host_files(root) {
+        let pack = load(Some(&file))?;
+        packs.push((id_of(&file).unwrap_or_default(), pack));
     }
     let ids = packs
         .iter()
@@ -807,6 +844,43 @@ mod tests {
     }
 
     #[test]
+    fn a_check_without_a_file_checks_every_theme_the_project_ships() {
+        let dir = scratch("check");
+        assert!(project_files(&dir).is_empty());
+        let write = |path: &str, text: &str| {
+            let path = dir.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, text).unwrap();
+            path
+        };
+        let ocean = write(
+            "themes/ocean.json",
+            r##"{ "name": "ocean", "version": 1, "appearance": { "light": { "text-muted": "#dddddd" } } }"##,
+        );
+        let sand = write("themes/sand.json", r#"{ "name": "sand", "version": 2 }"#);
+        write("themes/notes.md", "");
+        assert_eq!(project_files(&dir), [ocean.clone(), sand.clone()]);
+        let lxapp = write(LXAPP_THEME, r#"{ "name": "own", "version": 1 }"#);
+        let files = project_files(&dir);
+        assert_eq!(files, [lxapp, ocean, sand]);
+
+        // One that fails hides no other.
+        let error = check_files(&files, None).unwrap_err().to_string();
+        assert!(error.contains("light: text-muted on surface is"), "{error}");
+        assert!(error.contains("sand.json: theme sand fails"), "{error}");
+        assert!(error.contains("theme: version 2 is unsupported"), "{error}");
+        assert!(!error.contains("theme own"), "{error}");
+
+        let own = write(THEME_PATH, r#"{ "name": "own", "version": 1 }"#);
+        assert_eq!(
+            project_files(&dir),
+            [own],
+            "an lxapp's own theme is all it ships"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn the_hosts_theme_may_set_the_shell_and_an_lxapps_may_not() {
         let dir = scratch("shell");
         let host = dir.join("ocean.json");
@@ -831,7 +905,7 @@ mod tests {
         let error = load_lxapp(Some(&theme)).unwrap_err().to_string();
         assert!(
             error.contains(
-                "light: shell belongs to the host's theme; an lxapp paints its page with canvas"
+                "light: shell belongs to the host's theme; leave the page's background out, and use surface for what lies on it"
             ),
             "{error}"
         );

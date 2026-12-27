@@ -195,6 +195,14 @@ enum LxAppAppearanceRegistry {
         NotificationCenter.default.post(name: .tabBarStateChanged, object: appId)
     }
 
+    /// The theme or the contrast changed: the ground under every web page follows.
+    static func layFloors() {
+        for (appId, table) in webViews {
+            guard let dark = schemes[appId] else { continue }
+            for webView in table.allObjects { apply(dark, to: webView) }
+        }
+    }
+
     /// Forget an app whose session ended; its next session applies afresh.
     static func clear(appId: String) {
         schemes.removeValue(forKey: appId)
@@ -207,9 +215,10 @@ enum LxAppAppearanceRegistry {
         // Setup froze light-resolved cgColors on the webview/scroll layers,
         // and the overscroll canvas never follows page CSS — re-resolve both
         // so rubber-banding shows the scheme's background, not white.
-        guard webView.isOpaque else { return }
+        let floor = webView.drawsTransparentCanvas ? nil : WebViewManager.pageFloor(webView)
+        guard webView.isOpaque || floor != nil else { return }
         let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
-        let background = UIColor.systemBackground.resolvedColor(with: traits)
+        let background = floor ?? UIColor.systemBackground.resolvedColor(with: traits)
         webView.underPageBackgroundColor = background
         webView.backgroundColor = background
         webView.layer.backgroundColor = background.cgColor
@@ -220,7 +229,8 @@ enum LxAppAppearanceRegistry {
         // The ground under the page follows, or a dark page flashes light on load and resize.
         if !webView.drawsTransparentCanvas {
             webView.layer?.backgroundColor =
-                WebViewManager.opaquePageStyle(appId: webView.appId).color.cgColor
+                (WebViewManager.pageFloor(webView)
+                    ?? WebViewManager.opaquePageStyle(appId: webView.appId).color).cgColor
         }
         #endif
     }

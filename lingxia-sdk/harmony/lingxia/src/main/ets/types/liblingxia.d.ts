@@ -180,6 +180,8 @@ declare module 'liblingxia.so' {
    * Empty when there is no host theme or the role is unknown.
    */
   export function themeRole(appId: string, role: string, dark: boolean): string;
+  /** What lies under a page (`shown`: its instance id or webtag) or a float (its surface id); empty once it is gone. */
+  export function floorOf(appId: string, shown: string): string;
 
   /**
    * Get LxApp information for a specific app

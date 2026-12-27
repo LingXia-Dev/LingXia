@@ -324,7 +324,7 @@ function reference(doc, entry) {
   if (t.classProps.length) for (const prop of t.classProps) lines.push(`- \`${prop.name}\`${prop.on ? ` on ${prop.on}` : ''}: ${prop.description || 'classes merged after the component\'s own, so they win.'}`);
   else lines.push('- No class props: it takes its look from its props, the tokens and the roles below.');
   lines.push(t.tokens.length ? `- Scale tokens it reads, set in the app's stylesheet under \`@theme\`: ${t.tokens.map(token => `\`${token}\``).join(', ')}.` : '- It reads no Liuli scale token.');
-  lines.push(t.roles.length ? `- Color roles it paints with, set by the theme pack: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no color role of its own.');
+  lines.push(t.roles.length ? `- Color roles it paints with, set by the theme: ${t.roles.map(role => `\`${role}\``).join(', ')}.` : '- It paints with no color role of its own.');
   lines.push('', '## Accessibility', '');
   lines.push(`- Pattern: ${a.pattern ?? 'none'}.`, `- Name: ${a.name ?? 'none; its content is read'}.`);
   lines.push(`- Description: ${a.description.length ? a.description.join(', then ') : 'none'}.`);

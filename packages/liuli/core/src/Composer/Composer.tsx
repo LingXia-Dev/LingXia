@@ -9,7 +9,6 @@ import { IconButton } from '../IconButton/IconButton';
 import { Token } from '../Token/Token';
 import { composerRecipe as r } from './Composer.recipe';
 import { dataOf } from '../internal/data';
-import { LayerContext } from '../internal/layer';
 
 export type ComposerBinding =
   | {
@@ -302,24 +301,22 @@ export function Composer(props: ComposerProps) {
       {triggers !== undefined && (
         // A manual popover at the caret takes no focus, so the text keeps the keys while the list is open.
         <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onOpenChange={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-panel`} className={r.suggestions.base}>
-          <LayerContext.Provider value="overlay">
-            <view id={listId} role="listbox" aria-label={found?.trigger.label} className={r.suggestionList.base}>
-              {suggestions.map((suggestion, index) => (
-                <button
-                  key={suggestion.value}
-                  id={`${listId}-${index}`}
-                  role="option"
-                  aria-selected={index === at}
-                  onClick={() => choose(suggestion)}
-                  data-testid={testId && `${testId}-suggestion-${suggestion.value}`}
-                  className={cx(r.suggestion.base, index === at && r.suggestion.active)}
-                >
-                  <text className={r.suggestionLabel.base}>{suggestion.label}</text>
-                  {suggestion.description !== undefined && <text className={r.suggestionDescription.base}>{suggestion.description}</text>}
-                </button>
-              ))}
-            </view>
-          </LayerContext.Provider>
+          <view id={listId} role="listbox" aria-label={found?.trigger.label} className={r.suggestionList.base}>
+            {suggestions.map((suggestion, index) => (
+              <button
+                key={suggestion.value}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={index === at}
+                onClick={() => choose(suggestion)}
+                data-testid={testId && `${testId}-suggestion-${suggestion.value}`}
+                className={cx(r.suggestion.base, index === at && r.suggestion.active)}
+              >
+                <text className={r.suggestionLabel.base}>{suggestion.label}</text>
+                {suggestion.description !== undefined && <text className={r.suggestionDescription.base}>{suggestion.description}</text>}
+              </button>
+            ))}
+          </view>
         </popover>
       )}
     </view>

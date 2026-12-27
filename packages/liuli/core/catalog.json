@@ -2566,7 +2566,6 @@
           "on-accent-solid",
           "on-danger-solid",
           "surface",
-          "surface-overlay",
           "text",
           "text-muted"
         ]
@@ -8394,7 +8393,6 @@
           "focus",
           "line",
           "surface",
-          "surface-overlay",
           "text",
           "text-muted"
         ]
@@ -8885,7 +8883,7 @@
       "gaps": [
         {
           "missing": "A theme-wide motion token for the enter and exit timing.",
-          "needs": "duration and easing utilities that read the theme pack's motion tokens",
+          "needs": "duration and easing utilities that read the theme's motion tokens",
           "today": "duration-200 ease-out in the recipe."
         }
       ],
@@ -12001,7 +11999,6 @@
           "on-accent-solid",
           "on-danger-solid",
           "surface",
-          "surface-overlay",
           "text",
           "text-faint",
           "text-muted"
@@ -13084,6 +13081,7 @@
       ],
       "gaps": [],
       "limits": [
+        "On a phone the detail slides over the list, so both stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`; side by side they take the page's floor.",
         "At a fold, a start leaf narrower than 200 pt still gets a 200 pt list, which then reaches past the crease."
       ],
       "theming": {
@@ -21810,7 +21808,6 @@
         "tokens": [],
         "roles": [
           "accent",
-          "canvas",
           "line",
           "line-strong"
         ]
@@ -23590,7 +23587,6 @@
           "line",
           "line-strong",
           "surface",
-          "surface-overlay",
           "surface-sunken",
           "text",
           "text-faint",
@@ -26596,7 +26592,6 @@
           "focus",
           "line-strong",
           "surface",
-          "surface-overlay",
           "text",
           "text-faint",
           "text-muted"

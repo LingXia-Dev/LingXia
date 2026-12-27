@@ -2061,11 +2061,11 @@ impl PageInstance {
     }
 
     /// Whether this page lies over others, as a sheet, drawer or dialog.
-    fn floats(&self) -> bool {
+    pub(crate) fn floats(&self) -> bool {
         self.owning_lxapp().page_floats(&self.instance_id_string())
     }
 
-    /// Tell the View whether this page floats, which picks its native floor.
+    /// Tell the View whether this page floats, which picks its floor and the native one under it.
     pub(crate) fn push_floats(&self) {
         self.push_view_environment(PageViewEnvironment::Floats {
             floats: self.floats(),

@@ -563,7 +563,7 @@ export function Reorder() {
 - `className`: classes merged after the component's own, so they win.
 - `className` on ItemList: classes merged after the component's own, so they win.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-md`, `--spacing-control-lg`, `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`.
-- Color roles it paints with, set by the theme pack: `accent`, `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `on-accent-soft`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-faint`, `text-muted`.
+- Color roles it paints with, set by the theme: `accent`, `accent-soft`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `on-accent-soft`, `on-accent-solid`, `on-danger-solid`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 

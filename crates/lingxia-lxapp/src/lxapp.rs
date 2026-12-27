@@ -8437,6 +8437,32 @@ mod manifest_reload_tests {
         };
         let floats = |view: &FactoryEndpoint| view.3.lock().unwrap().last() == Some(&true);
         let close = |opened: PageSurface| app.close_surface(&opened.id, "programmatic").unwrap();
+        // In light the two floors are one colour.
+        app.state.lock().unwrap().appearance.resolved = page_chrome::ResolvedAppearance::Dark;
+        let color = |role| {
+            let looks = app.theme_looks();
+            looks.role(role, true, theme::high_contrast())
+        };
+        let on = |over_others: bool| {
+            color(if over_others {
+                lingxia_theme::Role::SurfaceOverlay
+            } else {
+                lingxia_theme::Role::Canvas
+            })
+        };
+        assert_ne!(on(true), on(false));
+        // What a host asks with: the surface, the instance or the webtag.
+        let floor = |opened: &PageSurface| {
+            let instance = opened.page_instance_id.as_deref().unwrap();
+            let page = app.get_page_by_instance_id_str(instance).unwrap();
+            let answer = app.floor_of(&opened.id).unwrap();
+            for shown in [instance, page.webtag().key()] {
+                assert_eq!(app.floor_of(shown), Some(answer), "{shown}");
+            }
+            answer
+        };
+        assert_eq!(app.floor_of(""), Some(on(false)), "the main page");
+        assert_eq!(app.floor_of("gone"), None);
 
         use plugin_page::PluginPagePlacement;
         for (name, placement, over_others) in [
@@ -8452,6 +8478,7 @@ mod manifest_reload_tests {
             let request = app.native_surface_request(id(name), other.into(), None, placement);
             let opened = app.open_host_page_surface(request, chrome).unwrap();
             assert_eq!(floats(&view(&opened)), over_others, "{name}");
+            assert_eq!(floor(&opened), on(over_others), "{name}");
             close(opened);
         }
 
@@ -8472,17 +8499,32 @@ mod manifest_reload_tests {
             .unwrap();
         assert_eq!(docked.role, Role::Aside);
         assert!(!floats(&view(&docked)), "beside the others, not over them");
+        assert_eq!(floor(&docked), on(false));
         close(docked);
 
         let dialog = app.open_surface(request("dialog")).unwrap();
         let shown = view(&dialog);
         assert!(floats(&shown));
+        assert_eq!(floor(&dialog), on(true));
         tokio::runtime::Runtime::new()
             .unwrap()
             .block_on(app.set_shell_surface_visible(&dialog.id, true, Some(Role::Aside), None))
             .unwrap();
         assert!(!floats(&shown), "docked while it is open");
+        assert_eq!(floor(&dialog), on(false));
         close(dialog);
+
+        let mut whole = request("whole").width(None).height(None);
+        whole = whole.width_ratio(1.0).height_ratio(1.0);
+        let whole = app.open_surface(whole).unwrap();
+        assert!(!floats(&view(&whole)), "nothing is left to lie over");
+        assert_eq!(floor(&whole), on(false));
+        assert_eq!(
+            app.role_of(&whole.id, "line-on-overlay"),
+            Some(color(lingxia_theme::Role::LineOnOverlay))
+        );
+        assert_eq!(app.role_of(&whole.id, "shell"), None);
+        close(whole);
     }
 
     #[cfg(feature = "js-appservice")]
