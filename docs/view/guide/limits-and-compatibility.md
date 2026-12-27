@@ -48,10 +48,10 @@ that renders it with the same LingXia version.
 ## Renderer fallback
 
 Some GPU drivers crash while compiling the renderer's pipelines. The host records the device's adapter
-before its first GPU frame; if that process dies, the adapter is never used again and pages render
-through another graphics card or on the CPU, until the driver, the app or LingXia is updated. The CPU
-draws the same frames, but there a `<webview>` and, except on Android, a `<video>` fail with
-`E_NOT_SUPPORTED`, and WebGPU's `requestAdapter()` resolves null.
+before its first GPU frame; if two starts in a row crash there, that adapter is not used until its driver
+or LingXia is updated, on Apple and Windows also until the app is. Pages draw with another graphics card
+or on the CPU. The CPU draws the same frames, but there a `<webview>` and, except on Android, a `<video>`
+fail with `E_NOT_SUPPORTED`, and WebGPU's `requestAdapter()` resolves null.
 
 ## Platform status
 

@@ -1,17 +1,30 @@
 //! GPU-initialization crash sentinel. A vendor shader compiler that segfaults
 //! cannot be caught, so the first pipeline compilation of a process is
 //! recorded in a persistent store and cleared once a GPU frame reaches the
-//! screen. A probation left by a dead process is a strike; a second strike in
-//! a row for the same adapter within a day blocks it, so one kill during a
-//! cold start does not cost the GPU route. Platforms supply only the store.
+//! screen. A probation left by a process that died there is a strike; a second
+//! strike in a row for the same adapter blocks it, so one bad cold start does
+//! not cost the GPU route. A platform supplies the store, and tells a driver's
+//! crash from any other end where it can.
 use std::collections::HashSet;
 use std::sync::{Mutex, OnceLock};
+
+#[cfg(any(target_vendor = "apple", windows))]
+mod fault;
 
 /// Persists one record across processes, e.g. a file in app-private storage.
 pub trait SentinelStore: Send + Sync {
     fn read(&self) -> Option<String>;
     fn write(&self, record: &str) -> Result<(), String>;
     fn clear(&self);
+    /// Whether the process that left a probation died in its GPU work, where the platform can
+    /// tell. Elsewhere every death counts, and a strike only for a day.
+    fn faulted(&self) -> Option<bool> {
+        None
+    }
+    /// The calling thread starts GPU work on probation, or has ended it.
+    fn guard(&self, on: bool) {
+        let _ = on;
+    }
 }
 
 /// Why a page renders on the CPU, if it does.
@@ -21,7 +34,7 @@ pub enum Fallback {
     Driver,
 }
 
-/// A strike expires after a day: two kills far apart are not a crashing driver.
+/// Two kills far apart are not a crashing driver.
 const STRIKE_TTL_SECS: u64 = 24 * 60 * 60;
 
 /// Persisted as lines: `probation <adapter>` at most once, `strike <unix secs> <adapter>`,
@@ -109,13 +122,20 @@ impl Sentinel {
     pub fn at(store: Box<dyn SentinelStore>, now: u64) -> Self {
         let read = store.read().unwrap_or_default();
         let mut record = Record::parse(&read);
-        record
-            .strikes
-            .retain(|(at, _)| now.saturating_sub(*at) < STRIKE_TTL_SECS);
+        let faulted = store.faulted();
+        if faulted.is_none() {
+            record
+                .strikes
+                .retain(|(at, _)| now.saturating_sub(*at) < STRIKE_TTL_SECS);
+        }
         // A record still on probation means its process died before presenting.
         let mut inherited = false;
         let paused = std::mem::take(&mut record.paused);
-        if let Some(adapter) = record.probation.take().filter(|_| !paused) {
+        if let Some(adapter) = record
+            .probation
+            .take()
+            .filter(|_| !paused && faulted.unwrap_or(true))
+        {
             if record.strikes.iter().any(|(_, struck)| *struck == adapter) {
                 record.strikes.retain(|(_, struck)| *struck != adapter);
                 if !record.blocked.contains(&adapter) {
@@ -123,8 +143,12 @@ impl Sentinel {
                 }
                 inherited = true;
             } else {
+                log::warn!(target: "lingxia_view", "the last start ended before {adapter} had drawn a frame (1 of 2)");
                 record.strikes.push((now, adapter));
             }
+        }
+        for adapter in &record.blocked {
+            log::warn!(target: "lingxia_view", "two starts in a row ended before {adapter} had drawn a frame: drawing without it until the driver, the app or LingXia is updated");
         }
         if record.encode() != read {
             if record.is_empty() {
@@ -178,6 +202,7 @@ impl Sentinel {
             state.record.probation = None;
             return false;
         }
+        self.store.guard(true);
         true
     }
 
@@ -254,6 +279,7 @@ impl Sentinel {
         if state.record.probation.as_deref() != Some(adapter) {
             return;
         }
+        self.store.guard(false);
         state.record.probation = None;
         state.record.paused = false;
         self.persist(state);
@@ -304,6 +330,22 @@ static INSTALLED: OnceLock<Sentinel> = OnceLock::new();
 /// Install the process sentinel once; later calls keep the first store.
 pub fn install(store: Box<dyn SentinelStore>) {
     let _ = INSTALLED.set(Sentinel::new(store));
+}
+
+/// Installs a store in `dir` for a desktop or iPhone process, which ends on probation for many
+/// reasons besides the driver: only a fault of the thread that does the GPU work is a strike.
+#[cfg(any(target_vendor = "apple", windows))]
+pub fn install_for_faults(dir: &std::path::Path) {
+    match fault::FaultStore::open(dir.join("lingxia-gpu-sentinel")) {
+        Ok(store) => {
+            let record = store.path().display().to_string();
+            install(Box::new(store));
+            if fallback().is_some() {
+                log::warn!(target: "lingxia_view", "the GPU crash record is {record}");
+            }
+        }
+        Err(error) => log::warn!(target: "lingxia_view", "no GPU crash record: {error}"),
+    }
 }
 
 /// Whether a store is installed, so a crash while compiling would be on record.
@@ -362,6 +404,22 @@ pub fn fallback() -> Option<Fallback> {
     INSTALLED.get().and_then(Sentinel::fallback)
 }
 
+/// Written beside and renamed over: a process killed mid-write keeps the old record, blocked
+/// drivers included.
+fn replace(path: &std::path::Path, record: &str, sync: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut staged = path.as_os_str().to_owned();
+    staged.push(".new");
+    let staged = std::path::PathBuf::from(staged);
+    let mut file = std::fs::File::create(&staged)?;
+    file.write_all(record.as_bytes())?;
+    if sync {
+        file.sync_all()?;
+    }
+    drop(file);
+    std::fs::rename(&staged, path)
+}
+
 /// A store backed by one file.
 pub struct FileStore(pub std::path::PathBuf);
 
@@ -370,17 +428,7 @@ impl SentinelStore for FileStore {
         std::fs::read_to_string(&self.0).ok()
     }
     fn write(&self, record: &str) -> Result<(), String> {
-        use std::io::Write;
-        // Written beside and renamed over: a process killed mid-write keeps the old record,
-        // blocked drivers included.
-        let mut staged = self.0.clone().into_os_string();
-        staged.push(".new");
-        let staged = std::path::PathBuf::from(staged);
-        let mut file = std::fs::File::create(&staged).map_err(|e| e.to_string())?;
-        file.write_all(record.as_bytes())
-            .and_then(|()| file.sync_all())
-            .and_then(|()| std::fs::rename(&staged, &self.0))
-            .map_err(|e| e.to_string())
+        replace(&self.0, record, true).map_err(|e| e.to_string())
     }
     fn clear(&self) {
         let _ = std::fs::remove_file(&self.0);

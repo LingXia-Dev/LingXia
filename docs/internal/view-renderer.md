@@ -460,15 +460,22 @@ page's budget only while visible and animating, and the presenter drops it when 
 page hides or the system reports memory pressure.
 A driver crash during pipeline compilation cannot be caught: the renderer's driver sentinel
 records the adapter (backend, ids, driver, renderer release) before its device opens and clears it
-after the first GPU frame presents. An adapter dead processes left on record, or one with a
-known-crashing driver, is refused. `Devices::device` is the one place that asks: it takes the next
-graphics card that fits the window, and that one serves WebGPU too. With none left the page draws on
-the CPU renderer, and the window never gets a surface: a software adapter such as WARP takes seconds
-per page frame. It draws only where it was the first choice.
+after the first GPU frame presents. An adapter two starts in a row left on record, or one with a
+known-crashing driver, is refused; one start is no proof, for a driver that is being updated fails
+once. `Devices::device` is the one place that asks: it takes the next graphics card that fits the
+window, and that one serves WebGPU too. With none left the page draws on the CPU renderer, and the
+window never gets a surface: a software adapter such as WARP takes seconds per page frame. It draws
+only where it was the first choice.
 wgpu still asks a refused driver what it can do when it lists the adapters, and the terminal's own
-GPU code chooses for itself. Platforms supply only the
+GPU code chooses for itself. Android and HarmonyOS supply only the
 store and report when the surface hides and shows, so a process killed in the background
-is not taken for a driver crash.
+is not taken for a driver crash. There two such starts count only within a day.
+A macOS, iOS or Windows process ends on probation for many other reasons, so there
+`sentinel/fault.rs` counts only a fault of the render thread, which its fault handler marks before
+it hands the fault on to the handler installed before it. Missed are faults on another thread
+(a driver's own compiler threads, overlays, videos, WebGPU, the terminal), a stack overflow, on
+Windows `__fastfail` and heap corruption, and a crash reporter that installs itself later and does
+not hand on. A new build of the app, and on Apple a new system, starts a new record.
 `env.renderer.fallback` is `"driver"` while a blocked adapter is in effect.
 On Android and HarmonyOS the GPU path needs WebGL2 downlevel limits and 4096 px textures; pipelines bind
 at most 5 sampled textures, 1 sampler and 1 uniform per stage, in 4 bind groups, with no
