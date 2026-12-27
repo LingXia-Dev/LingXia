@@ -174,9 +174,11 @@ internal object LxAppSurface {
         if (content == CONTENT_PAGE && (webtag.isBlank() || pageInstanceId.isBlank())) return false
         if (content == CONTENT_URL && !isSupportedUrl(url, urlCallback)) return false
         if (content != CONTENT_PAGE && content != CONTENT_URL) return false
-        val activity = LxApp.getCurrentActivity() ?: return false
+        val activity = LxApp.getCurrentActivity()
+        // At a cold start Logic runs before the first activity: a sign-in waits for it.
+        if (activity == null && !urlCallback) return false
         // Home owns what the host opens over any lxapp, as a sign-in's cover: it need not be on screen.
-        if (activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
+        if (activity != null && activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
             LxLog.w(TAG, "present: active appId=${activity.getAppId()} does not match $appId", appId = appId)
             return false
         }
@@ -205,6 +207,23 @@ internal object LxAppSurface {
         synchronized(stateLock) {
             pendingRequests[request.id] = request
         }
+        if (activity != null) {
+            showIn(activity, request)
+            return true
+        }
+        LxApp.withCurrentActivity { first ->
+            val waits = synchronized(stateLock) { pendingRequests.containsKey(id) }
+            when {
+                !waits -> Unit
+                first != null && (first.paneOf(appId) != null || appId == LxApp.homeAppId) ->
+                    showIn(first, request)
+                else -> closePendingRequest(id, appId, "failed")
+            }
+        }
+        return true
+    }
+
+    private fun showIn(activity: LxAppActivity, request: Request) {
         activity.runOnUiThread {
             if (request.content == CONTENT_URL) {
                 val tabId = NativeApi.openStandaloneBrowserTab(
@@ -237,7 +256,6 @@ internal object LxAppSurface {
                 mountWhenReady(activity, request, 0)
             }
         }
-        return true
     }
 
     private var lastPlanSequence = 0L
@@ -348,16 +366,22 @@ internal object LxAppSurface {
     @JvmStatic
     fun close(id: String, appId: String, reason: String): Boolean {
         if (id.isBlank() || appId.isBlank()) return false
-        val activity = LxApp.getCurrentActivity() ?: return false
-        activity.runOnUiThread {
-            val normalizedReason = normalizeReason(reason)
+        val normalizedReason = normalizeReason(reason)
+        val closing = Runnable {
             if (!closeEntry(id, appId, normalizedReason)) {
                 if (!closePendingRequest(id, appId, normalizedReason)) {
                     NativeApi.onSurfaceClosed(appId, id, normalizedReason)
                 }
             }
         }
-        return true
+        val activity = LxApp.getCurrentActivity()
+        if (activity != null) {
+            activity.runOnUiThread(closing)
+            return true
+        }
+        if (synchronized(stateLock) { pendingRequests[id]?.appId != appId }) return false
+        // The first activity may come at this moment and show it: the main thread puts them in order.
+        return android.os.Handler(android.os.Looper.getMainLooper()).post(closing)
     }
 
     /**
