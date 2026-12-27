@@ -39,6 +39,9 @@ pub(crate) struct ProfileRules {
     /// `alert` / `confirm` / `prompt` show their UI. Otherwise they are
     /// answered without one.
     pub(crate) js_dialogs: bool,
+    /// The document may fill the whole screen (Apple). Otherwise its request goes to the creator,
+    /// if anywhere.
+    pub(crate) element_fullscreen: bool,
     /// Camera, microphone and every other permission is denied without asking (Apple,
     /// Windows). Android and Harmony grant only through the embed mailbox's owner, but for the
     /// browser, which asks the person.
@@ -111,6 +114,7 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                element_fullscreen: false,
                 denies_permissions: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -140,6 +144,7 @@ impl SecurityProfile {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                element_fullscreen: true,
                 denies_permissions: false,
                 new_windows_without_handler: true,
                 scripted_windows: true,
@@ -169,6 +174,7 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                element_fullscreen: false,
                 denies_permissions: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -198,6 +204,7 @@ impl SecurityProfile {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: true,
+                element_fullscreen: false,
                 denies_permissions: true,
                 new_windows_without_handler: false,
                 scripted_windows: false,
@@ -234,6 +241,7 @@ impl EffectiveWebViewCreateOptions {
             rules.judges_frames = true;
             rules.full_context_menu = false;
             rules.browser = false;
+            rules.element_fullscreen = false;
         }
         rules
     }
@@ -301,6 +309,7 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: true,
                 js_dialogs: false,
+                element_fullscreen: false,
                 denies_permissions: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -337,6 +346,7 @@ mod tests {
                 page_console_recorder: true,
                 platform_baseline: false,
                 js_dialogs: true,
+                element_fullscreen: true,
                 denies_permissions: false,
                 new_windows_without_handler: true,
                 scripted_windows: true,
@@ -373,6 +383,7 @@ mod tests {
                 page_console_recorder: false,
                 platform_baseline: false,
                 js_dialogs: false,
+                element_fullscreen: false,
                 denies_permissions: false,
                 new_windows_without_handler: false,
                 scripted_windows: true,
@@ -441,6 +452,7 @@ mod tests {
         let usual = tab.rules();
         assert!(usual.scripted_windows && !usual.judges_frames);
         assert!(usual.full_context_menu && usual.browser);
+        assert!(usual.element_fullscreen);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
@@ -450,6 +462,7 @@ mod tests {
         assert!(ephemeral.rules().judges_frames);
         assert!(!ephemeral.rules().full_context_menu);
         assert!(!ephemeral.rules().browser);
+        assert!(!ephemeral.rules().element_fullscreen);
     }
 
     #[test]
@@ -484,6 +497,7 @@ mod tests {
                 "default_lx_scheme",
                 "denies_permissions",
                 "downloads",
+                "element_fullscreen",
                 "embed_mailbox",
                 "full_context_menu",
                 "https_scheme_interception",

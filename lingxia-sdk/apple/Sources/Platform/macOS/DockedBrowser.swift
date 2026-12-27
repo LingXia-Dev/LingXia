@@ -373,11 +373,12 @@ final class DockedBrowser: NSObject {
         activeSurfaceId = surfaceId
         // Show only the active tab's webview.
         for other in tabs where other.surfaceId != surfaceId {
+            other.webView?.leaveScreen()
             other.webView?.isHidden = true
         }
         if let webView = tab.webView {
             webView.isHidden = false
-            if webView.superview !== webContainer {
+            if webView.superview !== webContainer, !webView.fillsScreen {
                 WebViewManager.attachWebViewToContainer(webView, container: webContainer)
             }
             webView.window?.makeFirstResponder(webView)
@@ -389,6 +390,7 @@ final class DockedBrowser: NSObject {
     private func teardownTab(_ tab: Tab) {
         tab.invalidate()
         if !tab.released { tab.webView?.stopLoading() }
+        tab.webView?.leaveScreen()
         tab.webView?.removeFromSuperview()
         tab.webView = nil
         // removeArrangedSubview FIRST: removeFromSuperview already detaches

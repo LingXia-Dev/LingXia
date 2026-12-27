@@ -2614,6 +2614,18 @@ impl WebViewInner {
                 }
             }
 
+            // Only where the containers can tell that the view is away on a screen of its own
+            // (macOS 13).
+            if rules.element_fullscreen
+                && class!(WKWebView)
+                    .instance_method(objc2::sel!(fullscreenState))
+                    .is_some()
+            {
+                let prefs_obj: *mut AnyObject = Retained::as_ptr(&prefs).cast_mut().cast();
+                let _: () =
+                    msg_send![prefs_obj, setElementFullscreenEnabled: objc2::runtime::Bool::YES];
+            }
+
             // Web Inspector: `isInspectable` is set once the view exists.
             // File URL access stays at WebKit's default (off).
 
@@ -4949,6 +4961,12 @@ impl WebViewInner {
                     let _: () = msg_send![controller, removeAllUserScripts];
                 }
             }
+
+            // A page still on a screen of its own would leave that screen empty behind it.
+            let _: () = msg_send![
+                webview,
+                closeAllMediaPresentationsWithCompletionHandler: std::ptr::null::<Block<dyn Fn()>>()
+            ];
 
             // Remove from superview if attached to prevent memory leaks
             let _: () = msg_send![webview, removeFromSuperview];

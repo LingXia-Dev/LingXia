@@ -618,7 +618,7 @@ final class BrowserTabCoordinator: NSObject {
         guard let webView = findWebView(for: id), let window = webView.window else {
             return nil
         }
-        if webView.superview == nil || webView.superview !== webContainer {
+        if webView.superview !== webContainer, !webView.fillsScreen {
             attachWebViewToContainer(webView)
             activeWebView = webView
             observeActiveWebView(webView)
@@ -665,6 +665,7 @@ final class BrowserTabCoordinator: NSObject {
     }
 
     private func attachWebViewToContainer(_ webView: WKWebView) {
+        guard !webView.fillsScreen else { return }
         let constraintsToDeactivate = webContainer.constraints.filter { constraint in
             constraint.firstItem as AnyObject === webView || constraint.secondItem as AnyObject === webView
         }
@@ -757,6 +758,7 @@ final class BrowserTabCoordinator: NSObject {
         urlObservation = nil
         canGoBackObservation = nil
         canGoForwardObservation = nil
+        activeWebView?.leaveScreen()
         activeWebView?.removeFromSuperview()
         activeWebView = nil
         updateBackButtonState(canGoBack: false)

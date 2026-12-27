@@ -350,6 +350,7 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         attachRetryWorkItem = nil
         pendingReloadTabId = nil
         invalidateObservations()
+        activeBrowserWebView?.leaveScreen()
         activeBrowserWebView?.removeFromSuperview()
         activeBrowserWebView?.pauseWebView()
         activeBrowserWebView = nil
@@ -892,10 +893,12 @@ private final class LxAppBrowserViewController: UIViewController, UIGestureRecog
         applyActiveModeChrome()
 
         if let webView = findManagedBrowserWebView(tabId: activeTabId) {
-            if activeBrowserWebView !== webView || activeWebViewTabId != activeTabId || webView.superview !== contentContainer {
+            if activeBrowserWebView !== webView || activeWebViewTabId != activeTabId
+                || (webView.superview !== contentContainer && !webView.fillsScreen) {
                 invalidateObservations()
                 // Detach the previous tab's webview without closing it.
                 if activeBrowserWebView !== webView {
+                    activeBrowserWebView?.leaveScreen()
                     activeBrowserWebView?.removeFromSuperview()
                 }
                 activeBrowserWebView = webView

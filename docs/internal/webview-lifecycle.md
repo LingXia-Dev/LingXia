@@ -70,6 +70,7 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
 | JS `alert`/`confirm`/`prompt` | Answered without UI | Shown; after a fourth quick one none until the person reloads or enters an address | Answered without UI | Shown; after a fourth quick one none again |
 | JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
+| An element fills the screen | No | Apple: yes, but not in an ephemeral tab | Fills its box; the creator hears it | No |
 | "Leave this page?" (`beforeunload`) | Not asked | Asked on Windows only: Cancel would keep a page from ever being left, and WebKit has no public hook to ask | Not asked | As `BrowserTab` |
 | Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile; Android and Harmony ask the person first, by origin and question (`site_answer`). An ephemeral tab refuses camera and microphone, location as a `WebDocument`, and files where the engine asks | Not refused by the profile | Refused; WebKit does not ask the host for a location, and WebView2, and WebKit on iOS before 18.4, not for files |
 | Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
@@ -190,6 +191,9 @@ process-wide and **not reentrant**, ingress checks must obey
   passes this line by. Browser tabs and WebView pages do not wait in it.
   A site gets no location on macOS: WebKit asks its host only through a private hook there. On iOS
   WebKit asks the person itself.
+  While an element fills the screen, WebKit keeps the view in a window of its own and puts it back
+  by itself: a container leaves such a view alone (`fillsScreen`), or calls `leaveScreen()` before
+  it takes it elsewhere.
   All Apple builds use **public APIs only** — no private selectors, KVC, or WebKit swizzling
   (`isInspectable` exposes Web Inspector; an injected script reports file-input `accept` filters
   before macOS opens `NSOpenPanel`).
