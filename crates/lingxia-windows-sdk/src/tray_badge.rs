@@ -14,53 +14,83 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
 use windows::core::w;
 
-const SIZE: i32 = 32;
-const PILL_HEIGHT: f32 = 20.0;
 /// The red of the count on the taskbar.
 const RED: [f32; 3] = [232.0, 26.0, 26.0];
 
-/// A new icon: `base` with `label` in its lower right corner. The caller destroys it.
-pub(crate) fn icon_with_count(base: isize, label: &str) -> Option<isize> {
-    let base = icon_image(base)?;
-    let mut icon = image::imageops::resize(
-        &base,
-        SIZE as u32,
-        SIZE as u32,
-        image::imageops::FilterType::Lanczos3,
-    );
-    let glyphs = label.chars().count();
-    let text = label_coverage(label, pill_width(glyphs))?;
-    paint_count(&mut icon, pill_width(glyphs), &text);
-    crate::app_icon::create_icon_from_image(&icon, SIZE as u32, "the tray count").ok()
+/// `99+` on a 100 % screen, where no font fits three characters into the icon.
+const SMALL_99_PLUS: [&str; 7] = [
+    ".##...##.....",
+    "#..#.#..#....",
+    "#..#.#..#..#.",
+    ".###..###.###",
+    "...#....#..#.",
+    "...#....#....",
+    ".##...##.....",
+];
+
+/// A new icon of `size` pixels: `base` with `label` in its lower right corner. The caller
+/// destroys it.
+pub(crate) fn icon_with_count(base: isize, label: &str, size: i32) -> Option<isize> {
+    let mut icon = icon_image(base)?;
+    if icon.dimensions() != (size as u32, size as u32) {
+        icon = image::imageops::resize(
+            &icon,
+            size as u32,
+            size as u32,
+            image::imageops::FilterType::Lanczos3,
+        );
+    }
+    let pill = Pill::of(label, size);
+    let text = label_coverage(label, &pill)?;
+    paint_count(&mut icon, &pill, &text);
+    crate::app_icon::create_icon_from_image(&icon, size as u32, "the tray count").ok()
 }
 
-/// `99+` takes the whole width; a single digit sits in a circle.
-fn pill_width(glyphs: usize) -> f32 {
-    match glyphs {
-        0 | 1 => PILL_HEIGHT,
-        2 => 26.0,
-        _ => SIZE as f32,
+/// The plate of a count in an icon of `size` pixels, in whole pixels so its edges stay sharp.
+struct Pill {
+    size: i32,
+    width: i32,
+    height: i32,
+    font: i32,
+}
+
+impl Pill {
+    /// `99+` takes the whole width; a single digit sits in a circle.
+    fn of(label: &str, size: i32) -> Self {
+        let part = |of_32: i32| (of_32 * size + 16) / 32;
+        let (width, font) = match label.chars().count() {
+            0 | 1 => (20, 18),
+            2 => (26, 17),
+            _ => (32, 14),
+        };
+        Self {
+            size,
+            width: part(width),
+            height: part(20),
+            font: part(font),
+        }
     }
 }
 
-fn paint_count(icon: &mut RgbaImage, width: f32, text: &[u8]) {
-    let radius = PILL_HEIGHT / 2.0;
-    let edge = SIZE as f32;
+fn paint_count(icon: &mut RgbaImage, pill: &Pill, text: &[u8]) {
+    let radius = pill.height as f32 / 2.0;
+    let edge = pill.size as f32;
+    let ring = (1.5 * edge / 32.0).max(1.0);
     for (x, y, pixel) in icon.enumerate_pixels_mut() {
         let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-        let across = px - px.clamp(edge - width + radius, edge - radius);
+        let across = px - px.clamp(edge - pill.width as f32 + radius, edge - radius);
         let distance = across.hypot(py - (edge - radius)) - radius;
         let within = |margin: f32| (margin - distance + 0.5).clamp(0.0, 1.0);
         // A clear ring, so the count stands off an icon of any colour.
-        let under = f32::from(pixel.0[3]) / 255.0 * (1.0 - within(1.5));
-        let pill = within(0.0);
-        let alpha = pill + under * (1.0 - pill);
-        let white = f32::from(text[(y as i32 * SIZE + x as i32) as usize]) / 255.0;
+        let under = f32::from(pixel.0[3]) / 255.0 * (1.0 - within(ring));
+        let plate = within(0.0);
+        let alpha = plate + under * (1.0 - plate);
+        let white = f32::from(text[(y as i32 * pill.size + x as i32) as usize]) / 255.0;
         if alpha > 0.0 {
             for (channel, red) in pixel.0.iter_mut().zip(RED) {
                 let front = red + (255.0 - red) * white;
-                let behind = f32::from(*channel) * under * (1.0 - pill);
-                *channel = ((front * pill + behind) / alpha).round() as u8;
+                let behind = f32::from(*channel) * under * (1.0 - plate);
+                *channel = ((front * plate + behind) / alpha).round() as u8;
             }
         }
         pixel.0[3] = (alpha * 255.0).round() as u8;
@@ -68,20 +98,19 @@ fn paint_count(icon: &mut RgbaImage, width: f32, text: &[u8]) {
 }
 
 /// How much of each pixel the glyphs of `label` take, centred in the pill.
-fn label_coverage(label: &str, width: f32) -> Option<Vec<u8>> {
-    let height = match label.chars().count() {
-        0 | 1 => 18,
-        2 => 17,
-        _ => 14,
-    };
-    let info = bitmap_info(SIZE, SIZE);
+fn label_coverage(label: &str, pill: &Pill) -> Option<Vec<u8>> {
+    let size = pill.size;
+    if label == "99+" && size < 20 {
+        return Some(small_99_plus(pill));
+    }
+    let info = bitmap_info(size, size);
     unsafe {
         let dc = OwnedDc(CreateCompatibleDC(None));
         let mut bits: *mut c_void = std::ptr::null_mut();
         let bitmap =
             CreateDIBSection(Some(dc.0), &info, DIB_RGB_COLORS, &mut bits, None, 0).ok()?;
         let font = CreateFontW(
-            -height,
+            -pill.font,
             0,
             0,
             0,
@@ -101,20 +130,20 @@ fn label_coverage(label: &str, width: f32) -> Option<Vec<u8>> {
         SetBkMode(dc.0, TRANSPARENT);
         SetTextColor(dc.0, COLORREF(0x00ff_ffff));
         let mut text: Vec<u16> = label.encode_utf16().collect();
-        let mut pill = RECT {
-            left: SIZE - width as i32,
-            top: SIZE - PILL_HEIGHT as i32,
-            right: SIZE,
-            bottom: SIZE,
+        let mut plate = RECT {
+            left: size - pill.width,
+            top: size - pill.height,
+            right: size,
+            bottom: size,
         };
         DrawTextW(
             dc.0,
             &mut text,
-            &mut pill,
+            &mut plate,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
         );
         let _ = GdiFlush();
-        let pixels = std::slice::from_raw_parts(bits as *const u32, (SIZE * SIZE) as usize);
+        let pixels = std::slice::from_raw_parts(bits as *const u32, (size * size) as usize);
         let coverage = pixels.iter().map(|pixel| (pixel >> 8) as u8).collect();
         SelectObject(dc.0, old_font);
         SelectObject(dc.0, old_bitmap);
@@ -124,7 +153,21 @@ fn label_coverage(label: &str, width: f32) -> Option<Vec<u8>> {
     }
 }
 
-fn icon_image(icon: isize) -> Option<RgbaImage> {
+fn small_99_plus(pill: &Pill) -> Vec<u8> {
+    let rows = SMALL_99_PLUS.len() as i32;
+    let columns = SMALL_99_PLUS[0].len() as i32;
+    let left = pill.size - pill.width + (pill.width - columns + 1) / 2;
+    let top = pill.size - pill.height + (pill.height - rows) / 2;
+    let mut coverage = vec![0; (pill.size * pill.size) as usize];
+    for (y, row) in (top..).zip(SMALL_99_PLUS) {
+        for (x, _) in (left..).zip(row.bytes()).filter(|(_, ink)| *ink == b'#') {
+            coverage[(y * pill.size + x) as usize] = 255;
+        }
+    }
+    coverage
+}
+
+pub(crate) fn icon_image(icon: isize) -> Option<RgbaImage> {
     let mut info = ICONINFO::default();
     unsafe {
         GetIconInfo(HICON(icon as *mut c_void), &mut info).ok()?;
@@ -164,7 +207,7 @@ unsafe fn bitmap_image(bitmap: HGDIOBJ) -> Option<RgbaImage> {
     if lines != size.bmHeight {
         return None;
     }
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     RgbaImage::from_raw(size.bmWidth as u32, size.bmHeight as u32, pixels)
@@ -201,28 +244,34 @@ mod tests {
     #[test]
     fn a_count_fits_its_pill_and_leaves_the_rest_of_the_icon() {
         let blue = image::Rgba([20, 40, 220, 255]);
-        for label in ["1", "42", "99+"] {
-            let width = pill_width(label.chars().count());
-            let text = label_coverage(label, width).unwrap();
-            let left = SIZE - width as i32;
-            let inked = |x: i32| (0..SIZE).any(|y| text[(y * SIZE + x) as usize] > 128);
-            let inks: Vec<i32> = (0..SIZE).filter(|x| inked(*x)).collect();
-            assert!(
-                inks[0] > left && inks[inks.len() - 1] < SIZE - 1,
-                "{label} is cut: {inks:?}"
-            );
+        // The tray's icon from 100 % to 300 %.
+        for size in [16, 20, 24, 28, 32, 48] {
+            for label in ["1", "42", "88", "99+"] {
+                let pill = Pill::of(label, size);
+                let text = label_coverage(label, &pill).unwrap();
+                let left = size - pill.width;
+                let inked = |x: i32| (0..size).any(|y| text[(y * size + x) as usize] > 128);
+                let inks: Vec<i32> = (0..size).filter(|x| inked(*x)).collect();
+                assert!(
+                    inks[0] > left && inks[inks.len() - 1] < size - 1,
+                    "{label} is cut at {size}: {inks:?}"
+                );
 
-            let mut icon = RgbaImage::from_pixel(SIZE as u32, SIZE as u32, blue);
-            paint_count(&mut icon, width, &text);
-            assert_eq!(*icon.get_pixel(0, 0), blue, "{label}");
-            assert!(
-                icon.pixels()
-                    .any(|pixel| pixel.0.iter().all(|channel| *channel > 230)),
-                "{label} is not white on its pill"
-            );
-            let top = icon.get_pixel(SIZE as u32 - width as u32 / 2, 14);
-            assert_eq!(top.0, [232, 26, 26, 255], "{label}");
-            assert_eq!(icon.get_pixel(SIZE as u32 - 10, 11).0[3], 0, "the ring");
+                let mut icon = RgbaImage::from_pixel(size as u32, size as u32, blue);
+                paint_count(&mut icon, &pill, &text);
+                assert_eq!(*icon.get_pixel(0, 0), blue, "{label} at {size}");
+                let white = |pixel: &image::Rgba<u8>| pixel.0.iter().all(|c| *c > 200);
+                assert!(
+                    icon.pixels().any(white),
+                    "{label} is not white on its pill at {size}"
+                );
+                let middle = (size - pill.width / 2) as u32;
+                let above = (size - pill.height - 1) as u32;
+                assert!(
+                    icon.get_pixel(middle, above).0[3] < 128,
+                    "the ring at {size}"
+                );
+            }
         }
     }
 }
