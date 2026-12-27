@@ -226,6 +226,37 @@ pub(in crate::shell) fn draw_red_dot(hdc: HDC, item_rect: RECT) {
     fill_rect(hdc, dot_rect, SHELL_BADGE_RED);
 }
 
+/// A count at the upper right corner of a tab's icon, as phones show it.
+pub(in crate::shell) fn draw_icon_badge(hdc: HDC, icon_rect: RECT, badge: &str) {
+    let pill = icon_badge_rect(icon_rect, measure_chrome_text_width(badge));
+    fill_round_rect_aa(hdc, pill, rect_height(&pill) / 2, SHELL_BADGE_RED);
+    draw_text_antialiased(hdc, badge, pill, 0xffffff, DT_CENTER);
+}
+
+/// It grows away from the icon, up to what a tab beside it leaves.
+fn icon_badge_rect(icon_rect: RECT, text_width: i32) -> RECT {
+    let left = icon_rect.right - px(8);
+    let top = icon_rect.top - px(4);
+    RECT {
+        left,
+        top,
+        right: left + (text_width + px(8)).clamp(px(16), px(34)),
+        bottom: top + px(16),
+    }
+}
+
+pub(in crate::shell) fn draw_icon_red_dot(hdc: HDC, icon_rect: RECT) {
+    let left = icon_rect.right - px(4);
+    let top = icon_rect.top - px(2);
+    let dot = RECT {
+        left,
+        top,
+        right: left + px(8),
+        bottom: top + px(8),
+    };
+    fill_round_rect_aa(hdc, dot, px(4), SHELL_BADGE_RED);
+}
+
 pub(in crate::shell) fn draw_top_border(hdc: HDC, rect: RECT, rgb: u32) {
     fill_rect(
         hdc,
@@ -935,6 +966,24 @@ pub(in crate::shell) fn rgb_to_colorref(rgb: u32) -> COLORREF {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_leaves_its_icon_to_be_seen() {
+        let _scale = crate::dpi::enter_test_scale(1.0);
+        let icon = RECT {
+            left: 100,
+            top: 6,
+            right: 122,
+            bottom: 28,
+        };
+        for text_width in [7, 14, 21, 200] {
+            let pill = icon_badge_rect(icon, text_width);
+            let covered = (icon.right - pill.left) * (pill.bottom - icon.top);
+            assert!(covered * 4 < 22 * 22, "{covered} of the icon is covered");
+            assert!(pill.top >= 0 && pill.right <= icon.right + 26);
+            assert!(rect_width(&pill) >= rect_height(&pill));
+        }
+    }
 
     #[test]
     fn text_width_follows_the_chrome_scale() {

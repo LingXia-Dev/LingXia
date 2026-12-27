@@ -243,9 +243,9 @@ pub(crate) fn paint_tabbar_overflow(
             fill_round_rect_aa(hdc, icon, overflow_icon_size() / 2, color);
         }
         if let Some(badge) = item.badge.as_deref().filter(|badge| !badge.is_empty()) {
-            draw_badge(hdc, icon, badge);
+            draw_icon_badge(hdc, icon, badge);
         } else if item.has_red_dot {
-            draw_red_dot(hdc, icon);
+            draw_icon_red_dot(hdc, icon);
         }
 
         let label = if item.text.trim().is_empty() {
