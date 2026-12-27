@@ -380,6 +380,8 @@ final class GpuPageView: UIView {
             stopGlide()
             cancelLongPress()
             stopFlingNow()
+            // Off screen it does not hear the keyboard close.
+            keyboardHeight = 0
             dropSchemeFade()
             pulling = false
             pullToRefresh?.detach()
@@ -417,15 +419,19 @@ final class GpuPageView: UIView {
     }
 
     /// Points of the keyboard over the bottom of this view.
-    private var keyboardHeight: CGFloat = 0
+    private(set) var keyboardHeight: CGFloat = 0
 
     @objc private func keyboardChanged(_ note: Notification) {
         guard let window,
               let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
         else { return }
         let frame = convert(window.convert(end, from: nil), from: window)
-        keyboardHeight = max(0, bounds.maxY - max(frame.minY, bounds.minY))
-        if frame.minY >= bounds.maxY { keyboardHeight = 0 }
+        if let height = GpuKeyboard.height(of: frame, over: bounds, in: convert(window.bounds, from: window)) {
+            keyboardHeight = height
+        } else {
+            keyboardHeight = 0
+            _ = LXLog.info("keyboard frame \(end) refused over a page of \(bounds.size)", category: "GpuPageView")
+        }
         report()
     }
 
