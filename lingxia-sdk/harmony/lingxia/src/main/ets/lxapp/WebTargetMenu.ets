@@ -5,6 +5,7 @@ import { localizedString } from '../app/DisplayLanguageResources';
 export interface WebTargetActions {
   openInNewTab: (url: string) => void;
   download: (url: string) => void;
+  copyImage: (url: string) => void;
 }
 
 const LONGEST_TITLE = 120;
@@ -24,8 +25,7 @@ export function showWebTargetMenu(
     return false;
   }
   const link = event.param.getLinkUrl() ?? '';
-  const hasImage = event.param.existsImageContents();
-  const image = hasImage ? (event.param.getSourceUrl() ?? '') : '';
+  const image = event.param.existsImageContents() ? (event.param.getSourceUrl() ?? '') : '';
   const sheets: Array<SheetInfo> = [];
   // The engine waits for one of its own actions or for the end of the menu.
   let ended = false;
@@ -53,11 +53,9 @@ export function showWebTargetMenu(
         .setDataSync(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, link));
     });
   }
-  if (hasImage) {
-    add('lx_browser_copy_image', () => {
-      ended = true;
-      event.result.copyImage();
-    });
+  if (image.length > 0) {
+    // The engine's own copy does nothing here: its menu is over once this sheet has the focus.
+    add('lx_browser_copy_image', () => actions.copyImage(image));
   }
   if (isWeb(image)) {
     add('lx_browser_download_image', () => actions.download(image));

@@ -619,7 +619,7 @@ pub(crate) fn update_tab(tab_id: &str, current_url: Option<&str>, title: Option<
     }
 }
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 pub(crate) fn copy_image(
     tab_id: &str,
     url: &str,

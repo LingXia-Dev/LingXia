@@ -23,6 +23,7 @@ import {
   registerFullScreenExitHandler,
   WebViewInfo
 } from './WebViewBridge';
+import { cookieFor } from './WebViewCore';
 import {
   resolveBrowserNavigationPolicy,
   type BrowserNavigationPolicyResponse
@@ -33,6 +34,7 @@ import {
 	  browserTabIsAside,
 	  browserTabNavigate,
 	  browserTabReload,
+	  browserCopyImage,
 	  browserUrlIsHidden as nativeBrowserUrlIsHidden,
 	  browserSystemPagesEnabled,
 	  getBuiltinBrowserAppId,
@@ -1264,7 +1266,10 @@ export struct LxAppBrowser {
       })
       .onContextMenuShow((event) => this.onScreen(entry) && showWebTargetMenu(this.getUIContext(), event, {
         openInNewTab: (url: string) => this.openTargetInNewTab(url),
-        download: (url: string) => this.download(entry, url)
+        download: (url: string) => this.download(entry, url),
+        copyImage: (url: string): void => {
+          browserCopyImage(entry.tabId, url, entry.controller.getUserAgent(), cookieFor(url));
+        }
       }))
       .onDownloadStart((event) => {
         if (!event) {

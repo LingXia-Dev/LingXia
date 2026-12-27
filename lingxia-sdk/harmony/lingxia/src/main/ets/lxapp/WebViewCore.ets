@@ -1332,7 +1332,7 @@ export function handleWebViewNavigationPolicy(
   }
 }
 
-function cookieFor(url: string): string {
+export function cookieFor(url: string): string {
   try {
     return webview.WebCookieManager.fetchCookieSync(url);
   } catch (_) {

@@ -3,7 +3,7 @@ pub mod page;
 mod automation;
 mod chooser;
 mod downloads;
-#[cfg(any(target_os = "android", test))]
+#[cfg(any(target_os = "android", target_env = "ohos", test))]
 mod image;
 mod policy;
 mod tabs;
@@ -584,7 +584,7 @@ pub fn start_download(
 }
 
 /// Puts the image at `url`, an http(s) or `data:` address, on the clipboard.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 pub fn copy_image(
     tab_id: &str,
     url: &str,

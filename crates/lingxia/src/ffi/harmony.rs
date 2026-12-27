@@ -571,6 +571,15 @@ pub fn browser_tab_reload(tab_id: String) -> bool {
     crate::browser::reload(&tab_id)
 }
 
+/// Puts the image at `url` on the clipboard; a failure shows on screen.
+#[napi]
+pub fn browser_copy_image(tab_id: String, url: String, user_agent: String, cookie: String) {
+    let given = |text: String| (!text.is_empty()).then_some(text);
+    if let Err(e) = crate::browser::copy_image(&tab_id, &url, given(user_agent), given(cookie)) {
+        log::error!("[Harmony] browserCopyImage failed: {e}");
+    }
+}
+
 /// The user's New Tab: like `openBrowserTab` at `about:blank`, and the start page over it is
 /// owed focus.
 #[napi]

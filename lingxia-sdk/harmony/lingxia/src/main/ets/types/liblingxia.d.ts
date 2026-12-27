@@ -335,6 +335,8 @@ declare module 'liblingxia.so' {
 
   /** The person's Reload. */
   export function browserTabReload(tabId: string): boolean;
+  /** Puts the image at `url` on the clipboard; a failure shows on screen. */
+  export function browserCopyImage(tabId: string, url: string, userAgent: string, cookie: string): void;
 
   /**
    * Sync the Rust-side active browser tab when switching to an already-live tab.

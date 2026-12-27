@@ -233,7 +233,7 @@ pub(crate) async fn browser_download_resource(
 }
 
 /// Fetches `source` into `file` over the network downloads take, and records nothing of it.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 pub(crate) async fn fetch(
     source: transfer::runtime::DownloadSource,
     file: &std::path::Path,

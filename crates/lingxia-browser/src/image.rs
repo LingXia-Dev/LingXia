@@ -2,11 +2,11 @@
 
 use base64::Engine;
 
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 const LARGEST_IMAGE: u64 = 64 << 20;
 
 /// Fetches the image the way the browser's downloads go, and puts it on the clipboard.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 pub(crate) fn copy_image(
     url: &str,
     user_agent: Option<String>,
@@ -67,7 +67,7 @@ pub(crate) fn copy_image(
 }
 
 /// The image as a file in `dir`, named by its type: the one who pastes learns it from there.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 async fn fetch_image(
     source: lingxia_transfer::runtime::DownloadSource,
     dir: &std::path::Path,
@@ -161,7 +161,7 @@ impl Copies {
 }
 
 /// The clipboard keeps what it held, so the person must not paste in good faith.
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_env = "ohos"))]
 fn tell_not_copied() {
     use lxapp::feedback::{FeedbackPosition, FeedbackToast, FeedbackTone, feedback_layer};
 
