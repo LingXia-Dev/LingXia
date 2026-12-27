@@ -484,13 +484,14 @@ fn hovering(event: *mut sys::ArkUI_NodeEvent) -> bool {
 /// A hardware key the View uses; an unmapped key, Back among them, stays with ArkUI.
 fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     let mut modifiers = 0u64;
+    let mut caps = false;
     // SAFETY: the live key event of this callback.
-    let (kind, code, unicode) = unsafe {
+    let (kind, code) = unsafe {
         sys::OH_ArkUI_UIInputEvent_GetModifierKeyStates(input, &mut modifiers);
+        sys::OH_ArkUI_KeyEvent_IsCapsLockOn(input, &mut caps);
         (
             sys::OH_ArkUI_KeyEvent_GetType(input),
             sys::OH_ArkUI_KeyEvent_GetKeyCode(input),
-            sys::OH_ArkUI_KeyEvent_GetUnicode(input),
         )
     };
     let repeat = kind == sys::ARKUI_KEY_EVENT_LONG_PRESS;
@@ -512,7 +513,7 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     // A Ctrl chord: an editor's `keys` or a page key command may take it.
     let chord = (ctrl && !alt).then(|| chord_key(code, shift)).flatten();
     let caret = caret_key(code).filter(|_| !alt);
-    let view_key = chord.or_else(|| view_key(code, unicode, shift));
+    let view_key = chord.or_else(|| crate::typing::view_key(code, shift, caps));
     if view_key.is_none() && caret.is_none() {
         return;
     }
@@ -550,6 +551,7 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         caret,
         shift,
         ctrl,
+        alt,
         repeat,
     };
     if crate::ime::press(page, code, press) {
@@ -557,12 +559,6 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
     }
 }
-
-/// A remote's color, channel, info, guide (`KEYCODE_PROGRAM`) and subtitle keys, then media keys,
-/// in the core's order.
-const DEVICE_KEYS: [i32; 18] = [
-    2686, 2687, 2688, 2689, 2690, 2691, 2664, 2665, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
-];
 
 fn caret_key(code: i32) -> Option<CaretKey> {
     Some(match code {
@@ -575,42 +571,6 @@ fn caret_key(code: i32) -> Option<CaretKey> {
         2055 => CaretKey::Backspace,
         2071 => CaretKey::Delete,
         _ => return None,
-    })
-}
-
-/// ArkUI key codes to the View's keys. A key event can carry no character, so letters and
-/// digits also map from their codes.
-fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
-    if let Some(index) = DEVICE_KEYS.iter().position(|device| *device == code) {
-        return Key::from_code(lingxia_view::interaction::view::DEVICE_BASE + index as i64);
-    }
-    Some(match code {
-        2049 => Key::Tab,
-        2012 => Key::Up,
-        2013 => Key::Down,
-        2014 => Key::Left,
-        2015 => Key::Right,
-        2081 => Key::Home,
-        2082 => Key::End,
-        2016 => Key::Confirm,
-        2054 | 2119 => Key::Activate,
-        2050 => Key::Space,
-        2070 => Key::Escape,
-        2068 => Key::PageUp,
-        2069 => Key::PageDown,
-        2055 => Key::Backspace,
-        2067 => Key::ContextMenu,
-        _ => Key::Char(match char::from_u32(unicode).filter(|c| !c.is_control()) {
-            Some(c) => c,
-            None => match code {
-                2000..=2009 => char::from(b'0' + (code - 2000) as u8),
-                2017..=2042 => {
-                    let c = char::from(b'a' + (code - 2017) as u8);
-                    if shift { c.to_ascii_uppercase() } else { c }
-                }
-                _ => return None,
-            },
-        }),
     })
 }
 

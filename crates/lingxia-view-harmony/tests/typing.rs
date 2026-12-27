@@ -5,13 +5,14 @@
 mod typing;
 
 use lingxia_view::interaction::held_input::HeldInput;
+use lingxia_view::interaction::ime::ReturnKey;
 use lingxia_view::interaction::view::Key;
 use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use typing::{
     Asks, Clipboard, Contents, Mirror, Next, Press, Turns, Typed, bar_anchor, extended, reaches,
-    replay, take, takes, unsettled,
+    replay, take, takes, unsettled, view_key,
 };
 
 fn mirror(token: u64, text: &str) -> Mirror {
@@ -36,7 +37,18 @@ fn press(key: Key) -> Press {
         caret: None,
         shift: false,
         ctrl: false,
+        alt: false,
         repeat: false,
+    }
+}
+
+/// `text` composed in the editor of edit token 1.
+fn preview(text: &str) -> Typed {
+    Typed::Preview {
+        editor: 1,
+        text: text.into(),
+        start: -1,
+        end: -1,
     }
 }
 
@@ -67,12 +79,6 @@ fn letters_behind_a_key_go_to_the_editor_connected_by_then_in_order() {
 
 #[test]
 fn a_composition_the_new_editor_never_saw_goes_on_as_plain_letters() {
-    let preview = |text: &str| Typed::Preview {
-        editor: 1,
-        text: text.into(),
-        start: -1,
-        end: -1,
-    };
     let mut next = mirror(2, "x");
     let waited = vec![
         preview("n"),
@@ -145,6 +151,76 @@ fn a_key_the_page_let_pass_does_what_the_system_does_with_it() {
     assert_eq!(typed(shifted, true), [line]);
     assert_eq!(typed(shifted, false), [json!("submit")]);
     assert!(typed(press(Key::Escape), true).is_empty());
+}
+
+#[test]
+fn a_letter_the_input_method_leaves_is_typed_and_a_chord_types_none() {
+    let typed = |press: Press| {
+        let mut field = mirror(1, "x");
+        if let Some(typed) = press.typed(true) {
+            ops(take(&mut field, typed));
+        }
+        String::from_utf16(&field.text).unwrap()
+    };
+    let b = press(Key::Char('b'));
+    assert_eq!(typed(b), "xb");
+    assert_eq!(typed(press(Key::Space)), "x ");
+    assert_eq!(typed(Press { ctrl: true, ..b }), "x");
+    assert_eq!(typed(Press { alt: true, ..b }), "x");
+    let held = Press { repeat: true, ..b };
+    assert_eq!(typed(held), "xb", "a key held down types on");
+}
+
+#[test]
+fn a_key_types_what_a_us_keyboard_has_on_it() {
+    let typed = |codes: std::ops::RangeInclusive<i32>, shift, caps| -> String {
+        codes
+            .filter_map(|code| match view_key(code, shift, caps) {
+                Some(Key::Char(typed)) => Some(typed),
+                _ => None,
+            })
+            .collect()
+    };
+    let (letters, digits, marks) = (2017..=2042, 2000..=2009, 2056..=2064);
+    assert_eq!(
+        typed(letters.clone(), false, false),
+        "abcdefghijklmnopqrstuvwxyz"
+    );
+    assert_eq!(
+        typed(letters.clone(), true, false),
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    );
+    assert_eq!(typed(2017..=2018, false, true), "AB", "Caps Lock");
+    assert_eq!(typed(2017..=2018, true, true), "ab", "Caps Lock, Shift");
+    assert_eq!(typed(digits.clone(), false, true), "0123456789");
+    assert_eq!(typed(digits, true, false), ")!@#$%^&*(");
+    assert_eq!(typed(marks.clone(), false, false), "`-=[]\\;'/");
+    assert_eq!(typed(marks, true, false), "~_+{}|:\"?");
+    assert_eq!(typed(2043..=2044, false, false), ",.");
+    assert_eq!(typed(2043..=2044, true, false), "<>");
+    assert_eq!(typed(2103..=2122, false, false), "0123456789/*-+.,=()");
+    assert_eq!(view_key(2119, false, false), Some(Key::Activate));
+    assert_eq!(view_key(2047, true, false), None, "Shift itself");
+}
+
+#[test]
+fn a_key_typed_into_a_composition_goes_behind_it() {
+    let typed = |typed: Typed| {
+        let mut field = mirror(1, "x");
+        field.multiline = true;
+        field.return_key = ReturnKey::Newline;
+        ops(take(&mut field, preview("ni")));
+        let edits = ops(take(&mut field, typed));
+        assert_eq!(field.composition, None);
+        assert_eq!(edits[0], json!({"op": "finishComposition"}));
+        String::from_utf16(&field.text).unwrap()
+    };
+    assert_eq!(typed(press(Key::Char('!')).typed(true).unwrap()), "xni!");
+    assert_eq!(typed(press(Key::Activate).typed(true).unwrap()), "xni\n");
+    let mut field = mirror(1, "x");
+    ops(take(&mut field, preview("ni")));
+    ops(take(&mut field, Typed::Insert("\u{4f60}".into())));
+    assert_eq!(String::from_utf16(&field.text).unwrap(), "x\u{4f60}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! The platform-neutral half of the input method binding: what the input method sees of the
 //! focused editor, what it types as the session's edits, and how what waited is played back.
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
-use lingxia_view::interaction::view::Key;
+use lingxia_view::interaction::view::{DEVICE_BASE, Key};
 use lingxia_view::session::host::{CaretState, MenuAction, paste_request};
 use lingxia_view::text::caret::{CaretKey, motions};
 use serde_json::{Value, json};
@@ -229,6 +229,7 @@ pub(crate) struct Press {
     pub caret: Option<CaretKey>,
     pub shift: bool,
     pub ctrl: bool,
+    pub alt: bool,
     pub repeat: bool,
 }
 
@@ -236,6 +237,8 @@ pub(crate) struct Press {
 pub(crate) enum Typed {
     Key(Press),
     Insert(String),
+    /// What a key the input method left alone types.
+    Character(char),
     Delete {
         before: i32,
         after: i32,
@@ -263,14 +266,14 @@ pub(crate) enum Typed {
 }
 
 impl Press {
-    /// What the key does in an editor: a Ctrl key's command, or what the system does with a key
-    /// it never gets, the page having taken it.
+    /// What the key does in an editor: a Ctrl key's command, or what it types.
     pub(crate) fn typed(&self, multiline: bool) -> Option<Typed> {
         Some(match self.key? {
-            Key::Activate | Key::Confirm if self.shift && multiline => Typed::Insert("\n".into()),
+            Key::Activate | Key::Confirm if self.shift && multiline => Typed::Character('\n'),
             Key::Activate | Key::Confirm => Typed::Enter,
-            Key::Char(typed) => Typed::Insert(typed.into()),
-            Key::Space => Typed::Insert(" ".into()),
+            Key::Char(_) | Key::Space if self.ctrl || self.alt => return None,
+            Key::Char(typed) => Typed::Character(typed),
+            Key::Space => Typed::Character(' '),
             Key::Mod('A') => Typed::Menu(MenuAction::SelectAll),
             Key::Mod('C') => Typed::Menu(MenuAction::Copy),
             Key::Mod('X') => Typed::Menu(MenuAction::Cut),
@@ -280,6 +283,62 @@ impl Press {
             _ => return None,
         })
     }
+}
+
+/// A remote's color, channel, info, guide (`KEYCODE_PROGRAM`) and subtitle keys, then media keys,
+/// in the core's order.
+const DEVICE_KEYS: [i32; 18] = [
+    2686, 2687, 2688, 2689, 2690, 2691, 2664, 2665, 2667, 10, 2085, 2086, 11, 12, 13, 15, 14, 2089,
+];
+
+/// What a key types on a US keyboard. The system's own character is one of that layout too, but it
+/// can come as if Shift were down while it is not.
+fn character(code: i32, shift: bool, caps: bool) -> Option<char> {
+    let (first, plain, shifted) = match code {
+        2000..=2009 => (2000, "0123456789", ")!@#$%^&*("),
+        2010..=2011 => (2010, "*#", "*#"),
+        2017..=2042 => {
+            let letter = char::from(b'a' + (code - 2017) as u8);
+            return Some(if shift != caps {
+                letter.to_ascii_uppercase()
+            } else {
+                letter
+            });
+        }
+        2043..=2044 => (2043, ",.", "<>"),
+        2056..=2066 => (2056, "`-=[]\\;'/@+", "~_+{}|:\"?@+"),
+        // The keypad.
+        2103..=2118 => (2103, "0123456789/*-+.,", "0123456789/*-+.,"),
+        2120..=2122 => (2120, "=()", "=()"),
+        _ => return None,
+    };
+    let row = if shift { shifted } else { plain };
+    row.chars().nth((code - first) as usize)
+}
+
+/// The View's key for an ArkUI key code.
+pub(crate) fn view_key(code: i32, shift: bool, caps: bool) -> Option<Key> {
+    if let Some(index) = DEVICE_KEYS.iter().position(|device| *device == code) {
+        return Key::from_code(DEVICE_BASE + index as i64);
+    }
+    Some(match code {
+        2049 => Key::Tab,
+        2012 => Key::Up,
+        2013 => Key::Down,
+        2014 => Key::Left,
+        2015 => Key::Right,
+        2081 => Key::Home,
+        2082 => Key::End,
+        2016 => Key::Confirm,
+        2054 | 2119 => Key::Activate,
+        2050 => Key::Space,
+        2070 => Key::Escape,
+        2068 => Key::PageUp,
+        2069 => Key::PageDown,
+        2055 => Key::Backspace,
+        2067 => Key::ContextMenu,
+        _ => Key::Char(character(code, shift, caps)?),
+    })
 }
 
 /// The input method's own editing buttons (`InputMethod_ExtendAction`).
@@ -421,9 +480,10 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
     Asks::Edits(match input {
         Typed::Key(_) => return Asks::Nothing,
         Typed::Caret(key) => go(m, key, false, false),
-        Typed::Enter if m.multiline && m.return_key == ReturnKey::Newline => insert(m, "\n"),
+        Typed::Enter if m.multiline && m.return_key == ReturnKey::Newline => insert_key(m, '\n'),
         Typed::Enter => return Asks::Submit,
         Typed::Insert(text) => insert(m, &text),
+        Typed::Character(typed) => insert_key(m, typed),
         Typed::Delete { .. } if m.anchor != m.focus => remove_selected(m),
         // One key press, which takes a whole character: the count is in UTF-16 units.
         Typed::Delete {
@@ -546,6 +606,16 @@ pub(crate) fn insert(m: &mut Mirror, text: &str) -> Vec<Value> {
     m.anchor = (start + text.encode_utf16().count()) as u32;
     m.focus = m.anchor;
     vec![json!({"op": "replace", "text": text, "cursor": 1, "composing": false})]
+}
+
+/// A key's own character goes behind what the input method composes, which stays.
+fn insert_key(m: &mut Mirror, typed: char) -> Vec<Value> {
+    let mut edits = match m.composition {
+        Some((_, end)) => select_edits(m, end, end),
+        None => Vec::new(),
+    };
+    edits.extend(insert(m, typed.encode_utf8(&mut [0; 4])));
+    edits
 }
 
 pub(crate) fn compose(m: &mut Mirror, text: &str, start: i32, end: i32) -> Vec<Value> {

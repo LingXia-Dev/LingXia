@@ -195,7 +195,11 @@ unsafe extern "C" {
     ) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetType(event: *const ArkUI_UIInputEvent) -> i32;
     pub fn OH_ArkUI_KeyEvent_GetKeyCode(event: *const ArkUI_UIInputEvent) -> i32;
-    pub fn OH_ArkUI_KeyEvent_GetUnicode(event: *const ArkUI_UIInputEvent) -> u32;
+    // API 19.
+    pub fn OH_ArkUI_KeyEvent_IsCapsLockOn(
+        event: *const ArkUI_UIInputEvent,
+        state: *mut bool,
+    ) -> i32;
     pub fn OH_ArkUI_KeyEvent_SetConsumed(event: *const ArkUI_UIInputEvent, consumed: bool);
     pub fn OH_ArkUI_PointerEvent_GetX(event: *const ArkUI_UIInputEvent) -> f32;
     pub fn OH_ArkUI_PointerEvent_GetY(event: *const ArkUI_UIInputEvent) -> f32;

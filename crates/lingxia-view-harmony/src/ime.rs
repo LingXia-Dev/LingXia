@@ -235,7 +235,8 @@ pub(crate) fn left(page: i64) {
     });
 }
 
-/// Main thread: a key press; whether the page took it.
+/// Main thread: a key press; whether the page took it. The input method had it before and did
+/// nothing with it, so nobody but the page types its letter.
 pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
     // A remote's keys type nothing and follow nothing typed.
     let remote = matches!(
@@ -245,17 +246,13 @@ pub(crate) fn press(page: i64, code: i32, press: Press) -> bool {
     if remote || !waits(page) {
         return act_key(page, press, false);
     }
-    // The input method still gets what it types, and that waits as text.
-    if matches!(press.key, Some(Key::Char(_) | Key::Space)) && editing(page) {
-        return false;
-    }
     held(page, |held| {
         held.input.key(code as u32, press.repeat, Typed::Key(press));
     });
     true
 }
 
-/// `ours`: the system no longer has the key, so what it does with it is done here.
+/// `ours`: the page had the key already and let it pass.
 fn act_key(page: i64, press: Press, ours: bool) -> bool {
     if editing(page) {
         let took = |key| {
@@ -283,7 +280,8 @@ fn act_key(page: i64, press: Press, ours: bool) -> bool {
         if press.key != Some(Key::Tab) {
             let multiline = mirror_of(page, |m| m.multiline) == Some(true);
             let typed = press.typed(multiline);
-            let Some(typed) = typed.filter(|typed| ours || matches!(typed, Typed::Menu(_))) else {
+            // A remote's OK is no Enter: the system brings the keyboard with it.
+            let Some(typed) = typed.filter(|_| ours || press.key != Some(Key::Confirm)) else {
                 return false;
             };
             act(page, typed);
