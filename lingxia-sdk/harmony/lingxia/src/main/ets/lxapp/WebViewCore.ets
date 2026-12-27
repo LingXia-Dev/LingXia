@@ -66,6 +66,7 @@ export interface ProfileRules {
   scrollbars: boolean;
   whiteGround: boolean;
   provenDocumentBinding: boolean;
+  browser: boolean;
 }
 
 export interface EffectiveWebViewCreateOptions {
@@ -136,6 +137,7 @@ interface RawProfileRules {
   scrollbars?: boolean;
   white_ground?: boolean;
   proven_document_binding?: boolean;
+  browser?: boolean;
 }
 
 interface RawOptionsToken {
@@ -240,7 +242,8 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
     siteStorage: false,
     scrollbars: false,
     whiteGround: false,
-    provenDocumentBinding: false
+    provenDocumentBinding: false,
+    browser: false
   };
   return {
     profile: '',
@@ -271,6 +274,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const scrollbars = raw.scrollbars;
   const whiteGround = raw.white_ground;
   const provenDocumentBinding = raw.proven_document_binding;
+  const browser = raw.browser;
   if (typeof embedMailbox !== 'boolean'
     || typeof nativeComponentBridge !== 'boolean'
     || typeof logsUrls !== 'boolean'
@@ -282,7 +286,8 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     || typeof siteStorage !== 'boolean'
     || typeof scrollbars !== 'boolean'
     || typeof whiteGround !== 'boolean'
-    || typeof provenDocumentBinding !== 'boolean') {
+    || typeof provenDocumentBinding !== 'boolean'
+    || typeof browser !== 'boolean') {
     return undefined;
   }
   const rules: ProfileRules = {
@@ -297,7 +302,8 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     siteStorage,
     scrollbars,
     whiteGround,
-    provenDocumentBinding
+    provenDocumentBinding,
+    browser
   };
   return rules;
 }

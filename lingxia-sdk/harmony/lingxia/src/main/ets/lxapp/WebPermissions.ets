@@ -1,4 +1,5 @@
 import { Permissions } from '@kit.AbilityKit';
+import { urlSurfaceKeepSiteAnswer, urlSurfaceSiteAnswer } from 'liblingxia.so';
 import { PermissionFeature } from '../app/PermissionGate';
 import { PermissionManager } from '../app/PermissionManager';
 import { WebJsDialogAnswer } from './WebJsDialog';
@@ -45,23 +46,47 @@ export function grantLocation(event: OnGeolocationShowEvent): void {
     .catch(() => event.geolocation.invoke(event.origin, false, false));
 }
 
+/** Where the runtime keeps what the person answered about a site in a view. */
+export interface SiteAnswers {
+  given: (view: string, origin: string, question: string) => boolean | null;
+  keep: (view: string, origin: string, question: string, yes: boolean) => void;
+}
+
+/** Of the addresses an app opens in a float, a sheet or the side panel, by their surfaces. */
+export const surfaceAnswers: SiteAnswers = {
+  given: (view: string, origin: string, question: string): boolean | null => {
+    const yes: boolean | null = urlSurfaceSiteAnswer(view, origin, question) ?? null;
+    return yes;
+  },
+  keep: (view: string, origin: string, question: string, yes: boolean): void => {
+    urlSurfaceKeepSiteAnswer(view, origin, question, yes);
+  }
+};
+
 /**
- * The browser's questions before a site gets the camera, the microphone or the location: the
- * person first, the system's permission after a yes. A yes holds for the origin while its tab is
- * open, a no until the tab loads again, or a site could ask in a loop.
+ * Ask the person before requesting system permission for camera, microphone or location.
+ * URL surfaces keep both answers until close. Tabs keep approvals until close and clear
+ * refusals on the next load.
  */
 export class WebPermissions {
   private dialogs: WebJsDialogs;
   private text: (key: string) => string;
   private answers: Map<string, boolean> = new Map();
+  private surface?: SiteAnswers;
   private waiting: Map<string, Array<(yes: boolean) => void>> = new Map();
 
-  constructor(dialogs: WebJsDialogs, text: (key: string) => string) {
+  constructor(dialogs: WebJsDialogs, text: (key: string) => string, surface?: SiteAnswers) {
     this.dialogs = dialogs;
     this.text = text;
+    this.surface = surface;
   }
 
-  capture(view: string, request: PermissionRequest): void {
+  /** `refused`: a sign-in, or a view out of sight, gets its no unasked. */
+  capture(view: string, request: PermissionRequest, refused: boolean): void {
+    if (refused) {
+      request.deny();
+      return;
+    }
     const capture = new WebCapture(request);
     const needed: Array<Permissions> = [];
     if (capture.camera) {
@@ -82,7 +107,11 @@ export class WebPermissions {
     });
   }
 
-  location(view: string, event: OnGeolocationShowEvent): void {
+  location(view: string, event: OnGeolocationShowEvent, refused: boolean): void {
+    if (refused) {
+      event.geolocation.invoke(event.origin ?? '', false, false);
+      return;
+    }
     this.ask(view, event.origin ?? '', 'lx_browser_ask_location', [LOCATION], (yes: boolean) => {
       if (yes) {
         grantLocation(event);
@@ -118,8 +147,10 @@ export class WebPermissions {
       return;
     }
     const key = `${view} ${origin} ${question}`;
-    const known: boolean | undefined = this.answers.get(key);
-    if (known !== undefined) {
+    const known: boolean | null = this.surface
+      ? this.surface.given(view, origin, question)
+      : this.answers.get(key) ?? null;
+    if (known !== null) {
       answer(known);
       return;
     }
@@ -133,7 +164,11 @@ export class WebPermissions {
     this.dialogs.permission(view, origin, this.text(question), (given: WebJsDialogAnswer) => {
       this.waiting.delete(key);
       if (given.byPerson) {
-        this.answers.set(key, given.accepted);
+        if (this.surface) {
+          this.surface.keep(view, origin, question, given.accepted);
+        } else {
+          this.answers.set(key, given.accepted);
+        }
       }
       answers.forEach((each: (yes: boolean) => void) => each(given.accepted));
     });

@@ -239,7 +239,8 @@ pub use update::{
 #[cfg(feature = "webview")]
 pub use web_navigation::{
     set_app_in_front, url_surface_crashed, url_surface_dialog_closed, url_surface_dialog_title,
-    url_surface_loads, url_surface_person_acted, url_surface_waits,
+    url_surface_keep_site_answer, url_surface_loads, url_surface_person_acted,
+    url_surface_site_answer, url_surface_waits,
 };
 
 // Re-export for internal crate usage

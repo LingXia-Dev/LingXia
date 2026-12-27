@@ -144,7 +144,7 @@ pub use events::{
     NavigationProgress, ObservedWebViewState, WebViewEventObserver, WebViewObservedEvent,
     WebViewStateChange,
 };
-pub use js_dialog::{DialogGate, dialog_title, url_host, url_without_address};
+pub use js_dialog::{DialogGate, SiteAnswers, dialog_title, url_host, url_without_address};
 pub use traits::{
     ClearSiteDataOptions, ClearSiteDataResult, ClickOptions, ContextualSchemeRequest,
     DocumentBinding, DocumentGeneration, DocumentOutboundGate, DownloadRequest, FileChooserFile,

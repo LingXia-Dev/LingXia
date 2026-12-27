@@ -406,6 +406,28 @@ pub fn url_surface_dialog_closed(surface_id: String) {
     lxapp::url_surface_dialog_closed(&surface_id);
 }
 
+/// See [`lxapp::url_surface_site_answer`].
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_site_answer(
+    surface_id: String,
+    origin: String,
+    question: String,
+) -> Option<bool> {
+    lxapp::url_surface_site_answer(&surface_id, &origin, &question)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn url_surface_keep_site_answer(
+    surface_id: String,
+    origin: String,
+    question: String,
+    yes: bool,
+) {
+    lxapp::url_surface_keep_site_answer(&surface_id, &origin, &question, yes);
+}
+
 /// See [`lxapp::url_surface_crashed`].
 #[cfg(feature = "webview")]
 #[napi]

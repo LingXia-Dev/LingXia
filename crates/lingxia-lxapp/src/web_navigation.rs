@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
 use lingxia_webview::url_callback::CallbackUrl;
-use lingxia_webview::{DialogGate, EngineActivation, dialog_title};
+use lingxia_webview::{DialogGate, EngineActivation, SiteAnswers, dialog_title};
 use tokio::sync::oneshot;
 
 use crate::lxapp::LxApp;
@@ -294,6 +294,7 @@ struct UrlSurface {
     gate: LeaveGate,
     acts: Mutex<EngineActivation>,
     dialogs: Mutex<DialogGate>,
+    answers: Mutex<SiteAnswers>,
 }
 
 impl UrlSurface {
@@ -365,6 +366,7 @@ impl OpenUrlSurface {
             gate: LeaveGate::default(),
             acts: Mutex::default(),
             dialogs: Mutex::default(),
+            answers: Mutex::default(),
         });
         let mut open = lock(&OPEN);
         let open = open.get_or_insert_default();
@@ -439,6 +441,18 @@ pub fn url_surface_dialog_title(id: &str, frame_url: &str) -> Option<String> {
 pub fn url_surface_dialog_closed(id: &str) {
     if let Some(surface) = open_url_surface(id) {
         lock(&surface.dialogs).closed(Instant::now());
+    }
+}
+
+/// What the person answered to `question` about `origin` in the URL surface `id`. It holds until
+/// the surface closes: nothing in one loads on the person's own word.
+pub fn url_surface_site_answer(id: &str, origin: &str, question: &str) -> Option<bool> {
+    lock(&open_url_surface(id)?.answers).get(origin, question)
+}
+
+pub fn url_surface_keep_site_answer(id: &str, origin: &str, question: &str, yes: bool) {
+    if let Some(surface) = open_url_surface(id) {
+        lock(&surface.answers).keep(origin, question, yes);
     }
 }
 

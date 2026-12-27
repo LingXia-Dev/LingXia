@@ -15,6 +15,8 @@ import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../WebJsDialogs';
+import { surfaceAnswers, WebPermissions } from '../WebPermissions';
+import { localizedString } from '../../app/DisplayLanguageResources';
 import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, LayerFrame, NO_FRAME, WINDOW_FRAME } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
@@ -890,6 +892,11 @@ export struct SurfaceManager {
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
   private webDialogs: WebJsDialogs = new WebJsDialogs(admitSurfaceDialog);
+  private webPermissions: WebPermissions = new WebPermissions(
+    this.webDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    surfaceAnswers
+  );
   private webControllers: Map<string, webview.WebviewController> = new Map();
   private windowOpVersion: number = 0;
   private fullscreenWindowActive: boolean = false;
@@ -1119,6 +1126,16 @@ export struct SurfaceManager {
     }
   }
 
+  /** A sign-in, or a surface out of sight. */
+  private takesNoPermission(surface: SurfaceRenderState): boolean {
+    return surface.urlCallback || surface.ephemeralWebData || !this.inSight(surface);
+  }
+
+  private inSight(surface: SurfaceRenderState): boolean {
+    const current = this.surfaces.find((each: SurfaceRenderState) => each.id === surface.id);
+    return (current?.isVisible ?? false) && (!surface.inAside || this.asideChildShown(surface));
+  }
+
   private asideChildShown(surface: SurfaceRenderState): boolean {
     return this.aside.shown && this.aside.active === surface.id;
   }
@@ -1172,6 +1189,7 @@ export struct SurfaceManager {
   private SurfaceContent(surface: SurfaceRenderState): void {
     if (surface.content === CONTENT_URL && surface.browserTabId && surface.pageWebTag.length > 0) {
       LingXiaWebView({
+        inSight: this.inSight(surface),
         webTag: surface.pageWebTag,
         controller: this.getWebController(surface),
         appearanceDark: surface.appearanceDark,
@@ -1215,6 +1233,10 @@ export struct SurfaceManager {
         .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
         .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
         .onHttpAuthRequest((event) => this.webDialogs.login(surface.id, event))
+        .onPermissionRequest((event) => this.webPermissions.capture(
+          surface.id, event.request, this.takesNoPermission(surface)))
+        .onGeolocationShow((event) => this.webPermissions.location(
+          surface.id, event, this.takesNoPermission(surface)))
         .multiWindowAccess(surface.urlCallback)
         .allowWindowOpenMethod(false)
         .onTouch((event: TouchEvent) => {

@@ -89,6 +89,9 @@ pub(crate) struct ProfileRules {
     /// A document binds only on proof of its visible commit, never from a
     /// finished load (Android, Harmony). Android mints it no document port.
     pub(crate) proven_document_binding: bool,
+    /// The person browses in it: a page may ask for the camera, the microphone and the location
+    /// (Harmony).
+    pub(crate) browser: bool,
 }
 
 impl ProfileRules {
@@ -129,6 +132,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: false,
                 proven_document_binding: false,
+                browser: false,
             },
             SecurityProfile::BrowserTab => ProfileRules {
                 bridge_transport: false,
@@ -158,6 +162,7 @@ impl SecurityProfile {
                 full_context_menu: true,
                 white_ground: true,
                 proven_document_binding: true,
+                browser: true,
             },
             SecurityProfile::Embedded => ProfileRules {
                 bridge_transport: false,
@@ -187,6 +192,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             },
             SecurityProfile::WebDocument => ProfileRules {
                 bridge_transport: false,
@@ -216,6 +222,7 @@ impl SecurityProfile {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             },
         }
     }
@@ -232,6 +239,7 @@ impl EffectiveWebViewCreateOptions {
             rules.scripted_windows = false;
             rules.denies_permissions = true;
             rules.judges_frames = true;
+            rules.browser = false;
         }
         rules
     }
@@ -318,6 +326,7 @@ mod tests {
                 full_context_menu: false,
                 white_ground: false,
                 proven_document_binding: false,
+                browser: false,
             }
         );
     }
@@ -354,6 +363,7 @@ mod tests {
                 full_context_menu: true,
                 white_ground: true,
                 proven_document_binding: true,
+                browser: true,
             }
         );
     }
@@ -390,6 +400,7 @@ mod tests {
                 full_context_menu: false,
                 white_ground: true,
                 proven_document_binding: false,
+                browser: false,
             }
         );
     }
@@ -439,6 +450,7 @@ mod tests {
         let tab = options(SecurityProfile::BrowserTab);
         let usual = tab.rules();
         assert!(usual.logs_urls && usual.scripted_windows && !usual.judges_frames);
+        assert!(usual.browser);
         let ephemeral = EffectiveWebViewCreateOptions {
             data_mode: WebViewDataMode::Ephemeral,
             ..tab
@@ -446,6 +458,7 @@ mod tests {
         assert!(!ephemeral.rules().logs_urls && !ephemeral.rules().scripted_windows);
         assert!(ephemeral.rules().denies_permissions);
         assert!(ephemeral.rules().judges_frames);
+        assert!(!ephemeral.rules().browser);
     }
 
     #[test]
@@ -474,6 +487,7 @@ mod tests {
             names,
             [
                 "bridge_transport",
+                "browser",
                 "browser_user_agent",
                 "clears_shared_data",
                 "default_lx_scheme",

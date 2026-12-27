@@ -36,7 +36,8 @@ import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { holdsParsedDocument } from './WebGround';
-import { grantLocation, WebCapture } from './WebPermissions';
+import { grantLocation, WebCapture, WebPermissions } from './WebPermissions';
+import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
 import { LxLog } from '../app/LxLog';
@@ -207,6 +208,8 @@ export struct LingXiaWebView {
   @Prop renderHitTest: HitTestMode = HitTestMode.Default
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
+  /** Whether the person sees it: a site out of sight asks nothing. */
+  @Prop inSight: boolean = true
   controller: webview.WebviewController = new webview.WebviewController()
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
@@ -238,6 +241,10 @@ export struct LingXiaWebView {
   private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string) =>
     admitWebViewDialog(webTag, this.controller, frameUrl))
   private dismissJsDialogs: () => void = () => this.jsDialogs.dismiss()
+  private permissions: WebPermissions = new WebPermissions(
+    this.jsDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key)
+  )
 
   aboutToAppear() {
     WebViewManager.setJsDialogDismisser(this.webTag, this.dismissJsDialogs);
@@ -436,6 +443,10 @@ export struct LingXiaWebView {
         if (!event) {
           return;
         }
+        if (this.rules().browser) {
+          this.permissions.location(this.webTag, event, !this.inSight);
+          return;
+        }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         if (!this.rules().embedMailbox || !token || !event.origin
           || !checkWebPermissionPolicy(this.webTag, token, event.origin)) {
@@ -449,6 +460,10 @@ export struct LingXiaWebView {
           return;
         }
         const req = event.request;
+        if (this.rules().browser) {
+          this.permissions.capture(this.webTag, req, !this.inSight);
+          return;
+        }
         const token = WebViewManager.getGenerationForController(this.webTag, this.controller);
         const origin = req.getOrigin() ?? '';
         if (!this.rules().embedMailbox || !token || !origin
@@ -534,6 +549,9 @@ export struct LingXiaWebView {
         }
       })
       .onPageBegin((event) => {
+        if (this.rules().browser) {
+          this.permissions.loads(this.webTag);
+        }
         this.documentCommitted = false;
         this.pageBeginUrl = event?.url ?? '';
         this.mainFrameFailed = false;

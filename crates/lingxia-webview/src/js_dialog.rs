@@ -76,16 +76,16 @@ impl DialogGate {
 /// What the person answered to our questions about sites, such as whether one gets the camera.
 /// Each answer is for one origin and one question of one view.
 #[derive(Debug, Default)]
-pub(crate) struct SiteAnswers(HashMap<(String, String), bool>);
+pub struct SiteAnswers(HashMap<(String, String), bool>);
 
 impl SiteAnswers {
-    pub(crate) fn get(&self, origin: &str, question: &str) -> Option<bool> {
+    pub fn get(&self, origin: &str, question: &str) -> Option<bool> {
         self.0
             .get(&(origin.to_string(), question.to_string()))
             .copied()
     }
 
-    pub(crate) fn keep(&mut self, origin: &str, question: &str, yes: bool) {
+    pub fn keep(&mut self, origin: &str, question: &str, yes: bool) {
         self.0
             .insert((origin.to_string(), question.to_string()), yes);
     }

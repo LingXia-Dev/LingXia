@@ -1323,19 +1323,10 @@ export struct LxAppBrowser {
         }
       })
       .onPermissionRequest((event) => {
-        // A sign-in gets neither camera and microphone nor the location.
-        if (isEphemeralDataMode(entry.webTag)) {
-          event.request.deny();
-          return;
-        }
-        this.permissions.capture(entry.webTag, event.request);
+        this.permissions.capture(entry.webTag, event.request, isEphemeralDataMode(entry.webTag));
       })
       .onGeolocationShow((event) => {
-        if (isEphemeralDataMode(entry.webTag)) {
-          event.geolocation.invoke(event.origin, false, false);
-          return;
-        }
-        this.permissions.location(entry.webTag, event);
+        this.permissions.location(entry.webTag, event, isEphemeralDataMode(entry.webTag));
       })
       .onFullScreenEnter((event) => {
         registerFullScreenExitHandler(entry.webTag, event.handler);

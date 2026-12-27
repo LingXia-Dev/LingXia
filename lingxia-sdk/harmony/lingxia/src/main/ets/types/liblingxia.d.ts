@@ -238,6 +238,9 @@ declare module 'liblingxia.so' {
   export function urlSurfaceDialogTitle(surfaceId: string, frameUrl: string): string;
   /** Owed once for each dialog that showed. */
   export function urlSurfaceDialogClosed(surfaceId: string): void;
+  /** What the person answered to `question` about `origin` in this surface; null before that. */
+  export function urlSurfaceSiteAnswer(surfaceId: string, origin: string, question: string): boolean | null;
+  export function urlSurfaceKeepSiteAnswer(surfaceId: string, origin: string, question: string, yes: boolean): void;
   export function urlSurfaceCrashed(surfaceId: string): void;
 
   /**

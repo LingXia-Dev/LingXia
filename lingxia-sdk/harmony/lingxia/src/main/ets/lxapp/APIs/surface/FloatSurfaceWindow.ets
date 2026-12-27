@@ -28,6 +28,8 @@ import { backClosesKeyboard } from '../../../view/SoftKeyboard';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './SurfaceChrome';
 import { admitSurfaceDialog, WebJsDialogHost, WebJsDialogs } from '../../WebJsDialogs';
+import { surfaceAnswers, WebPermissions } from '../../WebPermissions';
+import { localizedString } from '../../../app/DisplayLanguageResources';
 import { DevServiceMarkWindow } from '../../DevServiceMarkWindow';
 import { GpuPage } from '../../../view/GpuPage';
 import { GpuPageModel, GpuPages } from '../../../view/GpuPages';
@@ -230,6 +232,11 @@ struct LingXiaFloatSurfacePage {
   private pageController: webview.WebviewController = new webview.WebviewController();
   private personActs: PersonActs = new PersonActs();
   private webDialogs: WebJsDialogs = new WebJsDialogs(admitSurfaceDialog);
+  private webPermissions: WebPermissions = new WebPermissions(
+    this.webDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    surfaceAnswers
+  );
   private urlController: webview.WebviewController = new webview.WebviewController();
   private webViewUiCallback = (action: string, info: WebViewInfo): void => {
     if (action === 'create') {
@@ -430,6 +437,10 @@ struct LingXiaFloatSurfacePage {
               .onPrompt((event) => this.webDialogs.prompt(this.layout!.id, event))
               .onBeforeUnload((event) => this.webDialogs.beforeUnload(event))
               .onHttpAuthRequest((event) => this.webDialogs.login(this.layout!.id, event))
+              .onPermissionRequest((event) => this.webPermissions.capture(
+                this.layout!.id, event.request, this.layout!.urlCallback || this.layout!.ephemeralWebData))
+              .onGeolocationShow((event) => this.webPermissions.location(
+                this.layout!.id, event, this.layout!.urlCallback || this.layout!.ephemeralWebData))
               .multiWindowAccess(this.layout!.urlCallback)
               .allowWindowOpenMethod(false)
               .onTouch((event: TouchEvent) => {
