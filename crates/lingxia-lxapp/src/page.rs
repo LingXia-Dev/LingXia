@@ -1089,7 +1089,7 @@ impl PageInstance {
         }
     }
 
-    fn is_registered_for_view_setup(&self) -> bool {
+    pub(crate) fn is_registered_for_view_setup(&self) -> bool {
         let app = self.owning_lxapp();
         !app.session.is_cancelled()
             && !app.session.is_retired()
@@ -1263,18 +1263,19 @@ impl PageInstance {
         self.inner
             .webview_create_in_flight
             .store(false, Ordering::SeqCst);
-        let removed_after_failure = if result.is_ok() {
-            self.inner
-                .initial_setup_succeeded
-                .store(true, Ordering::SeqCst);
-            false
-        } else if self.inner.initial_setup_succeeded.load(Ordering::SeqCst) {
-            self.inner.discarded.store(true, Ordering::SeqCst);
-            false
-        } else {
-            // A failed first setup has no preserved PageSvc. It must not enter
-            // the memory-reclamation path, which reloads only the document.
-            self.owning_lxapp().remove_failed_page(self)
+        let removed_after_failure = match &result {
+            Ok(()) => {
+                self.inner
+                    .initial_setup_succeeded
+                    .store(true, Ordering::SeqCst);
+                false
+            }
+            Err(_) if self.inner.initial_setup_succeeded.load(Ordering::SeqCst) => {
+                self.inner.discarded.store(true, Ordering::SeqCst);
+                false
+            }
+            // A failed first setup has no PageSvc to restore.
+            Err(error) => self.owning_lxapp().remove_failed_page(self, error),
         };
         self.mark_webview_ready(WebviewSetupResult {
             result,
@@ -1720,6 +1721,13 @@ impl PageInstance {
             .lock()
             .map(|state| Self::has_open_entry(&state))
             .unwrap_or(true)
+    }
+
+    /// `onUnload` for a page that leaves the stack, unless its `onLoad` was never asked for.
+    fn unload_entry(&self) {
+        if self.owes_on_unload() {
+            self.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+        }
     }
 
     fn has_open_entry(state: &PageState) -> bool {
@@ -2477,14 +2485,26 @@ impl PageInstance {
         }
     }
 
-    /// Whether this page's first View could not be made, which removed the page.
+    /// A stack writer can see the removal before cleanup wakes the readiness waiters.
+    pub(crate) fn record_setup_failure(&self, error: &str) {
+        self.inner.webview_ready_tx.send_if_modified(|slot| {
+            *slot = Some(WebviewSetupResult {
+                result: Err(error.to_owned()),
+                removed_after_failure: true,
+            });
+            false
+        });
+    }
+
+    fn setup_failure(&self) -> Option<String> {
+        let ready = self.inner.webview_ready_tx.borrow();
+        let setup = ready.as_ref().filter(|setup| setup.removed_after_failure)?;
+        setup.result.as_ref().err().cloned()
+    }
+
     #[cfg(feature = "js-appservice")]
     pub(crate) fn failed_to_set_up(&self) -> bool {
-        self.inner.webview_ready_rx.lock().is_ok_and(|rx| {
-            rx.borrow()
-                .as_ref()
-                .is_some_and(|setup| setup.removed_after_failure)
-        })
+        self.setup_failure().is_some()
     }
 
     /// Whether the WebView is attached and its document loaded.
@@ -3476,43 +3496,28 @@ impl PageInstance {
         target_url: &str,
         nav_type: NavigationType,
     ) -> Result<PageInstance, lingxia_error::Error> {
-        self.navigate_to_url_with_reset_origin(target_url, nav_type, false)
+        self.navigate_to_internal(target_url, nav_type, false)
     }
 
     pub(crate) fn relaunch_to_url(
         &self,
         target_url: &str,
     ) -> Result<PageInstance, lingxia_error::Error> {
-        self.navigate_to_url_with_reset_origin(target_url, NavigationType::Launch, true)
+        self.navigate_to_internal(target_url, NavigationType::Launch, true)
     }
 
-    fn navigate_to_url_with_reset_origin(
+    fn navigate_to_internal(
         &self,
-        target_url: &str,
+        requested_url: &str,
         nav_type: NavigationType,
         mark_reset_root: bool,
     ) -> Result<PageInstance, lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
-        lxapp.validate_navigation_entry(target_url, nav_type)?;
-        let target_page = if nav_type == NavigationType::Launch {
-            // A reLaunch retires every instance before resolving its target;
-            // minting one here would only build a page to destroy.
-            None
-        } else {
-            Some(lxapp.create_page_for_entry(target_url))
-        };
-        self.navigate_to_internal(target_page, target_url, nav_type, mark_reset_root, &lxapp)
-    }
-
-    /// Internal navigation logic shared by regular and plugin navigation
-    fn navigate_to_internal(
-        &self,
-        target_page: Option<PageInstance>,
-        requested_url: &str,
-        nav_type: NavigationType,
-        mark_reset_root: bool,
-        lxapp: &Arc<LxApp>,
-    ) -> Result<PageInstance, lingxia_error::Error> {
+        // A reLaunch can retire the target during its own view setup.
+        let mut relaunch_epoch = lxapp.relaunch_epoch.load(Ordering::SeqCst);
+        lxapp.validate_navigation_entry(requested_url, nav_type)?;
+        let target_page = (nav_type != NavigationType::Launch)
+            .then(|| lxapp.create_page_for_entry(requested_url));
         let (path, query) = match &target_page {
             Some(page) => (page.path(), page.automation_state().query),
             None => {
@@ -3525,11 +3530,6 @@ impl PageInstance {
         };
         let target_url = crate::append_page_query(path.clone(), &query)
             .map_err(lingxia_error::Error::invalid_arg)?;
-        let mut target_page = target_page;
-        // Public entry points run this before resolving PageSvc/query state;
-        // keep the same preflight here as a backstop for direct native calls.
-        lxapp.validate_navigation_entry(&target_url, nav_type)?;
-        let mut relaunch_epoch = lxapp.relaunch_epoch.load(Ordering::SeqCst);
         if let Some(page) = &target_page
             && page.is_discarded()
         {
@@ -3546,84 +3546,78 @@ impl PageInstance {
         #[cfg(feature = "webview")]
         let mut retired_webviews = Vec::new();
 
-        // 2. Handle page stack modifications
-        match nav_type {
-            NavigationType::Launch | NavigationType::SwitchTab => {
-                if nav_type == NavigationType::Launch {
-                    // First, so a navigation still on its way sees it was overtaken.
-                    relaunch_epoch = lxapp.relaunch_epoch.fetch_add(1, Ordering::SeqCst) + 1;
-                    // reLaunch ends every page, not only the stack: a tab
-                    // page switchTab parked off it would otherwise come back
-                    // — as the "relaunched" page or on a later switchTab —
-                    // with its old document, Logic page object, data and no
-                    // new onLoad. See `relaunch_retirees`.
-                    let retiring = lxapp.relaunch_retirees();
-                    if !retiring.is_empty() {
-                        crate::host::notify_app_reset(&lxapp.appid);
-                        if let Some(observer) = RELAUNCH_OBSERVER.get() {
-                            observer();
-                        }
-                    }
-                    for page in &retiring {
-                        if page.owes_on_unload() {
-                            page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
-                        }
-                        #[cfg(feature = "webview")]
-                        let webview = page.webview();
-                        page.detach_webview();
-                        #[cfg(feature = "webview")]
-                        if let Some(webview) = webview {
-                            retired_webviews.push((page.webtag(), webview));
-                        }
-                    }
-                    let retiring_ids: Vec<String> = retiring
-                        .iter()
-                        .map(|page| page.instance_id_string())
-                        .collect();
-                    lxapp.remove_pages(&retiring_ids);
-                    target_page = Some(lxapp.get_or_create_page(&target_url));
-                }
-                if nav_type == NavigationType::SwitchTab {
-                    // switchTab only hides the tab pages it leaves, but any
-                    // pushed page leaves the stack for good here and must end
-                    // its instance like every other departure.
-                    for page in lxapp.get_page_stack_pages() {
-                        if page.is_tabbar_page() {
-                            continue;
-                        }
-                        page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
-                        lxapp.schedule_page_reset(&page);
-                    }
-                }
-                lxapp.clear_page_stack()?;
-            }
-            NavigationType::Replace => {
-                lxapp.pop_from_page_stack();
-            }
-            NavigationType::Forward => {
-                // Backstop for the preflight: only a path-pinned singleton
-                // (tab page) can resolve to an instance already on the stack,
-                // and two slots must never share one instance.
-                if lxapp.get_page_stack().iter().any(|id| {
-                    target_page
-                        .as_ref()
-                        .is_some_and(|page| id == &page.instance_id_string())
-                }) {
-                    return Err(lingxia_error::Error::invalid_arg(format!(
-                        "'{path}' is already on the page stack; \
-                         use lx.nav.go({{ tab }}) or lx.nav.back() to return to it."
-                    )));
+        let (target_page, relaunched) = if nav_type == NavigationType::Launch {
+            // reLaunch ends every page, not only the stack: a tab
+            // page switchTab parked off it would otherwise come back
+            // — as the "relaunched" page or on a later switchTab —
+            // with its old document, Logic page object, data and no
+            // new onLoad. See `relaunch_retirees`.
+            let retiring;
+            (relaunch_epoch, retiring) = lxapp.relaunch_retirees();
+            if !retiring.is_empty() {
+                crate::host::notify_app_reset(&lxapp.appid);
+                if let Some(observer) = RELAUNCH_OBSERVER.get() {
+                    observer();
                 }
             }
+            for page in &retiring {
+                if page.owes_on_unload() {
+                    page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+                }
+                #[cfg(feature = "webview")]
+                let webview = page.webview();
+                page.detach_webview();
+                #[cfg(feature = "webview")]
+                if let Some(webview) = webview {
+                    retired_webviews.push((page.webtag(), webview));
+                }
+            }
+            let retiring_ids: Vec<String> = retiring
+                .iter()
+                .map(|page| page.instance_id_string())
+                .collect();
+            lxapp.install_relaunch_root(&target_url, &retiring_ids, mark_reset_root, relaunch_epoch)
+        } else {
+            let page = target_page.ok_or_else(|| {
+                lingxia_error::Error::invalid_arg(format!("no page resolved for '{target_url}'"))
+            })?;
+            (page, Ok(()))
+        };
+        let mut replaced = None;
+        let entered = match nav_type {
+            NavigationType::Launch => relaunched,
+            NavigationType::SwitchTab => lxapp
+                .replace_page_stack(&target_page, relaunch_epoch)
+                .map(|removed| {
+                    for page in removed {
+                        if !page.is_tabbar_page() {
+                            page.unload_entry();
+                            lxapp.schedule_page_reset(&page);
+                        }
+                    }
+                    lxapp.check_plugin_flow_after_stack_shrink(0);
+                }),
+            NavigationType::Replace => lxapp
+                .replace_page_stack_top(&target_page, relaunch_epoch)
+                .map(|page| replaced = page),
+            NavigationType::Forward => lxapp.push_page(&target_page, relaunch_epoch),
             NavigationType::Backward => {
                 return Err(lingxia_error::Error::not_supported(
                     "should use navigate_back",
                 ));
             }
+        };
+        // Also when a later reLaunch took over: this one detached them already.
+        #[cfg(feature = "webview")]
+        for (webtag, webview) in retired_webviews {
+            destroy_webview_if_matches(&webtag, &webview);
         }
-        let target_page = target_page.ok_or_else(|| {
-            lingxia_error::Error::invalid_arg(format!("no page resolved for '{target_url}'"))
-        })?;
+        if let Err(error) = entered {
+            if error.code() != lingxia_error::code::ABORT {
+                return Err(error);
+            }
+            return target_page.navigation_failed(nav_type, relaunch_epoch, error);
+        }
         let already_shown =
             nav_type == NavigationType::SwitchTab && target_page.inner.id == self.inner.id;
         if nav_type == NavigationType::SwitchTab
@@ -3631,6 +3625,29 @@ impl PageInstance {
             && let Ok(mut state) = target_page.inner.state.lock()
         {
             Self::give_params(&mut state);
+        }
+
+        if nav_type == NavigationType::Launch {
+            // Making its view can have let another navigation in.
+            let root_id = target_page.instance_id_string();
+            if lxapp.get_page_by_instance_id_str(&root_id).is_none() {
+                return target_page.navigation_failed(
+                    nav_type,
+                    relaunch_epoch,
+                    lingxia_error::Error::aborted(
+                        "the relaunch root was removed before presentation",
+                    ),
+                );
+            }
+            let stack = lxapp.get_page_stack();
+            if !stack.contains(&root_id) {
+                return lxapp.settle_overtaken_navigation(target_page, nav_type);
+            }
+            if stack.last() != Some(&root_id) {
+                // It stays below the page pushed over it, which is on the screen already.
+                target_page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+                return lxapp.current_page();
+            }
         }
 
         // 3. Handle UI state based on navigation type (TabBar, NavBar)
@@ -3647,32 +3664,15 @@ impl PageInstance {
                 t.clear_selected_index();
             });
         }
-        let pushed = if mark_reset_root {
-            lxapp.push_reset_root_to_page_stack(&target_page)
-        } else {
-            lxapp.push_to_page_stack(&target_page)
-        };
-        #[cfg(feature = "webview")]
-        for (webtag, webview) in retired_webviews {
-            destroy_webview_if_matches(&webtag, &webview);
-        }
-        pushed?;
-
         lxapp.sync_host_ui();
 
         // 5. Dispatch lifecycle events for current and target pages
         match nav_type {
             NavigationType::Replace => {
-                // Public callers reject path-pinned singletons (tabs, headless
-                // services) before reaching here; guard against unloading the
-                // live instance if a future caller ever slips through.
-                debug_assert_ne!(
-                    self.inner.id, target_page.inner.id,
-                    "NavigationType::Replace must not land on the current page instance"
-                );
-                if self.inner.id != target_page.inner.id {
-                    self.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
-                    lxapp.schedule_page_reset(self);
+                // Never the target: that one was not on the stack.
+                if let Some(page) = replaced {
+                    page.unload_entry();
+                    lxapp.schedule_page_reset(&page);
                 }
             }
             NavigationType::Launch => {}
@@ -3704,21 +3704,18 @@ impl PageInstance {
             }
         }
 
+        // The later reLaunch shows its own page; this one must not cover it.
+        if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch {
+            return lxapp.settle_overtaken_navigation(target_page, nav_type);
+        }
+
         // 6. Perform the native navigation
         if let Err(error) = (*lxapp.platform).navigate(
             self.appid(),
             target_page.webtag().key().to_string(),
             nav_type.to_animation(),
         ) {
-            let target_id = target_page.instance_id_string();
-            let live = lxapp.get_page_by_instance_id_str(&target_id).is_some();
-            if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch || !live {
-                return lxapp.settle_overtaken_navigation(target_page, nav_type);
-            }
-            crate::error!("{}", error)
-                .with_appid(self.appid())
-                .with_path(target_page.path());
-            return Err(error);
+            return target_page.navigation_failed(nav_type, relaunch_epoch, error);
         }
 
         lxapp.sync_host_ui();
@@ -3727,6 +3724,25 @@ impl PageInstance {
         // Do not dispatch OnReady here. WebViewDelegate::on_page_finished() will do it.
 
         Ok(target_page)
+    }
+
+    fn navigation_failed(
+        self,
+        nav_type: NavigationType,
+        epoch: u64,
+        error: lingxia_error::Error,
+    ) -> Result<Self, lingxia_error::Error> {
+        let app = self.owning_lxapp();
+        if app.relaunch_epoch.load(Ordering::SeqCst) != epoch {
+            return app.settle_overtaken_navigation(self, nav_type);
+        }
+        if let Some(failure) = self.setup_failure() {
+            return Err(lingxia_error::Error::internal(failure));
+        }
+        crate::error!("{}", error)
+            .with_appid(self.appid())
+            .with_path(self.path());
+        Err(error)
     }
 
     pub fn navigate_back(&self, delta: u32) -> Result<(), lingxia_error::Error> {
@@ -3751,7 +3767,7 @@ impl PageInstance {
         for _ in 0..pages_to_pop {
             if let Some(page) = lxapp.pop_from_page_stack() {
                 page.set_leave_guard(LeaveGuard::default());
-                page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
+                page.unload_entry();
                 // `onUnload` means the instance ended. The WebView is retained
                 // for a warm re-entry, so reset the service and the document
                 // behind it — otherwise the next entry inherits this one's

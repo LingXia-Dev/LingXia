@@ -3034,7 +3034,7 @@ impl LxApp {
                 None => {}
             }
         }
-        let _ = self.clear_page_stack();
+        self.clear_page_stack();
         crate::page::gpu_app_closed(&self.appid, self.session.id);
         // Terminate AppService (receiver handles its own state)
         let termination = self.executor.terminate_app_svc(self.clone_arc());
@@ -5351,7 +5351,7 @@ impl LxApp {
 
     /// Remove a page instance whose setup failed: it never became usable and
     /// must not stay resolvable. Returns whether this call removed it.
-    pub(crate) fn remove_failed_page(&self, page: &PageInstance) -> bool {
+    pub(crate) fn remove_failed_page(&self, page: &PageInstance, error: &str) -> bool {
         let id = page.instance_id_string();
         let removed = if let Ok(state) = self.state.lock() {
             let removed = state
@@ -5360,6 +5360,9 @@ impl LxApp {
                 .unwrap()
                 .remove(id.as_str())
                 .is_some();
+            if removed {
+                page.record_setup_failure(error);
+            }
             let _ =
                 self.executor
                     .terminate_page_svc(self.clone_arc(), page.path(), Some(id.clone()));
@@ -5578,10 +5581,8 @@ impl LxApp {
         let asked = self.ask_of(&options)?.map(|ask| self.queue_asked(ask));
         self.present_again(options).inspect_err(|_| {
             // The caller hears that it failed; nothing of it opens later.
-            let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
-            state.asked.retain(|(number, _)| Some(*number) != asked);
             if let Some(number) = asked {
-                self.launch_gate.forget(number);
+                self.withdraw_asked(number);
             }
         })
     }
@@ -5773,7 +5774,7 @@ impl LxApp {
                 None => serde_json::json!({ "request": null, "asked": null }),
             };
             wire["number"] = self.launch_gate.begin().into();
-            let _ = self.get_or_create_page(&startup_options.path);
+            let _ = self.page_to_present(&startup_options.path, None);
             let told = if launched {
                 self.appservice_notify(AppServiceEvent::OnOpen, Some(wire.to_string()))
                     .inspect_err(|_| self.launch_gate.reset())
@@ -5803,8 +5804,7 @@ impl LxApp {
         startup_options.query = first.query.clone();
 
         // Create native PageInstance + WebView
-        let page = self.get_or_create_page(&startup_options.path);
-        page.set_query(startup_options.query.clone());
+        let page = self.page_to_present(&startup_options.path, Some(&startup_options.query));
         {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
             state.startup_options.path = first.path.clone();
@@ -5908,6 +5908,21 @@ impl LxApp {
             self.sync_host_ui();
         }
         Ok(())
+    }
+
+    /// The page at `path` for the host to show, with the params `query`. One that Logic has put
+    /// on the stack keeps its own: once the lxapp is open, the page asked for opens over it.
+    fn page_to_present(&self, path: &str, query: Option<&str>) -> PageInstance {
+        let on_stack = self.get_page_stack_pages().into_iter().rev();
+        let mut on_stack =
+            on_stack.filter(|page| crate::startup::page_paths_match(&page.path(), path));
+        on_stack.next().unwrap_or_else(|| {
+            let page = self.get_or_create_page(path);
+            if let Some(query) = query {
+                page.set_query(query.to_owned());
+            }
+            page
+        })
     }
 
     /// Claim the app's one live shell region. Returning `true` means this call
@@ -9062,7 +9077,7 @@ mod manifest_reload_tests {
         };
         // The stack, then every parked page: the warm tab and the page left
         // by navigateBack alike, whichever page the relaunch targets.
-        let retire = app.relaunch_retirees();
+        let (_, retire) = app.relaunch_retirees();
         assert_eq!(
             retire.first().map(|page| page.path()).as_deref(),
             Some("pages/home/index"),

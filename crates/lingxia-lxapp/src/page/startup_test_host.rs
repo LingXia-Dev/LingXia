@@ -17,6 +17,8 @@ pub(crate) struct TestHost {
     pub(crate) html_error: Mutex<Option<String>>,
     pub(crate) closed_surfaces: Mutex<Vec<(String, String)>>,
     pub(crate) html_loads: AtomicUsize,
+    pub(crate) after_setup: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub(crate) on_allocation: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     pub(crate) allocation_barrier: Mutex<Option<Arc<std::sync::Barrier>>>,
 }
 
@@ -34,6 +36,10 @@ impl TestHost {
         if let Some(barrier) = barrier {
             barrier.wait();
         }
+        let hook = self.on_allocation.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
     pub(crate) fn install(appid: &str) -> (Arc<Self>, Registration) {
         let host = Arc::new(Self::default());
@@ -48,22 +54,30 @@ impl TestHost {
     pub(crate) fn run_setup(
         &self,
         page: &PageInstance,
-        setup: impl Future<Output = Result<(), String>>,
+        setup: impl Future<Output = Result<(), String>> + Send,
     ) {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        let result = match self.native_create_error.lock().unwrap().clone() {
-            Some(error) => Err(error),
-            None => rt.block_on(async {
+        let settle = || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            rt.block_on(async {
                 tokio::time::timeout(Duration::from_secs(5), setup)
                     .await
                     .expect("page setup did not settle; possible registration-lock deadlock")
-            }),
+            })
+        };
+        let result = match self.native_create_error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            // On its own thread: a navigation that makes the page can run inside a runtime.
+            None => std::thread::scope(|scope| scope.spawn(settle).join().unwrap()),
         };
         self.outcomes.lock().unwrap().push(result.clone());
         page.finish_webview_setup(result);
+        let after = self.after_setup.lock().unwrap().take();
+        if let Some(after) = after {
+            after();
+        }
     }
 
     pub(crate) fn load_html(&self) -> Result<(), lingxia_error::Error> {

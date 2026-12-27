@@ -2,13 +2,14 @@
 //! against a native UI substitute with an adversarial, repeatable schedule.
 
 use super::*;
+use crate::PageNamedBy;
 use crate::appservice::LxAppWorkers;
 use crate::lxapp::{
-    AppSessionClass,
+    AppSessionClass, LxAppSessionStatus,
     config::{LxAppLogicEntry, LxAppPageEntry},
 };
 use crate::page::startup_test_host::{Registration, TestHost};
-use crate::page::{PageInstance, PageWebViewAwait};
+use crate::page::{NavigationType, PageInstance, PageWebViewAwait};
 use rong::{JSEngine, RongJS};
 use serde_json::{Value, json};
 use std::sync::atomic::AtomicBool;
@@ -26,6 +27,7 @@ struct Fixture {
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     creates: Arc<AtomicUsize>,
+    services: mpsc::Receiver<(&'static str, String)>,
     _registration: Registration,
     _root: tempfile::TempDir,
 }
@@ -87,6 +89,7 @@ impl Fixture {
         let worker_app = app.clone();
         let creates = Arc::new(AtomicUsize::new(0));
         let worker_creates = creates.clone();
+        let (service_tx, services) = mpsc::channel();
         let worker = std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -112,8 +115,22 @@ impl Fixture {
                     let observe = matches!(&message, ServiceMessage::TerminatePage {
                         page_instance_id: Some(id), ..
                     } if id == PROBE);
-                    if matches!(&message, ServiceMessage::CreatePage { .. }) {
-                        worker_creates.fetch_add(1, Ordering::SeqCst);
+                    match &message {
+                        ServiceMessage::CreatePage {
+                            page_instance_id, ..
+                        } => {
+                            worker_creates.fetch_add(1, Ordering::SeqCst);
+                            if let Some(id) = page_instance_id {
+                                service_tx.send(("create", id.clone())).unwrap();
+                            }
+                        }
+                        ServiceMessage::TerminatePage {
+                            page_instance_id: Some(id),
+                            ..
+                        } if !observe => {
+                            service_tx.send(("terminate", id.clone())).unwrap();
+                        }
+                        _ => {}
                     }
                     lxapp_service_handler(0, runtime.clone(), message, &mut current).await;
                     if observe {
@@ -147,9 +164,87 @@ impl Fixture {
             stop,
             worker: Some(worker),
             creates,
+            services,
             _registration: registration,
             _root: root,
         }
+    }
+
+    fn with_hooks() -> Self {
+        Self::with_app("")
+    }
+
+    /// `hooks` are further ones of the app.
+    fn with_app(hooks: &str) -> Self {
+        let f = Self::with_script(format!(
+            r#"
+            globalThis.__testLog = [];
+            __registerApp({{ onOpen() {{ __testLog.push(["open"]); }}, {hooks} }});
+            for (const [path, name] of [[{PATH:?}, "home"], [{OTHER:?}, "other"]]) {{
+                __registerPage(path, {{
+                    data: {{}},
+                    onLoad(params) {{ __testLog.push([name, "load", params?.id]); }},
+                    onUnload() {{ __testLog.push([name, "unload"]); }},
+                }});
+            }}
+        "#
+        ));
+        f.app.config().pages = [("home", PATH), ("other", OTHER)]
+            .map(|(name, path)| LxAppPageEntry {
+                name: name.into(),
+                path: path.into(),
+            })
+            .into();
+        f
+    }
+
+    /// `OTHER` is a tab, `PATH` is none.
+    fn with_tabs() -> Self {
+        let f = Fixture::with_hooks();
+        let tabs = crate::lxapp::config::LxAppConfig::from_value(json!({
+            "version": "1.0.0",
+            "pages": [{"name": "home", "path": PATH}, {"name": "other", "path": OTHER},
+                      {"name": "third", "path": "pages/third/index.html"}],
+            "tabBar": {"items": [{"page": "other"}, {"page": "third"}]}
+        }))
+        .unwrap();
+        f.app.state.lock().unwrap().tabbar = tabs.tabBar.clone();
+        *f.app.config() = tabs;
+        f
+    }
+
+    fn load_home(&self) -> PageInstance {
+        let home = self.app.get_or_create_page(PATH);
+        self.app.push_to_page_stack(&home).unwrap();
+        home.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        home.complete_test_document_load();
+        assert_eq!(self.observe().1, json!([["home", "load", null]]));
+        home
+    }
+
+    fn report_over_home(&self, url: &str, named_by: PageNamedBy) {
+        let (tx, navigated) = mpsc::channel();
+        self.app
+            .platform
+            .before("navigate", move || tx.send(()).unwrap());
+        let path = self
+            .app
+            .clone()
+            .opened_by_host(url.into(), self.app.session_id(), named_by);
+        assert_eq!(path, PATH);
+        assert_eq!(self.app.status(), LxAppSessionStatus::Opened);
+        navigated
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the request did not navigate");
+        assert_eq!(stack_paths(&self.app), [PATH, OTHER]);
+        let other = self.app.current_page().unwrap();
+        other.complete_test_document_load();
+        let mut expected = vec![json!(["home", "load", null])];
+        if named_by == PageNamedBy::HostCode {
+            expected.push(json!(["open"]));
+        }
+        expected.push(json!(["other", "load", "asked"]));
+        assert_eq!(self.observe().1, Value::Array(expected));
     }
 
     fn observe(&self) -> (HashMap<String, Value>, Value) {
@@ -469,6 +564,499 @@ fn stack_paths(app: &LxApp) -> Vec<String> {
         .iter()
         .map(|page| page.path())
         .collect()
+}
+
+#[test]
+fn page_startup_first_open_follows_the_presented_page_over_a_filled_stack() {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opening);
+    let first = f
+        .app
+        .await_first_page((OTHER.into(), "id=asked".into()), true, true, false);
+    f.app.get_or_create_page(&first.url());
+    f.app.state.lock().unwrap().presents = Some(first);
+    f.load_home();
+    f.report_over_home(OTHER, PageNamedBy::Runtime);
+}
+
+/// Logic opened `OTHER`, over home or alone, before the host shows home, where the lxapp starts.
+fn first_open_at_home_under(home_below: bool) -> Fixture {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opening);
+    if home_below {
+        f.load_home();
+    }
+    let other = f.app.get_or_create_page(OTHER);
+    f.app.push_to_page_stack(&other).unwrap();
+    other.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+    other.complete_test_document_load();
+    let first = f
+        .app
+        .await_first_page((PATH.into(), String::new()), false, false, false);
+    assert!(!first.chosen);
+    f.app.get_or_create_page(&first.url());
+    f.app.state.lock().unwrap().presents = Some(first);
+    let (tx, navigated) = mpsc::channel();
+    f.app
+        .platform
+        .before("navigate", move || tx.send(()).unwrap());
+    let path = f
+        .app
+        .clone()
+        .opened_by_host(PATH.into(), f.app.session_id(), PageNamedBy::Runtime);
+    assert_eq!(path, OTHER);
+    navigated
+        .recv_timeout(Duration::from_secs(5))
+        .expect("home did not open");
+    f.app.current_page().unwrap().complete_test_document_load();
+    f
+}
+
+#[test]
+fn page_startup_first_open_shows_the_start_page_over_the_one_logic_opened() {
+    let f = first_open_at_home_under(false);
+    assert_eq!(stack_paths(&f.app), [OTHER, PATH]);
+    assert_eq!(
+        f.observe().1,
+        json!([["other", "load", null], ["home", "load", null]])
+    );
+}
+
+#[test]
+fn page_startup_first_open_goes_back_to_the_start_page_below() {
+    let f = first_open_at_home_under(true);
+    assert_eq!(stack_paths(&f.app), [PATH]);
+    assert_eq!(
+        f.observe().1,
+        json!([
+            ["home", "load", null],
+            ["other", "load", null],
+            ["other", "unload"]
+        ])
+    );
+}
+
+#[test]
+fn page_startup_a_late_pick_of_on_launch_gives_way_to_the_host_request() {
+    let f = Fixture::with_hooks();
+    let (tx, late) = mpsc::channel();
+    let app = f.app.clone();
+    // `onLaunch` settles while the start page is being made.
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        app.launch_gate
+            .launched(Some(r#"{"page":"other","params":{"id":"picked"}}"#.into()));
+        tx.send(app.launch_gate.late_start_page()).unwrap();
+    }));
+    let (opened, navigated) = mpsc::channel();
+    f.app
+        .platform
+        .before("navigate", move || opened.send(()).unwrap());
+    let url = format!("{OTHER}?id=asked");
+    let path = f
+        .app
+        .clone()
+        .opened_by_host(url, f.app.session_id(), PageNamedBy::HostCode);
+    assert_eq!(path, PATH);
+    assert_eq!(late.recv().unwrap(), None);
+    // The worker goes on with `onOpen` only as further messages come.
+    let opened = (0..200).any(|_| {
+        f.observe();
+        navigated.recv_timeout(Duration::from_millis(20)).is_ok()
+    });
+    assert!(opened, "the request did not open");
+    assert_eq!(stack_paths(&f.app), [PATH, OTHER]);
+    let other = f.app.current_page().unwrap();
+    assert_eq!(other.automation_state().query["id"], "asked");
+}
+
+#[test]
+fn page_startup_first_open_skips_the_host_request_already_in_front() {
+    let f = Fixture::with_app(r#"onLaunch() { return { page: "home" }; }"#);
+    f.app.set_status(LxAppSessionStatus::Opening);
+    let url = format!("{OTHER}?id=asked");
+    let other = f.app.get_or_create_page(&url);
+    f.app.push_to_page_stack(&other).unwrap();
+    other.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+    other.complete_test_document_load();
+    let (tx, navigated) = mpsc::channel();
+    f.app
+        .platform
+        .before("navigate", move || tx.send(()).unwrap());
+    let path = f
+        .app
+        .clone()
+        .opened_by_host(url, f.app.session_id(), PageNamedBy::HostCode);
+    assert_eq!(path, OTHER);
+    assert!(f.app.state.lock().unwrap().asked.is_empty());
+    assert_eq!(
+        f.app.live_page_instances().len(),
+        1,
+        "a page nobody shows was made"
+    );
+    // `onLaunch` picks home only now, and nothing goes there.
+    let stays = (0..20).all(|_| {
+        f.observe();
+        navigated.recv_timeout(Duration::from_millis(20)).is_err()
+    });
+    assert!(stays, "the late pick opened over the page asked for");
+    assert_eq!(f.observe().1, json!([["other", "load", "asked"]]));
+}
+
+#[test]
+fn page_startup_reopen_follows_the_host_request_when_another_page_wins() {
+    let f = Fixture::with_hooks();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    let home = f.app.get_or_create_page(PATH);
+    let app = f.app.clone();
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        app.push_to_page_stack(&home).unwrap();
+        home.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+        home.complete_test_document_load();
+    }));
+    f.report_over_home(&format!("{OTHER}?id=asked"), PageNamedBy::HostCode);
+}
+
+#[test]
+fn page_startup_reopen_with_no_page_replaces_the_cached_params() {
+    let f = Fixture::with_hooks();
+    let warm = f.app.get_or_create_page(&format!("{OTHER}?id=old"));
+    f.app.push_to_page_stack(&warm).unwrap();
+    f.app.leave_page_stack();
+    assert_eq!(warm.automation_state().query["id"], "old");
+    f.app.set_status(LxAppSessionStatus::Opened);
+    let path =
+        f.app
+            .clone()
+            .opened_by_host(OTHER.into(), f.app.session_id(), PageNamedBy::HostCode);
+    assert_eq!(path, OTHER);
+    assert_eq!(f.app.get_page_stack(), [warm.instance_id_string()]);
+    warm.complete_test_document_load();
+    assert_eq!(f.observe().1, json!([["other", "load", null]]));
+}
+
+#[test]
+fn page_startup_first_page_removed_during_setup_is_retried_once() {
+    let f = Fixture::with_hooks();
+    *f.host.native_create_error.lock().unwrap() = Some("creation failed".into());
+    let host = f.host.clone();
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        host.native_create_error.lock().unwrap().take();
+    }));
+    let path = f
+        .app
+        .clone()
+        .opened_by_host(PATH.into(), f.app.session_id(), PageNamedBy::HostCode);
+    assert_eq!(path, PATH);
+    assert_eq!(stack_paths(&f.app), [PATH]);
+    assert_eq!(f.host.outcomes.lock().unwrap().len(), 2);
+    f.app.current_page().unwrap().complete_test_document_load();
+    assert_eq!(f.observe().1, json!([["home", "load", null]]));
+}
+
+#[test]
+fn page_startup_switch_overtaken_before_exchange_leaves_the_new_root_loaded() {
+    let f = Fixture::with_tabs();
+    let home = f.load_home();
+    let app = f.app.clone();
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        let root = app.relaunch(&format!("{PATH}?id=new")).unwrap();
+        root.complete_test_document_load();
+    }));
+    let switched = home.navigate_to_url(OTHER, NavigationType::SwitchTab);
+    assert_ends_at_the_new_root(&f, switched);
+}
+
+/// The one page left is the one a reLaunch opened with `id=new`, loaded once.
+#[track_caller]
+fn assert_ends_at_the_new_root(f: &Fixture, landed: Result<PageInstance, lingxia_error::Error>) {
+    let root = f.app.current_page().unwrap();
+    assert_eq!(stack_paths(&f.app), [PATH]);
+    assert_eq!(
+        f.observe().1,
+        json!([
+            ["home", "load", null],
+            ["home", "unload"],
+            ["home", "load", "new"]
+        ])
+    );
+    assert!(!root.document_is_departing());
+    assert_eq!(landed.unwrap().instance_id(), root.instance_id());
+    let live = f.app.live_page_instances();
+    assert_eq!(live.len(), 1, "a page nobody shows was left");
+}
+
+fn relaunch_home(app: Arc<LxApp>) -> Box<dyn FnOnce() + Send> {
+    Box::new(move || {
+        let root = app.relaunch(&format!("{PATH}?id=new")).unwrap();
+        root.complete_test_document_load();
+    })
+}
+
+#[test]
+fn page_startup_switch_that_makes_its_page_after_a_relaunch_ends_where_that_one_went() {
+    let f = Fixture::with_tabs();
+    let home = f.load_home();
+    *f.host.on_allocation.lock().unwrap() = Some(relaunch_home(f.app.clone()));
+    let switched = home.navigate_to_url(OTHER, NavigationType::SwitchTab);
+    assert_ends_at_the_new_root(&f, switched);
+}
+
+#[test]
+fn page_startup_of_two_relaunches_the_later_one_keeps_its_root() {
+    let f = Fixture::with_hooks();
+    f.load_home();
+    // The first has listed what it retires, and has yet to put its own page up.
+    *f.host.on_allocation.lock().unwrap() = Some(relaunch_home(f.app.clone()));
+    let landed = f.app.relaunch(OTHER);
+    assert_ends_at_the_new_root(&f, landed);
+}
+
+#[test]
+fn page_startup_overtaken_switch_without_a_view_ends_where_the_relaunch_went() {
+    let f = Fixture::with_tabs();
+    let home = f.load_home();
+    *f.host.native_create_error.lock().unwrap() = Some("creation failed".into());
+    let (host, relaunch) = (f.host.clone(), relaunch_home(f.app.clone()));
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        host.native_create_error.lock().unwrap().take();
+        relaunch();
+    }));
+    let switched = home.navigate_to_url(OTHER, NavigationType::SwitchTab);
+    assert_ends_at_the_new_root(&f, switched);
+}
+
+/// Logic goes on to `url` from the root of a reLaunch while that one's view is being made. Only
+/// `url` is shown, and the reLaunch ends there.
+fn goes_on_from_a_relaunch_root(
+    f: &Fixture,
+    root: &str,
+    url: &'static str,
+    way: NavigationType,
+) -> PageInstance {
+    f.load_home();
+    let shows = || f.app.platform.calls_to("navigate").len();
+    let before = shows();
+    let app = f.app.clone();
+    *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+        let root = app.current_page().unwrap();
+        root.navigate_to_url(url, way).unwrap();
+    }));
+    let landed = f.app.relaunch(root).unwrap();
+    assert_eq!(landed.path(), url);
+    assert_eq!(shows() - before, 1, "only the page gone to is shown");
+    landed
+}
+
+#[test]
+fn page_startup_relaunch_does_not_show_a_root_a_later_navigation_left() {
+    for (f, way) in [
+        (Fixture::with_tabs(), NavigationType::SwitchTab),
+        (Fixture::with_hooks(), NavigationType::Replace),
+    ] {
+        let landed = goes_on_from_a_relaunch_root(&f, PATH, OTHER, way);
+        assert_eq!(stack_paths(&f.app), [OTHER]);
+        landed.complete_test_document_load();
+        // The root never loaded, so it does not unload either.
+        assert_eq!(
+            f.observe().1,
+            json!([
+                ["home", "load", null],
+                ["home", "unload"],
+                ["other", "load", null]
+            ])
+        );
+    }
+}
+
+#[test]
+fn page_startup_relaunch_stays_below_a_page_pushed_over_its_root() {
+    let f = Fixture::with_tabs();
+    let landed = goes_on_from_a_relaunch_root(&f, OTHER, PATH, NavigationType::Forward);
+    assert_eq!(stack_paths(&f.app), [OTHER, PATH]);
+    assert_eq!(f.app.with_tabbar_mut(|t| t.selected_index), Some(-1));
+    landed.complete_test_document_load();
+    f.app.get_page_stack_pages()[0].complete_test_document_load();
+    assert_eq!(
+        f.observe().1,
+        json!([
+            ["home", "load", null],
+            ["home", "unload"],
+            ["home", "load", null],
+            ["other", "load", null]
+        ])
+    );
+}
+
+#[test]
+fn page_startup_replace_unloads_the_page_it_takes_the_place_of() {
+    let f = Fixture::with_hooks();
+    let home = f.load_home();
+    let other = home
+        .navigate_to_url(OTHER, NavigationType::Forward)
+        .unwrap();
+    other.complete_test_document_load();
+    // As one that started before `other` was pushed.
+    home.navigate_to_url(PATH, NavigationType::Replace).unwrap();
+    assert_eq!(stack_paths(&f.app), [PATH, PATH]);
+    assert_eq!(
+        f.observe().1,
+        json!([
+            ["home", "load", null],
+            ["other", "load", null],
+            ["other", "unload"]
+        ])
+    );
+}
+
+#[test]
+fn page_startup_a_navigation_overtaken_on_its_way_to_the_platform_is_not_shown() {
+    for way in [NavigationType::Replace, NavigationType::SwitchTab] {
+        let f = Fixture::new();
+        let home = f.app.get_or_create_page(PATH);
+        f.app.push_to_page_stack(&home).unwrap();
+        // The stack is written by then.
+        let _flow = relaunch_as_the_stack_shrinks(&f.app);
+        let landed = home.navigate_to_url(OTHER, way);
+        let root = f.app.current_page().unwrap();
+        assert_eq!(stack_paths(&f.app), [PATH]);
+        assert_eq!(f.app.platform.calls_to("navigate").len(), 1);
+        match landed {
+            Ok(landed) => {
+                assert_eq!(way, NavigationType::SwitchTab);
+                assert_eq!(landed.instance_id(), root.instance_id());
+            }
+            Err(error) => {
+                assert_eq!(way, NavigationType::Replace);
+                assert_eq!(error.code(), lingxia_error::code::ABORT);
+            }
+        }
+    }
+}
+
+#[test]
+fn page_startup_an_overtaken_switch_with_nowhere_to_land_is_cancelled() {
+    let f = Fixture::with_tabs();
+    let home = f.load_home();
+    *f.host.native_create_error.lock().unwrap() = Some("creation failed".into());
+    let app = f.app.clone();
+    *f.host.on_allocation.lock().unwrap() = Some(Box::new(move || {
+        assert!(app.relaunch(PATH).is_err());
+    }));
+    let Err(error) = home.navigate_to_url(OTHER, NavigationType::SwitchTab) else {
+        panic!("no page is left to wait for")
+    };
+    assert_eq!(error.code(), lingxia_error::code::ABORT, "{error}");
+    assert!(f.app.get_page_stack().is_empty());
+}
+
+#[test]
+fn page_startup_push_and_replace_overtaken_before_entry_are_cancelled() {
+    for way in [NavigationType::Forward, NavigationType::Replace] {
+        let f = Fixture::new();
+        let home = f.app.get_or_create_page(PATH);
+        f.app.push_to_page_stack(&home).unwrap();
+        let app = f.app.clone();
+        *f.host.after_setup.lock().unwrap() = Some(Box::new(move || {
+            app.relaunch(PATH).unwrap();
+        }));
+        let Err(error) = home.navigate_to_url(OTHER, way) else {
+            panic!("an overtaken entry never opened");
+        };
+        assert_eq!(error.code(), lingxia_error::code::ABORT);
+        assert!(error.to_string().contains("overtaken"), "{error}");
+        assert_eq!(stack_paths(&f.app), [PATH]);
+    }
+}
+
+#[test]
+fn page_startup_relaunch_unloads_and_terminates_before_the_new_entry() {
+    let f = Fixture::with_hooks();
+    let home = f.load_home();
+    let other = f.app.relaunch(OTHER).unwrap();
+    other.complete_test_document_load();
+    assert_eq!(
+        f.observe().1,
+        json!([
+            ["home", "load", null],
+            ["home", "unload"],
+            ["other", "load", null]
+        ])
+    );
+    assert_eq!(
+        f.services.try_iter().collect::<Vec<_>>(),
+        [
+            ("create", home.instance_id_string()),
+            ("terminate", home.instance_id_string()),
+            ("create", other.instance_id_string()),
+        ]
+    );
+}
+
+/// Settling a plugin flow that ends with the stack wakes its waiter, which relaunches to `PATH`:
+/// after the stack was written and before anything else.
+fn relaunch_as_the_stack_shrinks(
+    app: &Arc<LxApp>,
+) -> oneshot::Receiver<crate::lxapp::PluginFlowResult> {
+    use crate::lxapp::{ActivePluginFlow, PluginFlowCarrier};
+    use std::task::{Context, Wake, Waker};
+
+    struct Relaunch(Arc<LxApp>);
+    impl Wake for Relaunch {
+        fn wake(self: Arc<Self>) {
+            self.0.relaunch(PATH).unwrap();
+        }
+    }
+
+    let (tx, mut rx) = oneshot::channel();
+    *app.active_plugin_flow.lock().unwrap() = Some(ActivePluginFlow {
+        flow_id: 1,
+        plugin_id: "test".into(),
+        carrier: PluginFlowCarrier::Stack { base_stack_len: 1 },
+        opening: false,
+        settle_tx: Some(tx),
+    });
+    let waker = Waker::from(Arc::new(Relaunch(app.clone())));
+    assert!(
+        std::pin::Pin::new(&mut rx)
+            .poll(&mut Context::from_waker(&waker))
+            .is_pending()
+    );
+    rx
+}
+
+#[test]
+fn page_startup_relaunch_skips_a_root_retired_before_setup() {
+    let f = Fixture::new();
+    let home = f.app.get_or_create_page(PATH);
+    f.app.push_to_page_stack(&home).unwrap();
+    let _flow = relaunch_as_the_stack_shrinks(&f.app);
+
+    let landed = f.app.relaunch(OTHER).unwrap();
+    assert_eq!(stack_paths(&f.app), [PATH]);
+    assert_eq!(
+        landed.instance_id(),
+        f.app.current_page().unwrap().instance_id()
+    );
+    assert_eq!(f.creates.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn page_startup_push_reports_the_view_setup_error() {
+    let f = Fixture::new();
+    let home = f.app.get_or_create_page(PATH);
+    f.app.push_to_page_stack(&home).unwrap();
+    *f.host.native_create_error.lock().unwrap() = Some("cannot create the requested view".into());
+    let Err(error) = home.navigate_to_url(OTHER, NavigationType::Forward) else {
+        panic!("a failed view cannot open");
+    };
+    assert_eq!(error.code(), lingxia_error::code::INTERNAL);
+    assert!(
+        error
+            .to_string()
+            .contains("cannot create the requested view"),
+        "{error}"
+    );
+    assert_eq!(stack_paths(&f.app), [PATH]);
 }
 
 #[test]

@@ -2,7 +2,7 @@ use crate::PageLifecycleEvent;
 use crate::lifecycle::AppServiceEvent;
 use crate::lxapp::LxAppSessionStatus;
 use crate::page::runtime::{CloseReason, PageNamedBy};
-use crate::page::{LeaveReason, NavigationType};
+use crate::page::{LeaveReason, NavigationType, PageInstance};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
 use lingxia_platform::traits::prelude::*;
@@ -77,9 +77,7 @@ fn leave_pages(app: &LxApp) {
     if let Ok(page) = app.current_page() {
         page.hide_at_close();
     }
-    if let Err(error) = app.leave_page_stack() {
-        error!("Failed to clear page stack: {}", error).with_appid(app.appid.clone());
-    }
+    app.leave_page_stack();
 }
 
 /// The window's share of a close: its pages, its region and a sheet above it.
@@ -187,6 +185,36 @@ impl LxApp {
 }
 
 impl LxApp {
+    /// A failed setup can remove the candidate while its view is being made.
+    fn install_first_page(
+        &self,
+        path: &str,
+        query: &str,
+        presented: Option<&lxapp::launch::FirstPage>,
+    ) -> Option<PageInstance> {
+        for _ in 0..2 {
+            // Before a page is made that nobody would show.
+            if self.get_page_stack_size() != 0 {
+                break;
+            }
+            let existing = self.get_page(path);
+            // A runtime presentation already gave its live instance the params. Any other page
+            // can be left from before a close: an open without params drops those of then.
+            let params = match presented {
+                Some(first) => existing.is_none().then_some(first.query.as_str()),
+                None => Some(query),
+            };
+            let page = existing.unwrap_or_else(|| self.get_or_create_page(path));
+            if self.fill_empty_page_stack(&page, false) {
+                if let Some(params) = params {
+                    page.set_query(params.to_owned());
+                }
+                return Some(page);
+            }
+        }
+        None
+    }
+
     /// See [`LxAppDelegate::on_lxapp_opened`].
     pub(crate) fn opened_by_host(
         self: Arc<Self>,
@@ -206,18 +234,19 @@ impl LxApp {
             // Its main can come in front from here on, on another thread: that is this open.
             self.expect_show();
         }
-        let current_path = self.peek_current_page_path();
+        let mut front = self.current_page().ok().filter(|_| was_already_opened);
 
         if named_by == PageNamedBy::HostConfig && !path.is_empty() {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
             state.named_start = Some(path.clone());
         }
+        let host_named = named_by == PageNamedBy::HostCode && !path.is_empty();
         let raw_url = if !path.is_empty() {
             path
         } else {
-            current_path
-                .clone()
-                .filter(|_| was_already_opened)
+            front
+                .as_ref()
+                .map(PageInstance::path)
                 .unwrap_or_else(|| self.start_url())
         };
 
@@ -233,7 +262,8 @@ impl LxApp {
             }
         });
 
-        let mut resolved_path = resolved.internal_path();
+        let reported_path = resolved.internal_path();
+        let mut resolved_path = reported_path.clone();
         // What the runtime told the host to show; `None` when the host opens by itself.
         let presented = (self.state.lock().unwrap())
             .presents
@@ -266,62 +296,70 @@ impl LxApp {
             manager.push_lxapp_stack(self.appid.clone());
         }
 
-        if !was_already_opened {
+        let filling = front.is_none();
+        let mut asked = None;
+        if filling {
             let mut query = resolved.query.clone();
-            let start = self.start_page();
-            if presented.is_none() && !start.0.is_empty() {
-                // At the start page, and asked for the page the host names, if it is another.
-                let other = resolved_path != start.0 || query.unwrap_or_default() != start.1;
-                if other && named_by == PageNamedBy::HostCode {
-                    self.ask_by_host(&raw_url);
-                }
-                let picked = (self.launch_gate.start_page())
-                    .and_then(|target| self.target_page(&target).ok());
-                let (path, params) = picked.unwrap_or(start);
-                resolved_path = path;
-                query = Some(params);
-            }
-            // An open gave its page the params already, whatever the host reports beside the path.
-            // Without one the page may be left from before a close, with the params of then.
-            let opened = (presented.is_some())
-                .then(|| self.get_page(&resolved_path))
-                .flatten();
-            if let Some(first) = &presented {
-                query = opened.is_none().then(|| first.query.clone());
-            }
-            let page = opened.unwrap_or_else(|| self.get_or_create_page(&resolved_path));
-            if let Some(query) = query {
-                page.set_query(query);
-            }
-            if page.is_tabbar_page() {
-                self.with_tabbar_mut(|t| {
-                    if let Some(index) = t.find_index_by_path(&resolved_path) {
-                        t.set_selected_index(index);
-                    }
+            if was_already_opened {
+                // A browser start page can keep the session after its window closes.
+                query.get_or_insert_with(|| {
+                    self.state.lock().unwrap().startup_options.query.clone()
                 });
-            }
-            page.mark_entering();
-            let _ = self.push_to_page_stack(&page);
-            self.publish_current_page();
-            // The landing page is the first entry. Handshake used to auto-boot
-            // onLoad for every Idle page, which also fired it on preloaded
-            // tabs the user had never opened.
-            page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-            // Pre-create tab pages (synchronously enqueue); FIFO ordering ensures CreateAppSvc precedes these.
-            // Harmony's NWeb spawn process is SIGKILL'd when several Web
-            // components are created in one burst (home tabs + guest tabs).
-            // Overflow tabs already load on first pick; on Harmony the strip
-            // tabs do too.
-            if !cfg!(target_env = "ohos")
-                && let Some(tab_pages) = self.get_tabbar().map(|t| t.preload_page_paths())
-            {
-                for tab_path in tab_pages {
-                    if tab_path == resolved_path {
-                        continue;
+            } else {
+                let start = self.start_page();
+                if presented.is_none() && !start.0.is_empty() {
+                    // Counted before a start page is taken: a late pick of `onLaunch` gives way.
+                    if host_named
+                        && (reported_path != start.0
+                            || query.as_deref().unwrap_or_default() != start.1)
+                    {
+                        asked = self.ask_by_host(&raw_url);
                     }
-                    let _ = self.get_or_create_page(&tab_path);
+                    let picked = self
+                        .launch_gate
+                        .start_page()
+                        .and_then(|target| self.target_page(&target).ok());
+                    let (path, params) = picked.unwrap_or(start);
+                    resolved_path = path;
+                    query = Some(params);
                 }
             }
+            let query = query.unwrap_or_default();
+            match self.install_first_page(&resolved_path, &query, presented.as_ref()) {
+                None => {
+                    front = self.current_page().ok();
+                    resolved_path.clear();
+                }
+                Some(page) if was_already_opened => {
+                    page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+                    self.publish_current_page();
+                }
+                Some(page) => {
+                    if page.is_tabbar_page() {
+                        self.with_tabbar_mut(|t| {
+                            if let Some(index) = t.find_index_by_path(&resolved_path) {
+                                t.set_selected_index(index);
+                            }
+                        });
+                    }
+                    page.mark_entering();
+                    self.publish_current_page();
+                    page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
+                    // A burst of simultaneous view creations can kill the host process.
+                    if !cfg!(target_env = "ohos")
+                        && let Some(tab_pages) = self.get_tabbar().map(|t| t.preload_page_paths())
+                    {
+                        for tab_path in tab_pages {
+                            if tab_path == resolved_path {
+                                continue;
+                            }
+                            let _ = self.get_or_create_page(&tab_path);
+                        }
+                    }
+                }
+            }
+        }
+        if !was_already_opened {
             self.set_status(LxAppSessionStatus::Opening);
             if let Err(e) = self.ensure_app_launch_dispatched() {
                 error!("Failed to trigger onLaunch service: {}", e).with_appid(self.appid.clone());
@@ -334,30 +372,37 @@ impl LxApp {
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or_default();
             let _ = lxapp::metadata::touch_last_open(&self.appid, self.release_type, now);
-        } else if let Some(current_path) = current_path {
-            // The host says which page it shows, by its bare path. The runtime chose one before the
-            // host opened the lxapp by itself; one with params, or that is nowhere on the stack, is
-            // asked for by host code.
-            let on_stack = self.get_page_stack_paths().contains(&resolved_path);
-            let bare = resolved.query.as_deref().unwrap_or_default().is_empty();
-            match presented {
-                Some(first) if !first.chosen || on_stack && first.query.is_empty() => {}
-                Some(first) => self.open_asked(Some(first.url())),
-                None if named_by != PageNamedBy::HostCode || bare && on_stack => {}
-                None => self.ask_by_host(&raw_url),
+        }
+
+        if let Some(current) = front {
+            resolved_path = current.path();
+            let query = presented
+                .as_ref()
+                .map(|first| first.query.as_str())
+                .or(resolved.query.as_deref())
+                .unwrap_or_default();
+            let already = if filling {
+                // Logic opened a page before the host showed one, which shows the one it reports.
+                resolved_path == reported_path
+                    && crate::startup::parse_query_string(query)
+                        .is_ok_and(|params| current.automation_state().query == params)
+            } else {
+                // A bare path on the stack can be a late report of an earlier presentation.
+                query.is_empty() && self.get_page_stack_paths().contains(&reported_path)
+            };
+            match (presented, asked) {
+                (_, Some(number)) if already => {
+                    self.withdraw_asked(number);
+                    // It is open as asked: a late pick of `onLaunch` gives way to it too.
+                    self.launch_gate.opens_asked();
+                }
+                _ if already => {}
+                (Some(first), _) if first.chosen || filling => self.open_asked(Some(first.url())),
+                (None, None) if host_named => {
+                    self.ask_by_host(&raw_url);
+                }
+                _ => {}
             }
-            resolved_path = current_path;
-        } else {
-            // Its window closed while a browser start page kept the session: no page is left.
-            let page = self.get_or_create_page(&resolved_path);
-            let query = resolved
-                .query
-                .clone()
-                .unwrap_or_else(|| self.state.lock().unwrap().startup_options.query.clone());
-            page.set_query(query);
-            let _ = self.push_to_page_stack(&page);
-            page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-            self.publish_current_page();
         }
 
         // Ensure status reflects opened (both first open and reopen)
@@ -1236,6 +1281,96 @@ mod back_press_tests {
         f.push(HOME);
         f.app.relaunch(ONBOARDING).unwrap();
         assert_eq!(f.app.handle_back_press(), LxAppUiEventResult::Handled);
+    }
+
+    #[test]
+    fn a_host_report_at_stack_shrink_sees_the_new_root_once() {
+        use super::LxAppDelegate;
+        use crate::lxapp::{
+            ActivePluginFlow, LxAppSessionStatus, PluginFlowCarrier, PluginFlowResult,
+        };
+        use std::sync::OnceLock;
+        use std::task::{Context, Wake, Waker};
+
+        struct Host {
+            app: Arc<LxApp>,
+            seen: OnceLock<Vec<String>>,
+        }
+
+        impl Wake for Host {
+            fn wake(self: Arc<Self>) {
+                self.seen.set(self.app.get_page_stack()).unwrap();
+                self.app
+                    .clone()
+                    .on_lxapp_opened(HOME.into(), self.app.session_id());
+            }
+        }
+
+        for relaunch in [false, true] {
+            let f = BackFixture::new(false);
+            let app = &f.app;
+            app.set_status(LxAppSessionStatus::Opened);
+            let other = f.push(OTHER);
+            other.set_reset_root(true);
+            let home = app.get_or_create_page(HOME);
+
+            // Settling a stack flow wakes its waiter synchronously. Report home
+            // from that wake so the host runs at the exact point of the shrink.
+            let (tx, mut rx) = tokio::sync::oneshot::channel();
+            *app.active_plugin_flow.lock().unwrap() = Some(ActivePluginFlow {
+                flow_id: 1,
+                plugin_id: "com.example.checkout".into(),
+                carrier: PluginFlowCarrier::Stack { base_stack_len: 1 },
+                opening: false,
+                settle_tx: Some(tx),
+            });
+            let host = Arc::new(Host {
+                app: Arc::clone(app),
+                seen: OnceLock::new(),
+            });
+            let waker = Waker::from(host.clone());
+            assert!(
+                std::pin::Pin::new(&mut rx)
+                    .poll(&mut Context::from_waker(&waker))
+                    .is_pending()
+            );
+
+            let root = if relaunch {
+                app.relaunch(HOME).unwrap()
+            } else {
+                other
+                    .navigate_to_url(HOME, crate::page::NavigationType::SwitchTab)
+                    .unwrap()
+            };
+            assert_eq!(rx.try_recv().unwrap(), PluginFlowResult::Canceled);
+            assert_eq!(app.get_page_stack(), [root.instance_id_string()]);
+            assert_eq!(host.seen.get().unwrap(), &app.get_page_stack());
+            assert_eq!(root.instance_id() != home.instance_id(), relaunch);
+            assert_eq!(root.is_reset_root(), relaunch);
+            assert!(!other.is_reset_root());
+        }
+    }
+
+    #[test]
+    fn a_late_first_page_and_a_duplicate_push_leave_the_stack_alone() {
+        let f = BackFixture::new(false);
+        let home = f.app.get_or_create_page(HOME);
+        assert!(f.app.current_page().is_err());
+        let other = f.app.get_or_create_page(OTHER);
+        assert!(f.app.fill_empty_page_stack(&other, true));
+        assert!(!f.app.fill_empty_page_stack(&home, false));
+        f.push(DETAIL);
+        assert!(f.app.push_to_page_stack(&other).is_err());
+        let epoch = f
+            .app
+            .relaunch_epoch
+            .load(std::sync::atomic::Ordering::SeqCst);
+        assert!(f.app.replace_page_stack_top(&other, epoch).is_err());
+        assert_eq!(f.app.get_page_stack_paths(), [OTHER, DETAIL]);
+        let next = f.app.create_page_for_entry(DETAIL);
+        f.app.push_to_page_stack(&next).unwrap();
+        assert_eq!(f.app.get_page_stack_paths(), [OTHER, DETAIL, DETAIL]);
+        assert!(other.is_reset_root());
     }
 
     #[test]

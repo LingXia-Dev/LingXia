@@ -737,9 +737,8 @@ impl LxApp {
         Ok(())
     }
 
-    /// Reject a navigation whose stack rules would fail it, BEFORE the entry
-    /// mutates anything — cached query, opener bindings. Mirrors the checks
-    /// in navigate_to_internal, which stay as the backstop.
+    /// Check before changing query or opener bindings. Stack writes recheck
+    /// capacity and instance identity under the lock.
     pub fn validate_navigation_entry(
         &self,
         url: &str,
@@ -936,8 +935,6 @@ impl LxApp {
         }
 
         let state = self.state.lock().unwrap();
-        let mut pages_by_id = state.pages_by_id.lock().unwrap();
-
         let protected_ids: std::collections::HashSet<String> = {
             let mut protected = state
                 .page_stack
@@ -953,6 +950,7 @@ impl LxApp {
             protected
         };
 
+        let mut pages_by_id = state.pages_by_id.lock().unwrap();
         let mut oldest_time: Option<Instant> = None;
         let mut oldest_id: Option<String> = None;
 
@@ -999,9 +997,8 @@ impl LxApp {
 
     /// The lxapp's window closes. Its pages stay warm, but a return starts at the first page: what
     /// native code gave the others ends here, as it does by Back. Tab pages wait for a switch back.
-    pub(crate) fn leave_page_stack(&self) -> Result<(), lingxia_error::Error> {
-        let pages = self.get_page_stack_pages();
-        self.clear_page_stack()?;
+    pub(crate) fn leave_page_stack(&self) {
+        let pages = self.clear_page_stack();
         let first = self.config().get_initial_route();
         let first = self.get_page(&self.resolve_entry_route(&first).internal_path());
         let returns_to = |page: &PageInstance| {
@@ -1014,24 +1011,80 @@ impl LxApp {
                 page.end_entry();
             }
         }
-        Ok(())
     }
 
-    /// Clear the page navigation stack
-    /// This removes all pages from the navigation history
-    pub(crate) fn clear_page_stack(&self) -> Result<(), lingxia_error::Error> {
-        {
+    pub(crate) fn clear_page_stack(&self) -> Vec<PageInstance> {
+        let removed = {
             let state = self.state.lock().unwrap();
-            let cleared: Vec<String> = state.page_stack.lock().unwrap().drain(..).collect();
-            let pages_by_id = state.pages_by_id.lock().unwrap();
-            for id in cleared {
-                if let Some(page) = pages_by_id.get(&id) {
-                    page.set_reset_root(false);
-                }
+            let mut stack = state.page_stack.lock().unwrap();
+            let pages = state.pages_by_id.lock().unwrap();
+            Self::replace_stack_entries(&mut stack, &pages, None)
+        };
+        self.check_plugin_flow_after_stack_shrink(0);
+        removed
+    }
+
+    /// Whether a navigation that started at `epoch` may still write the stack. Asked under the
+    /// state lock: a reLaunch raises the epoch before it lists what it retires, so it either
+    /// lists this write or is seen here.
+    fn require_current(&self, epoch: u64) -> Result<(), lingxia_error::Error> {
+        if self.relaunch_epoch.load(Ordering::SeqCst) == epoch {
+            Ok(())
+        } else {
+            Err(lingxia_error::Error::aborted(
+                "the navigation was overtaken by a reLaunch",
+            ))
+        }
+    }
+
+    fn require_registered(
+        pages: &HashMap<String, PageInstance>,
+        page: &PageInstance,
+    ) -> Result<(), lingxia_error::Error> {
+        if pages.contains_key(&page.instance_id_string()) {
+            Ok(())
+        } else {
+            Err(lingxia_error::Error::aborted(
+                "the page is no longer registered",
+            ))
+        }
+    }
+
+    /// The caller unloads the displaced pages before settling the plugin flow.
+    pub(crate) fn replace_page_stack(
+        &self,
+        root: &PageInstance,
+        epoch: u64,
+    ) -> Result<Vec<PageInstance>, lingxia_error::Error> {
+        let state = self.state.lock().unwrap();
+        self.require_current(epoch)?;
+        let mut stack = state.page_stack.lock().unwrap();
+        let pages = state.pages_by_id.lock().unwrap();
+        Self::require_registered(&pages, root)?;
+        Ok(Self::replace_stack_entries(
+            &mut stack,
+            &pages,
+            Some((root, false)),
+        ))
+    }
+
+    fn replace_stack_entries(
+        stack: &mut VecDeque<String>,
+        pages: &HashMap<String, PageInstance>,
+        root: Option<(&PageInstance, bool)>,
+    ) -> Vec<PageInstance> {
+        let mut removed = Vec::with_capacity(stack.len());
+        for id in stack.drain(..) {
+            if let Some(page) = pages.get(&id) {
+                page.set_reset_root(false);
+                removed.push(page.clone());
             }
         }
-        self.check_plugin_flow_after_stack_shrink(0);
-        Ok(())
+        if let Some((page, reset_root)) = root {
+            page.set_reset_root(reset_root);
+            stack.push_back(page.instance_id_string());
+        }
+        removed
     }
 
     /// A navigation a later reLaunch overtook on its way to the platform: that one presents
@@ -1046,13 +1099,18 @@ impl LxApp {
         use crate::lifecycle::PageLifecycleEvent;
         use crate::page::NavigationType;
         let target_id = target.instance_id_string();
+        // A headless service belongs to its owner, whatever became of the navigation to it.
+        let is_service = !target.is_tabbar_page()
+            && self
+                .pinned_page(&target.path())
+                .is_some_and(|page| page.instance_id() == target.instance_id());
         let current = self.current_page().ok();
         let is_current = current
             .as_ref()
             .is_some_and(|page| page.instance_id_string() == target_id);
         if !is_current {
             self.drop_from_page_stack(&target_id);
-            if self.get_page_by_instance_id_str(&target_id).is_some() {
+            if !is_service && self.get_page_by_instance_id_str(&target_id).is_some() {
                 if target.owes_on_unload() {
                     target.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                 }
@@ -1071,15 +1129,12 @@ impl LxApp {
             self.sync_host_ui();
             self.publish_current_page();
         }
-        match nav_type {
-            NavigationType::Launch | NavigationType::SwitchTab => {
-                // The reLaunch may not have put its page up yet; this one is done either way.
-                Ok(landed.unwrap_or(target))
-            }
-            _ => Err(lingxia_error::Error::aborted(
-                "the navigation was overtaken by a reLaunch",
-            )),
-        }
+        // Without a page to land on, the caller would wait for the view of one that has ended.
+        landed
+            .filter(|_| matches!(nav_type, NavigationType::Launch | NavigationType::SwitchTab))
+            .ok_or_else(|| {
+                lingxia_error::Error::aborted("the navigation was overtaken by a reLaunch")
+            })
     }
 
     /// Drop one instance's entry from the navigation stack, wherever it is.
@@ -1099,28 +1154,49 @@ impl LxApp {
         self.check_plugin_flow_after_stack_shrink(new_len);
     }
 
-    /// Push a page instance onto the navigation stack.
+    /// Install the candidate only while it is live and the stack is empty.
+    pub(crate) fn fill_empty_page_stack(&self, page: &PageInstance, reset_root: bool) -> bool {
+        let state = self.state.lock().unwrap();
+        let mut stack = state.page_stack.lock().unwrap();
+        if !stack.is_empty()
+            || Self::require_registered(&state.pages_by_id.lock().unwrap(), page).is_err()
+        {
+            return false;
+        }
+        Self::push_page_stack_entry(&mut stack, page, reset_root).is_ok()
+    }
+
+    #[cfg(test)]
     pub(crate) fn push_to_page_stack(
         &self,
         page: &PageInstance,
     ) -> Result<(), lingxia_error::Error> {
-        self.push_page_stack_entry(page, false)
+        self.push_page(page, self.relaunch_epoch.load(Ordering::SeqCst))
     }
 
-    pub(crate) fn push_reset_root_to_page_stack(
+    pub(crate) fn push_page(
         &self,
         page: &PageInstance,
+        epoch: u64,
     ) -> Result<(), lingxia_error::Error> {
-        self.push_page_stack_entry(page, true)
+        let state = self.state.lock().unwrap();
+        self.require_current(epoch)?;
+        let mut stack = state.page_stack.lock().unwrap();
+        Self::require_registered(&state.pages_by_id.lock().unwrap(), page)?;
+        Self::push_page_stack_entry(&mut stack, page, false)
     }
 
     fn push_page_stack_entry(
-        &self,
+        stack: &mut VecDeque<String>,
         page: &PageInstance,
         from_reset: bool,
     ) -> Result<(), lingxia_error::Error> {
-        let state = self.state.lock().unwrap();
-        let mut stack = state.page_stack.lock().unwrap();
+        if stack.contains(&page.instance_id_string()) {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "'{}' is already on the page stack",
+                page.path()
+            )));
+        }
 
         // Navigation preflight normally catches this before any page state is
         // mutated. Keep the stack primitive strict as a final invariant guard.
@@ -1137,6 +1213,40 @@ impl LxApp {
         stack.push_back(page.instance_id_string());
 
         Ok(())
+    }
+
+    /// Returns the page that was on top: another than the caller's when one was pushed meanwhile.
+    pub(crate) fn replace_page_stack_top(
+        &self,
+        page: &PageInstance,
+        epoch: u64,
+    ) -> Result<Option<PageInstance>, lingxia_error::Error> {
+        let (replaced, remaining) = {
+            let state = self.state.lock().unwrap();
+            self.require_current(epoch)?;
+            let mut stack = state.page_stack.lock().unwrap();
+            let pages = state.pages_by_id.lock().unwrap();
+            Self::require_registered(&pages, page)?;
+            let id = page.instance_id_string();
+            if stack.contains(&id) {
+                return Err(lingxia_error::Error::invalid_arg(
+                    "replacement page is already on the stack",
+                ));
+            }
+            let old = stack.pop_back();
+            let remaining = old.as_ref().map(|_| stack.len());
+            let replaced = old.and_then(|id| pages.get(&id).cloned());
+            if let Some(replaced) = &replaced {
+                replaced.set_reset_root(false);
+            }
+            page.set_reset_root(false);
+            stack.push_back(id);
+            (replaced, remaining)
+        };
+        if let Some(remaining) = remaining {
+            self.check_plugin_flow_after_stack_shrink(remaining);
+        }
+        Ok(replaced)
     }
 
     /// Remove the most recent entry from the navigation stack and return its
@@ -1157,31 +1267,81 @@ impl LxApp {
         page
     }
 
+    /// Allocate outside the lock, but publish the instance, its pin and the new
+    /// stack together with the removal of the retiring pages. A reLaunch that came later
+    /// than `epoch` leaves all of it to that one.
+    pub(crate) fn install_relaunch_root(
+        &self,
+        url: &str,
+        retiring: &[String],
+        reset_root: bool,
+        epoch: u64,
+    ) -> (PageInstance, Result<(), lingxia_error::Error>) {
+        let route = self.resolve_entry_route(url);
+        let path = route.internal_path();
+        let query = route.query.unwrap_or_default();
+        // A pinned headless service can survive a relaunch. A tab page that is not retired is of
+        // a switch this one overtook, which ends it.
+        let existing = self.pinned_page(&path).filter(|page| {
+            !page.is_tabbar_page() && !retiring.contains(&page.instance_id_string())
+        });
+        let created = existing.is_none();
+        let page = existing.unwrap_or_else(|| self.mint_page_instance(&path));
+        if created {
+            page.set_query(query.clone());
+        }
+        let root = Some((&page, reset_root, epoch));
+        if let Err(overtaken) = self.remove_pages_with_root(retiring, root) {
+            return (page, Err(overtaken));
+        }
+        if created {
+            self.evict_inactive_pages_if_needed(&page);
+            if !page.is_registered_for_view_setup() {
+                let gone = lingxia_error::Error::aborted("the relaunch root ended before its view");
+                return (page, Err(gone));
+            }
+            self.start_page_instance(&page);
+        } else {
+            page.take_requested_query(query);
+        }
+        (page, Ok(()))
+    }
+
     /// Remove specific page instances and terminate their PageSvc.
     pub fn remove_pages(&self, instance_ids: &[String]) {
+        let _ = self.remove_pages_with_root(instance_ids, None);
+    }
+
+    /// Fails, and changes nothing, only when a later reLaunch overtook the one of `root`.
+    fn remove_pages_with_root(
+        &self,
+        instance_ids: &[String],
+        root: Option<(&PageInstance, bool, u64)>,
+    ) -> Result<(), lingxia_error::Error> {
         let mut removed = Vec::new();
-        if let Ok(state) = self.state.lock() {
-            // Drop the ids from the stack in the same critical section. A
-            // caller that reads the stack head while it still names a removed
-            // instance cannot resolve it, and the callers here only clear the
-            // stack afterwards, in a lock acquisition of their own.
-            state
-                .page_stack
-                .lock()
-                .unwrap()
-                .retain(|entry| !instance_ids.iter().any(|id| id == entry));
+        let remaining = {
+            let state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+            let mut stack = state.page_stack.lock().unwrap();
             let mut pages_by_id = state.pages_by_id.lock().unwrap();
+            if let Some((page, reset_root, epoch)) = root {
+                self.require_current(epoch)?;
+                let id = page.instance_id_string();
+                let path = page.path();
+                pages_by_id.insert(id.clone(), page.clone());
+                if state
+                    .tabbar
+                    .as_ref()
+                    .is_some_and(|t| t.is_tabbar_page(&path))
+                {
+                    state.path_pins.lock().unwrap().insert(path, id);
+                }
+                Self::replace_stack_entries(&mut stack, &pages_by_id, Some((page, reset_root)));
+            } else {
+                stack.retain(|entry| !instance_ids.contains(entry));
+            }
             for id in instance_ids {
                 if let Some(page) = pages_by_id.remove(id) {
-                    removed.push(page.clone());
-                    let _ = self
-                        .executor
-                        .terminate_page_svc(self.clone_arc(), page.path(), Some(id.clone()))
-                        .map_err(|e| {
-                            warn!("Failed to request page termination: {}", e)
-                                .with_appid(self.appid.clone())
-                                .with_path(page.path())
-                        });
+                    removed.push(page);
                     state
                         .page_instance_runtime
                         .lock()
@@ -1192,14 +1352,26 @@ impl LxApp {
                     }
                 }
             }
-        }
+            // Only entries that survived the shrink count toward a plugin flow.
+            if root.is_some() { 0 } else { stack.len() }
+        };
         // After the map removal, so a call racing this cannot re-create the page's state.
         crate::host::page_state::clear_page_states(instance_ids);
         // A platform view holds its page, so dropping the map entry alone never frees it.
         for page in removed {
+            if let Err(error) = self.executor.terminate_page_svc(
+                self.clone_arc(),
+                page.path(),
+                Some(page.instance_id_string()),
+            ) {
+                warn!("Failed to request page termination: {}", error)
+                    .with_appid(self.appid.clone())
+                    .with_path(page.path());
+            }
             page.detach_webview();
         }
-        self.check_plugin_flow_after_stack_shrink(self.get_page_stack_size());
+        self.check_plugin_flow_after_stack_shrink(remaining);
+        Ok(())
     }
 
     /// Get the current page stack size
@@ -1277,11 +1449,9 @@ impl LxApp {
     /// Live instances on the navigation stack, oldest → newest.
     pub fn get_page_stack_pages(&self) -> Vec<PageInstance> {
         let state = self.state.lock().unwrap();
+        let stack = state.page_stack.lock().unwrap();
         let pages_by_id = state.pages_by_id.lock().unwrap();
-        state
-            .page_stack
-            .lock()
-            .unwrap()
+        stack
             .iter()
             .filter_map(|id| pages_by_id.get(id).cloned())
             .collect()
@@ -1295,11 +1465,15 @@ impl LxApp {
     /// Logic page object, document and `onLoad`. Surface-isolated pages
     /// belong to their surfaces and pinned headless services to their
     /// owners; both are left alone.
-    pub(crate) fn relaunch_retirees(&self) -> Vec<PageInstance> {
+    ///
+    /// Raises the epoch, which comes with them, under the same lock: a navigation still on its
+    /// way sees it was overtaken, and no root of a later reLaunch is listed.
+    pub(crate) fn relaunch_retirees(&self) -> (u64, Vec<PageInstance>) {
         let tabbar = self.get_tabbar();
         let state = self.state.lock().unwrap();
-        let pages_by_id = state.pages_by_id.lock().unwrap();
+        let epoch = self.relaunch_epoch.fetch_add(1, Ordering::SeqCst) + 1;
         let stack: Vec<String> = state.page_stack.lock().unwrap().iter().cloned().collect();
+        let pages_by_id = state.pages_by_id.lock().unwrap();
         let pinned: std::collections::HashSet<String> = state
             .path_pins
             .lock()
@@ -1321,7 +1495,7 @@ impl LxApp {
             .collect();
         parked.sort_by_key(|(id, _)| (*id).clone());
         retire.extend(parked.into_iter().map(|(_, page)| page.clone()));
-        retire
+        (epoch, retire)
     }
 
     /// Peek at the current page's instance id without removing it.
@@ -1336,8 +1510,7 @@ impl LxApp {
         self.current_page().ok().map(|page| page.path())
     }
 
-    /// reLaunch from any entry point. It resolves the target only after every
-    /// instance is retired, so callers must not create the target page first.
+    /// reLaunch chooses which pages to retire before allocating the new root.
     pub fn relaunch(&self, target_url: &str) -> Result<PageInstance, lingxia_error::Error> {
         let current = self
             .current_page()
