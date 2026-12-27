@@ -46,6 +46,13 @@ mod ui;
 mod view_contract;
 pub(crate) use view_contract::HostCrates;
 
+/// The folder a `path` of `lingxia.yaml` names. Its real path: builds count and compare the parts of
+/// file names under it, and a `..` left in the middle puts both off.
+pub(crate) fn configured_dir(project_root: &Path, path: &str) -> PathBuf {
+    let dir = project_root.join(path);
+    dunce::canonicalize(&dir).unwrap_or(dir)
+}
+
 /// The device would refuse each page of `dists` compiled for another View contract with
 /// VIEW_COMPAT; a build, or `lingxia check`, says so first.
 pub(crate) fn ensure_host_renders(

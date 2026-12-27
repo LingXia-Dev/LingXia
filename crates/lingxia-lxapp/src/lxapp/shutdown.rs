@@ -53,7 +53,13 @@ impl Admission {
         Ok(Some(Permit(self.clone())))
     }
 
-    fn block(&self, preserved: HashSet<String>) -> Result<(), lingxia_error::Error> {
+    /// Whether `appid` may open: always, but for a shutdown that does not keep it.
+    pub(super) fn admits(&self, appid: &str) -> bool {
+        let state = self.state.lock().unwrap();
+        (state.preserved.as_ref()).is_none_or(|preserved| preserved.contains(appid))
+    }
+
+    pub(super) fn block(&self, preserved: HashSet<String>) -> Result<(), lingxia_error::Error> {
         let mut state = self.state.lock().unwrap();
         if state
             .preserved

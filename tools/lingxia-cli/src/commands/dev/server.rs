@@ -4689,7 +4689,7 @@ fn resolve_lxapp_dir(project_root: &Path, requested_appid: Option<&str>) -> Resu
         })
         .and_then(|bundle| bundle.path.as_deref())
         .ok_or_else(|| anyhow!("lxapp '{appid}' has no local path in lingxia.yaml resources"))?;
-    Ok(project_root.join(path))
+    Ok(crate::host_assets::configured_dir(project_root, path))
 }
 
 fn drain_outgoing_messages(

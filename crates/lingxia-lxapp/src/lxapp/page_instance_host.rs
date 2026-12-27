@@ -1373,10 +1373,19 @@ impl LxApp {
             })
     }
 
-    /// WebView key of the current page, whose window owns a system dialog.
+    /// The page a dialog belongs to and ends with: the plugin page native code opened over
+    /// everything, else the current one.
+    pub fn dialog_page(&self) -> Option<PageInstance> {
+        self.front_native_plugin_page()
+            .and_then(|page| self.get_page_by_instance_id_str(&page))
+            .or_else(|| self.current_page().ok())
+    }
+
+    /// WebView key of the page whose window owns a system dialog.
     pub fn dialog_owner(&self) -> Option<String> {
         self.current_page()
             .ok()
+            .or_else(|| self.dialog_page())
             .map(|page| page.webtag().key().to_string())
     }
 

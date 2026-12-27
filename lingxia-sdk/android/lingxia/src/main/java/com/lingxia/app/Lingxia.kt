@@ -274,6 +274,8 @@ object Lingxia {
 
             if (initResultString != null) {
                 LxApp.homeAppId = initResultString
+                // The language may have changed while no process ran, as the phone's can.
+                displayLanguageChanged()
                 capabilities = NativeApi.getAppCapabilities()
                 if (NativeApi.shouldEnableWebViewDebugging()) {
                     enableWebViewDebugging()
@@ -307,6 +309,17 @@ object Lingxia {
             return NativeApi.getDisplayLanguage()
         }
         return getSystemLocale()
+    }
+
+    /**
+     * The runtime's call, on the thread that changed the language. Posted, so that the change is
+     * done before the new names are asked for.
+     */
+    @JvmStatic
+    @JvmName("displayLanguageChanged")
+    internal fun displayLanguageChanged() {
+        val context = appContext ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post { NotificationChannels.rename(context) }
     }
 
     /**

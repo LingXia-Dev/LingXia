@@ -588,6 +588,11 @@ mod store {
             self.0.close(&app.app.appid)
         }
 
+        #[doc(hidden)]
+        pub fn __close(&self, appid: &str) -> crate::Result<()> {
+            self.0.close(appid)
+        }
+
         /// Puts `package` where its app's next session starts from, without starting one.
         pub fn stage(&self, package: impl AsRef<std::path::Path>) -> crate::Result<String> {
             self.0.stage(package.as_ref())

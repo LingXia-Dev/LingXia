@@ -81,6 +81,8 @@ internal class PdfViewerActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         supportActionBar?.setHomeButtonEnabled(true)
+        // The action bar names it itself otherwise, in the phone's language.
+        supportActionBar?.setHomeActionContentDescription(Lingxia.localizedString(this, R.string.lx_common_back))
         LxNavBarUtils.configureToolbarBackButton(toolbar)
         toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
@@ -108,7 +110,7 @@ internal class PdfViewerActivity : AppCompatActivity() {
             return false
         }
 
-        menu.add(Menu.NONE, MENU_ID_SHARE, Menu.NONE, "Share").apply {
+        menu.add(Menu.NONE, MENU_ID_SHARE, Menu.NONE, Lingxia.localizedString(this, R.string.lx_document_share)).apply {
             setIcon(R.drawable.icon_share)
             setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         }

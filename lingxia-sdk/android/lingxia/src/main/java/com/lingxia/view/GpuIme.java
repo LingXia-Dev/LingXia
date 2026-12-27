@@ -55,6 +55,8 @@ final class GpuIme {
     /** The last frame {@link #presented} got; a live view passes only its focused editor. */
     private JSONObject frame;
     private boolean pendingFocus;
+    /** The editor that closed because the view lost focus, until anything else is edited or closed. */
+    private String left;
     /** The edit token this side last blurred: a frame drawn before the core saw the blur still shows it focused. */
     private long blurred=-1;
     private long epoch, touchSerial;
@@ -177,7 +179,7 @@ final class GpuIme {
         return true;
     }
     private void focus(JSONObject node,long generation,int[] selection,Consumer<GpuInputConnection> afterFocus) {
-        touchSerial++;
+        touchSerial++; left=null;
         if (!editable(node)) return;
         String identity=identity(node);
         if (connection != null && connection.identity.equals(identity)) {
@@ -335,7 +337,7 @@ final class GpuIme {
         host.editingChanged();
     }
     private void drop(boolean hide) {
-        epoch++; pendingFocus=false;
+        epoch++; pendingFocus=false; left=null;
         invalidateWrapper();
         boolean editing = connection != null;
         if (editing) connection.closeConnection();
@@ -353,6 +355,18 @@ final class GpuIme {
             blurred=previous.token;
             host.request(GpuFrame.InputRequest.blur(previous.identity,previous.token),ignored -> host.render(false));
         }
+    }
+    /** The view lost focus. */
+    void leave() {
+        String editor=connection == null ? null : connection.identity;
+        clear(true);
+        left=editor;
+    }
+    /** The view has its focus back from what covered it: the editor it closed opens again, the caret where it was. */
+    void comeBack(long generation) {
+        JSONObject node=left == null || isActive() ? null : node(left);
+        left=null;
+        if (node != null) focus(node,generation);
     }
     void reset() { clear(false); blurred=-1; }
     private BaseInputConnection inert() {

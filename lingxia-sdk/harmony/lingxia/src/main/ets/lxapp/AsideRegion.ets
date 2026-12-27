@@ -1,6 +1,7 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
+import { localizedString } from '../app/DisplayLanguageResources';
 import { HostPalette, hostRolesRevision } from './HostRole';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
@@ -88,7 +89,8 @@ export interface AsideState {
   canResize: boolean;
   tongueShown: boolean;
   tongueCount: number;
-  tongueLabel: string;
+  /** The title of what the tongue brings back. */
+  tongueTitle: string;
   /** The app's accent, which the tongue takes. */
   accent: string;
   windowWidth: number;
@@ -206,7 +208,7 @@ function emptyState(): AsideState {
     canResize: false,
     tongueShown: false,
     tongueCount: 0,
-    tongueLabel: '',
+    tongueTitle: '',
     accent: DEFAULT_ACCENT,
     windowWidth: 0,
     colors: PALETTE.of(false, hostRolesRevision())
@@ -251,7 +253,6 @@ export class AsideRegionModel {
   /** Stretches of the right edge, top to bottom in vp, that a cutout or system bar covers. */
   private static rightBlocks: number[][] = [];
   private static ratio: number = DEFAULT_RATIO;
-  private static showContentFormat: string = 'Show %1$s';
 
   static emptyState(): AsideState {
     return emptyState();
@@ -326,12 +327,6 @@ export class AsideRegionModel {
 
   static hostRolesChanged(): void {
     AsideRegionModel.publish();
-  }
-
-  static setShowContentFormat(format: string): void {
-    if (format) {
-      AsideRegionModel.showContentFormat = format;
-    }
   }
 
   static restoreRatio(saved: number | undefined): void {
@@ -575,8 +570,7 @@ export class AsideRegionModel {
       : (width - tongueWidth - (offset === null ? AsideRegionModel.insetRight : 0));
     state.tongueY = offset ?? (height - TONGUE_HIT_H_VP) / 2;
     if (state.tongueShown) {
-      const title = AsideRegionModel.titleOf(slot?.activeChild ?? '');
-      state.tongueLabel = AsideRegionModel.showContentFormat.replace('%1$s', title);
+      state.tongueTitle = AsideRegionModel.titleOf(slot?.activeChild ?? '');
       const graph = AsideRegionModel.graphAppId();
       const tabBar: TabBarState | null = graph ? getTabBar(graph) : null;
       const selected: number | undefined = tabBar?.selectedColor;
@@ -594,6 +588,7 @@ export struct AsideRegion {
   @StorageProp('lxAsideState') @Watch('revealActive') state: AsideState = emptyState();
   /** The divider is its own layer above the panel's content, so its whole grip takes a drag. */
   @Prop dividerOnly: boolean = false;
+  @StorageProp('lxDisplayLanguage') languageRevision: number = 0;
   private dividerDragging: boolean = false;
   private chipScroller: Scroller = new Scroller();
   private revealed: string = '';
@@ -680,20 +675,10 @@ export struct AsideRegion {
     this.readSystemTop();
     PersistentStorage.persistProp(RATIO_KEY, DEFAULT_RATIO);
     AsideRegionModel.restoreRatio(AppStorage.get<number>(RATIO_KEY));
-    try {
-      AsideRegionModel.setShowContentFormat(
-        getContext(this).resourceManager.getStringByNameSync('lx_aside_show_content'));
-    } catch (error) {
-      hilog.warn(DOMAIN, TAG, `missing lx_aside_show_content: ${error}`);
-    }
   }
 
   private label(name: string): string {
-    try {
-      return getContext(this).resourceManager.getStringByNameSync(name);
-    } catch (error) {
-      return name;
-    }
+    return this.languageRevision >= 0 ? localizedString(getContext(this).resourceManager, name) : '';
   }
 
   private saveRatio(): void {
@@ -902,7 +887,7 @@ export struct AsideRegion {
       .width(this.state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP)
       .height(TONGUE_HIT_H_VP)
       .position({ x: this.state.tongueX, y: this.state.tongueY })
-      .accessibilityText(this.state.tongueLabel)
+      .accessibilityText(this.label('lx_aside_show_content').replace('%1$s', this.state.tongueTitle))
       .hitTestBehavior(HitTestMode.Block)
       .onClick(() => AsideRegionModel.restore())
       .gesture(PanGesture({ direction: PanDirection.Left, distance: PULL_VP }).onActionStart(() => {

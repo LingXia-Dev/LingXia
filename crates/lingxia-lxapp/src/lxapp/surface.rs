@@ -2385,7 +2385,7 @@ impl LxApp {
         owner: lingxia_surface::SurfaceOwner,
     ) -> Result<PageSurface, lingxia_error::Error> {
         let url_callback = web.waits_for_callback();
-        if !self.is_opened() {
+        if !self.may_show() {
             return Err(
                 lingxia_error::Error::invalid_state("this lxapp is not open")
                     .with_reason("appClosed"),

@@ -3,7 +3,6 @@ package com.lingxia.lxapp.APIs
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -15,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.content.ContextCompat
 import com.lingxia.app.Lingxia
+import com.lingxia.app.NotificationChannels
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.PermissionFeature
 import com.lingxia.lxapp.APIs.media.photosNeedNoPermission
@@ -32,8 +32,6 @@ import java.util.concurrent.TimeUnit
  * still find it after the process was killed.
  */
 internal object LxAppNotification {
-    private const val CHANNEL_ID = "lingxia.local"
-    private const val SILENT_CHANNEL_ID = "lingxia.local.silent"
     private const val NOTIFY_ID = 1
     private const val PREFS = "lingxia.local.notifications"
     private const val PREF_SCHEDULED = "scheduled"
@@ -252,7 +250,8 @@ internal object LxAppNotification {
         silent: Boolean
     ) {
         forgetScheduled(context, id)
-        ensureChannels(context)
+        val channel = if (silent) NotificationChannels.LOCAL_SILENT else NotificationChannels.LOCAL
+        NotificationChannels.ensure(context, channel)
         // The token lives in the data URI, not an extra: PendingIntent identity
         // ignores extras, so a replacement would otherwise rewrite the banner
         // that is already on screen and send an old tap to the new target.
@@ -264,7 +263,7 @@ internal object LxAppNotification {
         val content = PendingIntent.getActivity(context, 0, tap, pendingFlags())
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             // From Android 8 the channel decides sound, so silence is a channel.
-            Notification.Builder(context, if (silent) SILENT_CHANNEL_ID else CHANNEL_ID)
+            Notification.Builder(context, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH).apply {
@@ -364,28 +363,6 @@ internal object LxAppNotification {
         val ids = scheduledIds(context)
         if (id in ids) {
             prefs(context).edit().putStringSet(PREF_SCHEDULED, ids - id).apply()
-        }
-    }
-
-    private fun ensureChannels(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = notificationManager(context) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "LingXia", NotificationManager.IMPORTANCE_HIGH)
-            )
-        }
-        if (manager.getNotificationChannel(SILENT_CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    SILENT_CHANNEL_ID,
-                    "LingXia (silent)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    setSound(null, null)
-                    enableVibration(false)
-                }
-            )
         }
     }
 

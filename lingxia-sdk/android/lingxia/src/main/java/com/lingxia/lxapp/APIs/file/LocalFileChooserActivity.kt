@@ -222,6 +222,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
             setBackgroundColor(Color.TRANSPARENT)
             navigationIcon = ContextCompat.getDrawable(context, R.drawable.icon_back)?.mutate()
             navigationIcon?.setTint(onSurface)
+            navigationContentDescription = localized(R.string.lx_common_back)
             setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
             contentInsetStartWithNavigation = dp(8)
             contentInsetEndWithActions = dp(8)

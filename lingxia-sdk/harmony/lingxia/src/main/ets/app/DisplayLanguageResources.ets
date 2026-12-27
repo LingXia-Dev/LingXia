@@ -3,6 +3,12 @@ import { getDisplayLanguage } from 'liblingxia.so';
 import { LxLog } from './LxLog';
 
 const TAG = 'DisplayLanguageResources';
+const REVISION_KEY = 'lxDisplayLanguage';
+
+/** The app's language changed: what holds `@StorageProp('lxDisplayLanguage')` builds again. */
+export function displayLanguageChanged(): void {
+  AppStorage.setOrCreate<number>(REVISION_KEY, (AppStorage.get<number>(REVISION_KEY) ?? 0) + 1);
+}
 
 /**
  * SDK string in the product display language, not the process locale.

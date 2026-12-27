@@ -19,6 +19,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lingxia.lxapp.ActivityInsets
+import com.lingxia.lxapp.CoverLayout
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
@@ -90,7 +91,7 @@ internal object CapsuleMenuBottomSheet {
         ) + parseMoreActions(moreActions, palette.action)
 
         val rootView = activity.window.decorView as ViewGroup
-        val container = FrameLayout(activity).apply {
+        val container = CoverLayout(activity).apply {
             tag = appId
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
