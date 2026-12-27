@@ -116,6 +116,8 @@ pub enum WindowsTrayChange {
     Icon(String),
     Tooltip(String),
     Visible(bool),
+    /// What the count reads on the item; `None` clears it.
+    Badge(Option<String>),
 }
 
 pub(crate) fn invoke_windows_exclusive_update_ready() -> bool {
@@ -895,8 +897,9 @@ impl crate::traits::host::DesktopChrome for Platform {
         }
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Err(Error::not_supported("tray badge on Windows".to_string()))
+    fn set_tray_badge(&self, text: &str) -> Result<bool, Error> {
+        let label = super::badge::badge_label(text);
+        super::shell::tray()?.apply_change(WindowsTrayChange::Badge(label))
     }
 
     fn set_tray_menu(
@@ -944,15 +947,18 @@ impl crate::traits::host::DesktopChrome for Platform {
 impl Platform {
     // Icon, title and visibility need a native path in the host SDK's tray.
     fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Icon(icon.to_string()))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Icon(icon.to_string()))?;
+        Ok(())
     }
 
     fn set_tray_title(&self, text: &str) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Tooltip(text.to_string()))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Tooltip(text.to_string()))?;
+        Ok(())
     }
 
     fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
-        super::shell::tray()?.apply_change(WindowsTrayChange::Visible(visible))
+        super::shell::tray()?.apply_change(WindowsTrayChange::Visible(visible))?;
+        Ok(())
     }
 }
 
@@ -974,11 +980,11 @@ impl HostCapabilities for Platform {
                 full_chrome: true,
             }),
             handheld: None,
-            // Taskbar overlay only, and it takes a count.
+            // Both are drawn, and take a count.
             badge: BadgeCapabilities {
                 app_icon: true,
                 app_icon_text: false,
-                tray: false,
+                tray: windows_tray_installed(),
             },
             permissions: PermissionKinds {
                 location: true,

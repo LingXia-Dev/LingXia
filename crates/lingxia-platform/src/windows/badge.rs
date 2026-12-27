@@ -43,7 +43,7 @@ pub(super) fn set_app_badge(text: &str) -> Result<bool, Error> {
 
 /// `None` clears. A count over two digits becomes `99+`, and a non-count was
 /// already rejected before it reached this platform.
-fn badge_label(text: &str) -> Option<String> {
+pub(super) fn badge_label(text: &str) -> Option<String> {
     let text = text.trim();
     if text.is_empty() {
         return None;

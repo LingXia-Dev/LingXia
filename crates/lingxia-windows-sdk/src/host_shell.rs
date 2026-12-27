@@ -284,7 +284,7 @@ impl WindowsTray for SdkShell {
         crate::tray_icon::set_menu(items_json);
     }
 
-    fn apply_change(&self, change: lingxia_platform::WindowsTrayChange) -> Result<(), Error> {
+    fn apply_change(&self, change: lingxia_platform::WindowsTrayChange) -> Result<bool, Error> {
         let assets = self
             .tray_assets
             .get()

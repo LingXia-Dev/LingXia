@@ -94,6 +94,8 @@ mod system_appearance;
 #[cfg(all(target_os = "windows", feature = "terminal-runtime"))]
 mod terminal_fonts;
 #[cfg(all(target_os = "windows", feature = "runtime"))]
+mod tray_badge;
+#[cfg(all(target_os = "windows", feature = "runtime"))]
 mod tray_icon;
 #[cfg(all(target_os = "windows", feature = "host-api"))]
 pub mod window_host;

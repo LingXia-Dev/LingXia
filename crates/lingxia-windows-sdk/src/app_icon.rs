@@ -36,8 +36,8 @@ pub(crate) fn set_app_icon_from_path(path: &Path) -> Result<(), String> {
     // high-DPI displays instead of upscaling a 32px icon.
     let image = prepare_app_icon_image(path)?;
     let handles = AppIconHandles {
-        small: create_icon_from_image(&image, 16, path)?,
-        large: create_icon_from_image(&image, 48, path)?,
+        small: create_icon_from_image(&image, 16, path.display())?,
+        large: create_icon_from_image(&image, 48, path.display())?,
     };
     let icon_state = APP_ICON_HANDLES.get_or_init(|| Mutex::new(None));
     let mut icon_state = icon_state
@@ -106,7 +106,7 @@ pub(crate) fn create_icon_handle_from_path(path: &Path, size: u32) -> Option<isi
     } else {
         prepare_app_icon_image(path).ok()?
     };
-    create_icon_from_image(&image, size, path).ok()
+    create_icon_from_image(&image, size, path.display()).ok()
 }
 
 /// How long a dialog about to open waits for its SVG icon, which may be an lxapp's own.
@@ -144,7 +144,7 @@ fn is_svg_path(path: &Path) -> bool {
 pub(crate) fn create_tray_icon_handle_from_path(path: &Path, size: u32) -> Option<isize> {
     let mut image = prepare_app_icon_image(path).ok()?;
     invert_dark_tray_glyph(&mut image);
-    create_icon_from_image(&image, size, path).ok()
+    create_icon_from_image(&image, size, path.display()).ok()
 }
 
 /// The process's current large (32px) app-icon handle, if one has been
@@ -356,10 +356,10 @@ fn invert_dark_pixels(image: &mut image::RgbaImage) {
     }
 }
 
-fn create_icon_from_image(
+pub(crate) fn create_icon_from_image(
     source: &image::RgbaImage,
     size: u32,
-    path: &Path,
+    source_name: impl std::fmt::Display,
 ) -> Result<isize, String> {
     let image = image::imageops::resize(source, size, size, image::imageops::FilterType::Lanczos3);
 
@@ -376,7 +376,7 @@ fn create_icon_from_image(
         if color.is_invalid() {
             return Err(format!(
                 "Failed to create Windows app icon color bitmap from {}",
-                path.display()
+                source_name
             ));
         }
 
@@ -385,7 +385,7 @@ fn create_icon_from_image(
             let _ = DeleteObject(HGDIOBJ(color.0));
             return Err(format!(
                 "Failed to create Windows app icon mask bitmap from {}",
-                path.display()
+                source_name
             ));
         }
 
@@ -399,7 +399,7 @@ fn create_icon_from_image(
         let icon = WindowsAndMessaging::CreateIconIndirect(&info).map_err(|err| {
             format!(
                 "Failed to create Windows app icon from {}: {err}",
-                path.display()
+                source_name
             )
         })?;
         let _ = DeleteObject(HGDIOBJ(color.0));

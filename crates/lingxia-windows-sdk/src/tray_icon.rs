@@ -74,7 +74,60 @@ struct TrayState {
     hwnd: isize,
     icon: isize,
     owns_icon: bool,
+    count: Option<Count>,
+    hidden: bool,
     item: TrayItem,
+}
+
+#[derive(Debug)]
+struct Count {
+    label: String,
+    /// The tray's icon with the label on it; 0 when that could not be drawn.
+    icon: isize,
+}
+
+impl Count {
+    fn on(icon: isize, label: String) -> Self {
+        let icon = crate::tray_badge::icon_with_count(icon, &label).unwrap_or(0);
+        Self { label, icon }
+    }
+}
+
+impl Drop for Count {
+    fn drop(&mut self) {
+        destroy_icon(self.icon);
+    }
+}
+
+impl TrayState {
+    fn data(&self) -> NOTIFYICONDATAW {
+        shown_data(
+            self.hwnd,
+            self.icon,
+            self.count.as_ref(),
+            &self.item.tooltip,
+        )
+    }
+}
+
+/// The count is in the tooltip too: a screen reader reads that, not the picture.
+fn shown_data(hwnd: isize, icon: isize, count: Option<&Count>, tooltip: &str) -> NOTIFYICONDATAW {
+    let icon = count
+        .map(|count| count.icon)
+        .filter(|icon| *icon != 0)
+        .unwrap_or(icon);
+    notify_icon_data(
+        hwnd,
+        icon,
+        &counted_tip(tooltip, count.map(|count| count.label.as_str())),
+    )
+}
+
+fn counted_tip(tooltip: &str, count: Option<&str>) -> String {
+    match count {
+        Some(count) => format!("{tooltip} ({count})"),
+        None => tooltip.to_string(),
+    }
 }
 
 static TRAY_STATE: OnceLock<Mutex<Option<TrayState>>> = OnceLock::new();
@@ -157,6 +210,8 @@ pub(crate) fn install_from_ui(asset_dir: &Path) -> Result<(), String> {
         hwnd,
         icon,
         owns_icon,
+        count: None,
+        hidden: false,
         item,
     });
     Ok(())
@@ -173,7 +228,7 @@ pub(crate) fn uninstall() {
         return;
     };
 
-    let data = notify_icon_data(state.hwnd, state.icon, &state.item.tooltip);
+    let data = state.data();
     unsafe {
         let _ = Shell_NotifyIconW(NIM_DELETE, &data);
         let _ = DestroyWindow(HWND(state.hwnd as *mut c_void));
@@ -233,31 +288,39 @@ pub(crate) fn set_menu(items_json: &str) {
     }
 }
 
-/// Apply `lx.control.tray.update` to the installed icon. The title is the tooltip.
+/// Apply `lx.control.tray.update` or a count to the installed icon, and answer whether that is in
+/// sight. The title is the tooltip.
 pub(crate) fn apply_change(
     asset_dir: &Path,
     change: WindowsTrayChange,
-) -> Result<(), lingxia_error::Error> {
+) -> Result<bool, lingxia_error::Error> {
     if let Some(waiting) = &mut *early_changes() {
         waiting.push(change);
-        return Ok(());
+        return Ok(true);
     }
     change_icon(asset_dir, change)
 }
 
-fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxia_error::Error> {
+fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<bool, lingxia_error::Error> {
     use lingxia_error::Error;
 
-    let state = TRAY_STATE
-        .get()
-        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
+    let missing = || match change {
+        // Declared, but the system did not take it: the taskbar may show the count.
+        WindowsTrayChange::Badge(_) => Ok(false),
+        _ => Err(Error::not_supported(
+            "no Windows tray is installed".to_string(),
+        )),
+    };
+    let Some(state) = TRAY_STATE.get() else {
+        return missing();
+    };
     let mut state = state
         .lock()
         .map_err(|_| Error::internal("Windows tray icon state is poisoned".to_string()))?;
-    let state = state
-        .as_mut()
-        .ok_or_else(|| Error::not_supported("no Windows tray is installed".to_string()))?;
-    let mut data = notify_icon_data(state.hwnd, state.icon, &state.item.tooltip);
+    let Some(state) = state.as_mut() else {
+        return missing();
+    };
+    let mut data = state.data();
     match change {
         WindowsTrayChange::Icon(icon) => {
             let path = resolve_asset_path(asset_dir, &icon);
@@ -266,7 +329,8 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
                 .then(|| crate::app_icon::create_tray_icon_handle_from_path(&path, 32))
                 .flatten()
                 .ok_or_else(|| Error::not_found(format!("tray icon not found: {icon}")))?;
-            data.hIcon = HICON(handle as *mut c_void);
+            let count = (state.count.as_ref()).map(|count| Count::on(handle, count.label.clone()));
+            data = shown_data(state.hwnd, handle, count.as_ref(), &state.item.tooltip);
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 destroy_icon(handle);
                 return Err(Error::internal("Failed to set tray icon".to_string()));
@@ -275,6 +339,7 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
                 destroy_icon(state.icon);
             }
             state.icon = handle;
+            state.count = count;
             state.owns_icon = true;
             state.item.icon_path = Some(path);
         }
@@ -284,7 +349,7 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
             } else {
                 text
             };
-            data = notify_icon_data(state.hwnd, state.icon, &text);
+            data = shown_data(state.hwnd, state.icon, state.count.as_ref(), &text);
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 return Err(Error::internal("Failed to set tray title".to_string()));
             }
@@ -301,9 +366,18 @@ fn change_icon(asset_dir: &Path, change: WindowsTrayChange) -> Result<(), lingxi
             if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() } {
                 return Err(Error::internal("Failed to set tray visibility".to_string()));
             }
+            state.hidden = !visible;
+        }
+        WindowsTrayChange::Badge(label) => {
+            let count = label.map(|label| Count::on(state.icon, label));
+            data = shown_data(state.hwnd, state.icon, count.as_ref(), &state.item.tooltip);
+            let taken = unsafe { Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() };
+            let drawn = count.as_ref().is_none_or(|count| count.icon != 0);
+            state.count = count;
+            return Ok(taken && drawn && !state.hidden);
         }
     }
-    Ok(())
+    Ok(!state.hidden)
 }
 
 /// Toggle whether a tray left-click is delivered to JS (`lx.control.tray.onClick`)
@@ -379,7 +453,9 @@ fn show_update_balloon() {
 fn current_icon() -> Option<(isize, isize, String)> {
     let state = TRAY_STATE.get()?.lock().ok()?;
     let state = state.as_ref()?;
-    Some((state.hwnd, state.icon, state.item.tooltip.clone()))
+    let count = state.count.as_ref().map(|count| count.label.as_str());
+    let tooltip = counted_tip(&state.item.tooltip, count);
+    Some((state.hwnd, state.data().hIcon.0 as isize, tooltip))
 }
 
 fn write_tray_tip_sized<const N: usize>(target: &mut [u16; N], text: &str) {
@@ -1042,6 +1118,8 @@ mod tests {
         });
         assert_eq!(applied, ["first", "second", "made meanwhile"].map(title));
         assert!(apply_change(&assets, title("no icon came")).is_err());
+        let count = WindowsTrayChange::Badge(Some("3".into()));
+        assert!(!apply_change(&assets, count).unwrap());
         let _ = std::fs::remove_dir_all(&assets);
     }
 

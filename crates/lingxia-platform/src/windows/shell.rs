@@ -75,7 +75,8 @@ pub trait WindowsShell: Send + Sync + 'static {
 pub trait WindowsTray: Send + Sync {
     /// `items_json` is the array `lx.control.tray.menu.replace` produced.
     fn set_menu(&self, items_json: &str);
-    fn apply_change(&self, change: WindowsTrayChange) -> Result<(), Error>;
+    /// Whether the item shows the change: `false` while it is hidden.
+    fn apply_change(&self, change: WindowsTrayChange) -> Result<bool, Error>;
     /// Deliver a left click to JS instead of the tray's configured action.
     fn set_click_intercept(&self, intercept: bool);
     /// Show the post-download update prompt; `false` when the tray cannot take it.

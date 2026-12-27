@@ -2376,7 +2376,7 @@ true
      * Windows paints `99+`; the other platforms draw the count as their system does for any app.
      * @supports control.badge
      * @platform macOS: the dock and the menu-bar item; not painted while the tray item is hidden or notifications are denied.
-     * @platform Windows: the taskbar and the notification-area item.
+     * @platform Windows: the taskbar and the notification-area item; not painted there while that item is hidden.
      * @platform iOS: the home-screen icon, numbers only; needs notification permission.
      * @platform HarmonyOS: the home-screen icon.
      * @throws {E_NOT_SUPPORTED} The platform has no badge surface of the requested kind, such as on Android.
