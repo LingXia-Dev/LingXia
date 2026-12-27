@@ -401,6 +401,105 @@ fn create_search_overlay(host: HWND, edit: HWND, rect: RECT) -> Option<HWND> {
             Some(edit.0),
         )
         .ok()
+        .inspect(|overlay| add_search_tooltips(*overlay))
+    }
+}
+
+/// What the sign at `index` does; the count between them needs no words.
+#[cfg(feature = "terminal-runtime")]
+fn search_control_word(index: usize) -> Option<lingxia_logic::I18nKey> {
+    use lingxia_logic::I18nKey;
+    Some(match index {
+        1 => I18nKey::TerminalSearchCase,
+        2 => I18nKey::TerminalSearchWord,
+        4 => I18nKey::TerminalSearchPrevious,
+        5 => I18nKey::TerminalSearchNext,
+        6 => I18nKey::TerminalSearchClear,
+        7 => I18nKey::TerminalSearchClose,
+        _ => return None,
+    })
+}
+
+/// The tooltip window's name among the properties of the overlay.
+#[cfg(feature = "terminal-runtime")]
+const SEARCH_TOOLTIPS: PCWSTR = w!("LingXiaSearchTooltips");
+
+/// The system makes the app's window the owner of the tooltip window, so the overlay has to end
+/// it itself.
+#[cfg(feature = "terminal-runtime")]
+fn add_search_tooltips(overlay: HWND) {
+    use windows::Win32::UI::Controls::{
+        ICC_BAR_CLASSES, INITCOMMONCONTROLSEX, InitCommonControlsEx, TOOLTIPS_CLASSW, TTF_SUBCLASS,
+        TTM_ADDTOOLW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
+    };
+    unsafe {
+        let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
+            dwSize: std::mem::size_of::<INITCOMMONCONTROLSEX>() as u32,
+            dwICC: ICC_BAR_CLASSES,
+        });
+        let Ok(tooltips) = WindowsAndMessaging::CreateWindowExW(
+            WindowsAndMessaging::WS_EX_TOPMOST,
+            TOOLTIPS_CLASSW,
+            PCWSTR::null(),
+            WINDOW_STYLE(WindowsAndMessaging::WS_POPUP.0 | TTS_ALWAYSTIP | TTS_NOPREFIX),
+            0,
+            0,
+            0,
+            0,
+            Some(overlay),
+            None,
+            None,
+            None,
+        ) else {
+            return;
+        };
+        let _ = WindowsAndMessaging::SetPropW(
+            overlay,
+            SEARCH_TOOLTIPS,
+            Some(windows::Win32::Foundation::HANDLE(tooltips.0)),
+        );
+        for index in (1..8).filter(|index| search_control_word(*index).is_some()) {
+            let tool = TTTOOLINFOW {
+                // Without the last field, which the older library refuses.
+                cbSize: std::mem::offset_of!(TTTOOLINFOW, lpReserved) as u32,
+                uFlags: TTF_SUBCLASS,
+                hwnd: overlay,
+                uId: index,
+                rect: search_control_rect(index),
+                // Asked for each time, so it is in the language of the moment.
+                lpszText: windows::core::PWSTR(-1isize as *mut u16),
+                ..Default::default()
+            };
+            WindowsAndMessaging::SendMessageW(
+                tooltips,
+                TTM_ADDTOOLW,
+                None,
+                Some(LPARAM(&raw const tool as isize)),
+            );
+        }
+    }
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn answer_search_tooltip(lparam: LPARAM) {
+    use windows::Win32::UI::Controls::{NMHDR, NMTTDISPINFOW, TTN_GETDISPINFOW};
+    let header = lparam.0 as *const NMHDR;
+    let Some((code, index)) = (unsafe { header.as_ref() }).map(|head| (head.code, head.idFrom))
+    else {
+        return;
+    };
+    if code != TTN_GETDISPINFOW {
+        return;
+    }
+    let Some(word) = search_control_word(index) else {
+        return;
+    };
+    let info = unsafe { &mut *(lparam.0 as *mut NMTTDISPINFOW) };
+    let word = lingxia_logic::i18n::t(word);
+    let room = info.szText.len() - 1;
+    info.szText.fill(0);
+    for (slot, unit) in info.szText[..room].iter_mut().zip(word.encode_utf16()) {
+        *slot = unit;
     }
 }
 
@@ -433,6 +532,18 @@ unsafe extern "system" fn search_overlay_proc(
         }
         WindowsAndMessaging::WM_PAINT => {
             paint_search_overlay(hwnd, edit);
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_NOTIFY => {
+            answer_search_tooltip(lparam);
+            LRESULT(0)
+        }
+        WindowsAndMessaging::WM_DESTROY => {
+            unsafe {
+                if let Ok(tooltips) = WindowsAndMessaging::RemovePropW(hwnd, SEARCH_TOOLTIPS) {
+                    let _ = WindowsAndMessaging::DestroyWindow(HWND(tooltips.0));
+                }
+            }
             LRESULT(0)
         }
         WindowsAndMessaging::WM_LBUTTONUP => {
@@ -895,4 +1006,64 @@ unsafe fn call_original(
 ) -> LRESULT {
     let proc: WNDPROC = unsafe { std::mem::transmute(original) };
     unsafe { WindowsAndMessaging::CallWindowProcW(proc, hwnd, msg, wparam, lparam) }
+}
+
+#[cfg(all(test, feature = "terminal-runtime"))]
+mod tests {
+    use super::*;
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::core::BOOL;
+
+    fn tooltip_windows() -> usize {
+        unsafe extern "system" fn count(window: HWND, found: LPARAM) -> BOOL {
+            let mut class = [0u16; 32];
+            let length = unsafe { WindowsAndMessaging::GetClassNameW(window, &mut class) };
+            if String::from_utf16_lossy(&class[..length as usize]) == "tooltips_class32" {
+                unsafe { *(found.0 as *mut usize) += 1 };
+            }
+            true.into()
+        }
+        let mut found = 0usize;
+        unsafe {
+            let _ = WindowsAndMessaging::EnumThreadWindows(
+                GetCurrentThreadId(),
+                Some(count),
+                LPARAM(&raw mut found as isize),
+            );
+        }
+        found
+    }
+
+    #[test]
+    fn a_closed_search_leaves_no_tooltip_window_behind() {
+        let host = unsafe {
+            WindowsAndMessaging::CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("STATIC"),
+                PCWSTR::null(),
+                WindowsAndMessaging::WS_POPUP,
+                0,
+                0,
+                420,
+                60,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .unwrap();
+        let rect = RECT {
+            right: 408,
+            bottom: 46,
+            ..Default::default()
+        };
+        for _ in 0..2 {
+            let overlay = create_search_overlay(host, HWND::default(), rect).unwrap();
+            assert_eq!(tooltip_windows(), 1);
+            unsafe { WindowsAndMessaging::DestroyWindow(overlay) }.unwrap();
+            assert_eq!(tooltip_windows(), 0);
+        }
+        unsafe { WindowsAndMessaging::DestroyWindow(host) }.unwrap();
+    }
 }

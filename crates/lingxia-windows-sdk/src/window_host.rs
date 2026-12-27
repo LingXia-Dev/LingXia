@@ -9,8 +9,6 @@ pub(crate) use first_window::reveal as reveal_initial_home_window;
 pub(crate) mod floor;
 #[cfg(feature = "shell-chrome")]
 mod full_chrome_caption;
-#[cfg(feature = "shell-chrome")]
-pub(crate) use full_chrome_caption::rename_caption_buttons;
 mod ground;
 #[cfg(feature = "components")]
 mod relaunch_cover;
@@ -2756,6 +2754,36 @@ fn surface_close_margin(webtag_key: Option<&str>) -> i32 {
     }
 }
 
+fn surface_close_name() -> windows::core::HSTRING {
+    #[cfg(feature = "shell-chrome")]
+    let name = lingxia_logic::i18n::t(lingxia_logic::I18nKey::CommonClose);
+    #[cfg(not(feature = "shell-chrome"))]
+    let name = "Close";
+    name.into()
+}
+
+/// The app's language changed, which no layout has to follow.
+#[cfg(feature = "shell-chrome")]
+pub(crate) fn rename_window_buttons() {
+    full_chrome_caption::rename_caption_buttons();
+    let buttons: Vec<SurfaceCloseButton> = SURFACE_CLOSE_BUTTONS
+        .get()
+        .and_then(|buttons| buttons.lock().ok())
+        .map(|buttons| buttons.values().copied().collect())
+        .unwrap_or_default();
+    for button in buttons {
+        let _ = post_to_window_thread(
+            button.surface,
+            Box::new(move || unsafe {
+                let _ = WindowsAndMessaging::SetWindowTextW(
+                    hwnd_from_handle(button.window),
+                    &surface_close_name(),
+                );
+            }),
+        );
+    }
+}
+
 fn show_surface_close_button(surface: HWND, webtag_key: String) {
     if let Some(existing) = SURFACE_CLOSE_BUTTONS
         .get()
@@ -2769,13 +2797,14 @@ fn show_surface_close_button(surface: HWND, webtag_key: String) {
 
     let class = surface_close_class();
     let user_data = Box::into_raw(Box::new(webtag_key.clone()));
+    let name = surface_close_name();
     let Ok(button) = (unsafe {
         WindowsAndMessaging::CreateWindowExW(
             WindowsAndMessaging::WS_EX_LAYERED
                 | WindowsAndMessaging::WS_EX_TOOLWINDOW
                 | WindowsAndMessaging::WS_EX_NOACTIVATE,
             class,
-            w!("Close"),
+            &name,
             WS_POPUP,
             0,
             0,

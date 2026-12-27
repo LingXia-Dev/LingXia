@@ -834,7 +834,7 @@ pub(super) fn draw_browser_panel_header(
 pub(super) fn browser_panel_title(panel: &WindowsChromePanel) -> String {
     let title = panel.title.trim();
     if title.is_empty() {
-        "Browser".to_string()
+        lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserLabel)
     } else {
         title.to_string()
     }

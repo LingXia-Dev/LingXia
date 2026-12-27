@@ -1520,7 +1520,8 @@ pub(super) fn install() {
     // `lingxia_logic::i18n::t` resolves through `lxapp::display_language`,
     // so a layout re-sync is all a language switch needs.
     lxapp::add_display_language_effective_listener(Box::new(|_| {
-        crate::window_host::rename_caption_buttons();
+        crate::window_host::rename_window_buttons();
+        super::terminal_panel::rename_untitled_tabs();
         if let Some(appid) = shell_owner_appid() {
             sync_shell_layout(&appid);
         }
@@ -4075,7 +4076,7 @@ pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     {
         native_panels.push(TerminalPanelRequest {
             panel_id: SHELL_TERMINAL_SURFACE_ID.to_string(),
-            label: "Terminal".to_string(),
+            label: lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle),
             position: lingxia_host_config::PanelPosition::Bottom,
         });
     }
@@ -4237,11 +4238,10 @@ fn lxapp_main_focus_action(
 
 fn present_terminal_from_layout(request: TerminalPanelRequest, overlay: bool) {
     let position = panel_position(request.position);
-    let title = if request.label.trim().is_empty() {
-        "Terminal"
-    } else {
-        request.label.trim()
-    };
+    let word = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle);
+    let title = Some(request.label.trim())
+        .filter(|label| !label.is_empty())
+        .unwrap_or(&word);
     match super::terminal_panel::show_existing_windows_terminal_panel(
         &request.panel_id,
         title,
@@ -9189,11 +9189,10 @@ fn panel_item_for_lxapp(
 fn show_terminal_panel(appid: &str, request: TerminalPanelRequest) -> Result<(), String> {
     let shown = shell_surface_is_active(&request.panel_id);
     let position = panel_position(request.position);
-    let title = if request.label.trim().is_empty() {
-        "Terminal"
-    } else {
-        request.label.trim()
-    };
+    let word = lingxia_logic::i18n::t(lingxia_logic::I18nKey::TerminalTitle);
+    let title = Some(request.label.trim())
+        .filter(|label| !label.is_empty())
+        .unwrap_or(&word);
     if let Ok(true) = super::terminal_panel::show_existing_windows_terminal_panel(
         &request.panel_id,
         title,
