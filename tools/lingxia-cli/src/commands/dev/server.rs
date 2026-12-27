@@ -5987,7 +5987,9 @@ mod tests {
                 let params = request.params.as_ref().unwrap();
                 let appid = params["appid"].as_str().unwrap_or("host");
                 let theme = match params.get("pack") {
-                    Some(pack) => format!(" {}", pack["name"].as_str().unwrap_or("gone")),
+                    Some(pack) => {
+                        format!(" {}", pack["accent"]["seed"].as_str().unwrap_or("gone"))
+                    }
                     None => String::new(),
                 };
                 let _ = seen_tx.send(format!("{} {appid}{theme}", request.method));
@@ -6099,14 +6101,14 @@ mod tests {
         std::fs::write(root.path.join("theme.json"), text).unwrap();
     }
 
-    /// The name of the theme the session serves with `demo`, if it serves one.
+    /// The accent of the theme the session serves with `demo`, if it serves one.
     fn served_theme(state: &DevServerState) -> Option<String> {
         let ships =
             |file: &super::super::lxapp_manifest::DevLxAppManifestFile| file.path == "theme.json";
         manifest(state, "demo").files.iter().any(ships).then(|| {
             let text = get(state, "/__lingxia/dev/lxapp/demo/files/theme.json");
             let pack: serde_json::Value = serde_json::from_slice(&text).unwrap();
-            pack["name"].as_str().unwrap().to_owned()
+            pack["accent"]["seed"].as_str().unwrap().to_owned()
         })
     }
 
@@ -6128,16 +6130,22 @@ mod tests {
             (seen.try_recv().unwrap(), served_theme(&state))
         };
 
-        save_theme(&roots[0], r#"{"name":"alone","version":1}"#);
+        save_theme(&roots[0], r##"{ "accent": "#0f766e" }"##);
         assert_eq!(
             push(BTreeSet::new()),
-            ("lxapp.page.theme demo alone".into(), Some("alone".into()))
+            (
+                "lxapp.page.theme demo #0f766e".into(),
+                Some("#0f766e".into())
+            )
         );
         // A page swap follows, which ships no theme.
-        save_theme(&roots[0], r#"{"name":"beside","version":1}"#);
+        save_theme(&roots[0], r##"{ "accent": "#b6461c" }"##);
         assert_eq!(
             push(BTreeSet::from(["demo".to_owned()])),
-            ("lxapp.page.theme demo beside".into(), Some("beside".into()))
+            (
+                "lxapp.page.theme demo #b6461c".into(),
+                Some("#b6461c".into())
+            )
         );
         std::fs::remove_file(roots[0].path.join("theme.json")).unwrap();
         assert_eq!(
@@ -6153,17 +6161,14 @@ mod tests {
         let (state, root) = themed(project.path());
         let (seen, tx) = restarting_runtime(&state);
         state.claim_runtime_sender(tx);
-        save_theme(&root, r#"{"name":"good","version":1}"#);
+        save_theme(&root, r##"{ "accent": "#0f766e" }"##);
         state.reload_theme("demo", &root.path);
-        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo good");
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo #0f766e");
 
-        save_theme(
-            &root,
-            r#"{"name":"bad","version":1,"accent":{"seed":"blue-ish"}}"#,
-        );
+        save_theme(&root, r#"{ "accent": "blue-ish" }"#);
         state.reload_theme("demo", &root.path);
         assert!(seen.try_recv().is_err(), "the last good theme stays");
-        assert_eq!(served_theme(&state).as_deref(), Some("good"));
+        assert_eq!(served_theme(&state).as_deref(), Some("#0f766e"));
         let named = state.lock_theme_faults()["demo"].clone();
         assert!(named.contains("theme.json"), "{named}");
         assert!(state.theme_refused("demo", &root.path));
@@ -6173,13 +6178,13 @@ mod tests {
         assert!(!state.theme_refused("demo", &root.path));
 
         state.reload_theme("demo", &root.path);
-        save_theme(&root, r#"{"name":"mended","version":1}"#);
+        save_theme(&root, r##"{ "accent": "#6d28d9" }"##);
         let held = [("demo".to_owned(), BTreeSet::from(["lxapp.json".into()]))].into();
         let mut dirty = BTreeSet::new();
         let saved = BTreeSet::from(["demo".to_owned()]);
         let root_path = root.path.clone();
         push_themes(&state, &[root], saved, &held, &mut dirty);
-        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo mended");
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo #6d28d9");
         assert!(dirty.contains("demo"), "the held edit is built now");
         assert!(!state.theme_refused("demo", &root_path));
     }
@@ -6198,7 +6203,7 @@ mod tests {
         assert!(!release_held(&state, &root, &mut held, &mut paths));
         assert_eq!(paths, BTreeSet::from([page.clone()]), "it can still swap");
 
-        save_theme(&root, r#"{"name":"mended","version":1}"#);
+        save_theme(&root, r##"{ "accent": "#6d28d9" }"##);
         state.reload_theme("demo", &root.path);
         assert!(release_held(&state, &root, &mut held, &mut paths));
         assert_eq!(paths, BTreeSet::from([page, manifest]));
@@ -6253,10 +6258,11 @@ mod tests {
         let (state, root) = themed(project.path());
         let (seen, tx) = restarting_runtime(&state);
         state.claim_runtime_sender(tx);
-        let base = root.path.join("themes/brand.json");
-        std::fs::create_dir_all(base.parent().unwrap()).unwrap();
+        let folder = project.path().join("shared");
+        std::fs::create_dir_all(&folder).unwrap();
+        let base = dunce::canonicalize(folder).unwrap().join("brand.json");
         std::fs::write(&base, "{").unwrap();
-        save_theme(&root, r#"{"name":"demo","version":1,"extends":"brand"}"#);
+        save_theme(&root, r#"{ "extends": "../shared/brand.json" }"#);
         state.reload_theme("demo", &root.path);
         assert!(seen.try_recv().is_err());
 
@@ -6271,23 +6277,19 @@ mod tests {
             dirty.contains("demo")
         };
         assert!(!save_base("{ "), "still broken, so it still waits");
-        assert!(save_base(r#"{"name":"brand","version":1}"#));
-        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo demo");
+        assert!(save_base(r##"{ "accent": "#b6461c" }"##));
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme demo #b6461c");
     }
 
     #[test]
     fn a_theme_saved_while_the_app_was_away_reaches_it_on_reconnect() {
         let project = host_project();
         let (state, root) = themed(project.path());
-        save_theme(&root, r#"{"name":"away","version":1}"#);
+        save_theme(&root, r##"{ "accent": "#0f766e" }"##);
         state.reload_theme("demo", &root.path);
         let themes = project.path().join("themes");
         std::fs::create_dir_all(&themes).unwrap();
-        std::fs::write(
-            themes.join("host.json"),
-            r#"{"name":"product","version":1}"#,
-        )
-        .unwrap();
+        std::fs::write(themes.join("host.json"), r##"{ "accent": "#1d4ed8" }"##).unwrap();
         state.reload_host_theme();
 
         let (seen, tx) = restarting_runtime(&state);
@@ -6296,15 +6298,15 @@ mod tests {
         // The restart in place hands the open pages the theme their bundle has.
         assert_eq!(
             [seen.try_recv().unwrap(), seen.try_recv().unwrap()],
-            ["lxapp.page.theme host product", "lxapp.restart demo"]
+            ["lxapp.page.theme host #1d4ed8", "lxapp.restart demo"]
         );
-        assert_eq!(served_theme(&state).as_deref(), Some("away"));
+        assert_eq!(served_theme(&state).as_deref(), Some("#0f766e"));
         // Back from the background with nothing missed.
         state.catch_up_current();
         assert!(seen.try_recv().is_err());
         // An app started again was built before the host's theme was saved.
         state.push_host_theme();
-        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host product");
+        assert_eq!(seen.try_recv().unwrap(), "lxapp.page.theme host #1d4ed8");
     }
 
     #[test]

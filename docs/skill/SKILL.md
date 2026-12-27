@@ -141,7 +141,8 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Text in several languages: catalogues, `t`, formatting, language choice | [lxapp/i18n.md](./lxapp/i18n.md) |
 | Hook order, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
 | GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video; look up an element, prop, hook or `VIEW_*` code with `lingxia api` | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
-| GPU View: Tailwind classes, theme roles, `theme.json`, transitions, drag and snap | [lxapp/gpu/styling-motion.md](./lxapp/gpu/styling-motion.md) |
+| GPU View: Tailwind classes, theme roles, transitions, drag and snap | [lxapp/gpu/styling-motion.md](./lxapp/gpu/styling-motion.md) |
+| `theme.json` and `themes/<id>.json`: colours, corners, text sizes | [lxapp/gpu/theme.md](./lxapp/gpu/theme.md) |
 | GPU View: game sound with Web Audio (`AudioContext`, `decodeAudioData`) | [lxapp/gpu/sound.md](./lxapp/gpu/sound.md) |
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |

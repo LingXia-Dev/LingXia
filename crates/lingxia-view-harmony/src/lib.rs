@@ -26,6 +26,7 @@ pub use adapter::HarmonyAdapter;
 pub use dispatch::{install as install_main_thread, post_after, post_main};
 pub use lingxia_view;
 pub use napi_sys_ohos;
+pub use typing::Clipboard;
 
 /// The embedding host's half: ArkTS chrome around the page and the lxapp page binding.
 /// Calls arrive on the main thread unless a method says otherwise.
@@ -110,8 +111,10 @@ pub trait Shell: Send + Sync + 'static {
         log::log!(target: "lingxia_view::console", level, "{message}");
     }
     fn copy_text(&self, text: &str);
-    /// Read the clipboard; `done` runs once, on any thread.
-    fn paste(&self, done: Box<dyn FnOnce(Option<String>) + Send>);
+    /// Put `text` on the clipboard; `done` hears it back once it is there. Once, on any thread.
+    fn cut_text(&self, text: &str, done: Box<dyn FnOnce(Clipboard) + Send>);
+    /// Read the clipboard's text; `done` runs once, on any thread.
+    fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>);
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
     fn text_menu(&self, token: i64, menu: &str);
     /// The mouse or pen cursor over the page (a `cursor` wire name), or empty to leave it.
@@ -227,8 +230,10 @@ mod pages {
         let Some(shell) = with(token, |host| host.adapter().shell.clone()) else {
             return sys::RESULT_FAILED;
         };
-        shell.paste(Box::new(move |text| {
-            let Some(text) = text else { return };
+        shell.paste(Box::new(move |clipboard| {
+            let Clipboard::Text(text) = clipboard else {
+                return;
+            };
             dispatch::post_main(Box::new(move || {
                 with(token, |host| {
                     host.accessibility(
@@ -608,6 +613,11 @@ impl Page {
         ime::proxy_submit(self.token, identity);
     }
 
+    /// Whether a keyboard that hides now comes back at once for another editor.
+    pub fn keyboard_returns(&self) -> bool {
+        ime::keyboard_returns(self.token)
+    }
+
     /// Credential field `identity`'s autofill proxy lost the keyboard.
     pub fn autofill_blurred(&self, identity: &str) {
         ime::proxy_blurred(self.token, identity);
@@ -630,6 +640,21 @@ impl Page {
                 host.move_text_selection(identity, which.min(1), drag.point.map(|v| v as f32));
             }
         });
+    }
+
+    /// The person closed the text menu.
+    pub fn text_menu_dismissed(&self) {
+        pages::with(self.token, |host| {
+            host.adapter().menu_closed();
+            host.text_menu_dismissed();
+        });
+    }
+
+    /// An action of the text menu; false when nothing takes it.
+    pub fn text_menu_action(&self, action: lingxia_view::session::host::MenuAction) -> bool {
+        // The core runs a static text's and closes the menu over an editor.
+        pages::with(self.token, |host| host.text_menu_action(action)) == Some(true)
+            || ime::menu(self.token, action)
     }
 
     /// A handle was grabbed or let go; the core hides the text menu meanwhile.

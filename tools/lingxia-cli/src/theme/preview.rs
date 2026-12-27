@@ -30,13 +30,14 @@ pub fn run() -> Result<()> {
     }
     let theme = Path::new(THEME_PATH);
     // Fail on the theme's own problems before a build reaches them.
-    let pack = load_lxapp(theme.is_file().then_some(theme))?;
+    let theme = theme.is_file().then_some(theme);
+    load_lxapp(theme)?;
     let mut dev = Command::new(std::env::current_exe()?)
         .arg("dev")
         .stdin(Stdio::null())
         .spawn()
         .context("Failed to start `lingxia dev`")?;
-    let result = drive(&mut dev, &pack.name);
+    let result = drive(&mut dev, theme.map_or("the default theme", |_| THEME_PATH));
     let _ = dev.kill();
     let _ = dev.wait();
     result

@@ -39,8 +39,8 @@ pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
 pub(crate) use webview_use::webview_use;
 
-/// What `.lingxia/` holds for editors and `tsc` before any build: theme tokens, page types and
-/// native clients.
+/// What `.lingxia/` holds for editors and `tsc` before any build: the theme's schema and tokens,
+/// page types and native clients.
 pub(crate) fn generate_types(project: &Project) -> Result<NativeClient> {
     generate_page_types(project)?;
     native_client::generate(project)
@@ -48,6 +48,8 @@ pub(crate) fn generate_types(project: &Project) -> Result<NativeClient> {
 
 /// [`generate_types`] without the native clients.
 pub(crate) fn generate_page_types(project: &Project) -> Result<()> {
+    // Before the tokens: a theme that does not pass is mended with its help.
+    crate::theme::write_schema(&project.root)?;
     crate::theme::tokens::write(&project.root)?;
     page_types::generate(project)
 }

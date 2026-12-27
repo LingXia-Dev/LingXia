@@ -140,10 +140,9 @@ A scaffold's `prepare` script runs it on `npm install`.
 
 ## `lingxia theme`
 
-`new`, `check`, `preview` (`--help` for each). A host theme is
-`lingxia theme new <id> -o themes/<id>.json`. `check` takes a file, else every theme
-the project ships, a host's `themes/` included; it names the nearest passing value for
-each contrast miss.
+`new [FILE] --accent '#2563eb'`, `check [FILE]`, `preview` (`--help` for each). Without a file: the
+lxapp's `theme.json`; in a host project `check` takes `lxapp/theme.json` and every file in `themes/`. A host theme is `lingxia theme new themes/<id>.json`.
+`check` names every problem with its line and what to write, and what became of each color written once.
 
 ## `lingxia clean`
 

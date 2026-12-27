@@ -5,6 +5,7 @@ import { Lingxia } from '../app/Lingxia';
 import { LxLog } from '../app/LxLog';
 import { GpuPage } from './GpuPage';
 import { GpuPageModel, GpuPages } from './GpuPages';
+import { backClosesKeyboard } from './SoftKeyboard';
 import { CAPSULE_ID, CAPSULE_ROW_ID } from '../lxapp/LxAppDrawables';
 
 const TAG = 'LingXia.Overlay';
@@ -394,7 +395,9 @@ struct GpuOverlayPage {
     if (page === undefined || !GpuOverlays.focused(page.token)) {
       return false;
     }
-    gpuOverlayEscape(page.token);
+    if (!backClosesKeyboard(this.getUIContext())) {
+      gpuOverlayEscape(page.token);
+    }
     return true;
   }
 

@@ -477,3 +477,30 @@ export function render() {
     assert.throws(() => screen.getByText('Panel 2'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('a page renders with the app\'s own colors, those of the file its theme extends too', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-colors-'));
+  try {
+    await mkdir(join(root, 'shared'));
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'shared/brand.json'), '{ "colors": { "band": { "light": "#1d4ed8", "use": "fill" } } }');
+    await writeFile(join(root, 'theme.json'), '{ "extends": "./shared/brand.json", "colors": { "danger": "#be2440", "route": { "light": "#0f766e", "use": "graphic" } } }');
+    await writeFile(join(root, 'page.tsx'), `export function render() {
+      return <page><view data-testid="a" className="bg-band border border-route"><text data-testid="b" className="text-on-band">Hi</text></view></page>;
+    }`);
+    const screen = await render(join(root, 'page.tsx'));
+    assert.equal(screen.getByTestId('a').props.background, 'app.band');
+    assert.equal(screen.getByTestId('b').props.color, 'app.on-band');
+
+    // The looks the CLI wrote before a color was added do not hide it.
+    await mkdir(join(root, '.lingxia/theme'), { recursive: true });
+    await writeFile(join(root, '.lingxia/theme/looks.json'), '{ "light": { "canvas": "#ffffff", "app.route": "#0f766e" } }');
+    await writeFile(join(root, 'new.tsx'), `export function render() {
+      return <page><view data-testid="a" className="bg-coral" /></page>;
+    }`);
+    await writeFile(join(root, 'theme.json'), '{ "colors": { "coral": { "light": "#ff7a59", "use": "fill" } } }');
+    assert.equal((await render(join(root, 'new.tsx'))).getByTestId('a').props.background, 'app.coral');
+    await writeFile(join(root, 'theme.json'), '{}');
+    await assert.rejects(render(join(root, 'new.tsx')), /coral/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

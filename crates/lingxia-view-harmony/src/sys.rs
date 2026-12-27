@@ -654,7 +654,6 @@ unsafe extern "C" {
         proxy: *mut *mut InputMethod_InputMethodProxy,
     ) -> i32;
     pub fn OH_InputMethodController_Detach(proxy: *mut InputMethod_InputMethodProxy) -> i32;
-    pub fn OH_InputMethodProxy_ShowKeyboard(proxy: *mut InputMethod_InputMethodProxy) -> i32;
     pub fn OH_InputMethodProxy_HideKeyboard(proxy: *mut InputMethod_InputMethodProxy) -> i32;
     pub fn OH_InputMethodProxy_NotifySelectionChange(
         proxy: *mut InputMethod_InputMethodProxy,

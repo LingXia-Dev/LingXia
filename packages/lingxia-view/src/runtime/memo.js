@@ -107,6 +107,8 @@ function recallTimed(scope, tag, props, children, parent) {
   const record = render.recall?.get(scope);
   if (!record || record.tag !== tag || tag.__lxVolatile || !sameView(record.view, viewStamp(render.view)) || !sameEnv(record.env, render.view)) return undefined;
   if (record.layer && !layerStill(record.layer)) return undefined;
+  // An evicted row keeps its cells, but its old node may still carry a spent focus request.
+  for (const [cell, ref] of record.refs) if (page.committed?.refs.get(cell) !== ref || render.candidate.refs.has(cell)) return undefined;
   const dirty = render.candidate?.dirty;
   for (const cell of record.reads) if (page.updates.has(cell) || dirty?.has(cell)) return undefined;
   for (const cell of record.cells.values()) if (page.updates.has(cell) || dirty?.has(cell)) return undefined;
@@ -119,6 +121,7 @@ function recallTimed(scope, tag, props, children, parent) {
   // A list's copy is what this render encodes and commits, so the next recall starts from it.
   const fresh = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuseResult(record.result) : record.result };
   keep(fresh);
+  for (const ref of record.refs.values()) noteRef(ref);
   const frame = render.frames[render.frames.length - 1];
   if (frame) {
     frame.nested.push(fresh);
@@ -166,7 +169,6 @@ function keep(record) {
   for (const [key, entry] of record.closures) render.candidate.closures?.set(key, entry);
   // A recalled subtree did not run again: its canvases stay as it resolved them.
   for (const [cell, entry] of record.canvases) render.candidate.canvases.set(cell, entry);
-  for (const cell of record.refs.keys()) render.candidate.refs.set(cell, true);
   for (const [identity, view] of record.webViews) render.candidate.webViews.set(identity, view);
   for (const nested of record.nested) keep(nested);
 }
@@ -184,6 +186,12 @@ export function noteRead(cell) {
   render.cellReads++;
   const frame = render.frames[render.frames.length - 1];
   if (frame) frame.reads.add(cell);
+}
+
+export function noteRef(ref) {
+  noteRead(ref.cell);
+  render.candidate.refs.set(ref.cell, ref);
+  for (const frame of render.frames) frame.refs.set(ref.cell, ref);
 }
 
 /** A `<webview>` this render draws: a subtree that is recalled draws it again. */

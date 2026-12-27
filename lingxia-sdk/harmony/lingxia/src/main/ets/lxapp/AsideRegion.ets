@@ -2,6 +2,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { i18n } from '@kit.LocalizationKit';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { Lingxia } from '../app/Lingxia';
 import { HostPalette, hostRolesRevision } from './HostRole';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
@@ -23,6 +24,7 @@ const DEFAULT_RATIO = 0.5;
 const SNAP_VP = 24;
 const MIN_TRAVEL_VP = 48;
 const DIVIDER_HIT_VP = 24;
+const HAIRLINE_VP = 0.5;
 const TONGUE_HIT_W_VP = 28;
 const TONGUE_HIT_W_COUNT_VP = 32;
 const TONGUE_HIT_H_VP = 88;
@@ -181,11 +183,19 @@ function tintMatrix(r: number, g: number, b: number, a: number): ColorFilter {
 /** The layers the side panel draws in: its chrome and tongue, its shown child, its divider. */
 export enum AsidePart { Chrome, Child, Divider }
 
-/** A response region that takes no touch, for a full-window layer with nothing to show. */
-export const NO_TOUCH: Rectangle[] = [{ x: -1, y: -1, width: 0, height: 0 }];
+/** Where a layer over the page lies in the window. */
+export interface LayerFrame {
+  x: number;
+  y: number;
+  width: Length;
+  height: Length;
+}
 
-/** The whole window, for a layer that covers it. */
-export const WHOLE_TOUCH: Rectangle[] = [{ x: 0, y: 0, width: '100%', height: '100%' }];
+/** For a layer with nothing to show. */
+export const NO_FRAME: LayerFrame = { x: 0, y: 0, width: 0, height: 0 };
+
+/** For a layer that covers the window. */
+export const WINDOW_FRAME: LayerFrame = { x: 0, y: 0, width: '100%', height: '100%' };
 
 function emptyState(): AsideState {
   return {
@@ -259,39 +269,33 @@ export class AsideRegionModel {
   }
 
   /**
-   * Where a part's full-window layer takes touches. ArkUI wraps a mounted component in a node
-   * of its size that blocks every layer under it, so the layer must claim only what it draws.
+   * Where a part's layer lies: only where it draws. A layer blocks every touch under it, and the
+   * system refuses its paste button under any other component, even one that draws nothing.
    */
-  static touchArea(state: AsideState, part: AsidePart): Rectangle[] {
+  static frame(state: AsideState, part: AsidePart): LayerFrame {
     if (part === AsidePart.Divider) {
-      if (!state.shown || state.overlay || !state.canResize) {
-        return NO_TOUCH;
+      if (!state.shown || state.overlay) {
+        return NO_FRAME;
       }
-      return [{
-        x: state.panelX - DIVIDER_HIT_VP / 2, y: state.stripTop,
-        width: DIVIDER_HIT_VP, height: Math.max(0, state.height - state.stripTop)
-      }];
+      const width = state.canResize ? DIVIDER_HIT_VP : HAIRLINE_VP;
+      return {
+        x: state.panelX - width / 2, y: state.stripTop,
+        width: width, height: Math.max(0, state.height - state.stripTop)
+      };
     }
     if (part === AsidePart.Child) {
-      if (!state.shown) {
-        return NO_TOUCH;
-      }
-      return [{
+      return state.shown ? {
         x: state.innerX, y: state.contentTop,
         width: state.innerWidth, height: Math.max(0, state.height - state.contentTop)
-      }];
+      } : NO_FRAME;
     }
     if (state.shown) {
-      return [{ x: state.panelX, y: 0, width: state.panelWidth, height: state.height }];
+      return { x: state.panelX, y: 0, width: state.panelWidth, height: state.height };
     }
-    if (state.tongueShown) {
-      const width = state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP;
-      return [{
-        x: state.tongueX, y: state.tongueY,
-        width: width, height: TONGUE_HIT_H_VP
-      }];
-    }
-    return NO_TOUCH;
+    return state.tongueShown ? {
+      x: state.tongueX, y: state.tongueY,
+      width: state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP, height: TONGUE_HIT_H_VP
+    } : NO_FRAME;
   }
 
   /**
@@ -314,6 +318,59 @@ export class AsideRegionModel {
     AsideRegionModel.insetLeft = insetLeft;
     AsideRegionModel.insetRight = insetRight;
     AsideRegionModel.publish();
+  }
+
+  /** The region's area, the whole window, changed. */
+  static areaChanged(area: Area): void {
+    AsideRegionModel.areaTop = Math.max(0, Math.round(Number(area.globalPosition?.y ?? 0)));
+    AsideRegionModel.setWindow(Number(area.width) || 0, Number(area.height) || 0, AsideRegionModel.statusTop,
+      AsideRegionModel.insetLeft, AsideRegionModel.insetRight, AsideRegionModel.insetBottom,
+      AsideRegionModel.rightBlocks);
+    try {
+      const win: window.Window | undefined = Lingxia.windowStage?.getMainWindowSync();
+      if (win === undefined) {
+        return;
+      }
+      AsideRegionModel.readInsets(win);
+      if (AsideRegionModel.insetsWindow !== win) {
+        AsideRegionModel.insetsWindow?.off('avoidAreaChange', AsideRegionModel.insetsChanged);
+        // After a rotation the window may answer with the old insets until it tells of the new ones.
+        win.on('avoidAreaChange', AsideRegionModel.insetsChanged);
+        AsideRegionModel.insetsWindow = win;
+      }
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
+    }
+  }
+
+  private static areaTop: number = 0;
+  private static insetsWindow: window.Window | null = null;
+  private static readonly insetsChanged: (options: window.AvoidAreaOptions) => void =
+    (_options: window.AvoidAreaOptions): void => {
+      try {
+        if (AsideRegionModel.insetsWindow !== null) {
+          AsideRegionModel.readInsets(AsideRegionModel.insetsWindow);
+        }
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
+      }
+    };
+
+  private static readInsets(win: window.Window): void {
+    const top = AsideRegionModel.areaTop;
+    const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+    const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
+    const navigation = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+    const systemTop = Math.round(px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
+    AsideRegionModel.setWindow(AsideRegionModel.width, AsideRegionModel.height,
+      // The strip starts below the status bar where the region reaches under it.
+      Math.max(0, systemTop - top),
+      Math.round(px2vp(Math.max(system.leftRect.width, cutout.leftRect.width, navigation.leftRect.width))),
+      Math.round(px2vp(Math.max(system.rightRect.width, cutout.rightRect.width, navigation.rightRect.width))),
+      Math.round(px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height))),
+      [system.rightRect, cutout.rightRect, navigation.rightRect]
+        .filter((rect: window.Rect) => rect.width > 0 && rect.height > 0)
+        .map((rect: window.Rect): number[] => [px2vp(rect.top) - top, px2vp(rect.top + rect.height) - top]));
   }
 
   /** The lxapp on screen changed scheme. */
@@ -582,7 +639,8 @@ export class AsideRegionModel {
   }
 }
 
-/** The region's chrome: the panel's backing and strip, the docked divider, and the tongue. */
+/** The region's chrome: the panel's backing and strip, the docked divider, and the tongue. It fills
+ *  its mount, which `AsideRegionModel.frame` places. */
 @Component
 export struct AsideRegion {
   @StorageProp('lxAsideState') @Watch('revealActive') state: AsideState = emptyState();
@@ -592,45 +650,6 @@ export struct AsideRegion {
   private dividerDragging: boolean = false;
   private chipScroller: Scroller = new Scroller();
   private revealed: string = '';
-  private areaWidth: number = 0;
-  private areaHeight: number = 0;
-  private areaTop: number = 0;
-  /** The status bar and cutout inset at the window's top, in vp. */
-  private systemTop: number = 0;
-  /** The cutout or navigation bar on each side in landscape, in vp. */
-  private systemLeft: number = 0;
-  private systemRight: number = 0;
-  private systemBottom: number = 0;
-  /** What covers the window's right edge, top to bottom in window vp. */
-  private rightBlocks: number[][] = [];
-
-  /** The strip starts below the status bar where the region reaches under it. */
-  private publishWindow(): void {
-    const statusTop = Math.max(0, this.systemTop - this.areaTop);
-    const blocks = this.rightBlocks.map((block: number[]): number[] => [block[0] - this.areaTop, block[1] - this.areaTop]);
-    AsideRegionModel.setWindow(this.areaWidth, this.areaHeight, statusTop, this.systemLeft, this.systemRight,
-      this.systemBottom, blocks);
-  }
-
-  private readSystemTop(): void {
-    window.getLastWindow(getContext(this)).then((win: window.Window) => {
-      const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
-      const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT);
-      const navigation = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
-      this.systemTop = Math.round(px2vp(Math.max(system.topRect.height, cutout.topRect.height)));
-      this.systemLeft = Math.round(px2vp(Math.max(system.leftRect.width, cutout.leftRect.width,
-        navigation.leftRect.width)));
-      this.systemRight = Math.round(px2vp(Math.max(system.rightRect.width, cutout.rightRect.width,
-        navigation.rightRect.width)));
-      this.systemBottom = Math.round(px2vp(Math.max(system.bottomRect.height, navigation.bottomRect.height)));
-      this.rightBlocks = [system.rightRect, cutout.rightRect, navigation.rightRect]
-        .filter((rect: window.Rect) => rect.width > 0 && rect.height > 0)
-        .map((rect: window.Rect): number[] => [px2vp(rect.top), px2vp(rect.top + rect.height)]);
-      this.publishWindow();
-    }).catch((error: Error) => {
-      hilog.warn(DOMAIN, TAG, `no window avoid area: ${error}`);
-    });
-  }
 
   /** The strip's width left of its controls, which the chips share. */
   private chipRoom(): number {
@@ -672,7 +691,6 @@ export struct AsideRegion {
     if (this.dividerOnly) {
       return;
     }
-    this.readSystemTop();
     PersistentStorage.persistProp(RATIO_KEY, DEFAULT_RATIO);
     AsideRegionModel.restoreRatio(AppStorage.get<number>(RATIO_KEY));
   }
@@ -704,17 +722,6 @@ export struct AsideRegion {
     .height('100%')
     .alignContent(Alignment.TopStart)
     .hitTestBehavior(HitTestMode.Transparent)
-    .onAreaChange((_: Area, area: Area) => {
-      if (this.dividerOnly) {
-        return;
-      }
-      this.areaWidth = Number(area.width) || 0;
-      this.areaHeight = Number(area.height) || 0;
-      this.areaTop = Math.max(0, Math.round(Number(area.globalPosition?.y ?? 0)));
-      this.publishWindow();
-      // A rotation or fold moves the status bar.
-      this.readSystemTop();
-    })
   }
 
   @Builder
@@ -765,11 +772,10 @@ export struct AsideRegion {
       .alignItems(VerticalAlign.Center)
       .border({ width: { bottom: 0.5 }, color: { bottom: this.state.colors.line } })
     }
-    .width(this.state.panelWidth)
+    .width('100%')
     .height('100%')
     .padding({ top: this.state.stripTop })
     .backgroundColor(this.state.colors.panel)
-    .position({ x: this.state.panelX, y: 0 })
     .shadow(this.state.overlay ? { radius: 24, color: '#2E000000', offsetX: 0, offsetY: 0 } : { radius: 0, color: Color.Transparent })
     // Default, not Block: Block also keeps the touch from the strip's own buttons.
     .hitTestBehavior(HitTestMode.Default)
@@ -857,9 +863,8 @@ export struct AsideRegion {
   @Builder
   Divider() {
     AsideDivider({ resizable: this.state.canResize, colors: this.state.colors })
-      .width(DIVIDER_HIT_VP)
-      .height(Math.max(0, this.state.height - this.state.stripTop))
-      .position({ x: this.state.panelX - DIVIDER_HIT_VP / 2, y: this.state.stripTop })
+      .width('100%')
+      .height('100%')
       .hitTestBehavior(this.state.canResize ? HitTestMode.Block : HitTestMode.Transparent)
       .onTouch((event: TouchEvent) => {
         if (!this.state.canResize || !event.touches || event.touches.length === 0) {
@@ -884,9 +889,8 @@ export struct AsideRegion {
   @Builder
   Tongue() {
     AsideTongue({ count: this.state.tongueCount, accent: this.state.accent, colors: this.state.colors })
-      .width(this.state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP)
-      .height(TONGUE_HIT_H_VP)
-      .position({ x: this.state.tongueX, y: this.state.tongueY })
+      .width('100%')
+      .height('100%')
       .accessibilityText(this.label('lx_aside_show_content').replace('%1$s', this.state.tongueTitle))
       .hitTestBehavior(HitTestMode.Block)
       .onClick(() => AsideRegionModel.restore())
@@ -905,7 +909,7 @@ struct AsideDivider {
   build() {
     Stack() {
       Column()
-        .width(0.5)
+        .width(HAIRLINE_VP)
         .height('100%')
         .backgroundColor(this.colors.line)
       if (this.resizable) {

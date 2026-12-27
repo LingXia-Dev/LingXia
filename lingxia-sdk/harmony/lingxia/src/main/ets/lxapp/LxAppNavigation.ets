@@ -14,12 +14,13 @@ import { extractWebTag, pauseAllComponentsByAppId } from './WebViewBridge';
 import { onLxappOpened, onLxappClosed, onLxappSheetPresented, getTabBar, TabBarItem, TabBarState, getCurrentLxapp, CurrentLxApp, onLxappEvent, UiEventType, splashMarkLaunchFace, gpuPagesCancelTouches } from 'liblingxia.so';
 import { AnimatorResult, window } from '@kit.ArkUI';
 import { LxAppSurface, SurfaceManager } from './APIs/LxAppSurface';
-import { AsidePart, AsideRegion, AsideRegionModel, AsideState, NO_TOUCH } from './AsideRegion';
+import { AsidePart, AsideRegion, AsideRegionModel, AsideState, LayerFrame, NO_FRAME } from './AsideRegion';
 import { MediaPreviewOverlay, MediaPreviewOverlayManager } from './APIs/media/MediaPreviewOverlay';
 import { CameraCaptureOverlay, CameraCaptureOverlayManager } from './APIs/media/CameraCaptureOverlay';
 import { PdfSinglePageViewerOverlay, PdfSingleViewerOverlayManager } from './APIs/document/PdfSinglePageViewerOverlay';
 import { LocalFileChooserOverlay, LocalFileChooserOverlayManager } from './APIs/file/LocalFileChooserOverlay';
 import { LxAppBrowser, LxAppBrowserManager } from './LxAppBrowser';
+import { backClosesKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
@@ -153,7 +154,7 @@ export struct LxAppNavigation {
 
   // The touch areas of the full-window layers above the app containers.
   @StorageProp('lxAsideState') private asideState: AsideState = AsideRegionModel.emptyState()
-  @StorageProp('lxSurfaceTouchArea') private surfaceTouchArea: Rectangle[] = NO_TOUCH
+  @StorageProp('lxSurfaceFrame') private surfaceFrame: LayerFrame = NO_FRAME
   // Splash: the launch face. Rendered as this component's very first frame —
   // before the runtime boots — so the OS start window exits straight onto
   // the cover.
@@ -360,6 +361,11 @@ export struct LxAppNavigation {
       return true;
     }
 
+    if (backClosesKeyboard(this.getUIContext())) {
+      this.lastBackHandledAt = now;
+      return true;
+    }
+
     // Overlays come before the LxApp stack.
     const inOverlay = this.backInActiveOverlay();
     if (inOverlay !== undefined) {
@@ -526,11 +532,17 @@ export struct LxAppNavigation {
     }
   }
 
+  private at(frame: LayerFrame): Position {
+    return { x: frame.x, y: frame.y };
+  }
+
+  // It takes touches in the whole zone but lies on the edge alone: see `AsideRegionModel.frame`.
   @Builder
   private buildEdgeBackSwipeZone(): void {
     Column()
-      .width(EDGE_BACK_SWIPE_ZONE_WIDTH_VP)
+      .width(1)
       .height('100%')
+      .responseRegion({ x: 0, y: 0, width: EDGE_BACK_SWIPE_ZONE_WIDTH_VP, height: '100%' })
       .position({ x: 0, y: 0 })
       .backgroundColor(Color.Transparent)
       .zIndex(20000)
@@ -1459,19 +1471,24 @@ export struct LxAppNavigation {
       // Surfaces and the side panel sit above the app containers and below toast and dialogs,
       // so a toast or modal raised from a page in them shows over it. The panel's chrome is
       // under its children, which render in SurfaceManager; the divider is above them.
-      // Each mount fills the window and blocks every layer under it, so each takes touches
-      // only where it draws something.
+      // Each mount lies only where it draws something, see `AsideRegionModel.frame`.
       AsideRegion()
+        .width(AsideRegionModel.frame(this.asideState, AsidePart.Chrome).width)
+        .height(AsideRegionModel.frame(this.asideState, AsidePart.Chrome).height)
+        .position(this.at(AsideRegionModel.frame(this.asideState, AsidePart.Chrome)))
         .zIndex(9000)
-        .responseRegion(AsideRegionModel.touchArea(this.asideState, AsidePart.Chrome))
 
       SurfaceManager()
+        .width(this.surfaceFrame.width)
+        .height(this.surfaceFrame.height)
+        .position(this.at(this.surfaceFrame))
         .zIndex(9001)
-        .responseRegion(this.surfaceTouchArea)
 
       AsideRegion({ dividerOnly: true })
+        .width(AsideRegionModel.frame(this.asideState, AsidePart.Divider).width)
+        .height(AsideRegionModel.frame(this.asideState, AsidePart.Divider).height)
+        .position(this.at(AsideRegionModel.frame(this.asideState, AsidePart.Divider)))
         .zIndex(9002)
-        .responseRegion(AsideRegionModel.touchArea(this.asideState, AsidePart.Divider))
 
       // Integrated media preview overlay
       MediaPreviewOverlay()
@@ -1567,6 +1584,7 @@ export struct LxAppNavigation {
     }
     .width('100%')
     .height('100%')
+    .onAreaChange((_: Area, area: Area) => AsideRegionModel.areaChanged(area))
     .focusable(true)
     .onKeyEvent((event: KeyEvent): void => this.handleKeyEvent(event))
   }

@@ -1109,7 +1109,7 @@ ${trace2}`);
 
   // src/generated/wire.js
   var viewAbi = 7;
-  var viewContract = "18687e12f17bbce6";
+  var viewContract = "3ad0d96c36075211";
   var tags = { "view": 0, "canvas": 1, "text": 2, "button": 3, "webview": 4, "scroll": 5, "list": 6, "image": 7, "input": 8, "textarea": 9, "checkbox": 10, "switch": 11, "video": 12, "select": 13, "link": 14, "slider": 15, "span": 16, "page": 17, "vector": 18 };
   var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onWheel": 17, "onPinch": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "ariaLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "multiPointer": 47, "fontVariantCaps": 48, "fontStretch": 49, "textLines": 50, "onVisibleChange": 51, "onPaste": 52, "inputFilter": 53, "maxTextScale": 54, "tabIndex": 55, "stateStyles": 56, "canvasDrawing": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "pointerEvents": 85, "inert": 86, "flexWrap": 87, "letterSpacing": 88, "radiusTopLeft": 89, "radiusTopRight": 90, "radiusBottomRight": 91, "radiusBottomLeft": 92, "pointerHold": 93, "backdropBlur": 94, "backdropSaturation": 95, "placeholderColor": 96, "flexBasis": 97, "scrollAxis": 98, "animation": 99, "listItemKeys": 100, "flexDirection": 101, "display": 102, "imageAlt": 103, "imageRetryKey": 104, "onImageLoad": 105, "onImageError": 106, "marginTop": 107, "marginRight": 108, "marginBottom": 109, "marginLeft": 110, "position": 111, "insetTop": 112, "insetRight": 113, "insetBottom": 114, "insetLeft": 115, "zIndex": 116, "overflow": 117, "rowGap": 118, "columnGap": 119, "textTransform": 120, "whiteSpace": 121, "textOverflow": 122, "widthKeyword": 123, "heightKeyword": 124, "borderStyle": 125, "transform": 126, "fontVariantNumeric": 127, "overscroll": 128, "aspectRatio": 129, "maxWidthCh": 130, "gridTemplateColumns": 131, "gridTemplateRows": 132, "gridAutoColumns": 133, "gridAutoRows": 134, "gridAutoFlow": 135, "gridColumn": 136, "gridRow": 137, "justifyItems": 138, "justifySelf": 139, "alignContent": 140, "order": 141, "direction": 142, "marginInlineStart": 143, "marginInlineEnd": 144, "paddingInlineStart": 145, "paddingInlineEnd": 146, "insetInlineStart": 147, "insetInlineEnd": 148, "borderInlineStartWidth": 149, "borderInlineEndWidth": 150, "radiusStartStart": 151, "radiusStartEnd": 152, "radiusEndStart": 153, "radiusEndEnd": 154, "role": 155, "headingLevel": 156, "ariaHidden": 157, "ariaLive": 158, "maxLength": 159, "autoComplete": 160, "enterKeyHint": 161, "autoCapitalize": 162, "spellCheck": 163, "inputMin": 164, "inputMax": 165, "inputStep": 166, "transition": 167, "userSelect": 168, "focusRequest": 169, "ariaPressed": 170, "ariaSelected": 171, "ariaExpanded": 172, "ariaBusy": 173, "selectOptions": 174, "onSelect": 175, "rows": 176, "maxRows": 177, "imagePlaceholder": 178, "imagePosition": 179, "childSlot": 180, "dataAttributes": 181, "backgroundClip": 182, "maskImage": 183, "filterBlur": 184, "anchorTo": 185, "scrollSnap": 186, "snapAlign": 187, "topLayer": 188, "anchorArea": 189, "anchorName": 190, "drag": 191, "onDragEvent": 192, "dragScrim": 193, "elementId": 194, "ariaActions": 195, "snapStop": 196, "snapIndex": 197, "onSnapChange": 198, "videoSrc": 199, "videoPlayer": 200, "videoPoster": 201, "videoPaused": 202, "videoMuted": 203, "videoLoop": 204, "onVideoEvent": 205, "videoSources": 206, "ariaValueNow": 207, "ariaValueMin": 208, "ariaValueMax": 209, "ariaValueText": 210, "ariaInvalid": 211, "ariaRequired": 212, "ariaDescribedBy": 213, "ariaChecked": 214, "trackStyle": 215, "rangeStyle": 216, "secondaryStyle": 217, "thumbStyle": 218, "sliderSecondary": 219, "interestFor": 220, "onPointerEnter": 221, "onPointerLeave": 222, "ring": 223, "hint": 224, "onSliderPress": 225, "closeAfterMs": 226, "touchTarget": 227, "minWidthCh": 228, "widthCh": 229, "displayValue": 230, "sizeText": 231, "alignSafe": 232, "onLayout": 233, "onPointer": 234, "pointerAxis": 235, "onFocus": 236, "onBlur": 237, "readOnly": 238, "keyMap": 239, "onKeyDown": 240, "ariaActiveDescendant": 241, "mixed": 242, "onContextMenu": 243, "onPage": 244, "textDecorationStyle": 245, "textDecorationColor": 246, "sliderOther": 247, "sliderThumb": 248, "webSrc": 249, "webSession": 250, "onWebEvent": 251, "webHandlesDrags": 252, "scrollEdgeAction": 253, "ariaControls": 254, "ariaAutocomplete": 255, "scaleRefs": 256, "minWidthKeyword": 257, "minHeightKeyword": 258, "maxWidthKeyword": 259, "maxHeightKeyword": 260, "defaultValue": 261, "modal": 262, "bleed": 263, "pageTitle": 264, "pickerRequest": 265, "ariaLevel": 266, "ariaCurrent": 267, "keepFocus": 268, "selectionRequest": 269, "onSelectionChange": 270, "ariaSort": 271, "ariaDisabled": 272, "interestDelay": 273, "noAutoFocus": 274, "repeat": 275, "vertical": 276, "trackStart": 277, "disabledDays": 278, "spotlight": 279, "onReorder": 280, "reorderHandle": 281, "onDrop": 282, "onDropOver": 283, "menuTrigger": 284, "listPinnedSpacer": 285, "reorderFixed": 286, "shorthand": 287, "cursor": 288, "cursorActive": 289, "link": 290, "listScroll": 291, "sourceLocation": 292, "webHeard": 293 };
   var state = { "focus": 0, "focusVisible": 1, "pressed": 2, "hover": 3, "starting": 4, "exit": 5, "focusWithin": 6, "groupPressed": 7, "checked": 8, "hasChecked": 9, "sideTop": 10, "sideBottom": 11, "sideStart": 12, "sideEnd": 13 };
@@ -1533,6 +1533,7 @@ ${trace2}`);
   }
   var rowLayers = /* @__PURE__ */ new WeakMap();
   function dropRow(node) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    if (node.ref && render.candidate.refs.get(node.ref.cell) === node.ref) render.candidate.refs.delete(node.ref.cell);
     const layer = rowLayers.get(node);
     if (layer) dropRowLayer(layer);
     if (node.list) for (const row of node.list.cache.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;dropRow(row);}
@@ -1848,6 +1849,7 @@ ${trace2}`);
     const record3 = render.recall?.get(scope2);
     if (!record3 || record3.tag !== tag || tag.__lxVolatile || !sameView(record3.view, viewStamp(render.view)) || !sameEnv(record3.env, render.view)) return void 0;
     if (record3.layer && !layerStill(record3.layer)) return void 0;
+    for (const [cell, ref2] of record3.refs) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.committed?.refs.get(cell) !== ref2 || render.candidate.refs.has(cell)) return void 0;}
     const dirty2 = render.candidate?.dirty;
     for (const cell of record3.reads) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
     for (const cell of record3.cells.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (page.updates.has(cell) || dirty2?.has(cell)) return void 0;}
@@ -1856,6 +1858,7 @@ ${trace2}`);
     if (record3.layer) replayLayer(record3.layer);
     const fresh2 = { ...record3, props, children, parent, arena: currentArena(), result: record3.lists ? reuseResult(record3.result) : record3.result };
     keep(fresh2);
+    for (const ref2 of record3.refs.values()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;noteRef(ref2);}
     const frame = render.frames[render.frames.length - 1];
     if (frame) {
       frame.nested.push(fresh2);
@@ -1902,7 +1905,6 @@ ${trace2}`);
     render.candidate.memo.set(record3.scope, record3);
     for (const [key, entry] of record3.closures) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.closures?.set(key, entry);}
     for (const [cell, entry] of record3.canvases) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.canvases.set(cell, entry);}
-    for (const cell of record3.refs.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.refs.set(cell, true);}
     for (const [identity2, view2] of record3.webViews) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;render.candidate.webViews.set(identity2, view2);}
     for (const nested of record3.nested) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;keep(nested);}
   }
@@ -1916,6 +1918,11 @@ ${trace2}`);
     render.cellReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.reads.add(cell);
+  }
+  function noteRef(ref2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    noteRead(ref2.cell);
+    render.candidate.refs.set(ref2.cell, ref2);
+    for (const frame of render.frames) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;frame.refs.set(ref2.cell, ref2);}
   }
   function noteWebView(identity2, view2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     render.candidate.webViews.set(identity2, view2);
@@ -6708,7 +6715,7 @@ ${compose(hook, seen)}`;}
   // src/runtime/element.js
   var sources = /* @__PURE__ */ new WeakMap();
   var kinds = /* @__PURE__ */ new WeakMap();
-  var attached = /* @__PURE__ */ new Set();
+  var attached = /* @__PURE__ */ new Map();
   var pendingFocus = /* @__PURE__ */ new Set();
   var pendingSelection = /* @__PURE__ */ new Set();
   var pendingScroll = /* @__PURE__ */ new Set();
@@ -6733,7 +6740,7 @@ ${compose(hook, seen)}`;}
         touch(cell);
       } },
       reveal: { enumerable: true, value(options3) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-        if (reach2("reveal")) reveal(cell.elementId, options3);
+        if (reach2("reveal")) reveal(attached.get(cell).id, options3);
       } }
     };
   }
@@ -6897,15 +6904,14 @@ ${compose(hook, seen)}`;}
     const { candidate } = render;
     if (candidate.refs.has(cell)) throw Error(kind === "canvas" ? "VIEW_CANVAS: a useCanvas handle attaches to one <canvas>" : `VIEW_REF: a ${kind === "editor" ? "useEditor" : kind === "list" ? "useList" : "useElement"} handle attaches to one element`);
     if (kind === "editor") cell.editor = binding ? { binding } : { value: props.value, onChange: props.onChange };
-    for (const refs of [candidate.refs, ...render.frames.map((frame) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return frame.refs})]) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;refs.set(cell, true);}
-    noteRead(cell);
-    cell.elementId = props.id ?? cell.elementName;
+    const ref2 = { cell, id: props.id ?? cell.elementName };
+    noteRef(ref2);
     if (props.id === void 0) wire("elementId", cell.elementName);
-    return cell;
+    return ref2;
   }
   function commitRefs(refs) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const before = attached;
-    attached = new Set(refs.keys());
+    attached = refs;
     for (const cell of pendingFocus) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
       cell.focusCount -= 1;
       if (!cell.warned && marksDropped()) {
@@ -6914,7 +6920,7 @@ ${compose(hook, seen)}`;}
       }
     }}
     pendingFocus.clear();
-    for (const cell of before) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
+    for (const cell of before.keys()) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;if (!attached.has(cell)) {
       cell.focusLeft = cell.focusCount;
       cell.scroll = void 0;
     }}
@@ -6937,7 +6943,7 @@ ${compose(hook, seen)}`;}
     pendingScroll.clear();
   }
   function resetRefs() {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
-    attached = /* @__PURE__ */ new Set();
+    attached = /* @__PURE__ */ new Map();
     pendingFocus.clear();
     pendingSelection.clear();
     pendingScroll.clear();
@@ -16415,7 +16421,10 @@ ${compose(hook, seen)}`;}
         interestTrigger(props, identity2, parent.popovers ?? [], true);
         wire("interestFor", props.interestFor);
       }
-      refCell = props.ref === void 0 ? void 0 : attachRef(tag, props, wire, binding, tag === "canvas" ? canvasKind(props, canvasCell(props, identity2)) : void 0);
+      if (props.ref !== void 0) {
+        result2.ref = attachRef(tag, props, wire, binding, tag === "canvas" ? canvasKind(props, canvasCell(props, identity2)) : void 0);
+        refCell = result2.ref.cell;
+      }
       if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire("focusRequest", refCell.focusCount);
       if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
       if (tag === "scroll" && props.snapIndex !== void 0) {

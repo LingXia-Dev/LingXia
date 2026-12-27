@@ -95,6 +95,8 @@ const SEEN_APART: f64 = 5.5;
 /// The contrast with the surface a series is moved to at most, light then dark: past it the color
 /// is nearly black or white.
 const SERIES_REACH: [f64; 2] = [9.0, 13.5];
+/// How close two series may come where the family has no room for [`CROWDED`].
+const SERIES_LEAST: f64 = 8.0;
 /// How much further one may go when no way within [`SERIES_REACH`] parts them all.
 const SERIES_STRETCH: f64 = 1.0;
 /// What a step in the chroma plane counts for in a [`gap`]: half of `CROWDED` there is crowded
@@ -126,6 +128,9 @@ const WARNING_SHARE: [f64; 2] = [0.83, 0.7];
 /// Ink must beat white by this much to be the text on a fill: on a mid tone white reads as
 /// the label of a colored control, and the fill darkens a little to carry it.
 const WHITE_BIAS: f64 = 1.25;
+/// What text stands off a ground on which marked text shows: 4.5:1 on its own ground, which is
+/// [`crate::SELECTION_FLOOR`] off the floor, and a little for rounding.
+pub(crate) const MARKED_ROOM: f64 = 4.5 * crate::SELECTION_FLOOR + 0.15;
 /// How far overlays lift off `surface-raised` in dark, where a shadow alone does not separate them.
 const OVERLAY_LIFT: f64 = 0.045;
 /// How far the shell sits below `canvas` in lightness, light then dark.
@@ -391,6 +396,39 @@ fn spread(
     surface: [Rgba; 2],
     crowded: f64,
 ) -> Vec<Swatch> {
+    /// What a choice depends on: the family by its gap, and the colors around it.
+    type Given = (u64, Vec<[Rgba; 2]>, Vec<[Rgba; 2]>, [Rgba; 2]);
+    thread_local! {
+        static CHOSEN: std::cell::RefCell<Vec<(Given, Vec<Swatch>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let given: Given = (
+        crowded.to_bits(),
+        fixed.to_vec(),
+        statuses.to_vec(),
+        surface,
+    );
+    CHOSEN.with_borrow_mut(|chosen| {
+        if let Some((_, found)) = chosen.iter().find(|(known, _)| *known == given) {
+            return found.clone();
+        }
+        let found = choose(family, spares, fixed, statuses, surface, crowded);
+        // Both families of the last few packs: the looks of one pack share them.
+        if chosen.len() == 8 {
+            chosen.remove(0);
+        }
+        chosen.push((given, found.clone()));
+        found
+    })
+}
+
+fn choose(
+    family: &[Swatch],
+    spares: &[Swatch],
+    fixed: &[[Rgba; 2]],
+    statuses: &[[Rgba; 2]],
+    surface: [Rgba; 2],
+    crowded: f64,
+) -> Vec<Swatch> {
     let alike = |color: [Rgba; 2]| {
         statuses.iter().any(|status| {
             [0, 1]
@@ -440,7 +478,7 @@ fn spread(
 }
 
 /// The accent a seed gives before its text is fitted: its own tone, moved to stand `off` each ground.
-fn seeded(seed: Rgba, grounds: &[Rgba], off: f64, dark: bool) -> Rgba {
+pub(crate) fn seeded(seed: Rgba, grounds: &[Rgba], off: f64, dark: bool) -> Rgba {
     let tone = seed.oklch();
     let l = if dark {
         tone.l.max(0.7)
@@ -543,7 +581,7 @@ pub(crate) fn at_contrast(h: f64, c: f64, ratio: f64, surface: Rgba, dark: bool)
 
 /// `color` moved in OKLCH lightness toward `end`, as little as `passes` allows, or all the way
 /// when nothing short of it passes. Alpha is kept.
-fn away(color: Rgba, end: f64, passes: impl Fn(Rgba) -> bool) -> Rgba {
+pub(crate) fn away(color: Rgba, end: f64, passes: impl Fn(Rgba) -> bool) -> Rgba {
     let tone = color.oklch();
     let at = |l: f64| Oklch { l, ..tone }.rgba(color.0[3]);
     if !passes(at(end)) {
@@ -571,6 +609,10 @@ pub(crate) struct Build<'a> {
     pub dark: bool,
     pub strong: bool,
     pub movable: bool,
+    /// Whether the series are parted for color-blind readers, which is most of the work.
+    pub parted: bool,
+    /// The app colors drawn on the overlay, with what each needs there.
+    pub own: &'a [(Rgba, f64)],
 }
 
 impl Build<'_> {
@@ -584,6 +626,12 @@ impl Build<'_> {
 
     fn is_locked(&self, role: Role) -> bool {
         self.locked[role as usize]
+    }
+
+    /// Whether `role` stays as the pack wrote it. High contrast is made from the pack's colors, so
+    /// there one gives way too, unless it is written for that look.
+    fn stays(&self, role: Role) -> bool {
+        self.has(role) && !(self.strong && !self.is_locked(role))
     }
 
     fn put(&mut self, role: Role, color: Rgba) {
@@ -607,8 +655,9 @@ impl Build<'_> {
     /// Every derived role the pack left out.
     pub(crate) fn run(&mut self, seed: Rgba, sides: &Sides) {
         self.shell();
-        self.accent(seed);
+        // The floor of a page shown as a sheet: what is derived is fitted to it.
         self.overlay();
+        self.accent(seed);
         let tint = Tint::Chroma(self.pick(STATUS_TINT));
         for [status, on, soft, mark] in STATUSES {
             self.family(
@@ -775,9 +824,18 @@ impl Build<'_> {
             } else {
                 0.0
             };
-            let end = if self.dark { 1.0 - room } else { room };
+            let mut end = if self.dark { 1.0 - room } else { room };
+            let tone = color.oklch();
+            let last = Oklch { l: end, ..tone }.rgba(255);
+            // Reading on a ground that cannot give way comes before that room.
+            if grounds.iter().any(|&ground| {
+                !SOFT_FILLS.contains(&ground)
+                    && contrast(last, over(self.get(ground), floor)) < need
+            }) {
+                end = if self.dark { 1.0 } else { 0.0 };
+            }
             let toward = if self.dark { 1.0 } else { -1.0 };
-            if (end - color.oklch().l) * toward > 0.0 {
+            if (end - tone.l) * toward > 0.0 {
                 self.palette[role as usize] = away(color, end, passes);
             }
         }
@@ -867,7 +925,8 @@ impl Build<'_> {
             };
             for (surface, target) in targets {
                 let ground = self.get(surface);
-                let color = if contrast(base, ground) >= want - 0.005 {
+                // A hair less than on `surface` is the same line, but never less than the floor.
+                let color = if contrast(base, ground) >= (want - 0.005).max(floor) {
                     base
                 } else {
                     let tone = base.oklch();
@@ -886,6 +945,7 @@ impl Build<'_> {
             Role::SurfaceSunken,
             Role::SurfaceRaised,
             Role::Canvas,
+            Role::SurfaceOverlay,
         ]
         .map(|role| self.get(role));
         let edge = crate::CONTRAST
@@ -929,6 +989,8 @@ impl Build<'_> {
         let grounds: Vec<Rgba> = CONTRAST
             .iter()
             .filter(|(ink, ..)| *ink == Role::Accent)
+            // Under high contrast it is held to the overlay with the other text, below.
+            .filter(|(_, ground, _)| !(self.strong && *ground == Role::SurfaceOverlay))
             .map(|&(_, ground, _)| self.get(ground))
             .collect();
         let off = self.need(4.5);
@@ -955,11 +1017,19 @@ impl Build<'_> {
             h: tone.h,
         }
         .rgba(255);
-        self.put(
-            Role::OnAccentSoft,
-            ensure_contrast(on_soft, self.get(Role::AccentSoft), self.need(4.5)),
-        );
-        self.put(Role::Focus, self.get(Role::Accent));
+        let on_soft = if self.has(Role::OnAccentSoft) {
+            self.get(Role::OnAccentSoft)
+        } else {
+            on_soft
+        };
+        if !self.stays(Role::OnAccentSoft) {
+            self.palette[Role::OnAccentSoft as usize] =
+                ensure_contrast(on_soft, self.get(Role::AccentSoft), self.need(4.5));
+        }
+        // The accent is lifted off the overlay later under high contrast, where the ring needs less.
+        let overlay = self.get(Role::SurfaceOverlay);
+        let ring = ensure_contrast(self.get(Role::Accent), overlay, self.need(3.0));
+        self.put(Role::Focus, ring);
     }
 
     /// `fill` and the text that reads on it: white or a near-black ink of the fill's hue,
@@ -1024,28 +1094,42 @@ impl Build<'_> {
         };
         let (fill, label) = (self.get(solid), self.get(on));
         // High contrast steps away from the ink, so a press never lowers it; otherwise a press deepens.
-        let first = states(fill, self.strong && label.oklch().l < 0.5);
-        if first.iter().all(|&shade| contrast(label, shade) >= need) {
+        let lighter = self.strong && label.oklch().l < 0.5;
+        let first = states(fill, lighter);
+        let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
+        let shows = |shade: Rgba| {
+            grounds
+                .iter()
+                .all(|&ground| contrast(shade, ground) + 1e-9 >= contrast(fill, ground).min(3.0))
+        };
+        // Under high contrast the label of a written fill may still be short of it.
+        let reads = !self.strong || contrast(label, fill) >= need;
+        if reads
+            && first.iter().all(|&shade| contrast(label, shade) >= need)
+            && (!lighter || shows(first[1]))
+        {
             return first;
         }
         let deeper = states(fill, false);
-        if !self.has(solid) && !self.has(on) && label == WHITE {
+        let movable = !self.stays(solid) && !self.stays(on);
+        if movable && label == WHITE {
             let fill = carrying_white(fill, need.max(SOLID_WHITE));
-            self.put(solid, fill);
-            self.put(on, WHITE);
+            self.palette[solid as usize] = fill;
             return states(fill, false);
         }
-        let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
-        if let Ok(shades) = shade_states(fill, label, &grounds, need) {
+        if (reads || !movable)
+            && let Ok(shades) = shade_states(fill, label, &grounds, need)
+        {
             return shades;
         }
-        if !self.has(solid)
-            && !self.has(on)
+        if movable
             && let Some(adjusted) = nearest_passing(fill, label, &grounds, need)
             && let Ok(shades) = shade_states(adjusted, label, &grounds, need)
         {
-            self.put(solid, adjusted);
-            if contrast(self.get(Role::Knob), adjusted) < self.need(3.0) {
+            self.palette[solid as usize] = adjusted;
+            if solid == Role::AccentSolid
+                && contrast(self.get(Role::Knob), adjusted) < self.need(3.0)
+            {
                 self.put(Role::Knob, label);
             }
             return shades;
@@ -1108,7 +1192,8 @@ impl Build<'_> {
             let chroma = (tone.c * 1.05).max(0.145);
             at_contrast(tone.h, chroma, off.max(3.7), surface, false)
         };
-        ensure_contrast(start, self.get(Role::SurfaceSunken), off)
+        let mark = ensure_contrast(start, self.get(Role::SurfaceSunken), off);
+        ensure_contrast(mark, self.get(Role::SurfaceOverlay), off)
     }
 
     /// The text, soft fill and mark of a status color. The warning fill is a yellow whatever
@@ -1122,7 +1207,11 @@ impl Build<'_> {
         tint: Tint,
         movable: bool,
     ) {
-        let (fill, text) = self.pair(self.get(status), on, &[self.get(Role::Surface)], movable);
+        let mut grounds = vec![self.get(Role::Surface)];
+        if status.under(Role::SurfaceOverlay) == status {
+            grounds.push(self.get(Role::SurfaceOverlay));
+        }
+        let (fill, text) = self.pair(self.get(status), on, &grounds, movable);
         self.palette[status as usize] = fill;
         self.put(on, text);
         let h = fill.oklch().h;
@@ -1150,9 +1239,10 @@ impl Build<'_> {
                 self.put(Role::OnInfo, self.get(Role::OnAccent));
                 self.put(Role::InfoSoft, self.get(Role::AccentSoft));
                 let mark = ensure_contrast(accent, surface, off);
+                let mark = ensure_contrast(mark, self.get(Role::SurfaceSunken), off);
                 self.put(
                     Role::InfoMark,
-                    ensure_contrast(mark, self.get(Role::SurfaceSunken), off),
+                    ensure_contrast(mark, self.get(Role::SurfaceOverlay), off),
                 );
                 return;
             }
@@ -1164,7 +1254,9 @@ impl Build<'_> {
                 ..accent
             }
             .rgba(255);
-            self.palette[Role::Info as usize] = ensure_contrast(blue, surface, off);
+            let blue = ensure_contrast(blue, surface, off);
+            self.palette[Role::Info as usize] =
+                ensure_contrast(blue, self.get(Role::SurfaceOverlay), off);
         }
         let tint = Tint::Chroma(self.get(Role::Info).oklch().c * self.pick(SEED_TINT));
         let movable = (self.movable && !self.is_locked(Role::Info)) || !self.has(Role::Info);
@@ -1178,24 +1270,48 @@ impl Build<'_> {
         );
     }
 
-    /// The overlay moves away from the text read on it until that text reads.
+    /// The overlay moves away from the text read on it until that text reads, with room for the
+    /// ground of marked text between them, and from each color the pack wrote until that shows on it.
     fn overlay(&mut self) {
         if self.is_locked(Role::SurfaceOverlay) {
             return;
         }
         let mut overlay = self.get(Role::SurfaceOverlay);
-        for (text, ratio) in [
-            (Role::Text, 4.5),
-            (Role::TextMuted, 4.5),
-            (Role::TextFaint, 3.0),
-        ] {
-            let (ink, need) = (self.get(text), self.need(ratio));
+        let surface = self.get(Role::Surface);
+        let texts = [Role::Text, Role::TextMuted, Role::TextFaint];
+        let mut inks: Vec<(Rgba, f64)> = Vec::new();
+        for &(role, ground, ratio) in CONTRAST {
+            if ground != Role::SurfaceOverlay {
+                continue;
+            }
+            let (ink, need) = (self.get(role), self.need(ratio));
+            if texts.contains(&role) {
+                inks.push((ink, need));
+            } else if self.has(role) && ink.0[3] == 255 && contrast(ink, surface) >= need {
+                // One that misses on surface as well is its author's to change.
+                inks.push((ink, need));
+            }
+        }
+        let own = self.own.iter().copied();
+        inks.extend(own.filter(|&(ink, need)| ink.0[3] == 255 && contrast(ink, surface) >= need));
+        let text = self.get(Role::Text);
+        if !self.has(Role::Selection) && contrast(text, surface) >= MARKED_ROOM {
+            inks.push((text, MARKED_ROOM));
+        }
+        for (ink, need) in inks {
             let mut tone = overlay.oklch();
             let step = if overlay.luminance() >= ink.luminance() {
                 0.005
             } else {
                 -0.005
             };
+            // One nothing reads on is walked to its end at once.
+            let end = if step > 0.0 { 1.0 } else { 0.0 };
+            let last = Oklch { l: end, ..tone }.rgba(255);
+            if contrast(ink, overlay) < need && contrast(ink, last) < need {
+                overlay = last;
+                continue;
+            }
             while contrast(ink, overlay) < need && tone.l > 0.0 && tone.l < 1.0 {
                 tone.l = (tone.l + step).clamp(0.0, 1.0);
                 overlay = tone.rgba(255);
@@ -1259,9 +1375,19 @@ impl Build<'_> {
                 self.soft(tinted, Tint::Chroma(self.pick(tint).min(chroma)), SOFT_STEP),
             );
             let ratio = self.pick(swatch.ratio).max(off);
-            let color = at_contrast(angle, chroma, ratio, surface, self.dark);
-            let color = ensure_contrast(color, self.get(Role::SurfaceSunken), off);
-            self.put(hue, ensure_contrast(color, self.get(soft), off));
+            let color = if self.has(hue) {
+                self.get(hue)
+            } else {
+                at_contrast(angle, chroma, ratio, surface, self.dark)
+            };
+            let color = [Role::SurfaceSunken, soft, Role::SurfaceOverlay]
+                .iter()
+                .fold(color, |color, &ground| {
+                    ensure_contrast(color, self.get(ground), off)
+                });
+            if !self.stays(hue) {
+                self.palette[hue as usize] = color;
+            }
         }
         self.put(Role::Chart1, self.get(Role::Accent));
         for (index, role) in SERIES_ROLES.into_iter().enumerate() {
@@ -1271,53 +1397,102 @@ impl Build<'_> {
             let color = at_contrast(angle, chroma, ratio, surface, self.dark);
             self.put(role, ensure_contrast(color, self.get(Role::Canvas), off));
         }
-        let chroma = series
+        let chroma: Vec<f64> = series
             .iter()
             .map(|swatch| self.pick(swatch.chroma))
             .collect();
-        self.part_series(chroma, off);
+        if self.parted {
+            self.part_series(&chroma, &[Role::Surface, Role::Canvas], off);
+        }
+        // From there only what does not show on the overlay moves, and what it then reads as.
+        let overlay = self.get(Role::SurfaceOverlay);
+        let set = CHARTS.map(|role| self.get(role));
+        let mut lifted = false;
+        for role in SERIES_ROLES {
+            let color = self.get(role);
+            if !self.has(role) && contrast(color, overlay) < off {
+                self.put(role, ensure_contrast(color, overlay, off));
+                lifted = true;
+            }
+        }
+        if self.parted && lifted {
+            let grounds = [Role::Surface, Role::Canvas, Role::SurfaceOverlay];
+            let most = self.pick(SERIES_REACH) + SERIES_STRETCH;
+            let home = CHARTS.map(|role| Reading::of(self.get(role)));
+            let mut family = Series::at(home, set.map(Reading::of));
+            if family.settled() {
+                return;
+            }
+            family.steps = self.steps_of_series(&home, &chroma, &grounds, off, most);
+            match family.nearest(&self.free_series()) {
+                Some(series) => self.put_series(series),
+                None => self.part_series(&chroma, &grounds, off),
+            }
+        }
+    }
+
+    /// The series the pack did not write. The first is the accent and stays as well.
+    fn free_series(&self) -> Vec<usize> {
+        (1..CHARTS.len())
+            .filter(|&at| !self.has(CHARTS[at]))
+            .collect()
+    }
+
+    fn put_series(&mut self, series: [Reading; 8]) {
+        for (role, one) in CHARTS.into_iter().zip(series) {
+            self.put(role, one.color);
+        }
+    }
+
+    /// The steps in lightness each of the series at `home` may take, the nearest first: `off` its
+    /// grounds and at most `most` off the first of them.
+    fn steps_of_series(
+        &self,
+        home: &[Reading; 8],
+        chroma: &[f64],
+        grounds: &[Role],
+        off: f64,
+        most: f64,
+    ) -> Vec<Vec<Reading>> {
+        let grounds: Vec<Rgba> = grounds.iter().map(|&role| self.get(role)).collect();
+        let first = if self.dark { 1.0 } else { -1.0 };
+        let of = |(at, one): (usize, &Reading)| {
+            let tone = Oklch {
+                c: if at == 0 { 0.0 } else { chroma[at - 1] },
+                ..one.color.oklch()
+            };
+            (1..=30)
+                .flat_map(|step| [first, -first].map(|sign| tone.l + sign * f64::from(step) * 0.01))
+                .filter(|l| (0.0..1.0).contains(l))
+                .map(|l| Oklch { l, ..tone }.rgba(255))
+                .filter(|&color| {
+                    grounds.iter().all(|&ground| contrast(color, ground) >= off)
+                        && contrast(color, grounds[0]) <= most
+                })
+                .map(Reading::of)
+                .collect()
+        };
+        home.iter().enumerate().map(of).collect()
     }
 
     /// Moves the series a red- or green-blind reader takes for another in lightness alone, each as
     /// little as it takes. The first is the accent and a written one its author's: they stay.
-    fn part_series(&mut self, chroma: Vec<f64>, off: f64) {
-        let home: [Rgba; 8] = CHARTS.map(|role| self.get(role));
-        let free: Vec<usize> = (1..CHARTS.len())
-            .filter(|&at| !self.has(CHARTS[at]))
-            .collect();
-        let grounds = [self.get(Role::Surface), self.get(Role::Canvas)];
-        let first = if self.dark { 1.0 } else { -1.0 };
-        let steps = |most: f64| {
-            let of = |(at, color): (usize, &Rgba)| {
-                let tone = Oklch {
-                    c: if at == 0 { 0.0 } else { chroma[at - 1] },
-                    ..color.oklch()
-                };
-                (1..=30)
-                    .flat_map(|step| {
-                        [first, -first].map(|sign| tone.l + sign * f64::from(step) * 0.01)
-                    })
-                    .filter(|l| (0.0..1.0).contains(l))
-                    .map(|l| Oklch { l, ..tone }.rgba(255))
-                    .filter(|&color| {
-                        grounds.iter().all(|&ground| contrast(color, ground) >= off)
-                            && contrast(color, grounds[0]) <= most
-                    })
-                    .collect()
-            };
-            home.iter().enumerate().map(of).collect()
-        };
+    fn part_series(&mut self, chroma: &[f64], grounds: &[Role], off: f64) {
+        let free = self.free_series();
         let most = self.pick(SERIES_REACH);
-        let mut family = Series {
-            steps: steps(most),
-            home,
-        };
+        let home = CHARTS.map(|role| Reading::of(self.get(role)));
+        let mut family = Series::at(home, home);
+        if family.least(&home) >= SEEN_APART {
+            return;
+        }
+        family.steps = self.steps_of_series(&home, chroma, grounds, off, most);
         let last_first: Vec<usize> = free.iter().rev().copied().collect();
         let mut best = (family.least(&home), home);
         // One series at a time first: that moves the fewest.
         for (along, stretch) in [(false, false), (true, false), (true, true)] {
             if stretch && best.0 < SEEN_APART {
-                family.steps = steps(most + SERIES_STRETCH);
+                let most = most + SERIES_STRETCH;
+                family.steps = self.steps_of_series(&home, chroma, grounds, off, most);
             }
             for order in [&last_first, &free] {
                 if best.0 >= SEEN_APART {
@@ -1330,67 +1505,147 @@ impl Build<'_> {
                 }
             }
         }
-        for at in free {
-            self.put(CHARTS[at], best.1[at]);
-        }
+        self.put_series(best.1);
     }
 }
 
 /// The categorical series while they are parted: where each stands, and where it may move to,
 /// nearest first.
 struct Series {
-    home: [Rgba; 8],
-    steps: Vec<Vec<Rgba>>,
+    home: [Reading; 8],
+    /// How far two stay apart at least: as the family set them, or clear of each other.
+    set: [[f64; 8]; 8],
+    steps: Vec<Vec<Reading>>,
 }
 
 impl Series {
+    /// The series at `home` that keep the gaps of `set`, before they have steps to take.
+    fn at(home: [Reading; 8], set: [Reading; 8]) -> Self {
+        let set = set.map(|one| set.map(|other| one.gap(&other).min(CROWDED[1]) - 0.01));
+        Self {
+            home,
+            set,
+            steps: Vec::new(),
+        }
+    }
+
     /// Whether `one` in place `at` and `other` in place `beside` read as two, for every reader.
-    fn apart(&self, (at, one): (usize, Rgba), (beside, other): (usize, Rgba)) -> bool {
-        seen_gap(one, other) >= SEEN_APART && self.clear((at, one), (beside, other))
+    fn apart(&self, (at, one): (usize, &Reading), (beside, other): (usize, &Reading)) -> bool {
+        one.seen_gap(other) >= SEEN_APART && self.clear((at, one), (beside, other))
     }
 
     /// Whether the two stand no closer than the family set them, or clear of each other.
-    fn clear(&self, (at, one): (usize, Rgba), (beside, other): (usize, Rgba)) -> bool {
-        let set = gap(self.home[at], self.home[beside]).min(CROWDED[1]);
-        gap(one, other) + 0.01 >= set
+    fn clear(&self, (at, one): (usize, &Reading), (beside, other): (usize, &Reading)) -> bool {
+        one.gap(other) >= self.set[at][beside]
     }
 
-    fn least(&self, series: &[Rgba; 8]) -> f64 {
+    /// Whether every two read apart where they stand.
+    fn settled(&self) -> bool {
+        (0..self.home.len()).all(|at| {
+            (0..at).all(|beside| {
+                let (one, other) = (&self.home[at], &self.home[beside]);
+                one.seen_gap(other) >= SEEN_APART
+                    && one.gap(other) >= self.set[at][beside].min(CROWDED[0])
+            })
+        })
+    }
+
+    fn least(&self, series: &[Reading; 8]) -> f64 {
         (0..series.len())
-            .map(|at| nearest_seen(series[at], at, series))
+            .map(|at| nearest_seen(&series[at], at, series))
             .fold(f64::INFINITY, f64::min)
+    }
+
+    /// The series nearest `home` of which every two read apart: the least sum of squared moves,
+    /// so that none goes far where several can give way a little.
+    fn nearest(&self, free: &[usize]) -> Option<[Reading; 8]> {
+        // Where no family has that room, one that stands closer will do.
+        let tries = [CROWDED[0], SERIES_LEAST].map(|gap| [0.08, 0.16, 0.3].map(|by| (gap, by)));
+        tries.into_iter().flatten().find_map(|(least, reach)| {
+            let choices: Vec<Vec<(f64, Reading)>> = (0..self.home.len())
+                .map(|at| {
+                    let home = self.home[at];
+                    let steps = self.steps[at].iter().filter(|_| free.contains(&at));
+                    let moved = steps.map(|&one| ((one.lightness() - home.lightness()).abs(), one));
+                    std::iter::once((0.0, home))
+                        .chain(moved.filter(|(by, _)| *by <= reach + 0.002))
+                        .map(|(by, one)| (by * by, one))
+                        .collect()
+                })
+                .collect();
+            let fits = |at: usize, one: &Reading, beside: usize| {
+                let stay = !free.contains(&at) && !free.contains(&beside);
+                let set = self.set[at][beside].min(least);
+                let bit = |(place, (_, other)): (usize, &(f64, Reading))| {
+                    let fit = stay || one.seen_gap(other) >= SEEN_APART && one.gap(other) >= set;
+                    u64::from(fit) << place
+                };
+                choices[beside].iter().enumerate().map(bit).sum()
+            };
+            let mut search = Search {
+                fits: (0..choices.len())
+                    .map(|at| {
+                        let of = |(_, one): &(f64, Reading)| {
+                            std::array::from_fn(|beside| {
+                                if beside == at {
+                                    0
+                                } else {
+                                    fits(at, one, beside)
+                                }
+                            })
+                        };
+                        choices[at].iter().map(of).collect()
+                    })
+                    .collect(),
+                costs: choices
+                    .iter()
+                    .map(|of| of.iter().map(|(cost, _)| *cost).collect())
+                    .collect(),
+                best: (f64::INFINITY, None),
+                left: 20_000,
+            };
+            let open = std::array::from_fn(|at| (1 << choices[at].len()) - 1);
+            search.place(open, 0, 0.0);
+            let picked = search.best.1?;
+            Some(std::array::from_fn(|at| {
+                choices[at][picked[at].trailing_zeros() as usize].1
+            }))
+        })
     }
 
     /// `home` with each series in `order` that reads as another moved to its first free step.
     /// With `along`, the one other series in the way moves too.
-    fn part(&self, order: &[usize], along: bool) -> [Rgba; 8] {
+    fn part(&self, order: &[usize], along: bool) -> [Reading; 8] {
         let mut series = self.home;
         for _ in 0..4 {
             let before = series;
             for &at in order {
-                let now = nearest_seen(series[at], at, &series);
+                let now = nearest_seen(&series[at], at, &series);
                 if now >= SEEN_APART {
                     continue;
                 }
-                let blocked = |color: Rgba, series: &[Rgba; 8]| -> Vec<usize> {
+                let blocked = |one: &Reading, series: &[Reading; 8]| -> Vec<usize> {
                     (0..series.len())
                         .filter(|&other| other != at)
-                        .filter(|&other| !self.apart((at, color), (other, series[other])))
+                        .filter(|&other| !self.apart((at, one), (other, &series[other])))
                         .collect()
                 };
                 let found =
                     self.steps[at]
                         .iter()
-                        .find_map(|&color| match blocked(color, &series)[..] {
+                        .find_map(|&color| match blocked(&color, &series)[..] {
                             [] => Some((color, None)),
                             [other] if along && order.contains(&other) => self.steps[other]
                                 .iter()
                                 .copied()
-                                .find(|&moved| {
+                                .find(|moved| {
                                     (0..series.len()).filter(|&beside| beside != other).all(
                                         |beside| {
-                                            let there =
-                                                if beside == at { color } else { series[beside] };
+                                            let there = if beside == at {
+                                                &color
+                                            } else {
+                                                &series[beside]
+                                            };
                                             self.apart((other, moved), (beside, there))
                                         },
                                     )
@@ -1406,13 +1661,13 @@ impl Series {
                     continue;
                 }
                 let mut best = now;
-                for &color in &self.steps[at] {
+                for color in &self.steps[at] {
                     let seen = nearest_seen(color, at, &series);
                     let clear = (0..series.len())
                         .filter(|&other| other != at)
-                        .all(|other| self.clear((at, color), (other, series[other])));
+                        .all(|other| self.clear((at, color), (other, &series[other])));
                     if clear && seen > best {
-                        (best, series[at]) = (seen, color);
+                        (best, series[at]) = (seen, *color);
                     }
                 }
             }
@@ -1424,20 +1679,91 @@ impl Series {
     }
 }
 
-/// How far apart two colors read for the reader without red or green cones who takes them for
-/// each other soonest.
-fn seen_gap(one: Rgba, other: Rgba) -> f64 {
-    [Cone::Red, Cone::Green]
-        .map(|cone| distance(one.seen_without(cone), other.seen_without(cone)))
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
+/// A color and what each reader sees of it in OKLab: every one, one without red cones and one
+/// without green ones.
+#[derive(Clone, Copy, PartialEq)]
+struct Reading {
+    color: Rgba,
+    seen: [[f64; 3]; 3],
 }
 
-/// The least [`seen_gap`] between `color` in place `at` and the rest of `series`.
-fn nearest_seen(color: Rgba, at: usize, series: &[Rgba; 8]) -> f64 {
+impl Reading {
+    fn of(color: Rgba) -> Self {
+        let [red, green] = [Cone::Red, Cone::Green].map(|cone| color.seen_without(cone));
+        Self {
+            color,
+            seen: [color, red, green].map(Rgba::oklab),
+        }
+    }
+
+    fn lightness(&self) -> f64 {
+        self.seen[0][0]
+    }
+
+    /// How far apart the two read for the reader without red or green cones who takes them for
+    /// each other soonest.
+    fn seen_gap(&self, other: &Self) -> f64 {
+        let apart = |reader: usize| length(&self.seen[reader], &other.seen[reader]);
+        apart(1).min(apart(2))
+    }
+
+    /// [`gap`] of the two colors.
+    fn gap(&self, other: &Self) -> f64 {
+        let (one, other) = (&self.seen[0], &other.seen[0]);
+        length(one, other).min(PLANE * length(&one[1..], &other[1..]))
+    }
+}
+
+fn length(one: &[f64], other: &[f64]) -> f64 {
+    let squares: f64 = one.iter().zip(other).map(|(a, b)| (a - b) * (a - b)).sum();
+    100.0 * squares.sqrt()
+}
+
+/// A search through the choices of each series, a bit for each, the nearest in the lowest.
+struct Search {
+    /// For each choice of a series, the choices of every other that read apart from it.
+    fits: Vec<Vec<[u64; 8]>>,
+    costs: Vec<Vec<f64>>,
+    best: (f64, Option<[u64; 8]>),
+    /// The steps it may still take, so that a hopeless family ends.
+    left: usize,
+}
+
+impl Search {
+    /// Tries what is `open` for the series not yet in `placed`, the one with the fewest first.
+    fn place(&mut self, open: [u64; 8], placed: u8, cost: f64) {
+        let waiting = (0..open.len()).filter(|at| placed & (1 << at) == 0);
+        let nearest = |at: usize| self.costs[at][open[at].trailing_zeros() as usize];
+        let bound = cost + waiting.clone().map(nearest).sum::<f64>();
+        if self.left == 0 || bound >= self.best.0 {
+            return;
+        }
+        self.left -= 1;
+        let Some(at) = waiting.clone().min_by_key(|&at| open[at].count_ones()) else {
+            self.best = (cost, Some(open));
+            return;
+        };
+        let mut choices = open[at];
+        while choices != 0 {
+            let choice = choices.trailing_zeros() as usize;
+            choices &= choices - 1;
+            let mut next = open;
+            next[at] = 1 << choice;
+            for beside in waiting.clone().filter(|&beside| beside != at) {
+                next[beside] &= self.fits[at][choice][beside];
+            }
+            if next.iter().all(|&left| left != 0) {
+                self.place(next, placed | (1 << at), cost + self.costs[at][choice]);
+            }
+        }
+    }
+}
+
+/// The least [`Reading::seen_gap`] between `one` in place `at` and the rest of `series`.
+fn nearest_seen(one: &Reading, at: usize, series: &[Reading; 8]) -> f64 {
     (0..series.len())
         .filter(|&other| other != at)
-        .map(|other| seen_gap(color, series[other]))
+        .map(|other| one.seen_gap(&series[other]))
         .fold(f64::INFINITY, f64::min)
 }
 

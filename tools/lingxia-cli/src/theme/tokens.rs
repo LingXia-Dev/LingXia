@@ -14,6 +14,10 @@ use super::{THEME_PATH, load_lxapp};
 /// Where the build writes the tokens, relative to the lxapp.
 pub const TOKENS_PATH: &str = ".lingxia/theme/tokens.css";
 
+/// What the lxapp's theme makes of each color in each look, for a page built outside the CLI: a
+/// unit test of `@lingxia/view`.
+pub const LOOKS_PATH: &str = ".lingxia/theme/looks.json";
+
 /// A design system's own names for steps: a type name → type step, a radius name → radius
 /// step, a control size → spacing units.
 #[derive(Debug, Default, Deserialize)]
@@ -28,7 +32,7 @@ pub struct Names {
 }
 
 /// Writes the tokens of the lxapp at `root` from its `theme.json` (else the built-in theme) and
-/// the names map that file's `names` points at. Leaves an unchanged file alone, so a watcher
+/// the names its design system gives the steps. Leaves an unchanged file alone, so a watcher
 /// sees no edit.
 pub fn write(root: &Path) -> Result<()> {
     write_changed(root).map(|_| ())
@@ -39,40 +43,84 @@ pub fn write_changed(root: &Path) -> Result<bool> {
     let theme = root.join(THEME_PATH);
     let theme = theme.is_file().then_some(theme);
     let pack = load_lxapp(theme.as_deref())?;
-    let names = match &theme {
-        Some(theme) => names_of(theme)?,
-        None => None,
-    };
-    let css = stylesheet(&pack, names.as_ref())?;
-    let out = root.join(TOKENS_PATH);
-    if fs::read_to_string(&out).is_ok_and(|current| current == css) {
+    let looks = root.join(LOOKS_PATH);
+    if theme.is_some() {
+        let text = serde_json::to_string(&super::looks(&pack))? + "\n";
+        write_new(&looks, &text)?;
+    } else if looks.is_file() {
+        fs::remove_file(&looks).with_context(|| format!("remove {}", looks.display()))?;
+    }
+    let css = stylesheet(&pack, names_of(root)?.as_ref())?;
+    write_new(&root.join(TOKENS_PATH), &css)
+}
+
+/// Writes `text` unless the file has it already; whether it wrote.
+fn write_new(path: &Path, text: &str) -> Result<bool> {
+    if fs::read_to_string(path).is_ok_and(|current| current == text) {
         return Ok(false);
     }
-    fs::create_dir_all(out.parent().context("tokens directory")?)?;
-    fs::write(&out, css).with_context(|| format!("write {}", out.display()))?;
+    fs::create_dir_all(path.parent().context("generated directory")?)?;
+    fs::write(path, text).with_context(|| format!("write {}", path.display()))?;
     Ok(true)
 }
 
-/// The names map a theme file's `names` points at: a file relative to it (`./names.json`), or a
-/// package whose package.json declares `"lingxia": { "names": … }`.
-fn names_of(theme: &Path) -> Result<Option<Names>> {
-    let Some(spec) = super::names_spec(theme)? else {
+/// The names the packages in the lxapp's package.json give the steps: each one that declares
+/// `"lingxia": { "names": … }`.
+fn names_of(root: &Path) -> Result<Option<Names>> {
+    let manifest = root.join("package.json");
+    let Ok(text) = fs::read_to_string(&manifest) else {
         return Ok(None);
     };
-    let dir = theme.parent().unwrap_or(Path::new("."));
-    let file = if spec.starts_with('.') || Path::new(&spec).is_absolute() {
-        dir.join(&spec)
-    } else {
-        package_names(dir, &spec).with_context(|| {
-            format!(
-                "{}: names {spec}, but no installed package {spec} declares `lingxia.names`",
-                theme.display()
-            )
-        })?
-    };
-    load_names(&file)
-        .with_context(|| format!("{}: names {spec}", theme.display()))
-        .map(Some)
+    let manifest: serde_json::Value = serde_json::from_str(&text)
+        .with_context(|| format!("{} is not JSON", manifest.display()))?;
+    let packages: std::collections::BTreeSet<&String> = ["dependencies", "devDependencies"]
+        .iter()
+        .filter_map(|key| manifest.get(key)?.as_object())
+        .flat_map(|packages| packages.keys())
+        .collect();
+    let mut all: Option<Names> = None;
+    let mut owners: BTreeMap<String, &String> = BTreeMap::new();
+    for package in packages {
+        let Some(file) = package_names(root, package) else {
+            continue;
+        };
+        let names = load_names(&file).with_context(|| format!("the names of {package}"))?;
+        let all = all.get_or_insert_default();
+        let types = add(&mut all.typography, names.typography);
+        let radii = add(&mut all.radius, names.radius);
+        let heights = add(&mut all.control_height, names.control_height);
+        for (kind, added) in [("text", types), ("radius", radii), ("control", heights)] {
+            for (name, differs) in added {
+                let key = format!("{kind}-{name}");
+                match owners.get(&key) {
+                    Some(other) if differs => bail!(
+                        "{other} and {package} both name {key}, for different steps; an lxapp takes the names of one"
+                    ),
+                    Some(_) => {}
+                    None => {
+                        owners.insert(key, package);
+                    }
+                }
+            }
+        }
+    }
+    Ok(all)
+}
+
+/// Adds `names`, saying of each whether `all` had it with another value.
+fn add<T: PartialEq>(
+    all: &mut BTreeMap<String, T>,
+    names: BTreeMap<String, T>,
+) -> Vec<(String, bool)> {
+    let mut added = Vec::new();
+    for (name, value) in names {
+        added.push((
+            name.clone(),
+            all.get(&name).is_some_and(|other| *other != value),
+        ));
+        all.entry(name).or_insert(value);
+    }
+    added
 }
 
 /// The names map of package `name`, found in the nearest node_modules above `dir`.
@@ -97,10 +145,7 @@ fn px(value: f32) -> String {
 
 pub fn stylesheet(pack: &Pack, names: Option<&Names>) -> Result<String> {
     let mut lines = vec![
-        format!(
-            "/* Generated by LingXia from the {} theme; do not edit. */",
-            pack.name
-        ),
+        "/* Generated by LingXia from the lxapp's theme; do not edit. */".to_string(),
         "@theme {".to_string(),
         format!("  --spacing: {};", px(pack.space.unit)),
     ];
@@ -220,63 +265,64 @@ mod tests {
     }
 
     #[test]
-    fn the_build_writes_the_tokens_of_theme_json_with_the_names_it_points_at() {
+    fn the_tokens_carry_the_theme_and_the_names_of_the_packages_in_use() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("app");
-        let liuli = dir.path().join("node_modules/@liulidesign/core");
+        let package = |name: &str, names: &str| {
+            let package = dir.path().join("node_modules").join(name);
+            fs::create_dir_all(&package).unwrap();
+            fs::write(
+                package.join("package.json"),
+                format!(r#"{{ "name": "{name}", "lingxia": {{ "names": "./names.json" }} }}"#),
+            )
+            .unwrap();
+            fs::write(package.join("names.json"), names).unwrap();
+        };
+        let uses = |list: &str| {
+            fs::write(
+                root.join("package.json"),
+                format!(r#"{{ "dependencies": {{ {list} }} }}"#),
+            )
+            .unwrap();
+        };
+        let css = || {
+            write(&root).unwrap();
+            fs::read_to_string(root.join(TOKENS_PATH)).unwrap()
+        };
         fs::create_dir_all(&root).unwrap();
-        fs::create_dir_all(&liuli).unwrap();
-        fs::write(
-            liuli.join("package.json"),
-            r#"{ "name": "@liulidesign/core", "lingxia": { "names": "./tokens.names.json" } }"#,
-        )
-        .unwrap();
-        fs::write(
-            liuli.join("tokens.names.json"),
+        package(
+            "@liulidesign/core",
             include_str!("../../../../packages/liuli/core/tokens.names.json"),
-        )
-        .unwrap();
-        write(&root).unwrap();
-        let css = fs::read_to_string(root.join(TOKENS_PATH)).unwrap();
-        assert!(
-            css.contains("from the lingxia-default theme") && !css.contains("--radius-control")
         );
+        // A package nobody lists has no say.
+        assert!(!css().contains("--radius-control"));
+        assert!(!root.join(LOOKS_PATH).exists());
+        uses(r#""@liulidesign/core": "*", "plain": "*""#);
+        assert!(css().contains("  --radius-control: var(--radius-lg);"));
 
         fs::write(
             root.join(THEME_PATH),
-            r#"{ "name": "brand", "version": 1, "names": "@liulidesign/core" }"#,
+            r##"{ "radius": { "lg": 12 }, "colors": { "route": { "light": "#0f766e", "use": "graphic" } } }"##,
         )
         .unwrap();
-        write(&root).unwrap();
-        let css = fs::read_to_string(root.join(TOKENS_PATH)).unwrap();
-        assert!(css.contains("from the brand theme"), "{css}");
-        assert!(
-            css.contains("  --radius-control: var(--radius-lg);"),
-            "{css}"
-        );
+        let written = css();
+        assert!(written.contains("  --radius-lg: 12px;"), "{written}");
+        let looks = fs::read_to_string(root.join(LOOKS_PATH)).unwrap();
+        assert!(looks.contains(r##""app.route":"#0f766e""##), "{looks}");
 
-        fs::write(
-            liuli.join("names.json"),
-            r#"{ "radius": { "pill": "full" } }"#,
-        )
-        .unwrap();
-        fs::write(
-            root.join(THEME_PATH),
-            r#"{ "name": "brand", "version": 1, "names": "../node_modules/@liulidesign/core/names.json" }"#,
-        )
-        .unwrap();
+        package("other", r#"{ "radius": { "control": "md" } }"#);
+        uses(r#""@liulidesign/core": "*", "other": "*""#);
+        let error = format!("{:#}", write(&root).unwrap_err());
+        assert!(
+            error.contains("@liulidesign/core and other both name radius-control"),
+            "{error}"
+        );
+        package("other", r#"{ "radius": { "pill": "full" } }"#);
+        uses(r#""other": "*""#);
         let error = format!("{:#}", write(&root).unwrap_err());
         assert!(
             error.contains("radius.pill: no radius step full"),
             "{error}"
         );
-
-        fs::write(
-            root.join(THEME_PATH),
-            r#"{ "name": "brand", "version": 1, "names": "@acme/none" }"#,
-        )
-        .unwrap();
-        let error = format!("{:#}", write(&root).unwrap_err());
-        assert!(error.contains("no installed package @acme/none"), "{error}");
     }
 }

@@ -4,6 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inTheme } from './theme-file.mjs';
 import { readSchema, pageRoles, documented, published, raisedError, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
@@ -154,12 +155,11 @@ function styles(schema) {
     'listed contrast minimums. `defaultPalette` from `@lingxia/view/theme` holds the default theme resolved for light,', 'dark, `high-contrast-light` and `high-contrast-dark`, derived accent roles included, for proving contrast in code.',
     'In TypeScript a role is `ColorRole`, an app color `AppColor` (`app.<name>`), and any color `Color`. A theme\'s own `colors` add',
     'role-shaped classes and `app.<name>` values beside the roles.', '',
-    'A theme writes the authored roles. Fixed roles are the same in every theme, and derived roles are computed from the',
-    'authored ones and the accent seed, unless a theme sets them.', '',
+    'A [theme](../guide/theme.md) chooses some roles, and LingXia computes the others from them.', '',
     `${host.map(role => code(role.name)).join(', ')}, the ground a product draws around pages, belongs to the host's theme: a page cannot name it.`,
     'A page\'s floor is `canvas`. On `surface-overlay`, `surface` and `surface-raised` have its color, so give what lies there',
     'a `border border-line`. It is the floor of a page shown as a float, sheet or drawer, unless the page covers the whole window.', '',
-    table(['Role', 'Set by', 'Minimum contrast', 'Use'], pageRoles(schema).map(role => [code(role.name), { authored: 'the theme', fixed: 'fixed', derived: 'derived' }[role.tier],
+    table(['Role', 'In a theme', 'Minimum contrast', 'Use'], pageRoles(schema).map(role => [code(role.name), inTheme(role.name),
       Object.entries(role.on ?? {}).filter(([background]) => !host.some(role => role.name === background)).map(([background, ratio]) => `${ratio}:1 on ${code(background)}`).join(', '), role.doc])), '');
   out.push('### Hover and pressed fills', '',
     'A pressed or hovered fill deepens; where that would make its label hard to read, it lightens instead. A theme decides',

@@ -98,19 +98,19 @@ Desktop Settings target; omitted means no Settings entry. Pick one `kind`:
 ## `theme`
 
 The product's theme is `themes/<id>.json` beside `lingxia.yaml`: the same format as an lxapp's
-`theme.json` ([theme format](../lxapp/gpu/styling-motion.md#theme)), light and dark in one file. Every
+`theme.json` ([format](../lxapp/gpu/theme.md)) with one color more, `shell`. Every
 lxapp without a `theme.json` of its own renders with it; an lxapp's own theme is completed from the
 LingXia default, never from the host's.
 
 - `theme: <id>` names it; it may be left out when `themes/` holds one file. The map form is
   `theme: { id: ocean, defaultAppearance: dark }`.
-- `"extends": "<id>"` starts from another theme in `themes/`. `"$schema"` (written by `lingxia theme
-  new`) points at `@lingxia/view/schemas/theme.schema.json` for completion.
+- The id is the file's name: lowercase words with dashes. Every file directly in `themes/` is a theme; one that others
+  `extends` goes deeper (`themes/shared/brand.json`). `lingxia theme new themes/<id>.json` starts one.
 - `lingxia build` checks every file in `themes/` and fails on any contrast miss.
 - `theme.light` / `theme.dark` are errors: colours come only from theme files.
 - Native chrome takes roles: around a page (navigation bar, tab bar, pull-to-refresh, transition
   floor) the roles of that page's theme; product chrome (desktop shell, capsule and its menu, side panel, browser bars) the host theme's.
-  `shell` is the ground around pages: only a host theme sets it, and left out it is derived from `canvas`.
+  `shell` is the ground around pages: only a host theme sets it, and left out it is computed from `canvas`.
   Without a host theme product chrome keeps its own colours and pages use the LingXia default.
 - `defaultAppearance` applies until the user picks a scheme
   ([product settings](../lxapp/core.md#product-settings)); an lxapp's own

@@ -11,6 +11,10 @@ packages/lingxia-view/src/generated/words.js text eol=lf
 packages/lingxia-view/messages/en.json text eol=lf
 packages/liuli/core/src/i18n/words.ts text eol=lf
 packages/liuli/core/messages/en.json text eol=lf
+# Generated too, and long: a pull request folds them.
+tools/lingxia-cli/schemas/*-theme.schema.json linguist-generated
+tools/lingxia-cli/src/theme/tailwind-names.json linguist-generated
+crates/lingxia-theme/packs/*.shipped.json linguist-generated
 # The CLI embeds its scaffold templates: the same bytes whichever OS built it.
 tools/lingxia-cli/templates/** text eol=lf
 tools/lingxia-cli/templates/**/*.bat -text

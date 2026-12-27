@@ -4,16 +4,13 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { Env, HapticKind, KeyCommandName, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
 export type LocatorRole =
-  | "button" | "link" | "heading" | "textbox" | "checkbox" | "switch" | "radio" | "radiogroup"
-  | "slider" | "img" | "list" | "listitem" | "dialog" | "alert" | "status" | "combobox"
-  | "menu" | "menuitem" | "progressbar" | "alertdialog" | "group" | "tooltip" | "tablist"
-  | "tab" | "tabpanel" | "toolbar" | "tree" | "treeitem" | "listbox" | "option"
-  | "menuitemcheckbox" | "menuitemradio";
+  | "button" | "link" | "textbox" | "checkbox" | "switch" | "slider"
+  | Exclude<Props["role"], "spinbutton" | undefined>;
 
 export type { ServedChannel, TestFile, ViewInput };
 

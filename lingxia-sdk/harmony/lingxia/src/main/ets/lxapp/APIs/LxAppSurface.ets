@@ -15,7 +15,7 @@ import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './surface/SurfaceWebDialogs';
-import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, NO_TOUCH, WHOLE_TOUCH } from '../AsideRegion';
+import { AsidePart, AsideRegionModel, AsideSlotPlan, AsideState, LayerFrame, NO_FRAME, WINDOW_FRAME } from '../AsideRegion';
 
 const DOMAIN = 0x0000;
 const TAG = 'LingXia.Surface';
@@ -872,19 +872,19 @@ function surfaceRenderState(layout: SurfaceLayoutConfig, isVisible: boolean, pag
   };
 }
 
-/** Where `SurfaceManager`'s mount takes touches; `LxAppNavigation` reads it under this name. */
-export const SURFACE_TOUCH_AREA_KEY = 'lxSurfaceTouchArea';
+/** Where `SurfaceManager`'s mount lies; `LxAppNavigation` reads it under this name. */
+export const SURFACE_FRAME_KEY = 'lxSurfaceFrame';
 
 @Component
 export struct SurfaceManager {
-  @State @Watch('publishTouchArea') private surfaces: SurfaceRenderState[] = [];
+  @State @Watch('publishFrame') private surfaces: SurfaceRenderState[] = [];
   @StorageProp('lxHostRoles') private rolesRevision: number = 0;
   /** Counts the scheme changes, for the strips to follow. */
   @State private appearanceRevision: number = 0;
   /** What the status bar and the notch cover of the screen's top. */
   @State private safeTop: number = 0;
   private stopSafeTop: () => void = () => {};
-  @StorageProp('lxAsideState') @Watch('publishTouchArea') private aside: AsideState = AsideRegionModel.emptyState();
+  @StorageProp('lxAsideState') @Watch('publishFrame') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
   private webDialogs: SurfaceWebDialogs = new SurfaceWebDialogs();
@@ -1108,8 +1108,9 @@ export struct SurfaceManager {
       .height(this.asideChildShown(surface) ? Math.max(1, this.aside.height - this.aside.contentTop) : 1)
       .backgroundColor(this.aside.colors.panel)
       .position({
-        x: this.asideChildShown(surface) ? this.aside.innerX : -10000,
-        y: this.asideChildShown(surface) ? this.aside.contentTop : -10000
+        // Alone it fills the mount; beside a window surface the mount is the window.
+        x: this.asideChildShown(surface) ? (this.hasVisibleSurface() ? this.aside.innerX : 0) : -10000,
+        y: this.asideChildShown(surface) ? (this.hasVisibleSurface() ? this.aside.contentTop : 0) : -10000
       })
       // Default, not Block: Block also keeps the touch from the child's own content.
       .hitTestBehavior(this.asideChildShown(surface) ? HitTestMode.Default : HitTestMode.None)
@@ -1461,17 +1462,17 @@ export struct SurfaceManager {
   }
 
   /**
-   * The mount's touch area, which `LxAppNavigation` applies: the whole window while a window
-   * surface shows, the panel's content while a side panel child shows, else none.
+   * The mount's frame, which `LxAppNavigation` applies: the whole window while a window surface
+   * shows, the panel's content while a side panel child shows, else none.
    */
-  private publishTouchArea(): void {
-    let area: Rectangle[] = NO_TOUCH;
+  private publishFrame(): void {
+    let frame: LayerFrame = NO_FRAME;
     if (this.hasVisibleSurface()) {
-      area = WHOLE_TOUCH;
+      frame = WINDOW_FRAME;
     } else if (this.surfaces.some((surface: SurfaceRenderState) => surface.isVisible && this.asideChildShown(surface))) {
-      area = AsideRegionModel.touchArea(this.aside, AsidePart.Child);
+      frame = AsideRegionModel.frame(this.aside, AsidePart.Child);
     }
-    AppStorage.setOrCreate<Rectangle[]>(SURFACE_TOUCH_AREA_KEY, area);
+    AppStorage.setOrCreate<LayerFrame>(SURFACE_FRAME_KEY, frame);
   }
 
   private hasVisibleSurface(): boolean {

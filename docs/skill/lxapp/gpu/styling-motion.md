@@ -31,21 +31,17 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 
 ## Theme
 
-- `theme.json` at the lxapp root gives the lxapp its own look: `{"name":"…","version":1,"accent":{"seed":"#…","derive":true}}`
-  derives every accent role from one colour; `appearance` may also set surfaces, lines, text and status colours
-  for light and dark, and `type`, `shape.radius`, `space.unit` and `motion` retune the steps (`type.family` `{sans, serif, mono}`: a declared face or `"system"`). Every other role
-  is derived to pass its contrast pairs.
-  Choose a `chart-N` you write for marks, not text: a `<text>` in it takes a readable step by itself.
+- `theme.json` at the lxapp root gives the lxapp its own look; `{ "accent": "#2563eb" }` is a whole theme. The
+  format: [theme.md](./theme.md).
 - Without a `theme.json`, pages use the host's theme ([`theme`](../../app/project.md#theme)), else the
-  LingXia default. `"extends": "<id>"` starts from a theme file beside it.
+  LingXia default.
 - An app for another product's host ships no `theme.json`: its own replaces the host's whole theme.
   `lingxia dev` takes the host's from the [template](../../cli/lingxia.md#template-host).
-- `lingxia build` checks every role pair in light, dark and high contrast and fails listing each pair that misses.
-- App-owned colours go in `colors` (≤32): `{"trend-up":{"light":"#…","dark":"#…","use":"text|graphic|fill","on":["surface"]}}`;
-  classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), and style values `app.<name>`.
+- A colour of the app's own in the theme gives role-shaped classes (`text-trend-up`, a fill's label
+  `text-on-<name>`) and style values `app.<name>`.
 - `theme/index.css` (optional) holds the lxapp's own `@theme`, `@utility` and `@font-face`; the build applies it
   to every page, and a page that imports it fails (`VIEW_CSS`). The build writes the theme's steps to
-  `.lingxia/theme/tokens.css`; `"names": "@liulidesign/core"` in `theme.json` adds Liuli's names, and
+  `.lingxia/theme/tokens.css`; an lxapp that depends on `@liulidesign/core` gets Liuli's names there too, and
   `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` gives the editor their completion.
 - A palette the host pushes wins over the theme. Host chrome around the page (bars, window floor) takes the page's palette.
 

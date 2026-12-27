@@ -24,6 +24,7 @@ import { endWebDocument, leaveWebDocument, loadWebDocument } from '../../WebDocu
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { backInSurface } from './SurfaceBack';
+import { backClosesKeyboard } from '../../../view/SoftKeyboard';
 import type { SurfaceLayoutConfig } from './SurfaceModel';
 import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, SurfaceCloseButton } from './SurfaceChrome';
 import { SurfaceWebDialogHost, SurfaceWebDialogs } from './SurfaceWebDialogs';
@@ -276,6 +277,9 @@ struct LingXiaFloatSurfacePage {
   }
 
   onBackPress(): boolean {
+    if (backClosesKeyboard(this.getUIContext())) {
+      return true;
+    }
     const layout = this.layout;
     const close = (): void => FloatSurfaceWindowManager.requestClose(this.lxFloatKey, 'user');
     if (layout !== null && !backInSurface(layout, close)) {

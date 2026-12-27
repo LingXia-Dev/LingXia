@@ -35,7 +35,7 @@ import {
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
-import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme, appColorClashes } from './tailwind.mjs';
+import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
 import { nearestSupported, wrongPropHint } from './suggest.mjs';
 import { componentPropProblems } from './component-props.mjs';
@@ -1241,16 +1241,13 @@ function packageRelative(root, line) {
 }
 
 /**
- * The colors the lxapp's `theme.json` names, with `on-<name>` for each fill's label: their class
- * names, their `@theme`, and each name that a color utility already completes.
+ * The app's own colors, with `on-<name>` for each fill's label: their class names and their `@theme`.
+ * `looks` is what the lxapp's theme makes of each color, own ones as `app.<name>`.
  */
-async function appColorNames(root) {
-  const path = join(root, 'theme.json');
-  const colors = existsSync(path) ? JSON.parse(await readFile(path, 'utf8')).colors ?? {} : {};
-  const list = Object.entries(colors).flatMap(([name, color]) => color?.use === 'fill' ? [name, `on-${name}`] : [name]);
-  const problems = (await appColorClashes(list))
-    .map(({ name, utility }) => `theme.json: VIEW_COLOR: color ${name} would make ${utility}, which Tailwind already defines; rename it`);
-  return { list, names: new Set(list), theme: appColorTheme(list), problems };
+function appColorNames(looks) {
+  const list = Object.keys(Object.values(looks ?? {})[0] ?? {})
+    .filter(name => name.startsWith('app.')).map(name => name.slice('app.'.length));
+  return { list, names: new Set(list), theme: appColorTheme(list) };
 }
 
 /**
@@ -1450,8 +1447,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   // Every page's authoring problems are collected, so one build names all of them.
   const inputs = {}, warnings = [], failures = [];
   if (languages !== undefined && !Array.isArray(languages)) throw TypeError('buildPages: `languages` is the lxapp\'s declared languages');
-  const appColors = await appColorNames(root);
-  if (appColors.problems.length) failures.push(appColors.problems.join('\n'));
+  const appColors = appColorNames(looks);
   // A problem in a file several pages share is listed under the first of them; one that names no
   // file is its page's own.
   const told = new Set();

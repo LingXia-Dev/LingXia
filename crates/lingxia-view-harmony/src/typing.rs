@@ -2,9 +2,10 @@
 //! focused editor, what it types as the session's edits, and how what waited is played back.
 use lingxia_view::interaction::ime::{Keyboard, ReturnKey};
 use lingxia_view::interaction::view::Key;
-use lingxia_view::session::host::CaretState;
+use lingxia_view::session::host::{CaretState, MenuAction};
 use lingxia_view::text::caret::{CaretKey, motions};
 use serde_json::{Value, json};
+use std::ops::Range;
 
 /// What the input method sees of the focused editor.
 #[derive(Clone, Debug)]
@@ -21,6 +22,10 @@ pub(crate) struct Mirror {
     pub(crate) in_flight: u32,
     /// The core answers where one of them put the caret; until then it is not known here.
     pub(crate) moved: bool,
+    /// The clipboard is being asked; one of `in_flight` until it answers or the wait ends.
+    asking: bool,
+    /// Tells one question to the clipboard from the ones before it.
+    asked: u64,
     pub(crate) keyboard: Keyboard,
     pub(crate) return_key: ReturnKey,
     pub(crate) secure: bool,
@@ -88,6 +93,8 @@ impl Mirror {
             composition: None,
             in_flight: 0,
             moved: false,
+            asking: false,
+            asked: 0,
             keyboard: Keyboard::Text,
             return_key: ReturnKey::Done,
             secure: false,
@@ -132,12 +139,66 @@ impl Mirror {
         self.in_flight = self.in_flight.saturating_sub(1);
         let state = &reply["state"];
         let ours = reply["token"].as_u64() == Some(self.token) && state.is_object();
-        if self.in_flight > 0 || !ours {
+        if self.in_flight > 0 {
+            return false;
+        }
+        if !ours {
+            self.moved = false;
             return false;
         }
         let (moved, typed) = (self.moved, std::mem::take(&mut self.text));
         self.take_state(state);
         moved || self.text != typed
+    }
+
+    /// The clipboard is asked: what is typed waits for the answer. The number names the question.
+    pub(crate) fn ask_clipboard(&mut self) -> u64 {
+        self.asked += 1;
+        self.asking = true;
+        self.moved = true;
+        self.in_flight += 1;
+        self.asked
+    }
+
+    /// Ends the wait for question `asked`, or for whichever is open; false when none is.
+    pub(crate) fn stop_asking(&mut self, asked: Option<u64>) -> bool {
+        if !self.asking || asked.is_some_and(|asked| asked != self.asked) {
+            return false;
+        }
+        self.asking = false;
+        self.moved = false;
+        self.in_flight = self.in_flight.saturating_sub(1);
+        true
+    }
+
+    /// The clipboard's answer to a paste, which still counts once the wait for it ended.
+    pub(crate) fn pasted(&mut self, asked: u64, clipboard: Clipboard) -> Next {
+        self.stop_asking(Some(asked));
+        match clipboard {
+            Clipboard::Text(text) => {
+                self.moved = true;
+                self.in_flight += 1;
+                // The core inserts it unless the page's `onPaste` does something else with it.
+                Next::Ask(
+                    json!({"op": "paste", "identity": self.identity, "token": self.token, "text": text, "plain": false}),
+                )
+            }
+            // The bar has the system's paste button.
+            Clipboard::Withheld => Next::Bar,
+            Clipboard::Empty => Next::Nothing,
+        }
+    }
+
+    /// The clipboard's answer to a cut: `text` goes once it is there, if it is still selected.
+    pub(crate) fn cut(&mut self, asked: u64, text: String, clipboard: Clipboard) -> Next {
+        self.stop_asking(Some(asked));
+        if String::from_utf16_lossy(&self.text[self.selected()]) == text
+            && clipboard == Clipboard::Text(text)
+        {
+            Next::Edits(remove_selected(self))
+        } else {
+            Next::Nothing
+        }
     }
 
     pub(crate) fn caret(&self) -> CaretState {
@@ -153,7 +214,12 @@ impl Mirror {
     }
 
     pub(crate) fn caret_at(&self) -> usize {
-        (self.anchor.min(self.focus) as usize).min(self.text.len())
+        self.selected().start
+    }
+
+    pub(crate) fn selected(&self) -> Range<usize> {
+        let at = |offset: u32| (offset as usize).min(self.text.len());
+        at(self.anchor.min(self.focus))..at(self.anchor.max(self.focus))
     }
 
     pub(crate) fn boundary(&self, offset: i32) -> bool {
@@ -189,7 +255,8 @@ pub(crate) enum Typed {
         start: i32,
         end: i32,
     },
-    SelectAll,
+    /// From the bar, a Ctrl key or the input method's own buttons.
+    Menu(MenuAction),
     /// Text the input method is composing in the editor of edit token `editor`.
     Preview {
         editor: u64,
@@ -203,24 +270,114 @@ pub(crate) enum Typed {
 }
 
 impl Press {
-    /// What the system does in an editor with a key it never gets, the page having taken it.
+    /// What the key does in an editor: a Ctrl key's command, or what the system does with a key
+    /// it never gets, the page having taken it.
     pub(crate) fn typed(&self, multiline: bool) -> Option<Typed> {
         Some(match self.key? {
             Key::Activate | Key::Confirm if self.shift && multiline => Typed::Insert("\n".into()),
             Key::Activate | Key::Confirm => Typed::Enter,
             Key::Char(typed) => Typed::Insert(typed.into()),
             Key::Space => Typed::Insert(" ".into()),
-            Key::Mod('A') => Typed::SelectAll,
+            Key::Mod('A') => Typed::Menu(MenuAction::SelectAll),
+            Key::Mod('C') => Typed::Menu(MenuAction::Copy),
+            Key::Mod('X') => Typed::Menu(MenuAction::Cut),
+            Key::Mod('V') => Typed::Menu(MenuAction::Paste),
+            Key::Mod('Z') => Typed::Menu(MenuAction::Undo),
+            Key::Mod('Y') | Key::ModShift('Z') => Typed::Menu(MenuAction::Redo),
             _ => return None,
         })
     }
 }
 
-/// What typed input asks of the core.
+/// The input method's own editing buttons (`InputMethod_ExtendAction`).
+pub(crate) fn extended(action: i32) -> Option<MenuAction> {
+    Some(match action {
+        0 => MenuAction::SelectAll,
+        3 => MenuAction::Cut,
+        4 => MenuAction::Copy,
+        5 => MenuAction::Paste,
+        _ => return None,
+    })
+}
+
+/// What typed input asks of the core, and of the clipboard.
 pub(crate) enum Asks {
     Edits(Vec<Value>),
     Submit,
+    Copy(String),
+    /// The clipboard answers both later: [`Mirror::cut`], [`Mirror::pasted`].
+    Cut(String),
+    Paste,
     Nothing,
+}
+
+/// What follows the clipboard's answer.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Next {
+    Ask(Value),
+    Edits(Vec<Value>),
+    Bar,
+    Nothing,
+}
+
+/// Whether what is typed now has to wait: another editor is on its way, or only the core or the
+/// clipboard knows the text it would meet.
+pub(crate) fn unsettled(focusing: bool, field: Option<&Mirror>) -> bool {
+    focusing || field.is_some_and(|field| field.moved)
+}
+
+/// Whether what the input method typed for an editor of page `from` still has its place there. It
+/// goes to no other page: `connected` has the input method, or `focusing` is about to take it.
+pub(crate) fn reaches(from: i64, connected: Option<i64>, focusing: Option<i64>) -> bool {
+    focusing.or(connected).is_none_or(|page| page == from)
+}
+
+/// Whether the focused editor of `page` connects: its page has the input method already, or it
+/// `raises` the keyboard and was not `let_go`, which a frame drawn before may not show yet.
+pub(crate) fn takes(page: i64, connected: Option<i64>, raises: bool, let_go: bool) -> bool {
+    connected == Some(page) || raises && !let_go
+}
+
+/// What the clipboard holds after it was read or written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Clipboard {
+    Text(String),
+    /// It holds text, and the system hands it over only after a press of its own paste button.
+    Withheld,
+    Empty,
+}
+
+impl Clipboard {
+    /// `offered`: the clipboard says it holds text; `text`: what it handed over.
+    pub fn read(offered: bool, text: String) -> Self {
+        match (text.is_empty(), offered) {
+            (false, _) => Self::Text(text),
+            (true, true) => Self::Withheld,
+            (true, false) => Self::Empty,
+        }
+    }
+}
+
+/// What an editor's bar points at: the lines selected, or the caret, as far as they are in view.
+pub(crate) fn bar_anchor(
+    selection: &[[f32; 4]],
+    caret: [f32; 4],
+    [left, top, width, height]: [f32; 4],
+) -> [f32; 4] {
+    let lines = if selection.is_empty() {
+        std::slice::from_ref(&caret)
+    } else {
+        selection
+    };
+    let edge = |side: fn(&[f32; 4]) -> f32, pick: fn(f32, f32) -> f32| {
+        lines.iter().map(side).reduce(pick).unwrap_or_default()
+    };
+    let x = |at: f32| at.clamp(left, left + width);
+    let y = |at: f32| at.clamp(top, top + height);
+    let (from_x, from_y) = (x(edge(|r| r[0], f32::min)), y(edge(|r| r[1], f32::min)));
+    let to_x = x(edge(|r| r[0] + r[2], f32::max));
+    let to_y = y(edge(|r| r[1] + r[3], f32::max));
+    [from_x, from_y, to_x - from_x, to_y - from_y]
 }
 
 /// A caret key: the core moves, extends or deletes on the lines it drew.
@@ -242,6 +399,16 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
         Typed::Enter if m.multiline && m.return_key == ReturnKey::Newline => insert(m, "\n"),
         Typed::Enter => return Asks::Submit,
         Typed::Insert(text) => insert(m, &text),
+        Typed::Delete { .. } if m.anchor != m.focus => remove_selected(m),
+        // One key press, which takes a whole character: the count is in UTF-16 units.
+        Typed::Delete {
+            before: 1,
+            after: 0,
+        } => go(m, CaretKey::Backspace, false, false),
+        Typed::Delete {
+            before: 0,
+            after: 1,
+        } => go(m, CaretKey::Delete, false, false),
         Typed::Delete { before, after } => {
             let caret = m.caret_at();
             let from = caret.saturating_sub(before.max(0) as usize);
@@ -259,14 +426,7 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
             select_edits(m, start as u32, end as u32)
         }
         Typed::Select { .. } => return Asks::Nothing,
-        Typed::SelectAll => {
-            let end = m.text.len() as u32;
-            let mut edits = select_edits(m, 0, end);
-            // The core knows how long the text is behind a deletion it has not answered.
-            edits.pop();
-            edits.push(json!({"op": "selectAll"}));
-            edits
-        }
+        Typed::Menu(action) => return command(m, action),
         Typed::Preview {
             text, start, end, ..
         } => compose(m, &text, start, end),
@@ -275,6 +435,46 @@ pub(crate) fn take(m: &mut Mirror, input: Typed) -> Asks {
             vec![json!({"op": "finishComposition"})]
         }
     })
+}
+
+fn command(m: &mut Mirror, action: MenuAction) -> Asks {
+    match action {
+        MenuAction::Copy | MenuAction::Cut => {
+            let selected = &m.text[m.selected()];
+            if m.secure || selected.is_empty() {
+                return Asks::Nothing;
+            }
+            let text = String::from_utf16_lossy(selected);
+            if action == MenuAction::Cut {
+                Asks::Cut(text)
+            } else {
+                Asks::Copy(text)
+            }
+        }
+        MenuAction::Paste => Asks::Paste,
+        MenuAction::SelectAll => {
+            let end = m.text.len() as u32;
+            let mut edits = select_edits(m, 0, end);
+            // The core knows how long the text is behind a deletion it has not answered.
+            edits.pop();
+            edits.push(json!({"op": "selectAll"}));
+            Asks::Edits(edits)
+        }
+        MenuAction::Undo | MenuAction::Redo => {
+            m.moved = true;
+            let undo = action == MenuAction::Undo;
+            Asks::Edits(vec![json!({"op": if undo { "undo" } else { "redo" }})])
+        }
+    }
+}
+
+fn remove_selected(m: &mut Mirror) -> Vec<Value> {
+    let mut edits = Vec::new();
+    if m.composition.take().is_some() {
+        edits.push(json!({"op": "finishComposition"}));
+    }
+    edits.extend(insert(m, ""));
+    edits
 }
 
 /// Plays back what waited. `next` gives the next input and the edit token of the editor

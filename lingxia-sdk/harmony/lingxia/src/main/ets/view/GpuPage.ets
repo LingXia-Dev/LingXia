@@ -9,9 +9,10 @@ import { Lingxia } from '../app/Lingxia';
 import {
   GpuAutofillField, GpuClipMount, GpuFeedback, GpuPageModel, GpuRecovery, GpuSelectionHandles, GpuWebViewMount,
 } from './GpuPages';
-import { GpuFrameTextMenu, GpuFrameTextMenuTargetKinds } from './generated/GpuFrame';
+import { GpuFrameTextMenu } from './generated/GpuFrame';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { closedByBack } from './SoftKeyboard';
 import { LingXiaWebView } from '../lxapp/LingXiaWebView';
 import { WebViewInfo, WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect, sampleFacts } from './GpuEnvironment';
@@ -34,6 +35,7 @@ import {
   gpuPageAutofillText,
   gpuPageAutofillSubmit,
   gpuPageAutofillBlurred,
+  gpuPageKeyboardReturns,
   getDisplayLanguage,
 } from 'liblingxia.so';
 
@@ -84,6 +86,7 @@ struct GpuAutofillProxy {
    *  so its current state is read from the page; see `field`. */
   fieldId: string = '';
   onFocused: () => void = () => {};
+  onLeft: () => void = () => {};
   /** What the input shows. While it has the focus, what is typed and filled into it leads: a
    *  frame still showing the field's older value must not overwrite a keystroke. */
   @State text: string = '';
@@ -141,6 +144,7 @@ struct GpuAutofillProxy {
       })
       .onBlur(() => {
         this.holds = false;
+        this.onLeft();
         this.apply(this.field()?.value ?? this.text);
         // A blur the core asked for has already cleared the field's focus.
         if (this.field()?.focused === true) {
@@ -172,12 +176,33 @@ const MENU_LABELS: Resource[] = [$r('app.string.lx_text_menu_cut'), $r('app.stri
 /** Text menu height and its gap to the selection, vp. */
 const MENU_HEIGHT = 40;
 const MENU_GAP = 8;
+/** To the page's sides, vp: the side panel's divider reaches this far over the page, and a paste
+ *  button under it is refused. */
+const MENU_SIDE = 12;
+const PASTE = 'paste';
+
+enum PastePlace {
+  /** In the bar with the other actions. */
+  BAR,
+  /** In a row of the page's own above the keyboard, where nothing floats, while the bar is open. */
+  ROW,
+  /** Nowhere: Ctrl+V and the keyboard's own Paste remain. */
+  NONE
+}
+
+/** The system lets the page read the clipboard only after a press of its own button, and it judges
+ *  where that button stands. */
+class PasteEntry {
+  static readonly place: PastePlace = PastePlace.BAR;
+}
 /** A handle's knob radius, and the touch target around it, vp. */
 const KNOB = 7;
 // Window stop/start lines sit with the container's in the device log.
 const LOG_DOMAIN = 0x0000;
 const LOG_TAG = 'LingXia.Container';
 const HANDLE_TOUCH = 40;
+/** How long the keyboard may take to come back as another kind, ms. */
+const KEYBOARD_CHANGE_MS = 500;
 
 interface GpuWebEntry {
   webTag: string;
@@ -435,7 +460,10 @@ export struct GpuPage {
   private onKeyboardShown: ((info: window.KeyboardInfo) => void) | null = null;
   private onKeyboardHidden: ((info: window.KeyboardInfo) => void) | null = null;
   /** The top of the keyboard panel on screen, device pixels; `null` while it is hidden. */
-  private keyboardTop: number | null = null;
+  @State keyboardTop: number | null = null;
+  /** The keyboard is away between two fields: a finger on its keys must not press the page. */
+  @State keyboardChanges: boolean = false;
+  private keyboardChange: number = -1;
   /** Set once the page goes, so a window lookup still in flight subscribes nothing. */
   private gone: boolean = false;
   /** The newest system configuration (font size, appearance) and the subscription that brings it. */
@@ -451,6 +479,7 @@ export struct GpuPage {
   @State menuWidth: number = 0;
   /** The page's size, vp, for keeping the menu on screen. */
   @State pageWidth: number = 0;
+  @State pageHeight: number = 0;
   /** Bumped when child WebView controllers attach or detach so `renderableWebEntries` refreshes. */
   @State childWebRev: number = 0;
   private webViewUiCallback: (action: string, info: WebViewInfo) => void = (_action: string, info: WebViewInfo) => {
@@ -510,8 +539,8 @@ export struct GpuPage {
       setTimeout(() => this.focusProxy(id, 0), 0);
       return;
     }
-    if (this.autofillHolds) {
-      this.autofillHolds = false;
+    if (this.autofillHolder !== null) {
+      this.autofillHolder = null;
       context.getFocusController().clearFocus();
     }
     if (this.avoidBefore !== null) {
@@ -531,8 +560,8 @@ export struct GpuPage {
       hilog.warn(0x0000, 'LingXia', `autofill save request failed: ${JSON.stringify(e)}`);
     }
   };
-  /** A proxy has the window's focus. */
-  private autofillHolds: boolean = false;
+  /** The field whose proxy has the window's focus. */
+  private autofillHolder: string | null = null;
   /** The window's keyboard avoidance while a proxy holds the keyboard; null otherwise. */
   private avoidBefore: KeyboardAvoidMode | null = null;
 
@@ -582,14 +611,24 @@ export struct GpuPage {
       };
       // Both fire again when the panel changes height: a candidate row, another input method.
       const onKeyboardShown = (info: window.KeyboardInfo): void => {
+        this.endKeyboardChange();
         this.keyboardTop = info.endRect.height > 0 ? info.endRect.top : null;
         hilog.info(LOG_DOMAIN, LOG_TAG,
           `gpu keyboard panel token=${this.page.token} top=${info.endRect.top} height=${info.endRect.height}`);
         this.remeasure();
       };
-      const onKeyboardHidden = (_info: window.KeyboardInfo): void => {
+      const hidden = (): void => {
+        this.endKeyboardChange();
         this.keyboardTop = null;
         this.remeasure();
+      };
+      const onKeyboardHidden = (_info: window.KeyboardInfo): void => {
+        if (closedByBack() || !gpuPageKeyboardReturns(this.page.token)) {
+          hidden();
+        } else if (!this.keyboardChanges) {
+          this.keyboardChanges = true;
+          this.keyboardChange = setTimeout(hidden, KEYBOARD_CHANGE_MS);
+        }
       };
       this.onAvoidArea = onAvoidArea;
       this.onWindowVisible = onWindowVisible;
@@ -606,6 +645,11 @@ export struct GpuPage {
       }
       this.remeasure();
     });
+  }
+
+  private endKeyboardChange(): void {
+    clearTimeout(this.keyboardChange);
+    this.keyboardChanges = false;
   }
 
   private ownWindow(): window.Window | undefined {
@@ -630,6 +674,7 @@ export struct GpuPage {
       this.environment = -1;
     }
     this.gone = true;
+    this.endKeyboardChange();
     // A replacement component may already have set its own.
     if (this.page.keyboardFocus === this.keyboardFocus) {
       this.page.keyboardFocus = null;
@@ -876,42 +921,104 @@ export struct GpuPage {
       .hitTestBehavior(HitTestMode.None)
   }
 
-  /** Static-text menus only: an editor's actions run through its input connection, not here. */
-  private menuShown(): GpuFrameTextMenu | null {
-    const menu = this.page.textMenu;
-    return menu !== null && menu.target.kind === GpuFrameTextMenuTargetKinds.TEXT ? menu : null;
+  /** Where the page ends or the keyboard begins, page vp. */
+  private openBottom(): number {
+    return this.keyboardTop === null ? this.pageHeight
+      : Math.min(this.pageHeight, px2vp(this.keyboardTop - this.rect.y));
   }
 
-  /** Above the selection, or below it when the top inset leaves no room; kept on the page. */
+  private pasteInRow(menu: GpuFrameTextMenu): boolean {
+    return PasteEntry.place === PastePlace.ROW && menu.actions.indexOf(PASTE) >= 0;
+  }
+
+  private barActions(menu: GpuFrameTextMenu): string[] {
+    return menu.actions.filter((action: string) => MENU_ACTIONS.indexOf(action) >= 0
+      && (action !== PASTE || PasteEntry.place === PastePlace.BAR));
+  }
+
+  /** Above the selection, below it when the top inset leaves no room, over it when it fills the
+   *  page; kept on the page. */
   private menuPosition(menu: GpuFrameTextMenu): Position {
     const x = menu.anchor[0], y = menu.anchor[1], width = menu.anchor[2], height = menu.anchor[3];
     const top = px2vp(this.chromeInsets[0]);
     const above = y - MENU_GAP - MENU_HEIGHT;
-    const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, 8), Math.max(this.pageWidth - this.menuWidth - 8, 8));
-    return { x: left, y: above >= top ? above : y + height + MENU_GAP };
+    const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, MENU_SIDE),
+      Math.max(this.pageWidth - this.menuWidth - MENU_SIDE, MENU_SIDE));
+    const below = y + height + MENU_GAP;
+    const fits = below + MENU_HEIGHT <= this.openBottom();
+    return { x: left, y: above >= top ? above : fits ? below : top + MENU_GAP };
   }
 
   private menuContains(menu: GpuFrameTextMenu, x: number, y: number): boolean {
+    if (this.pasteInRow(menu) && y >= this.openBottom() - MENU_HEIGHT) {
+      return true;
+    }
     const at = this.menuPosition(menu);
     const left = Number(at.x), top = Number(at.y);
     return x >= left && x <= left + this.menuWidth && y >= top && y <= top + MENU_HEIGHT;
   }
 
+  private menuColor(): ResourceColor {
+    return this.page.chrome?.dark ? '#2C2E33' : Color.White;
+  }
+
+  private menuTextColor(): ResourceColor {
+    return this.page.chrome?.dark ? Color.White : '#202226';
+  }
+
+  /** The system refuses a button it finds hard to read or covered, so it has the bar's own opaque
+   *  colours and nothing over it. */
+  @Builder
+  pasteButton() {
+    PasteButton({ text: PasteDescription.PASTE, buttonType: ButtonType.Normal })
+      .fontSize(14)
+      .fontWeight(FontWeight.Normal)
+      .fontColor(this.menuTextColor())
+      .backgroundColor(this.menuColor())
+      .padding({ left: 12, right: 12 })
+      .height(MENU_HEIGHT)
+      .borderRadius(MENU_HEIGHT / 2)
+      .onClick((_: ClickEvent, result: PasteButtonOnClickResult) => {
+        if (result === PasteButtonOnClickResult.SUCCESS) {
+          gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(PASTE));
+        } else {
+          hilog.warn(LOG_DOMAIN, LOG_TAG, 'the system refused the paste button');
+        }
+      })
+  }
+
+  /** Shown when the bar must not hold the system's paste button. */
+  @Builder
+  pasteRow() {
+    Row() {
+      this.pasteButton()
+    }
+    .width('100%')
+    .height(MENU_HEIGHT)
+    .justifyContent(FlexAlign.End)
+    .backgroundColor(this.menuColor())
+    .position({ x: 0, y: this.openBottom() - MENU_HEIGHT })
+  }
+
   @Builder
   textMenu(menu: GpuFrameTextMenu) {
     Row() {
-      ForEach(menu.actions.filter((action: string) => MENU_ACTIONS.indexOf(action) >= 0), (action: string) => {
-        Text(MENU_LABELS[MENU_ACTIONS.indexOf(action)])
-          .fontSize(14)
-          .fontColor(this.page.chrome?.dark ? Color.White : '#202226')
-          .padding({ left: 12, right: 12 })
-          .height(MENU_HEIGHT)
-          .onClick(() => gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(action)))
+      ForEach(this.barActions(menu), (action: string) => {
+        if (action === PASTE) {
+          this.pasteButton()
+        } else {
+          Text(MENU_LABELS[MENU_ACTIONS.indexOf(action)])
+            .fontSize(14)
+            .fontColor(this.menuTextColor())
+            .padding({ left: 12, right: 12 })
+            .height(MENU_HEIGHT)
+            .onClick(() => gpuPageTextMenuAction(this.page.token, MENU_ACTIONS.indexOf(action)))
+        }
       }, (action: string) => action)
     }
     .height(MENU_HEIGHT)
     .borderRadius(MENU_HEIGHT / 2)
-    .backgroundColor(this.page.chrome?.dark ? '#2C2E33' : Color.White)
+    .backgroundColor(this.menuColor())
     .shadow(ShadowStyle.OUTER_DEFAULT_SM)
     .position(this.menuPosition(menu))
     .onAreaChange((_: Area, area: Area) => {
@@ -1008,7 +1115,17 @@ export struct GpuPage {
         ContentSlot(this.page.content)
       }
       ForEach(this.page.autofill, (field: GpuAutofillField) => {
-        GpuAutofillProxy({ page: this.page, fieldId: field.id, onFocused: () => { this.autofillHolds = true; } })
+        GpuAutofillProxy({
+          page: this.page,
+          fieldId: field.id,
+          onFocused: () => { this.autofillHolder = field.id; },
+          // By then another page may have the focus, which is not this one's to clear.
+          onLeft: () => {
+            if (this.autofillHolder === field.id) {
+              this.autofillHolder = null;
+            }
+          }
+        })
       }, (field: GpuAutofillField) => field.id)
       if (!this.page.revealed || this.page.holdSurface) {
         Column()
@@ -1032,8 +1149,21 @@ export struct GpuPage {
           }
         }, (end: number[] | null, which: number) => `${which}:${end?.join(',') ?? ''}`)
       }
-      if (this.menuShown() !== null) {
-        this.textMenu(this.menuShown() as GpuFrameTextMenu)
+      // Keyed as the feedback is: another selection moves the bar and may change its actions.
+      ForEach(this.page.textMenu !== null ? [this.page.textMenu] : [], (menu: GpuFrameTextMenu) => {
+        if (this.barActions(menu).length > 0) {
+          this.textMenu(menu)
+        }
+        if (this.pasteInRow(menu)) {
+          this.pasteRow()
+        }
+      }, (menu: GpuFrameTextMenu) => `${menu.actions.join(',')}@${menu.anchor.join(',')}`)
+      if (this.keyboardChanges) {
+        Column()
+          .width('100%')
+          .height(Math.max(0, this.pageHeight - this.openBottom()))
+          .position({ x: 0, y: this.openBottom() })
+          .hitTestBehavior(HitTestMode.Block)
       }
       // Keyed by panel: a new one gets new nodes, so its areas and presses are its own.
       ForEach(this.page.recovery !== null ? [this.page.recovery] : [], (recovery: GpuRecovery) => {
@@ -1045,7 +1175,7 @@ export struct GpuPage {
     .height('100%')
     .onTouch((event: TouchEvent) => {
       // A touch outside the menu closes it, as the system's floating menus do.
-      const menu = this.menuShown();
+      const menu = this.page.textMenu;
       const touch = event.touches[0];
       if (event.type === TouchType.Down && menu !== null && touch !== undefined
         && !this.menuContains(menu, this.pagePoint(touch)[0], this.pagePoint(touch)[1])) {
@@ -1066,6 +1196,7 @@ export struct GpuPage {
         this.page.origin = [x, y];
       }
       this.pageWidth = Number(area.width);
+      this.pageHeight = Number(area.height);
       this.trackOnScreen();
       this.remeasure();
     })

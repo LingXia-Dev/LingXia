@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { decode } from './support/wire.mjs';
-import { h, prepare, commit, reset, dispatch, useLocal, useElement, useCanvas } from '../src/internal.js';
+import { h, List, listTag, prepare, prepareWindows, commit, discard, reset, dispatch, useLocal, useElement, useCanvas } from '../src/internal.js';
 import { takeReveals } from '../src/runtime/reveal.js';
 
 beforeEach(() => reset());
@@ -49,6 +49,85 @@ test('a handle whose element left does nothing and says so once in dev', () => {
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /VIEW_REF: focus\(\) on the useElement handle .* did nothing: its element is not on the page/);
   } finally { delete globalThis.__lingxiaWarn; }
+});
+
+test('a keyed row detaches its element outside the window and loses its handle only when its key leaves', () => {
+  let items = ['a', 'b', 'c'];
+  const handles = new Map();
+  const view = () => h(List, { items, getKey: String, renderItem: key => {
+    const ref = useElement();
+    handles.set(key, ref);
+    return h('view', {}, h('view', { ref, id: key, 'data-testid': key }));
+  } });
+  const first = render(view), a = handles.get('a');
+  const id = first.find(node => node.tag === 'list').props.listId;
+  const at = start => ({ [id]: { start, end: start + 1, leading: start * 40, trailing: (items.length - start - 1) * 40 } });
+  const layout = byId(first, 'a').props.onLayout;
+  prepareWindows(at(1)); discard();
+  a.reveal();
+  assert.equal(takeReveals(), '["a"]');
+  prepareWindows(at(1)); commit();
+  a.reveal();
+  assert.equal(takeReveals(), '[]');
+  assert.equal(dispatch(layout, '{"width":80,"height":40}'), false);
+  assert.equal(a.box, null);
+  const back = decode(prepareWindows(at(0))); commit();
+  assert.equal(handles.get('a'), a);
+  assert.equal(dispatch(byId(back, 'a').props.onLayout, '{"width":90,"height":40}'), true);
+  assert.equal(a.box.width, 90);
+  a.reveal();
+  assert.equal(takeReveals(), '["a"]');
+
+  prepareWindows(at(1)); commit();
+  items = ['c', 'b']; render(view);
+  items = ['a', 'b', 'c']; render(view);
+  prepareWindows(at(0)); commit();
+  assert.notEqual(handles.get('a'), a);
+  a.reveal();
+  assert.equal(takeReveals(), '[]');
+  handles.get('a').reveal();
+  assert.equal(takeReveals(), '["a"]');
+});
+
+test('only a committed window can transfer a page handle, and a pinned row still owns it', () => {
+  let handle;
+  render(() => {
+    handle = useElement();
+    return h(listTag, { count: 2, row: i => h('view', { id: `row-${i}`, ref: handle }) });
+  });
+  const next = { start: 1, end: 2, leading: 40, trailing: 0 };
+  assert.throws(() => prepareWindows({ root: { ...next, pinned: 0, pinnedSpacer: 0 } }), /VIEW_REF/);
+  prepareWindows({ root: next }); discard();
+  handle.reveal();
+  assert.equal(takeReveals(), '["row-0"]');
+  prepareWindows({ root: next }); commit();
+  handle.reveal();
+  assert.equal(takeReveals(), '["row-1"]');
+});
+
+test('a page handle drops focus with its virtual row, including a memoized child', () => {
+  let handle;
+  function Field() { return h('button', { ref: handle, id: 'field', 'data-testid': 'field', onClick() {} }, 'Edit'); }
+  const view = () => {
+    handle = useElement();
+    return h(listTag, { count: 100, row: i => i === 0 ? h(Field, {}) : h('text', {}, String(i)) });
+  };
+  const at = start => ({ root: { start, end: start + 1, leading: start * 40, trailing: (99 - start) * 40 } });
+  render(view);
+  handle.focus();
+  const focused = byId(render(view), 'field').props;
+  assert.equal(focused.focusRequest, 1);
+  handle.focus();
+  prepareWindows(at(50)); commit();
+  handle.reveal();
+  assert.equal(takeReveals(), '[]');
+  const back = byId(decode(prepareWindows(at(0))), 'field').props; commit();
+  assert.equal(back.focusRequest, undefined);
+  assert.notEqual(back.onLayout, focused.onLayout);
+  handle.reveal();
+  assert.equal(takeReveals(), '["field"]');
+  handle.focus();
+  assert.ok(byId(render(view), 'field').props.focusRequest > focused.focusRequest);
 });
 
 test('ref takes a handle of its element\'s kind, on one element', () => {

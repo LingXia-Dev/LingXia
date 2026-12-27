@@ -792,14 +792,11 @@ mod tests {
     }
 
     #[test]
-    fn a_pressed_on_switch_in_the_showcase_green_deepens_in_light_and_dark() {
+    fn a_pressed_on_switch_in_a_green_accent_deepens_in_light_and_dark() {
         use lingxia_theme::{Appearance, Prefs, Role};
-        let pack = lingxia_theme::complete(
-            serde_json::from_str(include_str!(
-                "../../../../examples/lingxia-showcase/lxapp/theme.json"
-            ))
-            .unwrap(),
-        );
+        // What the CLI ships for a theme that is only this accent.
+        let green = r##"{ "name": "green", "version": 1, "accent": { "seed": "#0f9d58", "derive": true } }"##;
+        let pack = lingxia_theme::complete(serde_json::from_str(green).unwrap());
         // A track has no label: whatever its solid's label needs, pressed is darker.
         let luminance = |[r, g, b, _]: [u8; 4]| {
             0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b)

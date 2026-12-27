@@ -2651,12 +2651,9 @@ mod tests {
         .unwrap();
         assert_eq!(dev, key);
 
-        let theme = tempfile::NamedTempFile::new().unwrap();
-        fs::write(
-            theme.path(),
-            r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
-        )
-        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let theme = dir.path().join("harbor.json");
+        fs::write(&theme, r##"{ "accent": "#0067DF" }"##).unwrap();
         let differing = |change: &dyn Fn(&mut DevExecuteOptions)| {
             let mut changed = options();
             change(&mut changed);
@@ -2673,7 +2670,7 @@ mod tests {
             differing(&|o| o.device = Some("redmi".into())),
             differing(&|o| o.env_version = Some("prod".into())),
             differing(&|o| o.mock = Some(lingxia_control_protocol::mock::MockMode::All)),
-            differing(&|o| o.host_theme = Some(theme.path().display().to_string())),
+            differing(&|o| o.host_theme = Some(theme.display().to_string())),
             differing(&|o| o.headless = true),
             differing(&|o| o.installed = Some(InstalledHost { launch: true })),
             differing(&|o| o.installed = Some(InstalledHost { launch: false })),

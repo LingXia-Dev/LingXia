@@ -1,7 +1,7 @@
 //! Which place in a theme file decides a color, so a problem can be traced to the file to edit.
 
 use crate::generated::Role;
-use crate::{AppColor, ColorUse, Colors, Pack, Rgba};
+use crate::{AppColor, Appearance, ColorUse, Colors, Pack, Rgba};
 
 /// The place that decides `role` in `look`, as [`crate::Problem::places`] writes them: where the
 /// pack sets it, or for a derived one the place of the color it starts from.
@@ -66,7 +66,12 @@ pub(crate) fn of_app_color(
     if color.usage == ColorUse::Fill
         && let Some((label, text)) = label
     {
-        places.push(if color.on_color.is_some() {
+        let written = if base_look(look) == "light" {
+            color.label(Appearance::Light)
+        } else {
+            color.label(Appearance::Dark)
+        };
+        places.push(if written.is_some() {
             format!("colors.{name}.on-color")
         } else if label == text {
             of_role(pack, look, Role::Text)

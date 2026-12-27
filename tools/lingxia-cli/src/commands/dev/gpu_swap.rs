@@ -247,7 +247,7 @@ impl Compiler {
             "dev": true,
             "messages": crate::lxapp::dev_messages(&self.dir),
             "inputsRecord": self.record,
-            "looks": crate::theme::project_looks(&self.dir),
+            "looks": crate::theme::project_looks(&self.dir, &self.output),
             "languages": crate::lxapp::declared_languages(&self.dir),
         });
         let outcome =

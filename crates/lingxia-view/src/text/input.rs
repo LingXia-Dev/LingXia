@@ -326,7 +326,8 @@ impl Editor {
         let mut next = self.clone();
         let mut input = None;
         let mut changes = 0;
-        for edit in edits {
+        let mut typed_from = None;
+        for (index, edit) in edits.iter().enumerate() {
             // Leaving finishes the composition: Logic hears the composed text before blur
             // shows the controlled value, which Logic then answers with.
             if matches!(edit, Edit::Blur) && next.composition.take().is_some() {
@@ -346,6 +347,17 @@ impl Editor {
                     | Edit::Redo
             );
             let before = record_history.then(|| next.history_point());
+            // A select-all that a replacement brings along is not the person's: undoing or
+            // refusing the text goes back to the caret from before both.
+            let before = match typed_from.take() {
+                Some(point) if matches!(edit, Edit::Replace { .. }) => Some(point),
+                _ => before,
+            };
+            if matches!(edit, Edit::SelectAll)
+                && matches!(edits.get(index + 1), Some(Edit::Replace { .. }))
+            {
+                typed_from = before.clone();
+            }
             let composing = next.composition.is_some();
             let was = (edits.len() > 1).then(|| next.visual.raw_text().to_owned());
             next.edit(edit.clone())?;
@@ -1190,6 +1202,21 @@ mod tests {
         c.edit(Edit::Redo).unwrap();
         c.edit(Edit::SelectAll).unwrap();
         assert_eq!(c.type_answered("a", "1").selection, [0, 1]);
+        // A select-all sent along with the text is no selection of the person's.
+        c.caret(1);
+        let before = c.editor.clone();
+        let whole = [
+            Edit::SelectAll,
+            Edit::Replace {
+                text: "1a".into(),
+                cursor: 1,
+                composing: false,
+            },
+        ];
+        c.editor
+            .apply_batch(&whole, &mut c.fonts, &mut c.layouts)
+            .unwrap();
+        assert_eq!(c.answer(&before, Some("1")).selection, [1, 1]);
         // An undo the page refuses is one it can still make.
         let before = c.editor.clone();
         c.edit(Edit::Undo).unwrap();

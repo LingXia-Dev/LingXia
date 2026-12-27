@@ -35,7 +35,7 @@ app:
 #   query:
 #     tab: general
 
-# The product's colours: themes/<id>.json (`lingxia theme new <id> -o themes/<id>.json`).
+# The product's colours: themes/<id>.json (`lingxia theme new themes/<id>.json`).
 # theme: ocean          # or { id: ocean, defaultAppearance: dark }
 {{ANDROID_SECTION}}{{IOS_SECTION}}{{MACOS_SECTION}}{{HARMONY_SECTION}}{{WINDOWS_SECTION}}{{UI_SECTION}}
 features:

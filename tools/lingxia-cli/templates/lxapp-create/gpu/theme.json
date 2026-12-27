@@ -1,5 +1,4 @@
 {
-  "name": "__APP_PACKAGE_NAME__",
-  "version": 1,
-  "accent": { "seed": "#2563eb", "derive": true }
+  "$schema": "./.lingxia/theme.schema.json",
+  "accent": "#2563eb"
 }

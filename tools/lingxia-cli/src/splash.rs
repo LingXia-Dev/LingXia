@@ -1065,11 +1065,12 @@ mod tests {
         fs::create_dir_all(dir.path().join(crate::theme::HOST_THEMES_DIR)).unwrap();
         fs::write(
             dir.path().join("themes/brand.json"),
-            r##"{"name": "brand", "version": 1, "accent": {"seed": "#0f9d58", "derive": true}}"##,
+            r##"{ "colors": { "canvas": { "light": "#faf6f0" } } }"##,
         )
         .unwrap();
         let ground = host_ground(dir.path(), Some("brand")).unwrap();
-        assert!(ground.light.starts_with('#') && ground.light.len() == 7);
+        assert_eq!(ground.light.to_lowercase(), "#faf6f0");
+        assert_eq!(ground.dark, built_in.dark);
         assert!(host_ground(dir.path(), Some("missing")).is_err());
     }
 

@@ -1110,8 +1110,10 @@ export struct LxAppContainer {
   @Builder
   private buildEdgeBackSwipeZone(): void {
     Column()
-      .width(EDGE_BACK_SWIPE_ZONE_WIDTH_VP)
+      // On the edge alone, as the navigation-level strip, so that no paste button is under it.
+      .width(1)
       .height('100%')
+      .responseRegion({ x: 0, y: 0, width: EDGE_BACK_SWIPE_ZONE_WIDTH_VP, height: '100%' })
       .position({ x: 0, y: 0 })
       .backgroundColor(Color.Transparent)
       .zIndex(8)

@@ -16,7 +16,7 @@ pub(crate) use vite_html::{read_view_build_config, stamp_output_html};
 use crate::lxapp::framework::{PageAction, PageActionMode, ProjectFramework};
 use crate::lxapp::options::BuildOptions;
 use crate::lxapp::project::Project;
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use indicatif::ProgressBar;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{BindingPattern, Expression, ObjectPropertyKind, PropertyKey, Statement};
@@ -92,6 +92,7 @@ pub fn build(
     fs::create_dir_all(&project.output_dir)?;
     vite_assets::copy_static_assets(project, options)?;
     vite_assets::write_root_manifest(project)?;
+    let looks = ship_theme(project)?;
     let mut report = if web.pages.is_empty() {
         ViewBuildReport {
             framework: project.framework,
@@ -109,7 +110,7 @@ pub fn build(
         fs::write(&record, serde_json::to_string(&report.page_inputs)?)?;
     }
     let started = std::time::Instant::now();
-    gpu::build(project, options, gpu_dev_build(options))?;
+    gpu::build(project, options, gpu_dev_build(options), looks)?;
     crate::lxapp::page_config::write(
         &project.root,
         &project.output_dir,
@@ -119,6 +120,21 @@ pub fn build(
     report.bundle_duration += started.elapsed();
     report.page_count = project.pages.len();
     Ok(report)
+}
+
+/// Writes the lxapp's theme, completed, beside its pages, whichever kind they are, and returns
+/// what it makes of each color. It proves its contrast before any page builds against it.
+fn ship_theme(project: &Project) -> Result<Value> {
+    let theme = project.root.join(crate::theme::THEME_PATH);
+    if !theme.exists() {
+        return Ok(Value::Null);
+    }
+    let pack = crate::theme::load_lxapp(Some(&theme))?;
+    let output = project.output_dir.join(crate::theme::THEME_PATH);
+    fs::create_dir_all(&project.output_dir)?;
+    fs::write(&output, serde_json::to_string(&pack)?)
+        .with_context(|| format!("write {}", output.display()))?;
+    Ok(crate::theme::looks(&pack))
 }
 
 /// Dev sessions: rebuild the View of the WebView `pages` (`pages/x/index.tsx`) of the lxapp at
@@ -1150,6 +1166,43 @@ mod tests {
         assert!(super::gpu_dev_build(&options(true, true)));
         assert!(super::gpu_dev_build(&options(false, false)));
         assert!(!super::gpu_dev_build(&options(false, true)));
+    }
+
+    #[test]
+    fn an_lxapp_with_webview_pages_only_ships_its_theme() {
+        let dir = tempdir().unwrap();
+        fs::write(
+            dir.path().join("lxapp.json"),
+            r#"{ "appId": "web", "version": "1.0.0", "minRuntime": "0.40.0" }"#,
+        )
+        .unwrap();
+        fs::create_dir_all(dir.path().join("pages/home")).unwrap();
+        fs::write(
+            dir.path().join("pages/home/index.tsx"),
+            "export default () => null;",
+        )
+        .unwrap();
+        let project = Project::discover(dir.path()).unwrap();
+        assert!(!crate::lxapp::framework::is_gpu_page(
+            &project.root,
+            &project.pages[0]
+        ));
+        assert_eq!(ship_theme(&project).unwrap(), Value::Null);
+
+        let theme = dir.path().join(crate::theme::THEME_PATH);
+        fs::write(&theme, r##"{ "accent": "#0f766e" }"##).unwrap();
+        let looks = ship_theme(&project).unwrap();
+        assert_eq!(looks["light"]["accent"], "#0f766e");
+        let shipped = fs::read(project.output_dir.join(crate::theme::THEME_PATH)).unwrap();
+        let shipped: lingxia_theme::Pack = serde_json::from_slice(&shipped).unwrap();
+        assert_eq!(shipped.accent.unwrap().seed.hex(), "#0f766e");
+        assert!(shipped.appearance.dark.contains_key("canvas"));
+
+        // A theme that cannot ship stops the build before its pages are bundled.
+        fs::write(&theme, "{").unwrap();
+        let options = BuildOptions::cli(false, false, None).unwrap();
+        let error = format!("{:#}", build(&project, &options, None).unwrap_err());
+        assert!(error.contains(crate::theme::THEME_PATH), "{error}");
     }
 
     use super::*;

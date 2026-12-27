@@ -17,7 +17,6 @@
     "compiler/",
     "engine/",
     "messages/",
-    "schemas/",
     "api.json"
   ],
   "exports": {
