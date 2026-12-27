@@ -222,6 +222,11 @@ export const ROLE_SELECTORS: Readonly<Record<LocatorRole, string>> = {
   option: '[role="option"]',
   menuitemcheckbox: '[role="menuitemcheckbox"]',
   menuitemradio: '[role="menuitemradio"]',
+  grid: '[role="grid"]',
+  row: '[role="row"]',
+  gridcell: '[role="gridcell"]',
+  columnheader: '[role="columnheader"]',
+  rowheader: '[role="rowheader"]',
 };
 
 /** The top-level parts of a selector list; commas inside quotes or brackets stay. */

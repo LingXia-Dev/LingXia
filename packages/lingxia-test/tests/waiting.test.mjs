@@ -1206,6 +1206,7 @@ test("getByRole matches the role on either renderer and narrows by exact accessi
   world.add({ tag: "button", text: "Pay now" });
   const gpu = world.add({ tag: "div", role: "button", text: "Later", ariaLabel: "Pay later" });
   world.add({ tag: "h2", text: "Bills" });
+  world.add({ tag: "div", role: "gridcell", text: "Paid", selected: true });
   const { attachments } = installFakeHost(world);
 
   lxTest("roles", async (t) => {
@@ -1216,6 +1217,7 @@ test("getByRole matches the role on either renderer and narrows by exact accessi
     await t.app.view.getByRole("button", { name: "Pay later" }).click({ timeout: 500 });
     assert.equal(gpu.clicked, 1);
     await expect(t.app.view.getByRole("heading", { name: "Bills" })).toBeVisible();
+    await expect(t.app.view.getByRole("gridcell", { selected: true })).toHaveText("Paid");
     assert.throws(() => t.app.view.getByRole("banner"), /unknown role "banner"/);
   });
 

@@ -539,7 +539,7 @@ export type LocatorRole =
   | "slider" | "img" | "list" | "listitem" | "dialog" | "alert" | "status" | "combobox"
   | "menu" | "menuitem" | "progressbar" | "alertdialog" | "group" | "tooltip"
   | "tablist" | "tab" | "tabpanel" | "toolbar" | "tree" | "treeitem" | "listbox" | "option"
-  | "menuitemcheckbox" | "menuitemradio";
+  | "menuitemcheckbox" | "menuitemradio" | "grid" | "row" | "gridcell" | "columnheader" | "rowheader";
 
 /** `view.screenshot()` options. */
 export interface ScreenshotOptions {

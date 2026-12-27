@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 import { render } from '@lingxia/view/testing';
 
 async function withPage(source, run, view = {}) {
@@ -66,6 +67,27 @@ test('elements are found by role and accessible name, as the engine names them',
   assert.equal(screen.getByText('Send').testId, 'send', 'the innermost element holding the text');
   assert.equal(screen.queryByText('Nowhere'), null);
   assert.equal(screen.queryAllByRole('dialog').length, 0);
+}));
+
+test('grid roles find named rows, headers and selected cells without matching hidden cells', () => withPage(`
+export function render() {
+  return <view role="grid" aria-label="Scores">
+    <view role="row" aria-label="Final">
+      <text role="columnheader">Points</text>
+      <text role="rowheader">Red</text>
+      <text role="gridcell">12</text>
+      <button role="gridcell" aria-label="Red total" aria-selected onClick={() => {}}>18</button>
+      <text role="gridcell" aria-hidden>19</text>
+    </view>
+  </view>;
+}`, screen => {
+  assert.equal(screen.getByRole('grid').name, 'Scores');
+  assert.equal(screen.getByRole('row').name, 'Final');
+  assert.equal(screen.getByRole('columnheader').name, 'Points');
+  assert.equal(screen.getByRole('rowheader').name, 'Red');
+  assert.equal(screen.getByRole('gridcell', { name: 'Red total', selected: true }).text, '18');
+  assert.deepEqual(screen.getAllByRole('gridcell').map(cell => cell.name), ['12', 'Red total']);
+  assert.equal(screen.queryByRole('button'), null);
 }));
 
 test('a failed query lists what is on screen; several matches name each', () => withPage(form, screen => {
@@ -136,12 +158,13 @@ test('the screen exposes no wire node or field name', () => withPage(form, scree
 }));
 
 test('getByRole and testing/index.d.ts take exactly the roles of @lingxia/test\'s LocatorRole', () => withPage('export function render() { return <view />; }', screen => {
-  const source = readFileSync(new URL('../../lingxia-test/src/types.ts', import.meta.url), 'utf8');
-  const union = source.match(/export type LocatorRole =([^;]+);/)[1];
-  const locatorRoles = [...union.matchAll(/"([a-z]+)"/g)].map(match => match[1]).sort();
-  const dts = readFileSync(new URL('../src/testing/index.d.ts', import.meta.url), 'utf8');
-  const dtsUnion = dts.match(/export type LocatorRole =([^;]+);/)[1];
-  const declaredRoles = [...dtsUnion.matchAll(/"([a-z]+)"/g)].map(match => match[1]).sort();
+  const files = ['../../lingxia-test/src/types.ts', '../src/testing/index.d.ts'].map(path => fileURLToPath(new URL(path, import.meta.url)));
+  const program = ts.createProgram(files, { strict: true, types: [], module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022 });
+  const checker = program.getTypeChecker();
+  const [locatorRoles, declaredRoles] = files.map(file => {
+    const role = program.getSourceFile(file).statements.find(node => ts.isTypeAliasDeclaration(node) && node.name.text === 'LocatorRole');
+    return checker.getTypeAtLocation(role).types.map(type => type.value).sort();
+  });
   const known = (() => { try { screen.getByRole('nope'); } catch (error) { return error.message; } })()
     .match(/known: (.*)$/)[1].split(', ').sort();
   assert.deepEqual(known, locatorRoles);
