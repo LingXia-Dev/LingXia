@@ -10,7 +10,8 @@ use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use typing::{
-    Asks, Clipboard, Mirror, Next, Press, Typed, bar_anchor, extended, replay, take, unsettled,
+    Asks, Clipboard, Mirror, Next, Press, Typed, bar_anchor, extended, reaches, replay, take,
+    takes, unsettled,
 };
 
 fn mirror(token: u64, text: &str) -> Mirror {
@@ -371,4 +372,58 @@ fn the_bar_points_at_the_selected_lines_in_view_or_at_the_caret() {
     assert_eq!(bar_anchor(&lines, caret, view), [10.0, 100.0, 200.0, 20.0]);
     let above = bar_anchor(&[], [30.0, 40.0, 2.0, 20.0], view);
     assert_eq!(above, [30.0, 100.0, 2.0, 0.0], "scrolled out");
+}
+
+/// Pages on screen, each with a focused editor that raises the keyboard in every frame.
+#[derive(Default)]
+struct Screen {
+    connected: Option<i64>,
+    let_go: Vec<i64>,
+}
+
+impl Screen {
+    fn frame(&mut self, page: i64) {
+        if takes(page, self.connected, true, self.let_go.contains(&page)) {
+            self.let_go
+                .extend(self.connected.filter(|other| *other != page));
+            self.connected = Some(page);
+        }
+    }
+}
+
+#[test]
+fn a_page_below_never_takes_the_keyboard_back_from_the_page_above() {
+    const BELOW: i64 = 1;
+    const SHEET: i64 = 2;
+    let mut screen = Screen::default();
+    screen.frame(BELOW);
+    screen.frame(SHEET);
+    for page in [BELOW, SHEET, BELOW, BELOW, SHEET] {
+        screen.frame(page);
+        assert_eq!(screen.connected, Some(SHEET));
+    }
+    screen.connected = None;
+    screen.frame(BELOW);
+    assert_eq!(screen.connected, None, "nor once the sheet is closed");
+}
+
+#[test]
+fn an_editor_the_page_focuses_itself_connects_only_where_its_page_has_the_keyboard() {
+    assert!(takes(1, Some(1), false, false));
+    assert!(!takes(1, Some(2), false, false));
+    assert!(!takes(1, None, false, false));
+}
+
+#[test]
+fn what_is_typed_for_one_page_reaches_no_other() {
+    assert!(reaches(1, Some(1), None));
+    assert!(
+        !reaches(1, Some(2), None),
+        "the other page has the keyboard"
+    );
+    assert!(
+        !reaches(1, Some(1), Some(2)),
+        "a tap in the other page asked for it"
+    );
+    assert!(reaches(2, None, Some(2)), "it waits for the editor to come");
 }

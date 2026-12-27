@@ -86,6 +86,7 @@ struct GpuAutofillProxy {
    *  so its current state is read from the page; see `field`. */
   fieldId: string = '';
   onFocused: () => void = () => {};
+  onLeft: () => void = () => {};
   /** What the input shows. While it has the focus, what is typed and filled into it leads: a
    *  frame still showing the field's older value must not overwrite a keystroke. */
   @State text: string = '';
@@ -143,6 +144,7 @@ struct GpuAutofillProxy {
       })
       .onBlur(() => {
         this.holds = false;
+        this.onLeft();
         this.apply(this.field()?.value ?? this.text);
         // A blur the core asked for has already cleared the field's focus.
         if (this.field()?.focused === true) {
@@ -537,8 +539,8 @@ export struct GpuPage {
       setTimeout(() => this.focusProxy(id, 0), 0);
       return;
     }
-    if (this.autofillHolds) {
-      this.autofillHolds = false;
+    if (this.autofillHolder !== null) {
+      this.autofillHolder = null;
       context.getFocusController().clearFocus();
     }
     if (this.avoidBefore !== null) {
@@ -558,8 +560,8 @@ export struct GpuPage {
       hilog.warn(0x0000, 'LingXia', `autofill save request failed: ${JSON.stringify(e)}`);
     }
   };
-  /** A proxy has the window's focus. */
-  private autofillHolds: boolean = false;
+  /** The field whose proxy has the window's focus. */
+  private autofillHolder: string | null = null;
   /** The window's keyboard avoidance while a proxy holds the keyboard; null otherwise. */
   private avoidBefore: KeyboardAvoidMode | null = null;
 
@@ -1113,7 +1115,17 @@ export struct GpuPage {
         ContentSlot(this.page.content)
       }
       ForEach(this.page.autofill, (field: GpuAutofillField) => {
-        GpuAutofillProxy({ page: this.page, fieldId: field.id, onFocused: () => { this.autofillHolds = true; } })
+        GpuAutofillProxy({
+          page: this.page,
+          fieldId: field.id,
+          onFocused: () => { this.autofillHolder = field.id; },
+          // By then another page may have the focus, which is not this one's to clear.
+          onLeft: () => {
+            if (this.autofillHolder === field.id) {
+              this.autofillHolder = null;
+            }
+          }
+        })
       }, (field: GpuAutofillField) => field.id)
       if (!this.page.revealed || this.page.holdSurface) {
         Column()

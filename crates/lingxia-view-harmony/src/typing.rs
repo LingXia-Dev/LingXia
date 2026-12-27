@@ -326,6 +326,18 @@ pub(crate) fn unsettled(focusing: bool, field: Option<&Mirror>) -> bool {
     focusing || field.is_some_and(|field| field.moved)
 }
 
+/// Whether what the input method typed for an editor of page `from` still has its place there. It
+/// goes to no other page: `connected` has the input method, or `focusing` is about to take it.
+pub(crate) fn reaches(from: i64, connected: Option<i64>, focusing: Option<i64>) -> bool {
+    focusing.or(connected).is_none_or(|page| page == from)
+}
+
+/// Whether the focused editor of `page` connects: its page has the input method already, or it
+/// `raises` the keyboard and was not `let_go`, which a frame drawn before may not show yet.
+pub(crate) fn takes(page: i64, connected: Option<i64>, raises: bool, let_go: bool) -> bool {
+    connected == Some(page) || raises && !let_go
+}
+
 /// What the clipboard holds after it was read or written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Clipboard {
