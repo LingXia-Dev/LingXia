@@ -1,5 +1,5 @@
 import { Permissions } from '@kit.AbilityKit';
-import { urlSurfaceKeepSiteAnswer, urlSurfaceSiteAnswer } from 'liblingxia.so';
+import { keepSiteAnswer, siteAnswer, urlSurfaceKeepSiteAnswer, urlSurfaceSiteAnswer } from 'liblingxia.so';
 import { PermissionFeature } from '../app/PermissionGate';
 import { PermissionManager } from '../app/PermissionManager';
 import { WebJsDialogAnswer } from './WebJsDialog';
@@ -52,6 +52,20 @@ export interface SiteAnswers {
   keep: (view: string, origin: string, question: string, yes: boolean) => void;
 }
 
+/** Of web views the runtime knows by a token, by their web tags. */
+export function webViewAnswers(token: (view: string) => string): SiteAnswers {
+  const answers: SiteAnswers = {
+    given: (view: string, origin: string, question: string): boolean | null => {
+      const yes: boolean | null = siteAnswer(view, token(view), origin, question) ?? null;
+      return yes;
+    },
+    keep: (view: string, origin: string, question: string, yes: boolean): void => {
+      keepSiteAnswer(view, token(view), origin, question, yes);
+    }
+  };
+  return answers;
+}
+
 /** Of the addresses an app opens in a float, a sheet or the side panel, by their surfaces. */
 export const surfaceAnswers: SiteAnswers = {
   given: (view: string, origin: string, question: string): boolean | null => {
@@ -66,19 +80,18 @@ export const surfaceAnswers: SiteAnswers = {
 /**
  * Ask the person before requesting system permission for camera, microphone or location.
  * URL surfaces keep both answers until close. Tabs keep approvals until close and clear
- * refusals on the next load.
+ * refusals when the person reloads or enters an address.
  */
 export class WebPermissions {
   private dialogs: WebJsDialogs;
   private text: (key: string) => string;
-  private answers: Map<string, boolean> = new Map();
-  private surface?: SiteAnswers;
+  private answers: SiteAnswers;
   private waiting: Map<string, Array<(yes: boolean) => void>> = new Map();
 
-  constructor(dialogs: WebJsDialogs, text: (key: string) => string, surface?: SiteAnswers) {
+  constructor(dialogs: WebJsDialogs, text: (key: string) => string, answers: SiteAnswers) {
     this.dialogs = dialogs;
     this.text = text;
-    this.surface = surface;
+    this.answers = answers;
   }
 
   /** `refused`: a sign-in, or a view out of sight, gets its no unasked. */
@@ -121,19 +134,6 @@ export class WebPermissions {
     });
   }
 
-  /** The tab of `view` loads. */
-  loads(view: string): void {
-    Array.from(this.answers.entries()).forEach((entry: [string, boolean]) => {
-      if (!entry[1] && entry[0].startsWith(`${view} `)) {
-        this.answers.delete(entry[0]);
-      }
-    });
-  }
-
-  forget(): void {
-    this.answers.clear();
-  }
-
   /** A permission the app does not declare can never be had: the site gets its no unasked. */
   private ask(
     view: string,
@@ -147,9 +147,7 @@ export class WebPermissions {
       return;
     }
     const key = `${view} ${origin} ${question}`;
-    const known: boolean | null = this.surface
-      ? this.surface.given(view, origin, question)
-      : this.answers.get(key) ?? null;
+    const known = this.answers.given(view, origin, question);
     if (known !== null) {
       answer(known);
       return;
@@ -164,11 +162,7 @@ export class WebPermissions {
     this.dialogs.permission(view, origin, this.text(question), (given: WebJsDialogAnswer) => {
       this.waiting.delete(key);
       if (given.byPerson) {
-        if (this.surface) {
-          this.surface.keep(view, origin, question, given.accepted);
-        } else {
-          this.answers.set(key, given.accepted);
-        }
+        this.answers.keep(view, origin, question, given.accepted);
       }
       answers.forEach((each: (yes: boolean) => void) => each(given.accepted));
     });

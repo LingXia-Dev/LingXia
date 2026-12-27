@@ -8,7 +8,7 @@ import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { holdsParsedDocument } from './WebGround';
 import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
-import { WebPermissions } from './WebPermissions';
+import { webViewAnswers, WebPermissions } from './WebPermissions';
 import { showWebTargetMenu } from './WebTargetMenu';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
@@ -654,8 +654,12 @@ export struct LxAppBrowser {
     this.applyStartPresentation();
     return entry !== undefined && this.onScreen(entry) ? admitWebViewDialog(webTag, entry.controller, frameUrl) : null;
   });
-  private permissions: WebPermissions = new WebPermissions(this.jsDialogs, (key: string) =>
-    localizedString(getContext(this).resourceManager, key));
+  private permissions: WebPermissions = new WebPermissions(
+    this.jsDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    webViewAnswers((webTag: string) =>
+      this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag)?.nativeGeneration ?? '')
+  );
   private keyboardMonitorTimer: number | null = null;
   private keyboardMonitorActive: boolean = false;
   private keyboardWindow: window.Window | null = null;
@@ -1059,7 +1063,6 @@ export struct LxAppBrowser {
     this.activeTabId = '';
     this.visibleTabId = '';
     this.tabsOnWhite = [];
-    this.permissions.forget();
     this.url = '';
     this.addressText = '';
     this.addressEditing = false;
@@ -1280,7 +1283,6 @@ export struct LxAppBrowser {
       // A form goes out again only by the person's hand.
       .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
-        this.permissions.loads(entry.webTag);
         // A question goes with the page that asked.
         this.jsDialogs.dismiss(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(

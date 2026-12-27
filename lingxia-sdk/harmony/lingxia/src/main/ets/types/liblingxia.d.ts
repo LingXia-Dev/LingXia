@@ -640,6 +640,22 @@ declare module 'liblingxia.so' {
   /** An admitted JavaScript dialog was answered. */
   export function onJsDialogClosed(webtag: string, nativeViewToken: string): boolean;
 
+  /** What the person answered to `question` about `origin` in this view; null before that. */
+  export function siteAnswer(
+    webtag: string,
+    nativeViewToken: string,
+    origin: string,
+    question: string
+  ): boolean | null;
+
+  export function keepSiteAnswer(
+    webtag: string,
+    nativeViewToken: string,
+    origin: string,
+    question: string,
+    yes: boolean
+  ): void;
+
   export function checkWebPermissionPolicy(
     webtag: string,
     nativeViewToken: string,

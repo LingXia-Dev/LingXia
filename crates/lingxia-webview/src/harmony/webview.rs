@@ -2877,6 +2877,30 @@ pub fn on_js_dialog_closed(webtag_str: &str, native_view_token: &str) -> bool {
     true
 }
 
+/// What the person answered to `question` about `origin` in this view.
+pub fn site_answer(
+    webtag_str: &str,
+    native_view_token: &str,
+    origin: &str,
+    question: &str,
+) -> Option<bool> {
+    webview_for_native_generation(&WebTag::from(webtag_str), native_view_token)?
+        .site_answer(origin, question)
+}
+
+pub fn keep_site_answer(
+    webtag_str: &str,
+    native_view_token: &str,
+    origin: &str,
+    question: &str,
+    yes: bool,
+) {
+    let webtag = WebTag::from(webtag_str);
+    if let Some(webview) = webview_for_native_generation(&webtag, native_view_token) {
+        webview.keep_site_answer(origin, question, yes);
+    }
+}
+
 pub fn check_web_permission_policy(
     webtag_str: &str,
     native_view_token: &str,

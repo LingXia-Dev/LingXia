@@ -1375,6 +1375,30 @@ pub fn on_js_dialog_closed(webtag: String, native_view_token: String) -> bool {
     webview_harmony::on_js_dialog_closed(&webtag, &native_view_token)
 }
 
+/// What the person answered to `question` about `origin` in this view.
+#[cfg(feature = "webview")]
+#[napi]
+pub fn site_answer(
+    webtag: String,
+    native_view_token: String,
+    origin: String,
+    question: String,
+) -> Option<bool> {
+    webview_harmony::site_answer(&webtag, &native_view_token, &origin, &question)
+}
+
+#[cfg(feature = "webview")]
+#[napi]
+pub fn keep_site_answer(
+    webtag: String,
+    native_view_token: String,
+    origin: String,
+    question: String,
+    yes: bool,
+) {
+    webview_harmony::keep_site_answer(&webtag, &native_view_token, &origin, &question, yes);
+}
+
 #[cfg(feature = "webview")]
 #[napi]
 pub fn check_web_permission_policy(

@@ -36,7 +36,7 @@ import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { holdsParsedDocument } from './WebGround';
-import { grantLocation, WebCapture, WebPermissions } from './WebPermissions';
+import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
@@ -243,7 +243,8 @@ export struct LingXiaWebView {
   private dismissJsDialogs: () => void = () => this.jsDialogs.dismiss()
   private permissions: WebPermissions = new WebPermissions(
     this.jsDialogs,
-    (key: string) => localizedString(getContext(this).resourceManager, key)
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller))
   )
 
   aboutToAppear() {
@@ -549,9 +550,6 @@ export struct LingXiaWebView {
         }
       })
       .onPageBegin((event) => {
-        if (this.rules().browser) {
-          this.permissions.loads(this.webTag);
-        }
         this.documentCommitted = false;
         this.pageBeginUrl = event?.url ?? '';
         this.mainFrameFailed = false;
