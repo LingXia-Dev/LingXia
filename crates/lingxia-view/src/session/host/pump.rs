@@ -115,6 +115,9 @@ pub const FRAME_GAP: Duration = Duration::from_secs(1);
 /// take 1–4 s on CPU; keep the health gate active for real hangs without failing normal frames.
 pub const SOFTWARE_FRAME_GAP: Duration = Duration::from_secs(10);
 
+/// On a macOS guest opening a page takes about a second, and a frame owed meanwhile up to two.
+const VIRTUAL_FRAME_GAP: Duration = Duration::from_secs(3);
+
 /// The wait past `threshold` for a frame asked for at `demand` and presented at `now`, timed
 /// from no earlier than the page was shown. None when the window stopped, started, or became
 /// covered or uncovered while the frame was owed: the platform may stall its present then.
@@ -1601,6 +1604,8 @@ impl<A: PlatformAdapter> Inner<A> {
             let main = self.main();
             let threshold = if crate::renderer::is_software_gpu() {
                 SOFTWARE_FRAME_GAP
+            } else if crate::renderer::is_virtual_gpu() {
+                VIRTUAL_FRAME_GAP
             } else {
                 FRAME_GAP
             };
