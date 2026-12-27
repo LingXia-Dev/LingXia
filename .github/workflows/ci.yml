@@ -84,6 +84,7 @@ jobs:
       rust_test: ${{ steps.compute.outputs.rust_test }}
       control_security: ${{ steps.compute.outputs.control_security }}
       release_tooling: ${{ steps.filter.outputs.release_tooling }}
+      harmony_sdk: ${{ steps.filter.outputs.harmony_sdk }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
       rust_source: ${{ steps.filter.outputs.rust_source }}
     steps:
@@ -581,7 +582,7 @@ jobs:
   # of compiling lingxia-cli in parallel across 15+ jobs.
   build-cli-linux:
     needs: changes
-    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' || needs.changes.outputs.automation_types == 'true' || needs.changes.outputs.templates == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.sdk_android == 'true' || needs.changes.outputs.harmony == 'true' || needs.changes.outputs.npm == 'true' }}
+    if: ${{ needs.changes.outputs.rust == 'true' || needs.changes.outputs.i18n == 'true' || needs.changes.outputs.automation_types == 'true' || needs.changes.outputs.templates == 'true' || needs.changes.outputs.android == 'true' || needs.changes.outputs.sdk_android == 'true' || needs.changes.outputs.harmony == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.harmony_sdk == 'true' }}
     name: Build CLI (linux)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -2222,7 +2223,8 @@ jobs:
 
   npm-packages:
     needs: [changes, build-cli-linux]
-    if: ${{ needs.changes.outputs.npm == 'true' }}
+    # The HarmonyOS SDK's script tests run here, on each push and without its SDK.
+    if: ${{ needs.changes.outputs.npm == 'true' || needs.changes.outputs.harmony_sdk == 'true' }}
     name: Packages (workspace build)
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -2267,6 +2269,10 @@ jobs:
           git fetch --no-tags origin 'refs/tags/lingxia-logic-v*:refs/tags/lingxia-logic-v*'
           node --test scripts/ci/check-api-compat.test.mjs
           node scripts/ci/check-api-compat.mjs "origin/$base" HEAD
+
+      # They read the SDK's ArkTS with the workspace's TypeScript.
+      - name: Test the HarmonyOS SDK's scripts
+        run: node --test lingxia-sdk/harmony/tests/*.test.mjs
 
       # The test SDK grades every other suite, so its own specs gate here.
       - name: Test GPU authoring and compiler
