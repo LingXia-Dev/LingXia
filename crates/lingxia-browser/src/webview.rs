@@ -100,13 +100,6 @@ impl BrowserTabDelegate {
         let failing_url = error.failing_url.as_deref().unwrap_or_default();
         let title =
             lingxia_platform::i18n::text("webview.load_error_title", "Couldn't load this page");
-        let _ = crate::tabs::browser_update_tab_info_if_token_matches(
-            &self.tab_id,
-            self.session_id,
-            self.create_token,
-            (!failing_url.is_empty()).then_some(failing_url),
-            Some(&title),
-        );
         let message = lingxia_platform::i18n::text(
             "webview.load_error_message",
             "Check your connection and try again.",
@@ -115,6 +108,13 @@ impl BrowserTabDelegate {
     }
 
     fn show_error_document(&self, title: &str, message: &str, retry_url: &str) {
+        let _ = crate::tabs::browser_update_tab_info_if_token_matches(
+            &self.tab_id,
+            self.session_id,
+            self.create_token,
+            (!retry_url.is_empty()).then_some(retry_url),
+            Some(title),
+        );
         let Ok(webview) = browser_find_webview(&self.page_path, self.session_id) else {
             return;
         };
@@ -713,13 +713,13 @@ pub(crate) fn browser_destroy_webview_if_matches(expected: &Arc<WebView>) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{BrowserTabDelegate, BrowserTabNavigationState};
+    use super::{BrowserTabDelegate, BrowserTabNavigationState, crash_texts};
     use crate::tabs;
     use lingxia_webview::{
         LoadError, LoadErrorKind, NativeWebViewId, NavigationEvent, NavigationId, WebViewDataMode,
         WebViewDelegate, WebViewStateChange,
     };
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn promoted_docked_tab_records_history() {
@@ -948,6 +948,8 @@ mod tests {
         assert!(showing_error(&delegate) && shows_error(), "a page");
         let failed_url = || tabs::browser_tab_failed_url(&tab_id);
         assert_eq!(failed_url().as_deref(), Some("https://up.example"));
+        let title = tabs::browser_tab_info(&tab_id).and_then(|tab| tab.title);
+        assert_eq!(title, Some(crash_texts().0), "names the tab");
 
         delegate.navigation.lock().unwrap().showing_error_page = true;
         delegate.navigation.lock().unwrap().error_document_pending = true;
@@ -960,6 +962,59 @@ mod tests {
         drawn(&delegate, 1);
         crashed(&delegate);
         assert!(shows_error(), "drawn before");
+        tabs::lock_state().tabs.remove(&tab_id);
+    }
+
+    #[test]
+    fn an_error_names_the_tab_but_never_the_address_in_the_history() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let tab_id = "error-title".to_string();
+        tabs::insert_blank_main_tab_for_test(&tab_id, 9);
+        let delegate = error_test_delegate(&tab_id);
+        let (shop, down) = ("https://shop.example/", "https://down.example/");
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let sink = told.clone();
+        tabs::set_title_changed_handler(Arc::new(move |url, title| {
+            sink.lock().unwrap().push(format!("{url} {title}"));
+        }));
+        let visits = Arc::new(Mutex::new(Vec::new()));
+        let sink = visits.clone();
+        tabs::set_navigation_finished_handler(Arc::new(move |url, title| {
+            sink.lock().unwrap().push(format!("{url} {title}"));
+        }));
+        let titled = |title: &str| {
+            let title = Some(title.to_string());
+            delegate.on_webview_state_change(WebViewStateChange::Title { title });
+        };
+        let title = || tabs::browser_tab_info(&tab_id).and_then(|tab| tab.title);
+
+        started(&delegate, 1, shop);
+        let url = shop.to_string();
+        delegate.on_webview_state_change(WebViewStateChange::Location { url });
+        titled("Shop");
+        assert_eq!(*told.lock().unwrap(), [format!("{shop} Shop")]);
+
+        crashed(&delegate);
+        // The error document names itself, too.
+        let crash_title = crash_texts().0;
+        titled(&crash_title);
+        assert_eq!(title(), Some(crash_title));
+        // A visit after a good Retry waits for the page's own title.
+        tabs::notify_navigation_finished(&tab_id, 9, 1, shop);
+        assert_eq!(*visits.lock().unwrap(), [format!("{shop} ")]);
+
+        started(&delegate, 2, "about:blank");
+        started(&delegate, 3, down);
+        failed(&delegate, 3, down);
+        assert_ne!(title().as_deref(), Some("Shop"));
+        assert_eq!(told.lock().unwrap().len(), 1, "neither renamed an address");
+
+        started(&delegate, 4, "about:blank");
+        started(&delegate, 5, shop);
+        let url = shop.to_string();
+        delegate.on_webview_state_change(WebViewStateChange::Location { url });
+        titled("Shop");
+        assert_eq!(told.lock().unwrap().len(), 2, "the page again");
         tabs::lock_state().tabs.remove(&tab_id);
     }
 

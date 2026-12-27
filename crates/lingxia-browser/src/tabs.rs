@@ -946,12 +946,15 @@ fn browser_update_tab_info_inner(
         }
         if let Some(value) = normalize_optional_string(title) {
             // Even an unchanged title re-binds title_url: the report is for the
-            // page currently loaded in the tab.
-            tab.title_url = tab.current_url.clone();
+            // page currently loaded in the tab. An error document's names the tab alone: the
+            // address keeps its own title in the history.
+            let of_page = !tab.error_document;
+            tab.title_url = tab.current_url.clone().filter(|_| of_page);
             if tab.title.as_deref() != Some(value.as_str()) {
                 tab.title = Some(value.clone());
                 new_title = Some(value.clone());
-                if records_browser_history(tab)
+                if of_page
+                    && records_browser_history(tab)
                     && let Some(url) = tab.current_url.clone()
                 {
                     changed_title = Some((url, value));
