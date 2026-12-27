@@ -85,7 +85,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
         };
         let effects = match action {
             AccessibilityAction::Paste(text)
-                if input.enabled && text.len() <= crate::text::input::MAX_TEXT_BYTES =>
+                if input.enabled
+                    && !text.is_empty()
+                    && text.len() <= crate::text::input::MAX_TEXT_BYTES =>
             {
                 replace(text)
             }

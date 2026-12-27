@@ -1030,8 +1030,11 @@ impl HostEvents for HarmonyAdapter {
         // What is typed waits behind a cut.
         let [done, late] = done.split();
         dispatch::post_after(crate::ime::CLIPBOARD, Box::new(move || late.tell(false)));
-        self.shell
-            .copy(&content.text, Box::new(|written| done.tell(written)));
+        self.shell.copy(
+            &content.text,
+            content.html.as_deref(),
+            Box::new(|written| done.tell(written)),
+        );
     }
     fn text_menu(&self, menu: Option<&TextMenu>) {
         let shown = menu.cloned().zip(self.snapshot());

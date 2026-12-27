@@ -303,9 +303,10 @@ impl Shell for Bridge {
     fn console(&self, token: i64, level: log::Level, message: &str) {
         gpu_page::console(token, level, message);
     }
-    fn copy(&self, text: &str, done: Box<dyn FnOnce(bool) + Send>) {
+    fn copy(&self, text: &str, html: Option<&str>, done: Box<dyn FnOnce(bool) + Send>) {
         let id = ask(&COPY_WAITERS, done);
-        if !arkts_called(id as Token, "copy", text) {
+        let content = serde_json::json!({"text": text, "html": html.unwrap_or_default()});
+        if !arkts_called(id as Token, "copy", &content.to_string()) {
             answer(&COPY_WAITERS, id, false);
         }
     }
@@ -961,15 +962,15 @@ pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {
     with_page(token, |page| page.text_menu_action(action)).unwrap_or(false)
 }
 
-/// The clipboard after a `readClipboard` event: whether it says it holds text, and the text.
+/// The clipboard after a `readClipboard` event: whether it says it holds text, and what it gave.
 #[napi]
-pub fn gpu_page_clipboard_read(request_id: String, offered: bool, text: String) {
+pub fn gpu_page_clipboard_read(request_id: String, offered: bool, text: String, html: String) {
     if let Ok(id) = request_id.parse::<u64>() {
-        answer(&CLIPBOARD_WAITERS, id, Clipboard::read(offered, text));
+        answer(&CLIPBOARD_WAITERS, id, Clipboard::read(offered, text, html));
     }
 }
 
-/// Whether the clipboard took the text of a `copy` event.
+/// Whether the clipboard took what a `copy` event brought.
 #[napi]
 pub fn gpu_page_copied(request_id: String, written: bool) {
     if let Ok(id) = request_id.parse::<u64>() {

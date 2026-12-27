@@ -276,8 +276,14 @@ fn copy_and_cut_ask_the_core_with_nothing_selected_but_never_from_a_password() {
 
 #[test]
 fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
-    let read = |offered, text: &str| Clipboard::read(offered, text.into());
-    assert_eq!(read(true, "a"), Clipboard::Text("a".into()));
+    let read = |offered, text: &str| Clipboard::read(offered, text.into(), String::new());
+    let holds = |text: &str, html: Option<&str>| Clipboard::Holds {
+        text: text.into(),
+        html: html.map(str::to_owned),
+    };
+    assert_eq!(read(true, "a"), holds("a", None));
+    let formatted = Clipboard::read(true, String::new(), "<b>a</b>".into());
+    assert_eq!(formatted, holds("", Some("<b>a</b>")));
     assert_eq!(read(true, ""), Clipboard::Withheld);
     assert_eq!(read(false, ""), Clipboard::Empty);
     let paste = |clipboard| {
@@ -285,10 +291,10 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
         let asked = field.ask_clipboard();
         (field.pasted(asked, clipboard), field.moved, field.in_flight)
     };
-    let request =
-        json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb", "plain": false});
-    let text = Clipboard::Text("a\nb".into());
-    assert_eq!(paste(text), (Next::Ask(request), true, 1));
+    let request = json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb",
+        "html": "<b>a</b>", "plain": false});
+    let both = holds("a\nb", Some("<b>a</b>"));
+    assert_eq!(paste(both), (Next::Ask(request), true, 1));
     let bar = paste(Clipboard::Withheld);
     assert_eq!(
         bar,
@@ -317,7 +323,7 @@ fn what_is_typed_while_the_clipboard_answers_waits_and_stays_in_its_field() {
     assert!(unsettled(false, Some(&field)));
     assert!(field.stop_asking(Some(second)));
     // An answer after all is still pasted.
-    let late = field.pasted(second, Clipboard::Text("p".into()));
+    let late = field.pasted(second, Clipboard::read(true, "p".into(), String::new()));
     assert!(matches!(late, Next::Ask(_)));
     assert_eq!((field.in_flight, field.moved), (1, true));
 }

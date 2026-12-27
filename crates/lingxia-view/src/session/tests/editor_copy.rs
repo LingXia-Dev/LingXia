@@ -48,6 +48,17 @@ fn clipboard_answers(field: &Field, done: bool) {
     field.bench.settle();
 }
 
+/// The field as a screen reader knows it.
+fn projected(field: &Field) -> u32 {
+    field.bench.host.semantics(|projection, _| {
+        let projection = projection.unwrap();
+        (0..projection.frame.nodes.len())
+            .filter_map(|index| projection.ids.id(index))
+            .find(|id| projection.node(*id).is_some_and(|n| n.test_id == "q"))
+            .unwrap()
+    })
+}
+
 #[test]
 fn a_handler_says_what_is_copied_and_whether_a_cut_removes_the_text() {
     let own = "copy({text:'mine',html:'<b>mine</b>'}).then(()=>say('there'))";
@@ -272,13 +283,7 @@ fn a_screen_reader_and_a_pressed_chord_take_the_same_way() {
     field.edit(json!([select(1, 3)]));
     field.bench.settle();
     let host = &field.bench.host;
-    let id = host.semantics(|projection, _| {
-        let projection = projection.unwrap();
-        (0..projection.frame.nodes.len())
-            .filter_map(|index| projection.ids.id(index))
-            .find(|id| projection.node(*id).is_some_and(|n| n.test_id == "q"))
-            .unwrap()
-    });
+    let id = projected(&field);
     assert!(host.accessibility(id, AccessibilityAction::Copy));
     field.bench.settle();
     assert!(host.accessibility(id, AccessibilityAction::Cut));
@@ -293,6 +298,20 @@ fn a_screen_reader_and_a_pressed_chord_take_the_same_way() {
     field.bench.settle();
     assert_eq!(field.state()["text"], "d");
     assert_eq!(field.log(), "cut cut ");
+}
+
+#[test]
+fn a_screen_readers_paste_of_no_text_leaves_what_is_selected() {
+    let field = Field::open("test-paste-nothing", "abcd", "bind:v");
+    field.edit(json!([select(1, 3)]));
+    field.bench.settle();
+    let id = projected(&field);
+    let paste = |text: &str| {
+        let host = &field.bench.host;
+        host.accessibility(id, AccessibilityAction::Paste(text.into()))
+    };
+    assert!(!paste(""), "the clipboard holds html alone");
+    assert!(paste("x"));
 }
 
 #[test]

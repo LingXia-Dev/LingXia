@@ -179,6 +179,12 @@ export class GpuPageModel {
 
 export type GpuPageListener = (page: GpuPageModel) => void;
 
+/** What `copy` brings: `html` is empty where the page gave none. */
+class GpuClipboardContent {
+  text: string = '';
+  html: string = '';
+}
+
 /**
  * Registry of live GPU pages by token, fed by Rust through `gpuPageEvent`. The container
  * hosts a `GpuPage` for a page's webtag in place of its WebView.
@@ -580,11 +586,17 @@ export class GpuPages {
     }
   }
 
-  private static async copy(requestId: string, text: string): Promise<void> {
+  private static async copy(requestId: string, payload: string): Promise<void> {
     let written = false;
     try {
-      await pasteboard.getSystemPasteboard()
-        .setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      const content = JSON.parse(payload) as GpuClipboardContent;
+      // One record, so an app that takes both pastes one of them. The first is its default type.
+      const flavors: Record<string, pasteboard.ValueType> = {};
+      flavors[pasteboard.MIMETYPE_TEXT_PLAIN] = content.text;
+      if (content.html.length > 0) {
+        flavors[pasteboard.MIMETYPE_TEXT_HTML] = content.html;
+      }
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(flavors));
       written = true;
     } catch (error) {
       LxLog.e(TAG, `copy failed: ${(error as BusinessError)?.message ?? error}`);
@@ -596,16 +608,30 @@ export class GpuPages {
   private static async readClipboard(requestId: string): Promise<void> {
     let offered = false;
     let text = '';
+    let html = '';
     try {
       const board = pasteboard.getSystemPasteboard();
-      offered = board.hasDataType(pasteboard.MIMETYPE_TEXT_PLAIN);
+      offered = board.hasDataType(pasteboard.MIMETYPE_TEXT_PLAIN) || board.hasDataType(pasteboard.MIMETYPE_TEXT_HTML);
       if (offered) {
         const data = await board.getData();
-        text = data.hasType(pasteboard.MIMETYPE_TEXT_PLAIN) ? data.getPrimaryText() : '';
+        text = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_PLAIN);
+        html = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_HTML);
       }
     } catch (error) {
       LxLog.w(TAG, `the clipboard was not read: ${(error as BusinessError)?.message ?? error}`);
     }
-    gpuPageClipboardRead(requestId, offered, text ?? '');
+    gpuPageClipboardRead(requestId, offered, text, html);
+  }
+
+  /** Of the first record that has it; the `getPrimary…` calls see only a record's default type. */
+  private static async flavor(data: pasteboard.PasteData, type: string): Promise<string> {
+    for (let index = 0; index < data.getRecordCount(); index++) {
+      const record = data.getRecord(index);
+      if (record.getValidTypes([type]).length > 0) {
+        const value = await record.getData(type);
+        return typeof value === 'string' ? value : '';
+      }
+    }
+    return '';
   }
 }

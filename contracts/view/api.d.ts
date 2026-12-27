@@ -969,7 +969,7 @@ export interface CloseRequestEvent extends CancelableEvent {
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavor the platform left out (too large,
  * or files it could not copy). A picture that comes with text is pasted as the text.
- * HarmonyOS brings no `html`. Text over 64 KiB is for the handler alone: the field does not insert it.
+ * Text over 64 KiB is for the handler alone: the field does not insert it.
  */
 export interface PasteEvent extends CancelableEvent {
   /** `''` when the source gave only `html` or files. */
@@ -1090,7 +1090,6 @@ export interface ClipboardContent { readonly text: string; readonly html?: strin
  * once it is there. From a handler; in `onCopy` and `onCut`, call it before the first `await`. Rejects with
  * `E_INVALID_ARG` when both are empty, `E_QUOTA` over the limit and `E_INTERNAL` when the system refuses.
  * `lx.clipboard` is what Logic calls. `copy` is the page's own, and mocks of `lx.clipboard` do not see it.
- * HarmonyOS leaves `html` out.
  */
 export declare function copy(content: string | ClipboardContent): Promise<void>;
 

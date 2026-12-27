@@ -175,7 +175,7 @@ impl Mirror {
     pub(crate) fn pasted(&mut self, asked: u64, clipboard: Clipboard) -> Next {
         self.stop_asking(Some(asked));
         match clipboard {
-            Clipboard::Text(text) => {
+            Clipboard::Holds { text, html } => {
                 self.moved = true;
                 self.in_flight += 1;
                 // The core inserts it unless the page's `onPaste` does something else with it.
@@ -183,7 +183,7 @@ impl Mirror {
                     &self.identity,
                     self.token,
                     &text,
-                    None,
+                    html.as_deref(),
                     Vec::new(),
                     false,
                 ))
@@ -331,20 +331,23 @@ pub(crate) fn takes(page: i64, connected: Option<i64>, raises: bool, let_go: boo
 /// What the clipboard holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Clipboard {
-    Text(String),
+    Holds {
+        text: String,
+        html: Option<String>,
+    },
     /// It holds text, and the system hands it over only after a press of its own paste button.
     Withheld,
     Empty,
 }
 
 impl Clipboard {
-    /// `offered`: the clipboard says it holds text; `text`: what it handed over.
-    pub fn read(offered: bool, text: String) -> Self {
-        match (text.is_empty(), offered) {
-            (false, _) => Self::Text(text),
-            (true, true) => Self::Withheld,
-            (true, false) => Self::Empty,
+    /// `offered`: the clipboard says it holds text; `text`, `html`: what it handed over, if anything.
+    pub fn read(offered: bool, text: String, html: String) -> Self {
+        if !text.is_empty() || !html.is_empty() {
+            let html = Some(html).filter(|html| !html.is_empty());
+            return Self::Holds { text, html };
         }
+        if offered { Self::Withheld } else { Self::Empty }
     }
 }
 
