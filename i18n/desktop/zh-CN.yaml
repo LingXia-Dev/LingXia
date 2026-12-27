@@ -54,10 +54,6 @@ sidebar:
   # Joins a sidebar action's name and its value in tooltips ("Brand: Acme").
   action_value_separator: "："
 
-# Desktop navigation bar of a page
-navbar:
-  home: "首页"
-
 # 桌面媒体预览（`lx.media.preview`），盖在窗口上。
 media_preview:
   label: "媒体预览"

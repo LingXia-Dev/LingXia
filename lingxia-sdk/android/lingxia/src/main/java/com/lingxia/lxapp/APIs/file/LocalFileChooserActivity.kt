@@ -8,7 +8,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.MenuItem
@@ -21,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -31,6 +31,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
+import com.lingxia.app.Lingxia
 import com.lingxia.lxapp.LxAppActivity
 import com.lingxia.lxapp.R
 import org.json.JSONArray
@@ -154,7 +155,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
         }
         chooserTitle = intent.getStringExtra(EXTRA_TITLE)
             ?.takeIf { it.isNotBlank() }
-            ?: getString(R.string.lx_file_chooser_default_title)
+            ?: localized(R.string.lx_file_chooser_default_title)
         filterSpec = parseFilterSpec(
             filtersJson = intent.getStringExtra(EXTRA_FILTERS_JSON),
             fallbackExtensions = intent.getStringArrayListExtra(EXTRA_EXTENSIONS)?.toSet().orEmpty(),
@@ -226,7 +227,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
             contentInsetEndWithActions = dp(8)
             setContentInsetsRelative(dp(8), dp(8))
             if (chooserMode == ChooserMode.DIRECTORY) {
-                menu.add(getString(R.string.lx_common_done)).apply {
+                menu.add(localized(R.string.lx_common_done)).apply {
                     setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                     setOnMenuItemClickListener {
                         finishWithSelection(currentDir)
@@ -379,7 +380,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
         } else {
             pathCard.visibility = View.VISIBLE
             filterView.visibility = View.VISIBLE
-            filterView.text = getString(R.string.lx_file_chooser_filter_label, filterSummary)
+            filterView.text = localized(R.string.lx_file_chooser_filter_label, filterSummary)
         }
     }
 
@@ -418,7 +419,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
                     file = directory,
                     type = EntryType.DIRECTORY,
                     title = directory.name.ifBlank { directory.absolutePath },
-                    subtitle = getString(R.string.lx_file_chooser_folder_subtitle),
+                    subtitle = localized(R.string.lx_file_chooser_folder_subtitle),
                 )
             }
 
@@ -464,14 +465,14 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
                 recyclerView.visibility = View.GONE
                 if (result.filtered) {
                     showState(
-                        title = getString(R.string.lx_file_chooser_filtered_empty_title),
-                        subtitle = getString(R.string.lx_file_chooser_filtered_empty_subtitle),
+                        title = localized(R.string.lx_file_chooser_filtered_empty_title),
+                        subtitle = localized(R.string.lx_file_chooser_filtered_empty_subtitle),
                         showProgress = false,
                     )
                 } else {
                     showState(
-                        title = getString(R.string.lx_file_chooser_empty_title),
-                        subtitle = getString(R.string.lx_file_chooser_empty_subtitle),
+                        title = localized(R.string.lx_file_chooser_empty_title),
+                        subtitle = localized(R.string.lx_file_chooser_empty_subtitle),
                         showProgress = false,
                     )
                 }
@@ -487,7 +488,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
     private fun showLoadingState() {
         recyclerView.visibility = View.GONE
         showState(
-            title = getString(R.string.lx_common_loading),
+            title = localized(R.string.lx_common_loading),
             subtitle = "",
             showProgress = true,
         )
@@ -495,7 +496,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
 
     private fun showUnavailableState() {
         showState(
-            title = getString(R.string.lx_err_code_1001),
+            title = localized(R.string.lx_err_code_1001),
             subtitle = "",
             showProgress = false,
         )
@@ -521,7 +522,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
         if (!deleteEntry(entry.file)) {
             android.widget.Toast.makeText(
                 this,
-                getString(R.string.lx_err_code_1001),
+                localized(R.string.lx_err_code_1001),
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
@@ -544,14 +545,11 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
         }
     }
 
+    private fun localized(@StringRes id: Int, vararg args: Any): String = Lingxia.localizedString(this, id, *args)
+
     private fun buildFileSubtitle(file: File): String {
-        val size = Formatter.formatShortFileSize(this, file.length())
-        val modified = DateUtils.getRelativeTimeSpanString(
-            file.lastModified(),
-            System.currentTimeMillis(),
-            DateUtils.MINUTE_IN_MILLIS,
-            DateUtils.FORMAT_ABBREV_RELATIVE,
-        )
+        val size = Formatter.formatShortFileSize(Lingxia.localizedContext(this), file.length())
+        val modified = relativeTime(file.lastModified(), System.currentTimeMillis(), Lingxia.displayLocale())
         return "$size • $modified"
     }
 
@@ -626,9 +624,9 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
 
     private fun filterLabel(value: String): String {
         return when (value) {
-            "image/*" -> getString(R.string.lx_file_chooser_filter_images)
-            "video/*" -> getString(R.string.lx_file_chooser_filter_videos)
-            "audio/*" -> getString(R.string.lx_file_chooser_filter_audio)
+            "image/*" -> localized(R.string.lx_file_chooser_filter_images)
+            "video/*" -> localized(R.string.lx_file_chooser_filter_videos)
+            "audio/*" -> localized(R.string.lx_file_chooser_filter_audio)
             else -> value.substringAfterLast('/').uppercase(Locale.US)
         }
     }
@@ -754,7 +752,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
                 ).apply {
                     marginStart = dp(8)
                 }
-                text = context.getString(R.string.lx_common_delete)
+                text = Lingxia.localizedString(context, R.string.lx_common_delete)
                 setTextColor(0xFFD92D20.toInt())
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
@@ -784,7 +782,7 @@ internal class LocalFileChooserActivity : AppCompatActivity() {
 
             if (entry.type == EntryType.DIRECTORY) {
                 holder.subtitleView.visibility = View.GONE
-                holder.badgeView.text = holder.row.context.getString(R.string.lx_file_chooser_folder_subtitle)
+                holder.badgeView.text = Lingxia.localizedString(holder.row.context, R.string.lx_file_chooser_folder_subtitle)
                 holder.badgeView.background = GradientDrawable().apply {
                     shape = GradientDrawable.RECTANGLE
                     cornerRadius = dpF(12f)

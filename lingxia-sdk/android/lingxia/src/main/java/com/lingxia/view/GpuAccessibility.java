@@ -89,7 +89,9 @@ final class GpuAccessibility {
 
     private static String text(String value) { return value == null ? "" : value; }
 
-    private static String string(View host, int id) { return host.getContext().getString(id); }
+    private static String string(View host, int id, Object... args) {
+        return com.lingxia.app.Lingxia.localizedString(host.getContext(), id, args);
+    }
 
     /**
      * The phrases Android has no state for, in order: value, level, sort, current, read-only.
@@ -101,7 +103,7 @@ final class GpuAccessibility {
         if (!value.isEmpty()) parts.add(value);
         Long level = node.level();
         if (level != null)
-            parts.add(host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_level, String.valueOf(level)));
+            parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_level, String.valueOf(level)));
         String sort = text(node.sort());
         if ("ascending".equals(sort)) parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_sorted_ascending));
         else if ("descending".equals(sort)) parts.add(string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_sorted_descending));
@@ -141,11 +143,11 @@ final class GpuAccessibility {
         info.setText(text(node.text()));
         // TalkBack speaks this in place of the class role; a link has no widget class of its own.
         if (GpuSemantics.ROLE_LINK.equals(role))
-            info.getExtras().putCharSequence(ROLE_DESCRIPTION, host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_link));
+            info.getExtras().putCharSequence(ROLE_DESCRIPTION, string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_link));
         String name = text(node.name());
         // Android has no busy state; the spoken name carries it.
         if (Boolean.TRUE.equals(node.busy())) {
-            String busy = host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_busy);
+            String busy = string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_busy);
             String spoken = name.isEmpty() ? text(node.text()) : name;
             name = spoken.isEmpty() ? busy : spoken + ", " + busy;
         }
@@ -249,7 +251,7 @@ final class GpuAccessibility {
         String autocomplete = text(node.autocomplete());
         String hint = "";
         if (controls != null && controls.length > 0 && ("list".equals(autocomplete) || "both".equals(autocomplete)))
-            hint = host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_suggestions);
+            hint = string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_suggestions);
         if (Boolean.TRUE.equals(node.invalid())) {
             info.setContentInvalid(true);
             if (!description.isEmpty()) info.setError(description);
@@ -289,19 +291,19 @@ final class GpuAccessibility {
                     break;
                 case "zoom-in":
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_IN_ACTION,
-                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_in)));
+                        string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_in)));
                     break;
                 case "zoom-out":
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_OUT_ACTION,
-                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_out)));
+                        string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_out)));
                     break;
                 case GpuFrame.SEMANTIC_ACTION_MOVE_BACKWARD:
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_BACKWARD_ACTION,
-                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_move_backward)));
+                        string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_move_backward)));
                     break;
                 case GpuFrame.SEMANTIC_ACTION_MOVE_FORWARD:
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(MOVE_FORWARD_ACTION,
-                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_move_forward)));
+                        string(host, com.lingxia.lxapp.R.string.lx_gpu_a11y_move_forward)));
                     break;
                 default: break;
             }

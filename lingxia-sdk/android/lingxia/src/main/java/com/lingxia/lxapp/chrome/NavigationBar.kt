@@ -1,6 +1,8 @@
 package com.lingxia.lxapp.chrome
 
+import com.lingxia.app.Lingxia
 import com.lingxia.lxapp.LxAppActivity
+import com.lingxia.lxapp.R
 
 import android.content.Context
 import android.graphics.Color
@@ -156,7 +158,7 @@ internal class NavigationBar @JvmOverloads constructor(
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 marginStart = (4 * density).toInt()
             }
-            contentDescription = "Back"
+            contentDescription = Lingxia.localizedString(context, R.string.lx_common_back)
             visibility = View.GONE
         }
         LxNavBarUtils.configureBackButton(backButton)
@@ -169,7 +171,7 @@ internal class NavigationBar @JvmOverloads constructor(
                 marginStart = (8 * density).toInt()
             }
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Home"
+            contentDescription = Lingxia.localizedString(context, R.string.lx_navbar_home)
             visibility = View.GONE
         }
         LxNavBarUtils.configureHomeButton(homeButton)

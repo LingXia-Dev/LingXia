@@ -171,7 +171,8 @@ public final class AdaptiveShellLayout extends FrameLayout {
 
         Button maxBtn = new Button(ctx);
         maxBtn.setText("⤢");
-        maxBtn.setContentDescription(asideMaximized ? "Restore Aside" : "Maximize Aside");
+        maxBtn.setContentDescription(com.lingxia.app.Lingxia.localizedString(ctx, asideMaximized
+                ? com.lingxia.lxapp.R.string.lx_aside_restore : com.lingxia.lxapp.R.string.lx_aside_maximize));
         maxBtn.setOnClickListener(v -> {
             asideMaximized = !asideMaximized;
             if (asideTabListener != null) asideTabListener.onToggleMaximized(asideMaximized);
@@ -181,7 +182,8 @@ public final class AdaptiveShellLayout extends FrameLayout {
 
         Button collapseBtn = new Button(ctx);
         collapseBtn.setText("⇥");
-        collapseBtn.setContentDescription("Collapse Aside");
+        collapseBtn.setContentDescription(
+                com.lingxia.app.Lingxia.localizedString(ctx, com.lingxia.lxapp.R.string.lx_aside_collapse));
         collapseBtn.setOnClickListener(v -> {
             asideCollapsed = true;
             if (asideTabListener != null) asideTabListener.onToggleCollapsed(true);

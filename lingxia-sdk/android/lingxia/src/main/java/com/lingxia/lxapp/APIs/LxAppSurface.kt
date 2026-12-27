@@ -735,7 +735,7 @@ internal object LxAppSurface {
             }
             elevation = 8f * density
             translationZ = 24f * density
-            contentDescription = "Back"
+            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_back)
             isClickable = true
             isFocusable = true
             setOnClickListener { back(request.id) }
@@ -767,7 +767,7 @@ internal object LxAppSurface {
                 InsetDrawable(chip, visualInset),
                 InsetDrawable(rippleMask, visualInset),
             )
-            contentDescription = "Close"
+            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_close)
             isClickable = true
             isFocusable = true
             setOnClickListener { close(request.id, request.appId, "user") }

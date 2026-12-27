@@ -144,7 +144,7 @@ internal object UpdateManager {
             pendingInstallPath.compareAndSet(apkPath, null)
             showInstallErrorToast(
                 activity,
-                activity.getString(R.string.lx_update_install_permission_required)
+                Lingxia.localizedString(activity, R.string.lx_update_install_permission_required)
             )
             return
         }
@@ -382,7 +382,7 @@ internal object UpdateManager {
         }
 
         val titleView = TextView(activity).apply {
-            text = activity.getString(R.string.lx_update_ready_title)
+            text = Lingxia.localizedString(activity, R.string.lx_update_ready_title)
             setTextColor(Color.parseColor("#1F2937"))
             textSize = metrics.titleSp
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -406,7 +406,7 @@ internal object UpdateManager {
             val pad = dp(activity, if (metrics.isTv) 10 else 4)
             setPadding(pad, pad, pad, pad)
             background = closeButtonBackground(activity, metrics)
-            contentDescription = activity.getString(R.string.lx_common_close)
+            contentDescription = Lingxia.localizedString(activity, R.string.lx_common_close)
             isClickable = true
             isFocusable = true
             // Touch must click immediately; D-pad focus remains available.
@@ -433,7 +433,7 @@ internal object UpdateManager {
             container.addView(buildReleaseNotesView(activity, metrics, info.releaseNotes))
         } else {
             val messageView = TextView(activity).apply {
-                text = activity.getString(R.string.lx_update_ready_message)
+                text = Lingxia.localizedString(activity, R.string.lx_update_ready_message)
                 setTextColor(Color.parseColor("#6B7280"))
                 textSize = metrics.bodySp
                 layoutParams = LinearLayout.LayoutParams(
@@ -446,7 +446,7 @@ internal object UpdateManager {
 
         val confirmButton = Button(activity).apply {
             id = View.generateViewId()
-            text = activity.getString(R.string.lx_update_install_now)
+            text = Lingxia.localizedString(activity, R.string.lx_update_install_now)
             setTextColor(Color.WHITE)
             textSize = metrics.buttonSp
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -641,15 +641,15 @@ internal object UpdateManager {
             val message = if (info.releaseNotes.isNotEmpty()) {
                 info.releaseNotes.joinToString("\n")
             } else {
-                activity.getString(R.string.lx_update_store_message)
+                Lingxia.localizedString(activity, R.string.lx_update_store_message)
             }
             AlertDialog.Builder(activity)
-                .setTitle(activity.getString(R.string.lx_update_store_title))
+                .setTitle(Lingxia.localizedString(activity, R.string.lx_update_store_title))
                 .setMessage(message)
-                .setPositiveButton(activity.getString(R.string.lx_update_open_store)) { _, _ ->
+                .setPositiveButton(Lingxia.localizedString(activity, R.string.lx_update_open_store)) { _, _ ->
                     openUpdateStore(infoJson)
                 }
-                .setNegativeButton(activity.getString(R.string.lx_common_close), null)
+                .setNegativeButton(Lingxia.localizedString(activity, R.string.lx_common_close), null)
                 .setCancelable(true)
                 .show()
         }
@@ -752,14 +752,14 @@ internal object UpdateManager {
         val apkFile = File(apkPath)
         if (!apkFile.exists() || apkFile.length() == 0L) {
             LxLog.e(TAG, "APK file missing or empty: $apkPath (len=${apkFile.length()})")
-            showInstallErrorToast(activity, activity.getString(R.string.lx_update_install_apk_empty))
+            showInstallErrorToast(activity, Lingxia.localizedString(activity, R.string.lx_update_install_apk_empty))
             return false
         }
 
         val pkgInfo = activity.packageManager.getPackageArchiveInfo(apkPath, 0)
         if (pkgInfo == null) {
             LxLog.e(TAG, "Invalid APK (cannot parse package): $apkPath")
-            showInstallErrorToast(activity, activity.getString(R.string.lx_update_install_apk_invalid))
+            showInstallErrorToast(activity, Lingxia.localizedString(activity, R.string.lx_update_install_apk_invalid))
             return false
         }
         if (pkgInfo.packageName != activity.packageName) {
@@ -767,7 +767,7 @@ internal object UpdateManager {
                 TAG,
                 "APK package mismatch: ${pkgInfo.packageName} vs ${activity.packageName}"
             )
-            showInstallErrorToast(activity, activity.getString(R.string.lx_update_install_apk_mismatch))
+            showInstallErrorToast(activity, Lingxia.localizedString(activity, R.string.lx_update_install_apk_mismatch))
             return false
         }
 
@@ -836,7 +836,7 @@ internal object UpdateManager {
             LxLog.e(TAG, "Failed to install update from: $apkPath", e)
             showInstallErrorToast(
                 activity,
-                activity.getString(R.string.lx_update_install_failure)
+                Lingxia.localizedString(activity, R.string.lx_update_install_failure)
             )
             return false
         }
@@ -997,7 +997,7 @@ internal object UpdateManager {
             LxLog.e(TAG, "No installer activity available on this device (likely TV/restricted)")
             showInstallErrorToast(
                 activity,
-                activity.getString(R.string.lx_update_install_no_ui)
+                Lingxia.localizedString(activity, R.string.lx_update_install_no_ui)
             )
             return false
         }
@@ -1012,7 +1012,7 @@ internal object UpdateManager {
             LxLog.e(TAG, "Failed to launch ACTION_VIEW installer")
             showInstallErrorToast(
                 activity,
-                activity.getString(R.string.lx_update_install_failure)
+                Lingxia.localizedString(activity, R.string.lx_update_install_failure)
             )
         }
         return launched
@@ -1082,7 +1082,7 @@ internal object UpdateManager {
                     LxLog.e(TAG, "STATUS_PENDING_USER_ACTION but EXTRA_INTENT is null")
                     showInstallErrorToast(
                         ctx,
-                        ctx.getString(R.string.lx_update_install_failure)
+                        Lingxia.localizedString(ctx, R.string.lx_update_install_failure)
                     )
                     return
                 }
@@ -1154,7 +1154,7 @@ internal object UpdateManager {
     }
 
     private fun showInstallFailure(ctx: Context, status: Int, message: String) {
-        showInstallErrorToast(ctx, ctx.getString(updateInstallErrorResource(status, message)))
+        showInstallErrorToast(ctx, Lingxia.localizedString(ctx, updateInstallErrorResource(status, message)))
     }
 
     private fun tryStartActivity(activity: Activity, intent: Intent): Boolean {
@@ -1199,8 +1199,8 @@ internal object UpdateManager {
             }
             val notification = builder
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle(appCtx.getString(R.string.lx_update_notification_title))
-                .setContentText(appCtx.getString(R.string.lx_update_notification_body))
+                .setContentTitle(Lingxia.localizedString(appCtx, R.string.lx_update_notification_title))
+                .setContentText(Lingxia.localizedString(appCtx, R.string.lx_update_notification_body))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .build()
@@ -1220,10 +1220,10 @@ internal object UpdateManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE)
             as? android.app.NotificationManager ?: return
-        if (nm.getNotificationChannel(NOTIFICATION_CHANNEL_ID) != null) return
+        // A channel that exists takes the new name and keeps what the person set.
         val channel = android.app.NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
-            appCtx.getString(R.string.lx_update_notification_channel),
+            Lingxia.localizedString(appCtx, R.string.lx_update_notification_channel),
             android.app.NotificationManager.IMPORTANCE_HIGH
         )
         nm.createNotificationChannel(channel)

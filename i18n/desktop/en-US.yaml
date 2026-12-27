@@ -56,10 +56,6 @@ sidebar:
   # Joins a sidebar action's name and its value in tooltips ("Brand: Acme").
   action_value_separator: ": "
 
-# Desktop navigation bar of a page
-navbar:
-  home: "Home"
-
 # The desktop media preview (`lx.media.preview`), drawn over the window.
 media_preview:
   label: "Media Preview"
