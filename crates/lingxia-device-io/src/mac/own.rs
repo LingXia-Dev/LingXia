@@ -15,7 +15,7 @@ use objc2::{class, msg_send};
 #[cfg(feature = "input")]
 use objc2_core_foundation::CGPoint;
 #[cfg(feature = "input")]
-use objc2_core_graphics::CGEvent;
+use objc2_core_graphics::{CGEvent, CGEventField, CGEventFlags, CGEventType};
 #[cfg(any(feature = "input", feature = "ax"))]
 use objc2_core_graphics::{
     CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowAlpha, kCGWindowBounds,
@@ -368,12 +368,48 @@ pub(super) fn post_mouse(
 }
 
 #[cfg(feature = "input")]
-/// Post a key event built by CoreGraphics into this app's queue for `window`. AppKit
-/// derives the characters from the CG event, then a window-bound copy is queued.
+fn plain_escape(code: u16, flags: CGEventFlags) -> bool {
+    let modifiers = CGEventFlags::MaskShift
+        | CGEventFlags::MaskControl
+        | CGEventFlags::MaskAlternate
+        | CGEventFlags::MaskCommand;
+    code == 0x35 && !flags.intersects(modifiers)
+}
+
+#[cfg(feature = "input")]
+fn file_panel_key(class: &objc2::runtime::AnyClass, escape: bool) -> Result<bool> {
+    if !std::iter::successors(Some(class), |&class| class.superclass())
+        .any(|class| class == class!(NSSavePanel))
+    {
+        return Ok(false);
+    }
+    if escape {
+        return Ok(true);
+    }
+    Err(Error::Unsupported(
+        "The system draws this file panel, so keystrokes cannot reach it. Press its buttons with `lxdev desktop ax invoke`.".into(),
+    ))
+}
+
+#[cfg(feature = "input")]
+/// Queue a window-bound copy of the key event unless the panel handles it directly.
 pub(super) fn post_key(window: u32, event: &CGEvent) -> Result<()> {
+    let code = CGEvent::integer_value_field(Some(event), CGEventField::KeyboardEventKeycode);
+    let escape = plain_escape(code as u16, CGEvent::flags(Some(event)));
+    let release = CGEvent::r#type(Some(event)) == CGEventType::KeyUp;
     let event = event as *const CGEvent as usize;
     on_main(move || unsafe {
-        ns_window(window)?;
+        let target = match ns_window(window) {
+            // cancel: can remove the panel before the paired release arrives.
+            Err(Error::Stale(_)) if escape && release => return Ok(()),
+            target => target?,
+        };
+        if file_panel_key((*target).class(), escape)? {
+            if !release {
+                let _: () = msg_send![target, cancel: std::ptr::null_mut::<AnyObject>()];
+            }
+            return Ok(());
+        }
         let source: Option<Retained<AnyObject>> =
             msg_send![class!(NSEvent), eventWithCGEvent: event as *const CGEvent];
         let source =
@@ -439,6 +475,35 @@ unsafe fn post(event: &AnyObject) -> Result<()> {
 mod tests {
     use super::{HitWindow, own_topmost_at};
     use crate::model::Rect;
+
+    #[cfg(feature = "input")]
+    #[test]
+    fn file_panels_accept_only_unmodified_escape() {
+        use super::super::keymap::keycode;
+        use super::{CGEventFlags as Flags, file_panel_key, plain_escape};
+        use objc2::class;
+
+        let escape = keycode("escape").unwrap();
+        let plain = plain_escape(escape, Flags::empty());
+        assert!(!file_panel_key(class!(NSPanel), plain).unwrap());
+        assert!(!file_panel_key(class!(NSWindow), false).unwrap());
+        for panel in [class!(NSSavePanel), class!(NSOpenPanel)] {
+            assert!(file_panel_key(panel, plain).unwrap());
+            for code in [0, keycode("return").unwrap()] {
+                let error = file_panel_key(panel, plain_escape(code, Flags::empty())).unwrap_err();
+                assert_eq!(error.code(), crate::ErrorCode::Unsupported);
+                assert!(error.to_string().contains("lxdev desktop ax invoke"));
+            }
+            for flag in [
+                Flags::MaskShift,
+                Flags::MaskCommand,
+                Flags::MaskControl,
+                Flags::MaskAlternate,
+            ] {
+                assert!(file_panel_key(panel, plain_escape(escape, flag)).is_err());
+            }
+        }
+    }
 
     #[cfg(feature = "input")]
     #[test]

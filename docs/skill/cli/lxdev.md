@@ -69,6 +69,7 @@ dialogs) and real OS gestures.
   On Windows it fails if the system keeps another window in front.
 - `host pointer scroll --dy` scrolls down for positive values and up for negative ones.
 - Use `host key press h --modifier meta` for Command+H and `host key press tab --modifier shift` for Shift+Tab.
+- In the app’s macOS Open and Save panels, `host key press escape` or `desktop key press escape` cancels. Other keys and text fail. Use `lxdev desktop ax invoke` for buttons.
 - `host gesture swipe --window` takes window content coordinates. Start over the view to scroll.
 - Screenshot JSON returns `window_id`, content size and pixel scale. Pointer
   coordinates are content pixels on Windows and content points on macOS;

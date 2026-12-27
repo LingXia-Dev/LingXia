@@ -2271,7 +2271,10 @@ impl WebView {
     #[cfg(any(
         target_os = "ios",
         target_os = "android",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn press_via_js(
@@ -2317,7 +2320,10 @@ impl WebView {
     /// line comments — the `\`-continued format string collapses to one line.
     #[cfg(any(
         target_os = "ios",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn scroll_via_js(
@@ -2370,7 +2376,10 @@ impl WebView {
     /// Scroll an element into view (`scrollIntoView`).
     #[cfg(any(
         target_os = "ios",
-        all(feature = "webview-input", target_os = "macos"),
+        all(
+            feature = "webview-input",
+            any(target_os = "macos", target_os = "windows")
+        ),
         all(target_os = "linux", target_env = "ohos")
     ))]
     pub(crate) async fn scroll_to_via_js(
@@ -2487,7 +2496,7 @@ impl WebView {
     /// callers then synthesize DOM events instead.
     pub async fn trusted_pointer(&self, _input: PointerInput) -> Result<(), WebViewInputError> {
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
-        {
+        if self.inner.input_visible()? {
             return self.inner.trusted_pointer(_input).await;
         }
         #[allow(unreachable_code)]
@@ -2498,7 +2507,7 @@ impl WebView {
     /// an IME commits it (composition events for non-ASCII text).
     pub async fn trusted_insert_text(&self, _text: &str) -> Result<(), WebViewInputError> {
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
-        {
+        if self.inner.input_visible()? {
             return self.inner.trusted_insert_text(_text).await;
         }
         #[allow(unreachable_code)]
@@ -2719,6 +2728,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.click_via_js(_selector, _options.index, false).await;
+            }
             return self.inner.click_inner(_selector, _options).await;
         }
         #[cfg(target_os = "android")]
@@ -2752,6 +2764,11 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self
+                    .type_via_js(_selector, _options.index, _text, _options.replace)
+                    .await;
+            }
             return self.inner.type_text_inner(_selector, _text, _options).await;
         }
         #[cfg(any(
@@ -2790,7 +2807,7 @@ impl WebViewInputController for WebView {
         {
             // The native path types through a click at the element's center,
             // which a forced fill must not depend on.
-            if _options.force {
+            if _options.force || !self.inner.input_visible()? {
                 return self
                     .type_via_js(_selector, _options.index, _text, true)
                     .await;
@@ -2840,6 +2857,11 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self
+                    .press_via_js(_key, _options.selector.as_deref(), _options.index)
+                    .await;
+            }
             return self.inner.press_inner(_key, _options).await;
         }
         #[cfg(any(
@@ -2875,6 +2897,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.scroll_via_js(None, _dx, _dy).await;
+            }
             return self.inner.scroll_inner(_dx, _dy, _options).await;
         }
         // Android scrolls page content in the native View layer (the DOM
@@ -2908,6 +2933,9 @@ impl WebViewInputController for WebView {
         }
         #[cfg(all(feature = "webview-input", target_os = "windows"))]
         {
+            if !self.inner.input_visible()? {
+                return self.scroll_to_via_js(_selector, None).await;
+            }
             return self.inner.scroll_to_inner(_selector, _options).await;
         }
         #[cfg(target_os = "android")]

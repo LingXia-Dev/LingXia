@@ -48,7 +48,7 @@ pub(crate) struct BrowserTabState {
     pub(crate) initial_url: Option<String>,
     pub(crate) current_url: Option<String>,
     pub(crate) title: Option<String>,
-    /// URL `title` was reported for. Titles are never cleared on navigation,
+    /// URL `title` was reported for. Main tabs keep titles across navigation,
     /// so nav-finish must not attribute page A's title to page B.
     pub(crate) title_url: Option<String>,
     /// PNG-encoded favicon of the current page, as reported by the platform
@@ -945,9 +945,6 @@ fn browser_update_tab_info_inner(
             }
         }
         if let Some(value) = normalize_optional_string(title) {
-            // Only non-empty titles update the record: an empty title means "not
-            // yet known" (e.g. a webview's initial KVO fire before the document
-            // title is parsed) and must never clobber a title already reported.
             // Even an unchanged title re-binds title_url: the report is for the
             // page currently loaded in the tab.
             tab.title_url = tab.current_url.clone();
@@ -961,6 +958,15 @@ fn browser_update_tab_info_inner(
                 }
                 changed = true;
             }
+        } else if cfg!(windows)
+            && expected_generation.is_some()
+            && title.is_some()
+            && (tab.standalone || tab.aside)
+            && tab.title.take().is_some()
+        {
+            // A docked tab shows the host while the current document has no title.
+            tab.title_url = None;
+            changed = true;
         }
         (changed, changed_title, new_title)
     };

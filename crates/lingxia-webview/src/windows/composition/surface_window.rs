@@ -420,6 +420,42 @@ struct MouseActions {
     release_capture: bool,
 }
 
+fn button_actions(buttons: &mut u32, msg: u32, wparam: WPARAM, synthetic: bool) -> MouseActions {
+    use WindowsAndMessaging as WM;
+    let mut actions = MouseActions::default();
+    // Posted presses have their own routing. A modal loop can take capture
+    // between down and up, and that capture belongs to the dialog.
+    match msg {
+        WM::WM_LBUTTONDOWN | WM::WM_RBUTTONDOWN | WM::WM_MBUTTONDOWN | WM::WM_XBUTTONDOWN => {
+            actions.set_focus = true;
+            if !synthetic {
+                actions.set_capture = *buttons == 0;
+                *buttons |= button_bit(msg, wparam);
+            }
+        }
+        WM::WM_LBUTTONUP | WM::WM_RBUTTONUP | WM::WM_MBUTTONUP | WM::WM_XBUTTONUP
+            if !synthetic && *buttons != 0 =>
+        {
+            *buttons &= !button_bit(msg, wparam);
+            actions.release_capture = *buttons == 0;
+        }
+        _ => {}
+    }
+    actions
+}
+
+#[test]
+fn a_posted_click_neither_holds_capture_nor_releases_another_press() {
+    use WindowsAndMessaging::{WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP};
+    let mut buttons = 0;
+    let down = button_actions(&mut buttons, WM_LBUTTONDOWN, WPARAM(1), true);
+    assert!(down.set_focus && !down.set_capture);
+    assert!(button_actions(&mut buttons, WM_RBUTTONDOWN, WPARAM(2), false).set_capture);
+    assert!(!button_actions(&mut buttons, WM_LBUTTONUP, WPARAM(0), true).release_capture);
+    assert!(button_actions(&mut buttons, WM_RBUTTONUP, WPARAM(0), false).release_capture);
+    assert!(!button_actions(&mut buttons, WM_LBUTTONUP, WPARAM(0), true).release_capture);
+}
+
 fn forward_mouse_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     use WindowsAndMessaging as WM;
     let is_wheel = matches!(msg, WM::WM_MOUSEWHEEL | WM::WM_MOUSEHWHEEL);
@@ -467,17 +503,8 @@ fn forward_mouse_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
     // Bookkeeping under a scoped borrow; message-dispatching calls run after
     // it ends (module-level re-entrancy contract).
     let Some((controller, actions)) = with_state(hwnd, |state| {
-        let mut actions = MouseActions::default();
+        let actions = button_actions(&mut state.buttons_down, msg, wparam, synthetic);
         match msg {
-            WM::WM_LBUTTONDOWN | WM::WM_RBUTTONDOWN | WM::WM_MBUTTONDOWN | WM::WM_XBUTTONDOWN => {
-                actions.set_focus = true;
-                actions.set_capture = state.buttons_down == 0;
-                state.buttons_down |= button_bit(msg, wparam);
-            }
-            WM::WM_LBUTTONUP | WM::WM_RBUTTONUP | WM::WM_MBUTTONUP | WM::WM_XBUTTONUP => {
-                state.buttons_down &= !button_bit(msg, wparam);
-                actions.release_capture = state.buttons_down == 0;
-            }
             WM::WM_MOUSEMOVE if !synthetic && !state.tracking_leave => {
                 let mut track = TRACKMOUSEEVENT {
                     cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,

@@ -100,6 +100,10 @@ fn perform_app_keyboard_on_main(
             }));
         };
         let window_number: isize = msg_send![window, windowNumber];
+        if cancel_file_panel((*window).class(), action)? {
+            let _: () = msg_send![window, cancel: std::ptr::null_mut::<AnyObject>()];
+            return Ok(window_number.to_string());
+        }
 
         // Restore another app's activation without undoing a shortcut that hid this app.
         let active: bool = msg_send![app, isActive];
@@ -114,6 +118,29 @@ fn perform_app_keyboard_on_main(
         result?;
 
         Ok(window_number.to_string())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn cancel_file_panel(
+    class: &objc2::runtime::AnyClass,
+    action: &AppKeyboardAction,
+) -> Result<bool, Error> {
+    // Open and Save panels have a remote first responder that cannot receive local events.
+    if !std::iter::successors(Some(class), |&class| class.superclass())
+        .any(|class| class == objc2::class!(NSSavePanel))
+    {
+        return Ok(false);
+    }
+    match action {
+        AppKeyboardAction::Press { key, modifiers }
+            if modifiers.is_empty() && matches!(named_key(key), Ok((_, "\u{1b}"))) =>
+        {
+            Ok(true)
+        }
+        _ => Err(Error::not_supported(
+            "The system draws this file panel, so keystrokes cannot reach it. Press its buttons with `lxdev desktop ax invoke`.",
+        )),
     }
 }
 
@@ -425,6 +452,40 @@ mod tests {
 
     /// The system aborts a process that reads the layout on two threads at once.
     static LAYOUT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn only_plain_escape_cancels_open_and_save_panels() {
+        use super::{AppKeyboardAction, AppKeyboardModifier, cancel_file_panel};
+        use objc2::class;
+
+        let press = |key: &str, modifiers| AppKeyboardAction::Press {
+            key: key.into(),
+            modifiers,
+        };
+        let escape = press("Escape", vec![]);
+        assert!(!cancel_file_panel(class!(NSPanel), &escape).unwrap());
+        assert!(!cancel_file_panel(class!(NSWindow), &press("enter", vec![])).unwrap());
+        for panel in [class!(NSSavePanel), class!(NSOpenPanel)] {
+            assert!(cancel_file_panel(panel, &escape).unwrap());
+            assert!(cancel_file_panel(panel, &press("esc", vec![])).unwrap());
+            for action in [
+                press("escape", vec![AppKeyboardModifier::Shift]),
+                press("enter", vec![]),
+                AppKeyboardAction::Type {
+                    text: "\u{1b}".into(),
+                    raw: true,
+                },
+                AppKeyboardAction::Type {
+                    text: "name".into(),
+                    raw: false,
+                },
+            ] {
+                let error = cancel_file_panel(panel, &action).unwrap_err();
+                assert_eq!(error.code(), lingxia_error::code::NOT_SUPPORTED);
+                assert!(error.message().contains("lxdev desktop ax invoke"));
+            }
+        }
+    }
 
     #[test]
     fn shortcuts_use_the_current_layout_and_explicit_modifiers() {

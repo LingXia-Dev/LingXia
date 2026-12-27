@@ -125,6 +125,10 @@ pub(crate) enum UiCommand {
     ClearNetworkCapture {
         resp: Sender<StdResult<()>>,
     },
+    #[cfg(feature = "webview-input")]
+    InputVisible {
+        resp: Sender<bool>,
+    },
     /// Invoke a Chrome DevTools Protocol method (e.g. `Input.dispatchMouseEvent`)
     /// and return its raw JSON result.
     CallDevToolsProtocol {
@@ -826,6 +830,21 @@ impl WebViewInner {
         .map_err(|err| err.into_webview_error("read network capture"))?
     }
 
+    // Hidden renderers can leave input unacknowledged. Choose DOM input before sending
+    // anything, since retrying a timed-out command can deliver the same action twice.
+    #[cfg(feature = "webview-input")]
+    pub(crate) fn input_visible(&self) -> StdResult<bool, crate::WebViewInputError> {
+        self.dispatch_ui(
+            |resp| UiCommand::InputVisible { resp },
+            Some(UI_COMMAND_TIMEOUT),
+        )
+        .map_err(|err| {
+            crate::WebViewInputError::Platform(
+                err.into_webview_error("query input visibility").to_string(),
+            )
+        })
+    }
+
     /// Invoke a Chrome DevTools Protocol method and return its raw JSON
     /// result. Backs the input automation dispatch.
     pub(super) fn dispatch_cdp_command(
@@ -1237,21 +1256,6 @@ fn build_ui_state(
                             if let Some(args) = args {
                                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
                                 args.KeyEventKind(&mut kind)?;
-                                // With Alt down a key is a system key.
-                                if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
-                                    let mut key = 0;
-                                    args.VirtualKey(&mut key)?;
-                                    if key == u32::from(VK_LEFT.0)
-                                        && !held(VK_CONTROL)
-                                        && !held(VK_SHIFT)
-                                        && accelerator_acts.passes_errors()
-                                        && let Some(controller) = controller
-                                    {
-                                        args.SetHandled(true)?;
-                                        accelerator_acts.goes_back(&controller.CoreWebView2()?);
-                                    }
-                                    return Ok(());
-                                }
                                 if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
                                     let mut key = 0;
                                     args.VirtualKey(&mut key)?;
@@ -1847,6 +1851,26 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
                 log.clear();
             }
             let _ = resp.send(Ok(()));
+        }
+        #[cfg(feature = "webview-input")]
+        UiCommand::InputVisible { resp } => {
+            // A composition surface hides before the controller's grace timer expires.
+            let window = match &state.hosting {
+                HostingMode::Windowed => state.hwnd,
+                HostingMode::Composition(surface) => surface.hwnd,
+            };
+            let mut visible = BOOL::default();
+            let shown = unsafe {
+                WindowsAndMessaging::IsWindowVisible(window).as_bool()
+                    && !WindowsAndMessaging::IsIconic(WindowsAndMessaging::GetAncestor(
+                        window,
+                        WindowsAndMessaging::GA_ROOT,
+                    ))
+                    .as_bool()
+                    && state.controller.IsVisible(&mut visible).is_ok()
+                    && visible.as_bool()
+            };
+            let _ = resp.send(shown);
         }
         UiCommand::CallDevToolsProtocol {
             method,

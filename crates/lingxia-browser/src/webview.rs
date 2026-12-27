@@ -317,15 +317,13 @@ impl WebViewDelegate for BrowserTabDelegate {
                 );
             }
             WebViewStateChange::Title { title } => {
-                // Tab titles persist until the next document reports one, so
-                // a generation reset (None) is not mirrored into tab state.
-                if let Some(title) = title {
+                if let Some(title) = title.as_deref().or(cfg!(windows).then_some("")) {
                     let _ = crate::tabs::browser_update_tab_info_if_token_matches(
                         &self.tab_id,
                         self.session_id,
                         self.create_token,
                         None,
-                        Some(&title),
+                        Some(title),
                     );
                 }
             }
@@ -769,6 +767,27 @@ mod tests {
         assert!(delegate.records_browser_history());
         tabs::lock_state().tabs.remove(&tab_id);
         tabs::clear_active_browser_tab();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_docked_tab_loses_the_previous_documents_title() {
+        let _active = tabs::active_tab_test_lock_for_webview();
+        let id = "docked-title";
+        tabs::insert_blank_main_tab_for_test(id, 9);
+        tabs::lock_state().tabs.get_mut(id).unwrap().standalone = true;
+        let delegate = error_test_delegate(id);
+        let title = |title: Option<&str>| {
+            delegate.on_webview_state_change(WebViewStateChange::Title {
+                title: title.map(str::to_owned),
+            });
+            tabs::browser_tab_info(id).unwrap().title
+        };
+        assert_eq!(title(Some("First")).as_deref(), Some("First"));
+        assert_eq!(title(None), None);
+        assert_eq!(title(Some("Second")).as_deref(), Some("Second"));
+        assert_eq!(title(Some(" ")), None);
+        tabs::lock_state().tabs.remove(id);
     }
 
     fn error_test_delegate(tab_id: &str) -> BrowserTabDelegate {

@@ -2595,39 +2595,76 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     })
 }
 
-/// Session-history availability of the aside panel's visible tab, refreshed
-/// on every browser tabs-changed pass; the aside toolbar dims back/forward
-/// from this.
-static ASIDE_PANEL_NAV_STATE: OnceLock<Mutex<(bool, bool)>> = OnceLock::new();
+#[derive(Default, PartialEq)]
+struct AsideBrowserState {
+    navigation: (bool, bool),
+    titles: HashMap<String, String>,
+}
+
+static ASIDE_BROWSER: OnceLock<Mutex<AsideBrowserState>> = OnceLock::new();
 
 pub(super) fn aside_panel_nav_state() -> (bool, bool) {
-    // Enabled until reported otherwise: hosts without the browser engine
-    // (plain WebView2 asides) never report, so their buttons stay active.
-    ASIDE_PANEL_NAV_STATE
+    // Plain WebView2 asides never report, so their buttons stay active.
+    ASIDE_BROWSER
         .get()
         .and_then(|slot| slot.lock().ok())
-        .map(|state| *state)
+        .map(|state| state.navigation)
         .unwrap_or((true, true))
 }
 
-/// Mirrors the visible aside tab's nav state and repaints the aside toolbar
-/// when it changed.
+pub(super) fn aside_tabs(panel_id: &str) -> Vec<lingxia_windows_contract::WindowsAsidePanelTab> {
+    let mut tabs = lingxia_windows_contract::aside_panel_tabs(panel_id);
+    for tab in tabs.iter_mut().filter(|tab| tab.browser) {
+        if let Some(id) = lingxia_platform::windows::windows_aside_browser_tab_id(&tab.surface_id)
+            && let Some(state) = ASIDE_BROWSER.get().and_then(|slot| slot.lock().ok())
+            && let Some(title) = state.titles.get(&id)
+        {
+            tab.title.clone_from(title);
+        }
+    }
+    tabs
+}
+
+#[cfg(feature = "browser-runtime")]
+fn aside_browser_title(tab: &BrowserTabInfo, failed: Option<&str>) -> Option<String> {
+    // The error document has no title. Its heading belongs to the page.
+    if let Some(url) = failed {
+        return lingxia_webview::url_host(url);
+    }
+    tab.title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            tab.current_url
+                .as_deref()
+                .and_then(lingxia_webview::url_host)
+        })
+}
+
 #[cfg(feature = "browser-runtime")]
 fn refresh_aside_panel_nav_state() {
-    let state = lingxia_browser::tabs()
-        .into_iter()
-        .filter(|tab| lingxia_browser::tab_is_aside(&tab.tab_id))
-        .find(|tab| {
-            let webtag = WebTag::new(
-                lingxia_browser::BUILTIN_BROWSER_APPID,
-                &tab.path,
-                Some(tab.session_id),
-            );
-            crate::window_host::webtag_is_visible(webtag.key())
-        })
-        .map(|tab| (tab.can_go_back, tab.can_go_forward))
-        .unwrap_or((false, false));
-    let slot = ASIDE_PANEL_NAV_STATE.get_or_init(|| Mutex::new((false, false)));
+    let mut state = AsideBrowserState::default();
+    for tab in lingxia_browser::tabs() {
+        let aside = lingxia_browser::tab_is_aside(&tab.tab_id);
+        if !aside && !lingxia_browser::tab_is_standalone(&tab.tab_id) {
+            continue;
+        }
+        let webtag = WebTag::new(
+            lingxia_browser::BUILTIN_BROWSER_APPID,
+            &tab.path,
+            Some(tab.session_id),
+        );
+        if aside && crate::window_host::webtag_is_visible(webtag.key()) {
+            state.navigation = (tab.can_go_back, tab.can_go_forward);
+        }
+        let failed = lingxia_browser::tab_failed_url(&tab.tab_id);
+        if let Some(title) = aside_browser_title(&tab, failed.as_deref()) {
+            state.titles.insert(tab.tab_id, title);
+        }
+    }
+    let slot = ASIDE_BROWSER.get_or_init(|| Mutex::new(AsideBrowserState::default()));
     let changed = slot.lock().map(|mut current| {
         let changed = *current != state;
         *current = state;
@@ -4893,7 +4930,7 @@ pub(crate) fn sidebar_main_drag_source(command: &WindowsChromeCommand) -> Option
 
 /// The name a dragged aside tab shows under the pointer: its strip title.
 pub(crate) fn aside_tab_drag_label(panel_id: &str, surface_id: &str) -> String {
-    lingxia_windows_contract::aside_panel_tabs(panel_id)
+    aside_tabs(panel_id)
         .into_iter()
         .find(|tab| tab.surface_id == surface_id)
         .map(|tab| tab.title)
@@ -9345,6 +9382,31 @@ mod tests {
     use lingxia_surface::{Role, SizeClass, Surface, SurfaceManager};
     #[cfg(feature = "browser-runtime")]
     use std::collections::HashSet;
+
+    #[cfg(feature = "browser-runtime")]
+    #[test]
+    fn an_aside_follows_the_page_title_and_shows_the_host_on_failure() {
+        let mut tab = super::BrowserTabInfo {
+            tab_id: "side".into(),
+            path: String::new(),
+            session_id: 1,
+            current_url: Some("https://one.example:8443/path".into()),
+            title: None,
+            can_go_back: false,
+            can_go_forward: false,
+            at_start: false,
+        };
+        let label = super::aside_browser_title;
+        assert_eq!(label(&tab, None).as_deref(), Some("one.example"));
+        tab.title = Some("  Inbox ".into());
+        assert_eq!(label(&tab, None).as_deref(), Some("Inbox"));
+        tab.title = Some("Inbox (2)".into());
+        assert_eq!(label(&tab, None).as_deref(), Some("Inbox (2)"));
+        assert_eq!(
+            label(&tab, Some("https://two.example/fail")).as_deref(),
+            Some("two.example")
+        );
+    }
 
     #[test]
     fn presentation_completion_finishes_exactly_once() {

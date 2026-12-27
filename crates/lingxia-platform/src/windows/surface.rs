@@ -959,8 +959,7 @@ fn sync_runtime_lxapp_asides(plan: &LayoutPresentationPlan) -> bool {
         (slot.active_child.is_some() && (slot.collapsed || !slot.visible))
             .then(|| panel_position_for(edge, 3)),
     );
-    // The one strip of the side panel: lxapp children by their app title,
-    // URL children by their page host, in open order.
+    // URL tabs start with the host until the browser reports the document title.
     let tabs = slot
         .children
         .iter()
@@ -1223,17 +1222,7 @@ fn sync_aside_browser_group() {
 
 /// Tab label for a URL aside: the host, falling back to the raw URL.
 fn aside_tab_title(url: &str) -> String {
-    let host = url
-        .split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(rest))
-        .map(|authority| authority.rsplit('@').next().unwrap_or(authority))
-        .unwrap_or("")
-        .trim();
-    if host.is_empty() {
-        url.to_string()
-    } else {
-        host.to_string()
-    }
+    lingxia_webview::url_host(url).unwrap_or_else(|| url.to_string())
 }
 
 /// Installs the chrome-to-surface bridge for the aside browser panel.
@@ -1886,6 +1875,14 @@ fn present_surface_with_handler(webtag: &WebTag, id: &str, target: PresentationT
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_new_url_aside_shows_only_the_host() {
+        assert_eq!(
+            super::aside_tab_title("https://name@one.example:8443/page?q=1"),
+            "one.example"
+        );
+    }
+
     #[test]
     fn navigation_in_an_aside_lxapp_retargets_its_aside() {
         let mut entries = HashMap::new();

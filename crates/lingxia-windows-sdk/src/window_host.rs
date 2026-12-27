@@ -12907,6 +12907,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 let _ = sync_terminal_ime_position(hwnd);
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
+            WindowsAndMessaging::WM_GETDLGCODE
+                if !cover::has_cover_up(hwnd) && focused_input_host_panel().is_some() =>
+            {
+                LRESULT(WindowsAndMessaging::DLGC_WANTCHARS as isize)
+            }
             WindowsAndMessaging::WM_CHAR | WindowsAndMessaging::WM_SYSCHAR => {
                 #[cfg(feature = "shell-chrome")]
                 if msg == WindowsAndMessaging::WM_CHAR

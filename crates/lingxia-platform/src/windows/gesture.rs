@@ -454,7 +454,7 @@ fn largest_page(window: isize) -> Option<(f64, f64)> {
     found
 }
 
-fn class_of(window: HWND) -> String {
+pub(super) fn class_of(window: HWND) -> String {
     let mut name = [0u16; 64];
     // SAFETY: a buffer of its stated length.
     let len = unsafe { GetClassNameW(window, &mut name) };

@@ -499,13 +499,13 @@ pub(crate) fn register_event_handlers(
                     let mut title = PWSTR::null();
                     sender.DocumentTitle(&mut title)?;
                     let title = CoTaskMemPWSTR::from(title).to_string();
-                    if !title.is_empty() {
-                        normalizer::submit(
-                            &title_tag,
-                            title_native_view_id,
-                            NativeSignal::TitleChanged { title: Some(title) },
-                        );
-                    }
+                    normalizer::submit(
+                        &title_tag,
+                        title_native_view_id,
+                        NativeSignal::TitleChanged {
+                            title: non_empty(title),
+                        },
+                    );
                     Ok(())
                 })),
                 &mut token,

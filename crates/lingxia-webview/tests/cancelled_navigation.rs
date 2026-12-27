@@ -91,6 +91,8 @@ mod real {
             .create();
         let document = ("document", ready(document));
         let tab = ("tab", ready(tab));
+        #[cfg(all(target_os = "windows", feature = "webview-input"))]
+        hidden_tab_input(&tab.1);
 
         // Each way to the callback's address and to one of the app's own scheme.
         let ways = |own: bool| {
@@ -143,6 +145,66 @@ mod real {
                 std::thread::sleep(Duration::from_millis(20));
             }
         }
+    }
+
+    #[cfg(all(target_os = "windows", feature = "webview-input"))]
+    fn hidden_tab_input(tab: &WebView) {
+        use lingxia_webview::{PointerInput, WebViewInputError, page_script};
+        use serde_json::json;
+
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(async {
+                tab.evaluate_javascript(
+                    r#"(() => {
+                        document.body.innerHTML = '<button>Go</button><input>';
+                        document.body.style.height = '5000px';
+                        window.hits = 0;
+                        document.querySelector('button').onclick = () => hits++;
+                        document.onkeydown = e => window.lastKey = e.key;
+                        return true;
+                    })()"#,
+                )
+                .await
+                .unwrap();
+                let click = PointerInput::Click {
+                    x: 15.0,
+                    y: 15.0,
+                    button: Default::default(),
+                    count: 1,
+                };
+                assert!(matches!(
+                    tab.trusted_pointer(click).await,
+                    Err(WebViewInputError::Unsupported(_))
+                ));
+                let script = page_script::install_and_call(
+                    1,
+                    "click",
+                    &json!({"target": {"selector": "button"}}),
+                );
+                tab.evaluate_javascript(&script).await.unwrap();
+                assert!(matches!(
+                    tab.trusted_insert_text("x").await,
+                    Err(WebViewInputError::Unsupported(_))
+                ));
+                tab.fill("input", "a", Default::default()).await.unwrap();
+                tab.type_text("input", "b", Default::default())
+                    .await
+                    .unwrap();
+                tab.press("enter", Default::default()).await.unwrap();
+                tab.scroll(0.0, 100.0, lingxia_webview::ScrollOptions)
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    tab.evaluate_javascript(
+                        "[hits, document.querySelector('input').value, lastKey, scrollY > 0]"
+                    )
+                    .await
+                    .unwrap(),
+                    json!([1, "ab", "Enter", true])
+                );
+            });
     }
 
     fn tag(page: &str) -> WebTag {

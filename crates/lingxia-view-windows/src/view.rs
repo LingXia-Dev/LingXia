@@ -294,7 +294,7 @@ fn at(page: &Page, lparam: LPARAM) -> (f32, f32) {
     page.page_pixels(point(lparam))
 }
 
-/// Set in `lParam` (a reserved bit) by automation's posted keys, which never reach
+/// Set in `lParam` (a reserved bit) by automation's injected keys, which never reach
 /// `GetKeyState`: the modifiers among them are tracked here instead.
 const AUTOMATION_KEY: isize = 1 << 28;
 
@@ -593,7 +593,14 @@ fn handle(
             paint(page, hwnd);
             Some(LRESULT(0))
         }
-        WM_GETDLGCODE => Some(LRESULT(DLGC_WANTALLKEYS as isize)),
+        WM_GETDLGCODE => {
+            let ime = &host.adapter().ime;
+            let mut code = DLGC_WANTALLKEYS;
+            if !host.input_blocked() && (ime.connected() || ime.waits()) {
+                code |= windows::Win32::UI::WindowsAndMessaging::DLGC_WANTCHARS;
+            }
+            Some(LRESULT(code as isize))
+        }
         WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
             if host.input_blocked() {
                 return None;
