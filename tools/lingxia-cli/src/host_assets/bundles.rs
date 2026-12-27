@@ -738,6 +738,19 @@ fn hash_bundle_inputs_for(plan: &ResourceBundlePlan, cli: &str) -> Result<String
         hasher.update(path_key(&package).as_bytes());
         hasher.update(hash_tree(&package, &["node_modules", ".git", ".lingxia"])?);
     }
+    // The theme may extend files outside the bundle, which no build record names.
+    for file in crate::theme::files(&plan.bundle_dir.join(crate::theme::THEME_PATH)) {
+        hasher.update(path_key(&file).as_bytes());
+        hasher.update([0]);
+        match fs::read(&file) {
+            Ok(data) => {
+                hasher.update((data.len() as u64).to_le_bytes());
+                hasher.update(&data);
+            }
+            Err(_) => hasher.update(b"missing"),
+        }
+        hasher.update([0]);
+    }
 
     Ok(sha256_hex(&hasher.finalize()))
 }
@@ -1436,6 +1449,38 @@ mod tests {
             hash_bundle_inputs_for(&plan(), "one CLI").unwrap(),
             hash_bundle_inputs_for(&plan(), "the next CLI").unwrap()
         );
+    }
+
+    #[test]
+    fn a_theme_file_outside_the_bundle_is_an_input_through_the_whole_chain() {
+        let temp = embed_project();
+        let shared = temp.path().join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        fs::write(
+            temp.path().join("app/theme.json"),
+            r#"{ "extends": "../shared/brand.json" }"#,
+        )
+        .unwrap();
+        fs::write(shared.join("brand.json"), r#"{ "extends": "./base.json" }"#).unwrap();
+        let base = shared.join("base.json");
+        let plan = || session_plan(temp.path(), "aaaaaa", BuildProfile::Debug);
+        let hash = || hash_resource_bundle_inputs(&plan()).unwrap();
+
+        let missing = hash();
+        fs::write(&base, "").unwrap();
+        assert_ne!(hash(), missing, "an empty file is not a missing one");
+        fs::write(&base, r##"{ "accent": "#0f766e" }"##).unwrap();
+        let teal = hash();
+        fs::write(shared.join("other.json"), "{}").unwrap();
+        assert_eq!(hash(), teal, "nothing extends it");
+
+        // The kept build of a dev session goes by the same inputs.
+        record_build(&plan(), "teal");
+        prepare(plan()).unwrap();
+        fs::write(&base, r##"{ "accent": "#1d4ed8" }"##).unwrap();
+        assert_ne!(hash(), teal);
+        let error = prepare(plan()).err().unwrap();
+        assert!(error.to_string().contains("No lxapp.json"), "{error:#}");
     }
 
     /// A session seeded from the cache hot-swaps on its first save, and rebuilds for a file that

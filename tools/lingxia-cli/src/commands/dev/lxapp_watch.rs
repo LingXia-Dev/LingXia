@@ -1649,6 +1649,12 @@ fn edited_since_build(root: &Path, build_dir: &Path) -> bool {
     let Some(built) = modified(build_dir) else {
         return false;
     };
+    let edited = |path: &Path| modified(path).is_some_and(|changed| changed > built);
+    // A theme may extend files outside the lxapp.
+    let theme = crate::theme::files(&root.join(crate::theme::THEME_PATH));
+    if theme.iter().any(|file| edited(file)) {
+        return true;
+    }
     let specs = specs_dir(root);
     let mut pending = vec![root.to_path_buf()];
     while let Some(path) = pending.pop() {
@@ -1659,7 +1665,7 @@ fn edited_since_build(root: &Path, build_dir: &Path) -> bool {
             if let Ok(entries) = fs::read_dir(&path) {
                 pending.extend(entries.filter_map(|entry| entry.ok().map(|entry| entry.path())));
             }
-        } else if modified(&path).is_some_and(|changed| changed > built) {
+        } else if edited(&path) {
             return true;
         }
     }
@@ -1964,6 +1970,30 @@ mod tests {
         write(&root.join("i18n/en-US.json"), "{}");
         assert!(edited_since_build(&root, &build));
         assert!(!edited_since_build(&root, &dir.path().join("never-built")));
+    }
+
+    #[test]
+    fn an_edit_of_a_theme_file_outside_the_lxapp_is_found_at_startup() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, build) = (dir.path().join("app"), dir.path().join("build"));
+        let base = dir.path().join("shared/base.json");
+        write(
+            &root.join("theme.json"),
+            r#"{ "extends": "../shared/brand.json" }"#,
+        );
+        write(
+            &dir.path().join("shared/brand.json"),
+            r#"{ "extends": "./base.json" }"#,
+        );
+        write(&base, "{}");
+        std::thread::sleep(Duration::from_millis(20));
+        fs::create_dir_all(&build).unwrap();
+        assert!(!edited_since_build(&root, &build));
+        std::thread::sleep(Duration::from_millis(20));
+        write(&dir.path().join("shared/other.json"), "{}");
+        assert!(!edited_since_build(&root, &build), "nothing extends it");
+        write(&base, r##"{ "accent": "#1d4ed8" }"##);
+        assert!(edited_since_build(&root, &build));
     }
 
     #[test]
