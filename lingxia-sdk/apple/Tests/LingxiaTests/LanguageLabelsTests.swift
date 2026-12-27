@@ -80,6 +80,32 @@ final class LanguageLabelsTests: XCTestCase {
         }
     }
 
+    /// A window in full screen, without the screen.
+    private final class FullScreenWindow: NSWindow {
+        override var styleMask: NSWindow.StyleMask {
+            get { super.styleMask.union(.fullScreen) }
+            set { super.styleMask = newValue }
+        }
+    }
+
+    func testTheFullScreenItemSaysWhatItDoesInTheAppsLanguage() {
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let mask: NSWindow.StyleMask = [.titled, .resizable]
+        let windowed = NSWindow(contentRect: frame, styleMask: mask, backing: .buffered, defer: true)
+        let full = FullScreenWindow(contentRect: frame, styleMask: mask, backing: .buffered, defer: true)
+        let target = LxAppMacMainMenu.FullScreenTarget.shared
+        let item = NSMenuItem(
+            title: "", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "")
+        for language in ["zh-CN", "en-US"] {
+            speak(language)
+            _ = target.validate(item, for: full)
+            XCTAssertEqual(item.title, L10n.string("lx_app_exit_full_screen"))
+            _ = target.validate(item, for: windowed)
+            XCTAssertEqual(item.title, L10n.string("lx_app_enter_full_screen"))
+            XCTAssertFalse(target.validate(item, for: nil), "no window")
+        }
+    }
+
     func testTheUpdateCardKeepsTheVersionAndNotesAcrossLanguages() {
         for store in [false, true] {
             let info = UpdateReadyInfo(json: """

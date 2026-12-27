@@ -47,6 +47,7 @@ app:
   minimize: "Minimize"
   zoom: "Zoom"
   enter_full_screen: "Enter Full Screen"
+  exit_full_screen: "Exit Full Screen"
   bring_all_to_front: "Bring All to Front"
 
 # Shell indicator while a local control session runs (an AI assistant driving the app).

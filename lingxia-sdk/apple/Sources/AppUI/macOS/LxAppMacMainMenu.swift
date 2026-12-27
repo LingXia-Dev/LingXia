@@ -94,11 +94,13 @@ enum LxAppMacMainMenu {
             keyEquivalent: "m"
         )
         windowMenu.addItem(withTitle: L10n.AppMenu.zoom, action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
-        windowMenu.addItem(
+        let fullScreen = windowMenu.addItem(
             withTitle: L10n.AppMenu.enterFullScreen,
-            action: #selector(NSWindow.toggleFullScreen(_:)),
+            action: #selector(FullScreenTarget.toggleFullScreen(_:)),
             keyEquivalent: "f"
-        ).keyEquivalentModifierMask = [.command, .control]
+        )
+        fullScreen.keyEquivalentModifierMask = [.command, .control]
+        fullScreen.target = FullScreenTarget.shared
         windowMenu.addItem(.separator())
         windowMenu.addItem(
             withTitle: L10n.AppMenu.bringAllToFront,
@@ -131,6 +133,27 @@ enum LxAppMacMainMenu {
                 .version: "",
             ])
             NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    /// A window that validates this item renames it in the language AppKit runs in, so the item asks here
+    /// and gets the app's words. The action keeps its name: without an item of that name AppKit
+    /// adds one of its own.
+    @MainActor
+    final class FullScreenTarget: NSObject, NSMenuItemValidation {
+        static let shared = FullScreenTarget()
+
+        private var window: NSWindow? { NSApp.keyWindow ?? NSApp.mainWindow }
+
+        @objc func toggleFullScreen(_ sender: Any?) { window?.toggleFullScreen(sender) }
+
+        func validateMenuItem(_ item: NSMenuItem) -> Bool { validate(item, for: window) }
+
+        func validate(_ item: NSMenuItem, for window: NSWindow?) -> Bool {
+            let enabled = window?.validateMenuItem(item) ?? false
+            item.title = window?.styleMask.contains(.fullScreen) == true
+                ? L10n.AppMenu.exitFullScreen : L10n.AppMenu.enterFullScreen
+            return enabled
         }
     }
 

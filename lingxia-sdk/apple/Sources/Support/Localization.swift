@@ -89,6 +89,7 @@ public enum L10n {
         public static var minimize: String { L10n.string("lx_app_minimize") }
         public static var zoom: String { L10n.string("lx_app_zoom") }
         static var enterFullScreen: String { L10n.string("lx_app_enter_full_screen") }
+        static var exitFullScreen: String { L10n.string("lx_app_exit_full_screen") }
         public static var bringAllToFront: String { L10n.string("lx_app_bring_all_to_front") }
         public static var undo: String { L10n.string("lx_app_undo") }
         public static var redo: String { L10n.string("lx_app_redo") }
