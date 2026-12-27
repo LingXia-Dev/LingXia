@@ -35,6 +35,8 @@ export const checkboxRecipe = {
     base: '-mx-2 px-2 -my-1 py-1 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     /** A press would change it: the row lights under a pointer. */
     pressable: 'hover:bg-text/5',
+    /** Beside the info button a label longer than the line wraps, so the button stays in it. */
+    beside: 'min-w-0',
   },
   /** Centered in the primitive's minimum height when the content is shorter. */
   row: {
@@ -96,15 +98,15 @@ export const checkboxRecipe = {
     disabled: 'text-faint',
   },
   label: {
-    base: 'text-text',
+    base: 'min-w-0 text-text break-words',
     /** Beside `endContent`: the label takes the line and wraps. */
-    beside: 'grow shrink min-w-0',
+    beside: 'grow shrink',
     disabled: 'text-faint',
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
     hidden: 'sr-only',
   },
   description: {
-    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
+    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line break-words',
   },
   /**
    * The checkbox and its info button. A lone label is centered in the checkbox's height, so the

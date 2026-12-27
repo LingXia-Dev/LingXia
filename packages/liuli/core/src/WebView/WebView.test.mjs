@@ -28,7 +28,7 @@ test('ExpandableSheet: renders inline <webview> with corner expand button and sh
 test('a document that failed says why in the frame that shows it, and tries again', async () => {
   const screen = await renderExample('WebView/WebView', 'ExpandableSheet');
   const inline = screen.getByTestId('sheet-web');
-  const errors = () => screen.queryAll(node => node.testId === 'sheet-web-error').length;
+  const errors = () => screen.queryAll(node => node.testId === 'sheet-web-failure').length;
   assert.equal(errors(), 0);
   const fail = error => screen.webview(screen.getByTestId('sheet-web'), [{
     type: 'state', src: inline.props.webSrc, status: 'failed', loading: false, host: '', canGoBack: false,
@@ -36,12 +36,12 @@ test('a document that failed says why in the frame that shows it, and tries agai
   }]);
   const retries = () => screen.queryAll(node => node.testId === 'sheet-web-retry').length;
   fail({ code: 'E_NOT_SUPPORTED', reason: 'sourceIsDownload', recoverable: false });
-  assert.match(textOf(screen.getByTestId('sheet-web-error')), /no page/);
+  assert.match(textOf(screen.getByTestId('sheet-web-failure')), /no page/);
   assert.equal(retries(), 0, 'the same address answers the same');
   fail({ code: 'E_NETWORK', recoverable: true });
   assert.equal(retries(), 1);
-  assert.equal(screen.getByTestId('sheet-web-error').props.role, 'alert');
-  assert.match(textOf(screen.getByTestId('sheet-web-error')), /connect/);
+  assert.equal(screen.getByTestId('sheet-web-failure').props.role, 'alert');
+  assert.match(textOf(screen.getByTestId('sheet-web-failure')), /connect/);
 
   screen.press(screen.getByTestId('sheet-web-expand'));
   const sheet = screen.getByTestId('sheet-web-sheet');

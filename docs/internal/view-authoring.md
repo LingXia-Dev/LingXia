@@ -321,11 +321,13 @@ cannot state.
 ## Compiler diagnostics
 
 The compiler reports every problem in a page at once, as
-`file:line:col: CODE: message`, and writes no module when any exist:
+`file:line:col: CODE: message`, and writes no module when any exist. A problem in a file several
+pages share is under the first of them; the CLI drops the type error at a place named here:
 
 | Code | Meaning |
 | --- | --- |
 | `VIEW_TAG`, `VIEW_PROP`, `VIEW_STYLE` | element, prop or inline style property not admitted on that element |
+| `VIEW_PROP` on a component | a prop the component's type does not declare, written on it, in an object literal spread on it, or in a `const` of the same file that only that spread reads; the lxapp's own files only. A cast on the component is its type, and a cast of the spread to a type is not looked behind. Declared props are read from the installed package. A component of the lxapp or of a plain package may also hand its undeclared props on: what the elements and components they are spread on take is taken, as is a name its code takes out of its props, whatever their type says, and a rest that goes anywhere else, or a type that cannot be read for certain, leaves the use unreported. A package with a `lingxia.catalog` is held to its declared props, `data-*` aside, and to the declared keys of a list prop's entries when the list is a `const` array only that prop reads |
 | `VIEW_CLASS_UNKNOWN` | not a Tailwind utility; names the nearest supported utility when one is a few edits away |
 | `VIEW_CLASS_UNSUPPORTED` | Tailwind CSS the native renderer cannot draw (for example skew or 3D transforms, unsupported selectors) |
 | `VIEW_CLASS_ELEMENT` | a supported utility on an element that ignores it, or a state variant on an element that never enters that state |

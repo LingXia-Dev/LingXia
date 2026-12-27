@@ -23,7 +23,7 @@ function Call({ call, isExpanded, onToggle }: { readonly call: CallLog; readonly
         <StatusDot tone={CALL_TONE[call.status]} label={CALL_WORD[call.status]} size="sm" />
         <text className="shrink-0 text-caption font-mono font-medium text-text">{call.name}</text>
         <text className="grow min-w-0 text-caption font-mono text-muted truncate">{call.args}</text>
-        {call.result && <IconButton label={isExpanded ? '收起结果' : '展开结果'} icon={isExpanded ? 'chevron-up' : 'chevron-down'} size="sm" onClick={onToggle} />}
+        {call.result && <IconButton label="结果" expanded={isExpanded} icon={isExpanded ? 'chevron-up' : 'chevron-down'} size="sm" onClick={onToggle} />}
       </view>
       {isExpanded && call.result && (
         <scroll className="max-h-40 rounded-control bg-surface-sunken">

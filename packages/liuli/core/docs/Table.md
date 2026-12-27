@@ -1039,7 +1039,7 @@ export function Resizable() {
 | cell | `<view>` | no | One field of one record; it wraps rather than truncating, except numbers. |
 | empty | `<view>` | no | `emptyLabel`, and `emptyHint` under it, in place of the rows. |
 | moreRow | `<view>` | no | With `loadMoreAction`: the row after the last while more load, a spinner and words, or what failed and a retry. |
-| failed | `<view>` | no | `error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows. |
+| failure | `<view>` | no | `error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows. |
 | block | `<view>` | no | Stacked: one record, in place of a row of cells. |
 | lead | `<view>` | no | Stacked: the first column's value in medium weight and, at the end edge, the last number column's, so numbers still line up down the table. |
 | pairs | `<view>` | no | Stacked: the other fields, each a heading and its value in footnote type, wrapping by whole pairs. |

@@ -173,6 +173,12 @@ jobs:
               ;;
           esac
 
+      # The last stop before anything is published.
+      - name: Keep the View contract on a patch
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/release/verify-view-contract.mjs "$VERSION"
+
       - name: Create tag(s) and dispatch executor
         env:
           COMPONENT: ${{ inputs.component }}

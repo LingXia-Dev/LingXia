@@ -23,7 +23,7 @@ export function render({ data, actions }: View) {
             {current ? (
               <VideoPlayer
                 key={current.id}
-                ref={player}
+                player={player}
                 label={current.title}
                 src={current.src}
                 poster={current.poster}

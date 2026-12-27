@@ -1,3 +1,4 @@
+use crate::host_assets::{HostCrates, ensure_host_renders};
 use crate::lxapp::NativeClientStatus;
 use crate::lxapp::logic::{self, LogicBuildStatus};
 use crate::lxapp::options::{BuildOptions, ProgressMode};
@@ -46,6 +47,11 @@ fn run_with_options(
         crate::build_prepare::prepare(&project.root)?;
     }
     crate::preflight::lxapp(&project.root, options.release || options.package)?;
+    // After the install, which a fresh clone still owed when the command first looked. A
+    // playground's versions are its plugin's.
+    if crate::commands::dev::playground::plugin_root_of(&project.root).is_none() {
+        crate::compat::ensure_project(&project.root)?;
+    }
 
     println!();
     println!(
@@ -109,8 +115,8 @@ fn run_with_options(
 
 /// `lingxia check`: everything a build refuses and every type error, in one report; the
 /// output is built aside and thrown away.
-/// `host_problems` come from the host project around the lxapp, reported with its own.
-pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> {
+/// `host` is the host project around the lxapp, whose own refusals are reported with it.
+pub fn check(cwd: &Path, host: Option<&Path>, quiet: bool) -> Result<()> {
     let _preparation = crate::build_prepare::Scope::enter();
     let _ts_session = super::ts_worker::keep_alive();
     let project = Project::discover(cwd)?;
@@ -124,12 +130,27 @@ pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> 
             style(project.root.display()).dim()
         );
     }
+    let mut failures = host.map(crate::compat::project_errors).unwrap_or_default();
+    if failures.is_empty() {
+        failures = crate::compat::project_errors(&project.root);
+    }
+    let host = match host.map(host_config).transpose() {
+        Ok(host) => host,
+        Err(error) => {
+            failures.push(format!("{error:#}"));
+            None
+        }
+    };
+    if let Some((root, config)) = &host {
+        failures.extend(crate::platform::ios::check_host(root, config));
+    }
     // Wiring that `tsc -b` cannot follow makes its errors misleading: report it instead of them.
     let wiring = crate::lxapp::generate_types(&project)
         .map(|native| native.report(|line| eprintln!("{line}")));
     let options = BuildOptions {
         dev_session: false,
-        release: false,
+        // What ships: a release build refuses more than a debug one.
+        release: true,
         package: false,
         typecheck: wiring.is_ok(),
         progress: ProgressMode::Plain,
@@ -149,17 +170,19 @@ pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> 
     } else {
         Reporter::new(ProgressMode::Plain)
     };
-    let built = build_output(&checked, &options, &reporter);
+    let built = build_output(&checked, &options, &reporter).and_then(|()| match &host {
+        Some((root, config)) => {
+            ensure_host_renders(root, config, &[staging.as_path()], HostCrates::AsLocked)
+        }
+        None => Ok(()),
+    });
     let _ = fs::remove_dir_all(&staging);
-    let failures: Vec<String> = host_problems
-        .into_iter()
-        .chain(
-            [wiring.err(), built.err()]
-                .into_iter()
-                .flatten()
-                .map(|error| format!("{error:#}")),
-        )
-        .collect();
+    failures.extend(
+        [wiring.err(), built.err()]
+            .into_iter()
+            .flatten()
+            .map(|error| format!("{error:#}")),
+    );
     if !failures.is_empty() {
         return Err(anyhow!(failures.join("\n\n")));
     }
@@ -167,6 +190,12 @@ pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> 
         println!("  {} no problems", style("✓").green());
     }
     Ok(())
+}
+
+/// The host at `root` and its config, or what its build refuses before it builds anything.
+fn host_config(root: &Path) -> Result<(&Path, crate::config::LingXiaConfig)> {
+    crate::pin::ensure_js_matches_cli(root)?;
+    Ok((root, crate::config::LingXiaConfig::load(root)?))
 }
 
 /// Build into a staging directory and swap it in whole: a failed build leaves the last good
@@ -271,9 +300,18 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
         failures.push(format!("{error:#}"));
     }
     match &types {
-        Some(Ok(problems)) if !problems.is_empty() => failures.push(typecheck::report(problems)),
+        Some(Ok(problems)) => {
+            let said = match &view {
+                Ok(_) => Default::default(),
+                Err(error) => typecheck::view_problems(&format!("{error:#}")),
+            };
+            let problems = typecheck::beside_view(problems, &said);
+            if !problems.is_empty() {
+                failures.push(typecheck::report(&problems));
+            }
+        }
         Some(Err(error)) => failures.push(format!("{error:#}")),
-        _ => {}
+        None => {}
     }
     if !failures.is_empty() {
         return Err(anyhow!(failures.join("\n\n")));
@@ -334,7 +372,9 @@ fn emit_plugin_declarations(project: &Project) -> Result<()> {
             ts_dir,
             &ts_entry,
             &project.output_dir,
-        );
+            None,
+        )
+        .map(drop);
     }
     fs::write(
         project.output_dir.join("api.d.ts"),

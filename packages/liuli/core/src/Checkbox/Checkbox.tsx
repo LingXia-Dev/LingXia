@@ -149,7 +149,7 @@ export function Checkbox(props: CheckboxProps) {
       readOnly={readOnly || undefined}
       data-testid={testId} {...dataOf(props)}
       data-state={state}
-      className={cx(r.control.base, !readOnly && r.control.pressable)}
+      className={cx(r.control.base, !readOnly && r.control.pressable, hasInfo && help === undefined && r.control.beside)}
     >
       {content}
     </checkbox>
@@ -168,7 +168,7 @@ export function Checkbox(props: CheckboxProps) {
       readOnly={readOnly || undefined}
       data-testid={testId} {...dataOf(props)}
       data-state={state}
-      className={cx(r.control.base, !readOnly && r.control.pressable)}
+      className={cx(r.control.base, !readOnly && r.control.pressable, hasInfo && help === undefined && r.control.beside)}
     >
       {content}
     </checkbox>

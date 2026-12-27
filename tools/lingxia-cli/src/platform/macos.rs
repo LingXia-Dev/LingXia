@@ -1031,7 +1031,7 @@ fn create_macos_app_bundle(
         .collect();
     let app_name = format!("{bundle_name}.app");
     fs::create_dir_all(output_dir)?;
-    remove_stale_macos_app_bundles(output_dir, &app_name)?;
+    remove_renamed_macos_app_bundles(output_dir, &app_name, bundle_id)?;
 
     let app_bundle = output_dir.join(&app_name);
     let contents_dir = app_bundle.join("Contents");
@@ -1087,7 +1087,12 @@ fn create_macos_app_bundle(
     Ok(app_bundle)
 }
 
-fn remove_stale_macos_app_bundles(output_dir: &Path, current_app_name: &str) -> Result<()> {
+/// Remove what this app left under an earlier name. Other apps build into the same folder.
+fn remove_renamed_macos_app_bundles(
+    output_dir: &Path,
+    current_app_name: &str,
+    bundle_id: &str,
+) -> Result<()> {
     let Ok(entries) = fs::read_dir(output_dir) else {
         return Ok(());
     };
@@ -1100,6 +1105,13 @@ fn remove_stale_macos_app_bundles(output_dir: &Path, current_app_name: &str) -> 
             continue;
         };
         if !name.ends_with(".app") || name == current_app_name {
+            continue;
+        }
+        let info = path.join("Contents/Info.plist");
+        let id = spm::read_package_info_defaults(&info)
+            .ok()
+            .and_then(|info| info.bundle_id);
+        if id.as_deref() != Some(bundle_id) {
             continue;
         }
         fs::remove_dir_all(&path)
@@ -1937,6 +1949,44 @@ let package = Package(name: "CacheProbe", platforms: [.macOS(.v12)], targets: [
                 .unwrap();
         assert!(localized.contains("产品名称"));
         assert!(bundle.join("Contents/MacOS/Technical").is_file());
+    }
+
+    #[test]
+    fn a_build_replaces_its_own_app_and_leaves_the_others_beside_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("bin");
+        fs::create_dir(&bin).unwrap();
+        let exe = executable(&bin, "App");
+        let output = dir.path().join("output");
+        let build = |name: &str, id: &str| {
+            create_macos_app_bundle(
+                &output,
+                dir.path(),
+                &LinkedOutputs {
+                    bin_dir: bin.clone(),
+                    linked_dir: bin.clone(),
+                    executable: exe.clone(),
+                },
+                "App",
+                name,
+                "1.2.3",
+                id,
+                "12.0",
+                None,
+                false,
+                None,
+            )
+            .unwrap()
+        };
+        let other = build("Other", "com.example.other");
+        let unknown = output.join("Unknown.app");
+        fs::create_dir(&unknown).unwrap();
+        let old = build("Old Name", "com.example.product");
+        let renamed = build("New Name", "com.example.product");
+        assert!(!old.exists(), "the app under its old name goes");
+        assert!(renamed.join("Contents/Info.plist").is_file());
+        assert!(other.join("Contents/MacOS/App").is_file());
+        assert!(unknown.is_dir(), "a bundle that names no app stays");
     }
 }
 

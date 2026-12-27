@@ -39,6 +39,7 @@ CLI_FINGERPRINT_PATHS=(
   packages/lingxia-webview/tsconfig.json
   packages/lingxia-webview/src/bridge
   packages/lingxia-webview/scripts/build-bridge-runtime.mjs
+  packages/liuli/core/package.json
   Cargo.lock
   Cargo.toml
   rust-toolchain.toml

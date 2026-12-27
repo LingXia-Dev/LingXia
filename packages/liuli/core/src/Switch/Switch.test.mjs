@@ -121,7 +121,7 @@ test('SavedLabelHidden alone: the failure is an alert, describes the switch, and
   const control = screen.getByTestId('pin-saved');
   assert.equal(control.props.checked, 0);
   assert.deepEqual(described(screen, control), ["That didn't work. Try again."]);
-  const mark = screen.getByTestId('pin-saved-failed');
+  const mark = screen.getByTestId('pin-saved-failure');
   assert.deepEqual([mark.props.role, mark.props.ariaLabel], ['img', "That didn't work. Try again."]);
   assert.equal(screen.queryAll(node => node.props.role === 'alert').length, 2, 'each label-hidden switch with an action keeps its alert mounted');
   assert.equal(screen.queryAll(node => node.props.role === 'alert' && node.children.some(child => child.text === "That didn't work. Try again.")).length, 1, 'only the failed one says it');
@@ -136,7 +136,7 @@ test('SavedLabelHidden in an Item: the row draws the failure under its words, qu
   });
   const control = screen.getByTestId('backup-saved');
   assert.deepEqual(described(screen, control), ["That didn't work. Try again."]);
-  assert.throws(() => screen.getByTestId('backup-saved-failed'), 'no mark beside it in a row');
+  assert.throws(() => screen.getByTestId('backup-saved-failure'), 'no mark beside it in a row');
   const said = screen.queryAll(node => node.text === "That didn't work. Try again.");
   assert.equal(said.length, 2, 'once in the switch\'s alert, once drawn in the row');
 });
@@ -164,7 +164,7 @@ test('label hidden: the mark and the row\'s line go with the next change', async
     screen.toggle(screen.getByTestId('inrow'), true);
     await settle();
   });
-  screen.getByTestId('alone-failed');
+  screen.getByTestId('alone-failure');
   assert.equal(screen.queryAll(node => node.text === "That didn't work. Try again.").length, 3, 'two alerts and the row\'s line');
   screen.press(screen.getByTestId('heal'));
   await settle();
@@ -173,7 +173,7 @@ test('label hidden: the mark and the row\'s line go with the next change', async
   screen.toggle(screen.getByTestId('inrow'), true);
   await settle();
   assert.equal(screen.getByTestId('alone').props.checked, 1);
-  assert.throws(() => screen.getByTestId('alone-failed'));
+  assert.throws(() => screen.getByTestId('alone-failure'));
   assert.equal(screen.queryAll(node => node.text === "That didn't work. Try again.").length, 0);
 });
 

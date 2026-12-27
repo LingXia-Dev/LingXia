@@ -374,9 +374,6 @@
   "@jinshu.editor.find.field": {
     "defaultMessage": "查找文本"
   },
-  "@jinshu.editor.find.hideReplace": {
-    "defaultMessage": "隐藏替换"
-  },
   "@jinshu.editor.find.invalid": {
     "defaultMessage": "不是有效的正则表达式"
   },
@@ -407,11 +404,11 @@
   "@jinshu.editor.find.replaceAll": {
     "defaultMessage": "全部替换"
   },
+  "@jinshu.editor.find.replaceRow": {
+    "defaultMessage": "替换栏"
+  },
   "@jinshu.editor.find.replaceWith": {
     "defaultMessage": "替换为"
-  },
-  "@jinshu.editor.find.showReplace": {
-    "defaultMessage": "显示替换"
   },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "查找与替换"

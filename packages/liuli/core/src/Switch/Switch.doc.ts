@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
     { part: 'label', required: true, description: 'The visible label, also the name.' },
     { part: 'description', required: false, description: 'Help text under the label, read as the description; inside the press target unless there is an info button.' },
     { part: 'labelRow', required: false, description: 'With `info`: the label and its info button, beside the track.' },
-    { part: 'failedMark', required: false, description: 'Label hidden, after a failed `changeAction`: an error mark before the track, named by the failure, until the next change. In an Item the row draws the failure under its words instead.' },
+    { part: 'failureMark', required: false, description: 'Label hidden, after a failed `changeAction`: an error mark before the track, named by the failure, until the next change. In an Item the row draws the failure under its words instead.' },
     { part: 'alert', required: false, description: 'Label hidden: the failure\'s words, announced at once and read as the switch\'s description; not drawn.' },
   ],
   accessibility: {

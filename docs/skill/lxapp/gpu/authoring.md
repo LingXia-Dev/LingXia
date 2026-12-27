@@ -43,6 +43,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - `./$types` types `data` and `actions` from the page's Logic (`index.ts`); a page without Logic gets empty ones.
 - A component reading the page takes `useView<typeof page>()` (`import type page from './index'`, or `'../index'` from a folder inside the page; only its own page's); untyped `useView()` has no actions, so a shared component takes the actions it calls as props.
   It also exports `ActionError`, what the actions fail with, for a `catch` or an error component. `lingxia dev`, `build`, `check` and the scaffold's `npm install` (its `prepare` runs `lingxia gen types`) write it under `.lingxia/types`.
+- Pages, their Logic and `lxapp.ts` are TypeScript: the build refuses `.jsx` and `.js` there, and a `tsconfig.json` without the references below. A `.js` library you import is fine.
 - The one `tsconfig.json` references the projects the CLI writes into `.lingxia/`; your own `compilerOptions` there reach every project (`jsx`, `jsxImportSource`, `lib`, `types` stay the CLI's). JSX types come from `@lingxia/view/jsx-runtime`, not a global: name one as `import type { JSX } from '@lingxia/view'`. Type-check with `lingxia check` or `tsc -b`; `tsc -p` alone cannot build the Logic types the View reads.
 
   ```json
@@ -56,6 +57,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
   }
   ```
 - In `lingxia dev`, saving View code swaps GPU pages in place, keeping component state (`useLocal`, refs, timers), scroll and focus; a component whose hooks changed starts afresh. A save that fails to load or render leaves the page running and shows the error. Logic or config edits rebuild and reopen. `console.*` in View code goes to the app log (`lxdev logs`).
+- A component takes the props its type declares, `aria-*` and `data-testid` included: the build refuses any other and names the nearest, unless the component spreads its rest on something that takes it.
 - Build problems carry `file:line:col`. JSX evaluated at module scope fails (`VIEW_SCOPE`): build it inside the component. `VIEW_COMPAT` means the host app and the bundle were built by different LingXia versions. `VIEW_PERF` warnings do not stop the build.
 
 ## Layout

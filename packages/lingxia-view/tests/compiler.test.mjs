@@ -123,6 +123,14 @@ test('HTML tags, other frameworks\' prop names and a row scroll get the View way
   flags('export function render(){return <view class="p-4" />}', /VIEW_PROP: class is not a property of <view>; write className/);
   flags('export function render(){return <view ariaLabel="Card" />}', /VIEW_PROP: ariaLabel is not a property of <view>; write aria-label/);
   flags('export function render(){return <input bind={d} aria-label="x" maxlength={3} />}', /VIEW_PROP: maxlength is not a property of <input>; write maxLength/);
+  // A misspelling names the nearest prop the element takes, and a name like none of them gets no guess.
+  flags('const a = <view aria-labl="Card" />;', /VIEW_PROP: aria-labl is not a property of <view>; did you mean aria-label\?/);
+  flags('const a = <image alt="" onLod={f} />;', /VIEW_PROP: onLod is not a property of <image>; did you mean onLoad\?/);
+  flags('const a = <button isDisabled aria-label="Save" />;', /VIEW_PROP: isDisabled is not a property of <button>; did you mean disabled\?/);
+  // Two letters from `ref` and one from `bind`, and nothing to do with either.
+  flags('const a = <text href="x">A</text>;', /VIEW_PROP: href is not a property of <text>(?!;)/);
+  flags('const a = <input kind="x" aria-label="A" />;', /VIEW_PROP: kind is not a property of <input>(?!;)/);
+  flags('const a = <view foo="Card" />;', /VIEW_PROP: foo is not a property of <view>$/);
   assert.equal(classElementProblem('flex-row', 'flexDirection', 'scroll'),
     'VIEW_CLASS_ELEMENT: flex-row does not apply to <scroll>; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside');
 });
@@ -333,6 +341,26 @@ test('one build reports every page with problems, not only the first', async () 
     const error = await build(root, ['a.tsx', 'ok.tsx', 'b.tsx'], join(root, 'dist')).catch(error => error);
     assert.match(error.message, /^a.tsx: 1 authoring problem\na.tsx:1:\d+: VIEW_CLASS_UNKNOWN: not-a-utility/);
     assert.match(error.message, /\nb.tsx: 1 authoring problem\nb.tsx:1:\d+: VIEW_CLASS_UNKNOWN: also-not-one/);
+  });
+});
+
+test('a problem in a component several pages share is listed under the first of them, and each of them fails', async () => {
+  const page = cls => `import { Bar } from './bar';\nexport function render() { return <view${cls ? ` className="${cls}"` : ''}><Bar/></view>; }`;
+  await project({
+    'bar.tsx': 'export function Bar() { return <view><button onPress={() => {}}><text>A</text></button><text className="no-such">B</text></view>; }',
+    'a.tsx': page(), 'b.tsx': page('also-not-one'), 'c.tsx': page(),
+  }, async root => {
+    const error = await build(root, ['a.tsx', 'b.tsx', 'c.tsx'], join(root, 'dist')).catch(error => error);
+    assert.deepEqual(error.message.split('\n').map(line => line.replace(/(VIEW_\w+: \S+).*/, '$1')), [
+      'a.tsx: 2 authoring problems',
+      'bar.tsx:1:46: VIEW_PROP: onPress',
+      'bar.tsx:1:104: VIEW_CLASS_UNKNOWN: no-such',
+      'b.tsx: 1 authoring problem',
+      'b.tsx:2:51: VIEW_CLASS_UNKNOWN: also-not-one',
+      'c.tsx: see the problems above',
+    ]);
+    // Alone, the page says what is wrong itself.
+    await assert.rejects(build(root, ['c.tsx'], join(root, 'dist')), /^Error: c.tsx: 2 authoring problems\nbar.tsx:1:46: VIEW_PROP: onPress/);
   });
 });
 

@@ -31,7 +31,7 @@ export const jinshuDiffParts = {
  */
 export const jinshuDiffRecipe = {
   root: {
-    base: 'w-full gap-3',
+    base: 'w-full gap-3 break-words',
   },
   summary: {
     base: 'flex-row flex-wrap items-center justify-between gap-2 rounded-container border border-line bg-surface px-3.5 py-2.5',

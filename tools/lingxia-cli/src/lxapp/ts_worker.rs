@@ -195,7 +195,11 @@ function handleActionTypes(root, logics) {
   return { ok: true, pages };
 }
 
-function handleEmitPluginDts(root, entry, outDir) {
+// `lxapp`: the lxapp that takes the plugin from its folder. `files` are what the CLI generates for
+// the plugin, read in place of those in its folder, and the plugin's own errors are reported too.
+function handleEmitPluginDts(root, entry, outDir, lxapp) {
+  const generated = new Map(Object.entries(lxapp?.files ?? {}).map(([file, text]) => [path.join(root, file), text]));
+  const readFile = file => generated.get(path.resolve(file)) ?? ts.sys.readFile(file);
   let baseOptions = {
     target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.ESNext,
@@ -211,13 +215,13 @@ function handleEmitPluginDts(root, entry, outDir) {
     path.join(root, '.lingxia', 'tsconfig.logic.json'),
     path.join(root, 'tsconfig.json'),
   ]) {
-    if (!ts.sys.fileExists(candidate)) continue;
-    const read = ts.readConfigFile(candidate, ts.sys.readFile);
+    if (!generated.has(candidate) && !ts.sys.fileExists(candidate)) continue;
+    const read = ts.readConfigFile(candidate, readFile);
     if (read.error) continue;
     const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(candidate), undefined, candidate);
     if (parsed.fileNames.length > 0 || Object.keys(parsed.options).length > 0) {
       baseOptions = { ...baseOptions, ...parsed.options };
-      ambient = parsed.fileNames.filter(f => f.endsWith('.d.ts'));
+      ambient = parsed.fileNames.filter(f => f.endsWith('.d.ts') && !generated.has(path.resolve(f)));
       break;
     }
   }
@@ -230,26 +234,53 @@ function handleEmitPluginDts(root, entry, outDir) {
     emitDeclarationOnly: true,
     composite: false,
     incremental: false,
+    noEmitOnError: false,
     rootDir: root,
     declarationDir: typesDir,
     outDir: typesDir,
   };
-  const program = ts.createProgram({ rootNames: [entry, ...ambient], options });
-  const emitResult = program.emit();
-  const problems = emitResult.diagnostics
+  ambient.push(...[...generated.keys()].filter(f => f.endsWith('.d.ts')));
+  const host = ts.createCompilerHost(options);
+  if (lxapp) {
+    const { fileExists } = host;
+    host.fileExists = file => generated.has(path.resolve(file)) || fileExists(file);
+    host.readFile = readFile;
+    // A plugin nobody ran `npm install` in takes the lxapp's packages.
+    const beside = path.join(lxapp.root, 'lxapp.ts');
+    const resolve = (name, file, mode) => ts.resolveModuleName(name, file, options, host, undefined, undefined, mode);
+    host.resolveModuleNameLiterals = (literals, file, _redirect, _options, source) => literals.map(literal => {
+      const mode = ts.getModeForUsageLocation(source, literal, options);
+      const own = resolve(literal.text, file, mode);
+      return own.resolvedModule ? own : resolve(literal.text, beside, mode);
+    });
+    // The packages `types` names are looked for beside the config file.
+    if (!resolve('@lingxia/logic', entry).resolvedModule) options.configFilePath = beside;
+  }
+  const program = ts.createProgram({ rootNames: [entry, ...ambient], options, host });
+  // An unchanged file keeps its time: the lxapp's own check stays up to date.
+  const emitResult = program.emit(undefined, (file, text) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeIfChanged(file, text);
+  });
+  const found = [...emitResult.diagnostics];
+  for (const file of lxapp ? program.getSourceFiles() : []) {
+    if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
+    found.push(...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file));
+  }
+  const problems = [...new Set(found
     .filter(d => d.category === ts.DiagnosticCategory.Error)
-    .map(d => formatDiagnostic(d, root));
+    .map(d => formatDiagnostic(d, lxapp?.root ?? root)))];
   const relStem = path.relative(root, entry).replace(/\.[^.]+$/, '').split(path.sep).join('/');
   const dtsPath = path.join(typesDir, `${relStem}.d.ts`);
   if (!fs.existsSync(dtsPath)) {
-    if (problems.length > 0) {
+    if (problems.length > 0 && !lxapp) {
       return { ok: false, error: problems.join('\n') };
     }
     fs.writeFileSync(path.join(outDir, 'api.d.ts'), 'declare const _api: Record<string, never>;\nexport default _api;\n');
-    return { ok: true };
+    return { ok: true, problems };
   }
   const reexport = `export type * from "./_types/${relStem}";\nexport { default } from "./_types/${relStem}";\n`;
-  fs.writeFileSync(path.join(outDir, 'api.d.ts'), reexport);
+  writeIfChanged(path.join(outDir, 'api.d.ts'), reexport);
   return { ok: true, problems };
 }
 
@@ -306,7 +337,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     } else if (req.op === 'action_types') {
       reply = handleActionTypes(req.root, req.logics);
     } else if (req.op === 'emit_plugin_dts') {
-      reply = handleEmitPluginDts(req.root, req.entry, req.outDir);
+      reply = handleEmitPluginDts(req.root, req.entry, req.outDir, req.lxapp);
     } else if (req.op === 'check_plugin_api_compat') {
       reply = handleCheckPluginApiCompat(req.root, req.oldDts, req.newDts);
     } else {
@@ -522,15 +553,26 @@ struct EmitPluginDtsReq<'a> {
     root: &'a Path,
     entry: &'a Path,
     out_dir: &'a Path,
+    lxapp: Option<PluginLxApp<'a>>,
+}
+
+/// The lxapp that takes a plugin from its folder.
+#[derive(Serialize)]
+pub(crate) struct PluginLxApp<'a> {
+    pub root: &'a Path,
+    /// What the CLI generates for the plugin, by path in its folder; nothing is written there.
+    pub files: BTreeMap<&'a str, String>,
 }
 
 /// Emits `api.d.ts` (and transitive `_types/*.d.ts`) from an `lxplugin.ts` entry.
+/// For an lxapp it returns the plugin's own errors too, with paths from the lxapp.
 pub(crate) fn emit_plugin_dts(
     root: &Path,
     typescript: &Path,
     entry: &Path,
     out_dir: &Path,
-) -> Result<()> {
+    lxapp: Option<PluginLxApp>,
+) -> Result<Vec<String>> {
     let reply: TypecheckRes = call(
         root,
         typescript,
@@ -539,13 +581,14 @@ pub(crate) fn emit_plugin_dts(
             root,
             entry,
             out_dir,
+            lxapp,
         },
     )?;
     if !reply.ok {
         let message = reply.error.unwrap_or_else(|| "unknown error".into());
         bail!("Failed to emit plugin api.d.ts:\n{message}");
     }
-    Ok(())
+    Ok(reply.problems)
 }
 
 #[derive(Serialize)]
@@ -673,6 +716,7 @@ mod tests {
             &ts_dir,
             &v1_root.join("lxplugin.ts"),
             &v1_root.join("out"),
+            None,
         )
         .unwrap();
         emit_plugin_dts(
@@ -680,6 +724,7 @@ mod tests {
             &ts_dir,
             &v2_compat_root.join("lxplugin.ts"),
             &v2_compat_root.join("out"),
+            None,
         )
         .unwrap();
         emit_plugin_dts(
@@ -687,6 +732,7 @@ mod tests {
             &ts_dir,
             &v2_break_root.join("lxplugin.ts"),
             &v2_break_root.join("out"),
+            None,
         )
         .unwrap();
 

@@ -32,10 +32,83 @@ pub fn package_roots(project_root: &Path) -> Vec<PathBuf> {
     roots
 }
 
-/// Fail when the project sits outside this CLI's window, or its pieces
-/// disagree with each other.
+/// What of the project sits outside this CLI's window, or disagrees with the rest of it: one
+/// message each.
+pub fn project_errors(project_root: &Path) -> Vec<String> {
+    let mut errors = compat::project_errors(project_root, tool_line());
+    errors.extend(
+        package_roots(project_root)
+            .iter()
+            .filter_map(|root| liuli_error(root)),
+    );
+    errors
+}
+
+/// Liuli releases on its own line and states the `@lingxia/view` it is built for as a peer
+/// range, which npm passes over under `--legacy-peer-deps` or in a stale tree. A linked package
+/// is its checkout's business.
+fn liuli_error(root: &Path) -> Option<String> {
+    if !root.join("lxapp.json").is_file() && !root.join("lxplugin.json").is_file() {
+        return None;
+    }
+    let installed = |name: &str| -> Option<serde_json::Value> {
+        let package = root
+            .ancestors()
+            .map(|dir| dir.join("node_modules").join(name))
+            .find(|package| package.join("package.json").is_file())?;
+        let real = package.canonicalize().ok()?;
+        if !real.iter().any(|part| part == "node_modules") {
+            return None;
+        }
+        serde_json::from_str(&std::fs::read_to_string(real.join("package.json")).ok()?).ok()
+    };
+    let shown = installed("@lingxia/view")?["version"].as_str()?.to_string();
+    let view = semver::Version::parse(&shown).ok()?;
+    let names = ["core", "charts", "jinshu"].map(|name| format!("@liulidesign/{name}"));
+    let refused: Vec<(&String, String)> = names
+        .iter()
+        .filter_map(|name| {
+            let package = installed(name)?;
+            let range = package["peerDependencies"]["@lingxia/view"].as_str()?;
+            let version = package["version"].as_str()?;
+            (!npm_range_admits(range, &view)?)
+                .then(|| (name, format!("{name} {version} needs {range}")))
+        })
+        .collect();
+    if refused.is_empty() {
+        return None;
+    }
+    let needs: Vec<_> = refused.iter().map(|(_, need)| need.as_str()).collect();
+    let fix = if compat::line(&shown) == Some(tool_line()) {
+        let range = crate::versions::liuli_range();
+        let specs: Vec<_> = refused
+            .iter()
+            .map(|(name, _)| format!("{name}@{range}"))
+            .collect();
+        format!("npm install {}", specs.join(" "))
+    } else {
+        "install the versions built for it".to_string()
+    };
+    Some(format!(
+        "{}: @lingxia/view {shown} is installed, but {} — fix: {fix}",
+        root.display(),
+        needs.join(", ")
+    ))
+}
+
+/// Whether an npm peer range admits `version`, a preview as the release it leads up to. `None`
+/// for a range the semver crate cannot read (`||`).
+pub fn npm_range_admits(range: &str, version: &semver::Version) -> Option<bool> {
+    // npm puts spaces between comparators, the semver crate commas.
+    let comparators: Vec<_> = range.split_whitespace().collect();
+    let req = semver::VersionReq::parse(&comparators.join(", ")).ok()?;
+    let release = semver::Version::new(version.major, version.minor, version.patch);
+    Some(req.matches(&release))
+}
+
+/// Fail on any of [`project_errors`].
 pub fn ensure_project(project_root: &Path) -> Result<()> {
-    let errors = compat::project_errors(project_root, tool_line());
+    let errors = project_errors(project_root);
     if errors.is_empty() {
         return Ok(());
     }
@@ -48,7 +121,7 @@ pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
     let cli = cli();
     let (tool_major, tool_minor) = tool_line();
     let (floor_major, floor_minor) = compat::BUILD_TARGET_FLOOR;
-    let mut errors = compat::project_errors(project_root, tool_line());
+    let mut errors = project_errors(project_root);
     let mut runner: Option<String> = None;
     if project_root.join("lxapp.json").is_file() && !crate::config::has_host_config(project_root) {
         let (label, verdict) = crate::runner_cache::installed_report();
@@ -96,7 +169,7 @@ pub fn print_project_report(project_root: &Path) -> bool {
             println!("  {} [{}]", describe(&package), root.display());
         }
     }
-    let errors = compat::project_errors(project_root, tool_line());
+    let errors = project_errors(project_root);
     let mut ok = if errors.is_empty() {
         println!("  {} compatible", "✓".green());
         true
@@ -253,5 +326,82 @@ mod tests {
             assert!(err.contains("newer than the host SDK"), "{err}");
             assert!(!print_project_report(dir.path()));
         }
+    }
+
+    fn install_liuli(dir: &Path, name: &str, version: &str, view: &str) {
+        let package = dir.join("node_modules/@liulidesign").join(name);
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(
+            package.join("package.json"),
+            format!(r#"{{"name":"@liulidesign/{name}","version":"{version}","peerDependencies":{{"@lingxia/view":"{view}"}}}}"#),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn liuli_outside_the_view_range_it_names_is_refused_with_the_install_that_fixes_it() {
+        let (major, minor) = tool_line();
+        let dir = tempfile::tempdir().unwrap();
+        write_lxapp(dir.path(), &format!("{major}.{minor}.0"));
+        install(dir.path(), "view", &format!("{major}.{minor}.1"));
+        let this_line = format!(">={major}.{minor}.0 <{major}.{}.0", minor + 1);
+        install_liuli(dir.path(), "core", "0.2.0", &this_line);
+        ensure_project(dir.path()).unwrap();
+
+        install_liuli(dir.path(), "charts", "0.0.9", ">=0.1.0 <0.2.0");
+        let error = ensure_project(dir.path()).unwrap_err().to_string();
+        let range = crate::versions::liuli_range();
+        assert!(
+            error.contains(&format!(
+                "@lingxia/view {major}.{minor}.1 is installed, but @liulidesign/charts 0.0.9 needs >=0.1.0 <0.2.0 — fix: npm install @liulidesign/charts@{range}"
+            )),
+            "{error}"
+        );
+        assert!(!print_project_report(dir.path()));
+        assert!(!project_report_json(dir.path()).0);
+    }
+
+    #[test]
+    fn a_preview_of_the_line_liuli_names_is_that_line() {
+        let (major, minor) = tool_line();
+        let dir = tempfile::tempdir().unwrap();
+        write_lxapp(dir.path(), &format!("{major}.{minor}.0"));
+        let this_line = format!(">={major}.{minor}.0 <{major}.{}.0", minor + 1);
+        install_liuli(dir.path(), "core", "0.2.0", &this_line);
+        install(dir.path(), "view", &format!("{major}.{minor}.0-preview.2"));
+        ensure_project(dir.path()).unwrap();
+        let next = format!(">={major}.{}.0 <{major}.{}.0", minor + 1, minor + 2);
+        install_liuli(dir.path(), "core", "0.3.0", &next);
+        assert!(ensure_project(dir.path()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_liuli_or_view_is_not_held_to_a_range() {
+        use std::os::unix::fs::symlink;
+        let (major, minor) = tool_line();
+        let current = format!("{major}.{minor}.0");
+        for linked in ["@liulidesign/core", "@lingxia/view"] {
+            let dir = tempfile::tempdir().unwrap();
+            let app = dir.path().join("app");
+            write_lxapp(&app, &current);
+            install(&app, "view", &current);
+            install_liuli(&app, "core", "0.0.9", ">=0.1.0 <0.2.0");
+            assert!(ensure_project(&app).is_err());
+            let checkout = dir.path().join("checkout");
+            std::fs::rename(app.join("node_modules").join(linked), &checkout).unwrap();
+            symlink(&checkout, app.join("node_modules").join(linked)).unwrap();
+            ensure_project(&app).unwrap_or_else(|error| panic!("{linked}: {error}"));
+        }
+        // A store that links every installed package is still an install.
+        let dir = tempfile::tempdir().unwrap();
+        write_lxapp(dir.path(), &current);
+        install(dir.path(), "view", &current);
+        install_liuli(dir.path(), "core", "0.0.9", ">=0.1.0 <0.2.0");
+        let package = dir.path().join("node_modules/@liulidesign/core");
+        let store = dir.path().join("node_modules/.store");
+        std::fs::rename(&package, &store).unwrap();
+        symlink(&store, &package).unwrap();
+        assert!(ensure_project(dir.path()).is_err());
     }
 }

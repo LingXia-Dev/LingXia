@@ -23,11 +23,11 @@ export const sectionRecipe = {
     stacked: 'self-stretch gap-0.5',
   },
   title: {
-    base: 'font-semibold text-text',
+    base: 'font-semibold text-text break-words',
     level: { 2: 'text-callout tracking-tight', 3: 'text-body', 4: 'text-footnote text-muted' } satisfies Record<2 | 3 | 4, string>,
   },
   description: {
-    base: 'text-footnote text-muted whitespace-pre-line',
+    base: 'text-footnote text-muted whitespace-pre-line break-words',
   },
   /** As tall as the title's first line at any text size: a strut in the title's style sets it. */
   action: {

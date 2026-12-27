@@ -21,7 +21,7 @@ export default definePage({
     async submit(application: Application) {
       if (!application.company.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(application.email.trim())
         || !plans.includes(application.plan) || !(application.seats >= 1) || !application.terms) {
-        throw new LxError('incomplete application', { code: 'E_INVALID_ARGUMENT' });
+        throw new LxError('incomplete application', { code: 'E_INVALID_ARG' });
       }
       const reference = `APP-${String(Date.now()).slice(-6)}`;
       page.update(d => { d.submitted = { reference }; });

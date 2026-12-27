@@ -585,7 +585,7 @@ export function PiecesDemo() {
     <>
       <view className="flex-row gap-2">
         <Button variant="primary" data-testid="lab-fragments-rotate" size="sm" onClick={() => words.set([...words.value.slice(1), words.value[0]])} label={t(labels.rotate)} />
-        <Button data-testid="lab-fragments-note" size="sm" variant="secondary" onClick={() => note.set(!note.value)} label={t(note.value ? labels.hideNote : labels.showNote)} />
+        <Button data-testid="lab-fragments-note" size="sm" variant="secondary" expanded={note.value} onClick={() => note.set(!note.value)} label={t(labels.note)} />
       </view>
       <view data-testid="lab-fragments-list" className="gap-1">
         {note.value && <text data-testid="lab-fragments-hint" className="text-xs">{t(labels.pieceNote)}</text>}

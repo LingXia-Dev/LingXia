@@ -389,7 +389,6 @@ pub(crate) struct DialogOperator {
     inner: Mutex<Inner>,
     changed: Condvar,
     verbs: Mutex<RefBook>,
-    idle_release: Duration,
 }
 
 impl DialogOperator {
@@ -408,14 +407,7 @@ impl DialogOperator {
             }),
             changed: Condvar::new(),
             verbs: Mutex::new(RefBook::default()),
-            idle_release: LXDEV_IDLE_RELEASE,
         }
-    }
-
-    #[cfg(test)]
-    fn with_idle_release(mut self, idle: Duration) -> Self {
-        self.idle_release = idle;
-        self
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -1079,18 +1071,16 @@ impl DialogOperator {
 
     fn spawn_idle_watch(self: &Arc<Self>) {
         let operator = Arc::downgrade(self);
-        let tick =
-            (self.idle_release / 10).clamp(Duration::from_millis(10), Duration::from_secs(1));
         std::thread::spawn(move || {
             loop {
-                std::thread::sleep(tick);
+                std::thread::sleep(Duration::from_secs(1));
                 let Some(operator) = operator.upgrade() else {
                     return;
                 };
                 let mut inner = operator.lock();
                 match inner.holder {
                     Holder::Lxdev(last)
-                        if inner.in_flight == 0 && last.elapsed() >= operator.idle_release =>
+                        if inner.in_flight == 0 && last.elapsed() >= LXDEV_IDLE_RELEASE =>
                     {
                         inner.holder = Holder::None;
                         inner.idle_watch = false;

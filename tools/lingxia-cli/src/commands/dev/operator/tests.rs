@@ -189,6 +189,37 @@ fn stopped(script: &Script) -> usize {
     script.stopped.load(Ordering::SeqCst)
 }
 
+fn last_use(operator: &DialogOperator) -> Instant {
+    match operator.lock().holder {
+        Holder::Lxdev(last) => last,
+        _ => panic!("lxdev does not hold it"),
+    }
+}
+
+/// The idle time passes since the last use, without a wait for it.
+fn idles_out(operator: &DialogOperator, script: &Script) {
+    assert_eq!(operator.doctor().state, OperatorState::Ready);
+    let long_ago = last_use(operator) - LXDEV_IDLE_RELEASE;
+    operator.lock().holder = Holder::Lxdev(long_ago);
+    until(|| stopped(script) == 1);
+    assert_eq!(operator.doctor().state, OperatorState::Stopped);
+}
+
+/// The watch lxdev's use began has looked once more, and left the operator to the run.
+fn stays_with_the_run(operator: &DialogOperator) {
+    until(|| !operator.lock().idle_watch);
+    assert_eq!(operator.doctor().state, OperatorState::Ready);
+}
+
+#[track_caller]
+fn until(is: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !is() {
+        assert!(Instant::now() < deadline, "never");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 const RUNTIME: u64 = 1;
 
 fn ensure(operator: &Arc<DialogOperator>, run: &str) -> Result<OperatorDoctor, OperatorError> {
@@ -430,50 +461,37 @@ fn a_run_takes_the_operator_from_lxdev_without_a_restart() {
 
 #[test]
 fn lxdev_lets_go_after_its_idle_time_but_not_a_run() {
-    let script = Arc::new(Script::default());
-    let backend: Arc<dyn Backend> = Arc::new(Fake(Arc::clone(&script)));
-    let operator = Arc::new(
-        DialogOperator::new("android", Some(backend)).with_idle_release(Duration::from_millis(80)),
-    );
+    let (operator, script) = operator();
     operator.snapshot().unwrap();
-    std::thread::sleep(Duration::from_millis(40));
-    operator.snapshot().unwrap();
-    std::thread::sleep(Duration::from_millis(50));
     // Each verb restarts the idle time.
-    assert_eq!(operator.doctor().state, OperatorState::Ready);
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(operator.doctor().state, OperatorState::Stopped);
-    assert_eq!(stopped(&script), 1);
+    let first = last_use(&operator);
+    std::thread::sleep(Duration::from_millis(1));
+    operator.snapshot().unwrap();
+    assert!(last_use(&operator) > first);
+    idles_out(&operator, &script);
 
+    operator.snapshot().unwrap();
     ensure(&operator, "run-1").unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(operator.doctor().state, OperatorState::Ready);
+    stays_with_the_run(&operator);
 }
 
 #[test]
 fn a_document_op_outside_a_run_idles_out_but_never_ends_a_run() {
-    let script = Arc::new(Script::default());
+    let (operator, script) = operator();
     *script.document.lock().unwrap() = Some(Ok(json!({ "rows": [] })));
-    let backend: Arc<dyn Backend> = Arc::new(Fake(Arc::clone(&script)));
-    let operator = Arc::new(
-        DialogOperator::new("android", Some(backend)).with_idle_release(Duration::from_millis(80)),
-    );
     // A fixture's cleanup after the run ended starts the operator; it lets go when idle.
     operator
         .document_call("document.remove", json!({ "id": 1 }))
         .unwrap();
-    assert_eq!(operator.doctor().state, OperatorState::Ready);
-    std::thread::sleep(Duration::from_millis(400));
-    assert_eq!(operator.doctor().state, OperatorState::Stopped);
-    assert_eq!(stopped(&script), 1);
+    idles_out(&operator, &script);
 
+    operator.snapshot().unwrap();
     ensure(&operator, "run-1").unwrap();
     operator
         .document_call("document.rows", json!({ "newest": true }))
         .unwrap();
     assert_eq!(operator.doctor().holder.as_deref(), Some("run:run-1"));
-    std::thread::sleep(Duration::from_millis(400));
-    assert_eq!(operator.doctor().state, OperatorState::Ready);
+    stays_with_the_run(&operator);
 }
 
 #[test]
@@ -587,11 +605,7 @@ fn a_start_runs_against_its_callers_deadline() {
 /// Race A: a reservation that fails hands lxdev's hold back, idle release included.
 #[test]
 fn a_failed_reservation_gives_lxdev_its_hold_back_and_it_still_idles_out() {
-    let script = Arc::new(Script::default());
-    let backend: Arc<dyn Backend> = Arc::new(Fake(Arc::clone(&script)));
-    let operator = Arc::new(
-        DialogOperator::new("android", Some(backend)).with_idle_release(Duration::from_millis(500)),
-    );
+    let (operator, script) = operator();
     operator.snapshot().unwrap();
     *script.preparation.lock().unwrap() = Some(Preparation::Building);
     let error = operator
@@ -600,12 +614,9 @@ fn a_failed_reservation_gives_lxdev_its_hold_back_and_it_still_idles_out() {
     assert_eq!(error.code, "timeout");
     *script.preparation.lock().unwrap() = None;
     assert_eq!(operator.doctor().holder.as_deref(), Some("lxdev"));
-    assert_eq!(operator.doctor().state, OperatorState::Ready);
-    std::thread::sleep(Duration::from_millis(1000));
-    // Nobody holds UiAutomation any more.
-    assert_eq!(operator.doctor().state, OperatorState::Stopped);
+    // Then nobody holds UiAutomation any more.
+    idles_out(&operator, &script);
     assert_eq!(operator.doctor().holder, None);
-    assert_eq!(stopped(&script), 1);
 }
 
 /// Race B: a stale caller's release of the run leaves the replacement runtime's hold.

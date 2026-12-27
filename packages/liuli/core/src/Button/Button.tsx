@@ -67,6 +67,8 @@ export interface ButtonActions {
   onClick?: (event: ClickEvent) => void;
   /** An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. */
   clickAction?: () => void | Promise<unknown>;
+  /** Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself. */
+  expanded?: boolean;
 }
 
 export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
@@ -110,6 +112,7 @@ export function Button({
   loading = false,
   onClick,
   clickAction,
+  expanded,
   to,
   className,
   id,
@@ -210,6 +213,7 @@ export function Button({
       aria-label={label}
       aria-describedby={hasReason ? reasonId : trigger?.describedBy}
       aria-busy={busy || undefined}
+      aria-expanded={expanded}
       disabled={disabled && !hasReason}
       aria-disabled={hasReason || undefined}
       keepFocus={keepFocus || undefined}

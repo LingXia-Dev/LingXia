@@ -73,7 +73,7 @@ export interface AudioPlayerProps {
   /** @default 'full' */
   variant?: AudioPlayerVariant;
   className?: string;
-  /** On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-retry`. */
+  /** On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-failure`, `-retry`. */
   'data-testid'?: string;
 }
 
@@ -168,8 +168,8 @@ export function AudioPlayer({
     </view>
   );
   const failure = failed && (
-    <view role="alert" data-testid={id('error')} className={r.error.base}>
-      <text className={r.errorText.base}>{error?.message || liuliText('@liuli.audio.failed')}</text>
+    <view role="alert" data-testid={id('failure')} className={r.failure.base}>
+      <text className={r.failureText.base}>{error?.message || liuliText('@liuli.audio.failed')}</text>
       {onRetry && <button data-testid={id('retry')} onClick={onRetry}><text className={r.chapter.base}>{liuliText('@liuli.video.retry')}</text></button>}
     </view>
   );

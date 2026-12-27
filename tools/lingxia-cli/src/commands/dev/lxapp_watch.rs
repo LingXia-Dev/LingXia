@@ -11,6 +11,7 @@
 //! clients and type-checks the pages against them, without cargo.
 
 use super::server::{DevServerState, RestartOutcome};
+use crate::lxapp::{DevReport, ViewProblems, view_problems};
 use anyhow::{Context, Result};
 use colored::Colorize;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -521,7 +522,7 @@ fn run_watch(
     // Saves of an lxapp's `theme.json`, or of one it extends, push the theme only: no rebuild,
     // no restart.
     let mut themes_dirty: BTreeSet<String> = BTreeSet::new();
-    // Edits of each lxapp whose build its theme refuses, until the theme passes.
+    // Edits of each lxapp that are in no build yet: its theme refuses one, or the last one failed.
     let mut held: BTreeMap<String, BTreeSet<PathBuf>> = BTreeMap::new();
     let mut deferred = false;
     let mut was_paused = false;
@@ -859,6 +860,8 @@ fn run_watch(
                     }
                     let theme_refused =
                         root.is_some_and(|root| !release_held(&state, root, &mut held, &mut paths));
+                    let view = type_checks.view(&app_id);
+                    let mut view = view.lock().unwrap_or_else(|poison| poison.into_inner());
                     if let Some(root) = root
                         && reload_web_pages(
                             &state,
@@ -874,7 +877,15 @@ fn run_watch(
                     }
                     // Any dev session swaps, `--release` included: the host's dev features decide.
                     if let Some(root) = root
-                        && hot_swap(&state, &app_id, &root.path, &paths, &mut compilers, waited)
+                        && hot_swap(
+                            &state,
+                            &app_id,
+                            &root.path,
+                            &paths,
+                            &mut compilers,
+                            &mut view,
+                            waited,
+                        )
                     {
                         type_checks.schedule(&app_id, &root.path);
                         continue;
@@ -890,10 +901,18 @@ fn run_watch(
                         held.entry(app_id).or_default().extend(paths);
                         continue;
                     }
-                    if reload_one(&state, &app_id, &options, &paths, waited) == Reload::Deferred {
-                        // A run started while it rebuilt: restart once it ends.
-                        dirty.insert(app_id);
-                        deferred = true;
+                    match reload_one(&state, &app_id, &options, &paths, &mut view, waited) {
+                        Reload::Done => {}
+                        Reload::Failed => {
+                            if let Some(root) = root {
+                                hold_failed(root, paths, &mut held);
+                            }
+                        }
+                        Reload::Deferred => {
+                            // A run started while it rebuilt: restart once it ends.
+                            dirty.insert(app_id);
+                            deferred = true;
+                        }
                     }
                 }
                 // A build or swap rewrites the inputs: a page may import another package file now.
@@ -932,8 +951,8 @@ pub(super) fn push_themes(
     }
 }
 
-/// Adds the edits that waited for `root`'s theme to `paths` once it passes. False while it does
-/// not: they stay out of `paths`, so a page edit still swaps, which reads no theme.
+/// Adds the edits of `root` that are in no build yet to `paths` once its theme passes. False while
+/// it does not: they stay out of `paths`, so a page edit still swaps, which reads no theme.
 pub(super) fn release_held(
     state: &DevServerState,
     root: &WatchRoot,
@@ -947,12 +966,27 @@ pub(super) fn release_held(
     true
 }
 
+/// Keeps the edits of a rebuild that failed for the next save, which may ask for no more than a
+/// page swap and would leave them out. Edits from before the session watched name no file: the
+/// whole app stands for them.
+pub(super) fn hold_failed(
+    root: &WatchRoot,
+    paths: BTreeSet<PathBuf>,
+    held: &mut BTreeMap<String, BTreeSet<PathBuf>>,
+) {
+    let waiting = held.entry(root.app_id.clone()).or_default();
+    waiting.extend(paths);
+    if waiting.is_empty() {
+        waiting.insert(root.path.clone());
+    }
+}
+
 #[derive(Default)]
 struct TypeCheck {
     running: bool,
     again: bool,
-    /// The last report printed, so an edit that changes nothing about the errors stays quiet.
-    last: Option<String>,
+    /// The last report, so an edit that changes nothing about the errors stays quiet.
+    last: Option<DevReport>,
 }
 
 /// What one finished type-check prints, and what it shows over the app's pages: `Some(None)`
@@ -966,37 +1000,29 @@ struct Outcome {
 /// A type-check's result as the session reports it. Only type errors reach the app; a check
 /// that could not run is a terminal line. Neither stops the session, and the next clean check
 /// clears what was shown.
-fn outcome(last: &mut Option<String>, result: Result<String, String>) -> Outcome {
-    match result {
-        Ok(report) if report.is_empty() => {
-            let was_failing = last.as_ref().is_none_or(|previous| !previous.is_empty());
-            let had_problems = last.as_ref().is_some_and(|previous| !previous.is_empty());
-            *last = Some(report);
-            Outcome {
-                line: had_problems.then(|| "types clean".to_owned()),
-                pages: was_failing.then_some(None),
-            }
-        }
-        Ok(report) => {
-            if last.as_deref() == Some(report.as_str()) {
-                return Outcome {
-                    line: None,
-                    pages: None,
-                };
-            }
-            *last = Some(report.clone());
-            Outcome {
-                line: Some(report.clone()),
-                pages: Some(Some(report)),
-            }
-        }
+fn outcome(last: &mut Option<DevReport>, result: Result<DevReport, String>) -> Outcome {
+    let report = match result {
+        Ok(report) => report,
         // The check did not run (no Node, a worker crash): the terminal says
         // so, and the app keeps what the last real check showed, so the next clean one clears it.
-        Err(error) => Outcome {
-            line: Some(format!("type check skipped: {error}")),
-            pages: None,
-        },
-    }
+        Err(error) => {
+            return Outcome {
+                line: Some(format!("type check skipped: {error}")),
+                pages: None,
+            };
+        }
+    };
+    let before = last.replace(report.clone());
+    let shown = before.as_ref().map(|before| &before.app);
+    let pages =
+        (shown != Some(&report.app)).then(|| (!report.app.is_empty()).then(|| report.app.clone()));
+    let told = before.map(|before| before.terminal).unwrap_or_default();
+    let line = if report.app.is_empty() {
+        (!told.is_empty()).then(|| "types clean".to_owned())
+    } else {
+        (!report.terminal.is_empty() && report.terminal != told).then_some(report.terminal)
+    };
+    Outcome { line, pages }
 }
 
 /// Waits for the launch, then primes a page compiler for each of `roots`, one at a time. The
@@ -1050,6 +1076,7 @@ static TYPE_CHECK: Mutex<()> = Mutex::new(());
 /// One background type-check per lxapp; an edit during a run queues exactly one more.
 struct TypeChecks {
     checks: std::collections::BTreeMap<String, Arc<Mutex<TypeCheck>>>,
+    view: std::collections::BTreeMap<String, Arc<Mutex<ViewProblems>>>,
     state: Arc<DevServerState>,
 }
 
@@ -1057,8 +1084,15 @@ impl TypeChecks {
     fn new(state: Arc<DevServerState>) -> Self {
         Self {
             checks: Default::default(),
+            view: Default::default(),
             state,
         }
+    }
+
+    /// What the View last said of `app_id`'s pages. The watcher holds it while they compile, so a
+    /// type-check that ends meanwhile waits, and leaves to the View what the View has said.
+    fn view(&mut self, app_id: &str) -> Arc<Mutex<ViewProblems>> {
+        self.view.entry(app_id.to_string()).or_default().clone()
     }
 
     fn schedule(&mut self, app_id: &str, dir: &Path) {
@@ -1071,6 +1105,7 @@ impl TypeChecks {
             }
             state.running = true;
         }
+        let view = self.view(app_id);
         let (app_id, dir) = (app_id.to_string(), dir.to_path_buf());
         let server = self.state.clone();
         thread::spawn(move || {
@@ -1081,9 +1116,13 @@ impl TypeChecks {
                         .unwrap_or_else(|poison| poison.into_inner());
                     crate::lxapp::dev_typecheck(&dir)
                 };
+                let result = result.map(|result| {
+                    let view = view.lock().unwrap_or_else(|poison| poison.into_inner());
+                    result.map(|problems| problems.report(&view))
+                });
                 let mut state = check.lock().unwrap_or_else(|poison| poison.into_inner());
                 if let Some(result) = result {
-                    let clean = matches!(&result, Ok(report) if report.is_empty());
+                    let clean = matches!(&result, Ok(report) if report.app.is_empty());
                     let Outcome { line, pages } = outcome(
                         &mut state.last,
                         result.map_err(|error| format!("{error:#}")),
@@ -1116,6 +1155,7 @@ fn hot_swap(
     dir: &Path,
     changed: &BTreeSet<PathBuf>,
     compilers: &mut Vec<super::gpu_swap::Compiler>,
+    view: &mut ViewProblems,
     waited: Duration,
 ) -> bool {
     let record = crate::lxapp::session_inputs_record(&state.build_dir(app_id));
@@ -1136,28 +1176,35 @@ fn hot_swap(
         .iter()
         .position(|compiler| compiler.dir() == dir)
         .unwrap();
+    for page in &pages {
+        view.remove(page);
+    }
     let (compiled_run, pages) = match compilers[index].compile_each(pages) {
-        Ok(super::gpu_swap::Batch {
-            compiled,
-            built,
-            failed,
-        }) => {
+        Ok(batch) => {
+            for page in &batch.built {
+                view.remove(page);
+            }
             // A page that does not build keeps running; the next save tries it again.
-            for (page, err) in failed {
+            for (page, report) in batch.reports() {
                 eprintln!(
-                    "  {} {}: {err:#}",
+                    "  {} {}: {report}",
                     "✗".red(),
-                    super::gpu_swap::page_path(&page)
+                    super::gpu_swap::page_path(page)
                 );
             }
-            match compiled {
-                Some(compiled) => (compiled, built),
+            for (_, err) in &batch.failed {
+                view.extend(view_problems(&format!("{err:#}")));
+            }
+            match batch.compiled {
+                Some(compiled) => (compiled, batch.built),
                 None => return true,
             }
         }
         Err(err) => {
             // The running page stays; the next save tries again.
-            eprintln!("  {} {app_id}: {err:#}", "✗".red());
+            let report = format!("{err:#}");
+            eprintln!("  {} {app_id}: {report}", "✗".red());
+            view.extend(view_problems(&report));
             return true;
         }
     };
@@ -1283,6 +1330,8 @@ fn reload_web_pages(
 #[derive(Debug, PartialEq, Eq)]
 enum Reload {
     Done,
+    /// It did not build: the app runs what it ran, without the edits.
+    Failed,
     Deferred,
 }
 
@@ -1311,13 +1360,17 @@ fn reload_one(
     app_id: &str,
     options: &LxAppWatchOptions,
     changed: &BTreeSet<PathBuf>,
+    view: &mut ViewProblems,
     waited: Duration,
 ) -> Reload {
     println!("  {} rebuilding {}...", "↻".cyan(), app_id.cyan());
     let started = std::time::Instant::now();
+    view.clear();
     if let Err(err) = state.rebuild_lxapp(app_id, options.release) {
-        eprintln!("  {} auto-reload {app_id} failed: {err:#}", "✗".red());
-        return Reload::Done;
+        let report = format!("{err:#}");
+        eprintln!("  {} auto-reload {app_id} failed: {report}", "✗".red());
+        *view = view_problems(&report);
+        return Reload::Failed;
     }
     state.recheck_view_wire();
     let build = started.elapsed();
@@ -1723,6 +1776,38 @@ mod tests {
         fs::write(path, contents).unwrap();
     }
 
+    /// A report the View has no part in.
+    fn types(report: &str) -> DevReport {
+        DevReport {
+            terminal: report.to_owned(),
+            app: report.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_type_error_the_view_has_told_is_shown_in_the_app_alone() {
+        let mut last = Some(types(""));
+        let app = "1 type error\npages/a.tsx:1:1: VIEW_PROP: x is not a property of <text>";
+        let told = DevReport {
+            terminal: String::new(),
+            app: app.to_owned(),
+        };
+        assert_eq!(
+            outcome(&mut last, Ok(told)),
+            Outcome {
+                line: None,
+                pages: Some(Some(app.to_owned()))
+            }
+        );
+        assert_eq!(
+            outcome(&mut last, Ok(types(""))),
+            Outcome {
+                line: None,
+                pages: Some(None)
+            }
+        );
+    }
+
     #[test]
     fn a_check_that_cannot_run_never_paints_the_app() {
         let mut last = None;
@@ -1732,7 +1817,7 @@ mod tests {
             assert!(failed.line.unwrap().starts_with("type check skipped: "));
         }
         // Nothing was shown, but the first real result still reaches the app.
-        assert_eq!(outcome(&mut last, Ok(String::new())).pages, Some(None));
+        assert_eq!(outcome(&mut last, Ok(types(""))).pages, Some(None));
     }
 
     #[test]
@@ -1740,7 +1825,7 @@ mod tests {
         let mut last = None;
         // The first check is clean: nothing to say, nothing shown.
         assert_eq!(
-            outcome(&mut last, Ok(String::new())),
+            outcome(&mut last, Ok(types(""))),
             Outcome {
                 line: None,
                 pages: Some(None)
@@ -1748,7 +1833,7 @@ mod tests {
         );
         let report = "1 type error\npages/a.tsx:1:1: TS2345: x".to_string();
         assert_eq!(
-            outcome(&mut last, Ok(report.clone())),
+            outcome(&mut last, Ok(types(&report))),
             Outcome {
                 line: Some(report.clone()),
                 pages: Some(Some(report.clone()))
@@ -1756,7 +1841,7 @@ mod tests {
         );
         // The same errors after another save stay quiet.
         assert_eq!(
-            outcome(&mut last, Ok(report.clone())),
+            outcome(&mut last, Ok(types(&report))),
             Outcome {
                 line: None,
                 pages: None
@@ -1773,22 +1858,22 @@ mod tests {
         );
         // The next good save clears the app's banner.
         assert_eq!(
-            outcome(&mut last, Ok(String::new())),
+            outcome(&mut last, Ok(types(""))),
             Outcome {
                 line: Some("types clean".into()),
                 pages: Some(None)
             }
         );
         assert_eq!(
-            outcome(&mut last, Ok(String::new())),
+            outcome(&mut last, Ok(types(""))),
             Outcome {
                 line: None,
                 pages: None
             }
         );
-        outcome(&mut last, Ok(report));
+        outcome(&mut last, Ok(types(&report)));
         assert_eq!(
-            outcome(&mut last, Ok(String::new())).line.as_deref(),
+            outcome(&mut last, Ok(types(""))).line.as_deref(),
             Some("types clean")
         );
     }

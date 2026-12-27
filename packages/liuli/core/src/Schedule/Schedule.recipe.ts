@@ -177,10 +177,10 @@ export const scheduleRecipe = {
     base: 'grow basis-0 min-w-0 gap-0.5',
   },
   agendaTitle: {
-    base: 'self-stretch text-body font-medium text-text text-start',
+    base: 'self-stretch text-body font-medium text-text text-start break-words',
   },
   agendaDetail: {
-    base: 'self-stretch text-footnote text-muted text-start',
+    base: 'self-stretch text-footnote text-muted text-start break-words',
   },
   agendaEmpty: {
     base: 'self-stretch py-6 text-body text-muted text-center',

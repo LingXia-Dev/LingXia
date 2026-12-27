@@ -37,7 +37,8 @@ import { boundedRuntime, insertCheckpoints, reservedNames } from './checkpoints.
 import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, hydrateTailwindCache, snapshotTailwindCache, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
-import { nearestSupported } from './suggest.mjs';
+import { nearestSupported, wrongPropHint } from './suggest.mjs';
+import { componentPropProblems } from './component-props.mjs';
 import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
@@ -46,7 +47,7 @@ import { appLogic, appSettings, authored, namedSources, packageOf, sourceLabel, 
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { elements, kindOf, style as styleTable, commonProps, limits } from '../src/generated/contract.js';
-import { classElementProblem, appliesTo, gridProblem, gridRefuses, propHint, tagHint, styleValueProblem } from '../src/style/hints.js';
+import { classElementProblem, appliesTo, gridProblem, gridRefuses, tagHint, styleValueProblem } from '../src/style/hints.js';
 import { AUDIO_NODES, AUDIO_MISSING_CONSTRUCTORS, AUDIO_MISSING_MEMBERS } from '../src/runtime/audio-nodes.js';
 
 const runtime = packagePath('src/internal.js');
@@ -149,7 +150,7 @@ export function acceptsProp(tag, key) {
 // Every prop name `tag` takes, for a misspelling's hint.
 const acceptedProps = tag => {
   const { props, binding, open } = elements[tag];
-  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
+  return [...common, 'data-testid', ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
 };
 
 export function styleProblem(tag, name) {
@@ -479,14 +480,14 @@ export function audit(source, filename, { appColors, logic = true, file: parsedF
           if (prop.type === 'JSXSpreadAttribute') {
             for (const propName of checker.declaredPropertyNames(prop.argument)) {
               if (!acceptsProp(tag, propName)) {
-                reportNode(prop, `VIEW_PROP: ${propName} is not a property of <${tag}> (spread)${propHint(propName, acceptedProps(tag))}`);
+                reportNode(prop, `VIEW_PROP: ${propName} is not a property of <${tag}> (spread)${wrongPropHint(propName, acceptedProps(tag))}`);
               }
             }
             continue;
           }
           const key = jsxAttrName(prop);
           if (!acceptsProp(tag, key)) {
-            reportNode(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
+            reportNode(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${wrongPropHint(key, acceptedProps(tag))}`);
           }
           // The build erases it, so only the literal it can see is meaningful.
           if (key === 'translate' && !(isStringLiteral(prop.value) && prop.value.value === 'no')) {
@@ -1448,10 +1449,18 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const analyzeFile = (path, contents, label, id, loader, dev, colors) => analyze(path, contents, label, id, loader, dev, colors, logic);
   // Every page's authoring problems are collected, so one build names all of them.
   const inputs = {}, warnings = [], failures = [];
-  // A component several pages import is reported once.
   if (languages !== undefined && !Array.isArray(languages)) throw TypeError('buildPages: `languages` is the lxapp\'s declared languages');
   const appColors = await appColorNames(root);
   if (appColors.problems.length) failures.push(appColors.problems.join('\n'));
+  // A problem in a file several pages share is listed under the first of them; one that names no
+  // file is its page's own.
+  const told = new Set();
+  const fail = (page, rel, problems) => {
+    const all = problems.map(line => packageRelative(root, line));
+    const lines = report(all.filter(line => !told.has(line)), rel);
+    for (const line of all) if (!/^VIEW_\w+: /.test(line)) told.add(line);
+    failures.push(lines.count ? `${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}` : `${page}: see the problems above`);
+  };
   // Each place a className cannot be followed to literals, once per build.
   const untracedClasses = new Map();
   const aliasHints = new Set();
@@ -1852,8 +1861,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         const message = `VIEW_MODULE: ${[named, ...hints].join(' ')}`;
         problems.push(location && location.file !== '<stdin>' ? `${resolve(cwd, location.file)}:${location.line}:${location.column + 1}: ${message}` : message);
       }
-      const lines = report(problems.map(line => packageRelative(root, line)), rel);
-      failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      fail(page, rel, problems);
       continue;
     }
     // The injected entry aside, a page keeps its one stylesheet of its own.
@@ -1906,6 +1914,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const transformed = transformedHolderProblems(sourceFiles, checker, rulesByName, ownFile);
     problems.push(...transformed.errors);
     problems.push(...moduleJsxProblems(sourceFiles.filter(ownFile)));
+    const componentProps = componentPropProblems(sourceFiles.filter(file => authored(root, file.fileName)), checker, acceptsProp);
+    problems.push(...componentProps.problems);
     problems.push(...vectorPathProblems(sourceFiles.filter(ownFile)));
     // Only the lxapp's own files: a package's text is the package's to translate.
     const text = languages.length > 1
@@ -1913,8 +1923,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       : [];
     if (!dev) problems.push(...text);
     if (problems.length) {
-      const lines = report(problems.map(line => packageRelative(root, line)), rel);
-      failures.push(`${page}: ${lines.count} authoring problem${lines.count === 1 ? '' : 's'}\n${lines.text}`);
+      fail(page, rel, problems);
       continue;
     }
     const pageConsoleWarnings = [];
@@ -1997,7 +2006,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const tokenFiles = tokenAbs.map(path => relative(root, path));
       const themeFiles = themeAbs.map(path => relative(root, path));
       const bundledFiles = bundledAbs.map(path => relative(root, path));
-      inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...appInputs])]
+      // A file of props types alone is in no bundle, and changes whether the page is right.
+      const propFiles = componentProps.files.map(path => relative(root, path));
+      inputs[page] = [...new Set([...bundledFiles, ...propFiles, ...themeFiles, ...tokenFiles, ...appInputs])]
         .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
       if (modeCache && cacheOutputsDir) {
@@ -2008,6 +2019,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
           ...globalConfigPaths,
           source,
           ...bundledAbs,
+          ...componentProps.files,
           ...sharedModules,
           ...themeAbs,
           ...tokenAbs,

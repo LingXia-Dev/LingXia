@@ -41,7 +41,7 @@ export const tokenizerRecipe = {
     active: 'bg-text/8',
   },
   optionLabel: {
-    base: 'text-body',
+    base: 'min-w-0 text-body break-words',
     create: 'text-accent',
   },
   spinner: {

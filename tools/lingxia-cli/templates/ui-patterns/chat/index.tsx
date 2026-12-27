@@ -1,6 +1,6 @@
 import { List, format, t, useLocal } from '@lingxia/view';
 import { Avatar } from '@liulidesign/core/Avatar';
-import { Composer } from '@liulidesign/core/Composer';
+import { Composer, type ComposerMessage } from '@liulidesign/core/Composer';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';
 import { MessageBubble, MessageTyping } from '@liulidesign/core/MessageBubble';
@@ -16,9 +16,9 @@ export function render({ data, actions }: View) {
   // the hook counts what arrived meanwhile. Another conversation is another list: key it by its thread.
   const scroll = useFollowLatest(list, message => message.id);
   const sameWriter = (a: Message | undefined, b: Message) => a !== undefined && a.mine === b.mine;
-  const send = (text: string) => {
-    if (!text.trim()) return;
-    actions.send({ text });
+  // A long paste is held beside the draft, not in it: it goes first, then what was typed.
+  const send = (message: ComposerMessage) => {
+    actions.send({ text: [...message.pasted, message.text].filter(Boolean).join('\n\n') });
     draft.set('');
   };
 

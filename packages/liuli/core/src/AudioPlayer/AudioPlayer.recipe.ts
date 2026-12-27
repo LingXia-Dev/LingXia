@@ -11,7 +11,7 @@ export const audioPlayerParts = {
   chip: 'button',
   list: 'view',
   row: 'button',
-  error: 'view',
+  failure: 'view',
 } as const;
 
 /** A now-playing card: artwork, the track's names, the scrubber with its times, the transport, then chapters or the list. */
@@ -108,6 +108,6 @@ export const audioPlayerRecipe = {
   },
   rowDetail: { base: 'truncate text-footnote text-muted' },
   rowTime: { base: 'shrink-0 text-footnote tabular-nums text-muted' },
-  error: { base: 'flex-row items-center gap-2' },
-  errorText: { base: 'grow basis-0 text-footnote text-danger' },
+  failure: { base: 'flex-row items-center gap-2' },
+  failureText: { base: 'grow basis-0 text-footnote text-danger' },
 } as const;

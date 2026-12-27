@@ -4,10 +4,11 @@
 //! without asking. Same-line patch drift is not a new version.
 //!
 //! Pins the project owns, rewritten string-level so formatting stays put:
-//! `@lingxia/*` npm ranges, managed LingXia crate requirements in local
-//! Cargo manifests (inline or expanded dependency tables), the
-//! `lingxia-windows-sdk` + `lingxia-windows-build` crate reqs, and the gradle
-//! `lingxia.sdkVersion` fallback.
+//! `@lingxia/*` npm ranges, `@liulidesign/*` ones (to the Liuli line this CLI
+//! scaffolds), managed LingXia crate requirements in local Cargo manifests
+//! (inline or expanded dependency tables), the `lingxia-windows-sdk` +
+//! `lingxia-windows-build` crate reqs, and the gradle `lingxia.sdkVersion`
+//! fallback.
 //!
 //! SDK packages differ by platform and are fetched (or lock-refreshed) here
 //! rather than waiting for the next `lingxia build`:
@@ -76,6 +77,7 @@ enum SdkStep {
 }
 
 struct UpgradePlan {
+    /// Every pin, for a project on an older line; on this CLI's own, the Liuli ranges behind it.
     edits: Vec<Edit>,
     /// `lxapp.json` floors; pending even when the pins are already current.
     min_runtime_edits: Vec<Edit>,
@@ -144,7 +146,12 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
         }
         // Declining keeps the pin: the project's own line may predate the
         // pinned commit, and dropping it alone would lose what it pinned.
-        match confirm_drop_pin(&release, yes) {
+        let question = format!("Drop the pin and follow {release}?");
+        match confirm(
+            yes,
+            &format!("drop the pin and follow {release}"),
+            &question,
+        ) {
             ProjectConfirmation::Accepted => {}
             ProjectConfirmation::Declined => {
                 println!("  Kept the pin.");
@@ -167,7 +174,7 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
         );
     }
 
-    if !prepared.line_behind() {
+    if prepared.edits.is_empty() && !prepared.line_behind() {
         // The pins already follow this CLI: the pin file follows them, as minRuntime does.
         if let Some((_, to)) = &pin
             && !check
@@ -212,13 +219,18 @@ pub fn execute(root: &Path, check: bool, yes: bool) -> Result<i32> {
     if check {
         println!();
         println!(
-            "{} The project is on an older LingXia line; run `lingxia upgrade` and confirm to apply.",
-            "!".yellow()
+            "{} The project is on an older {} line; run `lingxia upgrade` and confirm to apply.",
+            "!".yellow(),
+            if prepared.line_behind() {
+                "LingXia"
+            } else {
+                "Liuli"
+            }
         );
         return Ok(EXIT_UPGRADE_AVAILABLE);
     }
 
-    match confirm_project_upgrade(prepared.project_line, prepared.cli_line, yes) {
+    match confirm_project_upgrade(&prepared, yes) {
         ProjectConfirmation::Accepted => {}
         ProjectConfirmation::Declined => {
             println!("  Skipped project pins and SDK packages.");
@@ -270,13 +282,21 @@ fn pin_edit(
 fn build_plan(root: &Path) -> Result<UpgradePlan> {
     let sdk_version = crate::versions::current_versions().sdk;
     let in_workspace = crate::platform::is_inside_lingxia_workspace(root);
+    let project_line = project_compat_line(root);
+    let cli_line = cli_compat_line();
     Ok(UpgradePlan {
-        edits: plan(root)?,
+        edits: if is_line_behind(project_line, cli_line) {
+            plan(root)?
+        } else if project_line == cli_line {
+            plan_npm(root, false)?
+        } else {
+            Vec::new()
+        },
         min_runtime_edits: plan_min_runtime(root)?,
         sdk_steps: collect_sdk_steps(root, in_workspace, &sdk_version),
         sdk_version,
-        project_line: project_compat_line(root),
-        cli_line: cli_compat_line(),
+        project_line,
+        cli_line,
     })
 }
 
@@ -297,14 +317,17 @@ fn report_plan(root: &Path, prepared: &UpgradePlan) {
 
     let pending_sdk = prepared.sdk_pending();
     let line_behind = prepared.line_behind();
-    if !line_behind && !pending_sdk && prepared.min_runtime_edits.is_empty() {
+    if !line_behind
+        && !pending_sdk
+        && prepared.edits.is_empty()
+        && prepared.min_runtime_edits.is_empty()
+    {
         return;
     }
 
-    let pin_edits: &[Edit] = if line_behind { &prepared.edits } else { &[] };
-    if !pin_edits.is_empty() || !prepared.min_runtime_edits.is_empty() {
+    if !prepared.edits.is_empty() || !prepared.min_runtime_edits.is_empty() {
         println!();
-        for edit in pin_edits.iter().chain(&prepared.min_runtime_edits) {
+        for edit in prepared.edits.iter().chain(&prepared.min_runtime_edits) {
             println!(
                 "  {}",
                 edit.path.strip_prefix(root).unwrap_or(&edit.path).display()
@@ -330,57 +353,35 @@ fn report_plan(root: &Path, prepared: &UpgradePlan) {
     }
 }
 
-fn confirm_drop_pin(release: &str, yes: bool) -> ProjectConfirmation {
+fn confirm_project_upgrade(prepared: &UpgradePlan, yes: bool) -> ProjectConfirmation {
+    let (what, from, to) = match (prepared.project_line, prepared.cli_line) {
+        (Some(project), Some(cli)) if prepared.line_behind() => (
+            "pins and SDK packages",
+            format!(" from {}.{}", project.0, project.1),
+            format!("{}.{}", cli.0, cli.1),
+        ),
+        _ => ("Liuli", String::new(), crate::versions::liuli_range()),
+    };
+    confirm(
+        yes,
+        &format!("upgrade {what}{from} to {to}"),
+        &format!("Upgrade this project's {what}{from} to {to}?"),
+    )
+}
+
+/// Asks `question`; without a terminal to ask in, `--yes` is what does `action`.
+fn confirm(yes: bool, action: &str, question: &str) -> ProjectConfirmation {
     if let Some(confirmation) = confirmation_without_prompt(yes, std::io::stdin().is_terminal()) {
         if confirmation == ProjectConfirmation::Required {
             println!(
-                "  {} Re-run in a terminal or pass --yes to drop the pin and follow {release}.",
+                "  {} Re-run in a terminal or pass --yes to {action}.",
                 "!".yellow()
             );
         }
         return confirmation;
     }
     if Confirm::with_theme(&ColorfulTheme::default())
-        .with_prompt(format!("Drop the pin and follow {release}?"))
-        .default(true)
-        .interact()
-        .unwrap_or(false)
-    {
-        ProjectConfirmation::Accepted
-    } else {
-        ProjectConfirmation::Declined
-    }
-}
-
-fn confirm_project_upgrade(
-    project_line: Option<(u64, u64)>,
-    cli_line: Option<(u64, u64)>,
-    yes: bool,
-) -> ProjectConfirmation {
-    let stdin_is_terminal = std::io::stdin().is_terminal();
-    if let Some(confirmation) = confirmation_without_prompt(yes, stdin_is_terminal) {
-        if confirmation == ProjectConfirmation::Required
-            && let (Some(project), Some(cli)) = (project_line, cli_line)
-        {
-            println!(
-                "  {} Re-run in a terminal or pass --yes to upgrade pins and SDKs from {}.{} to {}.{}.",
-                "!".yellow(),
-                project.0,
-                project.1,
-                cli.0,
-                cli.1
-            );
-        }
-        return confirmation;
-    }
-    let (Some(project), Some(cli)) = (project_line, cli_line) else {
-        return ProjectConfirmation::Declined;
-    };
-    if Confirm::with_theme(&ColorfulTheme::default())
-        .with_prompt(format!(
-            "Upgrade this project's pins and SDK packages from {}.{} to {}.{}?",
-            project.0, project.1, cli.0, cli.1
-        ))
+        .with_prompt(question)
         .default(true)
         .interact()
         .unwrap_or(false)
@@ -502,13 +503,39 @@ fn apply_plan(root: &Path, prepared: &UpgradePlan) -> Result<()> {
 }
 
 fn plan(root: &Path) -> Result<Vec<Edit>> {
-    let mut edits = Vec::new();
+    let mut edits = plan_npm(root, true)?;
+    edits.extend(plan_native_pins(
+        root,
+        &crate::versions::cargo_compat_req(),
+        &crate::versions::current_versions().sdk,
+    )?);
+    Ok(edits)
+}
 
+/// The npm ranges to move: with `lingxia` every `@lingxia/*` one, and always the Liuli ones on
+/// an older line than this CLI scaffolds. Liuli peers on one LingXia line: left behind, the next
+/// build refuses the pair.
+fn plan_npm(root: &Path, lingxia: bool) -> Result<Vec<Edit>> {
+    let liuli_range = crate::versions::liuli_range();
+    let liuli_line = major_minor(&liuli_range);
+    let mut edits = Vec::new();
     for package_json in find_package_jsons(root) {
         let content = fs::read_to_string(&package_json)
             .with_context(|| format!("read {}", package_json.display()))?;
-        let (new_content, changes) =
-            rewrite_npm_ranges(&content, &crate::versions::npm_compat_range());
+        let (content, mut changes) = if lingxia {
+            rewrite_npm_ranges(
+                &content,
+                LINGXIA,
+                &crate::versions::npm_compat_range(),
+                |_| true,
+            )
+        } else {
+            (content, Vec::new())
+        };
+        let (new_content, liuli) = rewrite_npm_ranges(&content, LIULI, &liuli_range, |spec| {
+            is_line_behind(major_minor(spec), liuli_line)
+        });
+        changes.extend(liuli);
         if !changes.is_empty() {
             edits.push(Edit {
                 path: package_json,
@@ -519,12 +546,6 @@ fn plan(root: &Path) -> Result<Vec<Edit>> {
             });
         }
     }
-
-    edits.extend(plan_native_pins(
-        root,
-        &crate::versions::cargo_compat_req(),
-        &crate::versions::current_versions().sdk,
-    )?);
     Ok(edits)
 }
 
@@ -899,24 +920,40 @@ fn project_lingxia_crates() -> impl Iterator<Item = &'static str> {
     SDK_CRATES.iter().copied()
 }
 
-/// Rewrite every `"@lingxia/…": "<range>"` entry to `range`, leaving
+/// The npm scopes an upgrade moves, as a key of `package.json` starts.
+const LINGXIA: &str = "\"@lingxia/";
+const LIULI: &str = "\"@liulidesign/";
+
+/// Rewrite each `"<scope>…": "<range>"` entry that `moves` to `range`, leaving
 /// non-version specs (`file:`, `link:`, `workspace:`, git/URLs) untouched.
-fn rewrite_npm_ranges(content: &str, range: &str) -> (String, Vec<String>) {
+fn rewrite_npm_ranges(
+    content: &str,
+    scope: &str,
+    range: &str,
+    moves: impl Fn(&str) -> bool,
+) -> (String, Vec<String>) {
     let mut changes = Vec::new();
     let mut out = String::with_capacity(content.len());
     for line in content.split_inclusive('\n') {
-        out.push_str(&rewrite_npm_line(line, range, &mut changes));
+        out.push_str(&rewrite_npm_line(line, scope, range, &moves, &mut changes));
     }
     (out, changes)
 }
 
-fn rewrite_npm_line(line: &str, range: &str, changes: &mut Vec<String>) -> String {
+fn rewrite_npm_line(
+    line: &str,
+    scope: &str,
+    range: &str,
+    moves: &impl Fn(&str) -> bool,
+    changes: &mut Vec<String>,
+) -> String {
     let mut out = String::with_capacity(line.len());
     let mut copied_through = 0;
     let mut search_from = 0;
-    while let Some((name, spec, value_start, value_end)) = next_npm_entry(line, search_from) {
+    while let Some((name, spec, value_start, value_end)) = next_npm_entry(line, scope, search_from)
+    {
         // An open lower bound (`>=0.27.0`) already admits the new line.
-        if is_version_range(spec) && !spec.starts_with('>') && spec != range {
+        if is_version_range(spec) && !spec.starts_with('>') && spec != range && moves(spec) {
             out.push_str(&line[copied_through..value_start]);
             out.push_str(range);
             copied_through = value_end;
@@ -928,10 +965,14 @@ fn rewrite_npm_line(line: &str, range: &str, changes: &mut Vec<String>) -> Strin
     out
 }
 
-fn next_npm_entry(line: &str, search_from: usize) -> Option<(&str, &str, usize, usize)> {
+fn next_npm_entry<'a>(
+    line: &'a str,
+    scope: &str,
+    search_from: usize,
+) -> Option<(&'a str, &'a str, usize, usize)> {
     let mut cursor = search_from;
     loop {
-        let key_start = line[cursor..].find("\"@lingxia/")? + cursor;
+        let key_start = line[cursor..].find(scope)? + cursor;
         let key_end = line[key_start + 1..].find('"')? + key_start + 1;
         let after_key = &line[key_end + 1..];
         let delimiter_offset = after_key.find(|c: char| !c.is_whitespace())?;
@@ -1119,7 +1160,7 @@ fn npm_range_specs(content: &str) -> Vec<String> {
     let mut specs = Vec::new();
     for line in content.lines() {
         let mut search_from = 0;
-        while let Some((_, spec, _, value_end)) = next_npm_entry(line, search_from) {
+        while let Some((_, spec, _, value_end)) = next_npm_entry(line, LINGXIA, search_from) {
             if is_version_range(spec) {
                 specs.push(spec.to_string());
             }
@@ -1155,6 +1196,7 @@ fn pinned_native_crate_reqs(project_root: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     /// The crates `lingxia new` scaffolds into `native/Cargo.toml`.
     const NATIVE_LINGXIA_CRATES: &[&str] = &[
@@ -1181,7 +1223,7 @@ mod tests {
   }
 }
 "#;
-        let (out, changes) = rewrite_npm_ranges(content, "~0.12.0");
+        let (out, changes) = rewrite_npm_ranges(content, LINGXIA, "~0.12.0", |_| true);
         assert_eq!(changes.len(), 3);
         assert!(out.contains(r#""@lingxia/webview": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/logic": "~0.12.0""#));
@@ -1192,7 +1234,7 @@ mod tests {
         assert!(out.contains(r#""@lingxia/view": ">=0.11.0""#));
 
         // Idempotent: a second pass changes nothing.
-        let (again, changes) = rewrite_npm_ranges(&out, "~0.12.0");
+        let (again, changes) = rewrite_npm_ranges(&out, LINGXIA, "~0.12.0", |_| true);
         assert!(changes.is_empty());
         assert_eq!(again, out);
     }
@@ -1200,7 +1242,7 @@ mod tests {
     #[test]
     fn minified_npm_manifest_rewrites_and_reads_every_lingxia_range() {
         let content = r#"{"dependencies":{"@lingxia/webview":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/view":"file:../view"}}"#;
-        let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
+        let (out, changes) = rewrite_npm_ranges(content, LINGXIA, "~0.13.0", |_| true);
         assert_eq!(changes.len(), 2);
         assert!(out.contains(r#""@lingxia/webview":"~0.13.0""#));
         assert!(out.contains(r#""@lingxia/logic":"~0.13.0""#));
@@ -1211,10 +1253,117 @@ mod tests {
         );
     }
 
+    fn planned(root: &Path) -> BTreeMap<String, Edit> {
+        let name = |edit: &Edit| {
+            let path = edit.path.strip_prefix(root).unwrap();
+            path.to_string_lossy().replace('\\', "/")
+        };
+        plan(root)
+            .unwrap()
+            .into_iter()
+            .map(|edit| (name(&edit), edit))
+            .collect()
+    }
+
+    #[test]
+    fn a_project_whose_liuli_alone_is_behind_is_moved_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let (npm, liuli) = (
+            crate::versions::npm_compat_range(),
+            crate::versions::liuli_range(),
+        );
+        let planned = |view: &str, core: &str| {
+            let package = serde_json::json!({
+                "dependencies": { "@lingxia/view": view, "@liulidesign/core": core }
+            });
+            fs::write(root.join("package.json"), package.to_string()).unwrap();
+            let plan = build_plan(root).unwrap();
+            assert!(!plan.line_behind());
+            let changes = plan.edits.into_iter().flat_map(|edit| edit.changes);
+            changes.collect::<Vec<_>>()
+        };
+        assert_eq!(
+            planned(&npm, "~0.0.1"),
+            [format!("@liulidesign/core: ~0.0.1 -> {liuli}")]
+        );
+        // On the line already, by its author's own floor; or ahead of this CLI.
+        assert!(planned(&npm, &liuli.replace('~', "^")).is_empty());
+        assert!(planned(&npm, "~99.0.0").is_empty());
+        // A project ahead of this CLI needs a Liuli this CLI does not know.
+        assert!(planned("~99.0.0", "~0.0.1").is_empty());
+    }
+
+    #[test]
+    fn an_upgrade_moves_the_liuli_packages_a_project_names_and_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write("lxapp/lxapp.json", "{}");
+        write(
+            "lxapp/package.json",
+            r#"{
+  "dependencies": {
+    "@lingxia/view": "~0.1.0",
+    "@liulidesign/core": "~0.0.1",
+    "@liulidesign/charts": "file:../charts"
+  },
+  "devDependencies": {
+    "@liulidesign/jinshu": "^0.0.1"
+  }
+}
+"#,
+        );
+        write(
+            "extension/package.json",
+            r#"{ "peerDependencies": { "@lingxia/logic": "~0.1.0", "@liulidesign/core": "~0.0.1" } }"#,
+        );
+        write(
+            "plain/package.json",
+            r#"{ "dependencies": { "@lingxia/logic": "~0.1.0" } }"#,
+        );
+
+        let edits = planned(root);
+        let npm = crate::versions::npm_compat_range();
+        let liuli = crate::versions::liuli_range();
+        let app = &edits["lxapp/package.json"];
+        assert_eq!(
+            app.changes,
+            [
+                format!("@lingxia/view: ~0.1.0 -> {npm}"),
+                format!("@liulidesign/core: ~0.0.1 -> {liuli}"),
+                format!("@liulidesign/jinshu: ^0.0.1 -> {liuli}"),
+            ]
+        );
+        // A linked package is the project's own business.
+        assert!(
+            app.new_content
+                .contains(r#""@liulidesign/charts": "file:../charts""#),
+            "{}",
+            app.new_content
+        );
+        let extension: serde_json::Value =
+            serde_json::from_str(&edits["extension/package.json"].new_content).unwrap();
+        assert_eq!(
+            extension["peerDependencies"],
+            serde_json::json!({ "@lingxia/logic": npm, "@liulidesign/core": liuli })
+        );
+        // A project without Liuli gets none.
+        assert!(
+            !edits["plain/package.json"]
+                .new_content
+                .contains("@liulidesign")
+        );
+    }
+
     #[test]
     fn npm_scanner_requires_an_object_key() {
         let content = r#"{"keywords":["@lingxia/webview","0.11.0"],"dependencies":{"@lingxia/webview":"0.11.0"}}"#;
-        let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
+        let (out, changes) = rewrite_npm_ranges(content, LINGXIA, "~0.13.0", |_| true);
         assert_eq!(changes, vec!["@lingxia/webview: 0.11.0 -> ~0.13.0"]);
         assert!(out.contains(r#""keywords":["@lingxia/webview","0.11.0"]"#));
         assert_eq!(npm_range_specs(content), vec!["0.11.0".to_string()]);

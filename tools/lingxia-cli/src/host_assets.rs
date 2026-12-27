@@ -44,6 +44,23 @@ mod sync;
 mod tests;
 mod ui;
 mod view_contract;
+pub(crate) use view_contract::HostCrates;
+
+/// The device would refuse each page of `dists` compiled for another View contract with
+/// VIEW_COMPAT; a build, or `lingxia check`, says so first.
+pub(crate) fn ensure_host_renders(
+    project_root: &Path,
+    config: &LingXiaConfig,
+    dists: &[&Path],
+    crates: HostCrates,
+) -> Result<()> {
+    match config.get_rust_lib_name() {
+        Some(native) => {
+            view_contract::ensure_host_renders(&project_root.join(native), dists, crates)
+        }
+        None => Ok(()),
+    }
+}
 
 // There is no default: the CLI ships no webui, so a host enabling the browser names its own.
 fn missing_browser_webui() -> anyhow::Error {
@@ -203,14 +220,11 @@ pub(crate) fn prepare_configured_host_assets_with_pairing(
     {
         common_bundles.push(settings);
     }
-    // The device would refuse each page with VIEW_COMPAT; the build says so first.
-    if let Some(native) = config.get_rust_lib_name() {
-        let dists: Vec<&Path> = common_bundles
-            .iter()
-            .map(|bundle| bundle.dist_dir.as_path())
-            .collect();
-        view_contract::ensure_host_renders(&project_root.join(native), &dists)?;
-    }
+    let dists: Vec<&Path> = common_bundles
+        .iter()
+        .map(|bundle| bundle.dist_dir.as_path())
+        .collect();
+    ensure_host_renders(project_root, config, &dists, HostCrates::Resolve)?;
     let prepared_app_ui_icons = prepare_app_ui_icons(project_root, config)?;
 
     let prepared_runtime = prepare_runtime_asset();

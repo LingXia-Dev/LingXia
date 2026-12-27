@@ -37,10 +37,10 @@ export const detailsRecipe = {
     base: 'grow shrink basis-0 min-w-0 gap-0.5',
   },
   label: {
-    base: 'text-body font-medium text-text',
+    base: 'text-body font-medium text-text break-words',
   },
   description: {
-    base: 'text-footnote text-muted whitespace-pre-line',
+    base: 'text-footnote text-muted whitespace-pre-line break-words',
   },
   chevron: {
     base: 'size-5 shrink-0 text-muted transition-transform duration-base ease-standard',

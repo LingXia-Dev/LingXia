@@ -172,6 +172,34 @@ mod tests {
         assert_eq!(liuli_range(), minor_tilde_range(LIULI_VERSION));
     }
 
+    /// Nothing that raises the LingXia version moves Liuli, and a project scaffolded with the pair
+    /// would be refused by its first build.
+    #[test]
+    fn the_liuli_in_the_repository_is_for_the_lingxia_line_of_this_cli() {
+        let line = semver::Version::parse(env!("LINGXIA_BRIDGE_VERSION")).unwrap();
+        let packages =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/liuli");
+        for package in ["core", "charts", "jinshu"] {
+            let manifest: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(packages.join(package).join("package.json")).unwrap(),
+            )
+            .unwrap();
+            let peers = manifest["peerDependencies"].as_object().unwrap();
+            assert!(peers.contains_key("@lingxia/view"), "{package}");
+            for (name, range) in peers
+                .iter()
+                .filter(|(name, _)| name.starts_with("@lingxia/"))
+            {
+                assert_eq!(
+                    crate::compat::npm_range_admits(range.as_str().unwrap(), &line),
+                    Some(true),
+                    "packages/liuli/{package} peers on {name} {range}, and this tree is {line}: \
+                     raise the version of every Liuli package and move its peer ranges in this release"
+                );
+            }
+        }
+    }
+
     #[test]
     fn current_versions_use_configured_component_versions() {
         let versions = current_versions();

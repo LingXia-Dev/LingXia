@@ -26,7 +26,7 @@ export const tableParts = {
   empty: 'view',
   moreRow: 'view',
   childLine: 'view',
-  failed: 'view',
+  failure: 'view',
   block: 'view',
   lead: 'view',
   leadCell: 'view',
@@ -97,9 +97,9 @@ export const tableRecipe = {
   /** A group's heading row: its name and how many rows it holds, on a quiet band. */
   group: {
     base: 'flex-row items-baseline gap-2 self-stretch py-1.5 bg-surface-sunken',
-    header: 'flex-row items-baseline gap-2',
-    label: 'text-footnote font-semibold text-text',
-    count: 'text-footnote text-muted tabular-nums',
+    header: 'min-w-0 flex-row items-baseline gap-2',
+    label: 'min-w-0 text-footnote font-semibold text-text break-words',
+    count: 'shrink-0 text-footnote text-muted tabular-nums',
   },
   /** Over the headings: how many rows are checked and what to do with them, and the Columns menu at the end. */
   toolbar: {
@@ -199,13 +199,13 @@ export const tableRecipe = {
     base: 'min-w-0 items-stretch',
   },
   text: {
-    base: 'text-body text-text wrap-anywhere',
-    // Whole words, so its longest one is what pushes the figure to the next line.
-    lead: 'font-medium wrap-break-word',
+    // Whole words, so that stacked the longest one is what pushes the figure to the next line.
+    base: 'text-body text-text break-words',
+    lead: 'font-medium',
     align: { start: 'text-start', end: 'text-end tabular-nums whitespace-nowrap' } satisfies Record<TableAlign, string>,
   },
   custom: {
-    base: 'flex-row items-center',
+    base: 'min-w-0 flex-row items-center',
     align: { start: 'justify-start', end: 'justify-end' } satisfies Record<TableAlign, string>,
   },
   // Stacked: one block a record. Its first line holds the leading field and, at the end edge, the
@@ -222,8 +222,8 @@ export const tableRecipe = {
     large: 'gap-1 self-stretch',
   },
   leadCell: {
-    // From nothing, but never under its longest word: that is what wraps the figure.
-    base: 'flex-1 items-stretch',
+    // From nothing, but never under its longest word: that is what wraps the figure. Never over the line.
+    base: 'flex-1 max-w-full items-stretch',
   },
   figure: {
     base: 'shrink-0',
@@ -232,13 +232,16 @@ export const tableRecipe = {
     base: 'flex-row flex-wrap items-center gap-x-4 gap-y-0.5 self-stretch',
   },
   pair: {
-    base: 'flex-row items-center gap-x-1.5 max-w-full',
+    base: 'flex-row gap-x-1.5 max-w-full',
+    /** Beside words, on their first line; a cell of its own may have none, such as a bar. */
+    text: 'items-baseline',
+    custom: 'items-center',
   },
   pairHeading: {
     base: 'shrink-0 text-footnote text-muted',
   },
   pairValue: {
-    base: 'shrink text-footnote text-text',
+    base: 'shrink min-w-0 text-footnote text-text break-words',
   },
   /** Placeholder bars while the rows load: text bars of varied widths, a number's short and at the end. */
   loading: {
@@ -255,24 +258,24 @@ export const tableRecipe = {
   /** No rows: the line, and under it a quieter hint. */
   empty: {
     base: 'items-center gap-0.5 px-4 py-6',
-    label: 'text-body text-muted text-center',
-    hint: 'text-footnote text-muted text-center',
+    label: 'max-w-full text-body text-muted text-center break-words',
+    hint: 'max-w-full text-footnote text-muted text-center break-words',
   },
   /** The row after the last while more load: a spinner and words, or what failed and a retry. */
   moreRow: {
     base: 'flex-row items-center justify-center gap-2 py-3',
     spinner: 'size-4',
-    text: 'text-footnote text-muted',
+    text: 'min-w-0 text-footnote text-muted break-words',
   },
   /** The rows could not be shown: an error mark over the words, and the retry button centered under them. */
   childLine: {
     base: 'flex-row items-center gap-2 py-2',
-    text: 'text-footnote text-muted',
+    text: 'min-w-0 text-footnote text-muted break-words',
   },
-  failed: {
+  failure: {
     base: 'items-center gap-2 px-4 py-6',
     icon: 'text-danger',
-    message: 'text-center text-body text-text',
+    message: 'max-w-full text-center text-body text-text break-words',
     action: 'self-stretch flex-row justify-center pt-1',
   },
   /** A line of body type measured and never seen: how wide a character is at the reader's text size. */

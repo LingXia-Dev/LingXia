@@ -25,5 +25,7 @@ export const checkboxListRecipe = {
   },
   row: {
     divided: 'py-2.5',
+    /** A label longer than the line wraps in it. */
+    horizontal: 'min-w-0',
   },
 } as const;

@@ -26,7 +26,7 @@ export const radioGroupRecipe = {
     horizontal: { list: 'flex-row flex-wrap gap-x-6 gap-y-1', divided: '', card: 'flex-row flex-wrap gap-2' } satisfies Record<RadioGroupVariant, string>,
   },
   option: {
-    base: 'flex-row items-start gap-3 text-start',
+    base: 'min-w-0 flex-row items-start gap-3 text-start',
     variant: {
       /** A row: keyboard focus rings it, with room past the circle and text. */
       list: '-mx-2 px-2 py-1.5 rounded-control transition-colors duration-fast ease-standard hover:bg-text/5 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
@@ -84,7 +84,7 @@ export const radioGroupRecipe = {
     disabled: 'text-faint',
   },
   label: {
-    base: 'text-text',
+    base: 'text-text break-words',
     /** Beside `endContent`: the label takes the line and wraps. */
     beside: 'grow shrink min-w-0',
     disabled: 'text-faint',
@@ -92,6 +92,6 @@ export const radioGroupRecipe = {
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },
   description: {
-    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
+    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line break-words',
   },
 } as const;

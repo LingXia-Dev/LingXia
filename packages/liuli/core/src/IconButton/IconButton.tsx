@@ -18,6 +18,8 @@ export interface IconButtonOwnProps {
   size?: ButtonSize;
   /** At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. */
   edge?: ButtonEdge;
+  /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
+  keepFocus?: boolean;
   /** A `useElement()` handle attached to the button: to bring focus back to it after an action. */
   ref?: ElementHandle;
   /** @default false */

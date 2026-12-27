@@ -89,7 +89,7 @@ export function render({ actions }: View) {
               loading={loading}
               columns={[
                 { field: 'product', header: t('__KEY__.product'), width: '2fr' },
-                { field: 'stock', header: t('__KEY__.stock'), cell: stockBadge },
+                { field: 'stock', header: t('__KEY__.stock'), renderCell: stockBadge },
                 { field: 'sold', header: t('__KEY__.sold'), align: 'end', width: 64, format: sold => format.number(Number(sold)) },
                 { field: 'revenue', header: t('__KEY__.revenue'), align: 'end', width: 96, format: amount => money(Number(amount)) },
               ]}

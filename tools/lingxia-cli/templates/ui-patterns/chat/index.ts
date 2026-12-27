@@ -30,7 +30,7 @@ export default definePage({
       actions: {
         send({ text }: { text: string }) {
           const trimmed = text.trim();
-          if (!trimmed) throw new LxError('empty message', { code: 'E_INVALID_ARGUMENT' });
+          if (!trimmed) throw new LxError('empty message', { code: 'E_INVALID_ARG' });
           add(true, trimmed);
           page.update(d => { d.typing = true; });
           // A page timer ends with the page, so a reply never lands on a closed conversation.

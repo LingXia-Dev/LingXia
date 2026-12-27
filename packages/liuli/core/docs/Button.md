@@ -230,9 +230,10 @@ export function ToPage() {
 | `data-testid` | `string` |  |  |
 | `onClick` | `((event: ClickEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
+| `expanded` | `boolean` |  | Whether what the button shows and hides in place is open: read as expanded or collapsed, never drawn. Unset, the button is read as opening nothing. Not for the trigger of a Menu or a Popover, which reports it by itself. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 
-- `onClick` + `clickAction` | `to`: props from one side only.
+- `onClick` + `clickAction` + `expanded` | `to`: props from one side only.
 
 ## Anatomy
 
@@ -255,7 +256,7 @@ export function ToPage() {
 - Pattern: button.
 - Name: label.
 - Description: disabledMessage, while disabled.
-- States: disabled (from disabled); busy (from loading, or a pending clickAction).
+- States: disabled (from disabled); busy (from loading, or a pending clickAction); expanded (from expanded).
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - A loading button stays enabled and focusable, reports busy, and ignores presses.
 - Disabled, every variant turns to a faint ink fill with muted text, so the label stays readable in both themes.
@@ -282,6 +283,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use `tonal` for a secondary action inside a card or a row, where an outlined button adds a second edge inside the card's.
 - Do: Write the label as a verb phrase that names the outcome.
 - Do: Pass a Logic action to clickAction so the button shows progress by itself.
+- Do: Give a button that shows and hides something in place `expanded`, and keep its label the same open and closed: the state says the rest.
 - Do: Confirm destructive actions that cannot be undone with a Dialog.
 - Do: To make a raw `<button>` (a `popoverTarget` invoker) look like a Button, give it `className={buttonClasses({ variant, size })}`: the options are the contract, the returned classes are not.
 - Do: At large text, set buttons side by side in a row that wraps (`flex-wrap`): a button keeps its label on one line and wraps it only when it alone is wider than the row.

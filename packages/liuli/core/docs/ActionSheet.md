@@ -112,7 +112,10 @@ export function Untitled() {
 | --- | --- | --- | --- |
 | panel | `<dialog>` | yes | The dialog: on the bottom edge on a phone, rounded at the top; in the middle when wider. |
 | grabber | `<view>` | no | On a phone, the handle at the top edge; decoration, hidden from assistive tech. |
-| header | `<view>` | no | The title (`label`, unless `labelHidden`) and `description`, in footnote type above the rows. |
+| header | `<view>` | no | The title, `label` in footnote type above the rows, unless `labelHidden`. |
+| message | `<scroll>` | no | The description's scroll: in a sheet too low for everything it gives way before the rows, with a hairline where more of it lies. |
+| description | `<text>` | no | `description`, in footnote type under the title. |
+| body | `<scroll>` | yes | The rows' scroll, for more rows than fit; the title and Cancel stay put. |
 | actions | `<view>` | yes | The rows, in order; each a button with an optional icon. With any icon, every row keeps the icon's space, so the labels line up. |
 | cancel | `<view>` | yes | Cancel, under a hairline, apart from the actions. |
 

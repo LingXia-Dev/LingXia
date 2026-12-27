@@ -229,8 +229,8 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
     return (
       <view className={r.root.bar} data-testid={testId}>
         {error && (
-          <view data-testid={id('error')} role="alert" className={r.barRow.error}>
-            <text className={r.barRow.errorText}>{errorText(error, say.failed)}</text>
+          <view data-testid={id('failure')} role="alert" className={r.barRow.failure}>
+            <text className={r.barRow.failureText}>{errorText(error, say.failed)}</text>
             {error.recoverable && <button data-testid={id('retry')} onClick={retry} className={r.barRow.retry}><text className={r.barRow.retryText}>{say.retry}</text></button>}
           </view>
         )}
@@ -283,10 +283,10 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const disc = isFull ? r.disc.full : r.disc.inline;
   const center = error
     ? (
-      <view data-testid={id('error')} role="alert" aria-label={say.failed} className={r.error.base}>
-        <text className={r.error.text}>{say.failed}</text>
+      <view data-testid={id('failure')} role="alert" aria-label={say.failed} className={r.failure.base}>
+        <text className={r.failure.text}>{say.failed}</text>
         {error.recoverable && (
-          <button data-testid={id('retry')} onClick={retry} className={r.error.retry}><text className={r.error.retryText}>{say.retry}</text></button>
+          <button data-testid={id('retry')} onClick={retry} className={r.failure.retry}><text className={r.failure.retryText}>{say.retry}</text></button>
         )}
       </view>
     )

@@ -25,10 +25,11 @@ export const progressRecipe = {
     base: 'gap-1.5',
   },
   header: {
-    base: 'flex-row items-baseline justify-between gap-3',
+    base: 'flex-row flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5',
   },
   label: {
-    base: 'grow basis-0 text-footnote font-medium text-text',
+    // From nothing, but never under its longest word: that is what puts a long value under it.
+    base: 'grow basis-0 max-w-full text-footnote font-medium text-text break-words',
   },
   value: {
     base: 'text-footnote text-muted tabular-nums',
@@ -97,8 +98,8 @@ export const progressRecipe = {
   },
   /** A Spinner that shows its label: the ring over the words, centered. */
   loading: {
-    base: 'items-center gap-2',
-    label: 'text-footnote text-center',
+    base: 'max-w-full items-center gap-2',
+    label: 'max-w-full text-footnote text-center break-words',
     tone: { accent: 'text-muted', neutral: 'text-muted', 'on-media': 'text-on-media' } satisfies Record<SpinnerTone, string>,
   },
 } as const;

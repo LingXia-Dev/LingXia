@@ -58,7 +58,7 @@ export const navListRecipe = {
   /** Tooltip's bubble, beside a rail's mark or a row whose label is cut. */
   hint: {
     base: 'ms-1 max-w-64 px-3 py-2 rounded-control bg-text shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0 motion-safe:starting:-translate-x-1 rtl:motion-safe:starting:translate-x-1',
-    text: 'text-footnote text-surface',
+    text: 'text-footnote text-surface break-words',
   },
   /** Out of the rows' flow and unseen: it exists to be laid out. */
   current: {
@@ -68,7 +68,7 @@ export const navListRecipe = {
     base: 'flex-row items-center gap-2 min-h-8 px-3 mt-3 first:mt-0 rounded-control text-start transition-colors duration-fast ease-standard hover:bg-text/5 active:bg-text/8 focus-visible:inset-ring-2 focus-visible:inset-ring-focus focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
   },
   groupLabel: {
-    base: 'grow shrink basis-0 text-footnote font-semibold text-muted',
+    base: 'grow shrink basis-0 min-w-0 text-footnote font-semibold text-muted break-words',
   },
   groupChevron: {
     base: 'size-4 shrink-0 text-muted transition-transform duration-base ease-standard',

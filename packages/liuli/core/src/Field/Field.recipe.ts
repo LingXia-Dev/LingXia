@@ -39,7 +39,7 @@ export const fieldRecipe = {
     base: 'grow basis-0 min-w-0 gap-1.5',
   },
   label: {
-    base: 'pb-0.5 font-medium text-text',
+    base: 'min-w-0 max-w-full pb-0.5 font-medium text-text break-words',
     size: { sm: 'text-caption', md: 'text-footnote', lg: 'text-body' } satisfies Record<FieldSize, string>,
     disabled: 'text-faint',
   },
@@ -62,7 +62,7 @@ export const fieldRecipe = {
   },
   /** A sentence: it wraps at the field's width and never widens the field (`w-0 min-w-full`), so a field is as wide as its label and control. */
   description: {
-    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
+    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line break-words',
   },
   status: {
     empty: 'sr-only',

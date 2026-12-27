@@ -70,20 +70,31 @@ pub(super) fn external_inputs(dir: &Path, record: &Path) -> BTreeSet<PathBuf> {
         .collect()
 }
 
+/// The files the session's last build bundled into Logic, resolved, from the record beside
+/// `gpu_record`; `None` when there is none.
+pub(super) fn logic_inputs(gpu_record: &Path) -> Option<BTreeSet<PathBuf>> {
+    let text = std::fs::read_to_string(crate::lxapp::record_beside(gpu_record, "logic")).ok()?;
+    let files: Vec<PathBuf> = serde_json::from_str(&text).ok()?;
+    Some(files.iter().map(|file| canonical(file)).collect())
+}
+
 /// The GPU pages to recompile for `changed`, or `None` when the edit needs a full rebuild.
 /// Inputs come from the session's last build of `dir` (`record`).
 pub(crate) fn plan(dir: &Path, record: &Path, changed: &BTreeSet<PathBuf>) -> Option<Vec<String>> {
     let inputs = inputs(dir, record)?;
+    let logic = logic_inputs(record)?;
     let mut pages = BTreeSet::new();
     for path in changed {
         // Editors save atomically: a temp file written, then renamed over the real one.
         // The temp path is gone by now and the rename's target is in `changed` too.
         let exists = path.exists();
         let path = canonical(path);
-        // Configuration and Logic can change what the app is; those reopen it.
+        // Configuration and Logic can change what the app is; those reopen it. A page's file is
+        // Logic too when both import it.
         if path
             .extension()
             .is_some_and(|extension| extension == "json")
+            || logic.contains(&path)
         {
             return None;
         }
@@ -270,6 +281,41 @@ pub(super) struct Batch {
     pub failed: Vec<(String, anyhow::Error)>,
 }
 
+impl Batch {
+    /// What each failed page says. Compiled alone, each names every problem of the files it shares
+    /// with the others; here a problem is said under the first of them.
+    pub(super) fn reports(&self) -> Vec<(&str, String)> {
+        let mut told = BTreeSet::new();
+        let mut reports = Vec::new();
+        for (page, err) in &self.failed {
+            let text = format!("{err:#}");
+            let (heading, problems) = match text.split_once('\n') {
+                Some((heading, problems)) if heading.contains(" authoring problem") => {
+                    (true, problems)
+                }
+                _ => (false, text.as_str()),
+            };
+            // A line that names no file is its page's own.
+            let new: Vec<&str> = problems
+                .lines()
+                .filter(|line| line.starts_with("VIEW_") || !told.contains(*line))
+                .collect();
+            let report = match new.len() {
+                0 => format!("{page}: see the problems above"),
+                count if heading => format!(
+                    "{page}: {count} authoring problem{}\n{}",
+                    if count == 1 { "" } else { "s" },
+                    new.join("\n")
+                ),
+                _ => text.clone(),
+            };
+            reports.push((page.as_str(), report));
+            told.extend(problems.lines().map(str::to_owned));
+        }
+        reports
+    }
+}
+
 impl Compiler {
     /// Compile `pages` together; when that fails and there are several, each alone, so one
     /// page that does not build does not hold the others back.
@@ -319,6 +365,15 @@ pub(super) fn page_path(page: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the last build of the session bundled into Logic, beside its GPU record.
+    fn write_logic_record(gpu_record: &Path, files: &[PathBuf]) {
+        std::fs::write(
+            crate::lxapp::record_beside(gpu_record, "logic"),
+            serde_json::to_string(files).unwrap(),
+        )
+        .unwrap();
+    }
 
     /// An lxapp with one GPU page that resolves `@lingxia/view` from this repository.
     #[cfg(unix)]
@@ -460,6 +515,51 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_mistake_in_a_component_that_pages_share_is_said_once() {
+        let lxapp = gpu_lxapp();
+        let write = |file: &str, text: &str| {
+            let path = lxapp.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(
+            "components/bar.tsx",
+            "export function Bar() { return <text onPress={() => {}}>A</text>; }\n",
+        );
+        let page = |class: &str| {
+            format!(
+                "import {{ Bar }} from '../../components/bar';\nexport function render() {{ return <view className=\"{class}\"><Bar /></view>; }}\n"
+            )
+        };
+        write("pages/a/index.tsx", &page("p-4"));
+        write("pages/b/index.tsx", &page("no-such"));
+        write("pages/c/index.tsx", &page("p-4"));
+        let pages = ["a", "b", "c"].map(|page| format!("pages/{page}/index.tsx"));
+        let batch = Compiler::spawn(lxapp.path(), &lxapp.path().join("out"))
+            .unwrap()
+            .compile_each(pages.to_vec())
+            .unwrap();
+        let reports = batch.reports();
+        let said = |page: usize| reports[page].1.as_str();
+        assert!(
+            said(0).starts_with(
+                "pages/a/index.tsx: 1 authoring problem\ncomponents/bar.tsx:1:38: VIEW_PROP: onPress"
+            ),
+            "{}",
+            said(0)
+        );
+        assert!(
+            said(1).starts_with(
+                "pages/b/index.tsx: 1 authoring problem\npages/b/index.tsx:2:51: VIEW_CLASS_UNKNOWN: no-such"
+            ),
+            "{}",
+            said(1)
+        );
+        assert_eq!(said(2), "pages/c/index.tsx: see the problems above");
+    }
+
     #[test]
     fn a_linked_package_edit_swaps_the_pages_that_import_it() {
         let base = tempfile::tempdir().unwrap();
@@ -482,6 +582,7 @@ mod tests {
             r#"{"pages/a/index.tsx":["pages/a/index.tsx","../kit/src/chip.tsx","../kit/tokens.css"],"pages/b/index.tsx":["pages/b/index.tsx"]}"#,
         )
         .unwrap();
+        write_logic_record(&app.join(".lingxia/gpu-inputs.json"), &[]);
         let kit = canonical(&base.path().join("kit"));
         assert_eq!(
             external_inputs(&app, &app.join(".lingxia/gpu-inputs.json")),
@@ -518,6 +619,7 @@ mod tests {
             r#"{"pages/a/index.tsx":["pages/a/index.tsx","shared/ui.tsx","theme/index.css"],"pages/b/index.tsx":["pages/b/index.tsx","shared/ui.tsx"],"pages/gone/index.tsx":["pages/gone/index.tsx","shared/ui.tsx"]}"#,
         )
         .unwrap();
+        write_logic_record(&dir.path().join(".lingxia/gpu-inputs.json"), &[]);
         for page in ["pages/a/index.tsx", "pages/b/index.tsx"] {
             std::fs::create_dir_all(dir.path().join(page).parent().unwrap()).unwrap();
             std::fs::write(dir.path().join(page), "").unwrap();
@@ -602,6 +704,38 @@ mod tests {
     }
 
     #[test]
+    fn a_file_a_page_shares_with_logic_rebuilds_and_one_of_types_alone_swaps() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for file in [
+            "pages/a/index.tsx",
+            "logic/messages.ts",
+            "shared/card.ts",
+            ".lingxia/gpu-inputs.json",
+        ] {
+            std::fs::create_dir_all(root.join(file).parent().unwrap()).unwrap();
+            std::fs::write(root.join(file), "").unwrap();
+        }
+        let record = root.join(".lingxia/gpu-inputs.json");
+        std::fs::write(
+            &record,
+            r#"{"pages/a/index.tsx":["pages/a/index.tsx","logic/messages.ts","shared/card.ts"]}"#,
+        )
+        .unwrap();
+        let saved = |file: &str| plan(root, &record, &BTreeSet::from([root.join(file)]));
+        assert_eq!(
+            saved("shared/card.ts"),
+            None,
+            "without a record any file may be one of Logic's"
+        );
+        write_logic_record(&record, &[root.join("logic/messages.ts")]);
+        assert_eq!(saved("logic/messages.ts"), None);
+        for file in ["shared/card.ts", "pages/a/index.tsx"] {
+            assert_eq!(saved(file), Some(vec!["pages/a/index.tsx".to_owned()]));
+        }
+    }
+
+    #[test]
     fn asking_again_for_an_unchanged_record_resolves_no_input_twice() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -624,6 +758,7 @@ mod tests {
             serde_json::to_string(&record).unwrap(),
         )
         .unwrap();
+        write_logic_record(&root.join(".lingxia/gpu-inputs.json"), &[]);
         let first = inputs(root, &root.join(".lingxia/gpu-inputs.json")).unwrap();
         let edit = BTreeSet::from([root.join("pages/p7/index.tsx")]);
         for _ in 0..50 {
@@ -665,6 +800,7 @@ mod tests {
             r#"{"lx:view":["kit/button.tsx"],"pages/a/index.tsx":["pages/a/index.tsx"],"pages/b/index.tsx":["pages/b/index.tsx"]}"#,
         )
         .unwrap();
+        write_logic_record(&root.join(".lingxia/gpu-inputs.json"), &[]);
         let changed = BTreeSet::from([root.join("kit/button.tsx")]);
         assert_eq!(
             plan(root, &root.join(".lingxia/gpu-inputs.json"), &changed),

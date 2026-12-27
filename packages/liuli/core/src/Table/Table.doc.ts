@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
     { part: 'cell', required: false, description: 'One field of one record; it wraps rather than truncating, except numbers.' },
     { part: 'empty', required: false, description: '`emptyLabel`, and `emptyHint` under it, in place of the rows.' },
     { part: 'moreRow', required: false, description: 'With `loadMoreAction`: the row after the last while more load, a spinner and words, or what failed and a retry.' },
-    { part: 'failed', required: false, description: '`error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows.' },
+    { part: 'failure', required: false, description: '`error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows.' },
     { part: 'block', required: false, description: 'Stacked: one record, in place of a row of cells.' },
     { part: 'lead', required: false, description: 'Stacked: the first column\'s value in medium weight and, at the end edge, the last number column\'s, so numbers still line up down the table.' },
     { part: 'pairs', required: false, description: 'Stacked: the other fields, each a heading and its value in footnote type, wrapping by whole pairs.' },

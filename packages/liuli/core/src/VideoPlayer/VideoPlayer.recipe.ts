@@ -42,6 +42,6 @@ export const videoPlayerRecipe = {
     bar: 'bottom-3',
   },
   captionText: {
-    base: 'bg-media/75 text-on-media px-2.5 py-1 rounded-segment text-footnote text-center',
+    base: 'max-w-full bg-media/75 text-on-media px-2.5 py-1 rounded-segment text-footnote text-center break-words',
   },
 } as const;

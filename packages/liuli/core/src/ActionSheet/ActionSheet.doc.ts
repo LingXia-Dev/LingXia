@@ -17,7 +17,10 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'panel', required: true, description: 'The dialog: on the bottom edge on a phone, rounded at the top; in the middle when wider.' },
     { part: 'grabber', required: false, description: 'On a phone, the handle at the top edge; decoration, hidden from assistive tech.' },
-    { part: 'header', required: false, description: 'The title (`label`, unless `labelHidden`) and `description`, in footnote type above the rows.' },
+    { part: 'header', required: false, description: 'The title, `label` in footnote type above the rows, unless `labelHidden`.' },
+    { part: 'message', required: false, description: 'The description\'s scroll: in a sheet too low for everything it gives way before the rows, with a hairline where more of it lies.' },
+    { part: 'description', required: false, description: '`description`, in footnote type under the title.' },
+    { part: 'body', required: true, description: 'The rows\' scroll, for more rows than fit; the title and Cancel stay put.' },
     { part: 'actions', required: true, description: 'The rows, in order; each a button with an optional icon. With any icon, every row keeps the icon\'s space, so the labels line up.' },
     { part: 'cancel', required: true, description: 'Cancel, under a hairline, apart from the actions.' },
   ],

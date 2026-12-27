@@ -499,10 +499,6 @@
     "defaultMessage": "Find text",
     "description": "Accessible name of the search field."
   },
-  "@jinshu.editor.find.hideReplace": {
-    "defaultMessage": "Hide replace",
-    "description": "Collapses the find bar's replace row."
-  },
   "@jinshu.editor.find.invalid": {
     "defaultMessage": "Not a valid regular expression",
     "description": "Shown in the find bar when the search is not a regular expression."
@@ -543,13 +539,13 @@
     "defaultMessage": "Replace all",
     "description": "Replaces every match."
   },
+  "@jinshu.editor.find.replaceRow": {
+    "defaultMessage": "Replace row",
+    "description": "Names the button that shows and hides the find bar's replace row; read with expanded or collapsed."
+  },
   "@jinshu.editor.find.replaceWith": {
     "defaultMessage": "Replace with",
     "description": "Name and placeholder of the replacement field."
-  },
-  "@jinshu.editor.find.showReplace": {
-    "defaultMessage": "Show replace",
-    "description": "Expands the find bar's replace row."
   },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "Find and replace",

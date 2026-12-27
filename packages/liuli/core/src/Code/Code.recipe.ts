@@ -116,7 +116,7 @@ export const codeRecipe = {
   chunks: {
     base: 'shrink-0',
   },
-  /** Wrapped code: no sideways scroll, lines break at the block's width, a long word anywhere. */
+  /** Wrapped code: no sideways scroll, lines break at the block's width; `anywhere`, so that a message's bubble around it narrows too. */
   wrap: {
     base: 'self-stretch p-3',
   },

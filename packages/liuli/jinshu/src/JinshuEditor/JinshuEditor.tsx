@@ -4024,11 +4024,11 @@ function DocumentEditor({ focusMode = false, ...props }: JinshuEditorProps) {
           {!readOnly && showFind.value && (
             <view className={e.findBar.base}>
               <view className={e.findBar.row}>
-                <Tooltip content={jinshuText(showReplace.value ? '@jinshu.editor.find.hideReplace' : '@jinshu.editor.find.showReplace')} placement="bottom"><IconButton
-                  label={jinshuText(showReplace.value ? '@jinshu.editor.find.hideReplace' : '@jinshu.editor.find.showReplace')}
+                <Tooltip content={jinshuText('@jinshu.editor.find.replaceRow')} placement="bottom"><IconButton
+                  label={jinshuText('@jinshu.editor.find.replaceRow')}
                   icon={showReplace.value ? 'chevron-down' : 'chevron-end'}
                   size="sm"
-                  aria-expanded={showReplace.value}
+                  expanded={showReplace.value}
                   onClick={() => showReplace.set(!showReplace.value)}
                 /></Tooltip>
                 <input

@@ -2535,10 +2535,6 @@
     "defaultMessage": "Hide",
     "description": "A label inside a View lab demo."
   },
-  "lab.label.hideNote": {
-    "defaultMessage": "Hide note",
-    "description": "A label inside a View lab demo."
-  },
   "lab.label.hintBody": {
     "defaultMessage": "50 GB, kept for 30 days.",
     "description": "A label inside a View lab demo."
@@ -2881,10 +2877,6 @@
   },
   "lab.label.show": {
     "defaultMessage": "Show",
-    "description": "A label inside a View lab demo."
-  },
-  "lab.label.showNote": {
-    "defaultMessage": "Show note",
     "description": "A label inside a View lab demo."
   },
   "lab.label.shuffle": {

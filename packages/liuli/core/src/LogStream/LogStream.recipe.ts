@@ -40,7 +40,7 @@ export const logStreamRecipe = {
     more: 'mask-[linear-gradient(to_bottom,transparent_0,#000_1.5rem)]',
   },
   row: {
-    base: 'px-3 py-0.5 font-mono text-caption text-text',
+    base: 'px-3 py-0.5 font-mono text-caption text-text break-words',
     level: {
       debug: '',
       info: '',
