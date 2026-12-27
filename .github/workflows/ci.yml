@@ -923,7 +923,9 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
-      - uses: actions/cache@v5
+      - name: Restore prebuilt WebKit JSCOnly artifact
+        id: webkit
+        uses: actions/cache/restore@v5
         with:
           path: ~/.lingxia/cache/webkit
           key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
@@ -942,6 +944,14 @@ jobs:
         if: matrix.suite == 'lint'
         shell: bash
         run: cargo clippy --workspace --all-targets -- -D warnings -A clippy::let_underscore_future
+
+      # The one place that saves it: a pull request's copy serves nobody else. Clippy has loaded it.
+      - name: Save prebuilt WebKit JSCOnly artifact
+        if: matrix.suite == 'lint' && github.ref == 'refs/heads/main' && steps.webkit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.lingxia/cache/webkit
+          key: ${{ steps.webkit.outputs.cache-primary-key }}
 
       - name: Test Windows control documents and sessions
         if: matrix.suite == 'runtime'
@@ -1110,9 +1120,9 @@ jobs:
         shell: bash
         run: bash scripts/ci/test-cli-fingerprint.sh
 
-      - name: Cache prebuilt WebKit JSCOnly artifact (Windows)
+      - name: Restore prebuilt WebKit JSCOnly artifact (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
         with:
           path: ~/.lingxia/cache/webkit
           key: rong-webkit-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
@@ -1964,8 +1974,9 @@ jobs:
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - name: Cache Gradle
-        uses: actions/cache@v5
+      - name: Restore Gradle's files
+        id: gradle
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.gradle/caches
@@ -1998,6 +2009,15 @@ jobs:
       # 880 MB that do not compress would push other caches out of the repository's 10 GB.
       - name: Leave Robolectric's Android jars out of the cache
         run: rm -rf ~/.gradle/caches/modules-2/files-2.1/org.robolectric/android-all-instrumented
+
+      - name: Save Gradle's files
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}
 
   mac-next:
     needs: [changes, mac-first, build-cli-macos]
