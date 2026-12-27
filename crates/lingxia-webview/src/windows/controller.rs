@@ -228,6 +228,8 @@ pub(crate) struct UiState {
     /// Whether the host configured coherent UA + Client Hint emulation before
     /// this WebView was created.
     pub(crate) browser_emulation_configured: bool,
+    /// A web document has painted, so what it leaves unpainted is white.
+    pub(crate) on_white: Rc<Cell<bool>>,
 }
 
 impl UiState {
@@ -1185,6 +1187,7 @@ fn build_ui_state(
     publish_parent_window(&parent_window, native_view.window);
     let webtag_key = webtag.key().to_string();
     let acts = Rc::new(Acts::new(webtag.clone(), native_view_id));
+    let on_white = Rc::new(Cell::new(false));
 
     // After the window exists, every failure must report the real error to the
     // creator and destroy the window (which also frees the WindowUserData box).
@@ -1276,6 +1279,9 @@ fn build_ui_state(
             memory_pages.clone(),
             ephemeral_profile.0.is_some(),
         )?;
+        if effective_options.rules().white_ground {
+            lay_documents_on_white(&webview, webtag.clone(), native_view_id, &on_white)?;
+        }
         Ok((
             controller,
             hosting,
@@ -1357,6 +1363,7 @@ fn build_ui_state(
         _console_receivers: console_receivers,
         default_user_agent,
         browser_emulation_configured: configured_profile.is_some(),
+        on_white,
     };
 
     let bootstrap = (|| -> StdResult<()> {
@@ -1392,6 +1399,7 @@ fn build_ui_state(
                 &state.webview,
                 &state.controller,
                 scheme,
+                state.on_white.get(),
             )
         {
             log::warn!("Failed to apply preferred color scheme at startup: {err}");
@@ -1632,6 +1640,7 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
                 &state.webview,
                 &state.controller,
                 scheme,
+                state.on_white.get(),
             );
             if let Err(error) = &result {
                 log::warn!("failed to apply preferred color scheme: {error}");
@@ -1639,7 +1648,11 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             let _ = resp.send(result);
         }
         UiCommand::RefreshPageFloor => {
-            let _ = color_scheme::apply_page_floor(&state.webtag, &state.controller);
+            let _ = color_scheme::apply_page_floor(
+                &state.webtag,
+                &state.controller,
+                state.on_white.get(),
+            );
         }
         UiCommand::HoldBackPicture(held_back) => {
             if let HostingMode::Composition(surface) = &mut state.hosting

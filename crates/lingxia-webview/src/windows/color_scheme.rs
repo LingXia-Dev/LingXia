@@ -77,6 +77,7 @@ pub(crate) fn apply_color_scheme(
     webview: &ICoreWebView2,
     controller: &ICoreWebView2Controller,
     scheme: WindowsPreferredColorScheme,
+    on_white: bool,
 ) -> StdResult<()> {
     let webview13: ICoreWebView2_13 = webview
         .cast()
@@ -96,7 +97,7 @@ pub(crate) fn apply_color_scheme(
             WebViewError::WebView(format!("SetPreferredColorScheme failed: {err}"))
         })?;
     }
-    if !apply_page_floor(webtag, controller) {
+    if !apply_page_floor(webtag, controller, on_white) {
         // The canvas behind resize/navigation repaints must match the scheme, or
         // dark documents flash the fixed light creation default.
         match scheme {
@@ -108,9 +109,18 @@ pub(crate) fn apply_color_scheme(
     Ok(())
 }
 
-/// Lays the WebView on its page's floor; false when it shows no page that has one.
-pub(crate) fn apply_page_floor(webtag: &WebTag, controller: &ICoreWebView2Controller) -> bool {
-    let floor = PAGE_FLOOR.get().and_then(|floor| floor(webtag));
+/// Lays the WebView on its page's floor, or on white once `on_white` says that a web document lies
+/// there; false when it has neither. Over white the engine paints its own dark canvas for a
+/// document that declares `color-scheme: dark`.
+pub(crate) fn apply_page_floor(
+    webtag: &WebTag,
+    controller: &ICoreWebView2Controller,
+    on_white: bool,
+) -> bool {
+    let floor = PAGE_FLOOR
+        .get()
+        .and_then(|floor| floor(webtag))
+        .or(on_white.then_some(0xFFFFFF));
     if let Some(floor) = floor {
         set_default_background(controller, floor);
     }

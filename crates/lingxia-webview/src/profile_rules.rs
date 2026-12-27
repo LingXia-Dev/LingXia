@@ -82,6 +82,9 @@ pub(crate) struct ProfileRules {
     /// The whole context menu is kept. Otherwise only its editing items are
     /// (Windows).
     pub(crate) full_context_menu: bool,
+    /// Under a painted document lies white, as in a browser, where it paints nothing itself.
+    /// Otherwise the ground its lxapp has (Windows).
+    pub(crate) white_ground: bool,
     /// A document binds only on proof of its visible commit, never from a
     /// finished load (Android, Harmony). Android mints it no document port.
     pub(crate) proven_document_binding: bool,
@@ -123,6 +126,7 @@ impl SecurityProfile {
                 https_scheme_interception: true,
                 scrollbars: false,
                 full_context_menu: false,
+                white_ground: false,
                 proven_document_binding: false,
             },
             SecurityProfile::BrowserTab => ProfileRules {
@@ -151,6 +155,7 @@ impl SecurityProfile {
                 https_scheme_interception: false,
                 scrollbars: true,
                 full_context_menu: true,
+                white_ground: true,
                 proven_document_binding: true,
             },
             SecurityProfile::Embedded => ProfileRules {
@@ -179,6 +184,7 @@ impl SecurityProfile {
                 https_scheme_interception: false,
                 scrollbars: false,
                 full_context_menu: false,
+                white_ground: true,
                 proven_document_binding: false,
             },
             SecurityProfile::WebDocument => ProfileRules {
@@ -207,6 +213,7 @@ impl SecurityProfile {
                 https_scheme_interception: false,
                 scrollbars: false,
                 full_context_menu: false,
+                white_ground: true,
                 proven_document_binding: false,
             },
         }
@@ -306,6 +313,7 @@ mod tests {
                 https_scheme_interception: true,
                 scrollbars: false,
                 full_context_menu: false,
+                white_ground: false,
                 proven_document_binding: false,
             }
         );
@@ -341,6 +349,7 @@ mod tests {
                 https_scheme_interception: false,
                 scrollbars: true,
                 full_context_menu: true,
+                white_ground: true,
                 proven_document_binding: true,
             }
         );
@@ -376,6 +385,7 @@ mod tests {
                 https_scheme_interception: false,
                 scrollbars: false,
                 full_context_menu: false,
+                white_ground: true,
                 proven_document_binding: false,
             }
         );
@@ -474,6 +484,7 @@ mod tests {
                 "scripted_windows",
                 "scrollbars",
                 "site_storage",
+                "white_ground",
             ]
         );
         assert!(rules.values().all(serde_json::Value::is_boolean));
