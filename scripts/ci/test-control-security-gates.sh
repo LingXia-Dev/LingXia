@@ -84,11 +84,13 @@ grep -Fqx "$expected_har_if" "$WORKFLOW" || {
   echo "Harmony HAR must be explicitly enabled before requesting self-hosted" >&2
   exit 1
 }
-grep -Fq "contains(needs.*.result, 'failure')" "$WORKFLOW" || {
-  echo "CI Success does not propagate an enabled Harmony HAR failure" >&2
-  exit 1
-}
-grep -Fq "contains(needs.*.result, 'cancelled')" "$WORKFLOW" || {
-  echo "CI Success does not propagate an enabled Harmony HAR cancellation" >&2
-  exit 1
-}
+gate_step=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["ci-success"]["steps"][0]["run"]' "$WORKFLOW")
+for result in success skipped failure cancelled abandoned ''; do
+  passes=no
+  NEEDS="{\"harmony-har\":{\"result\":\"$result\"},\"fmt\":{\"result\":\"success\"}}" bash -e -c "$gate_step" >/dev/null && passes=yes
+  case $result in success | skipped) wanted=yes ;; *) wanted=no ;; esac
+  [[ $passes == "$wanted" ]] || {
+    echo "CI Success with a gating job that ended as '$result': passes=$passes" >&2
+    exit 1
+  }
+done
