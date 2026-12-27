@@ -44,6 +44,7 @@ export class WebJsDialogs {
   private open: Map<OpenWebJsDialog, string> = new Map();
   /** The address each view is on its way to. */
   private loading: Map<string, string> = new Map();
+  private outOfSight: Set<string> = new Set();
   private gate: DialogGate;
 
   constructor(gate: DialogGate) {
@@ -98,6 +99,21 @@ export class WebJsDialogs {
     this.dismiss(view);
   }
 
+  /** What `view` was about to load became a download. */
+  loadEnds(view: string): void {
+    this.loading.delete(view);
+  }
+
+  /** The person sees `view`, or no longer does: then its questions go, and none comes. */
+  sees(view: string, inSight: boolean): void {
+    if (inSight) {
+      this.outOfSight.delete(view);
+    } else {
+      this.outOfSight.add(view);
+      this.dismiss(view);
+    }
+  }
+
   /** Who the person is, asked for a server that wants a user name and a password. */
   login(view: string, event: OnHttpAuthRequestEvent, page: string): boolean {
     const address = this.loading.get(view) ?? page;
@@ -147,7 +163,8 @@ export class WebJsDialogs {
     login?: WebLoginHints,
     title?: string
   ): void {
-    const admitted: AdmittedDialog | null = this.show !== null ? this.gate(view, frameUrl) : null;
+    const shows = this.show !== null && !this.outOfSight.has(view);
+    const admitted: AdmittedDialog | null = shows ? this.gate(view, frameUrl) : null;
     if (this.show === null || admitted === null) {
       hilog.info(0x0000, 'LingXia.WebDialogs', `answered a JavaScript dialog unseen in ${view}`);
       answer(UNASKED);

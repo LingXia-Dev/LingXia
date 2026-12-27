@@ -881,14 +881,14 @@ export const SURFACE_FRAME_KEY = 'lxSurfaceFrame';
 
 @Component
 export struct SurfaceManager {
-  @State @Watch('publishFrame') private surfaces: SurfaceRenderState[] = [];
+  @State @Watch('shownChanged') private surfaces: SurfaceRenderState[] = [];
   @StorageProp('lxHostRoles') private rolesRevision: number = 0;
   /** Counts the scheme changes, for the strips to follow. */
   @State private appearanceRevision: number = 0;
   /** What the status bar and the notch cover of the screen's top. */
   @State private safeTop: number = 0;
   private stopSafeTop: () => void = () => {};
-  @StorageProp('lxAsideState') @Watch('publishFrame') private aside: AsideState = AsideRegionModel.emptyState();
+  @StorageProp('lxAsideState') @Watch('shownChanged') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
   private webDialogs: WebJsDialogs = new WebJsDialogs(admitSurfaceDialog);
@@ -1134,6 +1134,11 @@ export struct SurfaceManager {
   private inSight(surface: SurfaceRenderState): boolean {
     const current = this.surfaces.find((each: SurfaceRenderState) => each.id === surface.id);
     return (current?.isVisible ?? false) && (!surface.inAside || this.asideChildShown(surface));
+  }
+
+  private shownChanged(): void {
+    this.publishFrame();
+    this.surfaces.forEach((surface: SurfaceRenderState) => this.webDialogs.sees(surface.id, this.inSight(surface)));
   }
 
   private asideChildShown(surface: SurfaceRenderState): boolean {

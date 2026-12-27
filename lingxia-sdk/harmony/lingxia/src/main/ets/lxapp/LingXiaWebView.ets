@@ -35,7 +35,7 @@ import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
-import { holdsParsedDocument } from './WebGround';
+import { hasPaintedDocument } from './WebGround';
 import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
 import { localizedString } from '../app/DisplayLanguageResources';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
@@ -209,7 +209,7 @@ export struct LingXiaWebView {
   @Prop appearanceDark: boolean = false
   @Prop syncRender: boolean = false
   /** Whether the person sees it: a site out of sight asks nothing. */
-  @Prop inSight: boolean = true
+  @Prop @Watch('sightChanged') inSight: boolean = true
   controller: webview.WebviewController = new webview.WebviewController()
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
@@ -244,10 +244,15 @@ export struct LingXiaWebView {
   private permissions: WebPermissions = new WebPermissions(
     this.jsDialogs,
     (key: string) => localizedString(getContext(this).resourceManager, key),
-    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller))
+    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller) ?? '')
   )
 
+  private sightChanged(): void {
+    this.jsDialogs.sees(this.webTag, this.inSight);
+  }
+
   aboutToAppear() {
+    this.sightChanged();
     WebViewManager.setJsDialogDismisser(this.webTag, this.dismissJsDialogs);
   }
 
@@ -493,7 +498,7 @@ export struct LingXiaWebView {
             if (PersonActs.started(request)) {
               WebViewManager.personActed(this.webTag, this.controller, true);
             }
-            return handleWebViewNavigationPolicy(
+            const refused: boolean = handleWebViewNavigationPolicy(
               this.webTag,
               WebViewManager.getGenerationForController(this.webTag, this.controller),
               url,
@@ -501,6 +506,10 @@ export struct LingXiaWebView {
               isMainFrame,
               request.getRequestMethod() === 'POST'
             );
+            if (isMainFrame && !refused) {
+              this.jsDialogs.loads(this.webTag, url);
+            }
+            return refused;
           }
         }
         return false;
@@ -509,6 +518,7 @@ export struct LingXiaWebView {
         if (!event) {
           return;
         }
+        this.jsDialogs.loadEnds(this.webTag);
         handleWebViewDownloadStart(
           this.webTag,
           WebViewManager.getGenerationForController(this.webTag, this.controller),
@@ -550,6 +560,7 @@ export struct LingXiaWebView {
         }
       })
       .onPageBegin((event) => {
+        this.jsDialogs.pageBegins(this.webTag);
         this.documentCommitted = false;
         this.pageBeginUrl = event?.url ?? '';
         this.mainFrameFailed = false;

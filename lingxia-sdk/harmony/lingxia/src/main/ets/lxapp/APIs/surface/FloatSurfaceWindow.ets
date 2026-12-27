@@ -46,6 +46,8 @@ const FLOAT_CORNER_RADIUS = 16;
 interface FloatSurfaceWindowEntry {
   win: window.Window;
   layout: SurfaceLayoutConfig;
+  /** Told by the content page: the window shows, or is hidden with its content alive. */
+  onSight: (inSight: boolean) => void;
 }
 
 /** Close request raised from float chrome (mask tap / back). */
@@ -111,6 +113,13 @@ export class FloatSurfaceWindowManager {
     return FloatSurfaceWindowManager.entries.get(key)?.layout ?? null;
   }
 
+  public static watchSight(key: string, onSight: (inSight: boolean) => void): void {
+    const entry = FloatSurfaceWindowManager.entries.get(key);
+    if (entry) {
+      entry.onSight = onSight;
+    }
+  }
+
   public static has(key: string): boolean {
     return FloatSurfaceWindowManager.entries.has(key);
   }
@@ -136,7 +145,7 @@ export class FloatSurfaceWindowManager {
         isModal: false,
         zLevel: 1,
       });
-      FloatSurfaceWindowManager.entries.set(key, { win, layout });
+      FloatSurfaceWindowManager.entries.set(key, { win, layout, onSight: () => {} });
       FloatSurfaceWindowManager.pendingKey = key;
       await win.loadContentByName(FLOAT_ROUTE);
       // Full-screen: the content page draws the dim mask + the float rect, so
@@ -165,6 +174,7 @@ export class FloatSurfaceWindowManager {
       return false;
     }
     try {
+      entry.onSight(true);
       await entry.win.showWindow();
       await DevServiceMarkWindow.raise();
       return true;
@@ -181,6 +191,7 @@ export class FloatSurfaceWindowManager {
       return false;
     }
     try {
+      entry.onSight(false);
       await entry.win.minimize();
       return true;
     } catch (error) {
@@ -218,6 +229,7 @@ struct LingXiaFloatSurfacePage {
   @State private pageWebTag: string = '';
   @State private layout: SurfaceLayoutConfig | null = null;
   @State private appearanceDark: boolean = false;
+  @State private inSight: boolean = true;
   @StorageProp('lxHostRoles') private rolesRevision: number = 0;
   /** The scheme of the lxapp a web document was opened over. */
   @State private stripDark: boolean = false;
@@ -257,6 +269,11 @@ struct LingXiaFloatSurfacePage {
     if (!this.layout) {
       LxLog.e(TAG, `float page has no layout key=${this.lxFloatKey}`);
     } else {
+      const id = this.layout.id;
+      FloatSurfaceWindowManager.watchSight(this.lxFloatKey, (inSight: boolean) => {
+        this.inSight = inSight;
+        this.webDialogs.sees(id, inSight);
+      });
       this.stripDark = FloatSurfaceWindowManager.appearanceDarkForApp(this.layout.appId);
       if (hasDocumentStrip(this.layout)) {
         this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
@@ -281,6 +298,11 @@ struct LingXiaFloatSurfacePage {
     // Hiding the window keeps its content, so this is the end of the document too.
     leaveWebDocument(this.urlController);
     endWebDocument(this.urlController);
+  }
+
+  /** A sign-in, or a float out of sight. */
+  private takesNoPermission(): boolean {
+    return this.layout!.urlCallback || this.layout!.ephemeralWebData || !this.inSight;
   }
 
   onBackPress(): boolean {
@@ -384,6 +406,7 @@ struct LingXiaFloatSurfacePage {
               webTag: this.pageWebTag,
               controller: this.urlController,
               appearanceDark: this.appearanceDark,
+              inSight: this.inSight,
               renderVisibility: Visibility.Visible,
               renderWidth: '100%',
               renderHeight: '100%',
@@ -444,9 +467,9 @@ struct LingXiaFloatSurfacePage {
               .onHttpAuthRequest((event) => this.webDialogs.login(
                 this.layout!.id, event, this.urlController.getUrl() ?? ''))
               .onPermissionRequest((event) => this.webPermissions.capture(
-                this.layout!.id, event.request, this.layout!.urlCallback || this.layout!.ephemeralWebData))
+                this.layout!.id, event.request, this.takesNoPermission()))
               .onGeolocationShow((event) => this.webPermissions.location(
-                this.layout!.id, event, this.layout!.urlCallback || this.layout!.ephemeralWebData))
+                this.layout!.id, event, this.takesNoPermission()))
               .multiWindowAccess(this.layout!.urlCallback)
               .allowWindowOpenMethod(false)
               .onTouch((event: TouchEvent) => {

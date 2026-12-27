@@ -1261,6 +1261,7 @@ export struct LxAppBrowser {
         if (!event) {
           return;
         }
+        this.jsDialogs.loadEnds(entry.webTag);
         handleWebViewDownloadStart(
           entry.webTag,
           WebViewManager.getGenerationForController(entry.webTag, entry.controller),
@@ -1504,6 +1505,7 @@ export struct LxAppBrowser {
                 return;
               }
               try {
+                this.personGoes(controller);
                 controller.forward();
               } catch (error) {
                 hilog.warn(DOMAIN, TAG, `forward failed: ${error}`);
@@ -1958,11 +1960,21 @@ export struct LxAppBrowser {
       .catch((error: Error) => LxLog.e(TAG, `full-screen system bars: ${error.message}`));
   }
 
+  /** The page sees nothing of a button of ours. */
+  private personGoes(controller: webview.WebviewController): void {
+    const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.controller === controller);
+    if (entry !== undefined) {
+      WebViewManager.personActed(entry.webTag, controller, false);
+    }
+  }
+
   private goBack(): void {
     try {
       const step = this.stepBack();
-      if (step < 0) {
-        this.activeController()?.backOrForward(step);
+      const controller = this.activeController();
+      if (step < 0 && controller) {
+        this.personGoes(controller);
+        controller.backOrForward(step);
       }
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `backward failed: ${error}`);

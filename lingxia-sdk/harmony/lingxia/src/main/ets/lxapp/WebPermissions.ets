@@ -1,4 +1,5 @@
 import { Permissions } from '@kit.AbilityKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { keepSiteAnswer, siteAnswer, urlSurfaceKeepSiteAnswer, urlSurfaceSiteAnswer } from 'liblingxia.so';
 import { PermissionFeature } from '../app/PermissionGate';
 import { PermissionManager } from '../app/PermissionManager';
@@ -25,17 +26,27 @@ export class WebCapture {
       resource === 'TYPE_VIDEO_CAPTURE' || resource === 'TYPE_AUDIO_CAPTURE');
   }
 
-  /** Grants it once the system's own permission is there. */
-  grant(): void {
+  /** The system's own permission. */
+  system(): Promise<boolean> {
     if (this.resources.length === 0) {
-      this.request.deny();
-      return;
+      return Promise.resolve(false);
     }
-    const system: Promise<boolean> = this.camera
+    return this.camera
       ? PermissionManager.ensureCameraAccess(PermissionFeature.CAMERA, this.microphone)
       : PermissionManager.ensureMicrophoneAccess();
-    system.then((granted: boolean) => granted ? this.request.grant(this.resources) : this.request.deny())
-      .catch(() => this.request.deny());
+  }
+
+  answer(granted: boolean): void {
+    if (granted) {
+      this.request.grant(this.resources);
+    } else {
+      this.request.deny();
+    }
+  }
+
+  /** Grants it once the system's own permission is there. */
+  grant(): void {
+    this.system().then((granted: boolean) => this.answer(granted)).catch(() => this.answer(false));
   }
 }
 
@@ -86,7 +97,7 @@ export class WebPermissions {
   private dialogs: WebJsDialogs;
   private text: (key: string) => string;
   private answers: SiteAnswers;
-  private waiting: Map<string, Array<(yes: boolean) => void>> = new Map();
+  private waiting: Map<string, Array<(granted: boolean) => void>> = new Map();
 
   constructor(dialogs: WebJsDialogs, text: (key: string) => string, answers: SiteAnswers) {
     this.dialogs = dialogs;
@@ -111,13 +122,8 @@ export class WebPermissions {
     const question = capture.camera
       ? (capture.microphone ? 'lx_browser_ask_camera_microphone' : 'lx_browser_ask_camera')
       : 'lx_browser_ask_microphone';
-    this.ask(view, request.getOrigin() ?? '', question, needed, (yes: boolean) => {
-      if (yes) {
-        capture.grant();
-      } else {
-        request.deny();
-      }
-    });
+    this.ask(view, request.getOrigin() ?? '', question, needed, () => capture.system(),
+      (granted: boolean) => capture.answer(granted));
   }
 
   location(view: string, event: OnGeolocationShowEvent, refused: boolean): void {
@@ -125,13 +131,9 @@ export class WebPermissions {
       event.geolocation.invoke(event.origin ?? '', false, false);
       return;
     }
-    this.ask(view, event.origin ?? '', 'lx_browser_ask_location', [LOCATION], (yes: boolean) => {
-      if (yes) {
-        grantLocation(event);
-      } else {
-        event.geolocation.invoke(event.origin ?? '', false, false);
-      }
-    });
+    this.ask(view, event.origin ?? '', 'lx_browser_ask_location', [LOCATION],
+      () => PermissionManager.ensureLocationAccess(),
+      (granted: boolean) => event.geolocation.invoke(event.origin ?? '', granted, false));
   }
 
   /** A permission the app does not declare can never be had: the site gets its no unasked. */
@@ -140,7 +142,8 @@ export class WebPermissions {
     origin: string,
     question: string,
     needed: Array<Permissions>,
-    answer: (yes: boolean) => void
+    system: () => Promise<boolean>,
+    answer: (granted: boolean) => void
   ): void {
     if (origin.length === 0 || needed.length === 0 || !PermissionManager.declares(needed)) {
       answer(false);
@@ -148,8 +151,8 @@ export class WebPermissions {
     }
     const key = `${view} ${origin} ${question}`;
     const known = this.answers.given(view, origin, question);
-    if (known !== null) {
-      answer(known);
+    if (known === false) {
+      answer(false);
       return;
     }
     const waiting = this.waiting.get(key);
@@ -157,14 +160,39 @@ export class WebPermissions {
       waiting.push(answer);
       return;
     }
-    const answers: Array<(yes: boolean) => void> = [answer];
+    const answers: Array<(granted: boolean) => void> = [answer];
     this.waiting.set(key, answers);
-    this.dialogs.permission(view, origin, this.text(question), (given: WebJsDialogAnswer) => {
+    const done = (granted: boolean): void => {
       this.waiting.delete(key);
+      answers.forEach((each: (granted: boolean) => void) => {
+        try {
+          each(granted);
+        } catch (error) {
+          hilog.info(0x0000, 'LingXia.WebPermissions', `a request was gone before its answer: ${error}`);
+        }
+      });
+    };
+    const askSystem = (): void => {
+      system().catch(() => false).then((granted: boolean) => {
+        if (!granted) {
+          this.answers.keep(view, origin, question, false);
+        }
+        done(granted);
+      });
+    };
+    if (known === true) {
+      askSystem();
+      return;
+    }
+    this.dialogs.permission(view, origin, this.text(question), (given: WebJsDialogAnswer) => {
       if (given.byPerson) {
         this.answers.keep(view, origin, question, given.accepted);
       }
-      answers.forEach((each: (yes: boolean) => void) => each(given.accepted));
+      if (given.accepted) {
+        askSystem();
+      } else {
+        done(false);
+      }
     });
   }
 }
