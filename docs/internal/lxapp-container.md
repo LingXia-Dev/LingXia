@@ -108,7 +108,11 @@ flowchart LR
   `window_host/cover.rs`) hands the keyboard on. Its buttons, edges, minimizing and maximizing stay
   the host's. A launch waits for a `Cover`, never for a `Drawer`. The
   page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
-  instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. One
+  instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. An open waits
+  for the first lxapp on screen. When that is another one (the app was started by a link or a
+  notification) and home is closed, home's Logic starts with no page and the page opens once
+  `App.onLaunch` settled; a lease keeps that Logic while the page is open. Home itself opens later, as
+  after any windowless launch. One
   native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
   this one, once mounted, unless its `lx.plugin.open` flow is newer and has a surface of its own
   (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page

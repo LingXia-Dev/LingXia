@@ -1,6 +1,4 @@
-use crate::i18n::{
-    js_internal_error, js_invalid_parameter_error, js_service_unavailable_error, js_state_error,
-};
+use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_service_unavailable_error};
 use lxapp::LxApp;
 use lxapp::dialogs::{DialogDecision, ModalShown};
 use rong::{FromJSObject, JSContext, JSObject, JSResult, JSValue, RongJSError, function::Optional};
@@ -66,25 +64,19 @@ async fn show_modal(
     ctx: JSContext,
     (options, signal): (JSModalOptions, Option<JSObject>),
 ) -> JSResult<bool> {
-    show_modal_until(ctx, (options, signal), None).await
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    super::ensure_may_show(&lxapp, "modal")?;
+    let owner = super::owner_end(&lxapp);
+    show_modal_until(ctx, (options, signal), owner).await
 }
 
-/// [`show_modal`] that `yielded` also ends, as the page unloading does.
+/// [`show_modal`] that ends with `owner`.
 async fn show_modal_until(
     ctx: JSContext,
     (options, signal): (JSModalOptions, Option<JSObject>),
-    yielded: Option<super::OwnerEnd>,
+    owner: Option<super::OwnerEnd>,
 ) -> JSResult<bool> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-
-    // Do not show UI if app is not opened
-    if !lxapp.is_opened() {
-        return Err(js_state_error(
-            "appClosed",
-            "LxApp is closed; modal suppressed",
-        ));
-    }
-
     let work = async {
         match watched_modal(&lxapp.appid, &options) {
             DialogDecision::Present => present_modal(&lxapp, options).await,
@@ -98,12 +90,6 @@ async fn show_modal_until(
             DialogDecision::Answer(confirm) => Ok(confirm),
             DialogDecision::Refuse(message) => Err(js_service_unavailable_error(message)),
         }
-    };
-    let owner = match (super::owner_end(&lxapp), yielded) {
-        (Some(page), Some(yielded)) => Some(Box::pin(async move {
-            futures::future::select(page, yielded).await;
-        }) as super::OwnerEnd),
-        (page, yielded) => page.or(yielded),
     };
     super::dismissable(&ctx, signal, owner, work, || {
         super::dismiss_dialog(lxapp.clone())
@@ -203,7 +189,9 @@ async fn confirm(ctx: JSContext, title: JSValue, options: Optional<JSValue>) -> 
 }
 
 /// A confirm the framework asks on its own, through the same path as `lx.ui.confirm`. When
-/// `yielded` ends first, the dialog closes (or never shows) and the call settles `false`.
+/// `yielded` ends first, the dialog closes (or never shows) and the call settles `false`. It is
+/// about the lxapp itself: it ends with the lxapp's own page, not with a plugin page in front, and a
+/// closed one never asks, not even while it serves a plugin page.
 pub(crate) async fn framework_confirm(
     ctx: JSContext,
     title: String,
@@ -212,6 +200,16 @@ pub(crate) async fn framework_confirm(
     cancel_text: String,
     yielded: super::OwnerEnd,
 ) -> JSResult<bool> {
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    if !lxapp.is_opened() {
+        return Err(super::app_closed("framework dialog"));
+    }
+    let owner: super::OwnerEnd = match lxapp.current_page() {
+        Ok(page) => Box::pin(async move {
+            futures::future::select(Box::pin(page.unloaded()), yielded).await;
+        }),
+        Err(_) => yielded,
+    };
     let options = JSModalOptions {
         title: Some(title),
         content: Some(message),
@@ -220,7 +218,7 @@ pub(crate) async fn framework_confirm(
         confirm_text: Some(confirm_text),
         destructive: false,
     };
-    show_modal_until(ctx, (options, None), Some(yielded)).await
+    show_modal_until(ctx, (options, None), Some(owner)).await
 }
 
 /// Resolves true when the user confirmed.

@@ -130,7 +130,11 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
         .last_active_time = Instant::now();
 
     if let Some(manager) = lxapp::get_lxapps_manager() {
-        manager.leave_stack(&app.appid);
+        if app.is_restart_closing_session(session_id) {
+            manager.leave_stack_to_restart(&app.appid);
+        } else {
+            manager.leave_stack(&app.appid);
+        }
         // A retired instance is never recalled, so no timer may outlive it.
         if !app.session.is_retired() {
             manager.schedule_delayed_destroy(app.appid.clone());
@@ -576,7 +580,7 @@ impl LxApp {
 
                 leave_pages(self);
                 if let Some(manager) = lxapp::get_lxapps_manager() {
-                    manager.remove_from_stack(&self.appid);
+                    manager.vacate_stack(&self.appid);
                 }
 
                 // after SDK hides it, SDK should call get_current_lxapp to show another lxapp
@@ -636,6 +640,10 @@ impl LxApp {
             "uninstall" => {
                 info!("Uninstall requested").with_appid(self.appid.clone());
 
+                // The host shows what is current once this one is hidden.
+                if let Some(manager) = lxapp::get_lxapps_manager() {
+                    manager.leave_stack(&self.appid);
+                }
                 // Fully shutdown first so uninstall precondition (`!is_lxapp_open`) is satisfied.
                 if let Err(e) = self.shutdown() {
                     error!("Failed to shutdown app before uninstall: {}", e)
@@ -747,7 +755,7 @@ impl LxApp {
 
         if !self.is_home_lxapp {
             if let Some(manager) = lxapp::get_lxapps_manager() {
-                manager.remove_from_stack(&self.appid);
+                manager.vacate_stack(&self.appid);
             }
             let _ = self
                 .platform
@@ -870,7 +878,7 @@ impl LxApp {
         if matches!(reason, LeaveReason::Back) && self.get_page_stack_size() <= 1 {
             if !self.is_home_lxapp {
                 if let Some(manager) = lxapp::get_lxapps_manager() {
-                    manager.remove_from_stack(&self.appid);
+                    manager.vacate_stack(&self.appid);
                 }
                 let _ = self
                     .platform

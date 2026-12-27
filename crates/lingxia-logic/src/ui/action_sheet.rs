@@ -1,7 +1,5 @@
 use crate::dismissal::{canceled, completed};
-use crate::i18n::{
-    js_internal_error, js_invalid_parameter_error, js_service_unavailable_error, js_state_error,
-};
+use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_service_unavailable_error};
 use lxapp::LxApp;
 use lxapp::dialogs::{ActionSheetShown, DialogDecision};
 use rong::{FromJSObject, JSContext, JSObject, JSResult, RongJSError};
@@ -121,7 +119,7 @@ async fn hooked_action_sheet(
     destructive: bool,
 ) -> Result<Option<usize>, RongJSError> {
     let decision = match lxapp::dialogs::dialog_hook() {
-        Some(hook) if lxapp.is_opened() && !item_list.is_empty() => hook.action_sheet(
+        Some(hook) if lxapp.may_show() && !item_list.is_empty() => hook.action_sheet(
             &lxapp.appid,
             &ActionSheetShown {
                 items: item_list.clone(),
@@ -148,12 +146,7 @@ async fn present_action_sheet(
     item_list: Vec<String>,
     destructive: bool,
 ) -> Result<Option<usize>, RongJSError> {
-    if !lxapp.is_opened() {
-        return Err(js_state_error(
-            "appClosed",
-            "LxApp is closed; actionSheet suppressed",
-        ));
-    }
+    super::ensure_may_show(lxapp, "actionSheet")?;
     if item_list.is_empty() {
         return Err(js_invalid_parameter_error("items cannot be empty"));
     }

@@ -1,4 +1,4 @@
-use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_state_error};
+use crate::i18n::{js_internal_error, js_invalid_parameter_error};
 use lxapp::LxApp;
 use lxapp::dialogs::ToastShown;
 use rong::{
@@ -156,12 +156,7 @@ fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> J
     };
     let request = ToastRequest::parse(message, options)?;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    if !lxapp.is_opened() {
-        return Err(js_state_error(
-            "appClosed",
-            "LxApp is closed; toast suppressed",
-        ));
-    }
+    super::ensure_may_show(&lxapp, "toast")?;
     let state = toast_generation(&ctx);
     // Invalidate older handles before dispatch so they cannot hide a pending replacement.
     let previous = state.fetch_add(1, Ordering::SeqCst);
@@ -249,28 +244,15 @@ fn inert_handle(ctx: &JSContext) -> JSResult<JSObject> {
 /// Resolves after the layer accepts presentation, not after the toast expires.
 async fn present_toast(ctx: &JSContext, request: ToastRequest) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
-
-    // Do not show UI if app is not opened
-    if !lxapp.is_opened() {
-        return Err(js_state_error(
-            "appClosed",
-            "LxApp is closed; toast suppressed",
-        ));
-    }
+    super::ensure_may_show(&lxapp, "toast")?;
     super::feedback_layer()?
         .toast(&lxapp.appid, request.into_feedback())
         .map_err(|e| js_internal_error(format!("toast failed: {e}")))
 }
 
-/// Hides whichever toast is showing.
+/// Hides whichever toast is showing, also once the page that showed it has ended.
 async fn hide_toast(ctx: &JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    if !lxapp.is_opened() {
-        return Err(js_state_error(
-            "appClosed",
-            "LxApp is closed; toast dismissal suppressed",
-        ));
-    }
     super::feedback_layer()?.hide_toast(&lxapp.appid);
     Ok(())
 }

@@ -159,6 +159,29 @@ native-host authority; lxapp automation binds a handle only after its sealed
 `AutomationHost` grant is checked. The handle is revalidated for snapshot,
 dispatch, and completion, so a restart or takeover cannot reuse it.
 
+## A closed home with a native plugin page
+
+A session's `lx://` files, its `lx://temp` grants, its declared native extensions and privilege
+classes, its terminal and automation scope, its surfaces and its `lx.ui` dialogs answer only while
+the lxapp is open. One case is let through: an app that a link started in another lxapp, where
+native code opens a page of a plugin that home declares.
+`LxApp::serves_native_plugin_page_unopened` is the one place that says so, and all of these must
+hold:
+
+- the session is this host's own home, and is closed or opening;
+- its Logic context is the live one of this session;
+- an open that native code began (`plugin_page::open`) is under way, or its page has not ended.
+
+It counts from before `App.onLaunch` goes out: that runs once, and an extension it could not call
+would stay unregistered when home opens later. Surfaces and dialogs ask the narrower
+`LxApp::may_show`, which begins with the page flow, so that `onLaunch` puts no surface and no `lx.ui`
+over an lxapp the person did not leave; system pickers, the scanner and permission questions have no
+such check. The checks ask these two; none of them repeats the condition.
+
+When the page ends, or that Logic does, the closed home refuses again. While it holds, it holds for
+all of home, not for that page alone. What the framework asks about home itself, such as the
+restart into an update, stays refused. A plugin page that an lxapp opened never counts.
+
 ## Ingress lock discipline
 
 This is the least obvious invariant here and the easiest to break.

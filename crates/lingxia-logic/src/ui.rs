@@ -29,12 +29,23 @@ const DISMISS_ATTEMPTS: u32 = 20;
 /// When the page a dialog or picker shows on ends; `None` off any page.
 pub(crate) type OwnerEnd = std::pin::Pin<Box<dyn Future<Output = ()>>>;
 
-/// The end of the current page's entry, which owns what it shows.
+/// The end of the entry of the page that owns what the lxapp shows.
 pub(crate) fn owner_end(lxapp: &LxApp) -> Option<OwnerEnd> {
     lxapp
-        .current_page()
-        .ok()
+        .dialog_page()
         .map(|page| Box::pin(page.unloaded()) as OwnerEnd)
+}
+
+/// Refuses what an lxapp with nothing on screen asks to show.
+fn ensure_may_show(lxapp: &LxApp, what: &str) -> JSResult<()> {
+    if lxapp.may_show() {
+        return Ok(());
+    }
+    Err(app_closed(what))
+}
+
+fn app_closed(what: &str) -> rong::RongJSError {
+    crate::i18n::js_state_error("appClosed", format!("LxApp is closed; {what} suppressed"))
 }
 
 /// Run a dialog until it settles, `signal` aborts, or its page unloads. An abort
