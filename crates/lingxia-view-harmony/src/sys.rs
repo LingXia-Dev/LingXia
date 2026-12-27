@@ -645,7 +645,6 @@ pub const USAGE_CPU_READ_WRITE_DMA: u64 = (1 << 0) | (1 << 1) | (1 << 3);
 #[link(name = "ohinputmethod")]
 unsafe extern "C" {
     pub fn OH_TextEditorProxy_Create() -> *mut InputMethod_TextEditorProxy;
-    pub fn OH_TextEditorProxy_Destroy(proxy: *mut InputMethod_TextEditorProxy);
     pub fn OH_AttachOptions_Create(show_keyboard: bool) -> *mut InputMethod_AttachOptions;
     pub fn OH_AttachOptions_Destroy(options: *mut InputMethod_AttachOptions);
     pub fn OH_InputMethodController_Attach(

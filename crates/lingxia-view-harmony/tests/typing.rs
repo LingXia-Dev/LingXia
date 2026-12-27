@@ -10,8 +10,8 @@ use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use typing::{
-    Asks, Clipboard, Contents, Mirror, Next, Press, Typed, bar_anchor, extended, reaches, replay,
-    take, takes, unsettled,
+    Asks, Clipboard, Contents, Mirror, Next, Press, Turns, Typed, bar_anchor, extended, reaches,
+    replay, take, takes, unsettled,
 };
 
 fn mirror(token: u64, text: &str) -> Mirror {
@@ -444,4 +444,25 @@ fn what_is_typed_for_one_page_reaches_no_other() {
         "a tap in the other page asked for it"
     );
     assert!(reaches(2, None, Some(2)), "it waits for the editor to come");
+}
+
+/// The system calls the editor of the last attachment even after it said "detached".
+#[test]
+fn the_editor_the_system_last_got_is_never_the_next_one() {
+    let mut made = 0;
+    let mut turns = Turns::new();
+    let mut held = None;
+    for _ in 0..5 {
+        let next = turns.take(|| {
+            made += 1;
+            Some(made)
+        });
+        assert!(next.is_some() && next != held);
+        held = next;
+    }
+    assert_eq!(made, 2);
+
+    let mut refused = Turns::<u8>::new();
+    assert_eq!(refused.take(|| None), None);
+    assert_eq!(refused.take(|| Some(1)), Some(1), "asked again");
 }

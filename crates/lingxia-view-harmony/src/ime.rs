@@ -2,8 +2,8 @@
 //! the IME C API into [`Typed`] input; the IME queries text around the caret synchronously from
 //! its own thread.
 use crate::typing::{
-    Asks, Fill, Ime, Mirror, Next, Press, Typed, extended, go, reaches, replace_all_edits, replay,
-    select_edits, take, takes,
+    Asks, Fill, Ime, Mirror, Next, Press, Turns, Typed, extended, go, reaches, replace_all_edits,
+    replay, select_edits, take, takes,
 };
 use crate::{dispatch, pages, sys};
 use lingxia_view::interaction::held_input::HeldInput;
@@ -755,14 +755,13 @@ mod os {
     use super::*;
 
     struct Connection {
-        editor: *mut sys::InputMethod_TextEditorProxy,
         proxy: *mut sys::InputMethod_InputMethodProxy,
         /// The caret rect the IME last got.
         cursor: Option<[f64; 4]>,
         /// The enter key and text type the IME last got.
         config: (i32, i32),
     }
-    // SAFETY: both are IPC proxies the IME service allows from any thread.
+    // SAFETY: an IPC proxy the IME service allows from any thread.
     unsafe impl Send for Connection {}
 
     static CONNECTION: Mutex<Option<Connection>> = Mutex::new(None);
@@ -797,12 +796,40 @@ mod os {
         }
     }
 
-    /// # Safety
-    /// `editor` came from `OH_TextEditorProxy_Create` and is attached no more.
-    unsafe fn destroy(editor: *mut sys::InputMethod_TextEditorProxy) {
-        editors(|editors| editors.remove(&(editor as usize)));
-        // SAFETY: as above.
-        unsafe { sys::OH_TextEditorProxy_Destroy(editor) };
+    static PROXIES: Mutex<Turns<usize>> = Mutex::new(Turns::new());
+
+    /// The editor proxy for the next attachment, with every callback. None is ever destroyed: an
+    /// input method that ends by itself (a system window opened) answers as detached and still
+    /// calls the last one later.
+    fn next_editor() -> Option<*mut sys::InputMethod_TextEditorProxy> {
+        let mut proxies = PROXIES.lock().unwrap_or_else(|p| p.into_inner());
+        proxies.take(create_editor).map(|editor| editor as _)
+    }
+
+    fn create_editor() -> Option<usize> {
+        // SAFETY: a new proxy of ours; the callbacks are for its type.
+        unsafe {
+            let editor = sys::OH_TextEditorProxy_Create();
+            if editor.is_null() {
+                return None;
+            }
+            sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
+            sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
+            sys::OH_TextEditorProxy_SetDeleteForwardFunc(editor, delete_forward);
+            sys::OH_TextEditorProxy_SetDeleteBackwardFunc(editor, delete_backward);
+            sys::OH_TextEditorProxy_SetSendKeyboardStatusFunc(editor, keyboard_status);
+            sys::OH_TextEditorProxy_SetSendEnterKeyFunc(editor, enter);
+            sys::OH_TextEditorProxy_SetMoveCursorFunc(editor, move_cursor);
+            sys::OH_TextEditorProxy_SetHandleSetSelectionFunc(editor, set_selection);
+            sys::OH_TextEditorProxy_SetHandleExtendActionFunc(editor, extend_action);
+            sys::OH_TextEditorProxy_SetGetLeftTextOfCursorFunc(editor, left_of_cursor);
+            sys::OH_TextEditorProxy_SetGetRightTextOfCursorFunc(editor, right_of_cursor);
+            sys::OH_TextEditorProxy_SetGetTextIndexAtCursorFunc(editor, index_at_cursor);
+            sys::OH_TextEditorProxy_SetReceivePrivateCommandFunc(editor, private_command);
+            sys::OH_TextEditorProxy_SetSetPreviewTextFunc(editor, set_preview);
+            sys::OH_TextEditorProxy_SetFinishTextPreviewFunc(editor, finish_preview);
+            Some(editor as usize)
+        }
     }
 
     fn text_type(m: &Mirror) -> i32 {
@@ -1016,53 +1043,32 @@ mod os {
     /// keyboard: a finger on its keys then meets the page.
     pub(super) fn attach() -> bool {
         let mut connection = CONNECTION.lock().unwrap_or_else(|p| p.into_inner());
-        // SAFETY: the proxy gets every callback before attaching; it lives until the next attach
-        // or detach.
+        let Some(editor) = next_editor() else {
+            drop(connection);
+            log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
+            return release();
+        };
+        // SAFETY: the proxy has every callback and is never destroyed.
         unsafe {
-            let editor = sys::OH_TextEditorProxy_Create();
-            if editor.is_null() {
-                drop(connection);
-                log::warn!(target: "lingxia_view", "VIEW_INPUT: no text editor proxy");
-                return release();
-            }
             if let Some(page) = mirror(|m| m.page) {
                 editors(|editors| editors.insert(editor as usize, page));
             }
-            sys::OH_TextEditorProxy_SetGetTextConfigFunc(editor, get_text_config);
-            sys::OH_TextEditorProxy_SetInsertTextFunc(editor, insert_text);
-            sys::OH_TextEditorProxy_SetDeleteForwardFunc(editor, delete_forward);
-            sys::OH_TextEditorProxy_SetDeleteBackwardFunc(editor, delete_backward);
-            sys::OH_TextEditorProxy_SetSendKeyboardStatusFunc(editor, keyboard_status);
-            sys::OH_TextEditorProxy_SetSendEnterKeyFunc(editor, enter);
-            sys::OH_TextEditorProxy_SetMoveCursorFunc(editor, move_cursor);
-            sys::OH_TextEditorProxy_SetHandleSetSelectionFunc(editor, set_selection);
-            sys::OH_TextEditorProxy_SetHandleExtendActionFunc(editor, extend_action);
-            sys::OH_TextEditorProxy_SetGetLeftTextOfCursorFunc(editor, left_of_cursor);
-            sys::OH_TextEditorProxy_SetGetRightTextOfCursorFunc(editor, right_of_cursor);
-            sys::OH_TextEditorProxy_SetGetTextIndexAtCursorFunc(editor, index_at_cursor);
-            sys::OH_TextEditorProxy_SetReceivePrivateCommandFunc(editor, private_command);
-            sys::OH_TextEditorProxy_SetSetPreviewTextFunc(editor, set_preview);
-            sys::OH_TextEditorProxy_SetFinishTextPreviewFunc(editor, finish_preview);
             let options = sys::OH_AttachOptions_Create(true);
             let mut proxy = std::ptr::null_mut();
             let code = sys::OH_InputMethodController_Attach(editor, options, &mut proxy);
             sys::OH_AttachOptions_Destroy(options);
             if code != 0 || proxy.is_null() {
-                destroy(editor);
                 drop(connection);
                 log::warn!(target: "lingxia_view", "VIEW_INPUT: input method attach failed ({code})");
                 return release();
             }
             let before = connection.replace(Connection {
-                editor,
                 proxy,
                 cursor: None,
                 config: mirror(|m| (enter_key(m), text_type(m))).unwrap_or_default(),
             });
             drop(connection);
-            if let Some(before) = &before {
-                destroy(before.editor);
-            }
+            editors(|editors| editors.retain(|known, _| *known == editor as usize));
             update();
             before.is_some()
         }
@@ -1112,10 +1118,7 @@ mod os {
         if code == DETACHED {
             // The IME went to another input; the next focus attaches again.
             log::warn!(target: "lingxia_view", "VIEW_INPUT: input method detached from the editor");
-            if let Some(gone) = guard.take() {
-                // SAFETY: releases what `attach` created; the proxy is already detached.
-                unsafe { destroy(gone.editor) };
-            }
+            *guard = None;
             return;
         }
         if cursor.is_some() && cursor != connection.cursor {
@@ -1141,11 +1144,9 @@ mod os {
         let Some(connection) = CONNECTION.lock().unwrap_or_else(|p| p.into_inner()).take() else {
             return false;
         };
-        // SAFETY: releases what `attach` created.
-        unsafe {
-            sys::OH_InputMethodController_Detach(connection.proxy);
-            destroy(connection.editor);
-        }
+        // SAFETY: the controller proxy `attach` got; the system checks that it is still its own.
+        unsafe { sys::OH_InputMethodController_Detach(connection.proxy) };
+        editors(BTreeMap::clear);
         true
     }
 
@@ -1153,11 +1154,11 @@ mod os {
         let Some(connection) = CONNECTION.lock().unwrap_or_else(|p| p.into_inner()).take() else {
             return;
         };
-        // SAFETY: releases what `attach` created.
+        // SAFETY: as in `release`.
         unsafe {
             sys::OH_InputMethodProxy_HideKeyboard(connection.proxy);
             sys::OH_InputMethodController_Detach(connection.proxy);
-            destroy(connection.editor);
         }
+        editors(BTreeMap::clear);
     }
 }

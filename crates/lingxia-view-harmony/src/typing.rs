@@ -310,6 +310,31 @@ pub(crate) enum Next {
     Nothing,
 }
 
+/// Two of a kind that take turns: the one last taken may still be in use when the next is needed.
+pub(crate) struct Turns<T> {
+    made: [Option<T>; 2],
+    last: usize,
+}
+
+impl<T: Copy> Turns<T> {
+    pub(crate) const fn new() -> Self {
+        Self {
+            made: [None; 2],
+            last: 0,
+        }
+    }
+
+    pub(crate) fn take(&mut self, make: impl FnOnce() -> Option<T>) -> Option<T> {
+        let next = 1 - self.last;
+        if self.made[next].is_none() {
+            self.made[next] = make();
+        }
+        let taken = self.made[next]?;
+        self.last = next;
+        Some(taken)
+    }
+}
+
 /// Whether what is typed now has to wait: another editor is on its way, or only the core or the
 /// clipboard knows the text it would meet.
 pub(crate) fn unsettled(focusing: bool, field: Option<&Mirror>) -> bool {
