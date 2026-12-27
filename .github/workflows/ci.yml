@@ -2582,16 +2582,15 @@ jobs:
     runs-on: ubuntu-latest
     if: always()
     steps:
+      # A job that never got a machine ends as `abandoned`, so only the two good results pass.
+      - name: Every gating job succeeded or was not needed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          bad=$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "❌ \(.key): \(.value.result)"' <<<"$NEEDS")
+          [[ -z $bad ]] || { echo "$bad"; exit 1; }
       - name: Check gating jobs
         run: |
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
-            echo "❌ A gating job failed"
-            exit 1
-          fi
-          if [[ "${{ contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
-            echo "⚠️ A gating job was cancelled"
-            exit 1
-          fi
           if [[ "${{ needs.changes.outputs.full }}" == "true" && "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then
             echo "❌ View unit tests did not succeed (result=${{ needs.view-unit-tests.result }})"
             exit 1
