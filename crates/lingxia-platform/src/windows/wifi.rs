@@ -14,9 +14,10 @@ use windows::Networking::Connectivity::{
 };
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::NetworkManagement::WiFi::{
-    DOT11_AUTH_ALGO_RSNA_PSK, DOT11_AUTH_ALGO_WPA_PSK, DOT11_CIPHER_ALGO_CCMP,
-    DOT11_CIPHER_ALGO_TKIP, DOT11_SSID, L2_NOTIFICATION_DATA, WLAN_API_VERSION_2_0,
-    WLAN_AVAILABLE_NETWORK_HAS_PROFILE, WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_ADHOC_PROFILES,
+    DOT11_AUTH_ALGO_RSNA_PSK, DOT11_AUTH_ALGO_WPA_PSK, DOT11_AUTH_ALGO_WPA3_SAE,
+    DOT11_CIPHER_ALGO_CCMP, DOT11_CIPHER_ALGO_TKIP, DOT11_SSID, L2_NOTIFICATION_DATA,
+    WLAN_API_VERSION_2_0, WLAN_AVAILABLE_NETWORK_HAS_PROFILE,
+    WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_ADHOC_PROFILES,
     WLAN_AVAILABLE_NETWORK_INCLUDE_ALL_MANUAL_HIDDEN_PROFILES, WLAN_AVAILABLE_NETWORK_LIST,
     WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
     WLAN_NOTIFICATION_SOURCE_ACM, WLAN_NOTIFICATION_SOURCE_NONE, WlanCloseHandle, WlanConnect,
@@ -480,17 +481,19 @@ fn profile_xml(network: &WlanNetwork, password: Option<&str>) -> Result<String, 
         .ok_or_else(|| Error::invalid_arg("connectWifi requires password for secure network"))?;
     if password.len() < 8 || password.len() > 63 {
         return Err(Error::invalid_arg(
-            "connectWifi WPA/WPA2 password must be 8..63 characters",
+            "connectWifi WPA/WPA2/WPA3 password must be 8..63 characters",
         ));
     }
 
-    let authentication = if network.auth == DOT11_AUTH_ALGO_RSNA_PSK {
+    let authentication = if network.auth == DOT11_AUTH_ALGO_WPA3_SAE {
+        "WPA3SAE"
+    } else if network.auth == DOT11_AUTH_ALGO_RSNA_PSK {
         "WPA2PSK"
     } else if network.auth == DOT11_AUTH_ALGO_WPA_PSK {
         "WPAPSK"
     } else {
         return Err(Error::not_supported(format!(
-            "connectWifi only supports open/WPA/WPA2-PSK networks on Windows; auth={:?}",
+            "connectWifi only supports open, WPA, WPA2 and WPA3 networks with a password on Windows; auth={:?}",
             network.auth
         )));
     };
@@ -760,5 +763,31 @@ impl NativeWifi for Platform {
                 .map_err(|err| map_windows_error("remove Wi-Fi NetworkStatusChanged", err))?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wpa3_network_is_joined_as_one_with_its_password() {
+        let network = WlanNetwork {
+            ssid: "Home & Garden".to_string(),
+            profile_name: None,
+            secure: true,
+            signal_strength: 80,
+            auth: DOT11_AUTH_ALGO_WPA3_SAE,
+            cipher: DOT11_CIPHER_ALGO_CCMP,
+        };
+        let profile = profile_xml(&network, Some("correct<horse")).unwrap();
+        for part in [
+            "<authentication>WPA3SAE</authentication><encryption>AES</encryption>",
+            "<name>Home &amp; Garden</name>",
+            "<keyMaterial>correct&lt;horse</keyMaterial>",
+        ] {
+            assert!(profile.contains(part), "{part} is not in {profile}");
+        }
+        assert!(profile_xml(&network, None).is_err());
     }
 }
