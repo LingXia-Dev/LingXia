@@ -1,9 +1,8 @@
 #if os(macOS)
 import AppKit
 
-/// The menu bar every host gets: About and Quit, plus the Edit and Window
-/// menus. AppKit routes ⌘Q, ⌘Z/⇧⌘Z, ⌘C/⌘V/⌘X/⌘A, and ⌘M only through menu items, so
-/// without them those shortcuts never reach the app or a focused WebView.
+/// The menu bar every host gets. AppKit routes ⌘Q, ⌘H, ⌘Z/⇧⌘Z, ⌘C/⌘V/⌘X/⌘A and ⌘M only
+/// through menu items: without them they never reach the app or a focused WebView.
 /// A host that built its own `NSApp.mainMenu` keeps it.
 @MainActor
 enum LxAppMacMainMenu {
@@ -31,6 +30,11 @@ enum LxAppMacMainMenu {
         }
     }
 
+    /// AppKit fills the first services menu it is given and takes no other, so each new menu
+    /// gets this one.
+    private static let servicesMenu = NSMenu()
+    private static var servicesItem: NSMenuItem?
+
     private static func install() {
         let mainMenu = NSMenu()
 
@@ -42,6 +46,24 @@ enum LxAppMacMainMenu {
         )
         about.target = AboutTarget.shared
         appMenu.addItem(about)
+        appMenu.addItem(.separator())
+        servicesItem?.submenu = nil
+        servicesMenu.title = L10n.AppMenu.services
+        let services = appMenu.addItem(withTitle: servicesMenu.title, action: nil, keyEquivalent: "")
+        services.submenu = servicesMenu
+        servicesItem = services
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: L10n.AppMenu.hide, action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(
+            withTitle: L10n.AppMenu.hideOthers,
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        ).keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(
+            withTitle: L10n.AppMenu.showAll,
+            action: #selector(NSApplication.unhideAllApplications(_:)),
+            keyEquivalent: ""
+        )
         appMenu.addItem(.separator())
         appMenu.addItem(
             withTitle: L10n.AppMenu.quit,
@@ -72,6 +94,11 @@ enum LxAppMacMainMenu {
             keyEquivalent: "m"
         )
         windowMenu.addItem(withTitle: L10n.AppMenu.zoom, action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(
+            withTitle: L10n.AppMenu.enterFullScreen,
+            action: #selector(NSWindow.toggleFullScreen(_:)),
+            keyEquivalent: "f"
+        ).keyEquivalentModifierMask = [.command, .control]
         windowMenu.addItem(.separator())
         windowMenu.addItem(
             withTitle: L10n.AppMenu.bringAllToFront,
@@ -82,7 +109,7 @@ enum LxAppMacMainMenu {
 
         NSApp.mainMenu = mainMenu
         NSApp.windowsMenu = windowMenu
-        NSApp.servicesMenu = nil
+        NSApp.servicesMenu = servicesMenu
         // The bold menu-bar title is the app menu's title. AppKit resets it to
         // the system-language bundle name while taking the new menu, so set it
         // a turn later.
