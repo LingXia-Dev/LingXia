@@ -2582,6 +2582,13 @@ impl LxApp {
             if !page_instance_id.is_empty() {
                 let _ = dispose_page_instance_by_id(&page_instance_id, CloseReason::Programmatic);
             }
+            if url_callback {
+                warn!("A web document was not shown: {err}").with_appid(self.appid.clone());
+                return Err(lingxia_error::Error::invalid_state(
+                    "the system could not show the window over this lxapp",
+                )
+                .with_reason("appNotShown"));
+            }
             return Err(err);
         }
         drop(opening);

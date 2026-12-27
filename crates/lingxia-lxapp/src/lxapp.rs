@@ -8076,6 +8076,25 @@ mod manifest_reload_tests {
     }
 
     #[test]
+    fn a_window_the_system_does_not_show_is_refused_and_forgotten() {
+        use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
+        let (_temp, app, _page) = gpu_factory_fixture();
+        app.set_status(LxAppSessionStatus::Opened);
+        let cause = "id=1, content=https://id.example/?state=marker";
+        app.platform
+            .fail("present_surface", lingxia_error::Error::internal(cause));
+        let request = WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
+        let sheet = WebDocumentPlacement::Sheet { height_ratio: 0.9 };
+        let refused = open(&app, request, sheet).err().unwrap();
+        assert_eq!(
+            (refused.code(), refused.reason()),
+            (lingxia_error::code::INVALID_STATE, Some("appNotShown"))
+        );
+        assert!(!refused.to_string().contains("marker"), "{refused}");
+        assert!(app.runtime_surface_info().is_empty());
+    }
+
+    #[test]
     fn a_drawer_on_a_phone_has_a_way_out() {
         use crate::web_document::{WebDocumentPlacement, WebDocumentRequest, open};
         use host_class::HostClass::{Desktop, Mobile};

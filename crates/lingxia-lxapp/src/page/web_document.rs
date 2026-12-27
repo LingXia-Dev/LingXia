@@ -231,8 +231,9 @@ pub fn grant(
 /// which a check of the face needs, are the system's question to the person on Apple's systems and
 /// Windows; Android and HarmonyOS refuse them.
 ///
-/// `E_INVALID_ARG` for a URL it cannot use, `E_INVALID_STATE` (`appClosed`) while `app` is
-/// closed.
+/// `E_INVALID_ARG` for a URL it cannot use, `E_INVALID_STATE` while `app` is closed (`appClosed`) or
+/// the system cannot show the window over it (`appNotShown`): on Android, while `app` is not on
+/// screen. iOS and HarmonyOS show it over the lxapp that is.
 pub fn open(
     app: &LxApp,
     request: WebDocumentRequest,

@@ -539,7 +539,7 @@ enum LxAppSurface {
 
         case .url(let urlString):
             guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+                LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : urlString)
                 return false
             }
             pageInstanceId = ""
@@ -745,7 +745,7 @@ enum LxAppSurface {
         urlCallback: Bool
     ) -> Bool {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : urlString)
             return false
         }
         let container = NSView()
@@ -991,7 +991,7 @@ enum LxAppSurface {
             path = pagePath
         case .url(let urlString):
             guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-                LXLog.error("invalid web aside url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+                LXLog.error("invalid web aside url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : urlString)
                 return false
             }
             return dockBrowserAside(
@@ -1107,7 +1107,7 @@ enum LxAppSurface {
             onCloseTab: onCloseTab,
             onCloseAside: onCloseAside
         ) else {
-            LXLog.error("failed to open docked aside tab id=\(id) url=\(url)", category: "Surface", appId: appId, path: url)
+            LXLog.error("failed to open docked aside tab id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : url)
             return false
         }
         guard opened.isNew else {
@@ -2514,7 +2514,7 @@ enum LxAppSurface {
         in container: UIView
     ) -> (browserTabId: String?, webView: WKWebView?, delegate: WKNavigationDelegate?)? {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url, urlCallback: urlCallback) else {
-            LXLog.error("invalid web surface url id=\(id) url=\(urlString)", category: "Surface", appId: appId, path: urlString)
+            LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: urlCallback ? "(a sign-in)" : urlString)
             return nil
         }
         if let opened = openStandaloneBrowserTab(

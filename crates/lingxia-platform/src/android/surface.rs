@@ -93,7 +93,9 @@ impl NativeSurfaces for Platform {
             } else {
                 Err(Error::internal(format!(
                     "Failed to present surface: id={}, appid={}, content={:?}",
-                    request.id, request.app_id, request.content
+                    request.id,
+                    request.app_id,
+                    request.content.kind()
                 )))
             }
         })
