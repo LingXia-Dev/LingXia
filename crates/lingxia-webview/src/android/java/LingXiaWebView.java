@@ -1897,7 +1897,10 @@ public class LingXiaWebView extends WebView {
 
                     try {
                         clearHistory();
-                        clearCache(true);
+                        // The cache is that of the whole store, the browser's for one.
+                        if (ownStore != null) {
+                            clearCache(true);
+                        }
                         clearFormData();
                     } catch (Exception e) {
                         Log.w(TAG, "Error clearing WebView data: " + e.getMessage());
