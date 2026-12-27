@@ -1042,7 +1042,7 @@ into the generated `ui.json`.
 |---|---|---|
 | lxapp | main, aside, float | main, aside, float |
 | page | float | float, window |
-| URL | main, aside | main, aside |
+| URL | main (macOS and Windows only) | main, aside |
 | native | main, aside | main, aside |
 
 The build checks:

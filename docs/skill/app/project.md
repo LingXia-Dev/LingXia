@@ -312,7 +312,7 @@ Each entry starts with exactly one content key, which is also its identity:
 | Field | Type | Description |
 |---|---|---|
 | `lxapp` | string | An lxapp by appId. Roles `main` \| `aside` \| `float`. |
-| `url` | string | A managed-browser page (needs `capabilities.browser`). `main` on macOS/Windows; `aside` except on macOS, which opens a browser aside at runtime. |
+| `url` | string | A managed-browser page (needs `capabilities.browser`). Only `role: main` on macOS and Windows. |
 | `native` | string | `terminal` (main or aside) or `browser` (main), macOS/Windows. |
 | `role` | `main` \| `aside` \| `float` | Required. `float` = tray popover (needs `tray:`). |
 | `launch` | bool | Open on start; at most one `main`. Omit for a tray-launched app. |
@@ -362,6 +362,8 @@ surfaces:
     guests: true         # any lxapp may lx.nav.go({ declared: 'terminal' })
     platforms: [macos, windows]
 ```
+
+On any platform, open a browser aside at runtime with `lx.nav.open({ url }, { placement: 'aside' })`.
 
 ### Sidebar actions and app name
 
