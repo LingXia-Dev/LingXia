@@ -70,6 +70,7 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
 | JS `alert`/`confirm`/`prompt` | Answered without UI | Shown; after a fourth quick one none until the person reloads or enters an address | Answered without UI | Shown; after a fourth quick one none again |
 | JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
+| "Leave this page?" (`beforeunload`) | Not asked | Asked on Windows only: Cancel would keep a page from ever being left, and WebKit has no public hook to ask | Not asked | As `BrowserTab` |
 | Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile; Android and Harmony ask the person first, by origin and question (`site_answer`). An ephemeral tab refuses camera and microphone, location as a `WebDocument`, and files where the engine asks | Not refused by the profile | Refused; WebKit does not ask the host for a location, and WebView2, and WebKit on iOS before 18.4, not for files |
 | Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
 | Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
@@ -125,7 +126,9 @@ redirect anew, and the mark goes with the load to its page. A form that failed i
 one is loaded by its address, also after a step back to it, which no engine asks about. Android and ArkWeb would ask
 the app before they send a form again; they are told no, and that ends the load, which they report nowhere else. WebView2 names the form's `Content-Type` for
 the whole navigation, also after a 302 has dropped the form: such a page counts as an answer on Windows, and if it
-fails, `reload()` goes back to the form.
+fails, `reload()` goes back to the form. WebKit's own reload (its menu, the browser's button)
+would send the form again without a word; the policy loads the address instead, in every profile. A step back that finds
+no cached page still sends it: WebKit offers no way to load an entry by its address in its place.
 
 **A refused navigation sends no request.** On WebKit and in Android's `shouldOverrideUrlLoading` the policy is asked
 before anything is sent. WebView2 fetches the page meanwhile and does not take that request back, so every document
@@ -182,6 +185,8 @@ process-wide and **not reentrant**, ingress checks must obey
   `<webview>`s start one at a time in the whole app, the next after a turn of the main thread, in
   the top layer first and off screen last (`gpu_page/webviews.rs`); a document opened another way
   passes this line by. Browser tabs and WebView pages do not wait in it.
+  A site gets no location on macOS: WebKit asks its host only through a private hook there. On iOS
+  WebKit asks the person itself.
   All Apple builds use **public APIs only** — no private selectors, KVC, or WebKit swizzling
   (`isInspectable` exposes Web Inspector; an injected script reports file-input `accept` filters
   before macOS opens `NSOpenPanel`).

@@ -94,6 +94,22 @@ fn site_left_by_the_host<'a>(
     committed.filter(|left| steps && shown == Some(target) && url_host(left) != url_host(target))
 }
 
+/// Where to load the page whose form a reload would send once more. A step back that finds no
+/// cached page asks alike, but the view still shows the page it leaves: loaded by its address,
+/// that one would be a new entry, and Back would go round between the two.
+fn address_instead_of_form<'a>(
+    navigation_type: WKNavigationType,
+    sends_form: bool,
+    is_main_frame: bool,
+    shown: Option<&str>,
+    url: &'a str,
+) -> Option<&'a str> {
+    let resubmits = navigation_type == WKNavigationType::FormResubmitted && sends_form;
+    (resubmits && is_main_frame && shown == Some(url))
+        // With its fragment WebKit would only scroll there.
+        .then(|| url.split_once('#').map_or(url, |(address, _)| address))
+}
+
 /// Whether VoiceOver or Switch Control runs: they open a link without a touch or click the view
 /// could see.
 #[cfg(target_os = "ios")]
@@ -1506,10 +1522,26 @@ define_class!(
                 managed_webview.goes_to(&url);
             }
 
+            let sends_form = Self::navigation_action_sends_form(navigation_action);
+            let shown = source_page_url_from_webview(webview);
+            if let Some(address) = address_instead_of_form(
+                navigation_type,
+                sends_form,
+                is_main_frame,
+                shown.as_deref(),
+                &url,
+            ) {
+                cancel_navigation();
+                if let Err(error) = managed_webview.inner.load_url(address) {
+                    log::warn!("Apple reload by address failed webtag={webtag}: {error}");
+                }
+                return;
+            }
+
             // Check closure-based navigation handler first
             let request =
                 crate::NavigationRequest::new(url.clone(), has_user_gesture, is_main_frame)
-                    .sending_form(Self::navigation_action_sends_form(navigation_action));
+                    .sending_form(sends_form);
             match managed_webview.handle_navigation(&request) {
                 NavigationPolicy::Cancel => {
                     log::info!(
@@ -5387,6 +5419,35 @@ mod tests {
             error.failing_url.as_deref(),
             Some("https://dead.example/a?b")
         );
+    }
+
+    #[test]
+    fn a_reload_sends_no_form() {
+        let paid = "https://shop.example.com/pay#done";
+        let resubmits = WKNavigationType::FormResubmitted;
+        assert_eq!(
+            address_instead_of_form(resubmits, true, true, Some(paid), paid),
+            Some("https://shop.example.com/pay")
+        );
+        let next = "https://shop.example.com/next";
+        for (navigation_type, sends_form, is_main_frame, shown) in [
+            (WKNavigationType::FormSubmitted, true, true, paid),
+            (WKNavigationType::BackForward, true, true, paid),
+            (WKNavigationType::Reload, false, true, paid),
+            (resubmits, true, false, paid),
+            (resubmits, true, true, next),
+        ] {
+            assert_eq!(
+                address_instead_of_form(
+                    navigation_type,
+                    sends_form,
+                    is_main_frame,
+                    Some(shown),
+                    paid
+                ),
+                None
+            );
+        }
     }
 
     #[test]
