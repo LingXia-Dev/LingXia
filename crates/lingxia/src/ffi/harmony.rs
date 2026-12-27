@@ -725,6 +725,7 @@ pub fn on_lxapp_opened(appid: String, path: String, session_id: i64) -> String {
         target: PageTarget::Path(path),
         query: None,
         surface: PresentationKind::Window,
+        start_only: false,
     })
     .ok()
     .and_then(|created| lxapp_instance.get_page_by_instance_id(&created.page_instance_id))
@@ -1576,40 +1577,21 @@ pub fn video_player_destroy(component_id: String) -> bool {
 /// Called from LingxiaBaseAbility.onForeground
 #[napi]
 pub fn on_app_show(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Foreground,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnShow, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, true);
 }
 
 /// Notify that app entered background
 /// Called from LingxiaBaseAbility.onBackground
 #[napi]
 pub fn on_app_hide(lxappid: String) {
-    if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Background,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnHide, Some(args));
-    }
+    lxapp::notify_host_seen(&lxappid, false);
 }
 
 /// Notify that user captured a screenshot
 #[napi]
 pub fn on_user_capture_screen(lxappid: String) {
     if let Some(lxapp) = lxapp::try_get(&lxappid) {
-        let args = lxapp::AppServiceEventArgs {
-            source: lxapp::AppServiceEventSource::Host,
-            reason: lxapp::AppServiceEventReason::Screenshot,
-        }
-        .to_json_string();
-        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, Some(args));
+        let _ = lxapp.appservice_notify(lxapp::AppServiceEvent::OnUserCaptureScreen, None);
     }
 }
 

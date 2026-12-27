@@ -15,9 +15,9 @@ pub const MAX_ROUTE_PARAM_DEPTH: usize = 2;
 /// Where a tap, menu item, or inbound link goes.
 ///
 /// `Page` and `App` are the same contract as `lx.nav.go({ page })` /
-/// `lx.nav.go({ app })`: a configured page name and a query, ordinary scene.
+/// `lx.nav.go({ app })`: a configured page name and a query.
 /// `Route` is a host-registered location that is not a page. `AppLink` is an
-/// HTTPS product URL on a configured host, delivered as `scene === 8003`.
+/// HTTPS product URL on a configured host, which App `onOpen` gets as its `link`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NavigationTarget {
     /// Bring the product forward and go nowhere in particular.

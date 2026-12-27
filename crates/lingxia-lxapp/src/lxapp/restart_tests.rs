@@ -1,5 +1,6 @@
 use super::*;
 use crate::appservice::ServiceMessage;
+use crate::lifecycle::AppServiceEventReason;
 use std::sync::mpsc;
 
 struct Fixture {
@@ -120,7 +121,7 @@ async fn cold_restart_replays_launch_then_show_only_for_a_shown_app() {
             assert_eq!(event, AppServiceEvent::OnShow);
             assert_eq!(
                 serde_json::from_str::<serde_json::Value>(&args.unwrap()).unwrap(),
-                serde_json::json!({ "source": "lxapp", "reason": "open" })
+                serde_json::json!({ "reason": "open" })
             );
         }
         assert!(f.messages.try_recv().is_err());
@@ -438,189 +439,106 @@ async fn restart_survives_the_old_session_being_destroyed_during_the_wait() {
     }
 }
 
-fn shows(f: &Fixture) -> Vec<serde_json::Value> {
-    let mut shows = Vec::new();
+/// The reasons of every `onShow` and `onHide` Logic was told, in order.
+fn told(f: &Fixture) -> Vec<String> {
+    let mut told = Vec::new();
     while let Ok(message) = f.messages.try_recv() {
         if let ServiceMessage::CallAppSvcEvent {
-            event: AppServiceEvent::OnShow,
+            event: AppServiceEvent::OnShow | AppServiceEvent::OnHide,
             args,
             ..
         } = message
         {
-            shows.push(serde_json::from_str(&args.unwrap()).unwrap());
+            let args: serde_json::Value = serde_json::from_str(&args.unwrap()).unwrap();
+            told.push(args["reason"].as_str().unwrap().to_owned());
         }
     }
-    shows
+    told
 }
 
-const HOST_FOREGROUND: &str = r#"{"source":"host","reason":"foreground"}"#;
-
+/// Several tell of one show or hide: the host, an open, a closing main.
 #[tokio::test]
-async fn a_cold_launch_shows_once_whichever_comes_first() {
-    let open = r#"{"source":"lxapp","reason":"open"}"#;
-    let link = r#"{"source":"lxapp","reason":"open","scene":8003,"url":"https://x.app/r","path":"pages/r","query":{}}"#;
-    for open_args in [open, link] {
-        for host_first in [true, false] {
-            let f = Fixture::new();
-            let host = || {
-                f.old
-                    .appservice_notify(AppServiceEvent::OnShow, Some(HOST_FOREGROUND.into()))
-                    .unwrap()
-            };
-            if host_first {
-                host();
-            }
-            f.old
-                .appservice_notify(AppServiceEvent::OnShow, Some(open_args.into()))
-                .unwrap();
-            host();
-            let shows = shows(&f);
-            assert_eq!(
-                shows.len(),
-                1,
-                "{open_args} host_first={host_first}: {shows:?}"
-            );
-            assert_eq!(shows[0]["reason"], "open");
-        }
-    }
-}
-
-#[tokio::test]
-async fn the_host_foreground_after_a_background_shows_again() {
-    let f = Fixture::new();
-    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(
-        AppServiceEvent::OnShow,
-        r#"{"source":"lxapp","reason":"open"}"#,
-    );
-    notify(
-        AppServiceEvent::OnHide,
-        r#"{"source":"host","reason":"background"}"#,
-    );
-    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-    let reasons: Vec<_> = shows(&f)
-        .into_iter()
-        .map(|args| args["reason"].clone())
-        .collect();
-    assert_eq!(reasons, ["open", "foreground"]);
-}
-
-const OPEN: &str = r#"{"source":"lxapp","reason":"open"}"#;
-const LINK_REOPEN: &str =
-    r#"{"source":"lxapp","reason":"switchBack","scene":8003,"url":"https://x.app/r"}"#;
-const BACKGROUND: &str = r#"{"source":"host","reason":"background"}"#;
-
-fn summary(shows: Vec<serde_json::Value>) -> Vec<String> {
-    shows
-        .into_iter()
-        .map(|args| match args.get("repeat") {
-            Some(_) => format!("{} (repeat)", args["reason"].as_str().unwrap()),
-            None => args["reason"].as_str().unwrap().to_owned(),
-        })
-        .collect()
-}
-
-#[tokio::test]
-async fn a_warm_link_from_the_background_joins_that_foreground_in_either_order() {
-    for host_first in [true, false] {
+async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() {
+    use AppServiceEventReason::*;
+    let cases: [(&[AppServiceEventReason], &[&str]); 7] = [
+        (&[Foreground, Open, Foreground, Open], &["open"]),
+        (&[Open, SwitchBack, Foreground], &["open"]),
+        (
+            &[Open, Background, Foreground, SwitchBack],
+            &["open", "background", "foreground"],
+        ),
+        (
+            &[Open, Background, SwitchBack, Foreground],
+            &["open", "background", "switchBack"],
+        ),
+        (
+            &[Open, SwitchAway, Background, Close],
+            &["open", "switchAway"],
+        ),
+        (&[Background, Close], &[]),
+        (&[Foreground, Close, Open], &["open"]),
+    ];
+    for (reasons, expected) in cases {
         let f = Fixture::new();
-        let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-        notify(AppServiceEvent::OnShow, OPEN);
-        notify(AppServiceEvent::OnHide, BACKGROUND);
-        if host_first {
-            notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-            notify(AppServiceEvent::OnShow, LINK_REOPEN);
-            assert_eq!(
-                summary(shows(&f)),
-                ["open", "foreground", "switchBack (repeat)"]
-            );
-        } else {
-            notify(AppServiceEvent::OnShow, LINK_REOPEN);
-            notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-            assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
+        for reason in reasons {
+            let event = match reason {
+                Open | SwitchBack | Foreground => AppServiceEvent::OnShow,
+                Close | SwitchAway | Background => AppServiceEvent::OnHide,
+            };
+            f.old
+                .appservice_notify(event, Some(reason.to_args()))
+                .unwrap();
         }
+        assert_eq!(told(&f), expected, "{reasons:?}");
     }
 }
 
 #[tokio::test]
-async fn a_link_while_in_front_shows_again_and_a_second_open_does_not() {
+async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
+    use AppServiceEventReason::*;
     let f = Fixture::new();
-    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(AppServiceEvent::OnShow, OPEN);
-    notify(AppServiceEvent::OnShow, OPEN);
-    // Long after the foreground began: a new reason to show.
-    *f.old.foreground_since.lock().unwrap() = Some(Instant::now() - Duration::from_secs(10));
-    notify(AppServiceEvent::OnShow, LINK_REOPEN);
-    assert_eq!(summary(shows(&f)), ["open", "switchBack"]);
+    let start = Arc::new(std::sync::Barrier::new(2));
+    let tells = [
+        (AppServiceEvent::OnHide, Background),
+        (AppServiceEvent::OnShow, SwitchBack),
+    ]
+    .map(|(event, reason)| {
+        let (app, start) = (f.old.clone(), start.clone());
+        std::thread::spawn(move || {
+            start.wait();
+            for _ in 0..20_000 {
+                app.appservice_notify(event, Some(reason.to_args()))
+                    .unwrap();
+            }
+        })
+    });
+    for tell in tells {
+        tell.join().unwrap();
+    }
+    let told = told(&f);
+    let twice = told.windows(2).position(|pair| pair[0] == pair[1]);
+    assert_eq!(twice, None, "of {}", told.len());
+    assert!(told.len() > 100, "{}", told.len());
 }
 
-const SWITCH_BACK: &str = r#"{"source":"lxapp","reason":"switchBack"}"#;
-const SWITCH_AWAY: &str = r#"{"source":"lxapp","reason":"switchAway"}"#;
-
 #[tokio::test]
-async fn a_revealed_lxapp_shows_once_when_its_host_reenters_it_in_either_order() {
+async fn an_lxapp_a_closing_main_reveals_shows_once_when_its_host_reenters_it_too() {
+    use AppServiceEventReason::*;
     for reveal_first in [true, false] {
         let f = Fixture::new();
-        let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-        let reveal = || {
+        let show = |reason: AppServiceEventReason, reveal| {
+            let args = Some(reason.to_args());
             f.old
-                .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
+                .notify_app_service(AppServiceEvent::OnShow, args, reveal)
                 .unwrap()
         };
-        notify(AppServiceEvent::OnShow, OPEN);
-        notify(AppServiceEvent::OnHide, SWITCH_AWAY);
-        if reveal_first {
-            reveal();
-            notify(AppServiceEvent::OnShow, SWITCH_BACK);
-        } else {
-            notify(AppServiceEvent::OnShow, SWITCH_BACK);
-            reveal();
-        }
-        notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-        assert_eq!(
-            summary(shows(&f)),
-            ["open", "switchBack"],
-            "reveal_first={reveal_first}"
-        );
+        show(Open, false);
+        let left = Some(SwitchAway.to_args());
+        f.old
+            .appservice_notify(AppServiceEvent::OnHide, left)
+            .unwrap();
+        show(SwitchBack, reveal_first);
+        show(SwitchBack, !reveal_first);
+        assert_eq!(told(&f), ["open", "switchAway", "switchBack"]);
     }
-}
-
-#[tokio::test]
-async fn a_link_right_after_a_reveal_still_reaches_on_open() {
-    let f = Fixture::new();
-    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(AppServiceEvent::OnShow, OPEN);
-    notify(AppServiceEvent::OnHide, SWITCH_AWAY);
-    f.old
-        .notify_app_service(AppServiceEvent::OnShow, Some(SWITCH_BACK.into()), true)
-        .unwrap();
-    notify(AppServiceEvent::OnShow, LINK_REOPEN);
-    assert_eq!(
-        summary(shows(&f)),
-        ["open", "switchBack", "switchBack (repeat)"]
-    );
-}
-
-#[tokio::test]
-async fn a_reopen_right_after_a_foreground_that_was_not_a_reveal_still_shows() {
-    let f = Fixture::new();
-    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(AppServiceEvent::OnShow, OPEN);
-    notify(AppServiceEvent::OnHide, BACKGROUND);
-    notify(AppServiceEvent::OnShow, HOST_FOREGROUND);
-    notify(AppServiceEvent::OnShow, SWITCH_BACK);
-    assert_eq!(
-        summary(shows(&f)),
-        ["open", "foreground", "switchBack (repeat)"]
-    );
-}
-
-#[tokio::test]
-async fn a_link_reopen_right_after_a_cold_open_joins_its_show() {
-    let f = Fixture::new();
-    let notify = |event, args: &str| f.old.appservice_notify(event, Some(args.into())).unwrap();
-    notify(AppServiceEvent::OnShow, OPEN);
-    notify(AppServiceEvent::OnShow, LINK_REOPEN);
-    assert_eq!(summary(shows(&f)), ["open", "switchBack (repeat)"]);
 }

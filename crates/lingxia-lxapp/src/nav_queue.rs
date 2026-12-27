@@ -74,6 +74,23 @@ impl NavQueue {
         })
     }
 
+    /// As [`Self::admit`], but waits for room where that refuses. `None` when an identical
+    /// operation is still waiting.
+    pub(crate) async fn admit_in_time(self: &Arc<Self>, key: &str) -> Option<NavTicket> {
+        let mut turn = self.turn.subscribe();
+        loop {
+            turn.borrow_and_update();
+            match self.admit(key) {
+                Admission::Run(ticket) => return Some(ticket),
+                Admission::Join(_) => return None,
+                Admission::Full => {}
+            }
+            if turn.changed().await.is_err() {
+                return None;
+            }
+        }
+    }
+
     fn advance(&self, finished: u64) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut next = finished + 1;
@@ -182,7 +199,13 @@ mod tests {
         assert!(matches!(queue.admit("push:last"), Admission::Full));
         // A refused operation between two identical keys breaks consecutive joining.
         assert!(matches!(queue.admit(&tail), Admission::Full));
+        // What nobody could try again waits for room instead.
+        let mut asked = std::pin::pin!(queue.admit_in_time("asked"));
+        let soon = Duration::from_millis(1);
+        assert!(tokio::time::timeout(soon, asked.as_mut()).await.is_err());
         drop(held);
+        drop(running);
+        assert!(tokio::time::timeout(soon, asked).await.unwrap().is_some());
         assert!(matches!(queue.admit("push:last"), Admission::Run(_)));
     }
 

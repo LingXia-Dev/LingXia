@@ -65,8 +65,8 @@ pub fn discard_held() {
 /// Deliver an inbound URL to the home lxapp. Used by the OS entry points, push
 /// links and devtool injection.
 ///
-/// The host is the only gate: any path on a configured host is handed to Logic
-/// as `scene: 8003`. Returns:
+/// The host is the only gate: any path on a configured host is handed to App `onOpen` as its
+/// `link`. Returns:
 ///
 /// - `1` when the link was delivered to the registered handler, or held for it
 ///   (see [`set_delivery_hold`]).

@@ -89,14 +89,16 @@ final class LxAppCore {
     /// Shared openLxApp logic - used by both iOS and macOS platforms.
     /// `pageInstanceId` is the page the runtime named when it asked for this
     /// open; an open that starts here lands on the instance its route resolves
-    /// to. Returns the instance presented, or nil when the open was rejected.
+    /// to. `startOnly` says the configuration declares `path` as where the lxapp
+    /// starts. Returns the instance presented, or nil when the open was rejected.
     internal static func executeOpenLxApp(
         appId: String,
         path: String,
         sessionId: UInt64,
         presentation: Int32 = 0,
         panelId: String = "",
-        pageInstanceId: String? = nil
+        pageInstanceId: String? = nil,
+        startOnly: Bool = false
     ) -> String? {
         guard sessionId > 0 else {
             LXLog.error("executeOpenLxApp rejected invalid session for \(appId)", category: "LxAppCore")
@@ -104,7 +106,7 @@ final class LxAppCore {
         }
 
         // owner_page_instance_id is for nested page ownership, not UI panel id.
-        let created = createPageInstance(appId, path, sessionId, presentation, "")
+        let created = createPageInstance(appId, path, sessionId, presentation, "", startOnly)
         let finalPath = created.resolved_path.toString()
         let createError = created.error.toString()
         guard created.ok, !finalPath.isEmpty else {

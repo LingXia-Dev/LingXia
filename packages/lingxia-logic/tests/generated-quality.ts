@@ -3,7 +3,8 @@ import type {
   AppDownloadFilePath,
   AppDownloadOptions,
   AppDownloadResult,
-  AppLifecycleEventArgs,
+  AppHideEvent,
+  AppShowEvent,
   ScreenshotResult,
   AppearancePreference,
   ResolvedAppearance,
@@ -106,9 +107,11 @@ const notifyPermission: Promise<PermissionState> = lx.device.permission.get('not
 void lx.device.permission.get('microphone');
 const hostOs: HostOs = lx.host.info.os;
 const deviceOs: HostOs = lx.device.info.os;
-const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switchBack", page: "home", params: { id: 7 } };
-// @ts-expect-error an App Link reaches `onOpen`; `onShow` carries no scene
-const sceneArgs: AppLifecycleEventArgs = { source: "host", reason: "foreground", scene: 8003 };
+const showEvent: AppShowEvent = { reason: "switchBack" };
+// @ts-expect-error a page asked for reaches `onOpen`; `onShow` only says that it is seen
+const pageEvent: AppShowEvent = { reason: "switchBack", page: "home" };
+// @ts-expect-error an lxapp is shown when it opens, never hidden
+const hideEvent: AppHideEvent = { reason: "open" };
 // @ts-expect-error binding-layer class names are not part of the public contract
 type _NoJsVideoContext = import("../src/index.js").JSVideoContext;
 const videoSize: number = videoInfo.size;
@@ -148,8 +151,9 @@ export type GeneratedQualityGate = [
   typeof cacheSize,
   typeof hostOs,
   typeof deviceOs,
-  typeof showArgs,
-  typeof sceneArgs,
+  typeof showEvent,
+  typeof pageEvent,
+  typeof hideEvent,
   _NoJsVideoContext,
   typeof videoSize,
   typeof videoPath,

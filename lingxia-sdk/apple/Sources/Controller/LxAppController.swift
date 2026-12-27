@@ -85,6 +85,13 @@ public final class LxAppController {
     ///
     @discardableResult
     public func open(_ request: LxAppOpenRequest) async throws -> LxAppSession {
+        try await open(request, startOnly: false)
+    }
+
+    /// `startOnly`: the configuration declares the path as where the lxapp starts,
+    /// so its `onOpen` is not asked.
+    @discardableResult
+    internal func open(_ request: LxAppOpenRequest, startOnly: Bool) async throws -> LxAppSession {
         let sessionId = getLxAppSessionId(request.appId)
         guard sessionId > 0 else {
             let error = LxAppErrorPayload(
@@ -102,7 +109,8 @@ public final class LxAppController {
             sessionId: sessionId,
             presentation: request.presentation,
             panelId: request.panelId ?? "",
-            userInfo: request.userInfo
+            userInfo: request.userInfo,
+            startOnly: startOnly
         ) else {
             throw LxAppErrorPayload(
                 code: "OPEN_REJECTED",
@@ -117,9 +125,9 @@ public final class LxAppController {
     /// This path intentionally rejects async interceptors. Advanced custom hosts
     /// should continue using the async `open(_:)` API.
     @discardableResult
-    internal func openSync(_ request: LxAppOpenRequest) throws -> LxAppSession {
+    internal func openSync(_ request: LxAppOpenRequest, startOnly: Bool) throws -> LxAppSession {
         let sessionId = getLxAppSessionId(request.appId)
-        return try openSync(request, sessionId: sessionId)
+        return try openSync(request, sessionId: sessionId, startOnly: startOnly)
     }
 
     /// Synchronous open path that preserves a caller-provided runtime session ID.
@@ -131,7 +139,8 @@ public final class LxAppController {
     internal func openSync(
         _ request: LxAppOpenRequest,
         sessionId: UInt64,
-        pageInstanceId: String? = nil
+        pageInstanceId: String? = nil,
+        startOnly: Bool = false
     ) throws -> LxAppSession {
         guard interceptors.isEmpty else {
             throw LxAppErrorPayload(
@@ -158,7 +167,8 @@ public final class LxAppController {
             sessionId: sessionId,
             presentation: request.presentation.ffiValue,
             panelId: request.panelId ?? "",
-            pageInstanceId: pageInstanceId
+            pageInstanceId: pageInstanceId,
+            startOnly: startOnly
         ) else {
             let error = LxAppErrorPayload(
                 code: "OPEN_REJECTED",
@@ -204,7 +214,8 @@ public final class LxAppController {
         sessionId: UInt64,
         presentation: LxAppOpenPresentation = .normal,
         panelId: String = "",
-        userInfo: [String: LxAppJSONValue] = [:]
+        userInfo: [String: LxAppJSONValue] = [:],
+        startOnly: Bool = false
     ) async -> LxAppSession? {
         let request = LxAppOpenRequest(
             appId: appId,
@@ -263,7 +274,8 @@ public final class LxAppController {
             sessionId: sessionId,
             presentation: presentation.ffiValue,
             panelId: panelId,
-            pageInstanceId: pageInstanceId
+            pageInstanceId: pageInstanceId,
+            startOnly: startOnly
         ) else {
             let error = LxAppErrorPayload(
                 code: "OPEN_REJECTED",

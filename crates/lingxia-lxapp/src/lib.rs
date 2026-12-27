@@ -109,10 +109,7 @@ pub use delegate::{LxAppDelegate, LxAppUiEventResult, LxAppUiEventType};
 pub use error::EvalError;
 #[cfg(feature = "js-appservice")]
 pub use error::rong_error;
-pub use lifecycle::{
-    AppServiceEvent, AppServiceEventArgs, AppServiceEventReason, AppServiceEventSource,
-    PageLifecycleEvent,
-};
+pub use lifecycle::{AppServiceEvent, AppServiceEventReason, PageLifecycleEvent};
 pub use lingxia_platform::traits::ui::WindowChrome;
 pub use lingxia_surface;
 pub use lingxia_surface::{FloatDismiss, SurfaceInteraction};
@@ -163,7 +160,7 @@ pub use lxapp::{
     install_display_language_session_override, installed_lxapp_path, is_declared_icon_reference,
     is_dev_bundle_appid, is_dev_session, is_host_bundled_lxapp, is_public_network_address,
     is_pull_down_refresh_enabled, keep_responsive_for_development, list_lxapps, mark_lxapp_active,
-    navbar, next_surface_context_revision, notify_lxapp_host_visibility,
+    navbar, next_surface_context_revision, notify_host_seen, notify_lxapp_host_visibility,
     notify_lxapp_host_visibility_by_session, notify_page_host_visibility,
     notify_page_host_visibility_by_webtag, notify_page_instance, notify_page_instance_by_id,
     observe_display_language_state, observe_host_appearance, on_low_memory,
@@ -229,7 +226,7 @@ pub use provider::{
     register_lxapp_registry_provider, register_provider,
 };
 pub use startup::{
-    LxAppStartupOptions, Scene, append_page_query, parse_channel, parse_optional_channel,
+    LxAppStartupOptions, append_page_query, parse_channel, parse_optional_channel,
     parse_requested_channel,
 };
 pub use update::{

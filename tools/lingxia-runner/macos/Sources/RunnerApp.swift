@@ -842,7 +842,7 @@ public class RunnerApp {
     }
 
     private func resolveOpenPath(appId: String, requestedPath: String, sessionId: UInt64) -> String {
-        let created = createPageInstance(appId, requestedPath, sessionId, 0, "")
+        let created = createPageInstance(appId, requestedPath, sessionId, 0, "", false)
         guard created.ok else {
             os_log(
                 "Runner createPageInstance rejected appId=%@ session=%{public}llu error=%@",

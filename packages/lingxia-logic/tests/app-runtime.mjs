@@ -15,73 +15,70 @@ globalThis.LxAppSvc = class { constructor(app) { globalThis.app = app; } };
   return (script) => vm.runInContext(script, context);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-const link = `{ scene: 8003, url: 'https://x.example/showcase/detail?id=7', path: 'pages/home/index', query: { id: '7' } }`;
+const link = `{ request: { link: { url: 'https://x.example/showcase/detail?id=7', path: '', query: { id: '7' } }, page: null, params: { id: '7' } }, asked: null }`;
 
-// Cold: onOpen runs after onLaunch settles. Before the deadline its target is the first page,
-// which the host opens; nothing is navigated.
-{
-  const run = world();
-  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`globalThis.order = [];
-__registerApp({
-  async onLaunch() { order.push('launch'); await Promise.resolve(); order.push('launched'); },
-  onOpen(link) { order.push('open'); return { page: 'detail', params: { id: link.query.id } }; },
-});`);
-  run(`app.onLaunch({ ...${link}, launchDeadline: Date.now() + 60000 }).then((first) => { globalThis.first = first; })`);
-  await settle();
-  assert.deepEqual(json('order'), ['launch', 'launched', 'open']);
-  assert.deepEqual(json('first'), { page: 'detail', params: { id: '7' } });
-  assert.deepEqual(json('went'), []);
-}
-
-// Cold, past the deadline: the start page opens, and the target is navigated to once it shows.
-{
-  const run = world();
-  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`__registerApp({ onOpen(link) { return { page: 'detail', params: { id: link.query.id } }; } });`);
-  run(`app.onLaunch(${link}).then((first) => { globalThis.first = first; })`);
-  await settle();
-  assert.equal(json('first'), 'start');
-  assert.deepEqual(json('went'), []);
-  run(`app.onShow({})`);
-  await settle();
-  assert.deepEqual(json('went'), [{ page: 'detail', params: { id: '7' } }]);
-}
-
-// Warm: onOpen runs from onShow; a show without a link and an empty return navigate nowhere.
-{
-  const run = world();
-  const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
-  run(`globalThis.shows = 0;
-__registerApp({ onShow() { shows += 1; }, onOpen(link) { return link.query.id === '7' ? { tab: 'home' } : undefined; } });`);
-  run(`app.onShow({ reason: 'foreground' })`);
-  run(`app.onShow({ scene: 8003, url: 'https://x.example/', query: {} })`);
-  await settle();
-  assert.deepEqual(json('went'), []);
-  run(`app.onShow(${link})`);
-  await settle();
-  assert.deepEqual(json('went'), [{ tab: 'home' }]);
-  assert.equal(run('shows'), 3, 'the app hook still runs');
-}
-
-// onLaunch gets only `{ link }`; onShow gets the landing page's params, without the link fields.
+// onLaunch gets nothing and answers the start page; onOpen gets the frozen request.
 {
   const run = world();
   const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
   run(`globalThis.seen = [];
 __registerApp({
-  onLaunch(...args) { seen.push(['launch', args.length, Object.keys(args[0]), args[0].link.query.id]); },
-  onShow(args) { seen.push(['show', args]); },
-  onOpen() {},
-});`);
-  run(`app.onLaunch(${link})`);
+  async onLaunch(...args) { seen.push(args); return { page: 'onboarding' }; },
+  onOpen(...args) { seen.push(args, Object.isFrozen(args[0])); return { page: 'detail', reuse: true }; },
+});
+globalThis.wire = ${link}; globalThis.answers = [];
+Promise.all([app.onLaunch(), app.onOpen(wire)]).then((all) => answers.push(...all));`);
   await settle();
-  run(`app.onShow(${link})`);
+  assert.deepEqual(json('seen'), [[], [json('wire').request], true]);
+  assert.deepEqual(json('answers'), [{ page: 'onboarding' }, { page: 'detail', reuse: true }]);
+  assert.deepEqual(json('went'), [], 'the host opens them');
+}
+
+// The host has a target followed that is no page of the lxapp; a refusal is not only logged.
+{
+  const run = world();
+  run(`globalThis.failed = [];
+lx.nav.go = (to) => { went.push(to); if (to.app) return Promise.reject(new Error('not installed')); };
+__registerApp({ onError: ({ error, source }) => { failed.push(source.hook + ': ' + error.message); } });`);
+  run(`__lxFollow({ url: 'https://x.example' }, 'onOpen'); __lxFollow({ app: 'other' }, 'onOpen')`);
   await settle();
-  assert.deepEqual(json('seen'), [
-    ['launch', 1, ['link'], '7'],
-    ['show', { params: { id: '7' } }],
+  assert.deepEqual(JSON.parse(run('JSON.stringify(went)')), [{ url: 'https://x.example' }, { app: 'other' }]);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(failed)')), ['onOpen: not installed']);
+}
+
+// An answer that is none says which there are; nothing asked for opens.
+{
+  const run = world();
+  run(`globalThis.failed = []; globalThis.answers = [];
+__registerApp({
+  onLaunch: () => ({ app: 'other' }),
+  onOpen: ({ params }) => params.answer,
+  onError: ({ error, source }) => { failed.push(source.hook + ': ' + error.message); },
+});
+app.onLaunch().then((answer) => answers.push(answer));
+for (const answer of ['detail', true, { name: 'detail' }]) app.onOpen({ request: { params: { answer } } }).then((got) => answers.push(got));`);
+  await settle();
+  const target = "App.onOpen returns a target for lx.nav.go such as { page }, 'handled', or nothing; got";
+  assert.deepEqual(JSON.parse(run('JSON.stringify(failed)')).map((what) => what.replace(target, '…')).sort(), [
+    'onLaunch: App.onLaunch returns the start page, { page } or { tab }, or nothing; got {"app":"other"}',
+    'onOpen: … "detail"', 'onOpen: … true', 'onOpen: … {"name":"detail"}',
   ]);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(answers)')), [null, 'handled', 'handled', 'handled']);
+}
+
+// Params that JSON cannot hold are a failure too, never "nothing", which would open what was asked.
+{
+  const run = world();
+  run(`globalThis.failed = []; globalThis.answers = [];
+const cycle = {}; cycle.self = cycle;
+__registerApp({
+  onOpen: ({ params }) => ({ page: 'terms', params: params.cycle ? cycle : { user: 10n } }),
+  onError: ({ source }) => { failed.push(source.hook); },
+});
+for (const params of [{ cycle: true }, {}]) app.onOpen({ request: { params } }).then((got) => answers.push(got));`);
+  await settle();
+  assert.deepEqual(JSON.parse(run('JSON.stringify(answers)')), ['handled', 'handled']);
+  assert.deepEqual(JSON.parse(run('JSON.stringify(failed)')), ['onOpen', 'onOpen']);
 }
 
 // An App takes hooks only, and __registerDefinedApp checks the brand.
@@ -176,8 +173,9 @@ for (let i = 0; i < 25; i += 1) __LX_REPORT_FAILURE__({ error: new Error('e' + i
   const run = world();
   run(`globalThis.logged = []; console.error = (...args) => logged.push(args.map(String).join(' '));
 __registerApp({ onOpen() { throw new Error('bad link'); } });`);
-  run(`app.onShow({ scene: 8003, url: 'https://x.example/', path: 'p', query: {} })`);
+  run(`app.onOpen(${link}).then((answer) => { globalThis.answer = answer; })`);
   await settle();
+  assert.equal(run('answer'), 'handled', 'nothing asked for opens');
   const logged = JSON.parse(run('JSON.stringify(logged)'));
   assert.equal(logged.length, 1);
   console.error = realError;

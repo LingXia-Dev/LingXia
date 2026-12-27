@@ -25,6 +25,8 @@ Windows suites (`lint`, `runtime`, `distribution`). The full macOS workspace
 test remains advisory because of its existing environment-sensitive tests.
 Workspace Clippy covers all targets on both desktop platforms. Filtered Windows
 Rust tests use `scripts/ci/cargo-test-required.sh` so zero executed tests fail.
+`scripts/ci/test-programs.mjs` runs every program in a crate's `tests/` folder,
+on Linux and Windows; a new file needs no entry.
 
 Pull requests restore Rust caches from `main`. A manual `automation-windows`
 run also saves the Windows CLI binaries and the host's Rust dependency cache

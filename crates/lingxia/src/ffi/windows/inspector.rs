@@ -6,6 +6,7 @@
 //! geometry across close/reopen, and suppresses self-referential console logs.
 
 use crate::inspector::{InspectorSession, InspectorSurface};
+use lingxia_view_windows::lingxia_view::WebViewCommand;
 use lingxia_view_windows::lingxia_view::platform::HostChrome;
 use lingxia_view_windows::lingxia_view::scene::webview::WebViewMount;
 use lingxia_view_windows::lingxia_view::session::host::Failure;
@@ -116,7 +117,10 @@ impl InspectorSurface for WinInspectorSurface {
 struct InspectorShell;
 
 impl Shell for InspectorShell {
-    fn presented(&self, _: i64, _: u64) {}
+    // One connection for the window's life, and nothing waits for its first frame.
+    fn presented(&self, _: i64, _: u64) -> bool {
+        true
+    }
     fn logic(&self, token: i64, _: u64, messages: Vec<ToLogic>) {
         let session = ACTIVE_SESSION
             .lock()
@@ -164,6 +168,8 @@ impl Shell for InspectorShell {
     fn sync_webviews(&self, _: i64, _: &[WebViewMount]) {}
     fn picture_webviews(&self, _: i64, _: &[String], _: f32) {}
     fn exit_webview_fullscreen(&self, _: i64, _: &str) {}
+    // The Inspector's one page mounts no `<webview>`, so none of its commands arrive.
+    fn command_webview(&self, _: i64, _: &str, _: WebViewCommand) {}
     fn clear_webviews(&self, _: i64) {}
     fn can_pull_refresh(&self, _: i64) -> bool {
         false

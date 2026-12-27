@@ -167,6 +167,8 @@ pub use traits::{
     ))
 ))]
 pub use webview::headless_creation;
+#[cfg(feature = "test-support")]
+pub use webview::headless_process;
 pub use webview::{
     AppPageWebViewBuilder, BrowserTabWebViewBuilder, EmbeddedWebViewBuilder, ProxyActivation,
     ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebDocumentWebViewBuilder, WebTag, WebView,

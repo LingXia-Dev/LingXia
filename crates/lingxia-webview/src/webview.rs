@@ -421,10 +421,27 @@ pub fn headless_creation() -> impl Drop {
     Reset
 }
 
-/// Whether [`headless_creation`] holds this thread's creates.
-#[cfg(all(feature = "test-support", target_os = "windows"))]
+#[cfg(feature = "test-support")]
+static HEADLESS_PROCESS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// As [`headless_creation`] on every thread and for good: for a test whose runtime makes its
+/// pages on threads of its own. Apple holds creates in every test anyway.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub fn headless_process() {
+    HEADLESS_PROCESS.store(true, Ordering::SeqCst);
+}
+
+/// Whether [`headless_creation`] or [`headless_process`] holds this thread's creates.
+#[cfg(not(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+#[cfg(feature = "test-support")]
 pub(crate) fn creation_is_headless() -> bool {
-    HEADLESS.get()
+    HEADLESS.get() || HEADLESS_PROCESS.load(Ordering::SeqCst)
 }
 
 #[cfg(not(any(
@@ -444,7 +461,7 @@ impl WebViewInner {
     ) {
         let _webtag = WebTag::new(appid, path, session_id);
         #[cfg(feature = "test-support")]
-        if HEADLESS.get() {
+        if creation_is_headless() {
             return;
         }
         sender.fail(

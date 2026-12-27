@@ -206,10 +206,11 @@ URL normalisation unifies scheme and host case, default ports and the empty
 path. Query and fragment are part of the key. One implementation serves every
 platform.
 
-A reused instance keeps its launch parameters. A new `page` or `params` on a
-reused lxapp reaches its Logic as App `onShow` (`reason: 'switchBack'`, with
-`path` and `query`); its page stack is kept and its launch lifecycle does not
-run again. Other follow-up data goes by messaging.
+A new `page` or `params` on a reused lxapp is asked of its App `onOpen`, and
+the page then opens in the stack it has, in the role it has: never as a second
+instance. Its launch lifecycle does not run again. A declared start page asks
+nothing (`LxAppStartupOptions::start_only`). Other follow-up data goes by
+messaging.
 
 ### 2.3 Open pipeline
 
@@ -294,8 +295,7 @@ moved.
   in the role it has. It never puts back the declared role over one the user
   chose by dragging.
 - A notification or menu target naming an lxapp docked as an aside shows that
-  aside and delivers `page` / `params` as App `onShow`; it does not fail for
-  want of the main.
+  aside and opens the page there; it does not fail for want of the main.
 - An lxapp live only inside another surface's app navigation, or on another
   channel than the one asked for, cannot move: `E_INVALID_STATE` with
   `appOpenInOtherRole`.

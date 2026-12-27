@@ -1660,7 +1660,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             return
         }
 
-        let created = createPageInstance(homeLxAppId, "", sessionId, 0, "")
+        let created = createPageInstance(homeLxAppId, "", sessionId, 0, "", false)
         let resolvedPath = created.resolved_path.toString()
         let createError = created.error.toString()
         guard created.ok, !resolvedPath.isEmpty else {
@@ -1735,7 +1735,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         viewController.updateSessionId(sessionId)
 
         if isNewViewController {
-            let created = createPageInstance(appId, pathForOpen, sessionId, 0, "")
+            let created = createPageInstance(appId, pathForOpen, sessionId, 0, "", false)
             let resolvedPath = created.resolved_path.toString()
             let createError = created.error.toString()
             if !created.ok || resolvedPath.isEmpty {
@@ -1972,7 +1972,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         let existing = peekExistingPage(for: appId)
         if !existing.path.isEmpty { return existing }
         guard let sessionId = resolvedSessionId(for: appId) else { return nil }
-        let created = createPageInstance(appId, "", sessionId, 0, "")
+        let created = createPageInstance(appId, "", sessionId, 0, "", false)
         let resolvedPath = created.resolved_path.toString()
         guard created.ok, !resolvedPath.isEmpty else {
             os_log(
