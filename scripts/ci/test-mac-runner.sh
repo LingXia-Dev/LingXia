@@ -682,9 +682,13 @@ sandbox refused udp 192.0.2.1 53
 sandbox open tcp 192.0.2.1 443
 for address in 127.0.0.1 0.0.0.0 ::1 ::; do sandbox refused bind "$address" 5037; done
 for service in com.apple.CoreSimulator.CoreSimulatorService com.apple.xpc.smd com.apple.backgroundtaskmanagement \
-  com.apple.SecurityServer com.apple.securityd.xpc; do
+  com.apple.securityd.xpc; do
   sandbox refused mach "$service"
 done
+# The runner's TLS needs it; the Mac's keychain stays shut all the same.
+sandbox open mach com.apple.SecurityServer
+[[ -r /Library/Keychains/System.keychain ]] || fail "no keychain of the Mac to try"
+boxed /bin/cat /Library/Keychains/System.keychain >/dev/null 2>&1 && fail "the sandbox: a job reads the Mac's keychain"
 sandbox open mach com.apple.system.opendirectoryd.libinfo
 
 echo "mac runner ok"

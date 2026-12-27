@@ -85,12 +85,16 @@ jobs:
       control_security: ${{ steps.compute.outputs.control_security }}
       release_tooling: ${{ steps.filter.outputs.release_tooling }}
       dependencies: ${{ steps.filter.outputs.dependencies }}
+      rust_source: ${{ steps.filter.outputs.rust_source }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
+            rust_source:
+              - '**/*.rs'
+              - 'rust-toolchain*'
             core:
               - 'crates/**'
               - 'Cargo.toml'
@@ -150,7 +154,6 @@ jobs:
               - 'scripts/ci/control-security-gates.sh'
               - 'scripts/ci/test-control-security-gates.sh'
               - 'scripts/ci/test-programs.mjs'
-              - '.github/workflows/ci.yml'
             webview_harmony:
               - 'crates/lingxia-webview/src/harmony/**'
             sdk_release:
@@ -375,6 +378,13 @@ jobs:
           # On a release/* PR, every gating + advisory job runs regardless of
           # which paths actually changed.
           rel="$IS_RELEASE"
+          # A change to CI itself starts no build on a push to a pull request: its own checks run
+          # there, everything else on main or with the `full-ci` label.
+          tier=$(bash scripts/ci/ci-tier.sh)
+          if [[ "$tier" == "full=false" ]]; then
+            CI_F=false
+            AUTOMATION_CI=false
+          fi
           # Anything that touches the rust build, the CLI, the embedded web
           # runtime, or CI config rebuilds everything downstream.
           rust=$(any "$rel" "$CI_F" "$CORE" "$CLI" "$WEB_RT")
@@ -488,7 +498,6 @@ jobs:
           if [[ "$rust" == "true" ]]; then
             rust_test=$(any "$rel" "$IS_MAIN_PUSH")
           fi
-          tier=$(bash scripts/ci/ci-tier.sh)
           if [[ "$tier" == "full=false" ]]; then
             ios=false
             macos=false
@@ -543,8 +552,10 @@ jobs:
       - run: bash scripts/ci/test-mac-runner.sh
 
   fmt:
-    # Beside `changes` and never skipped: the macOS and Windows jobs wait for it, and a skipped
-    # job would skip everything after it.
+    # Never skipped in a full run: the macOS and Windows jobs wait for it, and a skipped job would
+    # skip everything after it.
+    needs: changes
+    if: ${{ needs.changes.outputs.full == 'true' || needs.changes.outputs.rust_source == 'true' }}
     name: Format
     runs-on: ubuntu-latest
     timeout-minutes: 10
