@@ -172,6 +172,9 @@ const MENU_LABELS: Resource[] = [$r('app.string.lx_text_menu_cut'), $r('app.stri
 /** Text menu height and its gap to the selection, vp. */
 const MENU_HEIGHT = 40;
 const MENU_GAP = 8;
+/** To the page's sides, vp: the side panel's divider reaches this far over the page, and a paste
+ *  button under it is refused. */
+const MENU_SIDE = 12;
 const PASTE = 'paste';
 
 enum PastePlace {
@@ -914,7 +917,8 @@ export struct GpuPage {
     const x = menu.anchor[0], y = menu.anchor[1], width = menu.anchor[2], height = menu.anchor[3];
     const top = px2vp(this.chromeInsets[0]);
     const above = y - MENU_GAP - MENU_HEIGHT;
-    const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, 8), Math.max(this.pageWidth - this.menuWidth - 8, 8));
+    const left = Math.min(Math.max(x + width / 2 - this.menuWidth / 2, MENU_SIDE),
+      Math.max(this.pageWidth - this.menuWidth - MENU_SIDE, MENU_SIDE));
     const below = y + height + MENU_GAP;
     const fits = below + MENU_HEIGHT <= this.openBottom();
     return { x: left, y: above >= top ? above : fits ? below : top + MENU_GAP };
