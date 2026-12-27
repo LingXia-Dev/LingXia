@@ -1669,6 +1669,7 @@ impl<A: PlatformAdapter> Inner<A> {
             self.uncover_by_frame(snapshot.width, snapshot.height);
         }
         self.sync_webviews_on_present(&snapshot);
+        self.videos_on_present();
         // A skeleton (`aria-busy` on the root) is not what a first visit opens on.
         let busy = snapshot
             .frame

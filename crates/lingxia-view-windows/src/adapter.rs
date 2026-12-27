@@ -59,6 +59,8 @@ pub struct WindowsAdapter {
     /// Display frames keep coming for a playing video's new frames.
     ticking: Arc<AtomicBool>,
     pub(crate) target: Mutex<Target>,
+    /// The window asked for a presenter.
+    pub(crate) asked_gpu: AtomicBool,
     pub(crate) cpu_frame: Mutex<Option<CpuFrame>>,
     /// The page waits for its first frame, and a host may keep its window hidden until then: a
     /// CPU frame kept for that window counts. Later ones do not, or an animation would draw on
@@ -106,6 +108,7 @@ impl WindowsAdapter {
             ticking: Default::default(),
             // CPU frames until the window attaches a presenter.
             target: Mutex::new(Target::Unavailable),
+            asked_gpu: AtomicBool::new(false),
             cpu_frame: Mutex::new(None),
             first_due: AtomicBool::new(true),
             images: Mutex::new(HashMap::new()),
@@ -822,6 +825,11 @@ impl HostEvents for WindowsAdapter {
     }
     fn debug(&self, message: &str) {
         log::debug!(target: "lingxia_view", "{message}");
+    }
+    fn shows_video(&self) -> bool {
+        // A frame before the window asked for the GPU says nothing about it.
+        *self.target.lock().unwrap_or_else(|p| p.into_inner()) != Target::Unavailable
+            || !self.asked_gpu.load(Ordering::Acquire)
     }
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
         // A web view shows through the page's frames only where they compose over it.

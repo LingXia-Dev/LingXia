@@ -127,6 +127,8 @@ struct Fake {
     defer: std::sync::atomic::AtomicBool,
     /// The window around the page is hidden, which the host was not told.
     window_gone: std::sync::atomic::AtomicBool,
+    /// The page has no way to show a video.
+    no_video: std::sync::atomic::AtomicBool,
     /// A held reveal keeps the outgoing page on screen, as the Windows host does.
     holds_outgoing: std::sync::atomic::AtomicBool,
     /// Simulated worker and UI-thread costs; frames present only once ready.
@@ -457,6 +459,9 @@ impl HostEvents for Fake {
         let presented = log.presented.len();
         log.chrome.push((presented, *chrome));
     }
+    fn shows_video(&self) -> bool {
+        !self.no_video.load(std::sync::atomic::Ordering::Acquire)
+    }
     fn sync_webviews(&self, mounts: &[crate::scene::webview::WebViewMount]) {
         self.main().webviews.push(mounts.to_vec());
     }
@@ -527,6 +532,7 @@ impl Platform {
                 pending: Default::default(),
                 defer: Default::default(),
                 window_gone: Default::default(),
+                no_video: Default::default(),
                 holds_outgoing: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
@@ -5323,6 +5329,29 @@ fn a_frame_drawn_while_hidden_keeps_no_more_memory_than_hiding_left() {
             "in the window: {reached_the_window}"
         );
     }
+}
+
+#[test]
+fn a_page_that_cannot_show_a_video_hears_that_it_failed_until_it_can() {
+    let worker = ViewWorker::spawn("test-video-unshown").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = "function render(){const clip=useVideo();const heard=useLocal(0);\
+        return h('view',{},h('video',{player:clip,src:'a.mp4',style:{width:16,height:9},onError:()=>heard.set(heard.value+1)}),\
+        h('text',{},`${heard.value} ${clip.error?.message.includes('graphics card')?`${clip.error.code} ${clip.error.recoverable}`:'open'}`))}";
+    let host = platform.host(&worker, &source(page), false);
+    let no_video = &host.adapter().no_video;
+    no_video.store(true, std::sync::atomic::Ordering::Release);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let shown = || host.adapter().log.lock().unwrap().presented.last().unwrap()[0].clone();
+    assert_eq!(shown(), "1 E_NOT_SUPPORTED false");
+    host.redraw();
+    platform.settle(&[&host]);
+    assert_eq!(shown(), "1 E_NOT_SUPPORTED false", "told once");
+    no_video.store(false, std::sync::atomic::Ordering::Release);
+    host.redraw();
+    platform.settle(&[&host]);
+    assert!(shown().ends_with("open"), "{}", shown());
 }
 
 /// A page whose target refuses frames: `style` is its one box's.
