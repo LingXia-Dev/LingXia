@@ -32,9 +32,14 @@ pub(crate) use zeroed::create_page_texture;
 pub use zeroed::create_texture;
 
 static SOFTWARE_ADAPTER: AtomicBool = AtomicBool::new(false);
+static VIRTUAL_ADAPTER: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn is_software_adapter() -> bool {
     SOFTWARE_ADAPTER.load(Ordering::Relaxed)
+}
+
+pub(crate) fn is_virtual_adapter() -> bool {
+    VIRTUAL_ADAPTER.load(Ordering::Relaxed)
 }
 
 /// Device domain shared by related surfaces; page caches remain presenter-owned.
@@ -899,6 +904,10 @@ impl Presenter {
             || info.name.contains("Microsoft Basic Render Driver");
         if software {
             SOFTWARE_ADAPTER.store(true, Ordering::Relaxed);
+        }
+        // A macOS guest draws on the "Apple Paravirtual device".
+        if info.name.contains("Paravirtual") {
+            VIRTUAL_ADAPTER.store(true, Ordering::Relaxed);
         }
         let adapter = adapter_record(&info);
         let backend = match info.backend {

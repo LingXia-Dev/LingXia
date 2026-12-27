@@ -51,6 +51,18 @@ pub fn is_software_gpu() -> bool {
     }
 }
 
+/// Whether the active GPU is one a virtual machine shares with its host (macOS guests).
+pub(crate) fn is_virtual_gpu() -> bool {
+    #[cfg(feature = "gpu")]
+    {
+        gpu::is_virtual_adapter()
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        false
+    }
+}
+
 /// Player `key`'s box is laid out `height` points tall.
 pub(crate) fn video_layout(key: &str, height: f32) {
     video::lay_out(key, height);
