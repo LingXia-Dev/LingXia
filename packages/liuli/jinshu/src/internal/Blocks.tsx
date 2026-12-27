@@ -401,7 +401,8 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
 /**
  * Real playback observation for a `<video>` (video and audio blocks): each played stretch is reported
  * once it ends (pause, end, seek, rate change), `seek: 'played-only'` snaps a forward seek back to the
- * furthest point already played (from `resumeMedia` on), `maxRate` clamps the rate, and `resumeMedia`
+ * furthest point already played (from `resumeMedia` on), `seek: 'none'` snaps any seek back but a start
+ * over, `maxRate` clamps the rate, and `resumeMedia`
  * seeks on first metadata.
  */
 function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderContext, player: ReturnType<typeof useVideo>, policy: MediaPolicy | undefined, knownDurationMs?: number) {
@@ -411,6 +412,10 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
   const segStartMs = useLocal<number | null>(null);
   const maxPlayedMs = useLocal(fromResume?.playedMs ?? 0);
   const lastMs = useLocal(0);
+  // The update before the last one: a landed seek is told right after its own update.
+  const beforeMs = useLocal(0);
+  // Under `seek: 'none'`, where this tracker itself sends the player.
+  const aimMs = useLocal<number | null>(null);
   const resumed = useLocal(false);
   const durationMs = knownDurationMs ?? (player.duration !== null ? Math.round(player.duration * 1000) : 0);
 
@@ -421,6 +426,18 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
     ctx.onPlayedSegment?.(blockId, src, [Math.round(start), Math.round(endMs)], durationMs || Math.round(endMs), player.playbackRate || 1, ended, at);
   };
 
+  // Mid-seek the player's clock already reads as the target, which was not watched.
+  const watchedMs = () => (player.seeking ? lastMs.value : player.currentTime * 1000);
+
+  // Where a seek that landed at `ms`, coming from `from`, has to go: null where it may stay.
+  const sendBack = (ms: number, from: number): number | null => {
+    if (policy?.seek === 'played-only') return ms > maxPlayedMs.value + 1000 ? maxPlayedMs.value : null;
+    // Playing again from the start is not seeking.
+    if (policy?.seek !== 'none' || ms < 1000) return null;
+    const to = aimMs.value ?? from;
+    return Math.abs(ms - to) > 1000 ? to : null;
+  };
+
   return {
     maxPlayedMs: maxPlayedMs.value,
     durationMs,
@@ -429,28 +446,38 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
         const at = fromResume?.positionMs;
         if (!resumed.value && at !== undefined && at > 0) {
           resumed.set(true);
+          aimMs.set(at);
           void player.seek(at / 1000);
         }
       },
-      onPlay: () => segStartMs.set(player.currentTime * 1000),
+      onPlay: () => segStartMs.set(watchedMs()),
       onTimeUpdate: (e: VideoTimeEvent) => {
         const ms = e.currentTime * 1000;
         // Played means reached from the previous update: a jump past it is a seek, not watching.
         const playedOn = ms - lastMs.value < 2000;
+        beforeMs.set(lastMs.value);
         lastMs.set(ms);
         if (segStartMs.value === null && !player.paused) segStartMs.set(ms);
-        if (ms > maxPlayedMs.value && (playedOn || policy?.seek !== 'played-only')) maxPlayedMs.set(ms);
+        if (ms > maxPlayedMs.value && (playedOn || (policy?.seek ?? 'any') === 'any')) maxPlayedMs.set(ms);
       },
-      onPause: (e: VideoPauseEvent) => closeSegment(e.timeStamp, player.currentTime * 1000),
-      onEnded: (e: VideoEvent) => closeSegment(e.timeStamp, durationMs || player.currentTime * 1000, true),
+      onPause: (e: VideoPauseEvent) => closeSegment(e.timeStamp, watchedMs()),
+      // Sent back from the end, it has not been watched to it.
+      onEnded: (e: VideoEvent) => {
+        if (player.seeking) closeSegment(e.timeStamp, watchedMs());
+        else closeSegment(e.timeStamp, durationMs || player.currentTime * 1000, true);
+      },
       onSeeked: (e: VideoTimeEvent) => {
         const ms = e.currentTime * 1000;
-        if (policy?.seek === 'none' || (policy?.seek === 'played-only' && ms > maxPlayedMs.value + 1000)) {
-          void player.seek(maxPlayedMs.value / 1000);
+        const from = beforeMs.value;
+        const back = sendBack(ms, from);
+        aimMs.set(back);
+        if (back !== null) {
+          // It goes on from where it was, as if it had not left.
+          lastMs.set(from);
+          void player.seek(back / 1000);
           return;
         }
-        closeSegment(e.timeStamp, lastMs.value);
-        lastMs.set(ms);
+        closeSegment(e.timeStamp, from);
         if (!player.paused) segStartMs.set(ms);
       },
       onRateChange: (e: RateChangeEvent) => {
@@ -458,8 +485,8 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
           void player.setPlaybackRate(policy.maxRate);
           return;
         }
-        closeSegment(e.timeStamp, player.currentTime * 1000);
-        if (!player.paused) segStartMs.set(player.currentTime * 1000);
+        closeSegment(e.timeStamp, watchedMs());
+        if (!player.paused) segStartMs.set(watchedMs());
       },
     },
   };

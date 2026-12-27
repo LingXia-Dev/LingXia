@@ -263,6 +263,48 @@ export function render() {
   assert.equal(loose.queryAll(node => node.testId === 'c-video-v1-controls-rate-2').length, 0);
 });
 
+test('Course: with seek none, a seek goes back once, and resuming and playing again stay', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const sent = [];
+  const screen = await renderPage(linked => `${pageImports(linked)}
+const doc = createDocument({ blocks: [video('https://example.com/a.mp4', { durationMs: 60_000, seek: 'none', id: 'v1' })] });
+const resume = { blocks: {}, media: { v1: { src: 'https://example.com/a.mp4', played: [[0, 30000]], positionMs: 20000, durationMs: 60_000 } } };
+export function render() {
+  const log = useLocal('');
+  return <page>
+    <JinshuView doc={doc} resume={resume} onObserve={events => log.set(log.value + events.filter(e => e.kind === 'played').map(e => JSON.stringify(e.range)).join('\\n') + '\\n')} />
+    <text data-testid="log">{log.value}</text>
+  </page>;
+}
+`);
+  screen.host.__lingxiaVideoCommand = (_, op, value) => { if (op === 'seek') sent.push(value); return ''; };
+  const status = { loadState: 'ready', currentTime: 0, duration: 60, paused: false, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+  const report = (state, ...types) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, ...state }, types.map(type => ({ type, currentTime: state.currentTime })));
+  const tell = (currentTime, ...types) => report({ currentTime }, ...types);
+  const landed = at => tell(at, 'timeupdate', 'seeked');
+  const taken = () => sent.splice(0);
+
+  tell(0, 'loadedmetadata');
+  assert.deepEqual(taken(), [20], 'on where the reader was');
+  landed(20);
+  assert.deepEqual(taken(), [], 'the place it resumes at is not sent back');
+  for (let at = 20.5; at <= 23; at += 0.5) tell(at, 'timeupdate');
+  report({ currentTime: 40, seeking: true });
+  landed(40);
+  assert.deepEqual(taken(), [23], 'a media key took it away');
+  landed(23);
+  assert.deepEqual(taken(), [], 'and that is the end of it');
+  tell(23.5, 'timeupdate');
+  report({ currentTime: 60, paused: true, ended: true }, 'timeupdate', 'seeked', 'pause', 'ended');
+  assert.deepEqual(taken(), [23.5], 'also from the end');
+  landed(23.5);
+  landed(0);
+  assert.deepEqual(taken(), [], 'playing again from the start');
+  const ranges = textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line));
+  assert.deepEqual(ranges, [[20000, 23000], [23000, 23500]], 'the part jumped over was not watched');
+});
+
 // The reader on a live source, through the same channel messages Logic sends.
 const live = async (source, { props = '', env } = {}) => {
   const { renderPage } = await import('../testing/harness.mjs');
