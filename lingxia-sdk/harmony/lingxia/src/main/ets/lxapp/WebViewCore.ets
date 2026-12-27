@@ -64,6 +64,7 @@ export interface ProfileRules {
   clearsSharedData: boolean;
   siteStorage: boolean;
   scrollbars: boolean;
+  whiteGround: boolean;
   provenDocumentBinding: boolean;
 }
 
@@ -131,6 +132,7 @@ interface RawProfileRules {
   clears_shared_data?: boolean;
   site_storage?: boolean;
   scrollbars?: boolean;
+  white_ground?: boolean;
   proven_document_binding?: boolean;
 }
 
@@ -234,6 +236,7 @@ function unconfiguredOptions(): EffectiveWebViewCreateOptions {
     clearsSharedData: false,
     siteStorage: false,
     scrollbars: false,
+    whiteGround: false,
     provenDocumentBinding: false
   };
   return {
@@ -263,6 +266,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
   const clearsSharedData = raw.clears_shared_data;
   const siteStorage = raw.site_storage;
   const scrollbars = raw.scrollbars;
+  const whiteGround = raw.white_ground;
   const provenDocumentBinding = raw.proven_document_binding;
   if (typeof embedMailbox !== 'boolean'
     || typeof nativeComponentBridge !== 'boolean'
@@ -274,6 +278,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     || typeof clearsSharedData !== 'boolean'
     || typeof siteStorage !== 'boolean'
     || typeof scrollbars !== 'boolean'
+    || typeof whiteGround !== 'boolean'
     || typeof provenDocumentBinding !== 'boolean') {
     return undefined;
   }
@@ -288,6 +293,7 @@ function decodeProfileRules(raw?: RawProfileRules): ProfileRules | undefined {
     clearsSharedData,
     siteStorage,
     scrollbars,
+    whiteGround,
     provenDocumentBinding
   };
   return rules;

@@ -6,6 +6,11 @@ import { common, ConfigurationConstant } from '@kit.AbilityKit';
 import { LxApp } from './LxApp';
 import { Lingxia } from '../app/Lingxia';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { BLANK_PAGE, WebFirstPages } from './WebFirstPage';
+import { hasPaintedDocument } from './WebGround';
+import { AdmittedDialog, admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
+import { webViewAnswers, WebPermissions } from './WebPermissions';
+import { showWebTargetMenu } from './WebTargetMenu';
 import { requestWebFileChooser } from './WebFileChooserBridge';
 import { StatusBarArbiter } from './StatusBarArbiter';
 import { HostPalette } from './HostRole';
@@ -577,6 +582,8 @@ export struct LxAppBrowser {
   @State private tabEntries: Array<BrowserTabEntry> = [];
   @State private activeTabId: string = '';
   @State private visibleTabId: string = '';
+  /** The tabs, by `entryKey`, a web document has painted in: what it leaves unpainted is white. */
+  @State private tabsOnWhite: Array<string> = [];
   @State private url: string = '';
   @State private addressText: string = '';
   @State private addressEditing: boolean = false;
@@ -988,6 +995,22 @@ export struct LxAppBrowser {
     return null;
   }
 
+  private entryKey(entry: BrowserTabEntry): string {
+    return `${entry.tabId}@${entry.nativeGeneration}`;
+  }
+
+  private layOnWhite(entry: BrowserTabEntry, paints: boolean = false): void {
+    const key = this.entryKey(entry);
+    if (this.tabsOnWhite.includes(key)) {
+      return;
+    }
+    hasPaintedDocument(entry.controller, paints).then((painted: boolean) => {
+      if (painted && !this.tabsOnWhite.includes(key)) {
+        this.tabsOnWhite = [...this.tabsOnWhite, key];
+      }
+    });
+  }
+
   private clearAttachRetryTimer(): void {
     if (this.attachRetryTimerId !== null) {
       clearTimeout(this.attachRetryTimerId);
@@ -999,6 +1022,7 @@ export struct LxAppBrowser {
     this.tabEntries = [];
     this.activeTabId = '';
     this.visibleTabId = '';
+    this.tabsOnWhite = [];
     this.url = '';
     this.addressText = '';
     this.addressEditing = false;
@@ -1027,7 +1051,7 @@ export struct LxAppBrowser {
           Stack() {
             ForEach(this.tabEntries, (entry: BrowserTabEntry) => {
               this.TabWeb(entry)
-            }, (entry: BrowserTabEntry) => `${entry.tabId}@${entry.nativeGeneration}`)
+            }, (entry: BrowserTabEntry) => this.entryKey(entry))
             if (this.startGpuPage !== undefined) {
               GpuPage({
                 page: this.startGpuPage,
@@ -1083,7 +1107,7 @@ export struct LxAppBrowser {
       // style stay as authored rather than being force-inverted.
       .darkMode(this.appearanceDark ? WebDarkMode.On : WebDarkMode.Off)
       .forceDarkAccess(false)
-      .backgroundColor(this.colors().canvas)
+      .backgroundColor(this.tabsOnWhite.includes(this.entryKey(entry)) ? Color.White : this.colors().canvas)
       .visibility(this.isVisible && !this.startShown && entry.tabId === (this.visibleTabId || this.activeTabId) ? Visibility.Visible : Visibility.Hidden)
       .hitTestBehavior(this.isVisible ? HitTestMode.Default : HitTestMode.None)
       // Observe-only: the first touch marks the tab as user-interacted for
@@ -1206,7 +1230,11 @@ export struct LxAppBrowser {
           this.pageEpochs.delete(entry.webTag);
         }
       })
-      .onPageVisible(() => {
+      .onFirstContentfulPaint(() => this.layOnWhite(entry, true))
+      .onPageVisible((event) => {
+        if (this.firstPages.shows(entry.controller, event.url)) {
+          return;
+        }
         WebViewManager.documentCommit(
           entry.webTag,
           entry.controller,
@@ -1215,6 +1243,7 @@ export struct LxAppBrowser {
         );
       })
       .onPageEnd((event) => {
+        this.layOnWhite(entry);
         WebViewManager.pageEnd(
           entry.webTag,
           entry.controller,
@@ -1234,6 +1263,7 @@ export struct LxAppBrowser {
         WebViewManager.renderExited(entry.webTag, entry.controller);
       })
       .onProgressChange((event) => {
+        this.layOnWhite(entry);
         if (event && event.newProgress > 30) {
           this.pushWebViewState(entry);
           if (entry.tabId === this.activeTabId) {

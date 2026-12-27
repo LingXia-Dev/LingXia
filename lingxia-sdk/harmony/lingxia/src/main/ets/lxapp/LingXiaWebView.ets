@@ -34,8 +34,11 @@ import {
 import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
 import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
-import { OpenWebJsDialog, WebJsDialogContent, WebJsDialogPanel } from './WebJsDialog';
+import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
+import { hasPaintedDocument } from './WebGround';
+import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { holdsParsedDocument } from './WebGround';
 import { NativeComponentEmbedManager } from './NativeComponents/NativeComponentEmbed';
 import { setEmbedController, teardownEmbedManager } from './NativeComponents/NativeBridgeInternal';
 import { LxLog } from '../app/LxLog';
@@ -236,11 +239,19 @@ export struct LingXiaWebView {
   private personActs: PersonActs = new PersonActs();
   // Progress below its end was reported since the last top-level load set out.
   private loadingSeen: boolean = false
-  private jsDialogs: Set<OpenWebJsDialog> = new Set()
-  // The compiler ties a dialog to its panel only through a member it is assigned to.
-  private jsDialogController: CustomDialogController | null = null
-  private dismissJsDialogs: () => void = () => {
-    Array.from(this.jsDialogs).forEach((dialog: OpenWebJsDialog) => dialog.finish(false, ''));
+  // A web document has loaded, so what it leaves unpainted is white.
+  @State private onWhite: boolean = false
+  private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string) =>
+    admitWebViewDialog(webTag, this.controller, frameUrl))
+  private dismissJsDialogs: () => void = () => this.jsDialogs.dismiss()
+  private permissions: WebPermissions = new WebPermissions(
+    this.jsDialogs,
+    (key: string) => localizedString(getContext(this).resourceManager, key),
+    webViewAnswers((webTag: string) => WebViewManager.getGenerationForController(webTag, this.controller) ?? '')
+  )
+
+  private sightChanged(): void {
+    this.jsDialogs.sees(this.webTag, this.inSight);
   }
 
   aboutToAppear() {
@@ -368,6 +379,17 @@ export struct LingXiaWebView {
   private withoutFragment(url: string): string {
     const hash = url.indexOf('#');
     return hash < 0 ? url : url.substring(0, hash);
+  }
+
+  private layOnWhite(paints: boolean = false): void {
+    if (this.onWhite || !this.rules().whiteGround) {
+      return;
+    }
+    hasPaintedDocument(this.controller, paints).then((painted: boolean) => {
+      if (painted) {
+        this.onWhite = true;
+      }
+    });
   }
 
   private commitDocument(url: string): void {
@@ -595,6 +617,7 @@ export struct LingXiaWebView {
         WebViewManager.loadingEnded(this.webTag, this.controller);
       })
       .onProgressChange((event) => {
+        this.layOnWhite();
         // ArkWeb reports a load it gave up nowhere but here: its progress reaches the end.
         if ((event?.newProgress ?? 100) < 100) {
           this.loadingSeen = true;
@@ -613,6 +636,7 @@ export struct LingXiaWebView {
           event?.url ?? ''
         );
       })
+      .onFirstContentfulPaint(() => this.layOnWhite(true))
       .onPageVisible(() => {
         // Commit with the URL this begin reported: native matches a commit
         // against it exactly. After loadData ArkWeb can report the begin under
@@ -630,6 +654,7 @@ export struct LingXiaWebView {
         this.pushWebViewState();
       })
       .onPageEnd((event) => {
+        this.layOnWhite();
         // lxapp fallback when ArkWeb never delivers onPageVisible, for the
         // document this begin started only: not after a main-frame error, not
         // about:blank, and not an end that names another URL (a late end for a
@@ -758,7 +783,7 @@ export struct LingXiaWebView {
       .mixedMode(MixedMode.None)
       // Transparent keeps the light-container behavior; a dark lxapp must
       // paint its own canvas or the container bleeds white before first paint.
-      .backgroundColor(this.appearanceDark ? '#1C1C1E' : Color.Transparent)
+      .backgroundColor(this.onWhite ? Color.White : this.appearanceDark ? '#1C1C1E' : Color.Transparent)
       .visibility(this.renderVisibility)
       .margin(this.renderMargin)
       .width(this.renderWidth)
