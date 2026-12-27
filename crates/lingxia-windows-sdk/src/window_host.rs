@@ -1689,6 +1689,9 @@ fn present_floating_overlay(webtag: &WebTag, layout: FloatingOverlayLayout) -> S
         // Its page was still hidden when the window was activated, and hidden it takes no focus.
         focus_webview_content(webtag.key());
     }
+    if known.is_none() && !waiting {
+        cover::give_page_the_keyboard(hwnd, webtag.key());
+    }
     Ok(())
 }
 

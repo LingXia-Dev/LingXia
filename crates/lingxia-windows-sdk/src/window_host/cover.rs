@@ -6,7 +6,7 @@ mod rules;
 use super::*;
 use rules::{Edges, Float};
 use std::time::Duration;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, SetActiveWindow};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus, SetActiveWindow};
 
 thread_local! {
     /// A caption drag runs its own message loop here; activating another window would end it.
@@ -231,6 +231,23 @@ pub(super) fn activate(window: HWND) {
             let _ = SetActiveWindow(window);
         }
     }
+}
+
+/// The page of a float that was just opened hears the keys without a click into it.
+pub(super) fn give_page_the_keyboard(window: HWND, webtag_key: &str) {
+    let window = hwnd_handle(window);
+    let key = webtag_key.to_string();
+    let _ = post_to_window_thread(
+        window,
+        Box::new(move || {
+            let (foreground, focus) =
+                unsafe { (WindowsAndMessaging::GetForegroundWindow(), GetFocus()) };
+            let focus = (!focus.is_invalid()).then(|| hwnd_handle(focus));
+            if rules::page_takes_keyboard(window, hwnd_handle(foreground), focus) {
+                focus_webview_content(&key);
+            }
+        }),
+    );
 }
 
 /// Runs `work` on the thread of `host`'s windows and waits for it; false when it has not

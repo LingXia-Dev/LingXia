@@ -36,6 +36,11 @@ const RECORDER: &str = r#"(() => {
     Object.defineProperty(window, '__LingXiaEscapeUnused', { value: ask });
 })();"#;
 
+/// Before its first page has come a view shows a blank one without the recorder, which has no use
+/// for a key.
+const QUESTION: &str = "window.__LingXiaEscapeUnused ? window.__LingXiaEscapeUnused() \
+    : location.href === 'about:blank'";
+
 pub(crate) fn install_escape_recorder(webview: &ICoreWebView2) -> StdResult<()> {
     let webview = webview.clone();
     AddScriptToExecuteOnDocumentCreatedCompletedHandler::wait_for_async_operation(
@@ -70,7 +75,7 @@ pub(crate) fn ask_about_escape(
             Ok(())
         }));
     let params = serde_json::json!({
-        "expression": "window.__LingXiaEscapeUnused ? window.__LingXiaEscapeUnused() : false",
+        "expression": QUESTION,
         "awaitPromise": true,
         "returnByValue": true,
     })

@@ -96,6 +96,12 @@ pub(super) fn closed_by_escape(floats: &[Float]) -> Option<isize> {
     (front.dismiss || front.document).then_some(front.window)
 }
 
+/// Whether the page of the float `window` gets the keyboard as it opens: only in the window the
+/// user is in, and not from a field in it that has the `focus` already.
+pub(super) fn page_takes_keyboard(window: isize, foreground: isize, focus: Option<isize>) -> bool {
+    foreground == window && focus.is_none_or(|focus| focus == window)
+}
+
 /// Who gets the keyboard once a float is out of `floats`: the window that had it `before`, when
 /// it is still there to take it, else the topmost float, else the host.
 pub(super) fn after_closing(floats: &[Float], host: isize, before: Option<isize>) -> isize {
@@ -277,6 +283,16 @@ mod tests {
         let older = [modal(2), cover(3)];
         assert!(is_behind(&older, HOST, 2) && !is_behind(&older, HOST, 3));
         assert!(!is_behind(&[modal(2)], HOST, HOST), "the shell stays live");
+    }
+
+    #[test]
+    fn a_float_that_opens_in_front_gives_its_page_the_keyboard() {
+        let (window, field, other_program) = (2, 7, 99);
+        assert!(page_takes_keyboard(window, window, Some(window)));
+        assert!(page_takes_keyboard(window, window, None));
+        assert!(!page_takes_keyboard(window, window, Some(field)));
+        assert!(!page_takes_keyboard(window, HOST, Some(HOST)));
+        assert!(!page_takes_keyboard(window, other_program, None));
     }
 
     #[test]
