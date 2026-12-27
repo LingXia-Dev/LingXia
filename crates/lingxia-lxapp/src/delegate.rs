@@ -157,6 +157,8 @@ impl LxApp {
         {
             return false;
         }
+        // First, so that nothing tells a show after the `onHide`.
+        self.set_status(LxAppSessionStatus::Closing);
         notify_lxapp_close(self);
         true
     }
@@ -175,7 +177,6 @@ impl LxApp {
     /// Finish close bookkeeping after AppService shutdown has already begun.
     pub(crate) fn complete_programmatic_close(self: &Arc<Self>, session_id: u64) {
         if finalize_lxapp_close(self, session_id, "programmatic") {
-            self.open_shown.store(false, Ordering::SeqCst);
             self.sync_host_ui();
         }
     }
@@ -418,7 +419,7 @@ impl LxAppDelegate for LxApp {
 
         // Native close callbacks arrive while Logic is still alive.
         notify_lxapp_close(self);
-        self.open_shown.store(false, Ordering::SeqCst);
+        self.end_shows();
         self.sync_host_ui();
     }
 

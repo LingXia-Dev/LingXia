@@ -480,6 +480,7 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
     ];
     for (reasons, expected) in cases {
         let f = Fixture::new();
+        f.old.set_status(LxAppSessionStatus::Opened);
         for reason in reasons {
             let event = match reason {
                 Open | SwitchBack | Foreground => AppServiceEvent::OnShow,
@@ -497,6 +498,7 @@ async fn a_show_and_a_hide_are_told_once_whoever_tells_and_in_whichever_order() 
 async fn a_show_and_a_hide_told_by_two_threads_at_once_take_turns() {
     use AppServiceEventReason::*;
     let f = Fixture::new();
+    f.old.set_status(LxAppSessionStatus::Opened);
     let start = Arc::new(std::sync::Barrier::new(2));
     let tells = [
         (AppServiceEvent::OnHide, Background),
@@ -526,6 +528,7 @@ async fn an_lxapp_a_closing_main_reveals_shows_once_when_its_host_reenters_it_to
     use AppServiceEventReason::*;
     for reveal_first in [true, false] {
         let f = Fixture::new();
+        f.old.set_status(LxAppSessionStatus::Opened);
         let show = |reason: AppServiceEventReason, reveal| {
             let args = Some(reason.to_args());
             f.old
@@ -540,5 +543,67 @@ async fn an_lxapp_a_closing_main_reveals_shows_once_when_its_host_reenters_it_to
         show(SwitchBack, reveal_first);
         show(SwitchBack, !reveal_first);
         assert_eq!(told(&f), ["open", "switchAway", "switchBack"]);
+    }
+}
+
+/// An lxapp that was opened and, if `behind`, left for another main.
+fn opened(behind: bool) -> Fixture {
+    let f = Fixture::new();
+    f.old.set_status(LxAppSessionStatus::Opened);
+    let open = Some(AppServiceEventReason::Open.to_args());
+    f.old
+        .appservice_notify(AppServiceEvent::OnShow, open)
+        .unwrap();
+    if behind {
+        let left = Some(AppServiceEventReason::SwitchAway.to_args());
+        f.old
+            .appservice_notify(AppServiceEvent::OnHide, left)
+            .unwrap();
+    }
+    f
+}
+
+/// Its main comes in front, told from another thread that found it open.
+fn enters(app: &LxApp) {
+    let args = Some(AppServiceEventReason::SwitchBack.to_args());
+    app.notify_app_service(AppServiceEvent::OnShow, args, true)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_lxapp_hears_nothing_after_its_close_when_its_main_comes_in_front() {
+    let _host = crate::headless_views();
+    for (behind, expected) in [(false, ["open", "close"]), (true, ["open", "switchAway"])] {
+        let f = opened(behind);
+        let session = f.old.session_id();
+        assert!(f.old.begin_programmatic_close(session));
+        enters(&f.old);
+        f.old.shutdown().unwrap();
+        enters(&f.old);
+        f.old.complete_programmatic_close(session);
+        enters(&f.old);
+        assert_eq!(told(&f), expected, "behind: {behind}");
+        assert!(!f.old.is_shown());
+    }
+}
+
+/// Logic saves on every `onHide`, so a show the close overtakes is followed by one.
+#[tokio::test]
+async fn a_close_and_an_entrance_at_once_leave_no_show_without_a_hide() {
+    for round in 0..200 {
+        let f = opened(true);
+        let start = Arc::new(std::sync::Barrier::new(2));
+        let entrance = std::thread::spawn({
+            let (app, start) = (f.old.clone(), start.clone());
+            move || {
+                start.wait();
+                enters(&app);
+            }
+        });
+        start.wait();
+        assert!(f.old.begin_programmatic_close(f.old.session_id()));
+        entrance.join().unwrap();
+        let told = told(&f);
+        assert_ne!(told.last().unwrap(), "switchBack", "round {round}");
     }
 }

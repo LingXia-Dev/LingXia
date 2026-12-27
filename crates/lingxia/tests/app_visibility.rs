@@ -630,6 +630,15 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     opens(LATE, "");
     app(HOME).host_window_seen(true);
     hears(LATE, &["show open", "page show"]).await;
+    // One an uninstall ends hears no close, and its reopen is held back all the same.
+    app(LATE).shutdown().unwrap();
+    closes(LATE);
+    app(HOME).host_window_seen(false);
+    opens(LATE, "");
+    store().load_page(LATE).await.unwrap();
+    hears(LATE, &NOTHING).await;
+    app(HOME).host_window_seen(true);
+    hears(LATE, &["show open", "page show"]).await;
     presses_row(HOME);
     hears(LATE, &left).await;
     closes(LATE);

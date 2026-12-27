@@ -2891,6 +2891,7 @@ impl LxApp {
         self.session.cancel();
         // Mark closing to suppress TerminatePage from PageInstance drops
         self.set_status(LxAppSessionStatus::Closing);
+        self.end_shows();
         self.cancel_all_page_bridge_work();
         self.clear_transient_files();
         self.cancel_all_page_resets();
@@ -2960,7 +2961,6 @@ impl LxApp {
         self.lxapp_states.clear();
         crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
-        self.open_shown.store(false, Ordering::SeqCst);
         self.open_settled();
         self.held_show().take();
         self.launch_settled.send_replace(false);
