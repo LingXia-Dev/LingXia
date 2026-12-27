@@ -54,6 +54,8 @@ fn a_prevented_undo_keeps_what_was_typed_in_the_same_batch() {
     );
 }
 
+// A development build fails the page instead.
+#[cfg(not(feature = "dev"))]
 #[test]
 fn an_undo_whose_handler_throws_leaves_the_editor_as_it_is() {
     let field = Field::open(
@@ -192,12 +194,6 @@ fn the_page_hears_select_all_and_the_editor_selects_what_it_lets_pass() {
             heard.to_owned(),
             [0, 2],
         ),
-        (
-            "test-all-throws",
-            "",
-            "throw new Error('late')".to_owned(),
-            [0, 2],
-        ),
     ] {
         let props = format!("bind:v{more},onSelectAll(e){{{handler}}}");
         let field = Field::open(name, "ab", &props);
@@ -205,10 +201,22 @@ fn the_page_hears_select_all_and_the_editor_selects_what_it_lets_pass() {
         let left = field.edit(select_all());
         assert_eq!(left["selection"], json!(selection), "{name}");
         field.bench.settle();
-        if name != "test-all-throws" {
-            assert_eq!(field.log(), "all1 ", "{name}");
-        }
+        assert_eq!(field.log(), "all1 ", "{name}");
     }
+}
+
+// A development build fails the page instead.
+#[cfg(not(feature = "dev"))]
+#[test]
+fn a_select_all_whose_handler_throws_still_selects() {
+    let field = Field::open(
+        "test-all-throws",
+        "ab",
+        "bind:v,onSelectAll(){throw new Error('late')}",
+    );
+    field.edit(json!([{"op":"selection","anchor":1,"focus":1}]));
+    assert_eq!(field.edit(select_all())["selection"], json!([0, 2]));
+    field.bench.settle();
 }
 
 #[test]

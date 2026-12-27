@@ -175,6 +175,8 @@ fn a_copy_that_cannot_be_made_leaves_the_field_and_the_clipboard_alone() {
     assert_eq!(field.log(), "E_INVALID_ARG E_INVALID_ARG ");
 }
 
+// A development build fails the page instead.
+#[cfg(not(feature = "dev"))]
 #[test]
 fn a_handler_that_throws_stops_a_cut_and_not_a_copy() {
     let throws = "(){throw new Error('half done')}";
