@@ -790,6 +790,26 @@ public class LingXiaWebView extends WebView {
     }
 
     /**
+     * Clears the HTTP cache of the store most web views share, or with {@code siteData} its cookies
+     * and web storage. Answers with {@code notifySharedDataCleared}.
+     */
+    public static void clearSharedData(final boolean siteData, final long requestId) {
+        ensureMainThreadStatic(() -> {
+            try {
+                if (siteData) {
+                    SharedStore.clearSiteData(() -> notifySharedDataCleared(requestId, null));
+                } else {
+                    SharedStore.clearCache(sApplicationContext);
+                    notifySharedDataCleared(requestId, null);
+                }
+            } catch (Throwable error) {
+                Log.w(TAG, "Failed to clear the shared website data", error);
+                notifySharedDataCleared(requestId, String.valueOf(error));
+            }
+        });
+    }
+
+    /**
      * Clear the website data of the profile this WebView uses: HTTP cache,
      * cookies, and DOM/web storage. An ephemeral WebView clears only its own
      * profile; every other WebView shares the default one.
@@ -2276,4 +2296,5 @@ public class LingXiaWebView extends WebView {
     native boolean dispatchDocumentMessage(long requestId);
     native static void notifyWebViewReady(String appId, String path, long sessionId, long requestId, Object webView);
     native static void notifyWebViewFailed(long requestId, String message);
+    native static void notifySharedDataCleared(long requestId, String error);
 }

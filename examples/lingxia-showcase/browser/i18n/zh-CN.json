@@ -363,6 +363,26 @@
     "defaultMessage": "请选择要清除的内容",
     "description": "Browser system pages: privacy.clear.nothingSelected"
   },
+  "privacy.clear.wholeOnly": {
+    "defaultMessage": "Cookie 和缓存只能全部清除，不能按时间选择。{history, select, yes {时间范围仅用于历史记录。} other {}}",
+    "description": "Clear browsing data dialog: what the time range does not apply to; history: yes when the history is cleared, too."
+  },
+  "privacy.clear.includesAppPages": {
+    "defaultMessage": "{what, select, cache {同时会清除应用内网页的缓存。} cookies {同时会清除应用内网页的 Cookie。} other {同时会清除应用内网页的 Cookie 和缓存。}}",
+    "description": "Clear browsing data dialog, where apps share the store of the browser; what: cache, cookies or both."
+  },
+  "privacy.clear.keepsPasswords": {
+    "defaultMessage": "你在服务器登录提示中输入的密码会保留到应用关闭。",
+    "description": "Clear browsing data dialog, when cookies are chosen: HTTP authentication is kept by the engine."
+  },
+  "privacy.clear.failed": {
+    "defaultMessage": "“{what}”未能清除，请重试。",
+    "description": "Clear browsing data dialog, one line for each kind that failed; what: its label."
+  },
+  "privacy.clear.keepsOffline": {
+    "defaultMessage": "部分网站的离线数据可能会保留。",
+    "description": "Clear browsing data dialog, where the engine does not clear service workers."
+  },
   "privacy.timeRange": {
     "defaultMessage": "时间范围",
     "description": "Browser system pages: privacy.timeRange"
@@ -506,6 +526,10 @@
   "settings.privacy.site.title": {
     "defaultMessage": "当前网站",
     "description": "Card for clearing the site of the tab Settings was opened from."
+  },
+  "settings.privacy.clearSiteFailed": {
+    "defaultMessage": "未能清除此网站的数据，请重试。",
+    "description": "Under the button that clears one site, when it failed."
   },
   "settings.privacy.clearCurrentSite": {
     "defaultMessage": "清除此网站的数据",

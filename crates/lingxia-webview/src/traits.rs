@@ -721,8 +721,8 @@ pub trait WebViewController: Send + Sync {
         _url: &str,
         _options: ClearSiteDataOptions,
     ) -> Result<ClearSiteDataResult, WebViewError> {
-        Err(WebViewError::WebView(
-            "site-scoped data clearing is not implemented for this platform".to_string(),
+        Err(WebViewError::Unsupported(
+            "clear website data of one site".to_string(),
         ))
     }
 

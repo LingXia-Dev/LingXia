@@ -1,7 +1,9 @@
+mod data_store;
 pub(crate) mod schemehandler;
 pub(crate) mod tsfn;
 mod webview;
 
+pub(crate) use data_store::clear_shared_data;
 pub(crate) use webview::apply_http_proxy;
 pub use webview::{
     WebViewInner, admit_js_dialog, check_navigation_policy, check_new_window_policy,

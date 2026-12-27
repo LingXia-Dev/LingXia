@@ -85,6 +85,11 @@ frame. A dedicated worker still reaches the caches. A view that is only hidden k
 WebView before 119 has no profiles and uses the app's global store, which nobody clears: the app's
 other web pages live in it.
 
+`persistent_data: false` holds for an `AppPage` on Apple and Windows only. On Android and HarmonyOS
+its cookies and HTTP cache are in the default store with those of the browser's tabs: the pages of
+all lxapps share them, and they stay when a page closes. Clearing the browser's data takes them too
+(`data_store::clearing_limits().includes_app_pages`).
+
 For every profile but `AppPage`, the primary security gate is that **no lxapp bridge transport is
 installed** on any backend (downstream admission in [`trusted-control-plane.md`](trusted-control-plane.md)
 is not enough for untrusted documents).

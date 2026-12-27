@@ -363,6 +363,26 @@
     "defaultMessage": "Choose what to clear",
     "description": "Browser system pages: privacy.clear.nothingSelected"
   },
+  "privacy.clear.wholeOnly": {
+    "defaultMessage": "Cookies and cache can only be cleared for all time.{history, select, yes { The time range is for the history.} other {}}",
+    "description": "Clear browsing data dialog: what the time range does not apply to; history: yes when the history is cleared, too."
+  },
+  "privacy.clear.includesAppPages": {
+    "defaultMessage": "{what, select, cache {This also clears the cache of apps' web pages.} cookies {This also clears the cookies of apps' web pages.} other {This also clears the cookies and cache of apps' web pages.}}",
+    "description": "Clear browsing data dialog, where apps share the store of the browser; what: cache, cookies or both."
+  },
+  "privacy.clear.keepsPasswords": {
+    "defaultMessage": "User names and passwords you entered in a server's sign-in dialog stay until you quit the app.",
+    "description": "Clear browsing data dialog, when cookies are chosen: HTTP authentication is kept by the engine."
+  },
+  "privacy.clear.failed": {
+    "defaultMessage": "Couldn't clear “{what}”. Try again.",
+    "description": "Clear browsing data dialog, one line for each kind that failed; what: its label."
+  },
+  "privacy.clear.keepsOffline": {
+    "defaultMessage": "Some sites' offline data may stay.",
+    "description": "Clear browsing data dialog, where the engine does not clear service workers."
+  },
   "privacy.timeRange": {
     "defaultMessage": "Time range",
     "description": "Browser system pages: privacy.timeRange"
@@ -506,6 +526,10 @@
   "settings.privacy.site.title": {
     "defaultMessage": "This site",
     "description": "Card for clearing the site of the tab Settings was opened from."
+  },
+  "settings.privacy.clearSiteFailed": {
+    "defaultMessage": "Couldn't clear this site's data. Try again.",
+    "description": "Under the button that clears one site, when it failed."
   },
   "settings.privacy.clearCurrentSite": {
     "defaultMessage": "Clear data for this site",

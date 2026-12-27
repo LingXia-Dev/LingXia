@@ -32,6 +32,7 @@ import {
   forgetWebViewHistory,
   dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
+import { clearSharedWebData } from '../lxapp/WebSharedData';
 import { captureAppScreenshot } from './AppScreenshot';
 import { setKeepScreenOn } from './DisplayAwake';
 import { animationTypeFromInt } from '../lxapp/NavigationBar';
@@ -322,6 +323,11 @@ class NativeBridge {
     // WebView data management
     this.register('clearBrowsingData', (webtag: string) => {
       return clearBrowsingData(webtag);
+    });
+
+    this.register('clearSharedWebData', (what: string, callbackId: string) => {
+      clearSharedWebData(what, callbackId);
+      return true;
     });
 
     // WebView user agent

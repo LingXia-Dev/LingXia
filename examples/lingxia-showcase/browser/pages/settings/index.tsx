@@ -188,9 +188,10 @@ function Settings({ data, actions }: View) {
                       variant="secondary"
                       disabled={!siteCache.value && !siteData.value}
                       disabledMessage={t('privacy.clear.nothingSelected')}
-                      clickAction={() => clearSite.run({ cache: siteCache.value, siteData: siteData.value })}
+                      clickAction={() => run(clearSite.run({ cache: siteCache.value, siteData: siteData.value }))}
                     />
                   </view>
+                  {clearSite.error ? <text role="alert" className="text-footnote text-danger">{t('settings.privacy.clearSiteFailed')}</text> : null}
                 </SettingsCard>
               ) : null}
               <ItemList title={t('settings.privacy.data')} data-testid="settings-usage">
@@ -199,10 +200,10 @@ function Settings({ data, actions }: View) {
                   description={data.usage ? t('settings.privacy.historyCount', { count: data.usage.historyEntries }) : '…'}
                   endContent={<Button label={t('settings.privacy.viewHistory')} variant="ghost" size="sm" endIcon="arrow-end" clickAction={() => openHistory.run()} />}
                 />
-                <Item label={t('privacy.cache')} description={data.usage ? t('settings.privacy.cacheSites', { count: data.usage.cacheSites }) : '…'} />
+                <Item label={t('privacy.cache')} description={!data.usage ? '…' : data.usage.cacheSites === null ? undefined : t('settings.privacy.cacheSites', { count: data.usage.cacheSites })} />
                 <Item
                   label={t('privacy.siteData')}
-                  description={data.usage ? t('settings.privacy.cookies', { count: data.usage.cookies, sites: data.usage.siteDataSites }) : '…'}
+                  description={!data.usage ? '…' : data.usage.cookies === null ? undefined : t('settings.privacy.cookies', { count: data.usage.cookies, sites: data.usage.siteDataSites ?? 0 })}
                 />
               </ItemList>
               <SettingsCard title={t('privacy.clear.title')} description={t('settings.privacy.clearHint')} testId="settings-clear-data">
@@ -237,7 +238,14 @@ function Settings({ data, actions }: View) {
       <ClearDataDialog
         open={clearing.value}
         onOpenChange={(next) => clearing.set(next)}
-        onClear={(input) => run(clearBrowsingData.run(input))}
+        limits={data.usage?.clearingLimits ?? null}
+        onClear={async (calls) => {
+          const outcome = await clearBrowsingData.run(calls);
+          if (!outcome.ok) return null;
+          const { message, failed } = outcome.value;
+          if (failed.length === 0) toast.show({ message, tone: 'success', id: 'settings' });
+          return failed;
+        }}
       />
     </view>
   );

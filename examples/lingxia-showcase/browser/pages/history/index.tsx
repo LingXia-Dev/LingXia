@@ -108,6 +108,7 @@ function History({ data, actions }: View) {
   const clearing = useLocal(false);
   const search = useAction(actions.search);
   const clearBrowsingData = useAction(actions.clearBrowsingData);
+  const openClear = useAction(actions.openClear);
   const loadMore = useAction(actions.loadMore);
   const toast = useToast();
   const isTwelveHour = useEnv().hourCycle === 'h12';
@@ -138,7 +139,7 @@ function History({ data, actions }: View) {
           <Button
             label={t('history.clearData')}
             variant="secondary"
-            onClick={() => clearing.set(true)}
+            onClick={() => { clearing.set(true); void openClear.run(); }}
             data-testid="history-clear-data"
           />
         </view>
@@ -170,9 +171,13 @@ function History({ data, actions }: View) {
       <ClearDataDialog
         open={clearing.value}
         onOpenChange={(next) => clearing.set(next)}
-        onClear={async (input) => {
-          const outcome = await clearBrowsingData.run(input);
-          if (outcome.ok) toast.show({ message: outcome.value, tone: 'success' });
+        limits={data.clearingLimits}
+        onClear={async (calls) => {
+          const outcome = await clearBrowsingData.run(calls);
+          if (!outcome.ok) return null;
+          const { message, failed } = outcome.value;
+          if (failed.length === 0) toast.show({ message, tone: 'success' });
+          return failed;
         }}
       />
     </view>

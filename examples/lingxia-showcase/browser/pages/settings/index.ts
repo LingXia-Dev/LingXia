@@ -2,6 +2,7 @@ import { localDateTime } from '../../shared/format';
 import { definePage, lx, type } from '@lingxia/logic';
 import { addEngine, removeEngine, setDefaultEngine, watchEngines, type Engine } from '../../logic/engines';
 import { choosePhoto, clearPhoto, setVeil, watchBackground } from '../../logic/background';
+import { clearInTurn, type ClearingKind } from '../../shared/clearing';
 import type {
   AppInfo,
   AutoSwitchRule,
@@ -233,18 +234,19 @@ export default definePage({
           const download = await page.native.downloads.resetDirectory();
           page.update((d) => { d.download = download; });
         },
-        async clearBrowsingData(input: ClearBrowsingDataInput): Promise<Notice> {
-          const result = await page.native.privacy.clearBrowsingData(input);
+        async clearBrowsingData(calls: ClearBrowsingDataInput[]): Promise<Notice & { failed: ClearingKind[] }> {
+          const { historyRemoved, failed } = await clearInTurn(calls, (call) => page.native.privacy.clearBrowsingData(call));
           await refreshUsage();
-          return { message: lx.app.t('privacy.cleared', { count: result.historyRemoved }) };
+          return { message: lx.app.t('privacy.cleared', { count: historyRemoved }), failed };
         },
-        // Saves answer with no toast: the usage counts and the proxy's status badge show the result.
-        async clearSite({ cache, siteData }: { cache: boolean; siteData: boolean }): Promise<void> {
+        async clearSite({ cache, siteData }: { cache: boolean; siteData: boolean }): Promise<Notice | null> {
           const tabId = page.data.siteTabId;
-          if (!tabId) return;
+          if (!tabId) return null;
           await page.native.privacy.clearSiteData({ tabId, cache, siteData });
           await refreshUsage();
+          return { message: lx.app.t('privacy.cleared', { count: 0 }) };
         },
+        // Saves answer with no toast: the proxy's status badge shows the result.
         /** Switches routing over the saved server; Auto Switch without rules downloads them first. */
         async setProxyMode({ mode }: { mode: ProxyMode }): Promise<void> {
           return serial(async () => {
