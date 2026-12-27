@@ -708,7 +708,7 @@ impl NativeHost for Platform {
         not_supported("navigate")
     }
 
-    fn request_lxapp_main_activation(&self, _appid: &str) {}
+    fn request_lxapp_main_activation(&self, _appid: &str, _newly_shown: bool) {}
 
     fn lxapp_region_moves(&self) -> LxAppRegionMoves {
         LxAppRegionMoves::Unsupported

@@ -191,8 +191,8 @@ impl NativeHost for Platform {
         }
     }
 
-    fn request_lxapp_main_activation(&self, appid: &str) {
-        ffi::request_lxapp_main_activation(appid);
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool) {
+        ffi::request_lxapp_main_activation(appid, newly_shown);
     }
 
     #[cfg(target_os = "macos")]

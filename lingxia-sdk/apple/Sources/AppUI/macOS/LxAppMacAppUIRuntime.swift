@@ -393,7 +393,7 @@ final class LxAppMacAppUIRuntime: NSObject {
     /// the provider and sidebar highlight with the graph's choice.
     private func presentSwitcherSuccessor(_ snapshot: SurfaceSwitcherSnapshot, ownerAppId: String) {
         guard let activeSurfaceId = snapshot.activeSurfaceId else { return }
-        if surfaceById[activeSurfaceId] != nil, !openManagedSurfaceNow(id: activeSurfaceId) {
+        if surfaceById[activeSurfaceId] != nil, !openManagedSurfaceNow(id: activeSurfaceId, unasked: true) {
             return
         }
         _ = setActiveMainSurface(ownerAppId, activeSurfaceId)
@@ -911,7 +911,7 @@ final class LxAppMacAppUIRuntime: NSObject {
             if wasVisible,
                let ownerAppId = graphOwnerAppId,
                let activeSurfaceID = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)?.activeSurfaceId,
-               openManagedSurfaceNow(id: activeSurfaceID) {
+               openManagedSurfaceNow(id: activeSurfaceID, unasked: true) {
                 _ = setActiveMainSurface(ownerAppId, activeSurfaceID)
             } else {
                 refreshChromeActions()
@@ -1027,9 +1027,10 @@ final class LxAppMacAppUIRuntime: NSObject {
         _ = setActiveMainSurface(ownerAppId, id)
     }
 
-    private func openManagedSurfaceNow(id: String) -> Bool {
+    /// `unasked`: no open named it, the graph shows it because another main left.
+    private func openManagedSurfaceNow(id: String, unasked: Bool = false) -> Bool {
         do {
-            try openSurface(id: id)
+            try openSurface(id: id, unasked: unasked)
             return true
         } catch {
             // Every caller treats `false` as "this id is not a managed surface"
@@ -1049,21 +1050,27 @@ final class LxAppMacAppUIRuntime: NSObject {
         guard let surface = surfaceById[id], effectiveRole(for: surface) == .main else {
             return false
         }
-        if surface.content.isNativeTerminal {
-            if let workspace = terminalWorkspaces[id], shell.isPresentingManagedMainView(workspace) {
-                return false
-            }
-        } else if isBrowserMainSurface(surface) {
-            if shell.browserCoordinator.activeDeclaredSurfaceID == id {
-                return false
-            }
-        } else {
-            return false
-        }
-        return openManagedSurfaceNow(id: id)
+        guard surface.content.isNativeTerminal || isBrowserMainSurface(surface),
+              !mainAreaShows(surface) else { return false }
+        return openManagedSurfaceNow(id: id, unasked: true)
     }
 
-    private func openSurface(id: String, sourceActivatorID: String? = nil) throws {
+    /// Whether declared main `surface` is what the main area shows now.
+    private func mainAreaShows(_ surface: LxAppUIConfig.Surface) -> Bool {
+        if surface.content.isNativeTerminal {
+            guard let workspace = terminalWorkspaces[surface.id] else { return false }
+            return shell.isPresentingManagedMainView(workspace)
+        }
+        if isBrowserMainSurface(surface) {
+            return shell.browserCoordinator.activeDeclaredSurfaceID == surface.id
+        }
+        guard surface.content.kind == .lxapp, let appId = surface.content.appId else { return false }
+        return shell.attachedMainAppId == appId
+    }
+
+    private func openSurface(
+        id: String, sourceActivatorID: String? = nil, unasked: Bool = false
+    ) throws {
         guard let surface = surfaceById[id] else {
             throw LxAppUIError.invalidConfig("unknown surface id \(id)")
         }
@@ -1073,7 +1080,8 @@ final class LxAppMacAppUIRuntime: NSObject {
             if isIndependentPanelSurface(surface) {
                 try openIndependentPanelSurface(surface, sourceActivatorID: sourceActivatorID)
             } else {
-                try openWindowSurface(surface, sourceActivatorID: sourceActivatorID)
+                try openWindowSurface(
+                    surface, sourceActivatorID: sourceActivatorID, unasked: unasked)
             }
         case .aside:
             try openAttachPanelSurface(surface)
@@ -1082,13 +1090,16 @@ final class LxAppMacAppUIRuntime: NSObject {
 
     private func openWindowSurface(
         _ surface: LxAppUIConfig.Surface,
-        sourceActivatorID: String? = nil
+        sourceActivatorID: String? = nil,
+        unasked: Bool
     ) throws {
         guard let ownerAppId = graphOwnerAppId else {
             throw LxAppUIError.invalidConfig("main surfaces require a graph owner")
         }
         let role = effectiveRole(for: surface)
         let switcher = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)
+        // Before it joins the graph, whose layout can show it at once.
+        let nothingNew = unasked || mainAreaShows(surface)
         if switcher?.items.contains(where: { $0.surfaceId == surface.id }) != true,
            !SurfaceSwitcherBridge.openDeclaredMain(ownerAppId: ownerAppId, surface: surface) {
             throw LxAppUIError.invalidConfig("failed to open main surface \(surface.id)")
@@ -1098,8 +1109,8 @@ final class LxAppMacAppUIRuntime: NSObject {
             positionPanelWindow(for: sourceActivatorID)
         }
 
+        shell.showForOpen(nothingNew: nothingNew)
         if switcher?.activeSurfaceId == surface.id, openedSurfaceIDs.contains(surface.id) {
-            shell.showForOpen()
             visibleSurfaceIDs.insert(surface.id)
             if surface.content.isNativeTerminal {
                 openTerminalMainSurface(surface)
@@ -1114,7 +1125,6 @@ final class LxAppMacAppUIRuntime: NSObject {
             return
         }
 
-        shell.showForOpen()
         switch surface.content.kind {
         case .lxapp:
             if !openedSurfaceIDs.contains(surface.id) {

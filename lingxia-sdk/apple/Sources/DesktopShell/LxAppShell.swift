@@ -503,8 +503,8 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
 
     /// Something of the app is opened in the window: only the first one makes it come up as at the
     /// launch, a later one goes by `ActOutside.bringsForward`.
-    func showForOpen() {
-        if hasShown { orderFrontForOpen() } else { show() }
+    func showForOpen(nothingNew: Bool = false) {
+        if hasShown { orderFrontForOpen(nothingNew: nothingNew) } else { show() }
     }
 
     public func hide() {
@@ -1872,15 +1872,14 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         raise()
     }
 
-    /// The app opened something in the window, which stays where the user put it. `main` is the
-    /// lxapp it opened as the main, which may be there already.
-    func orderFrontForOpen(main: String? = nil, float: Bool = false) {
+    /// The app opened something in the window, which stays where the user put it. `nothingNew`: a
+    /// main it shows already.
+    func orderFrontForOpen(nothingNew: Bool = false, float: Bool = false) {
         guard Self.actOutside.bringsForward(
             putAway: isPutAway,
             appActive: NSApp.isActive,
             driven: DevSession.attached,
-            opened: main,
-            shown: main != nil && main == attachedMainAppId,
+            nothingNew: nothingNew,
             float: float
         ) else { return }
         raise()
@@ -2128,7 +2127,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private func attachLxAppToMain(_ viewController: macOSLxAppViewController) {
         detachCurrentLxApp()
         currentViewController = viewController
-        Self.actOutside.mounts(viewController.appId, appActive: NSApp.isActive)
         navigationToolbar?.forceHide(false)
 
         let container = workspaceManager.contentContainer

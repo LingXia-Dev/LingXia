@@ -37,8 +37,11 @@ pub trait WindowsShell: Send + Sync + 'static {
     /// The capsule's rect as the Page Chrome JSON (`{width,height,top,right,bottom,left}`),
     /// or `None` when the host draws no capsule.
     fn capsule_rect(&self, appid: &str) -> Option<String>;
-    /// The app opens `appid` in the main area, where it may be already.
-    fn activate_main(&self, appid: &str);
+    /// The app opens `appid` in the main area. `newly_shown`: it was not there before, and brings
+    /// the window in front once it shows. Otherwise only a press of the user's does.
+    fn activate_main(&self, appid: &str, newly_shown: bool);
+    /// The page of `appid` is in the main area now, by an open or a navigation.
+    fn main_shown(&self, appid: &str);
     /// The shared layout plan, after the platform placed its own surfaces.
     fn present_layout(&self, plan: &LayoutPresentationPlan);
     /// `Some` when the shell kept the request in the app (a browser tab); `None` hands

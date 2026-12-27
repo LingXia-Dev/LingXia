@@ -133,7 +133,39 @@ static PRESENTED_BROWSER_TAB: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 /// One-shot intent published before an explicit lxapp main activation. The
 /// layout plan itself intentionally does not encode browser-cover state, so
 /// this distinguishes a user/API switch from unrelated adaptive commits.
-static REQUESTED_LXAPP_MAIN_ACTIVATION: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+static REQUESTED_LXAPP_MAIN_ACTIVATION: Mutex<RequestedMain> = Mutex::new(RequestedMain(None));
+
+/// The lxapp main asked for until it is shown, and whether that brings the window in front.
+struct RequestedMain(Option<(String, bool)>);
+
+impl RequestedMain {
+    fn ask(&mut self, appid: &str, raises: bool) {
+        // Opened again before its page shows, it still owes the raise of the first open.
+        let raises = raises || self.take_raise(appid);
+        self.0 = Some((appid.to_string(), raises));
+    }
+
+    /// Whether `appid`, on screen already, brings the window in front. No show may follow, so
+    /// nothing is left to raise it later.
+    fn take_raise(&mut self, appid: &str) -> bool {
+        self.0
+            .as_mut()
+            .filter(|(asked, _)| asked == appid)
+            .is_some_and(|(_, raises)| std::mem::take(raises))
+    }
+
+    /// The ask for `appid`, now that it is shown.
+    fn take(&mut self, appid: &str) -> Option<bool> {
+        self.0
+            .take_if(|(asked, _)| asked == appid)
+            .map(|(_, raises)| raises)
+    }
+
+    fn keep_only(&mut self, appid: Option<&str>) {
+        self.0.take_if(|(asked, _)| Some(asked.as_str()) != appid);
+    }
+}
+
 /// LxApp group that was expanded under the presented browser tab. Browser
 /// selection must not silently replace/collapse that navigation group.
 static PRESENTED_BROWSER_GROUP_APPID: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -957,6 +989,15 @@ pub(crate) fn open_self_browser(_url: &str) -> Result<(), String> {
     Err("managed self browser is not enabled in this host".to_string())
 }
 
+#[cfg(feature = "browser-runtime")]
+fn declared_browser_tab(surface_id: &str) -> Option<String> {
+    DECLARED_BROWSER_TABS
+        .get_or_init(|| Mutex::new(HashMap::new()))
+        .lock()
+        .ok()
+        .and_then(|tabs| tabs.get(surface_id).cloned())
+}
+
 /// Opens a declared browser main while the home lxapp remains the shell owner.
 #[cfg(feature = "browser-runtime")]
 pub(crate) fn open_declared_browser(
@@ -970,12 +1011,8 @@ pub(crate) fn open_declared_browser(
     set_shell_owner_appid(owner_appid);
     let owner = lxapp::try_get(owner_appid)
         .ok_or_else(|| format!("home control lxapp is not active: {owner_appid}"))?;
-    let existing = DECLARED_BROWSER_TABS
-        .get_or_init(|| Mutex::new(HashMap::new()))
-        .lock()
-        .ok()
-        .and_then(|tabs| tabs.get(surface_id).cloned())
-        .filter(|tab_id| browser_tab_summary(tab_id).is_some());
+    let existing =
+        declared_browser_tab(surface_id).filter(|tab_id| browser_tab_summary(tab_id).is_some());
     if let Some(tab_id) = existing {
         let _ = lingxia_browser::activate(&tab_id);
         present_declared_browser_tab_when_ready(
@@ -1283,48 +1320,60 @@ fn set_presented_browser_tab(tab_id: Option<String>) {
     }
 }
 
-pub(crate) fn request_lxapp_main_activation(appid: &str) {
-    if let Ok(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
-        .get_or_init(|| Mutex::new(None))
+fn requested_lxapp_main() -> std::sync::MutexGuard<'static, RequestedMain> {
+    REQUESTED_LXAPP_MAIN_ACTIVATION
         .lock()
-    {
-        *requested = Some(appid.to_string());
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+pub(crate) fn request_lxapp_main_activation(appid: &str, newly_shown: bool) {
+    // Before the look at the screen: the page may get there meanwhile, and then finds the ask.
+    requested_lxapp_main().ask(appid, newly_shown);
+    if !newly_shown {
+        crate::window_host::come_forward_for_main(false);
+        return;
     }
     #[cfg(feature = "browser-runtime")]
     let covered = presented_browser_tab().is_some();
     #[cfg(not(feature = "browser-runtime"))]
     let covered = false;
-    if !covered {
-        crate::window_host::come_forward_for_reopen(appid);
+    if !covered
+        && crate::window_host::has_main_on_screen(appid)
+        && requested_lxapp_main().take_raise(appid)
+    {
+        crate::window_host::come_forward_for_main(true);
     }
 }
 
-pub(crate) fn take_lxapp_main_activation(appid: &str) -> bool {
-    let Some(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        .ok()
-    else {
-        return false;
-    };
-    if requested.as_deref() != Some(appid) {
-        return false;
+/// Whether `appid` was asked for, and if so whether showing it raises the window.
+pub(crate) fn take_lxapp_main_activation(appid: &str) -> Option<bool> {
+    requested_lxapp_main().take(appid)
+}
+
+/// The page of `appid` is on screen, without the layout that would answer the ask for it: a first
+/// open changes the graph before it has a page.
+pub(crate) fn lxapp_main_shown(appid: &str) {
+    if let Some(raises) = take_lxapp_main_activation(appid) {
+        answer_lxapp_main_activation(appid, raises);
     }
-    requested.take();
-    true
+}
+
+/// `lx.control.workspace.open` has no sidebar click to bring the host in front or repaint the
+/// switcher.
+fn answer_lxapp_main_activation(appid: &str, raises: bool) {
+    if let Some(owner_appid) = shell_owner_appid() {
+        reveal_and_sync_sidebar(&owner_appid, appid);
+    }
+    if raises {
+        crate::window_host::come_forward_for_main(true);
+    }
 }
 
 /// Drop a pending activation that can no longer be honored: the lxapp hid
 /// before its page WebView existed, or another main became active. Left set,
 /// it would fire on a later restart of that app and raise the host unasked.
 fn drop_lxapp_main_activation_unless(active_appid: Option<&str>) {
-    if let Ok(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
-        .get_or_init(|| Mutex::new(None))
-        .lock()
-        && requested.as_deref() != active_appid
-    {
-        requested.take();
-    }
+    requested_lxapp_main().keep_only(active_appid);
 }
 
 fn presented_browser_group_appid() -> Option<String> {
@@ -4117,9 +4166,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     let Some(app) = lxapp::try_get(app_id) else {
         return;
     };
-    // A first open activates before its page WebView exists. Leave the
-    // one-shot flag set so the commit that runs once `show_lxapp` has created
-    // the page still raises the window and selects the sidebar row.
+    // A first open activates before its page WebView exists: the ask waits for
+    // `lxapp_main_shown`.
     let page_ready = app
         .current_page()
         .ok()
@@ -4131,7 +4179,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::debug!("lxapp main not ready to reconcile yet: {app_id}");
         return;
     }
-    let explicitly_requested = take_lxapp_main_activation(app_id);
+    let requested = take_lxapp_main_activation(app_id);
+    let explicitly_requested = requested.is_some();
     let physical_matches = crate::window_host::has_main_on_screen(app_id);
     // A web host's browser is its own main area, outside the graph's mains.
     #[cfg(feature = "browser-runtime")]
@@ -4157,13 +4206,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
-    // `lx.control.workspace.open({ app }, { placement })` has no sidebar click to activate the host or repaint
-    // the switcher. A matching physical webtag used to return before either.
-    if explicitly_requested {
-        if let Some(owner_appid) = shell_owner_appid() {
-            reveal_and_sync_sidebar(&owner_appid, app_id);
-        }
-        foreground_shell_window();
+    if let Some(raises) = requested {
+        answer_lxapp_main_activation(app_id, raises);
     }
 }
 
@@ -4184,12 +4228,6 @@ fn lxapp_main_focus_action(
     }
     LxappMainFocus::Focus {
         present: !physical_matches || browser_covering,
-    }
-}
-
-fn foreground_shell_window() {
-    if let Some(handle) = crate::window_host::primary_host_window_handle() {
-        crate::window_host::come_forward_for_open(handle);
     }
 }
 
@@ -8444,6 +8482,47 @@ pub(crate) fn close_managed_surface_for_api(panel_id: &str, capability: &str, ro
     result.is_ok()
 }
 
+/// `open` puts the declared `surface_id` into the main area. The window comes in front unless it
+/// showed that before.
+fn open_in_main_area(owner: &LxApp, surface_id: &str, open: impl FnOnce() -> bool) -> bool {
+    let shown = main_area_shows(owner, surface_id);
+    let opened = open();
+    if opened {
+        crate::window_host::come_forward_for_main(!shown);
+    }
+    opened
+}
+
+fn main_area_shows(owner: &LxApp, surface_id: &str) -> bool {
+    if owner
+        .surface_switcher_snapshot()
+        .active_surface_id
+        .as_deref()
+        != Some(surface_id)
+    {
+        return false;
+    }
+    let on_screen = |content: &lingxia_surface::SurfaceContent| match content {
+        lingxia_surface::SurfaceContent::Lxapp { app_id, .. } => {
+            crate::window_host::has_main_on_screen(app_id)
+        }
+        _ => true,
+    };
+    // The graph does not know of a tab the browser shows over another main.
+    #[cfg(feature = "browser-runtime")]
+    let covered = presented_browser_tab().is_some_and(|tab| {
+        lxapp::browser_main_tab_id(surface_id) != Some(tab.as_str())
+            && declared_browser_tab(surface_id).as_deref() != Some(tab.as_str())
+    });
+    #[cfg(not(feature = "browser-runtime"))]
+    let covered = false;
+    !covered
+        && owner
+            .main_surface_content(surface_id)
+            .as_ref()
+            .is_none_or(on_screen)
+}
+
 fn set_managed_surface_visible_inner(
     panel_id: &str,
     visible: bool,
@@ -8459,7 +8538,9 @@ fn set_managed_surface_visible_inner(
             return false;
         };
         return if visible {
-            present_main_surface_inner(&owner, panel_id, completion).is_ok()
+            open_in_main_area(&owner, panel_id, || {
+                present_main_surface_inner(&owner, panel_id, completion).is_ok()
+            })
         } else {
             let closed = close_main_surface_and_present(&owner, panel_id, "programmatic");
             let mut completion = PresentationCompletion(completion);
@@ -8541,8 +8622,16 @@ pub(crate) fn open_managed_native_surface_for_api(
     accept_managed_request(
         completion,
         |completion| {
-            let opened =
-                open_managed_native_surface(surface_id, capability, instance_key, role, edge);
+            let open =
+                || open_managed_native_surface(surface_id, capability, instance_key, role, edge);
+            let owner = (role == "main")
+                .then(shell_owner_appid)
+                .flatten()
+                .and_then(|appid| lxapp::try_get(&appid));
+            let opened = match owner {
+                Some(owner) => open_in_main_area(&owner, surface_id, open),
+                None => open(),
+            };
             if opened {
                 completion(Ok(()));
             }
@@ -9111,8 +9200,8 @@ fn resolve_asset_path(asset_dir: &Path, raw: &str) -> Option<PathBuf> {
 mod tests {
     use super::{
         LxappContextMenuAction, LxappMainFocus, LxappShortcutAction, MainWorkspaceAddTarget,
-        PresentationCompletion, SidebarUiState, adaptive_tabbar_projection, auxiliary_lxapp_id,
-        browser_url_is_hidden, build_lxapp_context_menu, chrome_command,
+        PresentationCompletion, RequestedMain, SidebarUiState, adaptive_tabbar_projection,
+        auxiliary_lxapp_id, browser_url_is_hidden, build_lxapp_context_menu, chrome_command,
         chrome_command_is_page_scoped, lxapp_main_focus_action, lxapp_shortcut_action,
         main_workspace_add_target_for_capabilities, merge_related_shell_appids,
         preferred_sidebar_group_appid, sidebar_content_available, toggle_sidebar_projection,
@@ -9196,6 +9285,32 @@ mod tests {
         assert!(!chrome_command_is_page_scoped(
             chrome_command::BROWSER_TAB_CLICK
         ));
+    }
+
+    #[test]
+    fn an_open_raises_the_window_once_and_leaves_nothing_for_a_later_layout() {
+        let mut requested = RequestedMain(None);
+        // Not on screen yet: its page raises the window, a float an hour later does not.
+        requested.ask("b", true);
+        assert_eq!(requested.take("another"), None);
+        assert_eq!(requested.take("b"), Some(true));
+        assert_eq!(requested.take("b"), None);
+        // Opened again before its page shows: nothing new by then, and the raise still waits.
+        requested.ask("b", true);
+        requested.ask("b", false);
+        assert_eq!(requested.take("b"), Some(true));
+        // Another lxapp opened meanwhile does not inherit it.
+        requested.ask("b", true);
+        requested.ask("c", false);
+        assert_eq!(requested.take("c"), Some(false));
+        // On screen already: at once, and the next layout only moves the sidebar.
+        requested.ask("b", true);
+        assert!(requested.take_raise("b"));
+        assert_eq!(requested.take("b"), Some(false));
+        // Nothing new: no layout raises it either.
+        requested.ask("b", false);
+        assert!(!requested.take_raise("b"));
+        assert_eq!(requested.take("b"), Some(false));
     }
 
     #[test]

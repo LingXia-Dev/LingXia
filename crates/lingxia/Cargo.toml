@@ -204,6 +204,10 @@ name = "app_visibility"
 required-features = ["testing", "standard"]
 
 [[test]]
+name = "opened_again"
+required-features = ["testing", "standard"]
+
+[[test]]
 name = "plugin_page"
 required-features = ["testing", "standard", "webview"]
 

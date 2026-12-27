@@ -316,12 +316,20 @@ fn show_webview_handler_for_mode(
             "presentation: 'sheet'".to_string(),
         )),
     };
-    if let Err(err) = result {
-        log::warn!(
+    match result {
+        Ok(()) if open_mode == LxAppOpenMode::Normal => tell_main_shown(&handler.webtag()),
+        Ok(()) => {}
+        Err(err) => log::warn!(
             "Failed to show Windows WebView window {}: {}",
             handler.webtag().key(),
             err
-        );
+        ),
+    }
+}
+
+fn tell_main_shown(webtag: &WebTag) {
+    if let Some(shell) = super::shell::shell() {
+        shell.main_shown(&webtag.extract_appid());
     }
 }
 
@@ -378,12 +386,14 @@ fn show_webview_handler_navigate(
     wanted: &dyn Fn() -> bool,
 ) {
     let webtag = handler.webtag();
-    if let Err(err) = navigate_webview_window(&webtag, title, false, animation, wanted) {
-        log::warn!(
+    match navigate_webview_window(&webtag, title, false, animation, wanted) {
+        // A page opened over the one that was to show first shows in its place.
+        Ok(()) => tell_main_shown(&webtag),
+        Err(err) => log::warn!(
             "Failed to navigate Windows WebView window {}: {}",
             webtag.key(),
             err
-        );
+        ),
     }
 }
 

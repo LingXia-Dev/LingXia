@@ -78,6 +78,10 @@ pub enum Call {
         page: String,
         animation: AnimationType,
     },
+    ActivateMain {
+        app: String,
+        newly_shown: bool,
+    },
     PresentLayout {
         window: String,
     },
@@ -139,6 +143,7 @@ impl Call {
             Self::ShowApp { .. } => "show_lxapp",
             Self::HideApp { .. } => "hide_lxapp",
             Self::Navigate { .. } => "navigate",
+            Self::ActivateMain { .. } => "request_lxapp_main_activation",
             Self::PresentLayout { .. } => "present_layout",
             Self::PresentSurface { .. } => "present_surface",
             Self::CloseSurface { .. } => "close_surface",
@@ -1460,8 +1465,11 @@ impl NativeHost for FakePlatform {
         })
     }
 
-    fn request_lxapp_main_activation(&self, _appid: &str) {
-        let _ = self.other("request_lxapp_main_activation");
+    fn request_lxapp_main_activation(&self, appid: &str, newly_shown: bool) {
+        let _ = self.record(Call::ActivateMain {
+            app: appid.to_string(),
+            newly_shown,
+        });
     }
 
     fn lxapp_region_moves(&self) -> LxAppRegionMoves {
