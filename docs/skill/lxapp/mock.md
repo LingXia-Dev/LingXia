@@ -52,6 +52,11 @@ export default defineMocks({
     return null;
   },
   'native notes.import': async function* () { yield { done: 1, total: 1 }; return { imported: 1 }; },
+  'native account.signIn': async function* (_input, ctx) {
+    const web = ctx.grantWebDocument('https://id.example/', { callbackUrl: 'my-app://signed-in' });
+    yield { source: web.source }; // for the page's <webview>
+    return { callback: await web.result };
+  },
 });
 ```
 
@@ -72,6 +77,10 @@ export default defineMocks({
   error; `ctx.call(input)` reaches the real route. Logic, View and WebView
   calls all pass through these, and the generated native client types them
   per route.
+  `ctx.grantWebDocument` gives the page that calls a stream route a web document; `result` is the
+  callback URL. A Cancel does not end it: the page taking its `<webview>` away does, or leaving.
+  Where no route was called, use `plugin.grantWebDocument`
+  ([plugins.md](./plugins.md#mocks-in-the-playground)).
 - **Reload.** A dev session follows `mocks/` live, without rebuilding or
   restarting: saves anywhere under it, a `mocks/` created after the start,
   and deleting it (the app then has no mocks). An invalid save keeps the last

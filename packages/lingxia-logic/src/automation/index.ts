@@ -555,8 +555,10 @@ export interface PluginDriver {
   openWebDocument(url: string | URL, options: WebDocumentOptions): WebDocument;
   /**
    * Grant the native plugin page in front a document at `url`, as a host's route does for a page
-   * that shows the sign-in itself: hand `source` to its `<webview>`.
-   * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
+   * that shows the sign-in itself: hand `source` to its `<webview>`. For where no route was called;
+   * the mock of a route has `ctx.grantWebDocument`, for the page that called it.
+   * @throws {E_INVALID_ARG} `callbackUrl` cannot end it, or `url` is not `https:`. A dev session
+   * also takes `http:`, on Apple systems only to an IP address or a local name.
    * @throws {E_INVALID_STATE} No native plugin page is open.
    * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` or `host` privilege it needs.
@@ -578,7 +580,7 @@ export interface WebDocument {
   close(): void;
 }
 
-/** A web document {@link PluginDriver.grantWebDocument} gave the plugin page in front. */
+/** A web document a grant gave a page: the plugin page in front, or the page that calls a mock. */
 export interface GrantedWebDocument extends WebDocument {
   /** The `src` of the page's `<webview>`; no other page may show it. */
   readonly source: string;
@@ -2526,7 +2528,7 @@ export type ScenarioNativeAnswer = {
   }
   | {
     /** The route's error. */
-    error: { code: string; message?: string; data?: unknown };
+    error: { code: string; reason?: string; message?: string; data?: unknown };
     result?: never;
     events?: never;
   }

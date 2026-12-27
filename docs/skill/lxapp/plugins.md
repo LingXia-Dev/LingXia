@@ -91,7 +91,8 @@ in devDependencies; the scaffold has it). Saves hot-reload.
   it. A real IdP works in the playground.
 - A host that grants the page a web document is played by `plugin.grantWebDocument` with the same
   arguments: its handle also has `source`, which you yield for the page's `<webview>`. It goes to
-  the native plugin page in front (`E_INVALID_STATE` without one).
+  the native plugin page in front (`E_INVALID_STATE` without one). The mock of a route has
+  `ctx.grantWebDocument`, for the page that called ([mock.md](./mock.md)).
 
 ```ts
 import type { PluginGrants } from '@lingxia/logic/mocks';

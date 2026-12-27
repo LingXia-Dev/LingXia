@@ -444,7 +444,9 @@ pub fn register_automation_runtime() {
     network::observer::install();
     // Every native call then passes the lxapp's mocks before its host route.
     #[cfg(feature = "runtime")]
-    lxapp::host::register_native_mock_hook(Box::new(network::NativeMocks));
+    lxapp::host::register_native_mock_hook(Box::new(network::NativeMocks {
+        grant_web_document: plugin::grant_to,
+    }));
     // And every GPU page `fetch` of an http(s) URL its routes and mocks, before the HTTP store.
     #[cfg(feature = "runtime")]
     lxapp::host::register_view_fetch_hook(Box::new(network::ViewFetches));
