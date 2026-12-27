@@ -12,6 +12,7 @@ import {
 import { GpuFrameTextMenu } from './generated/GpuFrame';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { localizedString } from '../app/DisplayLanguageResources';
+import { closedByBack } from './SoftKeyboard';
 import { LingXiaWebView } from '../lxapp/LingXiaWebView';
 import { WebViewInfo, WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect, sampleFacts } from './GpuEnvironment';
@@ -620,7 +621,7 @@ export struct GpuPage {
         this.remeasure();
       };
       const onKeyboardHidden = (_info: window.KeyboardInfo): void => {
-        if (!gpuPageKeyboardReturns(this.page.token)) {
+        if (closedByBack() || !gpuPageKeyboardReturns(this.page.token)) {
           hidden();
         } else if (!this.keyboardChanges) {
           this.keyboardChanges = true;

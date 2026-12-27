@@ -20,6 +20,7 @@ import { CameraCaptureOverlay, CameraCaptureOverlayManager } from './APIs/media/
 import { PdfSinglePageViewerOverlay, PdfSingleViewerOverlayManager } from './APIs/document/PdfSinglePageViewerOverlay';
 import { LocalFileChooserOverlay, LocalFileChooserOverlayManager } from './APIs/file/LocalFileChooserOverlay';
 import { LxAppBrowser, LxAppBrowserManager } from './LxAppBrowser';
+import { backClosesKeyboard } from '../view/SoftKeyboard';
 
 const DOMAIN = 0xA000;
 const TAG = 'LingXia.Navigation';
@@ -357,6 +358,11 @@ export struct LxAppNavigation {
     }
 
     if ((now - this.lastBackHandledAt) < BACK_PRESS_THROTTLE_MS) {
+      return true;
+    }
+
+    if (backClosesKeyboard(this.getUIContext())) {
+      this.lastBackHandledAt = now;
       return true;
     }
 
