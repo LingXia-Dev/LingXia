@@ -589,7 +589,7 @@ export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: Vi
 /** The framework error codes a player's `VideoError` carries. */
 export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
-export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";
+export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSeekUnsupported" | "videoSessionLimit";
 /** Why an `<image>` did not load: a framework `code` with its `reason`. A changed `retryKey` loads it again. */
 export type ImageError = LxError<ImageErrorCode, never> & { readonly reason?: ImageErrorReason };
 /** The framework error codes an `<image>`'s `ImageError` carries. */
@@ -674,7 +674,9 @@ export interface VideoQualityChangeEvent extends TimeStamped { readonly quality:
 export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
 /** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
-  readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean; readonly seeking: boolean;
+  readonly paused: boolean; readonly ended: boolean; readonly buffering: boolean;
+  /** A seek is on its way, from the call until it lands or ends without landing. `currentTime` already reads its target. */
+  readonly seeking: boolean;
   readonly loadState: "empty" | "metadata" | "ready";
   /** Seconds, as a media element's; `duration` is null before metadata and for live streams. `bufferedAhead` is seconds ready past `currentTime`. */
   readonly currentTime: number; readonly duration: number | null; readonly bufferedAhead: number;
@@ -686,7 +688,7 @@ export interface Video {
   /** Shown full screen: the page draws it in an open dialog holding a `<video>` of this player; without one, the bare picture fills the window. */
   readonly fullscreen: boolean;
   play(): Promise<void>; pause(): Promise<void>;
-  /** In seconds, the unit of `currentTime`. */
+  /** In seconds, the unit of `currentTime`; below 0 it goes to the start. Resolves once asked, even before the video opens or if a later seek replaces it. `onSeeked` tells when it has landed. Rejects with `E_NOT_SUPPORTED` (`videoSeekUnsupported`) when the video cannot seek: a live stream without a window to go back in, on HarmonyOS any live stream. On a failed video it rejects with `player.error`; call `retry()` first. */
   seek(seconds: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>; setVolume(volume: number): Promise<void>; setPlaybackRate(rate: number): Promise<void>;
   /** Switches at a keyframe without a restart; resolves once asked, `onQualityChange` fires when on screen. */

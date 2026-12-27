@@ -247,6 +247,7 @@ export function render() {
 
   const screen = await renderPage(page({ seek: 'played-only', maxRate: 1.25 }, { seek: 'any', maxRate: 2 }));
   assert.equal(open(screen, 'Later'), false, 'the block holds its chapters back though the app allows any seek');
+  screen.host.__lingxiaVideoCommand = () => '';
   screen.video(screen.queryAll(node => node.tag === 'video')[0], status);
   screen.slide(screen.getByTestId('c-video-v1-controls-scrub'), 9);
   assert.equal(screen.getByTestId('c-video-v1-controls-scrub').props.sliderValue, 1, 'the scrubber stops at what was played');

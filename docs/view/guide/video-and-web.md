@@ -39,7 +39,17 @@ source.
 `useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
 `bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
 `seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
-Times are in seconds, as on the web.
+Times are in seconds, as on the web. `seek` resolves once asked, before it lands: until then `seeking`
+is true and `currentTime` already reads the target. `onSeeked` comes once for each seek that landed.
+A seek can end without `onSeeked`: overtaken, failed, the source changed, the player closed. Follow
+`seeking`, not `onSeeked`, to know it is over; there is no `onSeeking`. A seek asked before the video
+opens waits for it, unless the source changes first. To start a new source elsewhere, seek in its
+`onLoadedMetadata`.
+
+A video that cannot seek rejects it with `E_NOT_SUPPORTED` (reason `videoSeekUnsupported`): a live
+stream without a window to go back in, and on HarmonyOS any live stream. A failed video rejects it with
+`player.error`, so call `retry()` first. Use `void player.seek(…)` where that does not
+matter, since a handler that returns the promise fails with it.
 
 Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
 `onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,

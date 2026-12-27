@@ -55,8 +55,12 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private volatile int height;
     private boolean attached;
     /** The transport as the handler thread last saw it, so Rust reads it from any thread. */
-    private volatile double[] snapshot = {0, -1, 1, 0, 0, 0, 1, 1, 0, 0, 0};
+    private volatile double[] snapshot = {0, -1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1};
     private volatile String error;
+    /** Seeks asked, on the caller's thread; handed to the player and landed, on the handler. */
+    private final java.util.concurrent.atomic.AtomicInteger seeksAsked = new java.util.concurrent.atomic.AtomicInteger();
+    private int seeksSent;
+    private volatile int seeksLanded;
     private boolean ended;
     private boolean muted;
     private float volume = 1f;
@@ -219,7 +223,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         this.surface = new Surface(texture);
         this.handler = handler();
         texture.setOnFrameAvailableListener(this, handler);
-        snapshot = new double[] {0, -1, 0, 0, 0, 0, 1, 1, 0, 0, 1};
+        snapshot = new double[] {0, -1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1};
         WEB_SINKS.put(webKey, this);
         recaptureWeb(webKey);
     }
@@ -310,6 +314,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
 
     /** play, pause, seek (seconds), muted and loop (0/1), volume, rate; in order on the handler. */
     void command(String op, double value) {
+        int seek = op.equals("seek") ? seeksAsked.incrementAndGet() : 0;
         handler.post(() -> {
             if (player == null) {
                 return;
@@ -321,6 +326,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             } else if (op.equals("seek")) {
                 ended = false;
                 player.seekTo((long) (value * 1000));
+                seeksSent = seek;
             } else if (op.equals("muted")) {
                 muted = value != 0;
                 player.setVolume(muted ? 0f : volume);
@@ -387,9 +393,13 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         sample();
     }
 
-    /** currentTime, duration (-1 unknown), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready. */
+    /** currentTime, duration (-1 unknown), paused, ended, buffering, buffered, rate, volume, muted, seeking, ready, seekable. */
     double[] status() {
-        return snapshot;
+        // Read before the sample, which is written first: a seek that is over shows its place.
+        boolean seeking = seeksAsked.get() != seeksLanded;
+        double[] now = snapshot.clone();
+        now[9] = seeking ? 1 : 0;
+        return now;
     }
 
     String error() {
@@ -410,6 +420,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         }
         long duration = player.getDuration();
         int state = player.getPlaybackState();
+        boolean ready = state == Player.STATE_READY || state == Player.STATE_ENDED;
         snapshot = new double[] {
             Math.max(0, player.getCurrentPosition()) / 1000.0,
             duration == C.TIME_UNSET ? -1 : duration / 1000.0,
@@ -421,8 +432,14 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             volume,
             muted ? 1 : 0,
             0,
-            state == Player.STATE_READY || state == Player.STATE_ENDED ? 1 : 0,
+            ready ? 1 : 0,
+            // Not known before the timeline is.
+            ready && !player.isCurrentMediaItemSeekable() ? 0 : 1,
         };
+        // A seek leaves the player buffering until the last one asked has its picture.
+        if (state != Player.STATE_BUFFERING) {
+            seeksLanded = seeksSent;
+        }
     }
 
     private static String code(PlaybackException failure) {

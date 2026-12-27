@@ -28824,13 +28824,13 @@
           "name": "onSeeked",
           "type": "((event: VideoTimeEvent) => void)",
           "required": false,
-          "description": "Called when a seek has finished, with the new time."
+          "description": "Called once for each seek the page or the person asked for, when it has landed, with that place. Not for a seek a later one overtook or one that failed, nor when `loop` or `play()` starts an ended video over."
         },
         {
           "name": "onTimeUpdate",
           "type": "((event: VideoTimeEvent) => void)",
           "required": false,
-          "description": "Called as the playback time moves, a few times a second."
+          "description": "Called as the playback time moves, a few times a second. Also right before each `onSeeked`, and not while a seek is on its way."
         },
         {
           "name": "onEnded",

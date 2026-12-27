@@ -204,7 +204,7 @@ fn shared_frames_show_what_copied_ones_do() {
     for step in 0..6 {
         let mut shown = [&mut shared, &mut copied].map(|video| {
             if step > 0 {
-                video.seek(f64::from(step) * 0.4);
+                let _ = video.seek(f64::from(step) * 0.4);
             }
             // A seek's frame is the last one that comes; one before it may still arrive first.
             let mut frame = wait_frame(video, &device, &queue);

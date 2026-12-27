@@ -94,6 +94,7 @@ pub const REASONS: &[(&str, &str)] = &[
     ("videoDecodeFailed", code::INVALID_DATA),
     ("videoDecoderMissing", code::NOT_SUPPORTED),
     ("videoPlayerMissing", code::NOT_SUPPORTED),
+    ("videoSeekUnsupported", code::NOT_SUPPORTED),
     ("videoSessionLimit", code::QUOTA),
     ("imageTooLarge", code::QUOTA),
     ("imageFormatUnsupported", code::NOT_SUPPORTED),

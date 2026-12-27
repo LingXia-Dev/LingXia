@@ -465,8 +465,8 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `onPlaying` | `(event: VideoEvent) => void` |  | Called when frames start moving, after a start or a stall. |
 | `onPause` | `(event: VideoPauseEvent) => void` |  | Called when playback pauses, with why. |
 | `onWaiting` | `(event: VideoEvent) => void` |  | Called when playback stalls for data. |
-| `onSeeked` | `(event: VideoTimeEvent) => void` |  | Called when a seek has finished, with the new time. |
-| `onTimeUpdate` | `(event: VideoTimeEvent) => void` |  | Called as the playback time moves, a few times a second. |
+| `onSeeked` | `(event: VideoTimeEvent) => void` |  | Called once for each seek the page or the person asked for, when it has landed, with that place. Not for a seek a later one overtook or one that failed, nor when `loop` or `play()` starts an ended video over. |
+| `onTimeUpdate` | `(event: VideoTimeEvent) => void` |  | Called as the playback time moves, a few times a second. Also right before each `onSeeked`, and not while a seek is on its way. |
 | `onEnded` | `(event: VideoEvent) => void` |  | Called when playback reaches the end. |
 | `onError` | `(event: VideoErrorEvent) => void` |  | Called when the video fails to load or play. |
 | `onRateChange` | `(event: RateChangeEvent) => void` |  | Called when the playback speed changes. |

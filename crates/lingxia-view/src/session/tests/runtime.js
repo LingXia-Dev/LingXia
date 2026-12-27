@@ -7274,6 +7274,7 @@ ${compose(hook, seen)}`;}
     VIDEO_DECODE: ["E_INVALID_DATA", "videoDecodeFailed"],
     VIDEO_DECODERS: ["E_NOT_SUPPORTED", "videoDecoderMissing"],
     VIDEO_NO_PLAYER: ["E_NOT_SUPPORTED", "videoPlayerMissing"],
+    VIDEO_NO_SEEK: ["E_NOT_SUPPORTED", "videoSeekUnsupported"],
     VIDEO_UNSUPPORTED: ["E_NOT_SUPPORTED"],
     VIDEO_BUSY: ["E_QUOTA", "videoSessionLimit"]
   };
@@ -7376,7 +7377,13 @@ ${compose(hook, seen)}`;}
     };
     const command2 = (op, value) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
-      if (!failure2) return Promise.resolve();
+      if (!failure2) {
+        if (op === "seek") {
+          const status = latest2.get(name2) ?? empty;
+          tell(name2, Object.freeze({ ...status, seeking: true, ended: false, currentTime: Math.min(value, status.duration ?? value) }));
+        }
+        return Promise.resolve();
+      }
       const [code] = failure2.split(":", 1);
       const { message, ...fields3 } = videoError({ code, message: failure2, recoverable: code === "VIDEO_NETWORK" || code === "VIDEO_BUSY" });
       return Promise.reject(Object.assign(Error(message), fields3));
@@ -7388,7 +7395,7 @@ ${compose(hook, seen)}`;}
     Object.assign(handle2, {
       play: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("play") ?? command2("play")},
       pause: () => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("pause") ?? command2("pause")},
-      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command2("seek", number3("seek", seconds, 0, 1e7))},
+      seek: (seconds) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return gone("seek") ?? command2("seek", number3("seek", Number.isFinite(seconds) ? Math.max(0, seconds) : seconds, 0, 1e7))},
       setMuted: (muted) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         const left = gone("setMuted");
         if (left) return left;
@@ -7419,9 +7426,12 @@ ${compose(hook, seen)}`;}
   var same4 = (a, b) => {if(--__lx_b<0&&__lx_cp())throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
   function videoStatus(name2, status) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const next2 = Object.freeze({ ...status, fullscreen: fullscreenName === name2, qualities: Object.freeze([...status.qualities ?? []]), error: videoError(status.error) });
-    latest2.set(name2, next2);
+    tell(name2, next2);
     if (name2 === fullscreenName) reclaim();
     if (name2 === fullscreenName) syncOrientation();
+  }
+  function tell(name2, next2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+    latest2.set(name2, next2);
     const named8 = readers.get(name2);
     for (const reader of named8 ?? []) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
@@ -15571,12 +15581,12 @@ ${compose(hook, seen)}`;}
         wait.at = at;
         return;
       }
-      return tell(key, handler, { edge, at, reason: reason === "layout" ? "layout" : "scroll", timeStamp }, site);
+      return tell2(key, handler, { edge, at, reason: reason === "layout" ? "layout" : "scroll", timeStamp }, site);
     };
     callback.scrollEdge = { identity: identity2, handler };
     return callback;
   }
-  function tell(key, handler, event, site) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
+  function tell2(key, handler, event, site) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
     const result2 = handler(Object.freeze(event));
     if (!result2 || typeof result2.then !== "function") return result2;
     const wait = { at: event.at, told: event.at, owed: false };
@@ -15593,7 +15603,7 @@ ${compose(hook, seen)}`;}
       const next2 = { edge: event.edge, at: wait.at, reason: changed2 ? "scroll" : "layout", timeStamp: Date.now() };
       let again;
       try {
-        again = tell(key, current3, next2, site);
+        again = tell2(key, current3, next2, site);
       } catch (thrown2) {if(--__lx_b<0&&__lx_cp())throw __lx_abort;
         fail3(site, thrown2, "threw");
         return;

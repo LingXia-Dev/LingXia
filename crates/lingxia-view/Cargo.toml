@@ -8,7 +8,7 @@ description = "LingXia GPU View UI runtime, layout engine, and renderer"
 
 [features]
 default = []
-gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:objc2-metal", "dep:ash"]
+gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:block2", "dep:objc2-metal", "dep:ash"]
 # Web Audio for View pages: the mixer and its decoders.
 audio = ["dep:symphonia"]
 # `lingxia dev` builds: a failed event handler fails the page instead of being logged.
@@ -100,6 +100,7 @@ ash = { version = "0.38", optional = true, default-features = false }
 [target.'cfg(target_vendor = "apple")'.dependencies]
 # Video frames arrive as Metal textures that wgpu adopts in place.
 objc2 = { version = "0.6", optional = true }
+block2 = { version = "0.6", optional = true }
 objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLTexture", "MTLResource", "MTLAllocation", "MTLDevice"] }
 
 [target.'cfg(windows)'.dependencies]

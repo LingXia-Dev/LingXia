@@ -7,11 +7,12 @@ use frames::Frames;
 use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
-use lingxia_view::scene::video::{Settings, Status, VideoError, VideoOp};
+use lingxia_view::scene::video::{Landings, Settings, Status, VideoError, VideoOp};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, Once};
+use std::time::{Duration, Instant};
 use windows::Foundation::{IReference, PropertyValue, TimeSpan, TypedEventHandler, Uri};
 use windows::Media::Core::MediaSource;
 use windows::Media::Playback::{
@@ -85,13 +86,23 @@ fn reference(value: u32) -> windows::core::Result<IReference<u32>> {
     PropertyValue::CreateUInt32(value)?.cast()
 }
 
+/// How long a clock may run on under a seek before the player has passed over it.
+const SEEK_TAKEN_WITHIN: Duration = Duration::from_secs(2);
+
+/// Whether a clock that read `from` and now reads `now`, `since` later, only ran on: a seek moves
+/// it or holds it still.
+fn ran_on(from: f64, now: f64, since: Duration, rate: f64) -> bool {
+    let run = since.as_secs_f64() * rate;
+    since >= SEEK_TAKEN_WITHIN && (from + run / 2.0..=from + run + 0.5).contains(&now)
+}
+
 /// What the player reports through its events, on its own threads.
 #[derive(Default)]
 struct Events {
     error: Mutex<Option<VideoError>>,
     ended: AtomicBool,
     waiting: AtomicBool,
-    seeking: AtomicBool,
+    seeks: Landings,
     frames: Frames,
     closed: AtomicBool,
     /// The adaptive source once its manifest is read, and the pin it is to honour.
@@ -145,6 +156,11 @@ struct Video {
     looped: Cell<bool>,
     /// Where a pause stopped the clock: the session's position runs on for a few frames.
     paused_at: Cell<Option<f64>>,
+    /// When the clock was first seen going on after the last seek, and what it read.
+    going_on: Cell<Option<(Instant, f64)>>,
+    /// A live stream sought right after its start may take no seek any more: Windows drops each
+    /// without a word and still says it can seek.
+    takes_no_seek: Cell<bool>,
     master: String,
 }
 
@@ -224,11 +240,20 @@ impl Video {
         };
         session.BufferingStarted(&on_session(|e| e.waiting.store(true, Ordering::Release)))?;
         session.BufferingEnded(&on_session(|e| e.waiting.store(false, Ordering::Release)))?;
-        session.SeekCompleted(&on_session(|e| {
-            e.seeking.store(false, Ordering::Release);
-            // A paused seek's frame comes with no frame event of its own.
-            e.frames.set_due();
-        }))?;
+        let landed = events.clone();
+        session.SeekCompleted(
+            &TypedEventHandler::<MediaPlaybackSession, IInspectable>::new(
+                move |session: Ref<MediaPlaybackSession>, _| {
+                    match session.as_ref().and_then(|s| s.Position().ok()) {
+                        Some(at) => landed.seeks.land(seconds(at)),
+                        None => landed.seeks.clear(),
+                    }
+                    // A paused seek's frame comes with no frame event of its own.
+                    landed.frames.set_due();
+                    Ok(())
+                },
+            ),
+        )?;
         if is_adaptive(url) {
             open_adaptive(&player, &events, url)?;
         } else {
@@ -243,6 +268,8 @@ impl Video {
             playing: Cell::new(false),
             looped: Cell::new(false),
             paused_at: Cell::new(None),
+            going_on: Cell::new(None),
+            takes_no_seek: Cell::new(false),
             master: url.to_owned(),
         })
     }
@@ -293,19 +320,50 @@ impl Video {
         let _ = self.player.Pause();
     }
 
-    fn seek(&self, to: f64) {
+    fn seek(&self, to: f64) -> Result<(), VideoError> {
         // A finished clip waits where it is sent; only a play goes on from there.
         if self.ended() {
             self.playing.set(false);
             self.events.wants_play.store(false, Ordering::Release);
         }
         self.events.ended.store(false, Ordering::Release);
-        self.events.seeking.store(true, Ordering::Release);
+        let length = self.session.NaturalDuration().map(seconds).ok();
+        self.events.seeks.ask(to, length);
+        self.going_on.set(None);
         self.paused_at.set(None);
-        let _ = self.session.SetPosition(span(to));
+        if self.session.SetPosition(span(to)).is_err() {
+            self.events.seeks.refuse();
+            return Err(VideoError::no_seek());
+        }
         // A source still opening applies the seek once it is attached.
         if let Ok(mut adaptive) = self.events.adaptive.lock() {
             adaptive.resume_at = Some(to);
+        }
+        Ok(())
+    }
+
+    /// Whether it plays a live stream: Windows gives one the longest duration there is.
+    fn live(&self) -> bool {
+        let duration = self.session.NaturalDuration();
+        duration.is_ok_and(|d| d.Duration == i64::MAX)
+    }
+
+    /// Ends a seek a playing live stream passed over: its clock goes on as if none had been asked.
+    /// Live only: no file was seen to drop a seek, and one on a slow line may take long to land.
+    fn end_passed_over(&self, state: MediaPlaybackState) {
+        let Some(target) = self.events.seeks.target() else {
+            return;
+        };
+        if state != MediaPlaybackState::Playing || !self.live() {
+            return self.going_on.set(None);
+        }
+        let now = self.session.Position().map(seconds).unwrap_or_default();
+        let (at, from) = self.going_on.get().unwrap_or((Instant::now(), now));
+        self.going_on.set(Some((at, from)));
+        if ran_on(from, now, at.elapsed(), f64::from(self.rate)) {
+            // Going on from the target, it only never told.
+            self.takes_no_seek.set((from - target).abs() > 0.5);
+            self.events.seeks.clear();
         }
     }
 
@@ -524,7 +582,7 @@ impl Player for Video {
         match *op {
             VideoOp::Play => self.play(),
             VideoOp::Pause => self.pause(),
-            VideoOp::Seek(seconds) => self.seek(seconds),
+            VideoOp::Seek(seconds) => return self.seek(seconds),
             VideoOp::SetMuted(muted) => {
                 let _ = self.player.SetIsMuted(muted);
             }
@@ -608,6 +666,7 @@ impl Player for Video {
             adaptive.source = None;
             adaptive.resume_at = (at >= 0.05).then_some(at);
         }
+        self.takes_no_seek.set(false);
         self.player
             .SetSource(None::<&windows::Media::Playback::IMediaPlaybackSource>)
             .map_err(|error| VideoError::new("VIDEO_NO_PLAYER", error.message()))?;
@@ -629,16 +688,24 @@ impl Player for Video {
 
     fn status(&self) -> Status {
         join_mta();
-        let duration = self.session.NaturalDuration().map(seconds).unwrap_or(0.0);
-        let current_time = self.position();
-        let ended = self.ended();
         let state = self
             .session
             .PlaybackState()
             .unwrap_or(MediaPlaybackState::None);
+        self.end_passed_over(state);
+        // The core knows a live stream by its endless duration.
+        let duration = if self.live() {
+            Some(f64::INFINITY)
+        } else {
+            self.session.NaturalDuration().ok().map(seconds)
+        };
+        // Before the clock: a seek that lands in between is told with the next report.
+        let seeking = self.events.seeks.target().is_some();
+        let current_time = self.position();
+        let ended = self.ended();
         Status {
             current_time,
-            duration: (duration.is_finite() && duration > 0.0).then_some(duration),
+            duration: duration.filter(|d| *d > 0.0),
             paused: !self.playing.get() || ended,
             ended,
             // A play waits on the manifest, the open and any stall alike.
@@ -651,7 +718,13 @@ impl Player for Video {
                         MediaPlaybackState::Buffering,
                     ]
                     .contains(&state)),
-            seeking: self.events.seeking.load(Ordering::Acquire),
+            seeking,
+            // Not known before the source is open.
+            seekable: !self.takes_no_seek.get()
+                && (matches!(
+                    state,
+                    MediaPlaybackState::None | MediaPlaybackState::Opening
+                ) || self.session.CanSeek().unwrap_or(true)),
             buffered_ahead: self.buffered_ahead(current_time),
             playback_rate: self.rate,
             volume: self.player.Volume().unwrap_or(1.0) as f32,
@@ -663,6 +736,27 @@ impl Player for Video {
                 .unwrap_or_else(|p| p.into_inner())
                 .clone(),
             ..Status::default()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ran_on;
+    use std::time::Duration;
+
+    #[test]
+    fn a_clock_that_only_runs_on_has_passed_over_a_seek() {
+        for (from, now, since, rate, passed) in [
+            (22.1, 24.2, 2.1, 1.0, true),
+            (22.1, 26.3, 2.1, 2.0, true),
+            (3.3, 3.3, 2.1, 1.0, false),
+            (22.1, 22.7, 0.6, 1.0, false),
+            (22.1, 8.4, 2.1, 1.0, false),
+            (22.1, 58.0, 2.1, 1.0, false),
+        ] {
+            let since = Duration::from_secs_f64(since);
+            assert_eq!(ran_on(from, now, since, rate), passed, "{from} to {now}");
         }
     }
 }

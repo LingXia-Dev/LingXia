@@ -51,9 +51,6 @@ const SHOWN_MS = 3000;
 const SKIP_SECONDS = 10;
 // The rate a hold plays at, under `maxRate`.
 const HOLD_RATE = 2;
-// Drags whose seek has begun, and drags the player has reached: a held position shows until then.
-const seen = new WeakSet<object>();
-const reached = new WeakSet<object>();
 // Plays the player has answered: it played, ended or failed. A paused clock that moves is a seek
 // (a resume lands before the first frame), not an answer; a second tap takes the play back.
 const answered = new WeakSet<object>();
@@ -84,13 +81,13 @@ const glyphSides = { inline: 20, full: 22 };
 const buttonSides = { inline: 44, full: 48 };
 
 /**
- * Play and pause (replay once ended), a scrubber that holds a dragged position until the player
- * reaches it, the time or a Live badge, mute, speed and quality, full screen, and a recoverable
- * error's Retry.
+ * Play and pause (replay once ended), a scrubber that holds its position while a finger is on it,
+ * the time or a Live badge, mute, speed and quality, full screen, and a recoverable error's Retry.
  */
 export function Controls({ video: player, labels: say, variant, seekMode, maxRate, isFull = false, testId }: ControlsProps) {
   const id = (part: string) => testId && `${testId}-${part}`;
-  const held = useLocal<{ value: number } | null>(null);
+  // Where the finger holds the thumb while the clip plays on under it.
+  const held = useLocal<number | null>(null);
   const played = useLocal(0);
   // A finger on the scrubber, from the slider itself; a host without the signal leaves it false.
   const down = useLocal(false);
@@ -109,11 +106,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const live = duration === null && loadState !== 'empty';
   const known = typeof duration === 'number' && duration > 0;
   const now = player.currentTime;
-  const hold = held.value;
-  if (hold !== null && seeking) seen.add(hold);
-  if (hold !== null && (Math.abs(now - hold.value) <= 0.5 || (seen.has(hold) && !seeking))) reached.add(hold);
-  const holding = down.value || (hold !== null && !reached.has(hold));
-  const at = known ? Math.min(holding && hold ? hold.value : now, duration) : 0;
+  const at = known ? Math.min((down.value ? held.value : null) ?? now, duration) : 0;
   const ask = asked.value;
   if (ask && (!paused || ended || (error && error.message !== ask.error))) answered.add(ask);
   const waiting = !!ask && !answered.has(ask);
@@ -134,14 +127,14 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
     if (now > played.value) played.set(now);
     const clamped = Math.max(0, Math.min(value, seekCeiling));
     show();
-    held.set({ value: clamped });
+    held.set(clamped);
     player.seek(clamped).catch(() => held.set(null));
   };
   const toggle = wake(() => {
     // A second tap while the play is unanswered takes it back.
     const play = (paused || ended) && !waiting;
     asked.set(play ? { error: error?.message ?? null } : null);
-    return ended ? player.seek(0).then(() => player.play()) : play ? player.play() : player.pause();
+    return ended ? player.seek(0).catch(() => {}).then(() => player.play()) : play ? player.play() : player.pause();
   });
   const retry = wake(() => { asked.set({ error: error?.message ?? null }); return player.retry().then(() => player.play()); });
   const size = isFull ? 'full' : 'inline';
@@ -190,7 +183,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const precise = env?.pointer === 'fine';
   const playing = !paused && !ended;
   // A seek can report 0 on its way; a drag or a seek is never the first play.
-  const fresh = paused && !ended && !asked.value && now === 0 && !error && !holding && !seeking;
+  const fresh = paused && !ended && !asked.value && now === 0 && !error && !down.value && !seeking;
   const seekBy = (delta: number) => { if (known && seekMode !== 'none') scrub(Math.min(duration, Math.max(0, at + delta))); };
   // The rate a hold replaced, while the hold plays fast.
   const boost = useLocal<number | null>(null);
@@ -263,7 +256,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   }
 
   // Kept up whatever the pointer does: paused, loading, an error, an open menu, a drag in progress.
-  const pinned = loading || !!error || !playing || holding || menu.value;
+  const pinned = loading || !!error || !playing || down.value || menu.value;
   // Touch: a tap shows the controls; SHOWN_MS after the last use, or a tap on the picture, hides
   // them. A precise pointer keeps them up until hover reaches components. Before the first play
   // only the large play shows.

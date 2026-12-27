@@ -63,10 +63,11 @@ impl DecodedFrameObserver {
             self.shared.video_height.store(height, Ordering::Release);
         }
         self.shared.has_frame.store(true, Ordering::Release);
-        self.shared.buffering.store(false, Ordering::Release);
+        // The time first: what reads the end of the wait reads the frame's own time.
         if let Some(pts_ms) = pts_ms {
             self.shared.note_pts(pts_ms);
         }
+        self.shared.buffering.store(false, Ordering::Release);
     }
 
     /// The decoder failed on its own thread (a rejected stream, a lost hardware session): the

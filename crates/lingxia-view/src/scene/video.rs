@@ -1,8 +1,8 @@
 //! `<video>` players as the View sees them: what a page asks of each player, what each reports,
 //! and the host's resolution of an authored `src` to the URL a player opens.
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// Resolves an authored source under the page's authority; runs on the View worker.
 pub type VideoResolver = Arc<dyn Fn(&str) -> Result<String, String> + Send + Sync>;
@@ -177,6 +177,11 @@ pub struct VideoError {
 }
 
 impl VideoError {
+    /// What every platform answers to a seek the video cannot take.
+    pub fn no_seek() -> Self {
+        Self::new("VIDEO_NO_SEEK", "this video cannot seek")
+    }
+
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -205,7 +210,7 @@ impl VideoError {
 
     /// A host resolver's message names its code first; others are source errors.
     pub fn from_message(message: &str) -> Self {
-        const CODES: [&str; 10] = [
+        const CODES: [&str; 11] = [
             "VIDEO_SOURCE",
             "VIDEO_NOT_GRANTED",
             "VIDEO_NETWORK",
@@ -215,6 +220,7 @@ impl VideoError {
             "VIDEO_DECODERS",
             "VIDEO_BUSY",
             "VIDEO_NO_PLAYER",
+            "VIDEO_NO_SEEK",
             "VIDEO_UNSUPPORTED",
         ];
         let code = CODES
@@ -240,6 +246,80 @@ impl VideoError {
     }
 }
 
+/// Counted, not compared by state: a short seek begins and ends between two reports.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Seeks {
+    pub asked: u64,
+    pub finished: u64,
+    /// Where the last of them landed, in seconds, the newest at the end.
+    places: Vec<f64>,
+}
+
+impl Seeks {
+    /// Far more seeks than end between two reports.
+    const KEPT: usize = 64;
+
+    pub fn finish(&mut self, at: f64) {
+        self.finished += 1;
+        if self.places.len() == Self::KEPT {
+            self.places.remove(0);
+        }
+        self.places.push(at);
+    }
+
+    /// Where the seeks finished since `before` landed, in their order.
+    pub fn since(&self, before: &Self) -> &[f64] {
+        // A player opened again counts from zero.
+        let new = self.finished.checked_sub(before.finished);
+        let new = new.unwrap_or(self.finished) as usize;
+        &self.places[self.places.len().saturating_sub(new)..]
+    }
+}
+
+/// The targets of the seeks in flight, for a player that reports each landing with its place and
+/// may leave out those a later one overtook.
+#[derive(Debug, Default)]
+pub struct Landings(Mutex<Vec<f64>>);
+
+impl Landings {
+    fn held(&self) -> std::sync::MutexGuard<'_, Vec<f64>> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// A seek to `target` starts; past the end of the clip it lands there.
+    pub fn ask(&self, target: f64, duration: Option<f64>) {
+        let end = duration.filter(|end| *end > 0.0).unwrap_or(f64::INFINITY);
+        self.held().push(target.min(end));
+    }
+
+    /// A seek landed at `at`: the one that went nearest there, and with it those before it.
+    pub fn land(&self, at: f64) {
+        let mut held = self.held();
+        let mut landed = (0, f64::INFINITY);
+        for (index, target) in held.iter().enumerate() {
+            let off = (target - at).abs();
+            if off <= landed.1 {
+                landed = (index + 1, off);
+            }
+        }
+        held.drain(..landed.0);
+    }
+
+    /// The player refused the seek asked last.
+    pub fn refuse(&self) {
+        self.held().pop();
+    }
+
+    /// Where the last seek goes, until it lands.
+    pub fn target(&self) -> Option<f64> {
+        self.held().last().copied()
+    }
+
+    pub fn clear(&self) {
+        self.held().clear();
+    }
+}
+
 /// A player's state, as `useVideo` reads it and events derive from it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -251,7 +331,14 @@ pub struct Status {
     pub paused: bool,
     pub ended: bool,
     pub buffering: bool,
+    /// From an accepted [`VideoOp::Seek`] until it ends. The registry shows only what the page
+    /// asked for, so a player may report its own seeks and waits here too.
     pub seeking: bool,
+    #[serde(skip)]
+    pub seeks: Seeks,
+    /// False for a video that plays but can only go on, as a live stream without a window.
+    #[serde(skip)]
+    pub seekable: bool,
     /// Seconds ready past `current_time`.
     pub buffered_ahead: f64,
     pub video_width: u32,
@@ -281,6 +368,8 @@ impl Default for Status {
             ended: false,
             buffering: false,
             seeking: false,
+            seeks: Seeks::default(),
+            seekable: true,
             buffered_ahead: 0.0,
             video_width: 0,
             video_height: 0,
@@ -568,7 +657,51 @@ mod auto_cap_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::resume_ms;
+    use super::{Landings, Seeks, resume_ms};
+
+    #[test]
+    fn a_landing_ends_its_own_seek_and_those_before_it() {
+        let landings = Landings::default();
+        landings.land(0.0);
+        assert_eq!(landings.target(), None, "a landing nobody asked for");
+        for (targets, lands, left) in [
+            (vec![10.0, 20.0, 30.0], 10.0, Some(30.0)),
+            (vec![10.0, 20.0, 30.0], 30.04, None),
+            // One step of a scrubber apart.
+            (vec![10.0, 10.1], 10.0, Some(10.1)),
+            // Past the end of a clip of 60 s, the first left out.
+            (vec![50.0, 65.0], 60.0, None),
+        ] {
+            landings.clear();
+            for target in &targets {
+                landings.ask(*target, Some(60.0));
+            }
+            landings.land(lands);
+            assert_eq!(landings.target(), left, "{targets:?} at {lands}");
+        }
+        landings.clear();
+        landings.ask(1e6, None);
+        landings.land(6.0);
+        assert_eq!(landings.target(), None, "a clip whose length is not known");
+        landings.ask(1.0, None);
+        landings.ask(2.0, None);
+        landings.refuse();
+        assert_eq!(landings.target(), Some(1.0));
+    }
+
+    #[test]
+    fn a_report_tells_only_the_seeks_since_the_one_before() {
+        let mut seeks = Seeks::default();
+        seeks.finish(1.0);
+        let before = seeks.clone();
+        assert_eq!(seeks.since(&before), [0.0; 0]);
+        seeks.finish(2.0);
+        seeks.finish(3.0);
+        assert_eq!(seeks.since(&before), [2.0, 3.0]);
+        let mut again = Seeks::default();
+        again.finish(4.0);
+        assert_eq!(again.since(&seeks), [4.0], "a player opened again");
+    }
 
     #[test]
     fn a_pin_parked_behind_a_reopen_resumes_at_the_restore_seek() {

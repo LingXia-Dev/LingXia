@@ -172,7 +172,13 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             }
             VideoOp::Seek(seconds) => {
                 let ms = (seconds.max(0.0) * 1000.0) as u64;
-                self.controller.seek(ms).map_err(stream_err_to_video_err)
+                self.controller.seek(ms).map_err(|error| {
+                    if error.code == "VIDEO_UNSUPPORTED" {
+                        VideoError::no_seek()
+                    } else {
+                        stream_err_to_video_err(error)
+                    }
+                })
             }
             VideoOp::SetMuted(muted) => {
                 self.decoder.set_muted(*muted);
@@ -204,6 +210,8 @@ impl<D: StreamFrameSource> Player for StreamVideoPlayer<D> {
             paused: snap.paused,
             buffering: snap.buffering,
             ended: snap.ended,
+            // A seek opens a new connection at its place, which has landed once it delivers.
+            seeking: snap.buffering,
             muted: self.decoder.muted(),
             volume: self.decoder.volume(),
             playback_rate: self.rate,

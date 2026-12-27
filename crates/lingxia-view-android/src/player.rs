@@ -114,7 +114,7 @@ pub(crate) fn viewport(player: &Handle, sent: &mut [u32; 2], px: [f32; 2], fit: 
 }
 
 pub(crate) fn status(player: &Handle) -> Status {
-    let mut values = [0f64; 11];
+    let mut values = [0f64; 12];
     let read = java(|env| {
         let array = env
             .call_method(&**player, jni_str!("status"), jni_sig!("()[D"), &[])?
@@ -156,6 +156,7 @@ pub(crate) fn status(player: &Handle) -> Status {
         muted,
         seeking,
         _ready,
+        seekable,
     ] = values;
     Status {
         current_time: time,
@@ -164,6 +165,7 @@ pub(crate) fn status(player: &Handle) -> Status {
         ended: ended != 0.0,
         buffering: buffering != 0.0,
         seeking: seeking != 0.0,
+        seekable: seekable != 0.0,
         buffered_ahead: buffered,
         playback_rate: rate as f32,
         volume: volume as f32,

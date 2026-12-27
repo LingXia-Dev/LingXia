@@ -4607,6 +4607,7 @@ name = "lingxia-view"
 version = "0.40.0"
 dependencies = [
  "ash",
+ "block2",
  "fontique",
  "glifo",
  "image",

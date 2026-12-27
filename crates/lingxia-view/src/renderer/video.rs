@@ -4,7 +4,7 @@
 //! the frame clears. Players nothing drew for 2 s stop and close on the opener thread.
 use crate::scene::image::Fit;
 use crate::scene::paint::Paint;
-use crate::scene::video::{Media, Settings, Source, Status, VideoError, VideoOp};
+use crate::scene::video::{Media, Seeks, Settings, Source, Status, VideoError, VideoOp};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
@@ -361,7 +361,6 @@ pub fn media_key(key: &str, name: &str, repeat: bool) -> MediaKeyOutcome {
             }
         }
         _ if repeat => return MediaKeyOutcome::Taken,
-        "MediaPlayPause" if status.ended => vec![VideoOp::Seek(0.0), VideoOp::Play],
         "MediaPlayPause" if !status.paused => vec![VideoOp::Pause],
         "MediaPlayPause" | "MediaPlay" => vec![VideoOp::Play],
         "MediaPause" | "MediaStop" => vec![VideoOp::Pause],
@@ -646,6 +645,8 @@ pub(crate) fn configure(key: &str, source: Result<Media, VideoError>) {
         }
         if reopen && let Some(entry) = open.get_mut(key) {
             entry.from_start = true;
+            entry.seeking = None;
+            entry.pending.retain(|op| !matches!(op, VideoOp::Seek(_)));
             entry.held = false;
             entry.applied = None;
             cancel_switch(entry);
@@ -910,6 +911,16 @@ pub(crate) fn status(key: &str) -> Option<Status> {
             ..Status::default()
         };
     }
+    settle_seek(entry, &status);
+    let place = place_ahead(key, entry, &status);
+    // Where it is going, not where its clock still is.
+    if let Some(place) = entry.seeking.or(place) {
+        let end = status.duration.filter(|d| d.is_finite());
+        status.current_time = end.map_or(place, |end| place.min(end));
+        status.ended = false;
+    }
+    status.seeking = entry.seeking.is_some();
+    status.seeks = entry.seeks.clone();
     sync_audible_from(key, entry, Some(&status));
     // A hidden page's hold is not the page's pause: the player still reads as playing.
     if entry.resume {
@@ -947,6 +958,39 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         .or_else(|| (status.video_height > 0).then(|| format!("{}p", status.video_height)))
         .unwrap_or_default();
     Some(status)
+}
+
+/// Ends the seek the page asked for last once its player's has: at its place, or without
+/// finishing where the player failed or turns out unable to seek.
+fn settle_seek(entry: &mut Entry, status: &Status) {
+    if status.error.is_some() || !status.seekable {
+        entry.seeking = None;
+    } else if matches!(entry.state, State::Ready(_))
+        && !status.seeking
+        && entry.seeking.take().is_some()
+    {
+        entry.seeks.finish(status.current_time);
+    }
+}
+
+/// Where a player opened again will be: its own clock starts at 0, which the page never asked for.
+fn place_ahead(key: &str, entry: &mut Entry, status: &Status) -> Option<f64> {
+    match &entry.state {
+        State::Opening => entry
+            .pending
+            .iter()
+            .rev()
+            .find_map(|op| match op {
+                VideoOp::Seek(time) => Some(*time),
+                _ => None,
+            })
+            .or_else(|| still_place(key).map(|(time, _)| time)),
+        State::Ready(_) if status.seeking => entry.returning,
+        _ => {
+            entry.returning = None;
+            None
+        }
+    }
 }
 
 /// Times a play waiting for its first picture; only while pages poll, so a hidden page's wait does
@@ -1031,6 +1075,24 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     if matches!(op, VideoOp::Play | VideoOp::Retry) {
         entry.focus_paused = false;
     }
+    // One seek that landed since the last report still counts; one in flight is overtaken.
+    let seek = match op {
+        VideoOp::Seek(time) => Some(time),
+        _ => None,
+    };
+    if seek.is_some()
+        && let State::Ready(player) = &entry.state
+    {
+        let status = player.status();
+        settle_seek(entry, &status);
+        if let Some(error) = status.error {
+            return Err(error);
+        }
+        if !status.seekable {
+            return Err(VideoError::no_seek());
+        }
+        entry.returning = None;
+    }
     let hold = match op {
         VideoOp::Pause => Some(None),
         VideoOp::Seek(time) => Some(Some(time)),
@@ -1043,6 +1105,7 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
             cancel_switch(entry);
             entry.frame_errors = 0;
             entry.waiting = None;
+            entry.seeking = None;
             set_state(entry, State::Opening);
             request(key, &mut entry.state, Reason::Retry);
             Ok(())
@@ -1054,6 +1117,10 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
         }
         (State::Failed(error), _) => Err(error.clone()),
     };
+    if seek.is_some() && outcome.is_ok() {
+        entry.seeking = seek;
+        entry.seeks.asked += 1;
+    }
     if ready && let Some(seek) = hold {
         hold_switch(entry, seek);
     }
@@ -1408,6 +1475,11 @@ struct Entry {
     applied: Option<Settings>,
     /// Commands sent while the player opened.
     pending: Vec<VideoOp>,
+    /// A seek the page asked for has not landed.
+    seeking: Option<f64>,
+    seeks: Seeks,
+    /// Where the View itself takes a player it opened again, until it is there.
+    returning: Option<f64>,
     /// The URL playing; the chosen quality (`None`: auto) and a switch to another.
     url: String,
     quality: Option<String>,
@@ -1456,6 +1528,9 @@ impl Entry {
             state,
             applied: None,
             pending: Vec::new(),
+            seeking: None,
+            seeks: Seeks::default(),
+            returning: None,
             url,
             quality: None,
             auto: None,
@@ -1691,6 +1766,14 @@ static STILLS: LazyLock<Mutex<Vec<(String, Still)>>> = LazyLock::new(Default::de
 
 fn stills() -> MutexGuard<'static, Vec<(String, Still)>> {
     STILLS.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Where a closed player was, and whether it played.
+fn still_place(key: &str) -> Option<(f64, bool)> {
+    stills()
+        .iter()
+        .find(|(k, _)| k == key)
+        .and_then(|(_, still)| still.place)
 }
 
 #[cfg(feature = "gpu")]
@@ -2014,11 +2097,7 @@ fn open_player(key: &str) {
                     }
                 }
                 // A reopened player picks up where its still left off.
-                let resume = stills()
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .and_then(|(_, still)| still.place);
-                if let Some((time, playing)) = resume {
+                if let Some((time, playing)) = still_place(key) {
                     if is_stream_url(&url) {
                         entry.pending.insert(
                             0,
@@ -2055,9 +2134,16 @@ fn open_player(key: &str) {
                 {
                     player.discard_first();
                 }
+                // The View's own seek, back to where the player was, is not the page's.
+                let asked = entry.seeking;
                 for op in entry.pending.drain(..) {
                     initial = None;
-                    if let Err(error) = player.command(&op) {
+                    let done = player.command(&op);
+                    if let VideoOp::Seek(time) = op {
+                        entry.seeking = asked.and(done.is_ok().then_some(time));
+                        entry.returning = (asked.is_none() && done.is_ok()).then_some(time);
+                    }
+                    if let Err(error) = done {
                         log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
                     }
                 }
@@ -3268,10 +3354,12 @@ gear0/prog_index.m3u8\n";
 mod platform {
     //! AVPlayer → AVPlayerItemVideoOutput (BGRA, Metal-compatible) → CVMetalTextureCache.
     use crate::scene::video::{Settings, Status, VideoError, VideoOp};
+    use block2::RcBlock;
     use objc2::rc::Retained;
     use objc2::runtime::{Bool, ProtocolObject};
     use objc2_metal::{MTLTexture, MTLTextureType};
     use std::ffi::{c_char, c_void};
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{Duration, Instant};
 
     #[repr(C)]
@@ -3291,6 +3379,10 @@ mod platform {
 
     /// Seconds before its last at which a clip counts as at its end.
     const AT_END: f64 = 0.01;
+
+    // AVPlayerItemStatus.
+    const ITEM_READY: isize = 1;
+    const ITEM_FAILED: isize = 2;
 
     #[link(name = "objc")]
     unsafe extern "C" {
@@ -3580,11 +3672,32 @@ mod platform {
         view: Option<([f32; 2], super::Fit)>,
         looped: std::cell::Cell<bool>,
         ended: std::cell::Cell<bool>,
+        seek: Seek,
         /// When a seek took a finished clip off its end, until the clock reads elsewhere.
         left_end: std::cell::Cell<Option<Instant>>,
         rate: f32,
         /// The file's first frame, decoded while the player readies; shown until the player's own.
         first: std::cell::Cell<*mut c_void>,
+    }
+
+    /// The seek asked last. AVPlayer answers each with its own handler, an overtaken one too.
+    #[derive(Default)]
+    struct Seek {
+        asked: std::cell::Cell<u64>,
+        landed: std::sync::Arc<AtomicU64>,
+        target: std::cell::Cell<f64>,
+        /// Asked before the item was ready, when AVPlayer takes no handler.
+        early: std::cell::Cell<bool>,
+    }
+
+    impl Seek {
+        fn pending(&self) -> bool {
+            self.landed.load(Ordering::Acquire) < self.asked.get()
+        }
+
+        fn end(&self) {
+            self.landed.store(self.asked.get(), Ordering::Release);
+        }
     }
 
     // AVPlayer and the video output are thread-safe for these calls; the registry serializes them.
@@ -3701,15 +3814,7 @@ mod platform {
                         let leaves = self.at_end() && seconds < self.length() - AT_END;
                         self.left_end.set(leaves.then(Instant::now));
                         self.ended.set(false);
-                        let seek: unsafe extern "C" fn(Id, *const c_void, CMTime, CMTime, CMTime) =
-                            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-                        seek(
-                            self.player,
-                            sel(c"seekToTime:toleranceBefore:toleranceAfter:"),
-                            CMTimeMakeWithSeconds(seconds, 600),
-                            kCMTimeZero,
-                            kCMTimeZero,
-                        );
+                        self.seek_to(seconds);
                     }
                     VideoOp::SetMuted(muted) => set_bool(self.player, c"setMuted:", muted),
                     VideoOp::SetVolume(volume) => set_float(self.player, c"setVolume:", volume),
@@ -3754,12 +3859,77 @@ mod platform {
             Ok(())
         }
 
+        /// Seeks to the exact frame at `seconds`.
+        fn seek_to(&self, seconds: f64) {
+            let id = self.seek.asked.get() + 1;
+            self.seek.asked.set(id);
+            self.seek.target.set(seconds);
+            unsafe {
+                let time = CMTimeMakeWithSeconds(seconds, 600);
+                let ready = get_int(self.item, c"status") == ITEM_READY;
+                self.seek.early.set(!ready);
+                if !ready {
+                    let seek: unsafe extern "C" fn(Id, *const c_void, CMTime, CMTime, CMTime) =
+                        std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                    seek(
+                        self.player,
+                        sel(c"seekToTime:toleranceBefore:toleranceAfter:"),
+                        time,
+                        kCMTimeZero,
+                        kCMTimeZero,
+                    );
+                    return;
+                }
+                let landed = self.seek.landed.clone();
+                let done = RcBlock::new(move |_finished: Bool| {
+                    landed.fetch_max(id, Ordering::AcqRel);
+                });
+                let seek: unsafe extern "C" fn(
+                    Id,
+                    *const c_void,
+                    CMTime,
+                    CMTime,
+                    CMTime,
+                    *mut c_void,
+                ) = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                seek(
+                    self.player,
+                    sel(c"seekToTime:toleranceBefore:toleranceAfter:completionHandler:"),
+                    time,
+                    kCMTimeZero,
+                    kCMTimeZero,
+                    RcBlock::as_ptr(&done).cast(),
+                );
+            }
+        }
+
+        fn seeking(&self) -> bool {
+            if self.seek.pending() && self.seek.early.get() {
+                match unsafe { get_int(self.item, c"status") } {
+                    ITEM_READY => {
+                        let at =
+                            unsafe { CMTimeGetSeconds(send_time(self.item, c"currentTime", None)) };
+                        if at >= self.seek.target.get() - 0.1 {
+                            self.seek.end();
+                        } else {
+                            self.seek_to(self.seek.target.get());
+                        }
+                    }
+                    ITEM_FAILED => self.seek.end(),
+                    _ => {}
+                }
+            }
+            self.seek.pending()
+        }
+
         fn status_now(&self) -> Status {
             unsafe {
                 // It may have reached its end since the last frame, or with none drawn.
                 if !self.looped.get() {
                     self.end_there();
                 }
+                // Before the clock: a seek that lands in between is told with the next report.
+                let seeking = self.seeking();
                 let seconds = |time: CMTime| CMTimeGetSeconds(time);
                 let duration = self.length();
                 let control = get_int(self.player, c"timeControlStatus");
@@ -3769,6 +3939,10 @@ mod platform {
                     paused: control == 0,
                     buffering: control == 1,
                     ended: self.ended.get(),
+                    seeking,
+                    seekable: duration.is_finite()
+                        || get_int(self.item, c"status") != ITEM_READY
+                        || get_int(send0(self.item, c"seekableTimeRanges"), c"count") > 0,
                     playback_rate: self.rate,
                     volume: get_float(self.player, c"volume"),
                     muted: get_bool(self.player, c"isMuted"),
@@ -3980,6 +4154,7 @@ mod platform {
                     view: None,
                     looped: std::cell::Cell::new(false),
                     ended: std::cell::Cell::new(false),
+                    seek: Seek::default(),
                     left_end: std::cell::Cell::new(None),
                     rate: 1.0,
                     first: std::cell::Cell::new(first),
@@ -3994,7 +4169,11 @@ mod platform {
                 return;
             };
             unsafe {
-                let at = send_time(self.item, c"currentTime", None);
+                let at = if self.seek.pending() {
+                    self.seek.target.get()
+                } else {
+                    CMTimeGetSeconds(send_time(self.item, c"currentTime", None))
+                };
                 let address = match &cut {
                     Some(_) => ns_string(PINNED_URL),
                     None => match std::ffi::CString::new(url.as_str()) {
@@ -4044,15 +4223,7 @@ mod platform {
                 self.item = item;
                 self.output = output;
                 self.loader = loader;
-                let seek: unsafe extern "C" fn(Id, *const c_void, CMTime, CMTime, CMTime) =
-                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-                seek(
-                    self.player,
-                    sel(c"seekToTime:toleranceBefore:toleranceAfter:"),
-                    at,
-                    kCMTimeZero,
-                    kCMTimeZero,
-                );
+                self.seek_to(at.max(0.0));
             }
         }
 
@@ -4146,7 +4317,7 @@ mod platform {
             unsafe {
                 if !self.looped.get() {
                     self.end_there();
-                } else if self.at_end() {
+                } else if self.at_end() && !self.seek.pending() {
                     let seek: unsafe extern "C" fn(Id, *const c_void, CMTime) =
                         std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
                     seek(self.player, sel(c"seekToTime:"), kCMTimeZero);
@@ -4204,7 +4375,7 @@ mod platform {
         /// The item's failure, coded by where it came from.
         unsafe fn error(&self) -> Option<VideoError> {
             unsafe {
-                if get_int(self.item, c"status") != 2 {
+                if get_int(self.item, c"status") != ITEM_FAILED {
                     return None;
                 }
                 let error = send0(self.item, c"error");
@@ -5212,6 +5383,29 @@ mod opener_tests {
     }
 
     #[test]
+    fn a_seek_waiting_for_one_source_does_not_land_in_the_next() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        let scope = 7_700_024;
+        let key = crate::scene::video::key(scope, "name:next");
+        let (first, second) = (
+            "https://example.invalid/slow-first.mp4",
+            "https://example.invalid/second.mp4",
+        );
+        GATE.store(false, Ordering::SeqCst);
+        configure(&key, file(first));
+        let asked = command(&key, VideoOp::Seek(3.0));
+        configure(&key, file(second));
+        GATE.store(true, Ordering::SeqCst);
+        asked.unwrap();
+        settle();
+        assert_eq!(opened(second), 1);
+        assert!(!SEEKS.lock().unwrap().contains_key(second));
+        assert_eq!(status(&key).unwrap().seeks.finished, 0);
+        forget(scope);
+    }
+
+    #[test]
     fn a_returning_player_resumes_its_source_but_starts_another_from_its_beginning() {
         let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
         let _ = TEST_OPENER.set(counted);
@@ -5239,6 +5433,12 @@ mod opener_tests {
         redraw(&key);
         settle();
         assert_eq!(seeks(first), [5.0], "the same clip goes on where it was");
+        let back = status(&key).unwrap();
+        assert_eq!(
+            (back.seeking, back.seeks.finished),
+            (false, 0),
+            "the page asked for no seek"
+        );
         players().remove(&key);
         stills().retain(|(k, _)| k != &key);
         close_at_end();
@@ -5706,6 +5906,9 @@ mod park_tests {
     struct Logged {
         paused: Arc<AtomicBool>,
         ops: Arc<Mutex<Vec<VideoOp>>>,
+        seeking: Arc<AtomicBool>,
+        live: Arc<AtomicBool>,
+        error: Arc<Mutex<Option<VideoError>>>,
     }
 
     impl Player for Logged {
@@ -5717,6 +5920,7 @@ mod park_tests {
             match op {
                 VideoOp::Play => self.paused.store(false, Ordering::SeqCst),
                 VideoOp::Pause => self.paused.store(true, Ordering::SeqCst),
+                VideoOp::Seek(_) => self.seeking.store(true, Ordering::SeqCst),
                 _ => {}
             }
             self.ops.lock().unwrap().push(op.clone());
@@ -5728,6 +5932,9 @@ mod park_tests {
                 current_time: 4.0,
                 duration: Some(10.0),
                 paused: self.paused.load(Ordering::SeqCst),
+                seeking: self.seeking.load(Ordering::SeqCst),
+                seekable: !self.live.load(Ordering::SeqCst),
+                error: self.error.lock().unwrap().clone(),
                 ..Status::default()
             }
         }
@@ -5739,6 +5946,9 @@ mod park_tests {
         scope: u64,
         paused: Arc<AtomicBool>,
         ops: Arc<Mutex<Vec<VideoOp>>>,
+        seeking: Arc<AtomicBool>,
+        live: Arc<AtomicBool>,
+        error: Arc<Mutex<Option<VideoError>>>,
     }
 
     impl Clip {
@@ -5754,9 +5964,15 @@ mod park_tests {
             let key = crate::scene::video::key(scope, "name:clip");
             let paused = Arc::new(AtomicBool::new(false));
             let ops = Arc::new(Mutex::new(Vec::new()));
+            let seeking = Arc::new(AtomicBool::new(false));
+            let live = Arc::new(AtomicBool::new(false));
+            let error = Arc::new(Mutex::new(None));
             let player = Logged {
                 paused: paused.clone(),
                 ops: ops.clone(),
+                seeking: seeking.clone(),
+                live: live.clone(),
+                error: error.clone(),
             };
             players().insert(
                 key.clone(),
@@ -5771,7 +5987,25 @@ mod park_tests {
                 scope,
                 paused,
                 ops,
+                seeking,
+                live,
+                error,
             }
+        }
+
+        fn seek(&self, to: f64) {
+            command(&self.key, VideoOp::Seek(to)).unwrap();
+        }
+
+        /// The player's last seek lands.
+        fn lands(&self) {
+            self.seeking.store(false, Ordering::SeqCst);
+        }
+
+        /// Whether it reads as seeking, and the seeks finished so far.
+        fn seeks(&self) -> (bool, u64) {
+            let status = status(&self.key).unwrap();
+            (status.seeking, status.seeks.finished)
         }
 
         /// A frame of its page, at `at`, that does not draw it.
@@ -5801,6 +6035,116 @@ mod park_tests {
         fn drop(&mut self) {
             forget(self.scope);
         }
+    }
+
+    #[test]
+    fn every_finished_seek_counts_and_an_overtaken_one_does_not() {
+        let clip = Clip::playing(7_800_009);
+        assert_eq!(clip.seeks(), (false, 0));
+        clip.seek(1.0);
+        assert_eq!(clip.seeks(), (true, 0));
+        clip.seek(2.0);
+        clip.lands();
+        assert_eq!(clip.seeks(), (false, 1), "the last of two in flight");
+        assert_eq!(clip.seeks(), (false, 1), "told once");
+        // Both begin and end between two reports.
+        clip.seek(3.0);
+        clip.lands();
+        clip.seek(4.0);
+        clip.lands();
+        assert_eq!(clip.seeks(), (false, 3));
+    }
+
+    #[test]
+    fn the_clock_reads_where_a_seek_goes_until_it_lands_or_ends() {
+        let clip = Clip::playing(7_800_029);
+        let time = || status(&clip.key).unwrap().current_time;
+        clip.seek(8.0);
+        assert_eq!(time(), 8.0);
+        clip.seek(99.0);
+        assert_eq!(time(), 10.0, "no further than its end");
+        *clip.error.lock().unwrap() = Some(VideoError::new("VIDEO_NETWORK", "gone"));
+        assert_eq!((time(), clip.seeks()), (4.0, (false, 0)));
+    }
+
+    #[test]
+    fn a_failed_player_answers_a_seek_with_its_error() {
+        let clip = Clip::playing(7_800_031);
+        *clip.error.lock().unwrap() = Some(VideoError::new("VIDEO_DECODE", "broken"));
+        let refused = command(&clip.key, VideoOp::Seek(1.0)).unwrap_err();
+        assert_eq!(refused.code, "VIDEO_DECODE");
+        assert!(clip.ops().is_empty());
+        assert_eq!(clip.seeks(), (false, 0));
+    }
+
+    #[test]
+    fn a_seek_the_page_did_not_ask_for_stays_unseen() {
+        let clip = Clip::playing(7_800_010);
+        let mut open = players();
+        let State::Ready(player) = &mut open.get_mut(&clip.key).unwrap().state else {
+            unreachable!()
+        };
+        player.command(&VideoOp::Seek(0.0)).unwrap();
+        drop(open);
+        assert_eq!(clip.seeks(), (false, 0));
+        clip.lands();
+        assert_eq!(clip.seeks(), (false, 0));
+    }
+
+    #[test]
+    fn a_video_that_cannot_seek_refuses_it_and_goes_on() {
+        let clip = Clip::playing(7_800_012);
+        clip.live.store(true, Ordering::SeqCst);
+        let ops = clip.ops();
+        let refused = command(&clip.key, VideoOp::Seek(1.0)).unwrap_err();
+        assert_eq!(refused.code, "VIDEO_NO_SEEK");
+        assert_eq!((clip.seeks(), clip.ops()), ((false, 0), ops));
+        assert!(!clip.paused());
+    }
+
+    #[test]
+    fn a_player_on_its_way_back_reads_as_where_it_was() {
+        let clip = Clip::playing(7_800_013);
+        let with = |change: &dyn Fn(&mut Entry)| {
+            change(players().get_mut(&clip.key).unwrap());
+            status(&clip.key).unwrap().current_time
+        };
+        let ready = with(&|_| {});
+        clip.seeking.store(true, Ordering::SeqCst);
+        assert_eq!(with(&|entry| entry.returning = Some(7.0)), 7.0);
+        clip.lands();
+        assert_eq!(with(&|_| {}), ready, "there: its own clock");
+        assert_eq!(clip.seeks(), (false, 0));
+        let opening = with(&|entry| {
+            entry.state = State::Opening;
+            entry.pending = vec![VideoOp::Seek(7.0), VideoOp::Play];
+        });
+        assert_eq!(opening, 7.0);
+    }
+
+    #[test]
+    fn a_seek_a_live_stream_took_while_it_opened_ends_unfinished() {
+        let clip = Clip::playing(7_800_014);
+        clip.seek(1.0);
+        assert_eq!(clip.seeks(), (true, 0));
+        clip.live.store(true, Ordering::SeqCst);
+        clip.lands();
+        assert_eq!(clip.seeks(), (false, 0));
+        assert!(command(&clip.key, VideoOp::Seek(2.0)).is_err());
+        assert_eq!(clip.seeks(), (false, 0));
+    }
+
+    #[test]
+    fn a_seek_waits_for_its_player_and_ends_unfinished_when_it_fails() {
+        let clip = Clip::playing(7_800_011);
+        let set = |state| players().get_mut(&clip.key).unwrap().state = state;
+        set(State::Opening);
+        clip.seek(1.0);
+        assert_eq!(clip.seeks(), (true, 0));
+        set(State::Failed(VideoError::new("VIDEO_NETWORK", "gone")));
+        assert_eq!(clip.seeks(), (false, 0));
+        assert!(command(&clip.key, VideoOp::Seek(2.0)).is_err());
+        assert_eq!(clip.seeks(), (false, 0), "a refused seek never began");
     }
 
     #[test]

@@ -102,7 +102,17 @@ fn events(before: &Status, now: &Status) -> Vec<serde_json::Value> {
     if !before.buffering && now.buffering && !now.paused {
         out.push(json!({"type": "waiting"}));
     }
-    if (now.current_time - before.current_time).abs() >= 0.25 || (now.ended && !before.ended) {
+    // Each at the place it landed: the clock may be past the last, or on the way to another.
+    let places = now.seeks.since(&before.seeks);
+    for place in places {
+        out.push(json!({"type": "timeupdate", "currentTime": place}));
+        out.push(json!({"type": "seeked", "currentTime": place}));
+    }
+    let told = places.last().copied();
+    let moved = (now.current_time - told.unwrap_or(before.current_time)).abs() >= 0.25
+        || (now.ended && !before.ended && told != Some(now.current_time));
+    // On the way the clock already reads as the target, where nothing has been shown.
+    if moved && !now.seeking {
         out.push(json!({"type": "timeupdate", "currentTime": now.current_time}));
     }
     if !before.paused && now.paused {
@@ -226,6 +236,78 @@ mod tests {
             ..empty.clone()
         };
         assert_eq!(kinds(events(&empty, &failed)), ["error"]);
+    }
+
+    #[test]
+    fn a_finished_seek_tells_its_time_and_then_that_it_is_over() {
+        use crate::scene::video::Seeks;
+        let kinds = |before: &Status, now: &Status| {
+            events(before, now)
+                .iter()
+                .map(|e| {
+                    (
+                        e["type"].as_str().unwrap().to_owned(),
+                        e["currentTime"].as_f64(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let told = |kind: &str, at: f64| (kind.to_owned(), Some(at));
+        let seeks = |places: &[f64]| {
+            let mut seeks = Seeks::default();
+            places.iter().for_each(|at| seeks.finish(*at));
+            seeks
+        };
+        let paused = Status {
+            load_state: "ready",
+            duration: Some(6.0),
+            current_time: 2.0,
+            ..Status::default()
+        };
+        // Too short for a report in between, and by less than a time step.
+        let landed = Status {
+            current_time: 2.1,
+            seeks: seeks(&[2.1]),
+            ..paused.clone()
+        };
+        assert_eq!(
+            kinds(&paused, &landed),
+            [told("timeupdate", 2.1), told("seeked", 2.1)]
+        );
+        assert!(
+            !time_only(&paused, &landed),
+            "a scroll does not hold it back"
+        );
+        // Two landed, and the clock is on the way to a third.
+        let scrubbed = Status {
+            current_time: 5.0,
+            seeking: true,
+            seeks: seeks(&[3.0, 4.0]),
+            ..paused.clone()
+        };
+        assert_eq!(
+            kinds(&paused, &scrubbed),
+            [
+                told("timeupdate", 3.0),
+                told("seeked", 3.0),
+                told("timeupdate", 4.0),
+                told("seeked", 4.0)
+            ],
+            "no time from a place not reached"
+        );
+        let playing = Status {
+            paused: false,
+            ..paused
+        };
+        let at_end = Status {
+            current_time: 6.0,
+            paused: true,
+            ended: true,
+            seeks: seeks(&[6.0]),
+            ..playing.clone()
+        };
+        let order: Vec<_> = kinds(&playing, &at_end).into_iter().map(|e| e.0).collect();
+        assert_eq!(order, ["timeupdate", "seeked", "pause", "ended"]);
     }
 
     #[test]

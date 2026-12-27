@@ -90,6 +90,7 @@ const shown = screen => screen.getByTestId('standard-controls-scrub').props.aria
 
 test('Standard scrubber: a finger still down keeps the dragged place after a paused seek lands, and lets go on release', async () => {
   const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');
+  screen.host.__lingxiaVideoCommand = () => '';
   report(screen, {});
   // The slider's press (the wire's onSliderPress); the host ends it with its release call.
   screen.fire(screen.getByTestId('standard-controls-scrub'), 'onSliderPress');
@@ -104,15 +105,17 @@ test('Standard scrubber: a finger still down keeps the dragged place after a pau
   assert.equal(shown(screen), '0:04 / 0:10');
 });
 
-test('Standard scrubber: without the press signal the landed seek alone ends the hold', async () => {
+test('Standard scrubber: let go before the seek lands, the thumb stays where it goes and follows the player from there', async () => {
   const screen = await renderExample('VideoPlayer/VideoPlayer', 'Standard');
+  screen.host.__lingxiaVideoCommand = () => '';
   report(screen, {});
   screen.slide(screen.getByTestId('standard-controls-scrub'), 5);
-  assert.equal(shown(screen), '0:05 / 0:10', 'held until the player reaches it');
+  assert.equal(shown(screen), '0:05 / 0:10');
   report(screen, { currentTime: 5, seeking: true });
-  report(screen, { currentTime: 5 });
-  report(screen, { currentTime: 4 });
-  assert.equal(shown(screen), '0:04 / 0:10');
+  assert.equal(shown(screen), '0:05 / 0:10');
+  // It landed on a picture before the place asked for.
+  report(screen, { currentTime: 3 });
+  assert.equal(shown(screen), '0:03 / 0:10');
 });
 
 // Plays from the bar: the host answers each command at once, as a device player does.

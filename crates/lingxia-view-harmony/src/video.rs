@@ -5,7 +5,7 @@ use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
 use lingxia_view::renderer::render_thread;
-use lingxia_view::scene::video::{Settings, Status, VideoError, VideoOp, resume_ms};
+use lingxia_view::scene::video::{Landings, Settings, Status, VideoError, VideoOp, resume_ms};
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fs::File;
@@ -42,7 +42,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// What the player's callback threads report; read without locks from the registry's calls.
+/// What the player's callback threads report; no lock is held across a call to the player.
 struct Shared {
     player: *mut c_void,
     state: AtomicI32,
@@ -50,15 +50,14 @@ struct Shared {
     frames: AtomicU32,
     ended: AtomicBool,
     buffering: AtomicBool,
-    seeking: AtomicBool,
     /// Play asked before the player was prepared.
     play: AtomicBool,
     /// The last play or pause asked: the player's own state trails a request by a callback.
     wants: AtomicBool,
     /// A seek in ms asked before the player was prepared; -1 for none.
     seek: AtomicI64,
-    /// The target in ms of the seek in flight, -1 for none: the clock trails it until it lands.
-    target: AtomicI64,
+    /// The seeks in flight: the clock trails the last one's target until it lands.
+    seeks: Landings,
     /// Surface and prepare wait for the initialized state when the source set them back.
     window: *mut c_void,
     deferred: AtomicBool,
@@ -86,11 +85,23 @@ impl Shared {
         )
     }
 
-    /// Issues a seek and records its target until it lands.
-    unsafe fn seek_to(&self, ms: i64) {
-        self.target.store(ms, Ordering::Release);
-        self.seeking.store(true, Ordering::Release);
-        unsafe { OH_AVPlayer_Seek(self.player, ms as i32, SEEK_CLOSEST) };
+    /// Issues a seek and records its target until it lands; false when the player refuses it.
+    unsafe fn seek_to(&self, ms: i64) -> bool {
+        let mut end = 0;
+        unsafe { OH_AVPlayer_GetDuration(self.player, &mut end) };
+        self.seeks
+            .ask(ms as f64 / 1000.0, Some(f64::from(end) / 1000.0));
+        let asked = unsafe { OH_AVPlayer_Seek(self.player, ms as i32, SEEK_CLOSEST) } == 0;
+        if !asked {
+            self.seeks.refuse();
+        }
+        asked
+    }
+
+    /// The target in ms of the seek in flight, -1 for none.
+    fn target_ms(&self) -> i64 {
+        let target = self.seeks.target();
+        target.map_or(-1, |target| (target * 1000.0).round() as i64)
     }
 
     /// Where the player is, without side effects: an in-flight seek counts as landed.
@@ -100,10 +111,11 @@ impl Shared {
         if prepared {
             unsafe { OH_AVPlayer_GetCurrentTime(self.player, &mut current) };
         }
+        let target = self.target_ms();
         resume_ms(
             prepared,
-            self.seeking.load(Ordering::Acquire),
-            self.target.load(Ordering::Acquire),
+            target >= 0,
+            target,
             self.seek.load(Ordering::Acquire),
             i64::from(current),
         )
@@ -147,11 +159,10 @@ fn open(source: &str) -> Result<Box<dyn Player>, String> {
             frames: AtomicU32::new(0),
             ended: AtomicBool::new(false),
             buffering: AtomicBool::new(false),
-            seeking: AtomicBool::new(false),
             play: AtomicBool::new(false),
             wants: AtomicBool::new(false),
             seek: AtomicI64::new(-1),
-            target: AtomicI64::new(-1),
+            seeks: Landings::default(),
             window,
             deferred: AtomicBool::new(false),
             error: Mutex::new(None),
@@ -234,10 +245,10 @@ extern "C" fn on_info(_: *mut c_void, kind: i32, body: *mut c_void, context: *mu
         found.then_some(value)
     };
     match kind {
-        INFO_SEEK_DONE => {
-            shared.target.store(-1, Ordering::Release);
-            shared.seeking.store(false, Ordering::Release);
-        }
+        INFO_SEEK_DONE => match int(unsafe { OH_PLAYER_SEEK_POSITION }) {
+            Some(ms) => shared.seeks.land(f64::from(ms) / 1000.0),
+            None => shared.seeks.clear(),
+        },
         INFO_BUFFERING => {
             let kind = int(unsafe { OH_PLAYER_BUFFERING_TYPE });
             let value = int(unsafe { OH_PLAYER_BUFFERING_VALUE });
@@ -259,14 +270,22 @@ extern "C" fn on_info(_: *mut c_void, kind: i32, body: *mut c_void, context: *mu
             match state {
                 STATE_INITIALIZED => unsafe { bind_and_prepare(shared) },
                 STATE_PREPARED => {
-                    let seek = shared.seek.swap(-1, Ordering::AcqRel);
+                    let mut seek = shared.seek.load(Ordering::Acquire);
                     let play = shared.play.swap(false, Ordering::AcqRel);
                     if seek >= 0 {
-                        unsafe { shared.seek_to(seek) };
+                        // Taken back after it is out, so it never reads as over between the two;
+                        // one parked meanwhile goes out too.
+                        while seek >= 0 {
+                            unsafe { shared.seek_to(seek) };
+                            seek = shared
+                                .seek
+                                .compare_exchange(seek, -1, Ordering::AcqRel, Ordering::Acquire)
+                                .map_or_else(|newer| newer, |_| -1);
+                        }
                     } else if !play {
                         // A prepared player draws nothing until it plays or seeks: a seek to the
                         // start gives a paused clip its first frame, as the other platforms show.
-                        unsafe { OH_AVPlayer_Seek(shared.player, 0, SEEK_CLOSEST) };
+                        unsafe { shared.seek_to(0) };
                     }
                     if play {
                         unsafe { OH_AVPlayer_Play(shared.player) };
@@ -331,8 +350,7 @@ impl Video {
         let url =
             CString::new(target.as_str()).map_err(|_| "VIDEO_SOURCE: invalid URL".to_owned())?;
         shared.seek.store(shared.position_ms(), Ordering::Release);
-        shared.target.store(-1, Ordering::Release);
-        shared.seeking.store(false, Ordering::Release);
+        shared.seeks.clear();
         *lock(&shared.opened) = Some(target);
         shared
             .play
@@ -375,14 +393,26 @@ impl Video {
         }
     }
 
-    fn seek(&self, seconds: f64) {
+    fn seek(&self, seconds: f64) -> Result<(), VideoError> {
         let shared = self.shared();
         let ms = (seconds.max(0.0) * 1000.0).round() as i64;
         shared.ended.store(false, Ordering::Release);
-        if shared.prepared() {
-            unsafe { shared.seek_to(ms) };
+        if !shared.prepared() {
+            shared.seek.store(ms, Ordering::SeqCst);
+            // It may have become ready meanwhile, and its callback seen none waiting.
+            let mine = shared.prepared()
+                && shared
+                    .seek
+                    .compare_exchange(ms, -1, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok();
+            if !mine {
+                return Ok(());
+            }
+        }
+        if unsafe { shared.seek_to(ms) } {
+            Ok(())
         } else {
-            shared.seek.store(ms, Ordering::Release);
+            Err(VideoError::no_seek())
         }
     }
 
@@ -461,7 +491,7 @@ impl Player for Video {
         match *op {
             VideoOp::Play => self.play(),
             VideoOp::Pause => self.pause(),
-            VideoOp::Seek(seconds) => self.seek(seconds),
+            VideoOp::Seek(seconds) => return self.seek(seconds),
             VideoOp::SetMuted(muted) => {
                 self.muted = muted;
                 self.set_volume();
@@ -541,12 +571,16 @@ impl Player for Video {
             .unwrap_or_else(|p| p.into_inner())
             .as_deref()
             .map(VideoError::from_message);
+        // Before the clock: a seek that lands in between is told with the next report.
+        let seeking = shared.seeks.target().is_some() || shared.seek.load(Ordering::Acquire) >= 0;
         // Reopening on another rendition or seeking: the position it resumes at.
         let time = shared.position_ms();
         let mut duration = 0;
         if shared.prepared() {
             unsafe { OH_AVPlayer_GetDuration(self.player(), &mut duration) };
         }
+        // The player says -1 for a live stream.
+        let seekable = duration >= 0;
         let duration = (duration > 0).then(|| f64::from(duration) / 1000.0);
         let playing = shared.wants.load(Ordering::Acquire);
         Status {
@@ -555,7 +589,8 @@ impl Player for Video {
             paused: !playing,
             ended: shared.ended.load(Ordering::Acquire),
             buffering: shared.buffering.load(Ordering::Acquire),
-            seeking: shared.seeking.load(Ordering::Acquire),
+            seeking,
+            seekable,
             // A file is read whole; a stream reports nothing ahead.
             buffered_ahead: match (&self.file, duration) {
                 (Some(_), Some(duration)) => (duration - time as f64 / 1000.0).max(0.0),
@@ -685,6 +720,7 @@ unsafe extern "C" {
 #[link(name = "avplayer")]
 unsafe extern "C" {
     static OH_PLAYER_STATE: *const c_char;
+    static OH_PLAYER_SEEK_POSITION: *const c_char;
     static OH_PLAYER_BUFFERING_TYPE: *const c_char;
     static OH_PLAYER_BUFFERING_VALUE: *const c_char;
     fn OH_AVPlayer_Create() -> *mut c_void;

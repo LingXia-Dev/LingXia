@@ -30,6 +30,7 @@ const failures = {
   VIDEO_DECODE: ['E_INVALID_DATA', 'videoDecodeFailed'],
   VIDEO_DECODERS: ['E_NOT_SUPPORTED', 'videoDecoderMissing'],
   VIDEO_NO_PLAYER: ['E_NOT_SUPPORTED', 'videoPlayerMissing'],
+  VIDEO_NO_SEEK: ['E_NOT_SUPPORTED', 'videoSeekUnsupported'],
   VIDEO_UNSUPPORTED: ['E_NOT_SUPPORTED'],
   VIDEO_BUSY: ['E_QUOTA', 'videoSessionLimit'],
 };
@@ -154,7 +155,14 @@ function player(key, name) {
   const command = (op, value) => {
     const failure = globalThis.__lingxiaVideoCommand?.(`name:${name}`, op, typeof value === 'number' ? value : 0, typeof value === 'string' ? value : '')
       ?? 'VIDEO_NO_PLAYER: this host plays no video';
-    if (!failure) return Promise.resolve();
+    if (!failure) {
+      // From the call on: the player's own state comes with its next report.
+      if (op === 'seek') {
+        const status = latest.get(name) ?? empty;
+        tell(name, Object.freeze({ ...status, seeking: true, ended: false, currentTime: Math.min(value, status.duration ?? value) }));
+      }
+      return Promise.resolve();
+    }
     const [code] = failure.split(':', 1);
     const { message, ...fields } = videoError({ code, message: failure, recoverable: code === 'VIDEO_NETWORK' || code === 'VIDEO_BUSY' });
     return Promise.reject(Object.assign(Error(message), fields));
@@ -166,7 +174,7 @@ function player(key, name) {
   Object.assign(handle, {
     play: () => gone('play') ?? command('play'),
     pause: () => gone('pause') ?? command('pause'),
-    seek: seconds => gone('seek') ?? command('seek', number('seek', seconds, 0, 1e7)),
+    seek: seconds => gone('seek') ?? command('seek', number('seek', Number.isFinite(seconds) ? Math.max(0, seconds) : seconds, 0, 1e7)),
     setMuted: muted => {
       const left = gone('setMuted');
       if (left) return left;
@@ -201,9 +209,13 @@ const same = (a, b) => Object.is(a, b) || (typeof a === 'object' && typeof b ===
 /** A status from the player `name`: readers re-render only for fields they read. */
 export function videoStatus(name, status) {
   const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...(status.qualities ?? [])]), error: videoError(status.error) });
-  latest.set(name, next);
+  tell(name, next);
   if (name === fullscreenName) reclaim();
   if (name === fullscreenName) syncOrientation();
+}
+
+function tell(name, next) {
+  latest.set(name, next);
   const named = readers.get(name);
   for (const reader of named ?? []) {
     const { key, cell } = cellOf(reader.binding);
