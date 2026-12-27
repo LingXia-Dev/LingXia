@@ -137,6 +137,32 @@ public final class JsDialogsTest {
         assertEquals(Collections.singletonList("trueme/pw"), given);
     }
 
+    @Test
+    public void a_sign_in_counts_as_one_of_a_row_only_when_it_is_canceled() throws Exception {
+        LoginServer server = new LoginServer(
+                "{\"name\":\"https://a.test\",\"elsewhere\":false,\"unprotected\":false}");
+        JsDialogs.Reply reply = (accepted, byPerson, texts) -> given.add(accepted + " " + byPerson);
+        for (int wrong = 0; wrong < 4; wrong++) {
+            dialogs.login("https://a.test/", server, reply);
+            idle();
+            press(AlertDialog.BUTTON_POSITIVE);
+        }
+        assertEquals(Collections.nCopies(4, "true true"), given);
+        assertEquals("a wrong password", 0, closed);
+
+        dialogs.login("https://a.test/", server, reply);
+        idle();
+        press(AlertDialog.BUTTON_NEGATIVE);
+        assertEquals("Cancel", 1, closed);
+
+        dialogs.login("https://a.test/", server, reply);
+        idle();
+        dialogs.dismissAll();
+        idle();
+        assertEquals("taken away", 2, closed);
+        assertEquals("false false", given.get(5));
+    }
+
     private static List<EditText> fields(View view) {
         List<EditText> found = new ArrayList<>();
         if (view instanceof EditText) {

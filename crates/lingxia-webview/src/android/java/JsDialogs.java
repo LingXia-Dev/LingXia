@@ -31,7 +31,7 @@ final class JsDialogs {
         /** The dialog's title, or null to answer it as Cancel, unseen. */
         String admit(String frameUrl);
 
-        /** An admitted dialog was answered. */
+        /** Counts the dialog that is gone as one of a row. */
         void closed();
     }
 
@@ -43,10 +43,12 @@ final class JsDialogs {
     /** One dialog: every way it can end comes here, and the first counts. */
     private static final class Open {
         final Reply reply;
+        final boolean login;
         AlertDialog dialog;
 
-        Open(Reply reply) {
+        Open(Reply reply, boolean login) {
             this.reply = reply;
+            this.login = login;
         }
     }
 
@@ -144,7 +146,7 @@ final class JsDialogs {
     }
 
     private Runnable show(String frameUrl, Content content, Reply reply) {
-        Open asked = new Open(reply);
+        Open asked = new Open(reply, content.login);
         Activity activity = WebViews.activityOf(webView);
         boolean onScreen = activity != null && !activity.isFinishing() && !activity.isDestroyed()
                 && inSight();
@@ -241,7 +243,10 @@ final class JsDialogs {
         if (open.remove(asked) == null) {
             return;
         }
-        gate.closed();
+        // Who typed a password is not being held in a row of dialogs, wrong as it may be.
+        if (!asked.login || !accepted) {
+            gate.closed();
+        }
         asked.reply.given(accepted, byPerson, texts);
     }
 }
