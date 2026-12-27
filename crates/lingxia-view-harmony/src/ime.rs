@@ -119,7 +119,7 @@ fn ask_clipboard(page: i64) {
             resume(page);
         });
     };
-    shell.paste(Box::new(done));
+    shell.paste(page, Box::new(done));
 }
 
 fn stop_asking(page: i64, editor: u64, asked: Option<u64>) {

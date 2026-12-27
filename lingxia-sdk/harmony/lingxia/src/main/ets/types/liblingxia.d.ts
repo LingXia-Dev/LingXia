@@ -733,10 +733,22 @@ declare module 'liblingxia.so' {
   export function gpuPageScrollsRightAt(token: number, screenX: number, screenY: number): boolean;
   export function gpuPageTextMenuAction(token: number, action: number): boolean;
   export function gpuPageTextMenuDismissed(token: number): void;
-  /** Answers a `readClipboard` event, whose token is the request's id: whether the clipboard says it holds text or html, and both. */
-  export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string, html: string): void;
+  /** A pasted or dropped file, open for the length of the call it is passed to. */
+  export interface GpuPageFile {
+    fd: number;
+    name: string;
+    mime: string;
+  }
+  /** Answers a `readClipboard` event, whose token is the request's id: whether the clipboard says it holds something to
+   *  paste, and what it handed over; `omitted` when a file of it could not be opened. */
+  export function gpuPageClipboardRead(requestId: string, offered: boolean, text: string, html: string,
+    files: GpuPageFile[], omitted: boolean): void;
   /** Answers a `copy` event, whose token is the request's id: whether the clipboard took it. */
   export function gpuPageCopied(requestId: string, written: boolean): void;
+  /** A file drag from another app over a point of the page (vp), or `inside` no more; whether an
+   *  element there takes a drop. */
+  export function gpuPageFileDrag(token: number, inside: boolean, x: number, y: number): boolean;
+  export function gpuPageFileDrop(token: number, x: number, y: number, files: GpuPageFile[], omitted: boolean): void;
   export function gpuPageAutofillText(token: number, identity: string, text: string): void;
   export function gpuPageAutofillSubmit(token: number, identity: string): void;
   export function gpuPageKeyboardReturns(token: number): boolean;

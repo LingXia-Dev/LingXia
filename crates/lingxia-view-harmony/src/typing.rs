@@ -175,17 +175,17 @@ impl Mirror {
     pub(crate) fn pasted(&mut self, asked: u64, clipboard: Clipboard) -> Next {
         self.stop_asking(Some(asked));
         match clipboard {
-            Clipboard::Holds { text, html } => {
+            Clipboard::Holds(contents) => {
                 self.moved = true;
                 self.in_flight += 1;
                 // The core inserts it unless the page's `onPaste` does something else with it.
                 Next::Ask(paste_request(
                     &self.identity,
                     self.token,
-                    &text,
-                    html.as_deref(),
-                    Vec::new(),
-                    false,
+                    &contents.text,
+                    Some(contents.html.as_str()).filter(|html| !html.is_empty()),
+                    contents.files,
+                    contents.files_omitted,
                 ))
             }
             // The bar has the system's paste button.
@@ -331,24 +331,31 @@ pub(crate) fn takes(page: i64, connected: Option<i64>, raises: bool, let_go: boo
 /// What the clipboard holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Clipboard {
-    Holds {
-        text: String,
-        html: Option<String>,
-    },
-    /// It holds text, and the system hands it over only after a press of its own paste button.
+    Holds(Contents),
+    /// It holds something, and the system hands it over only after a press of its own paste button.
     Withheld,
     Empty,
 }
 
 impl Clipboard {
-    /// `offered`: the clipboard says it holds text; `text`, `html`: what it handed over, if anything.
-    pub fn read(offered: bool, text: String, html: String) -> Self {
-        if !text.is_empty() || !html.is_empty() {
-            let html = Some(html).filter(|html| !html.is_empty());
-            return Self::Holds { text, html };
+    /// `offered`: the clipboard says it holds something to paste; `contents`: what it handed over.
+    pub fn read(offered: bool, contents: Contents) -> Self {
+        if contents != Contents::default() {
+            return Self::Holds(contents);
         }
         if offered { Self::Withheld } else { Self::Empty }
     }
+}
+
+/// What the clipboard handed over.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub text: String,
+    pub html: String,
+    /// The frame contract's `HostFile`s, copied into the app's temp storage.
+    pub files: Vec<Value>,
+    /// Some file could not be copied.
+    pub files_omitted: bool,
 }
 
 /// What an editor's bar points at: the lines selected, or the caret, as far as they are in view.

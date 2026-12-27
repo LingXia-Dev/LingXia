@@ -10,8 +10,8 @@ use lingxia_view::session::host::MenuAction;
 use lingxia_view::text::caret::CaretKey;
 use serde_json::{Value, json};
 use typing::{
-    Asks, Clipboard, Mirror, Next, Press, Typed, bar_anchor, extended, reaches, replay, take,
-    takes, unsettled,
+    Asks, Clipboard, Contents, Mirror, Next, Press, Typed, bar_anchor, extended, reaches, replay,
+    take, takes, unsettled,
 };
 
 fn mirror(token: u64, text: &str) -> Mirror {
@@ -279,14 +279,18 @@ fn copy_and_cut_ask_the_core_with_nothing_selected_but_never_from_a_password() {
 
 #[test]
 fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
-    let read = |offered, text: &str| Clipboard::read(offered, text.into(), String::new());
-    let holds = |text: &str, html: Option<&str>| Clipboard::Holds {
+    let holds = |text: &str, html: &str| Contents {
         text: text.into(),
-        html: html.map(str::to_owned),
+        html: html.into(),
+        ..Contents::default()
     };
-    assert_eq!(read(true, "a"), holds("a", None));
-    let formatted = Clipboard::read(true, String::new(), "<b>a</b>".into());
-    assert_eq!(formatted, holds("", Some("<b>a</b>")));
+    let read = |offered, text: &str| Clipboard::read(offered, holds(text, ""));
+    assert_eq!(read(true, "a"), Clipboard::Holds(holds("a", "")));
+    let formatted = holds("", "<b>a</b>");
+    assert_eq!(
+        Clipboard::read(true, formatted.clone()),
+        Clipboard::Holds(formatted)
+    );
     assert_eq!(read(true, ""), Clipboard::Withheld);
     assert_eq!(read(false, ""), Clipboard::Empty);
     let paste = |clipboard| {
@@ -296,7 +300,7 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
     };
     let request = json!({"op": "paste", "identity": "field7", "token": 7, "text": "a\nb",
         "html": "<b>a</b>", "plain": false});
-    let both = holds("a\nb", Some("<b>a</b>"));
+    let both = Clipboard::Holds(holds("a\nb", "<b>a</b>"));
     assert_eq!(paste(both), (Next::Ask(request), true, 1));
     let bar = paste(Clipboard::Withheld);
     assert_eq!(
@@ -305,6 +309,36 @@ fn a_clipboard_that_has_text_and_gives_none_is_told_from_an_empty_one() {
         "the bar has the system's button"
     );
     assert_eq!(paste(Clipboard::Empty), (Next::Nothing, false, 0));
+}
+
+#[test]
+fn a_paste_carries_html_and_files_and_names_what_it_left_out() {
+    let file = json!({"path": "lx://temp/abc", "type": "image/png", "size": 3});
+    let paste = |contents| {
+        let mut field = mirror(7, "");
+        let asked = field.ask_clipboard();
+        let Next::Ask(request) = field.pasted(asked, Clipboard::read(true, contents)) else {
+            panic!("nothing pasted");
+        };
+        (request, field.moved, field.in_flight)
+    };
+    let rich = Contents {
+        text: "x".into(),
+        html: "<b>x</b>".into(),
+        files: vec![file.clone()],
+        files_omitted: true,
+    };
+    let request = json!({
+        "op": "paste", "identity": "field7", "token": 7, "text": "x", "plain": false,
+        "html": "<b>x</b>", "files": [file], "omitted": ["files"],
+    });
+    assert_eq!(paste(rich), (request, true, 1));
+    // The page hears of files that all failed; the bar would only offer them again.
+    let failed = Contents {
+        files_omitted: true,
+        ..Contents::default()
+    };
+    assert_eq!(paste(failed).0["omitted"], json!(["files"]));
 }
 
 #[test]
@@ -326,7 +360,13 @@ fn what_is_typed_while_the_clipboard_answers_waits_and_stays_in_its_field() {
     assert!(unsettled(false, Some(&field)));
     assert!(field.stop_asking(Some(second)));
     // An answer after all is still pasted.
-    let late = field.pasted(second, Clipboard::read(true, "p".into(), String::new()));
+    let late = field.pasted(
+        second,
+        Clipboard::Holds(Contents {
+            text: "p".into(),
+            ..Contents::default()
+        }),
+    );
     assert!(matches!(late, Next::Ask(_)));
     assert_eq!((field.in_flight, field.moved), (1, true));
 }

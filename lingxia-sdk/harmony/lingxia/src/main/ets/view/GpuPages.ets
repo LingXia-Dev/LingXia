@@ -12,8 +12,11 @@ import { webview } from '@kit.ArkWeb';
 import { WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect } from './GpuEnvironment';
 import { GpuOverlays } from './GpuOverlays';
+import { clipboardFiles, GpuHandedFile, withOpenFiles } from './GpuFiles';
 
 const TAG = 'LingXia.GpuPages';
+const PASTED_TYPES: string[] = [pasteboard.MIMETYPE_TEXT_PLAIN, pasteboard.MIMETYPE_TEXT_HTML,
+  pasteboard.MIMETYPE_TEXT_URI, pasteboard.MIMETYPE_PIXELMAP];
 
 /** Colours the host paints its chrome with while a GPU page is shown (ARGB). */
 export class GpuChrome {
@@ -604,23 +607,28 @@ export class GpuPages {
     gpuPageCopied(requestId, written);
   }
 
-  /** What the clipboard holds is told to anyone; the text itself only after a `PasteButton` press. */
+  /** What the clipboard holds is told to anyone; the contents only after a `PasteButton` press. */
   private static async readClipboard(requestId: string): Promise<void> {
     let offered = false;
     let text = '';
     let html = '';
+    let handed: GpuHandedFile[] = [];
     try {
       const board = pasteboard.getSystemPasteboard();
-      offered = board.hasDataType(pasteboard.MIMETYPE_TEXT_PLAIN) || board.hasDataType(pasteboard.MIMETYPE_TEXT_HTML);
+      offered = PASTED_TYPES.some((type) => board.hasDataType(type));
       if (offered) {
         const data = await board.getData();
         text = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_PLAIN);
         html = await GpuPages.flavor(data, pasteboard.MIMETYPE_TEXT_HTML);
+        // Text that comes with a picture of itself is pasted as text.
+        handed = text.length > 0 ? [] : clipboardFiles(data);
       }
     } catch (error) {
       LxLog.w(TAG, `the clipboard was not read: ${(error as BusinessError)?.message ?? error}`);
     }
-    gpuPageClipboardRead(requestId, offered, text, html);
+    await withOpenFiles(handed, (files, omitted): void => {
+      gpuPageClipboardRead(requestId, offered, text, html, files, omitted);
+    });
   }
 
   /** Of the first record that has it; the `getPrimary…` calls see only a record's default type. */

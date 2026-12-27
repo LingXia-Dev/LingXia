@@ -57,7 +57,6 @@ fail with `E_NOT_SUPPORTED`, and WebGPU's `requestAdapter()` resolves null.
 
 Native pages render on Android, iOS, macOS, HarmonyOS and Windows.
 
-Known gap, a defect to fix rather than a rule to write against: a paste carries files on Android,
-macOS and Windows (pictures and files) and iOS (pictures); on HarmonyOS `PasteEvent.files` is empty.
+A paste carries pictures and files on Android, HarmonyOS, macOS and Windows, and pictures on iOS.
 `player.seek()` rejects on HarmonyOS for every live stream, also one with a window to go back in.
 On Android and HarmonyOS, a network file sent without a length can read as `live` until its length becomes known.

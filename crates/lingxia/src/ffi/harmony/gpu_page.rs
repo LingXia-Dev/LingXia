@@ -4,7 +4,7 @@ use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage
 use lingxia_view_harmony::lingxia_view::platform::{DeviceFacts, HostChrome};
 use lingxia_view_harmony::lingxia_view::session::host::{Failure, TransitionEvent};
 use lingxia_view_harmony::lingxia_view::session::lifecycle::ConnectionTicket;
-use lingxia_view_harmony::{Clipboard, Page, Shell};
+use lingxia_view_harmony::{Clipboard, Contents, Page, Shell};
 use lxapp::{GpuViewGeneration, PageInstance};
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::*;
@@ -310,10 +310,28 @@ impl Shell for Bridge {
             answer(&COPY_WAITERS, id, false);
         }
     }
-    fn paste(&self, done: Box<dyn FnOnce(Clipboard) + Send>) {
-        let id = ask(&CLIPBOARD_WAITERS, done);
+    fn paste(&self, token: i64, done: Box<dyn FnOnce(Clipboard) + Send>) {
+        let read = move |handed: Handed| {
+            let Handed {
+                offered,
+                text,
+                html,
+                files,
+                omitted,
+            } = handed;
+            copy_files(token, files, omitted, move |files, files_omitted| {
+                let contents = Contents {
+                    text,
+                    html,
+                    files,
+                    files_omitted,
+                };
+                done(Clipboard::read(offered, contents));
+            });
+        };
+        let id = ask(&CLIPBOARD_WAITERS, Box::new(read));
         if !arkts_called(id as Token, "readClipboard", "") {
-            answer(&CLIPBOARD_WAITERS, id, Clipboard::Empty);
+            answer(&CLIPBOARD_WAITERS, id, Handed::default());
         }
     }
     fn text_menu(&self, token: i64, menu: &str) {
@@ -426,9 +444,19 @@ static SCREENSHOT_WAITERS: std::sync::LazyLock<ScreenshotWaiters> =
     std::sync::LazyLock::new(Default::default);
 static NEXT_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
+/// What ArkTS found on the clipboard; its files are open while the waiter runs.
+#[derive(Default)]
+struct Handed {
+    offered: bool,
+    text: String,
+    html: String,
+    files: Vec<GpuPageFile>,
+    omitted: bool,
+}
+
 /// Who waits for `GpuPages` to answer request `id`.
 type Waiters<T> = std::sync::LazyLock<std::sync::Mutex<HashMap<u64, Box<dyn FnOnce(T) + Send>>>>;
-static CLIPBOARD_WAITERS: Waiters<Clipboard> = Waiters::new(Default::default);
+static CLIPBOARD_WAITERS: Waiters<Handed> = Waiters::new(Default::default);
 static COPY_WAITERS: Waiters<bool> = Waiters::new(Default::default);
 
 fn ask<T>(waiters: &Waiters<T>, done: Box<dyn FnOnce(T) + Send>) -> u64 {
@@ -446,6 +474,55 @@ fn answer<T>(waiters: &Waiters<T>, id: u64, with: T) {
     if let Some(waiter) = waiter {
         waiter(with);
     }
+}
+
+/// A pasted or dropped file ArkTS holds open; it closes `fd` when the call returns.
+#[napi(object)]
+pub struct GpuPageFile {
+    pub fd: i32,
+    pub name: String,
+    pub mime: String,
+}
+
+/// Copies `files` into the page's app off the main thread; `done` hears the frame contract's
+/// `HostFile`s, and whether any was left out, `omitted` telling of those before.
+fn copy_files(
+    token: Token,
+    files: Vec<GpuPageFile>,
+    omitted: bool,
+    done: impl FnOnce(Vec<serde_json::Value>, bool) + Send + 'static,
+) {
+    use std::os::fd::BorrowedFd;
+    let held: Vec<_> = files
+        .into_iter()
+        .map(|file| {
+            // SAFETY: ArkTS keeps the descriptor open for the length of this call.
+            let open = (file.fd >= 0)
+                .then(|| unsafe { BorrowedFd::borrow_raw(file.fd) }.try_clone_to_owned());
+            (open.and_then(|fd| fd.ok()).map(std::fs::File::from), file)
+        })
+        .collect();
+    if held.is_empty() {
+        return done(Vec::new(), omitted);
+    }
+    std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
+        let all = held.len();
+        let copies: Vec<serde_json::Value> = held
+            .into_iter()
+            .filter_map(|(open, file)| {
+                let copy = open.ok_or("VIEW_INPUT: file not open".to_owned());
+                copy.and_then(|open| {
+                    let source = lxapp::GpuFileSource::Open(&open);
+                    gpu_page::import_file(token, source, &file.name, &file.mime)
+                })
+                .and_then(|json| serde_json::from_str(&json).map_err(|error| error.to_string()))
+                .inspect_err(|error| log::warn!(target: "lingxia_view", "file not copied: {error}"))
+                .ok()
+            })
+            .collect();
+        let omitted = omitted || copies.len() < all;
+        done(copies, omitted);
+    }));
 }
 
 struct HarmonyPage {
@@ -962,11 +1039,26 @@ pub fn gpu_page_text_menu_action(token: i64, action: i32) -> bool {
     with_page(token, |page| page.text_menu_action(action)).unwrap_or(false)
 }
 
-/// The clipboard after a `readClipboard` event: whether it says it holds text, and what it gave.
+/// The clipboard after a `readClipboard` event: whether it says it holds something to paste, and
+/// what it handed over; `omitted` when a file of it could not be opened.
 #[napi]
-pub fn gpu_page_clipboard_read(request_id: String, offered: bool, text: String, html: String) {
+pub fn gpu_page_clipboard_read(
+    request_id: String,
+    offered: bool,
+    text: String,
+    html: String,
+    files: Vec<GpuPageFile>,
+    omitted: bool,
+) {
     if let Ok(id) = request_id.parse::<u64>() {
-        answer(&CLIPBOARD_WAITERS, id, Clipboard::read(offered, text, html));
+        let handed = Handed {
+            offered,
+            text,
+            html,
+            files,
+            omitted,
+        };
+        answer(&CLIPBOARD_WAITERS, id, handed);
     }
 }
 
@@ -976,6 +1068,28 @@ pub fn gpu_page_copied(request_id: String, written: bool) {
     if let Ok(id) = request_id.parse::<u64>() {
         answer(&COPY_WAITERS, id, written);
     }
+}
+
+/// A file drag from another app is over a virtual-pixel point of the page, or `inside` no more.
+/// True when an `onDrop` element there takes a drop.
+#[napi]
+pub fn gpu_page_file_drag(token: i64, inside: bool, x: f64, y: f64) -> bool {
+    with_page(token, |page| {
+        page.file_drag(inside.then_some([x as f32, y as f32]))
+    })
+    .unwrap_or(false)
+}
+
+/// Files dropped at a virtual-pixel point; the element under it hears them once they are copied.
+#[napi]
+pub fn gpu_page_file_drop(token: i64, x: f64, y: f64, files: Vec<GpuPageFile>, omitted: bool) {
+    copy_files(token, files, omitted, move |files, omitted| {
+        let omitted = if omitted { vec!["files"] } else { Vec::new() };
+        let drop = serde_json::json!({"files": files, "omitted": omitted}).to_string();
+        on_page(token, move |page| {
+            page.file_drop([x as f32, y as f32], &drop)
+        });
+    });
 }
 
 /// A credential field's autofill proxy holds `text`: typed, or filled by Password Vault.
