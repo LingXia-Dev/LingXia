@@ -112,6 +112,69 @@ pub(crate) fn go_history(webview: &ICoreWebView2, direction: HistoryDirection) -
     Ok(())
 }
 
+#[derive(Debug, PartialEq)]
+enum BackStep {
+    /// The engine's own Back.
+    Engine,
+    Entry(i64),
+    /// Nothing before but what failed.
+    Stay,
+}
+
+/// Only the DevTools protocol lists the history. Returns once the list is asked for: the caller may
+/// hold the thread that would bring it.
+pub(crate) fn go_back_past_errors(webview: &ICoreWebView2, failed: Vec<String>) -> StdResult<()> {
+    let view = webview.clone();
+    let handler =
+        CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, history| {
+            let step = match result {
+                Ok(()) => back_step(&history, &failed),
+                Err(_) => BackStep::Engine,
+            };
+            match step {
+                BackStep::Engine => {
+                    if let Err(err) = go_history(&view, HistoryDirection::Back) {
+                        log::warn!("going back failed: {err}");
+                    }
+                }
+                BackStep::Entry(entry) => {
+                    let params = serde_json::json!({ "entryId": entry }).to_string();
+                    let (resp, _unheard) = std::sync::mpsc::channel();
+                    let method = "Page.navigateToHistoryEntry";
+                    start_call_devtools_protocol(&view, method, &params, resp);
+                }
+                BackStep::Stay => {}
+            }
+            Ok(())
+        }));
+    unsafe {
+        webview
+            .CallDevToolsProtocolMethod(w!("Page.getNavigationHistory"), w!("{}"), &handler)
+            .map_err(|err| WebViewError::WebView(format!("reading the history failed: {err}")))
+    }
+}
+
+/// What an answer of `Page.getNavigationHistory` says to Back.
+fn back_step(history: &str, failed: &[String]) -> BackStep {
+    let history: serde_json::Value = serde_json::from_str(history).unwrap_or_default();
+    let current = history["currentIndex"].as_u64().unwrap_or(0) as usize;
+    let entries = history["entries"].as_array();
+    let Some(entries) = entries.and_then(|entries| entries.get(..=current)) else {
+        return BackStep::Engine;
+    };
+    let urls: Vec<String> = entries
+        .iter()
+        .map(|entry| entry["url"].as_str().unwrap_or_default().to_string())
+        .collect();
+    match crate::page_before(&urls, failed) {
+        Some(index) if index + 1 < current => entries[index]["id"]
+            .as_i64()
+            .map_or(BackStep::Engine, BackStep::Entry),
+        None if current > 0 => BackStep::Stay,
+        _ => BackStep::Engine,
+    }
+}
+
 fn send_once<T>(sent: &std::sync::Arc<std::sync::atomic::AtomicBool>, resp: &Sender<T>, value: T) {
     if !sent.swap(true, std::sync::atomic::Ordering::AcqRel) {
         let _ = resp.send(value);
@@ -679,6 +742,29 @@ mod tests {
         assert!(expression.starts_with("(async () => {"));
         assert!(expression.contains("await (document.title)"));
         assert!(expression.ends_with("})()"));
+    }
+
+    #[test]
+    fn back_is_the_engines_own_unless_a_failure_lies_between() {
+        let history = |current: usize| {
+            format!(
+                r#"{{"currentIndex":{current},"entries":[
+                {{"id":4,"url":"https://a.example/"}},{{"id":7,"url":"http://b.example/"}},
+                {{"id":9,"url":"about:blank"}},{{"id":11,"url":"https://c.example/"}},
+                {{"id":12,"url":"https://d.example/"}}]}}"#
+            )
+        };
+        let failed = ["http://b.example/".to_string()];
+        assert_eq!(back_step(&history(2), &failed), BackStep::Entry(4));
+        assert_eq!(back_step(&history(3), &failed), BackStep::Entry(4));
+        assert_eq!(back_step(&history(4), &failed), BackStep::Engine);
+        assert_eq!(back_step(&history(0), &failed), BackStep::Engine);
+        for current in 0..5 {
+            assert_eq!(back_step(&history(current), &[]), BackStep::Engine);
+        }
+        assert_eq!(back_step("", &failed), BackStep::Engine);
+        let only = r#"{"currentIndex":1,"entries":[{"id":1,"url":"http://b.example/"},{"id":2,"url":"about:blank"}]}"#;
+        assert_eq!(back_step(only, &failed), BackStep::Stay);
     }
 
     #[test]

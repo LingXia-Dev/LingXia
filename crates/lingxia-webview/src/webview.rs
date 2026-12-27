@@ -1512,6 +1512,8 @@ pub struct WebView {
     message_ingress: Arc<WebMessageIngress>,
     dialogs: Mutex<DialogGate>,
     site_answers: Mutex<SiteAnswers>,
+    /// The addresses in the history that failed.
+    failed_urls: Mutex<Vec<String>>,
     acts: Mutex<crate::activation::EngineActivation>,
 }
 
@@ -1588,6 +1590,7 @@ impl WebView {
             message_ingress: Arc::new(WebMessageIngress::default()),
             dialogs: Mutex::default(),
             site_answers: Mutex::default(),
+            failed_urls: Mutex::default(),
             acts: Mutex::default(),
         }
     }
@@ -2411,8 +2414,20 @@ impl WebView {
         self.inner.go_back()
     }
 
-    pub fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
-        self.inner.go_back_from_error(failed_url)
+    /// Back in a browser tab. `shown` is the address an error document now shown stands for.
+    pub fn go_back_in_browser(&self, shown: Option<&str>) -> Result<(), WebViewError> {
+        crate::error_page::go_back(&self.inner, shown, &self.failed_urls())
+    }
+
+    pub fn note_failed_url(&self, url: &str) {
+        let mut failed = lock_or_recover(&self.failed_urls, "failed_urls");
+        if !failed.iter().any(|known| known == url) {
+            failed.push(url.to_string());
+        }
+    }
+
+    pub fn failed_urls(&self) -> Vec<String> {
+        lock_or_recover(&self.failed_urls, "failed_urls").clone()
     }
 
     pub fn stop_loading(&self) -> Result<(), WebViewError> {
@@ -2420,6 +2435,7 @@ impl WebView {
     }
 
     pub fn forget_history(&self) -> Result<(), WebViewError> {
+        lock_or_recover(&self.failed_urls, "failed_urls").clear();
         self.inner.forget_history()
     }
 
@@ -2600,8 +2616,12 @@ impl WebViewController for WebView {
         self.inner.go_back()
     }
 
-    fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
-        self.inner.go_back_from_error(failed_url)
+    fn go_back_past_errors(
+        &self,
+        shown: Option<&str>,
+        failed: &[String],
+    ) -> Result<(), WebViewError> {
+        self.inner.go_back_past_errors(shown, failed)
     }
 
     fn stop_loading(&self) -> Result<(), WebViewError> {

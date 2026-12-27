@@ -29,6 +29,7 @@ import {
   exitWebFullscreen,
   reloadWebView,
   webViewBack,
+  webViewBackPastErrors,
   forgetWebViewHistory,
   dismissWebJsDialogs
 } from '../lxapp/WebViewBridge';
@@ -350,6 +351,10 @@ class NativeBridge {
 
     this.register('webViewBack', (webtag: string) => {
       return webViewBack(webtag);
+    });
+
+    this.register('webViewBackPastErrors', (webtag: string, failed: string) => {
+      return webViewBackPastErrors(webtag, failed);
     });
 
     this.register('forgetWebViewHistory', (webtag: string) => {

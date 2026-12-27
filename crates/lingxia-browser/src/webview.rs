@@ -118,6 +118,9 @@ impl BrowserTabDelegate {
         let Ok(webview) = browser_find_webview(&self.page_path, self.session_id) else {
             return;
         };
+        if let Some(url) = crate::tabs::browser_tab_failed_url(&self.tab_id) {
+            webview.note_failed_url(&url);
+        }
         if let Err(err) = load_error_document(&webview, title, message, retry_url) {
             if let Ok(mut navigation) = self.navigation.lock() {
                 navigation.showing_error_page = false;

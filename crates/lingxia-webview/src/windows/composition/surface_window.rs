@@ -235,6 +235,8 @@ fn message_point(lparam: LPARAM) -> POINT {
     }
 }
 
+const MK_XBUTTON1: u32 = 0x0020;
+
 fn button_bit(msg: u32, wparam: WPARAM) -> u32 {
     use WindowsAndMessaging as WM;
     match msg {
@@ -245,7 +247,7 @@ fn button_bit(msg: u32, wparam: WPARAM) -> u32 {
             if (wparam.0 >> 16) as u16 & 0x0002 != 0 {
                 0x0040 // MK_XBUTTON2
             } else {
-                0x0020 // MK_XBUTTON1
+                MK_XBUTTON1
             }
         }
         _ => 0,
@@ -521,6 +523,21 @@ fn forward_mouse_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -
         unsafe {
             let _ = ReleaseCapture();
         }
+    }
+
+    // The engine goes back as this button comes up, and would stop at an address that failed.
+    if button_bit(msg, wparam) == MK_XBUTTON1
+        && let Some((base, acts)) =
+            with_state(hwnd, |state| (state.base.clone(), Rc::clone(&state.acts)))
+        && acts.passes_errors()
+    {
+        if msg == WM::WM_XBUTTONUP
+            && let Ok(webview) = unsafe { base.CoreWebView2() }
+        {
+            acts.goes_back(&webview);
+        }
+        // What a window answers to a side button it took.
+        return LRESULT(1);
     }
 
     let result = unsafe {

@@ -138,7 +138,7 @@ mod windows_document;
 // Public exports
 // WebViewError and LogLevel are defined above
 pub use embed_mailbox::{EmbedWebMessage, canonical_origin};
-pub use error_page::{LoadErrorPage, render_load_error_page};
+pub use error_page::{LoadErrorPage, page_before, render_load_error_page};
 pub use events::{
     NavigationCancellationReason, NavigationEvent, NavigationId, NavigationOutcome,
     NavigationProgress, ObservedWebViewState, WebViewEventObserver, WebViewObservedEvent,

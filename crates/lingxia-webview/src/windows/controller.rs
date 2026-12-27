@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_LEFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VK_CONTROL, VK_ESCAPE, VK_LEFT, VK_SHIFT,
+};
 
 pub(crate) const WEBVIEW_SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(4);
 const BROWSER_EMULATION_TIMEOUT: Duration = Duration::from_secs(4);
@@ -80,6 +82,10 @@ pub(crate) enum UiCommand {
         resp: Sender<StdResult<()>>,
     },
     GoBack {
+        resp: Sender<StdResult<()>>,
+    },
+    GoBackPastErrors {
+        failed: Vec<String>,
         resp: Sender<StdResult<()>>,
     },
     ForgetHistory {
@@ -955,6 +961,13 @@ impl WebViewController for WebViewInner {
         self.dispatch_command(|resp| UiCommand::GoBack { resp })
     }
 
+    fn go_back_past_errors(&self, _shown: Option<&str>, failed: &[String]) -> StdResult<()> {
+        self.dispatch_command(|resp| UiCommand::GoBackPastErrors {
+            failed: failed.to_vec(),
+            resp,
+        })
+    }
+
     fn forget_history(&self) -> StdResult<()> {
         self.dispatch_command(|resp| UiCommand::ForgetHistory { resp })
     }
@@ -1175,6 +1188,11 @@ impl Drop for EphemeralProfileGuard {
     }
 }
 
+fn held(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
+    // SAFETY: reads this thread's own key state.
+    unsafe { GetKeyState(i32::from(key.0)) < 0 }
+}
+
 /// Creates the parent window and the WebView2 controller on the UI thread.
 fn build_ui_state(
     webtag: WebTag,
@@ -1219,6 +1237,21 @@ fn build_ui_state(
                             if let Some(args) = args {
                                 let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
                                 args.KeyEventKind(&mut kind)?;
+                                // With Alt down a key is a system key.
+                                if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                                    let mut key = 0;
+                                    args.VirtualKey(&mut key)?;
+                                    if key == u32::from(VK_LEFT.0)
+                                        && !held(VK_CONTROL)
+                                        && !held(VK_SHIFT)
+                                        && accelerator_acts.passes_errors()
+                                        && let Some(controller) = controller
+                                    {
+                                        args.SetHandled(true)?;
+                                        accelerator_acts.goes_back(&controller.CoreWebView2()?);
+                                    }
+                                    return Ok(());
+                                }
                                 if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
                                     let mut key = 0;
                                     args.VirtualKey(&mut key)?;
@@ -1241,13 +1274,24 @@ fn build_ui_state(
                                 } else if kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN
                                     && let Some(controller) = controller
                                 {
+                                    // With Alt down a key is a system key.
                                     let mut key = 0;
                                     args.VirtualKey(&mut key)?;
+                                    if key != u32::from(VK_LEFT.0) {
+                                        return Ok(());
+                                    }
                                     let webview = controller.CoreWebView2()?;
+                                    if accelerator_acts.passes_errors() {
+                                        if !held(VK_CONTROL) && !held(VK_SHIFT) {
+                                            args.SetHandled(true)?;
+                                            accelerator_acts.goes_back(&webview);
+                                        }
+                                        return Ok(());
+                                    }
                                     let mut own_history = windows::core::BOOL::default();
                                     webview.CanGoBack(&mut own_history)?;
                                     // With a history of its own the page goes back by itself.
-                                    if key == u32::from(VK_LEFT.0) && !own_history.as_bool() {
+                                    if !own_history.as_bool() {
                                         ask_about_key(
                                             &webview,
                                             accelerator_tag.clone(),
@@ -1727,6 +1771,10 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
             state.acts.host_loads();
             let result = go_history(&state.webview, HistoryDirection::Back);
             let _ = resp.send(result);
+        }
+        UiCommand::GoBackPastErrors { failed, resp } => {
+            state.acts.host_loads();
+            let _ = resp.send(go_back_past_errors(&state.webview, failed));
         }
         UiCommand::ForgetHistory { resp } => {
             let webtag = WebTag::from(state.webtag_key.as_str());

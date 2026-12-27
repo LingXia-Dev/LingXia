@@ -659,10 +659,14 @@ pub trait WebViewController: Send + Sync {
         ))
     }
 
-    /// Navigate back from an error document of the owner's, which stands for `failed_url`: to the
-    /// page before both. Engines differ in which of the two get a history entry, so
-    /// [`go_back`](Self::go_back) may miss that page.
-    fn go_back_from_error(&self, _failed_url: &str) -> Result<(), WebViewError> {
+    /// Navigate back in a browser tab with a failure in its history: past every address of `failed`
+    /// and its error document. `shown` is the address the document now shown stands for, if that is
+    /// an error document. Engines differ in which of the two get a history entry.
+    fn go_back_past_errors(
+        &self,
+        _shown: Option<&str>,
+        _failed: &[String],
+    ) -> Result<(), WebViewError> {
         self.go_back()
     }
 

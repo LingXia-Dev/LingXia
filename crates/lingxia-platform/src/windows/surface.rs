@@ -686,6 +686,12 @@ pub fn windows_aside_browser_tab_id(surface_id: &str) -> Option<String> {
         .flatten()
 }
 
+/// The browser tab in front in the side panel.
+pub fn windows_active_aside_browser_tab_id() -> Option<String> {
+    let active = aside_browser_group().active.clone()?;
+    windows_aside_browser_tab_id(&active)
+}
+
 /// End the URL aside `surface_id` while leaving its browser tab and WebView
 /// alive: the tab has moved into the main browser.
 pub fn release_windows_aside_browser_surface(surface_id: &str) -> bool {

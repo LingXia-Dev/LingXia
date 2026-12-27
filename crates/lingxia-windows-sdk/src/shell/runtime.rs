@@ -5042,6 +5042,13 @@ fn promote_browser_aside(surface_id: &str) -> bool {
     true
 }
 
+/// The browser tab in front in the side panel. The browser knows its error page, the panel does not.
+fn aside_browser_tab(panel_id: &str) -> Option<String> {
+    (panel_id == lingxia_windows_contract::ASIDE_PANEL_ID)
+        .then(lingxia_platform::windows::windows_active_aside_browser_tab_id)
+        .flatten()
+}
+
 fn dispatch_aside_panel_event(event: WindowsAsidePanelEvent) {
     if !dispatch_windows_aside_panel_event(event) {
         log::warn!("aside panel event dropped: no handler installed");
@@ -5405,7 +5412,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             let Some(panel_id) = payload_string(&event, "panel_id") else {
                 return;
             };
-            dispatch_aside_panel_event(WindowsAsidePanelEvent::NavBack { panel_id });
+            match aside_browser_tab(&panel_id) {
+                Some(tab_id) => browser_go_back(&tab_id),
+                None => dispatch_aside_panel_event(WindowsAsidePanelEvent::NavBack { panel_id }),
+            }
             return;
         }
         chrome_command::ASIDE_PANEL_NAV_HOME => {
@@ -5459,7 +5469,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
             let Some(panel_id) = payload_string(&event, "panel_id") else {
                 return;
             };
-            dispatch_aside_panel_event(WindowsAsidePanelEvent::NavReload { panel_id });
+            match aside_browser_tab(&panel_id) {
+                Some(tab_id) => browser_reload(&tab_id),
+                None => dispatch_aside_panel_event(WindowsAsidePanelEvent::NavReload { panel_id }),
+            }
             return;
         }
         // Native-panel header events (terminal dock): pure terminal policy,

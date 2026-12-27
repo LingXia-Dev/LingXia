@@ -23,7 +23,7 @@ import {
   registerFullScreenExitHandler,
   WebViewInfo
 } from './WebViewBridge';
-import { cookieFor } from './WebViewCore';
+import { cookieFor, stepBackPastErrors } from './WebViewCore';
 import {
   resolveBrowserNavigationPolicy,
   type BrowserNavigationPolicyResponse
@@ -46,6 +46,7 @@ import {
 	  openUserNewBrowserTab,
 	  browserTabAtStart,
 	  browserTabFailedUrl,
+	  browserTabFailedUrls,
 	  browserTakeStartFocus,
 	  browserAddressBarFocused,
 	  createBrowserStartPage,
@@ -1995,28 +1996,13 @@ export struct LxAppBrowser {
     }
   }
 
-  /**
-   * How far the page before lies back; 0 without one. The error page has an entry of its own after
-   * the address that failed: Back to that one would fail again and end where it began.
-   */
+  /** How far the page before lies back; 0 without one. */
   private stepBack(): number {
     const controller = this.activeController();
     if (!controller) {
       return 0;
     }
-    const failed: string | null = browserTabFailedUrl(this.activeTabId);
-    if (!failed) {
-      return controller.accessBackward() ? -1 : 0;
-    }
-    const entries = controller.getBackForwardEntries();
-    for (let index = entries.currentIndex - 1; index >= 0; index--) {
-      const url = entries.getItemAtIndex(index).historyRawUrl;
-      const errorPage = index > 0 && browserUrlIsHidden(url);
-      if (url !== failed && !errorPage) {
-        return index - entries.currentIndex;
-      }
-    }
-    return 0;
+    return stepBackPastErrors(controller, browserTabFailedUrls(this.activeTabId));
   }
 
   /** Asked of the engine: a page that goes on by script tells the bar nothing. */

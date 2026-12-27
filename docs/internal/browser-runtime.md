@@ -50,9 +50,10 @@ flowchart LR
     then, so the tab gets a new one under a new creation token; a surface that holds the tab puts
     it in the old one's place. An error document that crashed before it was drawn is not tried again.
   - **The error document** stands for an address that failed. The tab keeps that address
-    (`tab_failed_url`): a shell shows it, and Reload loads it. ArkWeb gives the failed address and the
+    (`tab_failed_url`): a shell shows it, and Reload loads it. Back goes through `go_back_in_browser`,
+    from the button as from `lxdev browser back`. ArkWeb and WebView2 give the failed address and the
     error document a history entry each, so Back passes both, or it would fail again and end where it
-    began. WebKit gives neither one, so Back there goes to the current entry, not to the one before.
+    began. The view keeps the addresses that failed; without one Back is the engine's own call. WebKit gives neither one, so Back there goes to the current entry, not to the one before.
 - **Page script**: snapshots, refs, actionability and synthesized input run in the document as
   `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs
   are numbered past every earlier document of the same tab (or page instance), so a ref never names

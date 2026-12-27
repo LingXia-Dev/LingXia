@@ -100,6 +100,13 @@ pub fn tab_failed_url(tab_id: &str) -> Option<String> {
     tabs::browser_tab_failed_url(tab_id)
 }
 
+/// The addresses that failed in the tab's history, for a shell that goes back by itself.
+pub fn tab_failed_urls(tab_id: &str) -> Vec<String> {
+    automation::browser_tab_webview(tab_id)
+        .map(|webview| webview.failed_urls())
+        .unwrap_or_default()
+}
+
 /// Whether the start page over `tab_id` takes focus now; see [`open_user_new_tab`]. The
 /// request is consumed, and dropped by a tab switch or a navigation.
 pub fn take_start_focus(tab_id: &str) -> bool {

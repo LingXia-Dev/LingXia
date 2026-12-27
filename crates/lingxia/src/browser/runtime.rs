@@ -546,6 +546,17 @@ pub(crate) fn tab_failed_url(tab_id: &str) -> Option<String> {
     }
 }
 
+#[cfg(target_env = "ohos")]
+pub(crate) fn tab_failed_urls(tab_id: &str) -> Vec<String> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::tab_failed_urls(tab_id);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = tab_id;
+        Vec::new()
+    }
+}
+
 pub(crate) fn close(tab_id: &str) -> Result<(), lingxia_error::Error> {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::close(tab_id);

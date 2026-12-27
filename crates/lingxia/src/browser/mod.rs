@@ -42,6 +42,8 @@ pub(crate) use runtime::open_system_page;
     target_env = "ohos"
 ))]
 pub(crate) use runtime::open_system_page_json;
+#[cfg(target_env = "ohos")]
+pub(crate) use runtime::tab_failed_urls;
 #[cfg(any(not(target_os = "android"), feature = "webview"))]
 pub(crate) use runtime::tab_path;
 #[cfg(target_env = "ohos")]

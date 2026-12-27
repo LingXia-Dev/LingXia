@@ -603,6 +603,20 @@ pub fn browser_tab_failed_url(tab_id: String) -> Option<String> {
     crate::browser::tab_failed_url(&tab_id)
 }
 
+/// The addresses that failed in the tab's history.
+#[napi]
+pub fn browser_tab_failed_urls(tab_id: String) -> Vec<String> {
+    crate::browser::tab_failed_urls(&tab_id)
+}
+
+/// The step of Back in a browser's `history`, which ends with the page shown; 0 without a page
+/// before. See [`lingxia_webview::page_before`].
+#[napi]
+pub fn step_back_past_errors(history: Vec<String>, failed: Vec<String>) -> i32 {
+    lingxia_webview::page_before(&history, &failed)
+        .map_or(0, |index| index as i32 + 1 - history.len() as i32)
+}
+
 /// One-shot: true once after the user's New Tab, when the start page should take focus.
 #[napi]
 pub fn browser_take_start_focus(tab_id: String) -> bool {

@@ -59,6 +59,25 @@ impl Acts {
         }
     }
 
+    /// Whether an address failed in this view's history, which only a browser tab notes.
+    pub(crate) fn passes_errors(&self) -> bool {
+        current_native_callback_webview(&self.webtag, self.native_view_id)
+            .is_some_and(|view| !view.failed_urls().is_empty())
+    }
+
+    /// The person's own Back, by key or mouse button, where [`passes_errors`](Self::passes_errors)
+    /// holds: the engine's would stop at the address that failed.
+    pub(crate) fn goes_back(&self, webview: &ICoreWebView2) {
+        let Some(view) = current_native_callback_webview(&self.webtag, self.native_view_id) else {
+            return;
+        };
+        view.person_goes();
+        self.host_loads();
+        if let Err(err) = go_back_past_errors(webview, view.failed_urls()) {
+            log::warn!("going back failed: {err}");
+        }
+    }
+
     /// The host is about to ask for a load of its own.
     pub(crate) fn host_loads(&self) {
         self.engine.borrow_mut().host_loads();

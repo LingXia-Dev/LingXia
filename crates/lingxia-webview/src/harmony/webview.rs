@@ -1458,6 +1458,17 @@ impl WebViewController for WebViewInner {
         call_arkts("webViewBack", &[&self.ark_webtag_string()])
     }
 
+    fn go_back_past_errors(
+        &self,
+        _shown: Option<&str>,
+        failed: &[String],
+    ) -> Result<(), WebViewError> {
+        call_arkts(
+            "webViewBackPastErrors",
+            &[&self.ark_webtag_string(), &failed.join("\n")],
+        )
+    }
+
     fn forget_history(&self) -> Result<(), WebViewError> {
         call_arkts("forgetWebViewHistory", &[&self.ark_webtag_string()])
     }

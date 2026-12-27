@@ -289,6 +289,12 @@ declare module 'liblingxia.so' {
   /** The address that failed or crashed, while the error page stands for it. */
   export function browserTabFailedUrl(tabId: string): string | null;
 
+  /** The step of Back in `history`, which ends with the page shown; 0 without a page before. */
+  export function stepBackPastErrors(history: string[], failed: string[]): number;
+
+  /** The addresses that failed in the tab's history. */
+  export function browserTabFailedUrls(tabId: string): string[];
+
   /** True once after the user's New Tab: the start page takes focus. */
   export function browserTakeStartFocus(tabId: string): boolean;
 

@@ -22,7 +22,8 @@ import {
   notifyWebViewState as hostNotifyWebViewState,
   onWebviewLoadingEnded as hostOnWebviewLoadingEnded,
   onWebviewPersonActed as hostOnWebviewPersonActed,
-  onWebviewRenderExited as hostOnWebviewRenderExited
+  onWebviewRenderExited as hostOnWebviewRenderExited,
+  stepBackPastErrors as hostStepBackPastErrors
 } from 'liblingxia.so';
 
 /// Subset of ArkWeb's `webview.SnapshotInfo` that we care about. Declared
@@ -1481,6 +1482,29 @@ export function reloadWebView(webtag: string): boolean {
 
 export function webViewBack(webtag: string): boolean {
   return WebViewManager.command(webtag, 'back', (controller) => controller.backward());
+}
+
+/** The step of Back in a browser, past the addresses that `failed`; 0 without a page before. */
+export function stepBackPastErrors(controller: webview.WebviewController, failed: string[]): number {
+  if (failed.length === 0) {
+    return controller.accessBackward() ? -1 : 0;
+  }
+  const entries = controller.getBackForwardEntries();
+  const history: string[] = [];
+  for (let index = 0; index <= entries.currentIndex; index++) {
+    history.push(entries.getItemAtIndex(index).historyRawUrl);
+  }
+  return hostStepBackPastErrors(history, failed);
+}
+
+/** `failed` has one address a line. */
+export function webViewBackPastErrors(webtag: string, failed: string): boolean {
+  return WebViewManager.command(webtag, 'back', (controller) => {
+    const step = stepBackPastErrors(controller, failed.split('\n'));
+    if (step < 0) {
+      controller.backOrForward(step);
+    }
+  });
 }
 
 /** The history begins with the document now shown. */

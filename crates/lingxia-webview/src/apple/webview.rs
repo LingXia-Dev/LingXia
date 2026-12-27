@@ -3818,9 +3818,16 @@ impl WebViewController for WebViewInner {
     }
 
     /// The SDK's Back button takes the same way.
-    fn go_back_from_error(&self, failed_url: &str) -> Result<(), WebViewError> {
+    fn go_back_past_errors(
+        &self,
+        shown: Option<&str>,
+        _failed: &[String],
+    ) -> Result<(), WebViewError> {
+        // A failed load has no entry here, so nothing else is passed.
+        let Some(failed_url) = shown.map(str::to_string) else {
+            return self.go_back();
+        };
         let webview_retained_addr = self.retain_webview_for_dispatch();
-        let failed_url = failed_url.to_string();
         DispatchQueue::main().exec_async(move || unsafe {
             let (webview, _) = dispatched_webview(webview_retained_addr);
             if webview

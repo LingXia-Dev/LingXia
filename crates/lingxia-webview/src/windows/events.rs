@@ -187,6 +187,9 @@ pub(crate) fn register_event_handlers(
     let started_tag = webtag.clone();
     let started_native_view_id = native_view_id;
     let started_acts = Rc::clone(acts);
+    // The end of a load names only its id. A redirect starts again under the same one.
+    let started_url = Rc::new(std::cell::RefCell::new((0u64, String::new())));
+    let finished_url = Rc::clone(&started_url);
     unsafe {
         let mut token = 0;
         webview
@@ -210,6 +213,7 @@ pub(crate) fn register_event_handlers(
                     args.IsUserInitiated(&mut user_initiated)?;
                     let by_person =
                         started_acts.navigates(navigation_id, user_initiated.as_bool(), &uri);
+                    *started_url.borrow_mut() = (navigation_id, uri.clone());
 
                     let loads = started_requests.navigates(&uri, || {
                         // Gone to the runtime: what its document still asks for loads nowhere.
@@ -371,7 +375,10 @@ pub(crate) fn register_event_handlers(
                             NativeNavigationResult::Cancelled(None)
                         } else {
                             NativeNavigationResult::Failed(LoadError {
-                                failing_url: None,
+                                failing_url: {
+                                    let (id, url) = &*finished_url.borrow();
+                                    (*id == navigation_id).then(|| url.clone())
+                                },
                                 kind: windows_load_error_kind(status.0),
                                 description: format!("WebView2 web error status {}", status.0),
                             })
