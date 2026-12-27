@@ -338,13 +338,16 @@ test("park a left page instead of re-rendering it off-screen", { id: "PAGE-LIFEC
   const first = await enterResetDemo(app);
   await app.nav.back();
   await waitForCurrentPage(app, 'home');
-  // Past the teardown delay: the document must now be parked blank. Anything
-  // still rendered here means page code ran off-screen — mount hooks, native
-  // components, media — with nobody on the page.
-  await new Promise<void>((resolve) => setTimeout(() => resolve(), 1_500));
-
-  // `first.view` still addresses the left instance's parked document.
-  expect(await first.view.testId('ui-navigate-to').count()).toBe(0);
+  // The left document must be parked blank after the teardown delay. Anything
+  // still rendered means page code ran off-screen — mount hooks, native
+  // components, media — with nobody on the page. `first.view` still addresses
+  // the left instance, until a GPU page's is disposed 3 s after the leaving: a
+  // slow return may find it gone.
+  const rendered = () => first.view.testId('ui-navigate-to').count().catch((error: { code?: string }) => {
+    if (error.code === 'E_NOT_FOUND') return 0;
+    throw error;
+  });
+  await expect.poll(rendered, { timeout: 1_500 }).toBe(0);
 
   // The rebuild belongs to the entry: coming back renders a fresh document.
   const second = await enterResetDemo(app);

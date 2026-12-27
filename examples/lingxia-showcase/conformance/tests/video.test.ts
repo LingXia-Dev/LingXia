@@ -46,8 +46,8 @@ type Fixture = Parameters<Parameters<typeof test>[2]>[0];
 type View = Fixture['app']['view'];
 type Viewport = Awaited<ReturnType<View['viewport']>>;
 
-/** Frames that only count are not a picture: the box shows colour, not black or the page. Call it
- * once the player has shown frames, so a blank box is a finding, not a race. */
+/** Frames that only count are not a picture: the box shows colour, not black or the page, soon after
+ * the player's clock runs. */
 async function expectPicture(t: Fixture, video: ReturnType<View['testId']>) {
   const view = t.app.view;
   let box = await video.boundingBox();
@@ -62,10 +62,13 @@ async function expectPicture(t: Fixture, video: ReturnType<View['testId']>) {
     viewport = await view.viewport();
   }
   const points: [number, number][] = [[box.x + box.width / 2, box.y - 6], ...[0.5, 0.3, 0.7].map(fx => [box.x + box.width * fx, box.y + box.height * 0.5] as [number, number])];
-  const [page, ...samples] = await sample(t, points, viewport);
-  const lit = samples.filter(([r, g, b]) => Math.max(r, g, b) > 40);
-  const apart = samples.filter(rgb => rgb.some((value, i) => Math.abs(value - page[i]) > 30));
-  expect(lit.length > 0 && apart.length > 0 ? 'picture' : `blank ${JSON.stringify({ samples, page })}`).toBe('picture');
+  // The clock runs without frames, and without a graphics card one may take seconds to come through.
+  await expect.poll(async () => {
+    const [page, ...samples] = await sample(t, points, viewport);
+    const lit = samples.filter(([r, g, b]) => Math.max(r, g, b) > 40);
+    const apart = samples.filter(rgb => rgb.some((value, i) => Math.abs(value - page[i]) > 30));
+    return lit.length > 0 && apart.length > 0 ? 'picture' : `blank ${JSON.stringify({ samples, page })}`;
+  }, { timeout: 5_000 }).toBe('picture');
 }
 
 /** Colours at page points from the page screenshot, decoded only down to the lowest point. */

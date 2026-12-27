@@ -43,6 +43,12 @@ const PARAMS_LOGIC: &str = r#"
         };
     } });"#;
 
+/// It goes to `note` by itself while its `onLaunch` runs.
+const RESETS: &str = "com.example.asked-resets";
+const RESETS_LOGIC: &str = r#"
+    globalThis.resets = () => lx.nav.reset({ page: "note" });
+    __registerApp({ async onLaunch() { await resets(); } });"#;
+
 fn gated_logic() -> String {
     let guide = include_str!("../../../docs/skill/lxapp/lifecycle.md").replace("\r\n", "\n");
     let (_, recipe) = guide.split_once("- **A gate for the whole lxapp").unwrap();
@@ -108,7 +114,7 @@ fn store() -> &'static lingxia::testing::TestStore {
         let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
         let packages = tempfile::tempdir().unwrap();
         let ordinary = [
-            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED, PARAMS,
+            HOME, CHAT, TABS, FULL, GATE, GATE_TABS, START, SLOW, DECLARED, GATED, PARAMS, RESETS,
         ];
         for appid in ordinary.into_iter().chain(RESERVED) {
             let dir = packages.path().join(appid);
@@ -124,6 +130,7 @@ fn store() -> &'static lingxia::testing::TestStore {
                 }
                 GATED => gated_logic(),
                 PARAMS => PARAMS_LOGIC.to_string(),
+                RESETS => RESETS_LOGIC.to_string(),
                 _ => "__registerApp({});".to_string(),
             };
             let mut pages = Vec::new();
@@ -419,6 +426,44 @@ async fn a_tab_asked_of_an_open_lxapp_is_switched_to() {
     stands(TABS, &["home"]).await;
     assert_eq!(app(TABS).get_tabbar().unwrap().get_selected_index(), 0);
     ends(TABS).await;
+}
+
+/// The host shows the start page, which is on top then, whatever Logic opened before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_logic_opened_before_the_host_shows_the_lxapp_is_below_its_start_page() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    opens(RESETS, None, json!({}));
+    stands(RESETS, &["note", "home"]).await;
+
+    closes(RESETS);
+    let reset = "void resets()".to_string();
+    app(RESETS).eval_logic(reset).await.unwrap();
+    for _ in 0..100 {
+        if stack(RESETS) == ["note"] {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(stack(RESETS), ["note"]);
+    opens(RESETS, None, json!({}));
+    stands(RESETS, &["note", "home"]).await;
+
+    // The start page with params of its own is another page, and keeps them.
+    closes(RESETS);
+    let reset = r#"void lx.nav.reset({ page: "home", params: { id: "1" } })"#.to_string();
+    app(RESETS).eval_logic(reset).await.unwrap();
+    for _ in 0..100 {
+        if stack(RESETS) == ["home 1"] {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    pushes(RESETS, "note", "");
+    assert_eq!(stack(RESETS), ["home 1", "note"]);
+    opens(RESETS, None, json!({}));
+    stands(RESETS, &["home 1", "note", "home"]).await;
+    ends(RESETS).await;
 }
 
 /// The host says that it shows an lxapp after the lxapp switched to another page.

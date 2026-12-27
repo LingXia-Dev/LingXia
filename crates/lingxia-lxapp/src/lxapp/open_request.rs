@@ -57,11 +57,18 @@ impl LxApp {
         Ok(self.ask(url.as_deref(), &options.query, &options.link_url))
     }
 
-    /// Host code opened the lxapp at `url` by itself.
-    pub(crate) fn ask_by_host(&self, url: &str) {
-        if let Some(ask) = self.ask(Some(url), "", "") {
-            self.queue_asked(ask);
-        }
+    /// Host code opened the lxapp at `url` by itself. Returns the number of the request.
+    pub(crate) fn ask_by_host(&self, url: &str) -> Option<u64> {
+        let ask = self.ask(Some(url), "", "")?;
+        Some(self.queue_asked(ask))
+    }
+
+    /// Request `number` opens nothing, now or later.
+    pub(crate) fn withdraw_asked(&self, number: u64) {
+        (self.state.lock().unwrap_or_else(|e| e.into_inner()))
+            .asked
+            .retain(|(queued, _)| *queued != number);
+        self.launch_gate.forget(number);
     }
 
     /// `query` comes without a page. One that is not the lxapp's own is not asked for.
@@ -155,9 +162,7 @@ impl LxApp {
         reuse: bool,
     ) -> Result<(), lingxia_error::Error> {
         if !self.takes_pages().await {
-            let path = url.split('?').next().unwrap_or_default();
-            crate::warn!("{path} did not open: the lxapp closed first")
-                .with_appid(self.appid.clone());
+            self.warn_closed_first(url);
             return Ok(());
         }
         let key = format!("asked:{reuse}:{url}");
@@ -169,7 +174,25 @@ impl LxApp {
         if reuse && self.reuse_page(url)? {
             return Ok(());
         }
-        self.go_to_asked(url)
+        match self.go_to_asked(url) {
+            // It closed while its page was being made.
+            Err(error)
+                if error.is(lingxia_error::code::ABORT)
+                    && matches!(
+                        self.status(),
+                        LxAppSessionStatus::Closing | LxAppSessionStatus::Closed
+                    ) =>
+            {
+                self.warn_closed_first(url);
+                Ok(())
+            }
+            done => done,
+        }
+    }
+
+    fn warn_closed_first(&self, url: &str) {
+        let path = url.split('?').next().unwrap_or_default();
+        crate::warn!("{path} did not open: the lxapp closed first").with_appid(self.appid.clone());
     }
 
     /// Waits until a page may open over the first one; `false` when the lxapp closed instead. A
