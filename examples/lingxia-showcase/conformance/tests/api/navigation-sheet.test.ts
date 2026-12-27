@@ -41,7 +41,7 @@ function open(t: Fixture, app: string, options: Record<string, unknown>, page?: 
         void sheet.opened.then(() => sheet.close()).catch(() => undefined);
         reject(new Error(`${app} did not open in 25 s`));
       }, 25_000);
-    })]).finally(() => clearTimeout(late));
+    })]).finally(() => { if (late !== undefined) clearTimeout(late); });
     const ms = Date.now() - started;
     void sheet.closed.then((event) => { (reasons[app] ??= []).push(event.reason); });
     (g[`${log}:${app}`] as unknown) = sheet;
