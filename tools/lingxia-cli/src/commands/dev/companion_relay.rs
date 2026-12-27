@@ -6,7 +6,7 @@
 //! [`capabilities::MOCK`], and clears an owner's rules and mock selection
 //! when its test run ends or the runtime connection drops.
 
-use super::DevServerState;
+use super::{DevServerState, RUNTIME_UNAVAILABLE};
 use lingxia_control_protocol::dev_session::{DevSessionMessage, capabilities};
 use lingxia_control_protocol::methods::session::companion as method;
 use lingxia_control_protocol::mock::{DEV_OWNER, companion as mock};
@@ -37,10 +37,38 @@ pub(super) const NO_MOCK_COMPANION: &str = "this dev session has no companion";
 pub(super) const MOCK_NOT_DECLARED: &str =
     "the companion does not switch mocks (no 'mock' capability)";
 
+/// The answer to a `mock.set`, when it says what answers now. Another may
+/// have applied or not.
+fn set_result(
+    answer: Option<serde_json::Value>,
+) -> std::result::Result<Option<serde_json::Value>, ControlError> {
+    let result = answer.unwrap_or_default();
+    match serde_json::from_value::<mock::SetResult>(result.clone()) {
+        Ok(_) => Ok(Some(result)),
+        Err(error) => Err(ControlError {
+            code: method::INVALID_ANSWER.into(),
+            message: format!("the companion answered {result}: {error}"),
+            data: None,
+        }),
+    }
+}
+
 impl DevServerState {
     /// Answer one `session.companion.*` request.
     pub(super) fn companion_reply(
         &self,
+        id: String,
+        method_name: &str,
+        params: Option<serde_json::Value>,
+    ) -> DevSessionMessage {
+        self.companion_reply_to(None, id, method_name, params)
+    }
+
+    /// [`companion_reply`](Self::companion_reply) to the runtime connection
+    /// `runtime`: once it is gone, its changes are dropped, not made.
+    pub(super) fn companion_reply_to(
+        &self,
+        runtime: Option<u64>,
         id: String,
         method_name: &str,
         params: Option<serde_json::Value>,
@@ -102,6 +130,11 @@ impl DevServerState {
             .and_then(|params| params.get("mode"))
             .and_then(serde_json::Value::as_str)
             == Some("default");
+        // A target only adds to what the owner had.
+        let targeted = params
+            .as_ref()
+            .and_then(|params| params.get("targets"))
+            .is_some_and(|targets| !targets.is_null());
         let _scenario_guard = matches!(forward, protocol::USE | protocol::CLEAR).then(|| {
             self.companion_scenario_lock
                 .lock()
@@ -109,11 +142,26 @@ impl DevServerState {
         });
         let _mock_guard = matches!(forward, mock::SET | mock::RESET)
             .then(|| self.lock_companion_mock(owner.as_deref()));
-        let answer = link.request(forward, params, answer_timeout(forward, owner.as_deref()));
+        // Under the lock the connection's cleanup takes: a change after it would stay.
+        if (_scenario_guard.is_some() || _mock_guard.is_some())
+            && runtime.is_some()
+            && runtime != self.current_runtime_id()
+        {
+            return DevSessionMessage::error(
+                id,
+                RUNTIME_UNAVAILABLE,
+                "the app disconnected; the companion was not changed",
+            );
+        }
+        let mut answer = link.request(forward, params, answer_timeout(forward, owner.as_deref()));
+        if forward == mock::SET {
+            answer = answer.and_then(set_result);
+        }
         match answer {
             Ok(result) => {
                 if let Some(owner) = owner {
                     if forward == protocol::USE {
+                        self.note_companion_cleanup("scenario", &owner, true);
                         self.lock_companion_owners().insert(owner);
                     } else if forward == protocol::CLEAR {
                         self.lock_companion_owners().remove(&owner);
@@ -122,8 +170,14 @@ impl DevServerState {
                         self.lock_companion_mock_owners().remove(&owner);
                         self.note_companion_cleanup("mock", &owner, true);
                     } else if forward == mock::SET || forward == mock::RESET {
-                        // A run's owner exists from its first spec's reset.
-                        self.lock_companion_mock_owners().insert(owner);
+                        if forward == mock::SET && !targeted {
+                            self.note_companion_cleanup("mock", &owner, true);
+                        }
+                        // A run's owner exists from its first spec's reset; the
+                        // developer's only from a selection.
+                        if forward == mock::SET || owner != DEV_OWNER {
+                            self.lock_companion_mock_owners().insert(owner);
+                        }
                     }
                 }
                 DevSessionMessage::success(id, result)
@@ -144,14 +198,33 @@ impl DevServerState {
     /// A change nobody confirmed may still apply: hold its owner, so the
     /// session's end drops it like any other.
     fn note_failed_change(&self, forward: &str, owner: String, error: &ControlError) {
-        if error.code != method::TIMEOUT {
-            return;
+        let unknown = [method::TIMEOUT, method::INVALID_ANSWER].contains(&error.code.as_str());
+        if unknown && forward != protocol::CLEAR {
+            self.note_unconfirmed_change(forward, owner);
+        } else if forward == protocol::CLEAR && owner == DEV_OWNER && self.companion_has_scenario()
+        {
+            self.note_companion_cleanup("scenario", &owner, false);
         }
+    }
+
+    fn note_unconfirmed_change(&self, forward: &str, owner: String) {
+        // A test would answer from what `dev` may have left without knowing.
+        let dev = owner == DEV_OWNER;
         match forward {
-            mock::SET => self.lock_companion_mock_owners().insert(owner),
-            protocol::USE => self.lock_companion_owners().insert(owner),
-            _ => false,
-        };
+            mock::SET => {
+                if dev {
+                    self.note_companion_cleanup("mock", &owner, false);
+                }
+                self.lock_companion_mock_owners().insert(owner);
+            }
+            protocol::USE => {
+                if dev {
+                    self.note_companion_cleanup("scenario", &owner, false);
+                }
+                self.lock_companion_owners().insert(owner);
+            }
+            _ => {}
+        }
     }
 
     fn lock_companion_owners(
@@ -197,18 +270,23 @@ impl DevServerState {
         } else {
             let mut owners: Vec<_> = failed.iter().cloned().collect();
             owners.sort();
+            if owners.iter().all(|owner| owner.ends_with(":dev")) {
+                return Some(
+                    "the companion did not confirm the last change of what it answers from; \
+                     with the app connected, run `lxdev mock reset`, then start the test again"
+                        .into(),
+                );
+            }
             Some(format!(
-                "companion cleanup was not confirmed for {}; restart the dev session before starting another test",
+                "the companion still answers for a test run that is over ({}); try once more, or \
+                 restart the dev session",
                 owners.join(", ")
             ))
         }
     }
 
-    /// Only a test owner's leftovers can change a later run's precedence.
+    /// Leftovers answer a later run's Function calls.
     fn note_companion_cleanup(&self, kind: &str, owner: &str, success: bool) {
-        if !owner.starts_with("test:") {
-            return;
-        }
         let mut failed = self
             .companion_cleanup_failed
             .lock()
@@ -219,6 +297,36 @@ impl DevServerState {
         } else {
             failed.insert(key);
         }
+    }
+
+    /// Drop what a test run other than `live` left in the companion: the host
+    /// that would have done it was refused, or is gone. False when some of it
+    /// is still there, above what anybody selects.
+    pub(super) fn drop_ended_runs(&self, live: Option<&str>) -> bool {
+        let live = live.map(lingxia_control_protocol::scenario::test_owner);
+        let ended = |owners: std::sync::MutexGuard<'_, std::collections::HashSet<String>>| {
+            let ended = |owner: &&String| {
+                owner.starts_with("test:") && Some(owner.as_str()) != live.as_deref()
+            };
+            owners.iter().filter(ended).cloned().collect::<Vec<_>>()
+        };
+        let scenarios = ended(self.lock_companion_owners());
+        let mocks = ended(self.lock_companion_mock_owners());
+        for owner in scenarios {
+            self.clear_companion_owner(owner);
+        }
+        for owner in mocks {
+            self.drop_companion_mock_owner(owner);
+        }
+        ended(self.lock_companion_owners()).is_empty()
+            && ended(self.lock_companion_mock_owners()).is_empty()
+    }
+
+    /// Whether the companion holds anything of a test run.
+    pub(super) fn companion_has_runs(&self) -> bool {
+        let of_run = |owner: &String| owner.starts_with("test:");
+        self.lock_companion_owners().iter().any(of_run)
+            || self.lock_companion_mock_owners().iter().any(of_run)
     }
 
     /// Drop `owner`'s mock selection in the companion if it holds one: its
@@ -237,11 +345,12 @@ impl DevServerState {
             return;
         }
         let params = serde_json::json!({ "owner": owner, "mode": "default" });
-        match link.request(
+        let answer = link.request(
             mock::SET,
             Some(params),
             answer_timeout(mock::SET, Some(&owner)),
-        ) {
+        );
+        match answer.and_then(set_result) {
             Ok(_) => {
                 self.lock_companion_mock_owners().remove(&owner);
                 self.note_companion_cleanup("mock", &owner, true);
@@ -368,6 +477,10 @@ mod tests {
                printf '{{\"type\":\"response\",\"id\":\"%s\",%s}}\\n' \"$id\" '{answer}'; \
              done"
         );
+        companion_running(root, &script)
+    }
+
+    fn companion_running(root: &std::path::Path, script: &str) -> DevCompanion {
         // Each test's companion lives under its own home; the guard only
         // needs to outlive resolution, which happens inside `start`.
         let home = root.join(".test-home");
@@ -375,7 +488,7 @@ mod tests {
         crate::commands::template_provider::test_support::install(
             &home,
             root,
-            &[("companion", &script)],
+            &[("companion", script)],
         );
         let session = crate::commands::dev::log_store::create_session(root).unwrap();
         let writer = Arc::new(SessionLogWriter::new(&session).unwrap());
@@ -538,6 +651,23 @@ mod tests {
         ));
         assert_eq!(error.message, NOT_DECLARED);
 
+        // The developer's selection is not there before a switch, and what an app
+        // asked for whose connection is gone would never be dropped.
+        let dev = serde_json::json!({ "owner": "dev" });
+        result_of(relay.companion_reply("5".into(), method::MOCK_RESET, Some(dev.clone())));
+        assert!(!relay.lock_companion_mock_owners().contains("dev"));
+        for (name, params) in [
+            (
+                method::MOCK_SET,
+                serde_json::json!({ "owner": "test:run-8", "mode": "all" }),
+            ),
+            (method::MOCK_RESET, dev),
+        ] {
+            let error = error_of(relay.companion_reply_to(Some(7), "6".into(), name, Some(params)));
+            assert_eq!(error.code, RUNTIME_UNAVAILABLE);
+        }
+        assert!(!relay.lock_companion_mock_owners().contains("test:run-8"));
+
         // The run ends: its mock selection is dropped in the companion.
         relay.drop_companion_mock_owner("test:run-9".into());
         assert!(!relay.lock_companion_mock_owners().contains("test:run-9"));
@@ -545,7 +675,7 @@ mod tests {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         let lines = loop {
             let text = std::fs::read_to_string(&log).unwrap_or_default();
-            if text.lines().count() >= 2 {
+            if text.lines().count() >= 3 {
                 break text;
             }
             assert!(
@@ -559,9 +689,9 @@ mod tests {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         assert_eq!(requests[0]["method"], mock::RESET);
-        assert_eq!(requests[1]["method"], mock::SET);
+        assert_eq!(requests[2]["method"], mock::SET);
         assert_eq!(
-            requests[1]["params"],
+            requests[2]["params"],
             serde_json::json!({ "owner": "test:run-9", "mode": "default" })
         );
         drop(capable);
@@ -660,12 +790,166 @@ mod tests {
     }
 
     #[test]
+    fn what_a_disconnect_left_switched_blocks_a_test_until_it_is_replaced() {
+        let root = tempfile::tempdir().unwrap();
+        let refusing = companion(
+            root.path(),
+            r#"["requests","scenario.function","mock"]"#,
+            r#""error":{"code":"temporary","message":"companion unavailable"}"#,
+        );
+        let state = state();
+        let _ = state.companion.set(refusing.link());
+        state.drop_companion_mock_owner(DEV_OWNER.into());
+        assert!(state.companion_cleanup_error().is_none(), "nothing was set");
+        state.lock_companion_mock_owners().insert(DEV_OWNER.into());
+        state.drop_companion_mock_owner(DEV_OWNER.into());
+        let reason = state.companion_cleanup_error().unwrap();
+        assert!(reason.contains("lxdev mock reset"), "{reason}");
+        state.note_companion_cleanup("mock", DEV_OWNER, true);
+        assert!(state.companion_cleanup_error().is_none());
+        drop(refusing);
+    }
+
+    #[test]
+    fn a_run_that_is_over_leaves_nothing_and_an_unconfirmed_switch_blocks_a_test() {
+        let root = tempfile::tempdir().unwrap();
+        let companion = companion(
+            root.path(),
+            r#"["requests","scenario.function","mock"]"#,
+            r#""result":{"mocked":1,"total":2}"#,
+        );
+        let state = state();
+        let _ = state.companion.set(companion.link());
+        for owner in ["test:gone", "test:live", "dev"] {
+            state.lock_companion_mock_owners().insert(owner.into());
+        }
+        state.lock_companion_owners().insert("test:gone".into());
+        state.drop_ended_runs(Some("live"));
+        assert!(state.companion_has_runs());
+        assert!(state.lock_companion_owners().is_empty());
+        assert!(!state.lock_companion_mock_owners().contains("test:gone"));
+        state.drop_ended_runs(None);
+        assert!(!state.companion_has_runs());
+        assert!(state.lock_companion_mock_owners().contains("dev"));
+
+        // It may still apply: only what replaces the whole selection says otherwise.
+        let timeout = ControlError {
+            code: method::TIMEOUT.into(),
+            message: String::new(),
+            data: None,
+        };
+        let other = ControlError {
+            code: "boom".into(),
+            ..timeout.clone()
+        };
+        state.note_failed_change(mock::SET, "dev".into(), &timeout);
+        assert!(state.companion_cleanup_error().is_some());
+        for (targets, blocked) in [
+            (serde_json::json!(["f"]), true),
+            (serde_json::Value::Null, false),
+        ] {
+            let set = serde_json::json!({ "owner": "dev", "mode": "all", "targets": targets });
+            result_of(state.companion_reply("1".into(), method::MOCK_SET, Some(set)));
+            assert_eq!(state.companion_cleanup_error().is_some(), blocked);
+        }
+        // So may a scenario, and one whose clear failed answers on.
+        for (forward, error) in [(protocol::USE, &timeout), (protocol::CLEAR, &other)] {
+            state.note_failed_change(forward, "dev".into(), error);
+            assert!(state.companion_cleanup_error().is_some(), "{forward}");
+            let clear = serde_json::json!({ "owner": "dev" });
+            state.lock_companion_owners().insert("dev".into());
+            result_of(state.companion_reply("1".into(), method::SCENARIO_CLEAR, Some(clear)));
+            assert!(state.companion_cleanup_error().is_none());
+            state.lock_companion_owners().insert("dev".into());
+        }
+        drop(companion);
+    }
+
+    #[test]
+    fn an_answer_that_says_nothing_and_a_refused_drop_are_not_taken_for_done() {
+        let started = |answer: &str| {
+            let root = tempfile::tempdir().unwrap();
+            let companion = companion(root.path(), r#"["requests","mock"]"#, answer);
+            let state = state();
+            let _ = state.companion.set(companion.link());
+            (root, companion, state)
+        };
+        let (_root, _companion, unclear) = started(r#""result":{"ok":true}"#);
+        for (owner, mode) in [("dev", "all"), ("test:a", "all"), ("test:a", "default")] {
+            let set = serde_json::json!({ "owner": owner, "mode": mode });
+            let error = error_of(unclear.companion_reply("1".into(), method::MOCK_SET, Some(set)));
+            assert_eq!(error.code, method::INVALID_ANSWER);
+            assert!(unclear.lock_companion_mock_owners().contains(owner));
+        }
+        assert!(unclear.companion_cleanup_error().is_some());
+        assert!(!unclear.drop_ended_runs(None), "its drop is not confirmed");
+
+        let (_root, _companion, refusing) =
+            started(r#""error":{"code":"boom","message":"not now"}"#);
+        refusing
+            .lock_companion_mock_owners()
+            .insert("test:gone".into());
+        assert!(!refusing.drop_ended_runs(None));
+        assert!(
+            refusing
+                .companion_cleanup_error()
+                .is_some_and(|reason| reason.contains("test:gone"))
+        );
+        assert!(refusing.drop_ended_runs(Some("gone")), "it is not over");
+    }
+
+    #[test]
+    fn a_companion_that_stops_reading_holds_up_neither_a_request_nor_the_end() {
+        // The second leaves a process behind that holds the pipe.
+        for end in ["exec sleep 60", "sleep 20 <&0 &\nsleep 2"] {
+            stops_reading(end);
+        }
+    }
+
+    fn stops_reading(end: &str) {
+        let root = tempfile::tempdir().unwrap();
+        let script = r#"printf '%s\n' '{"type":"hello","version":3,"role":"companion","capabilities":["requests","mock"]}'
+IFS= read -r request
+printf '%s\n' '{"type":"response","id":"session-prepare","result":{"active":true}}'
+"#;
+        let companion = companion_running(root.path(), &format!("{script}{end}"));
+        let link = companion.link();
+        let started = std::time::Instant::now();
+        // More than a pipe takes.
+        let large = serde_json::json!({ "owner": "x".repeat(900_000) });
+        for params in [large, serde_json::json!({})] {
+            let error = link
+                .request(mock::STATUS, Some(params), Duration::from_millis(200))
+                .unwrap_err();
+            assert_eq!(error.code, method::TIMEOUT);
+        }
+        // What nobody reads does not pile up.
+        let full = (0..100).any(|_| {
+            let error = link
+                .request(mock::STATUS, None, Duration::from_millis(1))
+                .unwrap_err();
+            error.code == method::NOT_SENT
+        });
+        assert!(full);
+        if end.contains('&') {
+            // Its parent is gone: only the pipes lead to it.
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        drop(companion);
+        assert!(started.elapsed() < Duration::from_secs(13));
+        let error = link
+            .request(mock::STATUS, None, Duration::from_millis(200))
+            .unwrap_err();
+        assert_eq!(error.code, method::NOT_SENT);
+    }
+
+    #[test]
     fn terminal_cleanup_reaches_preflight_owners_even_if_ack_was_lost() {
         let root = tempfile::tempdir().unwrap();
         let companion = companion(
             root.path(),
             r#"["requests","scenario.function","mock"]"#,
-            r#""result":{"cleared":true}"#,
+            r#""result":{"cleared":true,"mocked":0,"total":0}"#,
         );
         let state = state();
         let _ = state.companion.set(companion.link());

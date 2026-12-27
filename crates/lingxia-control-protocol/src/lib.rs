@@ -199,6 +199,8 @@ pub mod methods {
             pub const NOT_SENT: &str = "companion_not_sent";
             /// The companion did not answer in time; it may still apply the request.
             pub const TIMEOUT: &str = "request_timeout";
+            /// The companion's answer does not say what applied.
+            pub const INVALID_ANSWER: &str = "companion_invalid_answer";
         }
 
         /// Who answers the app's calls, HTTP, native and Function alike: what
@@ -216,24 +218,30 @@ pub mod methods {
             /// rules, plus `functions`: null without a companion, `{
             /// unavailable }` when it does not tell, else its `mock.status`;
             /// `changing` while a change runs, when it may show half of one;
-            /// `testRun` from a run's start until its teardown is through; and
+            /// `testRun` from a run's start until its teardown is through;
+            /// `loadErrors`, `[{ appid, error }]` for each `mocks/` that did
+            /// not load as it was saved last; and
             /// `functionRulesLeft` (`true`, or `"unknown"`) when the companion
             /// still answers from a scenario the host no longer has.
             pub const STATUS: &str = "session.mock.status";
-            /// The session's scenario files: `{ scenarios: [{ name, title?,
-            /// description?, use: [name], variants, rules } | { name, error
-            /// }] }`.
+            /// The session's scenario files, and the directories they are
+            /// in: `{ roots, scenarios: [{ name, title?, description?, use:
+            /// [name], variants, rules, path } | { name, path, error }] }`.
             pub const SCENARIOS: &str = "session.mock.scenarios";
             /// Args: `{ mode: "all" | "none", targets?: [target], restart? }`.
+            /// Returns `{ scope, http?, functions?, status?, statusError? }`:
+            /// each half it switched, and the host's selection after it.
             pub const SELECT: &str = "session.mock.select";
             /// Install a scenario: `{ name, appid?, restart? }` for one of the
             /// session's files, or `{ scenario, source, variant?, appid?,
-            /// restart? }` for a file the client read. Returns `{ status }`.
+            /// restart? }` for a file the client read. Returns `{ scope,
+            /// status }`.
             pub const USE: &str = "session.mock.use";
-            /// Drop the scenario. Args: `{ restart? }`. Returns `{ cleared }`.
+            /// Drop the scenario. Args: `{ restart? }`. Returns `{ scope,
+            /// cleared, http, function }`.
             pub const CLEAR: &str = "session.mock.clear";
             /// The startup selection, no scenario, fresh handler state. Args:
-            /// `{ restart? }`.
+            /// `{ restart? }`. Returns `{ scope, phases, status?, statusError? }`.
             pub const RESET: &str = "session.mock.reset";
             /// Error code: another change is in progress. Nothing changed.
             pub const BUSY: &str = "mock_busy";
@@ -289,24 +297,29 @@ pub mod methods {
             /// status.
             pub const IMMEDIATE: &[&str] = &[WATCH, UNWATCH, BODY, STATUS, MOCK_STATUS];
             /// Load an lxapp's mock handlers and its `mocks/config.json`
-            /// selection. Args: `{ appid, source, keys, config?: { mock,
-            /// overrides }, baseline?: "all" | "none" }` — `source` is the
-            /// bundled `mocks/index.ts`, a script whose value is its default
-            /// export; `keys` its handler keys in order; no `config` means
-            /// the file is absent. Starts handler state over. Returns
+            /// selection. Args: `{ appid, source, lines, grants?, keys,
+            /// config?: { mock, overrides }, baseline?: "all" | "none" }` —
+            /// `source` is the bundled `mocks/index.ts`, a script whose value
+            /// is its default export, `lines` where its lines come from;
+            /// `grants` a plugin playground's bundled `mocks/grants.ts`;
+            /// `keys` its handler keys in order; no `config` means the file
+            /// is absent. Starts handler state over. Returns
             /// `{ handlers, generation }`; an invalid load keeps the
             /// previous one and errors.
             pub const MOCK_LOAD: &str = "session.network.mock.load";
             /// All initial mock loads finished, including a session with no mocks.
+            /// Returns `{ ready, restarting, reloadOwed }`: whether Logic that
+            /// started without them starts again now, or waits for a test run.
             pub const MOCK_READY: &str = "session.network.mock.ready";
             /// Drop an lxapp's mock handlers and config: its `mocks/` is
             /// gone. Args: `{ appid }`. Returns `{ unloaded }` (false when
             /// none were loaded).
             pub const MOCK_UNLOAD: &str = "session.network.mock.unload";
             /// Select mocks or real for the dev session. Args: `{ owner?:
-            /// "dev", mode: "all" | "none", targets?: [http target] }`;
-            /// without targets it replaces the owner's entries. Returns
-            /// `{ mode, entries }`.
+            /// "dev", mode: "all" | "none", targets?: [http target],
+            /// dryRun?: bool }`; without targets it replaces the owner's
+            /// entries. Returns `{ mode, entries }`; `dryRun` only checks
+            /// the targets and returns `{ valid }`.
             pub const MOCK_SET: &str = "session.network.mock.set";
             /// Start handler state over for every app. Args: `{ owner? }`
             /// also drops that owner's selection. Returns `{ generation }`.

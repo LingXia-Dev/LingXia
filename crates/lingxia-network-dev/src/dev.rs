@@ -393,7 +393,9 @@ pub fn session_ended() {
         routes.release_mock_holds(None);
         had
     });
-    mocks_ready();
+    // Logic does not wait for a connection that is gone, and what it missed is still owed.
+    mock_wait().ready = false;
+    MOCK_BOOTSTRAP.send_replace(false);
     if had_scenario || had_recording || had_mocks {
         log::warn!("dev session ended: its network scenario, recording and mocks were removed");
     }
@@ -421,37 +423,78 @@ static MOCK_BOOTSTRAP: std::sync::LazyLock<tokio::sync::watch::Sender<bool>> =
         tokio::sync::watch::channel(initial).0
     });
 
+/// What Logic and the dev server know of each other's start.
+struct MockWait {
+    /// This process has looked for a dev server.
+    sought: bool,
+    /// The dev server has answered this process at least once.
+    reached: bool,
+    /// The connection has brought its mocks; one that is gone has not.
+    ready: bool,
+    /// Logic started without the mocks, or not at all because they took too
+    /// long: the next readiness reloads it.
+    reload: bool,
+    /// The session's last `--mock`.
+    baseline: Option<MockMode>,
+}
+
+static MOCK_WAIT: std::sync::Mutex<MockWait> = std::sync::Mutex::new(MockWait {
+    sought: false,
+    reached: false,
+    ready: false,
+    reload: false,
+    baseline: None,
+});
+
+fn mock_wait() -> std::sync::MutexGuard<'static, MockWait> {
+    MOCK_WAIT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 pub fn session_starting() {
+    {
+        let mut wait = mock_wait();
+        wait.sought = true;
+        wait.ready = false;
+    }
     MOCK_BOOTSTRAP.send_replace(true);
 }
 
-/// Whether the dev server has answered this process at least once.
-static SERVER_REACHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Logic started without mocks because the server had not answered; the first
-/// connected session's readiness reloads it.
-static STARTED_OFFLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Once after Logic started offline and a connected server's mocks are ready: the caller
-/// reloads Logic so it runs under the session's mocks.
-pub fn take_offline_recovery() -> bool {
-    SERVER_REACHED.load(std::sync::atomic::Ordering::Acquire)
-        && !*MOCK_BOOTSTRAP.borrow()
-        && STARTED_OFFLINE.swap(false, std::sync::atomic::Ordering::AcqRel)
+/// Once after Logic started without the mocks or gave up, when a connected server's are ready:
+/// the caller reloads Logic so it runs under them.
+pub fn take_reload_when_ready() -> bool {
+    let mut wait = mock_wait();
+    wait.ready && std::mem::take(&mut wait.reload)
 }
 
-/// The dev websocket connected; mocks follow from the server.
+/// Whether Logic still waits for that reload.
+pub fn reload_owed() -> bool {
+    mock_wait().reload
+}
+
+/// The dev websocket connected; mocks follow from the server. Logic that is
+/// running meets the last session's `--mock` until then, not the real services.
 pub fn server_connected() {
-    SERVER_REACHED.store(true, std::sync::atomic::Ordering::Release);
+    let baseline = {
+        let mut wait = mock_wait();
+        wait.reached = true;
+        wait.baseline
+    };
+    if baseline.is_some() {
+        mock_baseline(baseline);
+    }
     session_starting();
 }
 
 pub fn mocks_ready() {
+    mock_wait().ready = true;
     MOCK_BOOTSTRAP.send_replace(false);
 }
 
 /// The baseline is session-wide even when no app supplied a handlers file.
 pub fn mock_baseline(mode: Option<MockMode>) {
+    mock_wait().baseline = mode;
     registry::with_registry(|routes| match mode {
         Some(mode) => routes
             .mocks
@@ -477,13 +520,23 @@ const MOCK_BOOTSTRAP_IDLE: std::time::Duration = std::time::Duration::from_secs(
 const MOCK_BOOTSTRAP_UNREACHED: std::time::Duration = std::time::Duration::from_secs(3);
 
 pub(crate) async fn wait_for_mocks() -> Result<(), String> {
-    wait_for_bootstrap(
+    let pending = *MOCK_BOOTSTRAP.borrow();
+    let waited = wait_for_bootstrap(
         MOCK_BOOTSTRAP.subscribe(),
         MOCK_BOOTSTRAP_IDLE,
         MOCK_BOOTSTRAP_UNREACHED,
-        || SERVER_REACHED.load(std::sync::atomic::Ordering::Acquire),
+        || mock_wait().reached,
     )
-    .await
+    .await;
+    // An attempt may have failed, and a connection ended, before Logic came to wait.
+    let mut wait = mock_wait();
+    if wait.ready {
+        // They came as the wait ran out.
+        return Ok(());
+    }
+    wait.reload |= pending || wait.sought;
+    drop(wait);
+    waited
 }
 
 /// A server that has not answered (unreachable, or iOS still asking for local network
@@ -495,9 +548,7 @@ async fn wait_for_bootstrap(
     unreached: std::time::Duration,
     reached: impl Fn() -> bool,
 ) -> Result<(), String> {
-    let mut waited = false;
     while *state.borrow_and_update() {
-        waited = true;
         let was_reached = reached();
         let window = if was_reached { idle } else { unreached };
         match tokio::time::timeout(window, state.changed()).await {
@@ -510,14 +561,12 @@ async fn wait_for_bootstrap(
                 break;
             }
             Err(_) => {
-                return Err("dev mock initialization timed out; Logic was not started".to_string());
+                return Err(
+                    "dev mock initialization timed out; Logic starts when the mocks are loaded"
+                        .to_string(),
+                );
             }
         }
-    }
-    // However the wait ended, Logic that starts before the server answered runs without
-    // its mocks until the first connection reloads it.
-    if waited && !reached() {
-        STARTED_OFFLINE.store(true, std::sync::atomic::Ordering::Release);
     }
     Ok(())
 }
@@ -540,19 +589,13 @@ pub fn mock_load(
     baseline: Option<MockMode>,
 ) -> Result<Value, String> {
     mock_bootstrap_progress();
+    // Before anything is refused: under `--mock all` an app whose mocks do not load must
+    // not reach a real service.
+    mock_baseline(baseline);
     let (generation, hidden) = registry::with_registry(|routes| {
         let generation = routes.mocks.load(appid, source, keys, config)?;
         routes.mocks.set_lines(appid, lines);
         routes.mocks.set_grants(appid, grants);
-        match baseline {
-            Some(mode) => routes
-                .mocks
-                .selection
-                .replace(MockOwner::Baseline, vec![MockEntry::Whole(mode)]),
-            None => {
-                routes.mocks.selection.drop_owner(&MockOwner::Baseline);
-            }
-        }
         routes.release_mock_holds(Some(appid));
         Ok::<_, String>((generation, routes.mocks.hidden_keys(appid)))
     })?;
@@ -576,6 +619,11 @@ pub fn mock_unload(appid: &str) -> Value {
         unloaded
     });
     json!({ "unloaded": unloaded })
+}
+
+/// Whether [`mock_set`] would take these targets.
+pub fn mock_check(targets: &[String]) -> Result<(), String> {
+    super::mocks::runtime_targets(targets).map(|_| ())
 }
 
 /// `lxdev mock all|none [targets]` for the dev session's owner. Returns
@@ -763,9 +811,12 @@ mod bootstrap_tests {
     }
 
     #[tokio::test(start_paused = true)]
+    #[allow(clippy::await_holding_lock)]
     async fn an_offline_start_recovers_once_the_server_connects_and_mocks_are_ready() {
-        STARTED_OFFLINE.store(false, Ordering::Release);
-        SERVER_REACHED.store(false, Ordering::Release);
+        let _serial = crate::tests::interceptor::serial();
+        let unreached = || mock_wait().reached = false;
+        mock_wait().reload = false;
+        unreached();
         session_starting();
         let started = tokio::time::Instant::now();
         wait_for_mocks().await.unwrap();
@@ -775,21 +826,21 @@ mod bootstrap_tests {
             "offline after the short window"
         );
         assert!(
-            !take_offline_recovery(),
+            !take_reload_when_ready(),
             "nothing to recover before a connection"
         );
         // The late connection (a just-answered local network prompt).
         server_connected();
-        assert!(!take_offline_recovery(), "mocks are still loading");
+        assert!(!take_reload_when_ready(), "mocks are still loading");
         mocks_ready();
         assert!(
-            take_offline_recovery(),
+            take_reload_when_ready(),
             "the connected session reloads Logic"
         );
-        assert!(!take_offline_recovery(), "once");
+        assert!(!take_reload_when_ready(), "once");
 
         // Every dial failed at once and the round ended before any server answered.
-        SERVER_REACHED.store(false, Ordering::Release);
+        unreached();
         session_starting();
         let waiting = tokio::spawn(wait_for_mocks());
         tokio::task::yield_now().await;
@@ -798,8 +849,54 @@ mod bootstrap_tests {
         server_connected();
         mocks_ready();
         assert!(
-            take_offline_recovery(),
+            take_reload_when_ready(),
             "a gate released early still recovers"
+        );
+
+        // They had failed before Logic came to wait.
+        unreached();
+        session_starting();
+        session_ended();
+        wait_for_mocks().await.unwrap();
+        server_connected();
+        mocks_ready();
+        assert!(take_reload_when_ready(), "it did not wait, and owes it");
+
+        // The connection dropped before it brought them.
+        server_connected();
+        let waiting = tokio::spawn(wait_for_mocks());
+        tokio::task::yield_now().await;
+        session_ended();
+        waiting.await.unwrap().unwrap();
+        server_connected();
+        assert!(!take_reload_when_ready(), "mocks are still loading");
+        mocks_ready();
+        assert!(take_reload_when_ready(), "the next connection makes up");
+
+        // It came and went before Logic was there.
+        server_connected();
+        session_ended();
+        wait_for_mocks().await.unwrap();
+        server_connected();
+        mocks_ready();
+        assert!(take_reload_when_ready(), "it had none to start under");
+
+        // With them in time there is nothing to make up for.
+        server_connected();
+        let waiting = tokio::spawn(wait_for_mocks());
+        tokio::task::yield_now().await;
+        mocks_ready();
+        waiting.await.unwrap().unwrap();
+        assert!(!take_reload_when_ready(), "it started under them");
+
+        // `--mock all` with a `mocks/` that takes longer to mend than Logic waits.
+        session_starting();
+        assert!(wait_for_mocks().await.is_err());
+        assert!(!take_reload_when_ready(), "still broken");
+        mocks_ready();
+        assert!(
+            take_reload_when_ready(),
+            "the save that mends it starts Logic"
         );
     }
 }

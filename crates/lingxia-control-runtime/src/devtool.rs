@@ -316,14 +316,20 @@ pub(crate) async fn lxapp_dev_restart(
         return Err(format!("lxapp is not active: {appid}"));
     };
     let previous_session = app.runtime_info().session_id;
-    let previous_page = app.current_page().map_err(|error| error.to_string())?;
-    let previous_page_id = previous_page.instance_id_string();
-    let previous_load = *previous_page.subscribe_loaded().borrow();
+    let previous_page = app.current_page().ok().map(|page| {
+        let load = *page.subscribe_loaded().borrow();
+        (page.instance_id_string(), load)
+    });
     let simulated_device = device_get().ok();
 
     app.cold_restart_and_wait()
         .await
         .map_err(|err| err.to_string())?;
+    // Logic that did not start took its first page along: open it anew.
+    if previous_page.is_none() {
+        app.relaunch(&app.initial_route())
+            .map_err(|err| err.to_string())?;
+    }
     let deadline = tokio::time::Instant::now()
         .checked_add(timeout)
         .ok_or_else(|| "restart timeout is too large".to_string())?;
@@ -340,8 +346,7 @@ pub(crate) async fn lxapp_dev_restart(
                     return Err(format!("reloaded page WebView failed: {error}"));
                 }
                 let load = *page.subscribe_loaded().borrow();
-                let reload_finished =
-                    page.instance_id_string() != previous_page_id || load != previous_load;
+                let reload_finished = previous_page != Some((page.instance_id_string(), load));
                 // A page hidden at restart (covered by a tab, window
                 // inactive) is reloaded once its new onLoad lands; its
                 // onReady belongs to the next show. The restart took back

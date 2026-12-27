@@ -17,6 +17,7 @@ use lingxia_control_protocol::scenario::{
 };
 use lingxia_control_protocol::{ControlError, ControlResponse, methods};
 use serde_json::{Value, json};
+use std::cell::OnceCell;
 
 type Answer = std::result::Result<Value, ControlError>;
 
@@ -26,6 +27,8 @@ const CURRENT_APP: &str = "current";
 const HOST_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long a test start waits for a change in progress.
 const TEST_START_WAIT: Duration = Duration::from_millis(method::TEST_START_WAIT_MS);
+/// How long a change waits for an app that has just connected.
+const STARTUP_WAIT: Duration = Duration::from_secs(30);
 /// How often a status is read again when a change passed under it.
 const STATUS_READS: usize = 3;
 
@@ -69,7 +72,8 @@ pub(super) fn changes_one_side(method: &str) -> bool {
 
 impl DevServerState {
     /// Answer one `session.mock.*` request for the runtime connection
-    /// `runtime`.
+    /// `runtime`, or without one for the connection there is once it is this
+    /// request's turn.
     pub(super) fn mock_reply(
         &self,
         runtime: Option<(u64, Sender<DevSessionMessage>)>,
@@ -79,7 +83,7 @@ impl DevServerState {
     ) -> DevSessionMessage {
         let live = Live {
             state: self,
-            runtime,
+            runtime: runtime.map(Some).map_or_else(OnceCell::new, OnceCell::from),
         };
         let (result, error) = match self.mock_request(&live, method, params.unwrap_or_default()) {
             Ok(result) => (Some(result), None),
@@ -93,17 +97,23 @@ impl DevServerState {
             method::STATUS => {
                 // The two sides are read one after the other: a change in between shows half of
                 // each.
-                for _ in 1..STATUS_READS {
+                let mut reads = 1;
+                loop {
                     let turn = self.mock_turn();
                     let mut status = status(session)?;
-                    if turn.is_none() || turn == self.mock_turn() {
-                        status["changing"] = json!(turn.is_none());
+                    let now = self.mock_turn();
+                    // One that is still at work outlasts the next read as well.
+                    let changing = turn.is_none() || now.is_none();
+                    let whole = status["changing"] != true && (changing || turn == now);
+                    if whole || reads == STATUS_READS {
+                        status["changing"] = json!(changing || !whole);
+                        status["loadErrors"] = (self.mock_load_errors().iter())
+                            .map(|(appid, error)| json!({ "appid": appid, "error": error }))
+                            .collect();
                         return Ok(status);
                     }
+                    reads += 1;
                 }
-                let mut status = status(session)?;
-                status["changing"] = json!(true);
-                return Ok(status);
             }
             method::SCENARIOS => return Ok(scenarios(&self.scenario_roots())),
             method::SELECT | method::USE | method::CLEAR | method::RESET => {}
@@ -115,10 +125,18 @@ impl DevServerState {
             }
         }
         let _change = self.begin_mock_change()?;
-        if test_run(session)? {
+        if test_run(session)?.is_some() {
             return Err(error(
                 method::TEST_RUN_ACTIVE,
                 "a test run is active; its answers must not change under it. Try again when it ends",
+            ));
+        }
+        if !self.drop_ended_runs(None)
+            && let Some(reason) = self.companion_cleanup_error()
+        {
+            return Err(error(
+                "companion_cleanup_unconfirmed",
+                format!("nothing changed: {reason}"),
             ));
         }
         let mut restarts = CURRENT_APP.to_string();
@@ -169,15 +187,35 @@ impl DevServerState {
         files::roots(projects)
     }
 
-    /// Where `mocks/` belongs.
+    /// Where the session's `mocks/index.ts` is, or belongs.
     fn mocks_root(&self) -> PathBuf {
-        let app = self.lxapp_projects().into_iter().next();
-        super::super::mocks::root_for(&app.unwrap_or_else(|| self.project_root.clone()))
+        let mut roots: Vec<PathBuf> = self
+            .lxapp_projects()
+            .iter()
+            .map(|app| super::super::mocks::root_for(app))
+            .collect();
+        if roots.is_empty() {
+            roots.push(super::super::mocks::root_for(&self.project_root));
+        }
+        let first = roots.iter().position(|root| has_handlers(root));
+        roots.swap_remove(first.unwrap_or(0))
+    }
+
+    /// From before a connection is there until its app has the mocks: a
+    /// status shows none before, and a change would be made without them.
+    pub(super) fn begin_mock_startup(self: &Arc<Self>) -> MockStartup {
+        self.mock_startups.fetch_add(1, Ordering::SeqCst);
+        MockStartup(Arc::clone(self))
     }
 
     /// Reserve the session's mock state, or refuse: a change never queues
-    /// behind another, which may take a minute.
+    /// behind another, which may take a minute. It waits for an app that has
+    /// just connected or gone, as a script starts one and goes on.
     fn begin_mock_change(&self) -> std::result::Result<MockChange<'_>, ControlError> {
+        let deadline = Instant::now() + STARTUP_WAIT;
+        while self.mocks_unsettled() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
         self.try_mock_change().ok_or_else(|| {
             error(
                 method::BUSY,
@@ -186,11 +224,16 @@ impl DevServerState {
         })
     }
 
-    /// Which change was the last, or `None` while one runs or a disconnect's
-    /// cleanup is owed.
+    /// Which change was the last, or `None` while one runs, a disconnect's
+    /// cleanup is owed or an app still gets its mocks.
     fn mock_turn(&self) -> Option<u64> {
         let turn = self.mock_turns.load(Ordering::SeqCst);
-        (turn.is_multiple_of(2) && self.mock_cleanups.load(Ordering::SeqCst) == 0).then_some(turn)
+        (turn.is_multiple_of(2) && !self.mocks_unsettled()).then_some(turn)
+    }
+
+    fn mocks_unsettled(&self) -> bool {
+        self.mock_cleanups.load(Ordering::SeqCst) > 0
+            || self.mock_startups.load(Ordering::SeqCst) > 0
     }
 
     fn try_mock_change(&self) -> Option<MockChange<'_>> {
@@ -200,7 +243,7 @@ impl DevServerState {
             Err(std::sync::TryLockError::WouldBlock) => return None,
         };
         // Asked under the lock: a disconnect counts its cleanup before it waits for it.
-        if self.mock_cleanups.load(Ordering::SeqCst) > 0 {
+        if self.mocks_unsettled() {
             return None;
         }
         Some(MockChange::new(self, lock))
@@ -246,11 +289,22 @@ impl DevServerState {
                 .mock_change
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            let _change = MockChange::new(&state, lock);
+            let change = MockChange::new(&state, lock);
             state.clear_companion_owner(DEV_OWNER.to_string());
             state.drop_companion_mock_owner(mock::DEV_OWNER.to_string());
+            // Free for whoever waits for the count.
+            drop(change);
             state.mock_cleanups.fetch_sub(1, Ordering::SeqCst);
         });
+    }
+}
+
+/// A connection whose app does not have the session's mocks yet.
+pub(super) struct MockStartup(Arc<DevServerState>);
+
+impl Drop for MockStartup {
+    fn drop(&mut self) {
+        self.0.mock_startups.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -285,7 +339,17 @@ trait Session {
 
 struct Live<'a> {
     state: &'a DevServerState,
-    runtime: Option<(u64, Sender<DevSessionMessage>)>,
+    runtime: OnceCell<Option<(u64, Sender<DevSessionMessage>)>>,
+}
+
+impl Live<'_> {
+    /// The connection the whole request is for.
+    fn runtime_id(&self) -> Option<u64> {
+        self.runtime
+            .get_or_init(|| self.state.runtime_entry())
+            .as_ref()
+            .map(|(id, _)| *id)
+    }
 }
 
 impl Session for Live<'_> {
@@ -295,15 +359,15 @@ impl Session for Live<'_> {
 
     fn host(&self, method: &str, params: Option<Value>) -> Answer {
         let unavailable = |message: &str| error(RUNTIME_UNAVAILABLE, message);
-        let Some((id, sender)) = &self.runtime else {
+        let Some(id) = self.runtime_id() else {
             return Err(unavailable(self.state.not_connected()));
         };
         // Behind another client's command, as the host would keep it.
         let _relay = self.state.lock_for_relay(method);
         // A new connection starts from the startup selection: half a change is not its.
-        if self.state.current_runtime_id() != Some(*id) {
+        if self.state.current_runtime_id() != Some(id) {
             return Err(unavailable(
-                "the app reconnected meanwhile; nothing more was sent to it",
+                "the app disconnected meanwhile; nothing more was sent to it",
             ));
         }
         let timeout = if method == methods::lxapp::RESTART {
@@ -312,7 +376,7 @@ impl Session for Live<'_> {
             HOST_TIMEOUT
         };
         let params = params.unwrap_or_else(|| json!({}));
-        match self.state.exchange(sender, method, params, timeout) {
+        match self.state.exchange(id, method, params, timeout) {
             None => Err(unavailable("the app disconnected")),
             Some(RelayWait::Answered(message)) => match *message {
                 DevSessionMessage::Response(response) => match response.error {
@@ -338,9 +402,7 @@ impl Session for Live<'_> {
 
     fn companion(&self, method: &str, params: Option<Value>) -> Answer {
         // The new connection's Functions are not this change's either.
-        if changes_one_side(method)
-            && self.state.current_runtime_id() != self.runtime.as_ref().map(|(id, _)| *id)
-        {
+        if changes_one_side(method) && self.state.current_runtime_id() != self.runtime_id() {
             return Err(error(
                 RUNTIME_UNAVAILABLE,
                 "the app disconnected meanwhile; nothing more was sent to the companion",
@@ -374,6 +436,12 @@ impl Scenario {
     fn from_params(params: &Value, roots: &[PathBuf]) -> std::result::Result<Self, ControlError> {
         let invalid = |message: String| error("invalid_scenario", message);
         if let Some(name) = params["name"].as_str() {
+            if !params["variant"].is_null() {
+                return Err(error(
+                    "invalid_params",
+                    "a name takes its variant as name:variant",
+                ));
+            }
             let target = files::resolve_name(name, roots).map_err(invalid)?;
             return Ok(Self {
                 loaded: files::read_file(&target.path).map_err(invalid)?,
@@ -395,7 +463,10 @@ impl Scenario {
 /// The session's scenarios, as `lxdev mock list --json` prints them.
 fn scenarios(roots: &[PathBuf]) -> Value {
     let found = files::discover(roots);
-    json!({ "scenarios": found.iter().map(files::Found::to_json).collect::<Vec<_>>() })
+    json!({
+        "roots": roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
+        "scenarios": found.iter().map(files::Found::to_json).collect::<Vec<_>>(),
+    })
 }
 
 fn scenario_support(caps: &Value) -> std::result::Result<(), &'static str> {
@@ -441,7 +512,11 @@ fn install(session: &dyn Session, scenario: &Scenario, appid: Option<&str>) -> A
             Some(host_args(scenario, appid, true)),
         )
         .map_err(|err| ControlError {
-            message: format!("{source} is not a valid scenario: {}", err.message),
+            message: if unconfirmed(&err) || err.code == RUNTIME_UNAVAILABLE {
+                format!("{source} was not installed: {}", err.message)
+            } else {
+                format!("{source} is not a valid scenario: {}", err.message)
+            },
             ..err
         })?;
     let appid = Some(
@@ -508,11 +583,21 @@ fn install(session: &dyn Session, scenario: &Scenario, appid: Option<&str>) -> A
     }
     let mut commit = host_args(scenario, appid, false);
     commit["generation"] = json!(generation);
-    session
+    let mut status = session
         .host(network::SCENARIO_USE, Some(commit))
         .map_err(|err| {
             transition_failed(source, "httpCommit", &err.message, Admission::after(&err))
-        })
+        })?;
+    // The host does not count these; the companion has only just taken them.
+    let rules = status
+        .pointer_mut("/scenario/rules")
+        .and_then(Value::as_array_mut);
+    for rule in rules.into_iter().flatten() {
+        if rule["kind"] == "function" {
+            rule["hits"] = json!(0);
+        }
+    }
+    Ok(status)
 }
 
 fn undiscovered(what: &str, err: ControlError) -> ControlError {
@@ -602,19 +687,23 @@ fn companion_failure(resolved: &Resolved, err: &ControlError) -> String {
     }
 }
 
-/// Whether a test run holds the app, from its start until its teardown is
+/// The test run that holds the app, from its start until its teardown is
 /// through: the runtime's own answer covers neither end.
-fn test_run(session: &dyn Session) -> std::result::Result<bool, ControlError> {
-    Ok(session.host(test::ACTIVE, None)?["run"].is_object())
+fn test_run(session: &dyn Session) -> std::result::Result<Option<String>, ControlError> {
+    let active = session.host(test::ACTIVE, None)?;
+    let run = &active["run"];
+    Ok(run.is_object().then(|| run["run_id"].to_string()))
 }
 
 /// The host's status with what the companion adds: its hits on `function`
 /// rules, and its own mocks. A companion that does not answer says so there.
 fn status(session: &dyn Session) -> Answer {
+    let run = test_run(session)?;
     let mut status = session.host(network::STATUS, None)?;
-    status["testRun"] = json!(test_run(session)?);
+    status["testRun"] = json!(run.is_some());
     let caps = session.companion(companion_method::CAPABILITIES, None)?;
     // After a transition that did not finish, the companion's rules may be another scenario's.
+    let mut silent = None;
     if scenario_support(&caps).is_ok() && status["transitionPending"] != true {
         match session.companion(companion_method::SCENARIO_STATUS, Some(json!({}))) {
             Ok(hits) => {
@@ -622,19 +711,37 @@ fn status(session: &dyn Session) -> Answer {
                     merge_function_hits(&mut status, &hits);
                 }
             }
-            Err(_) if status["scenario"].is_null() && session.companion_has_scenario() => {
-                status["functionRulesLeft"] = json!("unknown");
+            Err(err) => {
+                if status["scenario"].is_null() && session.companion_has_scenario() {
+                    status["functionRulesLeft"] = json!("unknown");
+                }
+                silent = (err.code == companion_method::TIMEOUT).then_some(err);
             }
-            Err(_) => {}
         }
     }
+    let timed_out = silent.is_some();
     status["functions"] = match (&caps["companion"], mock_gap(&caps)) {
-        (Value::Bool(true), None) => session
-            .companion(companion_method::MOCK_STATUS, Some(json!({})))
-            .unwrap_or_else(|err| json!({ "unavailable": err.message })),
+        (Value::Bool(true), None) => silent
+            // It would keep the caller for as long again.
+            .map_or_else(
+                || session.companion(companion_method::MOCK_STATUS, Some(json!({}))),
+                Err,
+            )
+            // It takes part, but what it answers from is not known now.
+            .unwrap_or_else(|err| {
+                json!({
+                    "unavailable": err.message,
+                    "unknown": true,
+                    "timedOut": timed_out,
+                })
+            }),
         (Value::Bool(true), Some(reason)) => json!({ "unavailable": reason }),
         _ => Value::Null,
     };
+    if test_run(session)? != run {
+        // One side may be from before the run's start or end, the other from after.
+        status["changing"] = json!(true);
+    }
     Ok(status)
 }
 
@@ -764,7 +871,8 @@ fn switch_functions(
     let result = session
         .companion(companion_method::MOCK_SET, Some(params))
         .map_err(|err| FunctionFailure {
-            unknown: err.code == companion_method::TIMEOUT,
+            unknown: [companion_method::TIMEOUT, companion_method::INVALID_ANSWER]
+                .contains(&err.code.as_str()),
             message: unknown_functions(&err)
                 .map_or(err.message, |names| format!("unknown Function {names}")),
         })?;
@@ -829,17 +937,32 @@ fn select(
     }
     if switches_http && mode == MockMode::All {
         let status = session.host(network::MOCK_STATUS, None)?;
+        // Functions alone are enough, unless there are handlers that did not load.
         if status["apps"].as_array().is_none_or(Vec::is_empty)
-            && !(whole && gap.is_none() && has_functions(session)?)
+            && (has_handlers(content_root) || !(whole && gap.is_none() && has_functions(session)?))
         {
+            let root = content_root.display();
             return Err(error(
                 "no_mocks",
-                format!(
-                    "no mocks/index.ts in {}; nothing can answer with mocks",
-                    content_root.display()
-                ),
+                if has_handlers(content_root) {
+                    format!(
+                        "the mocks in {root} are not loaded; `lingxia dev` prints why, and \
+                         saving the fix loads them"
+                    )
+                } else {
+                    format!("no mocks/index.ts in {root}; nothing can answer with mocks")
+                },
             ));
         }
+    }
+    if !http.is_empty() && !functions.is_empty() {
+        // Only the host compiles its targets: a bad one must not leave the Functions switched.
+        session.host(
+            network::MOCK_SET,
+            Some(json!({
+                "owner": mock::DEV_OWNER, "mode": mode, "targets": http, "dryRun": true,
+            })),
+        )?;
     }
     let mut out = json!({ "scope": "session" });
     if let Some(reason) = gap {
@@ -871,6 +994,13 @@ fn select(
         }
     }
     Ok(out)
+}
+
+fn has_handlers(content_root: &Path) -> bool {
+    let dir = content_root.join(mock::MOCKS_DIR);
+    mock::HANDLERS_FILES
+        .iter()
+        .any(|name| dir.join(name).is_file())
 }
 
 /// Whether the companion's project defines any Function.
@@ -962,10 +1092,10 @@ fn reset(session: &dyn Session) -> Answer {
             Err(err) => {
                 failed = true;
                 let unknown = unconfirmed(&err)
-                    || err
-                        .data
-                        .as_ref()
-                        .is_some_and(|data| data.get("networkBlocked") == Some(&Value::Null));
+                    || err.data.as_ref().is_some_and(|data| {
+                        data.get("networkBlocked") == Some(&Value::Null)
+                            || data["phases"]["functionClear"]["state"] == "unknown"
+                    });
                 let mut phase = json!({
                     "state": if unknown { "unknown" } else { "failed" },
                     "message": err.message,
@@ -1161,9 +1291,19 @@ mod tests {
                 return Ok(json!({ "generation": 1 }));
             }
             if method == network::MOCK_SET {
-                self.log
-                    .borrow_mut()
-                    .push(format!("host {method} {}", params["targets"]));
+                let dry = params["dryRun"] == true;
+                self.log.borrow_mut().push(if dry {
+                    format!("host checks {}", params["targets"])
+                } else {
+                    format!("host {method} {}", params["targets"])
+                });
+                if dry {
+                    return if params["targets"].to_string().contains("{broken") {
+                        Err(error("usage", "unclosed '{'"))
+                    } else {
+                        Ok(json!({ "valid": true }))
+                    };
+                }
                 if self.host_fails {
                     return Err(error("refused", "host refused"));
                 }
@@ -1639,11 +1779,24 @@ mod tests {
         assert_eq!(
             mixed.log(),
             [
+                "host checks [\"GET **/qoe/*\"]",
                 "companion session.companion.mock.set \"none\" [\"orders.submit\"]",
                 "host session.network.mock.set [\"GET **/qoe/*\"]",
                 HTTP_STATUS,
             ]
         );
+
+        // A target the host refuses leaves the Functions as they were.
+        let broken = Fake::new(Some(vec![MOCK]));
+        let targets_with = |http: &str| [http.to_string(), "orders.submit".to_string()];
+        let err = select(
+            &broken,
+            MockMode::None,
+            &targets_with("GET **/{broken"),
+            root,
+        );
+        assert_eq!(err.unwrap_err().code, "usage");
+        assert_eq!(broken.log(), ["host checks [\"GET **/{broken\"]"]);
 
         let functions = Fake::new(Some(vec![MOCK]));
         let result = select(&functions, MockMode::All, &targets[1..], root).unwrap();
@@ -1801,6 +1954,15 @@ mod tests {
         let functions = bare(Some(vec![MOCK]), 12);
         let result = select(&functions, MockMode::All, &[], root).unwrap();
         assert_eq!(result["functions"]["applied"], true);
+
+        // But not when there are handlers the app does not have.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("mocks")).unwrap();
+        std::fs::write(dir.path().join("mocks/index.ts"), "export default {").unwrap();
+        let session = bare(Some(vec![MOCK]), 12);
+        let err = select(&session, MockMode::All, &[], dir.path()).unwrap_err();
+        assert!(err.message.contains("are not loaded"), "{}", err.message);
+        assert!(!session.log().iter().any(|line| line.contains("mock.set")));
     }
 
     #[test]
@@ -1950,6 +2112,28 @@ mod tests {
     }
 
     #[test]
+    fn a_change_waits_for_an_app_that_gets_its_mocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = dev_state(dir.path());
+        let session = Fake::new(None);
+        let startup = state.begin_mock_startup();
+        let status = state
+            .mock_request(&session, method::STATUS, json!({}))
+            .unwrap();
+        assert_eq!(status["changing"], true);
+        assert!(state.try_mock_change().is_none());
+        let started = Instant::now();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            drop(startup);
+        });
+        state
+            .mock_request(&session, method::CLEAR, json!({}))
+            .unwrap();
+        assert!(started.elapsed() >= Duration::from_millis(200));
+    }
+
+    #[test]
     fn a_scenario_is_used_by_name_or_as_the_client_read_it() {
         let dir = tempfile::tempdir().unwrap();
         let scenarios = dir.path().join(files::SCENARIO_DIR);
@@ -2004,7 +2188,7 @@ mod tests {
         state.claim_runtime_sender(old);
         let live = Live {
             state: &state,
-            runtime: state.runtime_entry(),
+            runtime: OnceCell::from(state.runtime_entry()),
         };
         let (new, new_rx) = mpsc::channel();
         state.claim_runtime_sender(new);

@@ -25,6 +25,9 @@ use crate::config::AppEnv;
 
 const PREPARE_REQUEST_ID: &str = "session-prepare";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(60);
+const PIPES_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+/// Requests a companion that stopped reading may leave waiting.
+const REQUEST_QUEUE: usize = 64;
 const STOP_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_FRAME_BYTES: usize = 1024 * 1024;
 const MAX_EVENT_BATCH: usize = 512;
@@ -35,7 +38,9 @@ type PendingReplies = Arc<Mutex<HashMap<String, mpsc::Sender<ControlResponse>>>>
 /// `session.companion.*` methods reach it through this.
 #[derive(Debug)]
 pub(crate) struct CompanionLink {
-    stdin: Arc<Mutex<Option<ChildStdin>>>,
+    /// To the thread that writes: a companion that stops reading holds up
+    /// that one only. `None` once the session ends.
+    frames: Mutex<Option<mpsc::SyncSender<ControlRequest>>>,
     pending: PendingReplies,
     capabilities: Vec<String>,
     next_id: AtomicU64,
@@ -62,23 +67,27 @@ impl CompanionLink {
         let id = format!("lingxia-{}", self.next_id.fetch_add(1, Ordering::Relaxed));
         let (reply, answer) = mpsc::channel();
         lock(&self.pending).insert(id.clone(), reply);
-        let written = {
-            let mut stdin = lock(&self.stdin);
-            match stdin.as_mut() {
-                Some(stdin) => write_message(
-                    stdin,
-                    &DevSessionMessage::Request(ControlRequest {
-                        id: id.clone(),
-                        method: method.to_string(),
-                        params,
-                    }),
-                ),
-                None => Err(anyhow!("the companion has stopped")),
-            }
+        let request = ControlRequest {
+            id: id.clone(),
+            method: method.to_string(),
+            params,
         };
-        if let Err(error) = written {
+        let refused = match lock(&self.frames).as_ref() {
+            Some(frames) => match frames.try_send(request) {
+                Ok(()) => None,
+                Err(mpsc::TrySendError::Full(_)) => {
+                    Some("the companion does not read what it is asked")
+                }
+                Err(mpsc::TrySendError::Disconnected(_)) => Some("the companion has stopped"),
+            },
+            None => Some("the companion has stopped"),
+        };
+        if let Some(reason) = refused {
             lock(&self.pending).remove(&id);
-            return Err(control_error("companion_unavailable", format!("{error:#}")));
+            return Err(control_error(
+                lingxia_control_protocol::methods::session::companion::NOT_SENT,
+                reason.into(),
+            ));
         }
         match answer.recv_timeout(timeout) {
             Ok(ControlResponse {
@@ -116,13 +125,13 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[derive(Debug)]
 pub(super) struct DevCompanion {
     child: Arc<Mutex<Option<Child>>>,
-    stdin: Arc<Mutex<Option<ChildStdin>>>,
     link: Arc<CompanionLink>,
     stopping: Arc<AtomicBool>,
     failure: Arc<Mutex<Option<String>>>,
     stdout_reader: Option<thread::JoinHandle<()>>,
     event_dispatcher: Option<thread::JoinHandle<()>>,
     monitor: Option<thread::JoinHandle<()>>,
+    request_writer: Option<thread::JoinHandle<()>>,
     previous_env: Vec<(String, Option<OsString>)>,
 }
 
@@ -295,10 +304,11 @@ impl DevCompanion {
                 peer_capabilities.push(capability);
             }
         }
-        let stdin = Arc::new(Mutex::new(Some(stdin)));
         let pending: PendingReplies = Arc::new(Mutex::new(HashMap::new()));
+        let (frames, requests) = mpsc::sync_channel(REQUEST_QUEUE);
+        let request_writer = spawn_request_writer(stdin, requests, pending.clone());
         let link = Arc::new(CompanionLink {
-            stdin: stdin.clone(),
+            frames: Mutex::new(Some(frames)),
             pending: pending.clone(),
             capabilities: peer_capabilities,
             next_id: AtomicU64::new(1),
@@ -358,13 +368,13 @@ impl DevCompanion {
         );
         Ok(Some(Self {
             child,
-            stdin,
             link,
             stopping,
             failure,
             stdout_reader: Some(stdout_reader),
             event_dispatcher: Some(event_dispatcher),
             monitor: Some(monitor),
+            request_writer: Some(request_writer),
             previous_env,
         }))
     }
@@ -381,17 +391,30 @@ impl DevCompanion {
 impl Drop for DevCompanion {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Release);
-        lock(&self.stdin).take();
+        // Closes the companion's stdin, once nothing is left to write.
+        lock(&self.link.frames).take();
         if let Ok(mut child) = self.child.lock()
             && let Some(child) = child.as_mut()
         {
             stop_child_tree(child);
         }
-        if let Some(reader) = self.stdout_reader.take() {
-            let _ = reader.join();
-        }
-        if let Some(dispatcher) = self.event_dispatcher.take() {
-            let _ = dispatcher.join();
+        // A process the companion left behind may hold its pipes; who reads or writes them is
+        // not waited for then.
+        let deadline = Instant::now() + PIPES_STOP_TIMEOUT;
+        for thread in [
+            self.stdout_reader.take(),
+            self.event_dispatcher.take(),
+            self.request_writer.take(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            while !thread.is_finished() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+            if thread.is_finished() {
+                let _ = thread.join();
+            }
         }
         if let Some(monitor) = self.monitor.take() {
             let _ = monitor.join();
@@ -432,6 +455,32 @@ fn recv_message(
             }
         }
     }
+}
+
+/// Writes what [`CompanionLink::request`] asks for, but nothing whose caller
+/// has given up by its turn.
+fn spawn_request_writer(
+    mut stdin: ChildStdin,
+    requests: mpsc::Receiver<ControlRequest>,
+    pending: PendingReplies,
+) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        for request in requests {
+            let id = request.id.clone();
+            if !lock(&pending).contains_key(&id) {
+                continue;
+            }
+            if let Err(error) = write_message(&mut stdin, &DevSessionMessage::Request(request))
+                && let Some(reply) = lock(&pending).remove(&id)
+            {
+                let _ = reply.send(ControlResponse {
+                    id,
+                    result: None,
+                    error: Some(control_error("companion_unavailable", format!("{error:#}"))),
+                });
+            }
+        }
+    })
 }
 
 fn write_message(stdin: &mut ChildStdin, message: &DevSessionMessage) -> Result<()> {

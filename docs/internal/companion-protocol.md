@@ -247,9 +247,10 @@ selection. Unknown names reject the whole call, applying nothing: code
 answer also means the selection is as it was. The call may take seconds (the
 companion may rebuild to switch handlers).
 
-`lxdev mock all|none` sends this before it switches HTTP: a refusal leaves
+`session.mock.select` sends this before it switches HTTP: a refusal leaves
 both halves as they were, and an answer that never comes is reported as an
-unknown Function state with HTTP unchanged.
+unknown Function state with HTTP unchanged; no test starts until a whole
+selection or a reset is confirmed.
 
 Result: `{ "mocked": 7, "total": 12 }` — Functions whose mock handler
 answers now, and Functions the project defines.
@@ -289,8 +290,8 @@ owner; while it has no entries, `dev` and the owners below decide as usual.
 
 ### Mock owners
 
-- `dev`: set by `lxdev mock all|none`. The dev server drops it
-  (`mock.set { owner: "dev", mode: "default" }`) on `lxdev mock reset` and
+- `dev`: set by `session.mock.select`. The dev server drops it
+  (`mock.set { owner: "dev", mode: "default" }`) on `session.mock.reset` and
   when the runtime connection drops, like a dev scenario.
 - `test:<run id>`: the host creates it (`mock.reset`) before any test code
   runs, sets it whole (`mock.set { owner, mode }`) right after when the run was
@@ -325,7 +326,7 @@ companion), and they must switch together. A change runs in four steps:
 | `invalid_rules`, `companion_unsupported`, `companion_not_sent` | The previous rules still answer | The change fails, the previous scenario stays whole, admission reopens (`session.network.scenario.resume` with the generation; in test runs without revoking the context). |
 | Anything else (`connection_lost`, a timeout, `unavailable`) | The request may have applied | Admission stays closed; a host run revokes the context. |
 
-- `lxdev mock clear` asks the companion first, then always clears the host,
+- `session.mock.clear` asks the companion first, then always clears the host,
   reopening admission. A companion that did not confirm makes the clear
   partial (`partial_clear`, nonzero exit, per-phase results).
 - Clearing the rules of a scenario that is being removed still needs an

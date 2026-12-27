@@ -788,6 +788,28 @@ ${{error && error.stack}}` }});
     }
 
     #[test]
+    fn mocks_that_do_not_load_still_keep_the_app_from_real_services() {
+        let _serial = serial();
+        const APP: &str = "network-mock-refused";
+        let load = |baseline| {
+            let keys = ["GET **/{a".to_string()];
+            dev::mock_load(APP, "({})", Default::default(), None, &keys, None, baseline)
+        };
+        let answer =
+            || registry::with_registry(|routes| routes.mocks.decide(APP, "GET", "https://h/a")).0;
+        let refused = load(Some(MockMode::All)).unwrap_err();
+        let blocked = matches!(
+            answer(),
+            super::super::mocks::MockDecision::Unhandled { .. }
+        );
+        // Without `--mock` the same file blocks nothing.
+        let refused_too = load(None).is_err();
+        let real = matches!(answer(), super::super::mocks::MockDecision::Real);
+        assert!(refused.contains("unclosed"), "{refused}");
+        assert!(blocked && refused_too && real);
+    }
+
+    #[test]
     fn aborting_an_async_mock_does_not_wait_for_or_apply_its_answer() {
         let _serial = serial();
         const APP: &str = "network-mock-cancel";
@@ -1660,6 +1682,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn a_shut_down_context_leaves_none_of_its_fetches_pending() {
+        let _serial = serial();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

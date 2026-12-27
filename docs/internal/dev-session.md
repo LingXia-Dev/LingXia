@@ -290,11 +290,27 @@ HostAddon services dial the bridge), and the bridge marks it pending before its
 first connection attempt. A failed attempt or disconnect releases it so the
 app can launch offline; a successful connection starts a fresh gate. After
 every app's mock load has settled, the dev server sends
-`session.network.mock.ready`, also when there are no mocks or a load failed
-(that app runs without mocks). The dev server loads a selection record even
-for apps with zero handlers, and removing handlers loads an empty one, so
-`--mock all` never falls through to real I/O on a connected session; Logic
-that started before the server answered runs unmocked until it reloads.
+`session.network.mock.ready`, also when there are no mocks. After a failed
+load that app runs without mocks, except under `--mock all`: there it holds
+`ready` back, so Logic stays gated until a save loads cleanly. The dev server loads a
+selection record even for apps with zero handlers, and a removed `mocks/`
+sends `session.network.mock.unload`; the session's selection stays, so
+`--mock all` never falls through to real I/O once the app has it: from the
+first load or `ready`, and a reconnecting app applies the last session's
+`--mock` by itself until then. Logic that started without the mocks reloads at the next
+`ready`, but never under a live test run: `ready` then answers `reloadOwed`,
+and the server asks again when the run ends and before the next one starts.
+
+A load is one step of the session's mock state: it waits for a mock change to
+finish, and one that a save caused waits for a running test to end and for an
+app to come back from the background. An attached lxapp's handlers load before
+it opens and go when it is detached. Until a new connection has its loads and
+the Logic they restarted, a mock change and a test start wait; while loads are
+missing under `--mock all`, a test start is refused. A test start whose client
+gave up keeps mock changes back until the app has answered it. A connected app
+says which run it has (`session.test.active`): what another left is dropped.
+When the connection drops, the handlers and the session's selections go;
+a running test's own `--mock` stays, as the run may outlive the connection.
 
 Once the server has answered this process, the startup deadline is a 30 s
 idle window: the connection and each `mock.load` re-arm it, so it bounds a
@@ -304,9 +320,9 @@ then Logic starts offline with a warning: a first attempt can block without
 failing (an unreachable host, or iOS resolving a `.local` host only after the
 local-network prompt is answered), and an app must neither die nor show a
 blank page on that. Logic released before the server answered, by that window
-or by a round whose dials all failed, is marked offline: when a server later
-connects and reports ready, every open lxapp's Logic cold-restarts once under
-the session's mocks.
+or by a round whose dials all failed, and Logic refused at the idle deadline
+are owed a reload: at the next `ready` every open lxapp's Logic cold-restarts
+once under the session's mocks.
 
 ## Targets, versions and Runners
 

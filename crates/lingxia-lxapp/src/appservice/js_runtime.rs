@@ -1206,7 +1206,10 @@ async fn handle_service_message(
                 Ok(Some(js)) => {
                     // A dev session's mocks must be loaded before user code can
                     // reach real I/O; a context whose gate failed never runs it.
-                    let gate = Source::from_bytes("globalThis.__lxWaitForDevMocks?.()");
+                    let gate = Source::from_bytes(
+                        "(() => { const wait = globalThis.__lxWaitForDevMocks; \
+                         delete globalThis.__lxWaitForDevMocks; return wait?.(); })()",
+                    );
                     match lxapp
                         .session
                         .while_alive(ctx.eval_async::<JSValue>(gate))
