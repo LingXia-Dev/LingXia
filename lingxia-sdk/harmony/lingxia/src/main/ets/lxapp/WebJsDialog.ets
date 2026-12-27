@@ -69,12 +69,11 @@ export struct WebJsDialogPanel {
 
   build() {
     Column({ space: 12 }) {
+      // Whole: the end of a host name says whose it is.
       Text(this.content.title)
         .fontSize(18)
         .fontWeight(FontWeight.Medium)
         .fontColor($r('sys.color.ohos_id_color_text_primary'))
-        .maxLines(2)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
 
       if (this.content.message.length > 0) {

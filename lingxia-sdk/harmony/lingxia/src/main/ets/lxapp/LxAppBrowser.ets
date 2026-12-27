@@ -649,6 +649,8 @@ export struct LxAppBrowser {
   /** Only the tab on screen asks: a question of another would seem to be this one's. */
   private jsDialogs: WebJsDialogs = new WebJsDialogs((webTag: string, frameUrl: string): AdmittedDialog | null => {
     const entry = this.tabEntries.find((tab: BrowserTabEntry) => tab.webTag === webTag);
+    // A first page can ask before its load has taken the start page away.
+    this.applyStartPresentation();
     return entry !== undefined && this.onScreen(entry) ? admitWebViewDialog(webTag, entry.controller, frameUrl) : null;
   });
   private permissions: WebPermissions = new WebPermissions(this.jsDialogs, (key: string) =>
@@ -1278,6 +1280,8 @@ export struct LxAppBrowser {
       .onDataResubmitted((event) => event.handler.cancel())
       .onPageBegin((event) => {
         this.permissions.loads(entry.webTag);
+        // A question goes with the page that asked.
+        this.jsDialogs.dismiss(entry.webTag);
         const pageEpoch = WebViewManager.pageBegin(
           entry.webTag,
           entry.controller,
