@@ -925,9 +925,12 @@ unsafe fn ns_error_to_navigation_failure(error: *mut NSError) -> AppleNavigation
         if user_info.is_null() {
             None
         } else {
-            let key = NSString::from_str("NSErrorFailingURLStringKey");
-            let val: *mut NSString = unsafe { msg_send![user_info, objectForKey: &*key] };
-            unsafe { val.as_ref() }.map(|v| v.to_string())
+            // WebKit no longer sends the address as a string beside it.
+            let key = NSString::from_str("NSErrorFailingURLKey");
+            let val: *mut NSURL = unsafe { msg_send![user_info, objectForKey: &*key] };
+            unsafe { val.as_ref() }
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string())
         }
     };
     let domain: Option<Retained<NSString>> = unsafe { msg_send![error, domain] };
@@ -5275,6 +5278,33 @@ mod tests {
         ));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Other));
         assert!(!navigation_type_has_user_gesture(WKNavigationType::Reload));
+    }
+
+    #[test]
+    fn a_failed_load_keeps_the_address_that_failed() {
+        let url = NSURL::URLWithString(&NSString::from_str("https://dead.example/a?b")).unwrap();
+        let error: Retained<NSError> = unsafe {
+            let info: Retained<AnyObject> = msg_send![
+                class!(NSDictionary),
+                dictionaryWithObject: &*url,
+                forKey: &*NSString::from_str("NSErrorFailingURLKey")
+            ];
+            msg_send![
+                class!(NSError),
+                errorWithDomain: &*NSString::from_str("NSURLErrorDomain"),
+                code: -1004isize,
+                userInfo: &*info
+            ]
+        };
+        let failure =
+            unsafe { ns_error_to_navigation_failure(Retained::as_ptr(&error).cast_mut()) };
+        let AppleNavigationFailure::Error(error) = failure else {
+            panic!("a dead address is no cancellation");
+        };
+        assert_eq!(
+            error.failing_url.as_deref(),
+            Some("https://dead.example/a?b")
+        );
     }
 
     #[test]
