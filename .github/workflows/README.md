@@ -28,15 +28,21 @@ Rust tests use `scripts/ci/cargo-test-required.sh` so zero executed tests fail.
 `scripts/ci/test-programs.mjs` runs every program in a crate's `tests/` folder,
 on Linux and Windows; a new file needs no entry.
 
-Pull requests restore Rust caches from `main`. A manual `automation-windows`
-run also saves the Windows CLI binaries and the host's Rust dependency cache
-on its branch. The test shards share the current run's host artifact and
-never save Rust caches. Dev-profile builds carry `line-tables-only`
-debuginfo workflow-wide to keep those archives and link times small. CLI binary caches remain fingerprinted by
-source inputs, runner OS/architecture and toolchain. Resolve the CLI before SDK
-resource generation, and pass its path to the bootstrap action. A cache miss
-builds from the checkout. Apple bootstrap generates bindings with `cargo check`;
-the consuming host build still compiles and links its actual target/profile.
+GitHub keeps 10 GB of caches and drops the one unused for longest, so what one
+run on `main` saves must stay near that, or it drops its own. A job saves a Rust
+cache if every pull request runs it (`Build CLI (linux)`, `Check`, `Control
+security`, `View fuzz smoke`) or if it holds up or serves many others (`Build
+CLI` on macOS and Windows, `Test` for all macOS jobs). The others build without
+one. Pull requests restore from `main`. A manual `automation-windows` run also
+saves the Windows CLI binaries and the host's Rust dependency cache on its
+branch. The test shards share the current run's host artifact and never save
+Rust caches. Dev-profile builds carry `line-tables-only` debuginfo workflow-wide
+to keep those archives and link times small. CLI binary caches remain
+fingerprinted by source inputs, runner OS/architecture and toolchain. Resolve
+the CLI before SDK resource generation, and pass its path to the bootstrap
+action. A cache miss builds from the checkout. Apple bootstrap generates
+bindings with `cargo check`; the consuming host build still compiles and links
+its actual target/profile.
 
 Web actions install once with the workspace lockfile and use the caller's Node
 version (22 by default). When comparing CI performance, separate queue time,
