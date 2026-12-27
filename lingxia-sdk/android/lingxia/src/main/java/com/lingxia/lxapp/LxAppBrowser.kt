@@ -1166,7 +1166,7 @@ internal object LxAppBrowser {
         val hidden = cleanUrl.isEmpty() || cleanUrl.equals(HIDDEN_NEW_TAB_URL, ignoreCase = true)
         val field = addressField
         if (field != null && !field.hasFocus()) {
-            field.setText(if (hidden) "" else displayUrl(cleanUrl))
+            field.showText(if (hidden) "" else displayUrl(cleanUrl))
         }
 
         val icon = addressIcon ?: return
@@ -1198,7 +1198,7 @@ internal object LxAppBrowser {
 
     private fun updateTabsBadge() {
         val count = tabIdsForMode().size.coerceAtLeast(1)
-        tabsBadge?.text = if (count > 99) "99+" else count.toString()
+        tabsBadge?.showText(if (count > 99) "99+" else count.toString())
     }
 
     private fun refreshChromeFromActiveWebView() {
@@ -1502,4 +1502,9 @@ internal object LxAppBrowser {
         val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
         return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
     }
+}
+
+/** An equal text set again is told as a change: a screen reader hears it and the screen never idles. */
+internal fun TextView.showText(next: String) {
+    if (text.toString() != next) text = next
 }
