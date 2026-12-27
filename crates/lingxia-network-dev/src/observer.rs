@@ -1341,6 +1341,14 @@ impl State {
         let inspector = INSPECTOR_ACTIVE.load(Ordering::Relaxed);
         match event {
             NetworkEvent::RequestStart(start) => {
+                let owner = start.owner.as_ref().map(|owner| owner.as_str());
+                if split_view_fetch_owner(owner)
+                    .0
+                    .is_some_and(super::left_alone)
+                {
+                    // Its later events find no record, and are dropped with it.
+                    return;
+                }
                 let recorder = self.recorder_for(&start, runs_active);
                 if self.in_flight.len() >= MAX_IN_FLIGHT {
                     self.evict();

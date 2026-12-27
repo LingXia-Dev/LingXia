@@ -820,6 +820,9 @@ impl Registry {
         method: &str,
         url: &str,
     ) -> Option<(u64, bool)> {
+        if super::left_alone(appid) {
+            return None;
+        }
         let contract = kind == "fetch" && self.captures.capturing(appid);
         // A dev scenario is logged too, so `lxdev network status` can say
         // who answered each call.
@@ -1302,6 +1305,9 @@ impl Registry {
         allowed: impl Fn() -> bool,
         call: u64,
     ) -> (Option<Decision>, Option<NoMatch>, MockDecision) {
+        if super::left_alone(appid) {
+            return (None, None, MockDecision::Real);
+        }
         if self.scenario_blocked() {
             return (None, None, MockDecision::Unhandled {
                 detail: "scenario transition has not committed; clear or reinstall the scenario before making requests".into(),
@@ -1349,6 +1355,9 @@ impl Registry {
         route: &str,
         input: Option<&str>,
     ) -> NativeDecision {
+        if super::left_alone(appid) {
+            return NativeDecision::Select(MockDecision::Real);
+        }
         if self.scenario_blocked() {
             return NativeDecision::Select(MockDecision::Unhandled {
                 detail: "scenario transition has not committed; clear or reinstall the scenario \
@@ -1712,6 +1721,42 @@ mod tests {
                 Some(&serde_json::json!({ "mock": mode })),
             )
             .unwrap();
+    }
+
+    #[test]
+    fn the_registered_plugin_owner_reaches_the_real_backend() {
+        let owner = crate::tests::registered_owner();
+        let url = "https://h/devices/1";
+        let mut routes = Registry::default();
+        routes.mocks.selection.replace(
+            lingxia_control_protocol::mock::MockOwner::Baseline,
+            vec![lingxia_control_protocol::mock::MockEntry::Whole(
+                lingxia_control_protocol::mock::MockMode::All,
+            )],
+        );
+        let mut ask = |appid: &str| {
+            let call = routes.observe(appid, "fetch", "GET", url);
+            let (rule, _, next) =
+                routes.decide_call(appid, "GET", url, SentRequest::default, || true, 0);
+            assert!(rule.is_none());
+            (call.is_some(), next)
+        };
+        assert!(matches!(ask("app"), (true, MockDecision::Unhandled { .. })));
+        assert_eq!(ask(owner), (false, MockDecision::Real));
+
+        // A scenario that has not committed holds every other lxapp's calls.
+        routes.scenario_pending.insert(DEV_SESSION_OWNER.into());
+        let native = |routes: &mut Registry, appid| routes.decide_native(appid, "notes.list", None);
+        assert!(matches!(
+            native(&mut routes, "app"),
+            NativeDecision::Select(MockDecision::Unhandled { .. })
+        ));
+        assert!(matches!(
+            native(&mut routes, owner),
+            NativeDecision::Select(MockDecision::Real)
+        ));
+        let (_, _, next) = routes.decide_call(owner, "GET", url, SentRequest::default, || true, 0);
+        assert_eq!(next, MockDecision::Real);
     }
 
     fn next(

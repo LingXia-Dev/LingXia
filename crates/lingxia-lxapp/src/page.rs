@@ -2914,7 +2914,8 @@ impl PageInstance {
         };
         const MAX_INSPECTOR_BODY: usize = 256 * 1024;
         const MAX_INSPECTOR_IMAGE_BODY: usize = 2 * 1024 * 1024;
-        let observer = crate::host::view_fetch_observer();
+        let observer = crate::host::view_fetch_observer()
+            .filter(|_| !lxapp::is_registered_owner(&self.appid()));
         let started = observer.map(|_| {
             let now_ms = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

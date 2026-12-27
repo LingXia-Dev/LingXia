@@ -109,6 +109,13 @@ fn live_owners() -> impl Iterator<Item = Arc<LxApp>> {
     .filter_map(super::try_get)
 }
 
+/// Whether `appid` is the owner a development host registered. Development tools leave it alone: it
+/// is no part of the project, and what its plugin sends is not theirs to answer or show.
+#[doc(hidden)]
+pub fn is_registered_owner(appid: &str) -> bool {
+    super::is_registered_owner(appid)
+}
+
 /// How long an open waits for an lxapp on screen and for the owner's Logic.
 const OWNER_READY_TIMEOUT: Duration = Duration::from_secs(15);
 const OWNER_READY_POLL: Duration = Duration::from_millis(25);
