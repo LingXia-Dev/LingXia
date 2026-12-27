@@ -2,6 +2,7 @@
 //! ends up.
 
 use lingxia_platform::fake::Call;
+use lingxia_platform::traits::app_runtime::LxAppOpenMode;
 use lxapp::{LxAppDelegate, LxAppStartupOptions, NavigationType, PageOwner, PageTarget};
 use serde_json::json;
 use std::sync::{Arc, OnceLock};
@@ -1048,6 +1049,62 @@ async fn a_page_asked_of_an_aside_opens_in_that_aside() {
     assert_eq!(lxapp::open_region(CHAT), Some(aside));
     assert_eq!(app(CHAT).session_id(), session);
     assert_eq!(app(HOME).surface_switcher_snapshot().items.len(), mains);
+    stands(HOME, &["home"]).await;
+    ends(CHAT).await;
+}
+
+/// The person left the side panel hidden; the link shows it again, with the page it asks for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_an_lxapp_in_the_side_panel_is_answered_there() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let link = || LxAppStartupOptions::for_page(Some("chat"), Some(&json!({ "id": "1" }))).unwrap();
+    assert!(
+        !lxapp::reopen_in_place(HOME, &link()).await.unwrap(),
+        "a main"
+    );
+
+    let (aside, none) = (lxapp::LxAppOpenRegion::Aside, LxAppStartupOptions::new(""));
+    lxapp::open_lxapp_in_region(Some(&app(HOME)), CHAT, aside, None, none).unwrap();
+    app(CHAT).on_lxapp_opened(String::new(), app(CHAT).session_id());
+    stands(CHAT, &["home"]).await;
+    let home = app(HOME);
+    let hidden = home.set_shell_surface_visible(CHAT, false, None, None);
+    hidden.await.unwrap();
+    let asked = || {
+        store()
+            .platform()
+            .calls_to("ensure_managed_surface_provider")
+            .len()
+    };
+    let before = asked();
+
+    assert!(lxapp::reopen_in_place(CHAT, &link()).await.unwrap());
+    assert_eq!(asked(), before + 1, "the host shows the panel");
+    stands(CHAT, &["home", "chat 1"]).await;
+    assert_eq!(lxapp::open_region(CHAT), Some(aside));
+    stands(HOME, &["home"]).await;
+    ends(CHAT).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_to_an_lxapp_in_a_sheet_is_answered_there() {
+    let _turn = alone().await;
+    opens(HOME, None, json!({}));
+    let sheet = LxAppStartupOptions::new("").set_open_mode(LxAppOpenMode::Sheet);
+    lxapp::open_lxapp(CHAT, sheet).unwrap();
+    app(CHAT).on_lxapp_opened(presented(CHAT), app(CHAT).session_id());
+    stands(CHAT, &["home"]).await;
+    let session = app(CHAT).session_id();
+
+    let link = LxAppStartupOptions::for_page(Some("chat"), Some(&json!({ "id": "1" }))).unwrap();
+    assert!(lxapp::reopen_in_place(CHAT, &link).await.unwrap());
+    stands(CHAT, &["home", "chat 1"]).await;
+    assert_eq!(
+        lxapp::open_region(CHAT),
+        Some(lxapp::LxAppOpenRegion::Sheet)
+    );
+    assert_eq!(app(CHAT).session_id(), session);
     stands(HOME, &["home"]).await;
     ends(CHAT).await;
 }

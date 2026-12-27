@@ -213,18 +213,20 @@ pub fn set_open_blocked_listener(listener: OpenBlockedListener) {
         .unwrap_or_else(|e| e.into_inner()) = Some(listener);
 }
 
-/// Tell host chrome a blocked open happened. Logs when nothing is registered.
-pub fn notify_open_blocked(error: &lingxia_error::Error) {
+/// Tell host chrome a blocked open happened, and whether it says so to the person.
+/// Logs when nothing is registered.
+pub fn notify_open_blocked(error: &lingxia_error::Error) -> bool {
     if let Some(status) = registry_unavailable_status(error) {
         let guard = open_blocked_listener()
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some(listener) = guard.as_ref() {
             listener(status);
-            return;
+            return true;
         }
     }
     crate::warn!("lxapp open blocked: {}", error);
+    false
 }
 
 pub(crate) fn notify_changed(appids: &[String]) {
