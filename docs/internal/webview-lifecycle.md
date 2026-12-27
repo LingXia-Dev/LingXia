@@ -119,6 +119,18 @@ the app before they send a form again; they are told no, and that ends the load,
 the whole navigation, also after a 302 has dropped the form: such a page counts as an answer on Windows, and if it
 fails, `reload()` goes back to the form.
 
+**A refused navigation sends no request.** On WebKit and in Android's `shouldOverrideUrlLoading` the policy is asked
+before anything is sent. WebView2 fetches the page meanwhile and does not take that request back, so every document
+request passes the host (`windows/requests.rs`): the latest word on its address answers it, 204 for a refused one, and
+one that no word comes for goes on after 100 ms. That filter must be there before the view's first page; added later it
+stops nothing. It lies only on views with a data folder of their own: a browser tab refuses no web address. In the same
+views, but for an lxapp's pages, a site's service worker does not answer for its pages
+(`Network.setBypassServiceWorker`), since WebView2 names nobody the requests it makes ahead for one; a frame of another
+site that has a service worker of its own stays out of reach. Android asks `shouldOverrideUrlLoading` about no form, and
+about a frame only for a scheme that is not the web's; `shouldInterceptRequest` sees both, but no redirect, and of a
+frame only web addresses are looked at there. So inside a frame nobody notices a redirect to a web address, nor a form
+sent to an app's own scheme; a redirect to such a scheme is asked about.
+
 `failed` means that `reload()` is worth calling, but for a download. After a crash the native view is unusable on Android, so every
 platform opens a new one at the address the document was at. A document native code owns does not come back: a crash, or
 no web view to show it, ends it, and its box is `closed`. A new `src` on the same handle starts a new history.

@@ -4,7 +4,7 @@
 use super::*;
 
 use crate::events::normalizer::{self, NativeNavigationResult, NativeSignal};
-use crate::traits::{ContextualSchemeRequest, LoadError, LoadErrorKind, SchemeRequestFrame};
+use crate::traits::{LoadError, LoadErrorKind};
 
 /// Map a WebView2 `COREWEBVIEW2_WEB_ERROR_STATUS` to the normalized error
 /// kind. Numeric values per the WebView2 SDK enum.
@@ -51,14 +51,6 @@ fn windows_web_message_frame(main_document_event: bool) -> WebMessageFrame {
     }
 }
 
-fn windows_scheme_request_frame(_context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> SchemeRequestFrame {
-    // WebResourceContext names a resource *type* only. In particular,
-    // `Document` does not bind this request to the top-level frame, and the
-    // callback exposes no frame identity or matching navigation proof. IFRAME
-    // must therefore never be promoted, and neither may Document.
-    SchemeRequestFrame::Unproven
-}
-
 fn native_callback_identity_matches(
     callback_native_view_id: NativeWebViewId,
     registered_native_view_id: NativeWebViewId,
@@ -87,7 +79,19 @@ pub(crate) fn register_event_handlers(
     scripted_windows: bool,
     acts: &Rc<Acts>,
     memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    own_data: bool,
 ) -> StdResult<()> {
+    let requests = Requests::register(
+        env,
+        webview,
+        webtag.clone(),
+        native_view_id,
+        registered_schemes,
+        memory_pages,
+        own_data,
+    )?;
+
+    let started_requests = Rc::clone(&requests);
     let started_tag = webtag.clone();
     let started_native_view_id = native_view_id;
     let started_acts = Rc::clone(acts);
@@ -114,19 +118,20 @@ pub(crate) fn register_event_handlers(
                     args.IsUserInitiated(&mut user_initiated)?;
                     started_acts.navigates(navigation_id, user_initiated.as_bool(), &uri);
 
-                    let cancelled =
+                    let loads = started_requests.navigates(&uri, || {
+                        // Gone to the runtime: what its document still asks for loads nowhere.
                         current_native_callback_webview(&started_tag, started_native_view_id)
-                            // Gone to the runtime: what its document still asks for loads nowhere.
-                            .is_none_or(|webview| {
+                            .is_some_and(|webview| {
                                 matches!(
                                     webview.handle_navigation(
                                         &crate::NavigationRequest::new(uri.clone(), false, true)
                                             .sending_form(has_body.as_bool())
                                     ),
-                                    NavigationPolicy::Cancel
+                                    NavigationPolicy::Allow
                                 )
-                            });
-                    if cancelled {
+                            })
+                    });
+                    if !loads {
                         // Policy rejected before loading: the follow-up
                         // completion for this key is expected and consumed.
                         normalizer::submit(
@@ -173,14 +178,23 @@ pub(crate) fn register_event_handlers(
                     let mut uri = PWSTR::null();
                     args.Uri(&mut uri)?;
                     let uri = CoTaskMemPWSTR::from(uri).to_string();
-                    if let Some(webview) = current_native_callback_webview(
-                        &frame_started_tag,
-                        frame_started_native_view_id,
-                    ) && matches!(
-                        webview
-                            .handle_navigation(&crate::NavigationRequest::new(uri, false, false,)),
-                        NavigationPolicy::Cancel
-                    ) {
+                    let loads = requests.navigates(&uri, || {
+                        current_native_callback_webview(
+                            &frame_started_tag,
+                            frame_started_native_view_id,
+                        )
+                        .is_none_or(|webview| {
+                            matches!(
+                                webview.handle_navigation(&crate::NavigationRequest::new(
+                                    uri.clone(),
+                                    false,
+                                    false,
+                                )),
+                                NavigationPolicy::Allow
+                            )
+                        })
+                    });
+                    if !loads {
                         args.SetCancel(true)?;
                     }
                     Ok(())
@@ -675,100 +689,6 @@ pub(crate) fn register_event_handlers(
                 &mut token,
             )
             .map_err(|err| WebViewError::WebView(format!("add_ProcessFailed failed: {err}")))?;
-    }
-
-    for scheme in registered_request_schemes(registered_schemes) {
-        let filter = format!("{scheme}://*");
-        let filter = CoTaskMemPWSTR::from(filter.as_str());
-        unsafe {
-            webview
-                .AddWebResourceRequestedFilter(
-                    *filter.as_ref().as_pcwstr(),
-                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                )
-                .map_err(|err| {
-                    WebViewError::WebView(format!(
-                        "AddWebResourceRequestedFilter failed for {scheme}: {err}"
-                    ))
-                })?;
-        }
-    }
-
-    let request_tag = webtag;
-    let request_native_view_id = native_view_id;
-    let env = env.clone();
-    let memory_pages = memory_pages.clone();
-    let custom_schemes = webview2_custom_schemes(registered_schemes);
-    unsafe {
-        let mut token = 0;
-        webview
-            .add_WebResourceRequested(
-                &WebResourceRequestedEventHandler::create(Box::new(move |_sender, args| {
-                    let Some(args) = args else {
-                        return Ok(());
-                    };
-
-                    let request = args.Request()?;
-                    let mut resource_context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT::default();
-                    args.ResourceContext(&mut resource_context)?;
-                    let frame = windows_scheme_request_frame(resource_context);
-                    let uri = take_request_string(|slot| request.Uri(slot))?;
-                    let method = take_request_string(|slot| request.Method(slot))?;
-                    if let Some(html) = find_memory_page(&memory_pages, &uri) {
-                        let native_response = build_memory_html_response(&env, html)?;
-                        args.SetResponse(&native_response)?;
-                        return Ok(());
-                    }
-
-                    let body = request
-                        .Content()
-                        .ok()
-                        .and_then(|stream| read_stream_to_end(&stream).ok())
-                        .unwrap_or_default();
-
-                    let mut http_request = Request::builder()
-                        .method(method.as_str())
-                        .uri(uri.as_str())
-                        .body(body)
-                        .map_err(http_error_to_win)?;
-                    populate_request_headers(&request, http_request.headers_mut())?;
-
-                    let scheme = request_scheme(&uri);
-                    let response =
-                        current_native_callback_webview(&request_tag, request_native_view_id)
-                            .and_then(|webview| {
-                                webview.handle_contextual_scheme_request(
-                                    scheme,
-                                    ContextualSchemeRequest::new(
-                                        http_request,
-                                        webview.native_view_id(),
-                                        frame,
-                                    ),
-                                )
-                            });
-
-                    let Some(response) = response else {
-                        // PassThrough (or no webview found): leave the response
-                        // unset so WebView2 default handling proceeds for real
-                        // http/https requests. Only custom/app schemes, which
-                        // the network stack cannot resolve, get a synthetic 404.
-                        if custom_schemes.iter().any(|custom| custom == scheme) {
-                            let native_response =
-                                build_webview2_response(&env, not_found_response())?;
-                            args.SetResponse(&native_response)?;
-                        }
-                        return Ok(());
-                    };
-
-                    let native_response = build_webview2_response(&env, response)?;
-                    args.SetResponse(&native_response)?;
-                    Ok(())
-                })),
-                &mut token,
-            )
-            .map_err(|err| {
-                WebViewError::WebView(format!("add_WebResourceRequested failed: {err}"))
-            })?;
     }
 
     Ok(())

@@ -94,5 +94,12 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[[test]]
+name = "cancelled_navigation"
+harness = false
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt"] }
+
 [target.'cfg(target_os = "windows")'.dev-dependencies]
 windows = { workspace = true, features = ["Win32_System_Com_Marshal"] }

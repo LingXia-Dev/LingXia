@@ -949,6 +949,8 @@ jobs:
         shell: bash
         run: |
           bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows_document::tests
+          bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows::cancelled::tests
+          cargo test -p lingxia-webview --test cancelled_navigation
           bash scripts/ci/cargo-test-required.sh -p lingxia-webview --lib windows::controller::tests::document_messages_enqueue_without_reply_wait_and_preserve_fifo
           # Aside layout bookkeeping the Windows host relies on: the one-wait-
           # per-surface registry, the plan ordering rule, and the Windows-only
@@ -1372,6 +1374,8 @@ jobs:
           cli: ./target/debug/lingxia
       - name: Test Apple bridge transport
         run: cargo test -p lingxia-webview apple::bridge_transport --lib
+      - name: Test that a cancelled navigation sends no request
+        run: cargo test -p lingxia-webview --test cancelled_navigation
       # Inject the private GitHub cloud client when its secrets are present
       # (same-repo only); a no-op on forks, so the showcase still builds without it.
       - uses: ./.github/actions/cloud-provider-env

@@ -71,9 +71,15 @@ pub struct WebDocumentRequest {
 impl WebDocumentRequest {
     /// `start_url` is `https`; `http` only to this machine or in a dev session.
     ///
-    /// `callback_url` may have any scheme. A navigation matches it whatever its query, fragment and
-    /// trailing `/`, from the page itself or a frame inside it, so check the `state` it carries. The
-    /// site must arrive there by a link, a redirect or a script; a form post is not delivered.
+    /// `callback_url` may have any scheme; one of the app's own is the safest, since no web server
+    /// ever sees it. A navigation matches it whatever its query, fragment and trailing `/`, from
+    /// the page itself or a frame inside it, so check the `state` it carries. The site must arrive
+    /// there by a link, a redirect or a script. A form sent there ends the document too, and hands
+    /// over the address without the form's fields.
+    ///
+    /// On Android two ways inside a frame are not noticed, and the document stays open: a redirect
+    /// to an `http(s)` callback, which reaches its server, and a form sent to one of the app's own
+    /// scheme.
     pub fn new(start_url: impl Into<String>, callback_url: impl Into<String>) -> Self {
         Self {
             start_url: start_url.into(),

@@ -212,6 +212,8 @@ pub(crate) struct UiState {
     acts: Rc<Acts>,
     pub(crate) memory_pages: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub(crate) ephemeral_user_data_dir: Option<PathBuf>,
+    /// [`network::load_past_service_workers`] holds here.
+    past_workers: bool,
     /// Captured network entries (shared with the CDP event handlers).
     pub(crate) network_log: Arc<Mutex<network::NetworkLog>>,
     /// Active CDP `Network` event subscriptions (receiver + token), non-empty
@@ -1272,6 +1274,7 @@ fn build_ui_state(
             effective_options.rules().scripted_windows,
             &acts,
             memory_pages.clone(),
+            ephemeral_profile.0.is_some(),
         )?;
         Ok((
             controller,
@@ -1289,6 +1292,12 @@ fn build_ui_state(
             return Err(err);
         }
     };
+
+    // A page of an lxapp has no worker of its own, and its frames are out of the switch's reach.
+    let past_workers = ephemeral_profile.0.is_some() && !effective_options.rules().bridge_transport;
+    if past_workers {
+        network::load_past_service_workers(&webview);
+    }
 
     // Page-log capture over CDP (console calls, uncaught exceptions,
     // browser-level messages) is wired before the message loop pumps any
@@ -1342,6 +1351,7 @@ fn build_ui_state(
         acts,
         memory_pages,
         ephemeral_user_data_dir: ephemeral_profile.take(),
+        past_workers,
         network_log: Arc::new(Mutex::new(network::NetworkLog::default())),
         network_receivers: Vec::new(),
         _console_receivers: console_receivers,
@@ -1740,6 +1750,9 @@ pub(crate) fn handle_command(state: &mut UiState, command: UiCommand) -> StdResu
         }
         UiCommand::StopNetworkCapture { resp } => {
             network::stop_capture(&state.webview, &mut state.network_receivers);
+            if state.past_workers {
+                network::load_past_service_workers(&state.webview);
+            }
             let _ = resp.send(Ok(()));
         }
         UiCommand::NetworkEntries { resp } => {

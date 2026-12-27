@@ -160,7 +160,7 @@ public final class CreateOptionsTokenTest {
         assertTrue(allowedView.lastSentForm);
         assertEquals(0, allowedView.schemeChecks);
 
-        // Main-frame GET and subframe POST are not re-checked in shouldInterceptRequest.
+        // A main-frame GET was asked about already, and a POST in a frame may be a script's.
         TestWebView getAndSubframe = new TestWebView(true);
         getAndSubframe.forceSkipRustIntercept = true;
         LingXiaWebViewClient otherClient = new LingXiaWebViewClient(getAndSubframe);
@@ -171,8 +171,35 @@ public final class CreateOptionsTokenTest {
         assertEquals(0, getAndSubframe.navigationChecks);
     }
 
+    @Test
+    public void a_frame_that_goes_to_another_page_is_checked_and_what_it_loads_there_is_not() {
+        TestWebView blockedView = new TestWebView(true);
+        LingXiaWebViewClient client = new LingXiaWebViewClient(blockedView);
+        String callback = "https://app.example/done?code=c";
+        Map<String, String> navigates = Collections.singletonMap("Upgrade-Insecure-Requests", "1");
+        for (String method : new String[] {"GET", "POST"}) {
+            WebResourceResponse blocked = client.shouldInterceptRequest(
+                    blockedView, request(callback, method, false, navigates));
+            assertNotNull(method, blocked);
+            assertEquals(204, blocked.getStatusCode());
+        }
+        assertEquals(2, blockedView.navigationChecks);
+        assertEquals("a frame is no act of the person", 0, blockedView.acts);
+
+        assertNull(client.shouldInterceptRequest(
+                blockedView, request(callback, "GET", false, Collections.emptyMap())));
+        assertEquals(2, blockedView.navigationChecks);
+    }
+
+    private static WebResourceRequest request(String url, String method, boolean mainFrame) {
+        return request(url, method, mainFrame, Collections.emptyMap());
+    }
+
     private static WebResourceRequest request(
-            final String url, final String method, final boolean mainFrame) {
+            final String url,
+            final String method,
+            final boolean mainFrame,
+            final Map<String, String> headers) {
         return new WebResourceRequest() {
             @Override public Uri getUrl() { return Uri.parse(url); }
             @Override public boolean isForMainFrame() { return mainFrame; }
@@ -180,7 +207,7 @@ public final class CreateOptionsTokenTest {
             @Override public boolean hasGesture() { return true; }
             @Override public String getMethod() { return method; }
             @Override public Map<String, String> getRequestHeaders() {
-                return Collections.emptyMap();
+                return headers;
             }
         };
     }

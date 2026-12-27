@@ -361,6 +361,49 @@ pub(crate) fn stop_capture(
     let _ = call_cdp(webview, "Network.disable", "{}");
 }
 
+/// Pages load past the site's service worker, as on a Mac: WebView2 shows nobody the request it makes
+/// ahead for a worker, so a cancelled navigation could not take that one back. The switch works only
+/// while the network domain is on, which keeps no bodies here.
+pub(crate) fn load_past_service_workers(webview: &ICoreWebView2) {
+    for (method, params) in [
+        (
+            "Network.enable",
+            r#"{"maxTotalBufferSize":0,"maxResourceBufferSize":0}"#,
+        ),
+        ("Network.setBypassServiceWorker", r#"{"bypass":true}"#),
+    ] {
+        let answered =
+            CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, _json| {
+                if let Err(err) = result {
+                    workers_stay(&err);
+                }
+                Ok(())
+            }));
+        let method = CoTaskMemPWSTR::from(method);
+        let params = CoTaskMemPWSTR::from(params);
+        let asked = unsafe {
+            webview.CallDevToolsProtocolMethod(
+                *method.as_ref().as_pcwstr(),
+                *params.as_ref().as_pcwstr(),
+                &answered,
+            )
+        };
+        if let Err(err) = asked {
+            workers_stay(&err);
+        }
+    }
+}
+
+fn workers_stay(err: &windows::core::Error) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        log::warn!(
+            "Service workers stay in charge of their sites' pages, and a cancelled navigation \
+             there may still reach its server: {err}"
+        );
+    });
+}
+
 /// Drops the entries around the current one. Reported once done: WebView2 may name the old
 /// availability until then, and is silent about this change.
 pub(crate) fn reset_history(

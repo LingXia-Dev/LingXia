@@ -50,6 +50,7 @@ use windows::{
 
 mod acts;
 mod browser_emulation;
+mod cancelled;
 mod color_scheme;
 mod composition;
 mod console;
@@ -63,6 +64,7 @@ mod events;
 mod input;
 mod native_view;
 mod network;
+mod requests;
 mod scheme;
 mod ui_thread;
 
@@ -100,6 +102,7 @@ use environment::*;
 use escape::*;
 use events::*;
 use native_view::*;
+use requests::Requests;
 use scheme::*;
 
 type StdResult<T, E = WebViewError> = std::result::Result<T, E>;
