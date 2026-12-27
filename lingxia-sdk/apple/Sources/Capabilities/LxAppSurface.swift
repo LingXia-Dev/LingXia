@@ -1229,25 +1229,26 @@ enum LxAppSurface {
         // `browserTabIdsJson` is the shell strip's listing and leaves aside
         // and standalone tabs out; ask the core per tab instead.
         let tabExists: (String) -> Bool = { browserTabExists($0) }
-        var closing: [(id: String, appId: String)] = []
+        var closing: [(id: String, appId: String, reason: String)] = []
         var seenBrowsers: [ObjectIdentifier] = []
         for (id, entry) in entries {
             // A standalone URL surface (window, float) holds its tab itself.
             if let tabId = entry.browserTabId, !tabExists(tabId) {
-                closing.append((id, entry.appId))
+                // A tab that went before its web view came could not be made.
+                closing.append((id, entry.appId, entry.webView == nil ? "failed" : "user"))
             }
             // A docked aside's tabs belong to its DockedBrowser; ask it once.
             if let browser = entry.dockedBrowser, !seenBrowsers.contains(ObjectIdentifier(browser)) {
                 seenBrowsers.append(ObjectIdentifier(browser))
                 for surfaceId in browser.surfaceIdsWhoseBrowserTabIsGone(tabExists: tabExists) {
                     if let owner = entries[surfaceId] {
-                        closing.append((surfaceId, owner.appId))
+                        closing.append((surfaceId, owner.appId, "user"))
                     }
                 }
             }
         }
-        for (id, appId) in closing where entries[id] != nil {
-            _ = close(id: id, appId: appId, reason: "user")
+        for (id, appId, reason) in closing where entries[id] != nil {
+            _ = close(id: id, appId: appId, reason: reason)
         }
     }
 

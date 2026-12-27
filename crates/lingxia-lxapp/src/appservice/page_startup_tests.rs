@@ -445,7 +445,7 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
         url_callback: false,
         ephemeral_web_data: false,
         #[cfg(feature = "webview")]
-        _document: None,
+        document: None,
     };
     {
         let state = f.app.state.lock().unwrap();

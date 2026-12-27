@@ -367,6 +367,12 @@ impl OpenUrlSurface {
         open.insert(id.to_string(), Arc::downgrade(&surface));
         Self(surface)
     }
+
+    pub(crate) fn never_shown(&self) {
+        if let Some(callback) = &self.0.callback {
+            callback.end(Err(WebDocumentEnd::Unavailable));
+        }
+    }
 }
 
 impl Drop for OpenUrlSurface {

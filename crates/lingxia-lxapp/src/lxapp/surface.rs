@@ -2245,7 +2245,7 @@ pub(crate) struct SurfaceRecord {
     pub ephemeral_web_data: bool,
     /// Answers for a URL surface's navigations until the record goes.
     #[cfg(feature = "webview")]
-    pub _document: Option<std::sync::Arc<crate::web_navigation::OpenUrlSurface>>,
+    pub document: Option<std::sync::Arc<crate::web_navigation::OpenUrlSurface>>,
 }
 
 /// What a URL surface shows its web content for.
@@ -2540,7 +2540,7 @@ impl LxApp {
                     url_callback,
                     ephemeral_web_data: web.ephemeral,
                     #[cfg(feature = "webview")]
-                    _document: (content == SurfaceContentKind::Url).then(|| {
+                    document: (content == SurfaceContentKind::Url).then(|| {
                         let callback = web.callback;
                         std::sync::Arc::new(crate::web_navigation::OpenUrlSurface::new(
                             &id,
@@ -2735,7 +2735,7 @@ impl LxApp {
                     url_callback: false,
                     ephemeral_web_data: false,
                     #[cfg(feature = "webview")]
-                    _document: None,
+                    document: None,
                 },
             );
         }
@@ -4840,6 +4840,11 @@ fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
 /// A closed surface unloads its page at once; only `hide` keeps it. A page
 /// that is also on its app's stack or pinned there outlives the surface.
 fn dispose_surface_content(record: &SurfaceRecord, reason: &str) {
+    // What a platform says of a surface whose view never came.
+    #[cfg(feature = "webview")]
+    if let ("failed" | "unavailable", Some(document)) = (reason, &record.document) {
+        document.never_shown();
+    }
     let Some(page_instance_id) = record.content_page_instance_id.as_deref() else {
         return;
     };
@@ -5407,7 +5412,7 @@ mod tests {
             url_callback,
             ephemeral_web_data,
             #[cfg(feature = "webview")]
-            _document: None,
+            document: None,
         }
     }
 

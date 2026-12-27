@@ -571,6 +571,7 @@ export interface WebDocument {
    * @throws {E_ABORT} It ended first: the person dismissed the sheet, the page took the
    * `<webview>` away or left, or `close()`.
    * @throws {E_INVALID_STATE} The process that rendered it died.
+   * @throws {E_NOT_SUPPORTED} The device could not show it.
    */
   readonly result: Promise<string>;
   /** End the document; nothing if it has ended. */

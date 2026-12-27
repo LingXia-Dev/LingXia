@@ -263,6 +263,30 @@ async fn over_a_cover_of_the_hosts_it_shows_and_closes_with_the_cover() {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn two_at_once_end_each_by_its_own_callback() {
+    let _window = Window::new();
+    let (first, second) = (SignIn::over(HOME), SignIn::over(HOME));
+    assert!(!second.goes_to(DONE));
+    assert_eq!(second.ends().await.unwrap(), DONE);
+    assert!(!first.ended.is_finished());
+    app(HOME).close_surface(&first.id, "user").unwrap();
+    assert!(closed(first.ends().await));
+}
+
+/// A close is what a page need not show, so a window that never came is no close.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_whose_view_never_came_says_so() {
+    let _window = Window::new();
+    // Android, Apple's systems and HarmonyOS say the first, Windows the second.
+    for reason in ["failed", "unavailable"] {
+        let sign_in = SignIn::over(HOME);
+        assert!(app(HOME).forget_surface_with_reason(&sign_in.id, reason));
+        let ended = sign_in.ends().await;
+        assert_eq!(ended, Err(WebDocumentEnd::Unavailable), "{reason}");
+    }
+}
+
 /// Windows reports a close to the lxapp in front, whoever opened the window.
 #[tokio::test(flavor = "multi_thread")]
 async fn over_a_cover_a_close_by_the_person_ends_it_whichever_lxapp_is_in_front() {
