@@ -18,7 +18,10 @@ const pay = await requirePlugin('pay'); // from '@lingxia/logic'; typed from the
 const result = await pay.confirm({ amount: 12 });
 ```
 
-`requirePlugin` downloads on first use; a plugin cannot call it. A host project
+Publish the plugin before the lxapp. Release publication pins the resolved
+plugin and the SDK stages it with the app. Republish the lxapp to change that
+pin. Draft and older unpinned packages can download on first use. A plugin
+cannot call `requirePlugin`. A host project
 ships it offline with a `resources.bundles` entry `{ type: lxplugin, lxPluginId, path | package }`.
 `path` is the plugin's source folder, which the host's build builds into its `dist-plugin/`;
 `package` is an npm package with `lxplugin.json` and a built `dist-plugin/`.

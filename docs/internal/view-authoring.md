@@ -405,15 +405,18 @@ module.exports, abort)` and caches each `lx:view/*` chunk's `module.exports`
 per page context. The manifest line declares `viewAbi`, `contract` and the
 compiler version. `contract` is a hash of `schema.json` without its docs and
 diagnostics, generated into the runtime (`viewContract`) and the crate
-(`VIEW_CONTRACT`). A bundle runs only on a host of the identical `viewAbi` and
-`contract`: the host refuses any other before evaluating the file, and the check
-inside the wrapper refuses it again before author code runs. Unknown manifest
-keys are refused too. The runtime checks the host a third time when it loads,
-against the contract its own field ids were generated with: a long-running dev
-compiler keeps the contract it loaded at start while it bundles the runtime
-afresh, so after a regen its headers can name the old contract over new field
-ids. There is no skew between a toolchain and a host: an lxapp and the app that
-renders it are built from the same LingXia version.
+(`VIEW_CONTRACT`). The host selects an exact reader for the page's ABI and
+contract. The native contract is implicit. Each line of
+`crates/lingxia-view/src/engine/readers.txt` names a decoder and the published
+contract it also reads. The 0.40.0 decoder layout ends at field 292. Its
+successor appends field 293. Adding an entry requires checking the old IDs,
+admission rules and runtime hooks and rendering the published runtime in CI.
+
+The SDK checks headers before activation. Each isolate advertises the selected
+contract to the wrapper and runtime, which independently check it before
+author code runs. Chunks and catalogues must match the page. Reusing a warm
+context or swapping a page in place requires the same contract. Unknown
+headers remain errors. Never rewrite signed modules to change their hashes.
 
 - `__lx_abort` is the page's abort flag (`Uint32Array(1)`). Module boot declares
   the realm-global `let`s `__lx_b`, a countdown, and `__lx_cp`, which reads the flag

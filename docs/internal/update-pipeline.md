@@ -53,6 +53,31 @@ A plugin's valid installed copy also sets a floor while it satisfies the
 current declaration. A new declaration outside that range can switch the
 dependency. The bundled floor still applies to matching copies.
 
+## Release activation and recovery
+
+- Release publication resolves each declared plugin against the app target.
+  The built manifest carries exact versions. The archive also contains
+  `lxplugin-lock.json`, keyed by plugin ID, with the requested range, version,
+  channel and SHA-256. Source declarations and draft builds keep ranges.
+  Older clients see the pins and cannot enforce the additional digest.
+- Verify each exact plugin response and archive, check its manifest against
+  the host and app floor, and extract into private directories. Keep them
+  protected through staging. Activation consumes the matching pending record
+  and writes the whole application and plugin set in one redb transaction.
+  Packages without a lock resolve plugins per session.
+- Release OTA installs occupy a separate trial key. Reads prefer the trial.
+  Both slots and pending plugin directories survive orphan cleanup. Only a
+  matching installation path can confirm the trial at page `OnReady`.
+  A trial that fails setup before execution can restore a primary
+  slot for the next open. Its failed version blocks reactivation. Setup success
+  marks possible user data writes, after which recovery requires a forward fix.
+  Silence, process exit and timeout alone cannot justify rollback.
+- An OTA-managed app whose setup fails can stage a newer signed candidate
+  using the host platform and update provider without a live app. Normal open
+  rechecks the package. Recovery grants no additional session authority.
+  A host downgrade still requires separate validation of storage compatibility,
+  trust policy and plugin availability on the old SDK.
+
 ## Package download
 
 Package downloads (host and lxapp) share one downloader in `lingxia-service`.

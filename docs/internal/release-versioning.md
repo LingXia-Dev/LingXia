@@ -6,11 +6,12 @@ version so it can ship hotfixes against an unchanged base.
 
 Invariants:
 
-- Compatibility is decided by major.minor only; a patch never gates anything.
-- So a patch keeps its line's View contract. A host opens a GPU page only when the page's
-  View ABI and contract hash equal its own, and no install or update compares them first: those
-  look at `minRuntime`. `scripts/release/verify-view-contract.mjs` stops a patch whose contract
-  differs from its line's first release, before the version PR and again before the tags.
+- Runtime requirements use major.minor. Application and plugin releases use
+  all three numeric components, with no prefixes, leading zeroes or suffixes.
+- Keep each line's View contract fixed across patches. A new SDK line must
+  keep a reader for every supported published line, even across a major bump.
+  `scripts/release/verify-view-contract.mjs` checks both rules before the
+  version PR and again before tagging. The current baseline is 0.40.
 - Everything except the CLI and Runner moves together at the workspace
   version; the CLI may run ahead on patches within the base line.
 - A host never runs a package built for a newer line than its own, and the CLI
@@ -72,20 +73,26 @@ no version for.
 
 ## `minRuntime` is a build target
 
-`minRuntime` gates on major.minor everywhere; patches never gate. The host
-refuses a package whose line is above its own (`hostUpgradeRequired`), and a
-downloaded or bundled one below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
-(`appIncompatible`), before reading its fields: the runtime keeps no shims for
-older packages, so a change that stops reading an older line's output raises
-that floor. A manifest the runtime refuses is `appIncompatible` too, also at open; an
-installed package is not refused for its line alone, so its update can replace it. The CLI builds only for lines in
-`[build-target floor, CLI line]` and refuses others with the CLI to use instead.
-`lingxia dev` and `lingxia build` use that window for a standalone lxapp and for
-a host project: SDK pins must agree and sit in the window, each embedded lxapp's
-`minRuntime` must not exceed the host, and `@lingxia/*` packages sit on the
-lxapp's `minRuntime` line — neither older nor newer, since a newer package may
-call APIs that line's host lacks. A newer CLI compiles an older project inside
-the window without an environment variable.
+The SDK compares its own Runtime line to the package floor. A newer
+requirement yields `hostUpgradeRequired`. The service can raise its
+advertised requirement. Only the archive identifies its format. The same
+package checks run on activation and open, including offline and bundled
+launches. A declared line below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
+yields `appIncompatible`. A missing legacy floor still requires a readable
+manifest, available engines, compatible page modules and linked extensions.
+
+The CLI builds for `[BUILD_TARGET_FLOOR, CLI base line]`. Moving this floor
+does not retire an SDK reader. Keep host SDK pins aligned and each bundled
+target at or below that host. Resolve `@lingxia/*` on the package target line
+and check Liuli's View peer range. An omitted plugin floor defaults to the
+CLI base line at patch zero. Check effective targets and dependency versions
+with `lingxia doctor --project --json`.
+
+A newer reader helps old pages run on new hosts. Publishing to an old line
+also requires output its oldest supported host can open. In particular,
+the 0.40.0 SDK expects View 7/3a5ef554981e0803. A checkout emitting a different
+contract must use the published 0.40 View compiler for that target or ship a
+new SDK line and target it. Do not relabel the newer output as 0.40.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's
