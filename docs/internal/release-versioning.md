@@ -1,21 +1,12 @@
-# Release versioning & npm tiers
+# Release versioning
+
+For our compatibility goals, SDK support boundaries and version comparison
+rules, start with [Runtime compatibility](runtime-compatibility.md).
+This document covers what ships together and how to publish it.
 
 The Rust workspace version is the base-library version shared by the native
 runtime, SDKs, and embedded JS runtime assets. The CLI has an explicit package
 version so it can ship hotfixes against an unchanged base.
-
-Invariants:
-
-- Runtime requirements use major.minor. Application and plugin releases use
-  all three numeric components, with no prefixes, leading zeroes or suffixes.
-- Keep each line's View contract fixed across patches. A new SDK line must
-  keep a reader for every supported published line, even across a major bump.
-  `scripts/release/verify-view-contract.mjs` checks both rules before the
-  version PR and again before tagging. The current baseline is 0.40.
-- Everything except the CLI and Runner moves together at the workspace
-  version; the CLI may run ahead on patches within the base line.
-- A host never runs a package built for a newer line than its own, and the CLI
-  never builds for a line it cannot target.
 
 ## Components
 
@@ -24,14 +15,15 @@ Invariants:
 | Rust crates and `lxdev` | crates.io / GitHub Release | workspace version |
 | SDK (Apple/Android/Harmony) | GitHub Release | workspace version |
 | CLI and Runner | GitHub Release | CLI package version |
-| npm packages | npm registry | two compatibility tiers below |
+| npm packages | npm registry | see npm compatibility below |
 
 ## npm compatibility
 
-### Tier 1 — base runtime
+### LingXia packages
 
-`@lingxia/webview` (which carries the bridge) and `@lingxia/logic` release at the
-workspace version with the Rust crates and SDKs.
+The workspace versions `@lingxia/view`, `@lingxia/webview`, `@lingxia/logic`
+and `@lingxia/test` together. Projects resolve packages on their target
+major.minor line. Patches may differ.
 
 - The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
   a package version that differs from `package.metadata.lingxia.bridge-version`.
@@ -43,24 +35,18 @@ workspace version with the Rust crates and SDKs.
 - Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)
   (`v: 2`); both release with the base runtime.
 
-### Tier 2 — framework libraries
-
-The libraries an lxapp builds with: `@lingxia/webview` (bundled into pages),
-`@lingxia/logic` (what Logic imports) and `@lingxia/test` (lxapp tests). Their
-major.minor must match the base runtime; patches may differ.
-
 Published internal `@lingxia/*` dependencies use `~M.m.P`, floored at the
 published patch. Scaffolds use `~M.m.0`, allowing packages ahead of or behind
 the base patch to resolve on the same minor line. The release scripts
 version all npm packages together; there is no `npm:<package>` component.
 
-Liuli (`@liulidesign/core`, `charts`, `jinshu`) is not in that set: it releases
-on its own line through its own workflow and peers `@lingxia/*` on one minor line
-(`>=0.40.0 <0.41.0`), the View contract's, so each LingXia minor needs a Liuli
-release that moves that peer range. The CLI scaffolds the Liuli line it was built
-with; an installed Liuli whose peer range excludes the installed `@lingxia/view`
-is an error in `check`, `build`, `dev` and `doctor --project`, unless either is a
-linked checkout. The `minRuntime` rule below covers `@lingxia/*` only.
+### Liuli
+
+Liuli (`@liulidesign/core`, `charts`, `jinshu`) releases independently.
+Its peer range must admit the project's View version. A new SDK line needs
+a corresponding Liuli release when the current range excludes it. The CLI
+checks published peers during project validation. Linked checkouts bypass
+that check.
 
 Liuli is released by hand, and no workspace release waits for it. The release PR of a new
 minor also moves Liuli's version and peer ranges: `version.sh` leaves them, the CLI bakes in
@@ -73,26 +59,10 @@ no version for.
 
 ## `minRuntime` is a build target
 
-The SDK compares its own Runtime line to the package floor. A newer
-requirement yields `hostUpgradeRequired`. The service can raise its
-advertised requirement. Only the archive identifies its format. The same
-package checks run on activation and open, including offline and bundled
-launches. A declared line below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
-yields `appIncompatible`. A missing legacy floor still requires a readable
-manifest, available engines, compatible page modules and linked extensions.
-
-The CLI builds for `[BUILD_TARGET_FLOOR, CLI base line]`. Moving this floor
-does not retire an SDK reader. Keep host SDK pins aligned and each bundled
-target at or below that host. Resolve `@lingxia/*` on the package target line
-and check Liuli's View peer range. An omitted plugin floor defaults to the
-CLI base line at patch zero. Check effective targets and dependency versions
-with `lingxia doctor --project --json`.
-
-A newer reader helps old pages run on new hosts. Publishing to an old line
-also requires output its oldest supported host can open. In particular,
-the 0.40.0 SDK expects View 7/3a5ef554981e0803. A checkout emitting a different
-contract must use the published 0.40 View compiler for that target or ship a
-new SDK line and target it. Do not relabel the newer output as 0.40.
+Use the [build and launch rules](runtime-compatibility.md#build-and-launch-decisions)
+when changing CLI output. A patch must preserve its line's View contract.
+For a new line, verify the [published readers](runtime-compatibility.md#evidence-and-limits)
+before preparing the version PR and before tagging.
 
 A change to CLI-generated output that a host line inside the window cannot read
 must either emit the old form for that `minRuntime` or raise the CLI's

@@ -103,7 +103,8 @@ destructured access escapes. Met means the same major at that
 minor or later; under major 0 that minor exactly, as Cargo reads 0.x. The downloaded-update
 path checks it against the linked table and refuses with 6002 (`hostUpgradeRequired`); the
 previous install stays, and a first install returns the refusal rather than a missing bundle.
-The load path only logs, so an installed package never stops opening.
+Opening a bundled or installed app repeats the extension check before user code runs.
+An OTA-managed app can [stage a repair without a live session](update-pipeline.md#release-activation-and-recovery).
 
 ## 6. Platform Channel
 

@@ -43,7 +43,7 @@ flowchart LR
   `$schema`, `entry` and `framework` and leaves them out of the built manifest.
 - Network and privilege permissions live in the registry record, not the manifest.
 - `renderer` (`webview` or `gpu`) is manifest-wide and written by the build.
-- `minRuntime` is checked against the host runtime (failing with runtime-upgrade-required).
+- Apply [Runtime compatibility](runtime-compatibility.md) before executing any package, including an installed or bundled one.
 - Page paths and logic entry paths must be relative with normal segments only, no backslashes, and
   no `WebTag` child markers (`~child~`); plugin names and versions must be single safe path
   components.
@@ -60,7 +60,8 @@ flowchart LR
   renamed into place: a killed install leaves the previous one or none, never a partial copy
   whose `lxapp.json` reads as current.
 - **Bundled plugins**: a `type: lxplugin` bundle ships at `lxplugin/<lxPluginId>/` in host
-  assets. When a session locks plugins, a bundled copy satisfying the declared range replaces any
+  assets. [Pinned releases](update-pipeline.md#release-activation-and-recovery) use their own verified set.
+  For unpinned sessions, a bundled copy satisfying the declared range replaces any
   installed or pending version older than it (copied to disk, recorded as release); newer versions
   still apply only at the next session start. Update staging skips server versions older than it.
 - **Typed launch parameters**: string params stay as plain query pairs; non-string JSON values pack

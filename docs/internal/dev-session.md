@@ -335,7 +335,7 @@ to `build` and `package`.
 The compatibility checks in `lingxia-control-protocol` are pure; reading a
 project from disk is its `project` feature, which only the CLI binaries
 enable. Project checks apply the build-target window of
-[release-versioning.md](release-versioning.md#minruntime-is-a-build-target):
+[Runtime compatibility](runtime-compatibility.md#build-and-launch-decisions).
 SDK pins (Cargo `lingxia*`, the Android Gradle fallback, a Windows SDK tag)
 agree and sit in the window, each path-bundle lxapp's `minRuntime` sits in it
 and not above the host line, and its installed `@lingxia/*` packages are on

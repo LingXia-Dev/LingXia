@@ -41,6 +41,7 @@ recoverable from the code alone.
 - [`dev-session.md`](docs/internal/dev-session.md) — `lingxia dev` session broker and files, dev websocket transport, bundle sync, mock readiness, and CLI/Runner version checks.
 - [`storage.md`](docs/internal/storage.md) · [`update-pipeline.md`](docs/internal/update-pipeline.md) — managed file storage and cache maintenance, update signing and installation.
 - [`i18n.md`](docs/internal/i18n.md) — who owns the language, the three text stores, catalogues and fallback, formatting, SDK strings. Read before touching language resolution or any catalogue.
+- [`runtime-compatibility.md`](docs/internal/runtime-compatibility.md) — compatibility goals, version comparisons, build windows and historical package support.
 - [`logging.md`](docs/internal/logging.md) · [`env-version.md`](docs/internal/env-version.md) · [`release-versioning.md`](docs/internal/release-versioning.md) — log pipeline, host env vs lxapp channel, release version rules.
 
 ## Example projects

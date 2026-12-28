@@ -16,8 +16,9 @@ Invariants:
 - Install metadata is committed last, so a failed update always leaves the
   previous install usable.
 - An lxapp update applies only when no live instance of it exists.
-- A plugin never runs a version older than the host's bundled copy; see
-  [lxapp-container.md](lxapp-container.md).
+- A matching bundled copy sets a floor for unpinned plugins. Release
+  snapshots require the exact published version and digest. See
+  [Runtime compatibility](runtime-compatibility.md).
 - A handoff to the OS (installer started, store opened) is not a successful
   install; only the next cold start confirms one.
 
