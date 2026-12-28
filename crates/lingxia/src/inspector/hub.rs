@@ -405,7 +405,8 @@ pub type ChangeListener = Arc<dyn Fn() + Send + Sync>;
 struct Inner {
     logs: VecDeque<LogEntry>,
     requests: VecDeque<NetworkEntry>,
-    /// Index from `NetworkEntry::id` to current position in `requests` (rebuilt on pop_front).
+    reading: Option<String>,
+    /// Index from `NetworkEntry::id` to current position in `requests`.
     request_index: HashMap<String, usize>,
     /// Approximate body bytes each request holds, and their sum.
     body_costs: HashMap<String, usize>,
@@ -422,6 +423,7 @@ impl Inner {
         Self {
             logs: VecDeque::with_capacity(512),
             requests: VecDeque::with_capacity(256),
+            reading: None,
             request_index: HashMap::new(),
             body_costs: HashMap::new(),
             body_total: 0,
@@ -446,6 +448,7 @@ impl Inner {
             }
         }
         self.request_index.clear();
+        self.reading = None;
         self.body_costs.clear();
         self.body_total = 0;
     }
@@ -473,7 +476,7 @@ impl Inner {
             if self.body_total <= MAX_TOTAL_BODY_BYTES {
                 break;
             }
-            if idx == keep_idx {
+            if idx == keep_idx || self.reading.as_ref() == Some(&req.id) {
                 continue;
             }
             let Some(cost) = self.body_costs.get_mut(&req.id).filter(|cost| **cost > 0) else {
@@ -506,7 +509,7 @@ impl Inner {
             if total <= MAX_TOTAL_IMAGE_BYTES {
                 break;
             }
-            if idx == protected {
+            if idx == protected || self.reading.as_ref() == Some(&req.id) {
                 continue;
             }
             if let Some(img) = req.response_image.take() {
@@ -533,7 +536,11 @@ impl Inner {
             return;
         }
         if self.requests.len() >= MAX_REQUESTS {
-            if let Some(oldest) = self.requests.pop_front()
+            let skip = self
+                .requests
+                .front()
+                .is_some_and(|r| self.reading.as_ref() == Some(&r.id));
+            if let Some(oldest) = self.requests.remove(usize::from(skip))
                 && let Some(cost) = self.body_costs.remove(&oldest.id)
             {
                 self.body_total = self.body_total.saturating_sub(cost);
@@ -1196,6 +1203,13 @@ impl InspectorHub {
             inner.logs.clear();
         }
         self.notify();
+    }
+
+    pub(super) fn keep_open_request(&self, id: Option<&str>) {
+        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.reading = id
+            .filter(|id| inner.request_index.contains_key(*id))
+            .map(str::to_owned);
     }
 
     pub fn get_request(&self, id: &str) -> Option<NetworkEntry> {
@@ -3801,6 +3815,21 @@ mod tests {
         });
         assert!(hub.get_request("n-1").is_none());
         assert!(hub.get_request("v-1").is_none());
+    }
+
+    #[test]
+    fn capture_rollover_keeps_the_open_request_until_deselected() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_network_event(end_event(1, json!({"responseBody":"reading"})));
+        hub.keep_open_request(Some("n-1"));
+        for id in 2..=MAX_REQUESTS as u64 + 2 {
+            hub.ingest_network_event(end_event(id, json!({})));
+        }
+        assert!(hub.get_request("n-1").unwrap().response_body.is_some());
+        assert!(hub.get_request("n-3").is_none());
+        hub.keep_open_request(None);
+        hub.ingest_network_event(end_event(2000, json!({})));
+        assert!(hub.get_request("n-1").is_none());
     }
 
     #[test]

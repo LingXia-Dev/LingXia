@@ -261,6 +261,8 @@ impl InspectorSession {
                     .and_then(Value::as_str)
                     .filter(|s| !s.is_empty())
                     .map(str::to_string);
+                self.hub
+                    .keep_open_request(ui.selected_request_id.as_deref());
                 Ok(json!({ "ok": true }))
             }
             "setDetailTab" => {
