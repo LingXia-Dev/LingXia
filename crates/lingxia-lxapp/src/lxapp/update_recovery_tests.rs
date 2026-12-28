@@ -440,6 +440,16 @@ fn cleaning_a_stale_download_preserves_its_replacement() {
         .unwrap();
     let path = f.root.path().join("update.lxapp");
     metadata::downloaded_upsert(&f.appid, f.channel, "2.1.0", &path, None).unwrap();
+    let stale = metadata::LxAppRecord::new(
+        &f.appid,
+        f.channel,
+        old.version.clone(),
+        lxapp_fingermark(&f.appid, f.channel),
+        "stale".into(),
+        0,
+    );
+    assert!(metadata::activate(&stale, &old).is_err());
+    assert!(metadata::get(&f.appid, f.channel).unwrap().is_none());
     metadata::downloaded_remove_if_current(&old).unwrap();
     let new = metadata::downloaded_get(&f.appid, f.channel)
         .unwrap()

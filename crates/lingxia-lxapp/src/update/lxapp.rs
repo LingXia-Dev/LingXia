@@ -491,7 +491,7 @@ impl UpdateManager {
             &version,
             &install_path,
             checksum.as_deref(),
-            downloaded.snapshot.clone(),
+            Some(&downloaded),
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -512,7 +512,6 @@ impl UpdateManager {
             let _ = fs::remove_dir_all(&prev);
         }
 
-        let _ = metadata::downloaded_remove_if_current(&downloaded);
         if release_type == Channel::Release {
             lxapp_runtime::forget_builtin_bundle_source(lxappid);
         }

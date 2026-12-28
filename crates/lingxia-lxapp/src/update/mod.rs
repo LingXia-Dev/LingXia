@@ -358,7 +358,7 @@ impl UpdateManager {
             version,
             &install_path,
             Some(&checksum),
-            snapshot.cloned(),
+            staged.as_ref(),
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -380,18 +380,6 @@ impl UpdateManager {
             crate::warn!(
                 "Failed to remove old installation at {}: {}. Manual cleanup may be needed.",
                 prev.display(),
-                e
-            )
-            .with_appid(lxappid);
-        }
-
-        if let Some(record) = staged
-            && let Err(e) = metadata::downloaded_remove_if_current(&record)
-        {
-            crate::warn!(
-                "Failed to clean up download metadata and archive for {}:{:?}: {}",
-                lxappid,
-                release_type,
                 e
             )
             .with_appid(lxappid);
@@ -742,14 +730,14 @@ impl UpdateManager {
         format!("{:016x}", hasher.finish())
     }
 
-    /// Persist the installation metadata in redb (current installed version only).
+    /// Commit the installation and consume its pending record together.
     fn record_install_metadata(
         lxappid: &str,
         release_type: Channel,
         version: &str,
         install_path: &Path,
         checksum_sha256: Option<&str>,
-        snapshot: Option<crate::plugin::snapshot::Snapshot>,
+        staged: Option<&metadata::PendingUpdateRecord>,
     ) -> Result<(), lingxia_error::Error> {
         let installed_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -768,13 +756,16 @@ impl UpdateManager {
             install_path.to_string_lossy().to_string(),
             installed_at,
         );
-        record.snapshot = snapshot;
+        record.snapshot = staged.and_then(|r| r.snapshot.clone());
         record.checksum_sha256 = checksum_sha256
             .map(str::trim)
             .filter(|value| !value.is_empty())
             .map(|value| value.to_ascii_lowercase());
 
-        metadata::upsert(&record)
+        match staged {
+            Some(download) => metadata::activate(&record, download),
+            None => metadata::upsert(&record),
+        }
     }
 }
 

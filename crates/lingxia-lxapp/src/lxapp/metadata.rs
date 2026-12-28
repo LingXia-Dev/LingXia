@@ -141,7 +141,7 @@ pub(crate) fn get(
 // The primary stays in place until the trial renders.
 // Both slots are install records, so the orphan sweep protects both sets.
 enum Change<'a> {
-    Install(&'a LxAppRecord),
+    Install(&'a LxAppRecord, Option<&'a PendingUpdateRecord>),
     Touch(i64),
     Started(&'a std::path::Path),
     Ready(&'a std::path::Path),
@@ -171,7 +171,26 @@ fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingx
         let previous = read(&key)?;
         let current = candidate.or_else(|| previous.clone());
         let next = match change {
-            Change::Install(new) => {
+            Change::Install(new, staged) => {
+                if let Some(expected) = staged {
+                    let mut downloads = txn
+                        .open_table(DOWNLOADED_TABLE)
+                        .map_err(|e| metadata_error("open pending installs", e))?;
+                    // A mismatched candidate aborts this entire write transaction.
+                    let bytes = downloads
+                        .remove(key.as_str())
+                        .map_err(|e| metadata_error("consume pending install", e))?
+                        .ok_or_else(|| {
+                            lingxia_error::Error::invalid_data("staged install was cancelled")
+                        })?;
+                    if &serde_json::from_slice::<PendingUpdateRecord>(bytes.value())? != expected
+                        || expected.version != new.version
+                    {
+                        return Err(lingxia_error::Error::invalid_data(
+                            "staged install was superseded",
+                        ));
+                    }
+                }
                 pending = channel == Channel::Release && new.checksum_sha256.is_some();
                 if pending
                     && let Some(old) = &current
@@ -244,8 +263,21 @@ pub(crate) fn upsert(record: &LxAppRecord) -> Result<(), lingxia_error::Error> {
     change(
         &record.lxappid,
         record.release_type,
-        Change::Install(record),
+        Change::Install(record, None),
     )
+}
+
+pub(crate) fn activate(
+    record: &LxAppRecord,
+    staged: &PendingUpdateRecord,
+) -> Result<(), lingxia_error::Error> {
+    change(
+        &record.lxappid,
+        record.release_type,
+        Change::Install(record, Some(staged)),
+    )?;
+    let _ = fs::remove_file(&staged.zip_path);
+    Ok(())
 }
 
 pub(crate) fn before_execution(
