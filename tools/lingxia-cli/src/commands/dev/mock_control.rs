@@ -605,13 +605,20 @@ fn install(session: &dyn Session, scenario: &Scenario, appid: Option<&str>) -> A
             network::SCENARIO_USE,
             Some(host_args(scenario, appid, true)),
         )
-        .map_err(|err| ControlError {
-            message: if unconfirmed(&err) || err.code == RUNTIME_UNAVAILABLE {
-                format!("{source} was not installed: {}", err.message)
+        .map_err(|err| {
+            if unconfirmed(&err) || err.code == RUNTIME_UNAVAILABLE {
+                ControlError {
+                    message: format!("{source} was not installed: {}", err.message),
+                    ..err
+                }
             } else {
-                format!("{source} is not a valid scenario: {}", err.message)
-            },
-            ..err
+                // Dry-run rejection precedes pause and cannot have replaced the active rules.
+                ControlError {
+                    code: "invalid_scenario".into(),
+                    message: format!("{source} is not a valid scenario: {}", err.message),
+                    ..err
+                }
+            }
         })?;
     let appid = Some(
         checked["target"]["appid"]

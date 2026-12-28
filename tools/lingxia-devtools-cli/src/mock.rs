@@ -319,8 +319,15 @@ pub(crate) fn watch(
         // with an uncertain outcome invalidates our last confirmed preview.
         if installed.is_ok() {
             applied = next;
-        } else if next.is_some() && installed.as_ref().is_err_and(|err| !refused_for_now(err)) {
-            applied = None;
+        } else if next.is_some()
+            && let Err(err) = &installed
+        {
+            let kept = err.downcast_ref::<CommandError>().is_some_and(|e| {
+                matches!(e.code.as_str(), "invalid_scenario" | "scenario_rejected")
+            });
+            if !kept && !refused_for_now(err) {
+                applied = None;
+            }
         }
         // This save is still owed.
         let refused = installed.as_ref().is_err_and(refused_for_now);
@@ -1298,7 +1305,7 @@ mod tests {
         let path = dir.path().join("wifi.json");
         std::fs::write(&path, WIFI).unwrap();
         // What each look finds, and how the session answers an install then.
-        let steps: [(Option<String>, Option<&str>); 14] = [
+        let steps: [(Option<String>, Option<&str>); 18] = [
             (Some(format!("  {WIFI}")), None),
             (Some(WIFI.replace("\"B\"", "\"B2\"")), None),
             // Unchanged: nothing to do.
@@ -1307,6 +1314,11 @@ mod tests {
             (None, None),
             // Repairing JSON without changing b must preserve its consumed rules.
             (Some(format!("  {}", WIFI.replace("\"B\"", "\"B2\""))), None),
+            // Validation and companion rejection both leave B2 installed.
+            (Some(WIFI.into()), Some("invalid_scenario")),
+            (Some(WIFI.replace("\"B\"", "\"B2\"")), None),
+            (Some(WIFI.into()), Some("scenario_rejected")),
+            (Some(WIFI.replace("\"B\"", "\"B2\"")), None),
             // A run is active: reported once, tried again, then installed.
             (
                 Some(WIFI.replace("\"B\"", "\"B3\"")),
@@ -1367,6 +1379,8 @@ mod tests {
                 [
                     WatchEvent::Installed(_),
                     WatchEvent::Rejected(broken),
+                    WatchEvent::Rejected(_),
+                    WatchEvent::Rejected(_),
                     WatchEvent::Waiting(_),
                     WatchEvent::Installed(_),
                     WatchEvent::Rejected(_),
