@@ -103,7 +103,7 @@ struct LaunchReveal {
     cover: Option<String>,
     /// Page instance of a cover opened before the first window was about to show.
     early_cover: Option<String>,
-    /// Home page instances that rendered while the face stayed up.
+    /// Home or cover instances that rendered while the face stayed up.
     rendered: std::collections::HashSet<String>,
 }
 
@@ -124,7 +124,14 @@ impl LaunchReveal {
         self.holding
     }
 
-    /// A home page rendered; true when the face should lift now.
+    fn rendered_cover(&mut self, id: &str) -> bool {
+        if self.early_cover.as_deref() == Some(id) {
+            self.rendered.insert(id.to_string());
+        }
+        self.cover.as_deref() == Some(id)
+    }
+
+    /// A home page or the cover rendered; true when the face should lift now.
     fn rendered(&mut self, page_instance_id: &str, gate: impl FnOnce() -> bool) -> bool {
         self.rendered.insert(page_instance_id.to_string());
         if let Some(cover) = self.cover.as_deref() {
@@ -279,12 +286,16 @@ pub fn home_failed_to_render(page: &PageInstance) {
 }
 
 fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
-    if lingxia_host_config::home_app_id() != Some(appid)
-        || HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+    let home = lingxia_host_config::home_app_id() == Some(appid);
+    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+        || !home && !lxapp::is_registered_owner(appid)
     {
         return;
     }
     with_launch_reveal(|state| {
+        if !home {
+            return state.rendered_cover(page_instance_id);
+        }
         state.rendered(page_instance_id, || {
             // Without a launch face this signal shows the first window, which must not wait on
             // a page that renders inside it; a desktop asked before showing it.
@@ -4356,6 +4367,23 @@ mod tests {
         let mut free = LaunchReveal::default();
         assert!(!free.hold_window(false, || false));
         assert!(free.rendered("home-1", || panic!("asked twice")));
+    }
+
+    #[test]
+    fn only_the_windowless_owners_cover_can_reveal_the_first_window() {
+        let mut held = LaunchReveal::default();
+        assert!(held.hold_window(true, || false));
+        assert!(!held.rendered_cover("sheet"));
+        assert!(!held.bind_cover("cover"));
+        assert!(!held.release_cover("cover"));
+        assert!(held.rendered("home", || unreachable!()));
+
+        let mut early = LaunchReveal {
+            early_cover: Some("cover".into()),
+            ..LaunchReveal::default()
+        };
+        assert!(!early.rendered_cover("cover"));
+        assert!(!early.hold_window(true, || unreachable!()));
     }
 
     #[test]

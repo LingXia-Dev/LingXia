@@ -192,8 +192,8 @@ export interface Automation {
   /** Native terminal workspace state and pane actions. Requires `host`. */
   readonly terminal: TerminalDriver;
   /**
-   * Pages of the home lxapp's plugins, opened as host native code opens them.
-   * Requires `automation` from home's own Logic, `host` from any other lxapp.
+   * Plugin pages opened as host native code opens them. Requires `automation` from the
+   * lxapp that declares the plugin, `host` from any other.
    */
   readonly plugin: PluginDriver;
 }
@@ -502,9 +502,9 @@ export interface NativePluginOpenOptions {
  * itself, or the end of the JS context that opened it.
  */
 export interface NativePluginPageHandle<Result = unknown> {
-  /** The home lxapp hosting the page. */
+  /** The lxapp hosting the page. */
   readonly appId: string;
-  /** The page's instance id in the home lxapp: the `page` target of its page driver. */
+  /** The page's instance id in that lxapp: the `page` target of its page driver. */
   readonly instanceId: string;
   /**
    * Settles once as `lx.plugin.open` does: `{ status: 'ok', value }` with what the
@@ -520,7 +520,7 @@ export interface NativePluginPageHandle<Result = unknown> {
   close(): Promise<void>;
 }
 
-/** Opens home-declared plugin pages the way host native code does (cover, sheet, drawer). */
+/** Opens plugin pages the way host native code does (cover, sheet, drawer). */
 export interface PluginDriver {
   /**
    * Open a page of plugin `pluginId` (declared by the home lxapp) over
@@ -529,7 +529,7 @@ export interface PluginDriver {
    * @throws {E_INVALID_ARG} `options` are malformed.
    * @throws {E_NOT_FOUND} The plugin is not declared, or has no such page.
    * @throws {E_INVALID_STATE} A page of the plugin is already open.
-   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` or `host` privilege it needs.
    */
   openNative<Result = unknown>(
     pluginId: string,
@@ -559,7 +559,7 @@ export interface PluginDriver {
    * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
    * @throws {E_INVALID_STATE} No native plugin page is open.
    * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
-   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` or `host` privilege it needs.
    */
   grantWebDocument(url: string | URL, options: WebDocumentOptions): GrantedWebDocument;
 }

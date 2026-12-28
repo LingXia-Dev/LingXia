@@ -223,7 +223,10 @@ impl LxApp {
         named_by: PageNamedBy,
     ) -> String {
         let current_session = self.session_id();
-        if session_id != current_session || self.session.is_cancelled() {
+        if session_id != current_session
+            || self.session.is_cancelled()
+            || lxapp::is_registered_owner(&self.appid)
+        {
             self.open_settled();
             return String::new();
         }

@@ -1174,6 +1174,9 @@ impl WindowSurfaceController {
         edge: &str,
         root_main: lingxia_surface::Surface,
     ) {
+        if is_registered_owner(&root_main.id) || content.app_id().is_some_and(is_registered_owner) {
+            return;
+        }
         let node = host_aside_node(surface_id, content, edge);
         {
             let mut manager = self.manager.lock().unwrap();
@@ -1635,7 +1638,7 @@ impl WindowSurfaceController {
             let mut manager = self.manager.lock().unwrap();
             let before = manager.presentation_plan();
             let mut seeded = false;
-            if manager.graph().mains().is_empty() {
+            if manager.graph().mains().is_empty() && !is_registered_owner(&root_main.id) {
                 manager.open(root_main);
                 seeded = true;
             }
@@ -2182,6 +2185,9 @@ impl HostMainSurfaceRegistration {
         ),
         lingxia_error::Error,
     > {
+        if let Some(appid) = self.content.app_id() {
+            refuse_registered_owner(appid)?;
+        }
         let id = self.id.trim().to_string();
         if id.is_empty() {
             return Err(lingxia_error::Error::invalid_arg(
@@ -2414,6 +2420,7 @@ impl LxApp {
         // chrome). It is NOT part of the main window's adaptive layout, so it
         // must bypass the per-window surface graph / reconciler entirely.
         if request.kind == SurfaceKind::Window {
+            refuse_registered_owner(&self.appid)?;
             return self.open_window_surface(id, request, interaction, chrome);
         }
 
@@ -3187,6 +3194,9 @@ impl LxApp {
     /// has not reached `on_lxapp_opened` yet: that callback reads the stack
     /// top to send the outgoing app `onHide`, then moves the stack itself.
     pub(crate) fn set_active_main_in_graph(&self) {
+        if is_registered_owner(&self.appid) {
+            return;
+        }
         let title = self.listing_name();
         window_controller(PRIMARY_WINDOW, &self.platform).set_active_main(
             &self.appid,
@@ -3227,6 +3237,9 @@ impl LxApp {
 
     /// [`Self::activate_main`] behind an open, which made this the active main already.
     pub(crate) fn activate_main_as(&self, newly_shown: bool) {
+        if is_registered_owner(&self.appid) {
+            return;
+        }
         self.platform
             .request_lxapp_main_activation(&self.appid, newly_shown);
         self.set_active_main_in_graph();
@@ -4487,11 +4500,9 @@ impl LxApp {
         };
         close(self);
         // A page the host laid over the window owns what native code opens there for any lxapp.
-        for other in crate::lxapp::list_lxapps() {
-            if other.appid != self.appid
-                && let Some(app) = crate::lxapp::try_get(&other.appid)
-            {
-                close(&app);
+        for other in surface_owners() {
+            if other.appid != self.appid {
+                close(&other);
             }
         }
     }
@@ -4783,11 +4794,19 @@ fn surface_presentation(
     }
 }
 
-fn surface_owner_appid(id: &str) -> Option<String> {
-    crate::lxapp::list_lxapps()
+// A native plugin float can belong to an lxapp absent from the switcher.
+fn surface_owners() -> impl Iterator<Item = Arc<LxApp>> {
+    list_lxapps()
         .into_iter()
-        .find(|info| crate::lxapp::try_get(&info.appid).is_some_and(|owner| owner.has_surface(id)))
         .map(|info| info.appid)
+        .chain(registered_plugin_owner_id().map(str::to_string))
+        .filter_map(|appid| try_get(&appid))
+}
+
+fn surface_owner_appid(id: &str) -> Option<String> {
+    surface_owners()
+        .find(|owner| owner.has_surface(id))
+        .map(|owner| owner.appid.clone())
 }
 
 /// The page the float `id` shows, as the owner of what opens over it.

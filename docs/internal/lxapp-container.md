@@ -94,7 +94,7 @@ flowchart LR
 - **Stack preflight**: forward navigation onto an already-open pinned tab or a full stack
   (10 pages) fails before mutating query/opener state; `redirectTo` cannot target a
   tab page; public View navigation routes require configured page names and reject raw paths.
-- **Native-opened plugin pages**: a provider opens a page of a plugin that *home* declares with
+- **Native-opened plugin pages**: a provider opens a page of a declared plugin with
   `lingxia::plugin_page::open`, as a `Cover` (the host's whole window, sidebar and title bar included, not
   user-dismissable), a `Sheet`, or a `Drawer` (a panel of fixed width at the left edge of the whole
   window, the rest of it dimmed; a press beside the panel or Escape closes it; for desktop windows).
@@ -107,13 +107,16 @@ flowchart LR
   keyboard or a screen reader: the host window (macOS `LxAppWindow.cover`, Windows
   `window_host/cover.rs`) hands the keyboard on. Its buttons, edges, minimizing and maximizing stay
   the host's. A launch waits for a `Cover`, never for a `Drawer`. The
-  page runs in home's Logic, is owned by the home lxapp (not by its top page) with an isolated
-  instance, and needs neither home on screen nor home's single `lx.plugin.open` slot. An open waits
-  for the first lxapp on screen. When that is another one (the app was started by a link or a
-  notification) and home is closed, home's Logic starts with no page and the page opens once
-  `App.onLaunch` settled; a lease keeps that Logic while the page is open. Home itself opens later, as
-  after any windowless launch. One
-  native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
+  page runs in its owner's Logic as an isolated instance, without taking the owner's
+  `lx.plugin.open` slot. Home owns it by default. A dev host may register one windowless
+  owner before creating any lxapp. The first home manifest decides whether home declares
+  that plugin and keeps ownership for the run. Otherwise the registered owner uses an
+  in-memory declaration and empty App, with the ordinary plugin installer.
+  An open waits for the first lxapp on screen. A closed owner's Logic starts with no page
+  and the page opens once `App.onLaunch` settles. The Logic stays leased and exempt from
+  preemption through the native flow. An idle windowless owner can give up its worker again.
+  A partial drain keeps the registered host's page owner. An empty keep set ends them all.
+  One native flow per plugin id; `lx.plugin.close(result)` ends the plugin's front flow as it is called:
   this one, once mounted, unless its `lx.plugin.open` flow is newer and has a surface of its own
   (Logic cannot tell which page calls). Its surface closing by any path cancels it. The newest mounted flow's page
   is in front of every lxapp, so dev page commands without a page target it; a test run ends
@@ -127,8 +130,8 @@ flowchart LR
 
 - **Logic without a page**: a host addon's `LogicLauncher` (private link symbol, handed only to
   registered addons) ensures the session, starts its worker and `App.onLaunch` under the
-  admission permit and transition lock, then waits for onLaunch outside both. It refuses home
-  and control-class sessions. A session whose Logic already runs just gets a lease; one that is
+  admission permit and transition lock, then waits for onLaunch outside both. It refuses home,
+  the reserved plugin owner and control-class sessions. A session whose Logic already runs just gets a lease; one that is
   open or was shown without live Logic is refused `E_INVALID_STATE`. On any later failure
   (onLaunch timeout, a context that failed in its worker) the launch ends the session it
   started and waits for its worker before returning.
@@ -140,7 +143,7 @@ flowchart LR
 - **Preemption**: a user open that needs a worker and finds none free ends launcher-started
   sessions (unleased first, then oldest start; leased ones go last, they are not exempt) before
   it takes its admission permit or presentation lock, and only when the open's own refusal checks
-  pass. Never the opening app or the lxapp whose Logic asked for the open. The opener's thread waits
+  pass. Never the opening app, its caller or an owner opening or serving a native plugin page. The opener's thread waits
   up to 2 s in all for a worker to come back. Each victim is re-checked under its transition and
   presentation locks and retired with no hide. With no such session the open fails `E_QUOTA` as
   before.

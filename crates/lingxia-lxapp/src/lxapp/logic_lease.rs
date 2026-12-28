@@ -308,6 +308,7 @@ impl LxApps {
             .lock()
             .is_ok_and(|stack| stack.contains(&app.appid));
         app.launcher_owned()
+            && !app.has_native_plugin_page()
             && app.status() == LxAppSessionStatus::Closed
             && app.logic_is(app.logic_context.load(Ordering::SeqCst))
             && !on_stack
@@ -390,6 +391,7 @@ impl LxApps {
         appid: &str,
         deadline: Duration,
     ) -> Result<LogicLease, lingxia_error::Error> {
+        refuse_registered_owner(appid)?;
         let refused = || {
             lingxia_error::Error::permission_denied(format!(
                 "{appid} is a host control session; its Logic cannot be launched for a lease"

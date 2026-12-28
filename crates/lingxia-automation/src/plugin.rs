@@ -1,4 +1,4 @@
-//! `plugin`: open a home-declared plugin's page the way host native code does
+//! `plugin`: open a plugin's page the way host native code does
 //! (`plugin_page::open`), so a plugin playground and device tests reach
 //! covers, sheets and drawers from JS.
 
@@ -44,13 +44,26 @@ fn open_err(err: lingxia_error::Error) -> RongJSError {
     }
 }
 
-/// Home's own Logic needs `automation`; any other lxapp opening on home needs `host`.
-fn require_open_privilege(ctx: &JSContext) -> JSResult<()> {
+fn require_open_privilege(ctx: &JSContext, plugin_id: &str) -> JSResult<()> {
+    require_as(ctx, plugin_page::owner_app_id(plugin_id).as_deref())
+}
+
+/// What reaches a plugin page without naming its plugin: as each lxapp that has one open, and as
+/// home.
+fn require_every_open(ctx: &JSContext) -> JSResult<()> {
+    for owner in plugin_page::open_owners() {
+        require_as(ctx, Some(&owner))?;
+    }
+    require_as(ctx, lxapp::automation::home_appid())
+}
+
+/// `automation` for `owner` itself, `host` for any other lxapp.
+fn require_as(ctx: &JSContext, owner: Option<&str>) -> JSResult<()> {
     if let Some(authority) = host_automation_authority(ctx) {
         return authority.check();
     }
     let caller = LxApp::from_ctx(ctx)?;
-    let privilege = if lxapp::automation::home_appid() == Some(caller.appid.as_str()) {
+    let privilege = if owner == Some(caller.appid.as_str()) {
         PRIV_AUTOMATION
     } else {
         PRIV_HOST
@@ -257,14 +270,14 @@ impl JSPluginDriver {
     /// once done with it; its flow resolves canceled. `false` when none is open.
     #[js_method(rename = "closeNative")]
     fn close_native(&self, ctx: JSContext, plugin_id: String) -> JSResult<bool> {
-        require_open_privilege(&ctx)?;
+        require_open_privilege(&ctx, &plugin_id)?;
         Ok(plugin_page::close(plugin_id.trim()))
     }
 
     /// End every open native plugin page, whoever opened it; answers how many were open.
     #[js_method(rename = "closeAllNative")]
     fn close_all_native(&self, ctx: JSContext) -> JSResult<u32> {
-        require_open_privilege(&ctx)?;
+        require_every_open(&ctx)?;
         Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
@@ -277,7 +290,7 @@ impl JSPluginDriver {
         url: JSValue,
         options: JSObject,
     ) -> JSResult<JSObject> {
-        require_open_privilege(&ctx)?;
+        require_as(&ctx, lxapp::automation::home_appid())?;
         let url = crate::resolve::url_text(url, "url")?;
         let callback_url = callback_url(&options)?;
         open_over_home(&ctx, url, callback_url)
@@ -292,13 +305,13 @@ impl JSPluginDriver {
         url: JSValue,
         options: JSObject,
     ) -> JSResult<JSObject> {
-        require_open_privilege(&ctx)?;
+        require_every_open(&ctx)?;
         let url = crate::resolve::url_text(url, "url")?;
         let callback_url = callback_url(&options)?;
         grant_to_front_page(&ctx, url, callback_url)
     }
 
-    /// Open a page of a plugin the home lxapp declares, as host native code would; resolves
+    /// Open a plugin page as host native code would. Resolves
     /// once the page is open.
     #[js_method(rename = "openNative")]
     async fn open_native(
@@ -307,7 +320,7 @@ impl JSPluginDriver {
         plugin_id: String,
         options: Optional<JSObject>,
     ) -> JSResult<JSObject> {
-        require_open_privilege(&ctx)?;
+        require_open_privilege(&ctx, &plugin_id)?;
         let options = match options.0 {
             Some(options) => js_object_to_json(&options)?,
             None => Value::Null,
@@ -366,7 +379,7 @@ fn opened_over(
 #[cfg(feature = "webview")]
 fn grant_to_front_page(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
     let page = lxapp::automation::front_plugin_page()
-        .and_then(|(home, id)| home.get_page_by_instance_id_str(&id))
+        .and_then(|(owner, id)| owner.get_page_by_instance_id_str(&id))
         .ok_or_else(|| {
             error::coded(
                 lingxia_error::code::INVALID_STATE,
@@ -483,13 +496,13 @@ impl JSNativePluginPageHandle {
         Err(illegal_ctor())
     }
 
-    /// The home lxapp hosting the page.
+    /// The lxapp hosting the page.
     #[js_method(getter, enumerable, rename = "appId")]
     fn app_id(&self) -> String {
         self.app_id.clone()
     }
 
-    /// The page's instance id in the home lxapp, for `page` targets of its page driver.
+    /// The page's instance id in the owning lxapp, for `page` targets of its page driver.
     #[js_method(getter, enumerable, rename = "instanceId")]
     fn instance_id(&self) -> String {
         self.instance_id.clone()

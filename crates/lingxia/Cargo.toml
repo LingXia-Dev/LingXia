@@ -213,7 +213,7 @@ required-features = ["testing", "standard", "webview"]
 
 [[test]]
 name = "plugin_page_over_link"
-required-features = ["testing", "standard", "webview"]
+required-features = ["testing", "standard", "webview", "automation", "devtool"]
 
 [[test]]
 name = "web_document_window"

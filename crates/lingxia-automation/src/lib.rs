@@ -313,8 +313,7 @@ impl JSAutomation {
         Ok(Class::lookup::<host::JSDeviceDriver>(&ctx)?.instance(host::JSDeviceDriver::new()))
     }
 
-    /// Pages of the home lxapp's plugins, opened as host native code opens them. Home's own
-    /// Logic needs `automation`, any other lxapp `host`.
+    /// Native plugin pages. The owner's Logic needs `automation`, any other lxapp `host`.
     #[js_method(getter, enumerable)]
     fn plugin(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<plugin::JSPluginDriver>(&ctx)?.instance(plugin::JSPluginDriver::new()))

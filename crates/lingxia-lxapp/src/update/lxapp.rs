@@ -245,6 +245,7 @@ impl UpdateManager {
         release_type: Channel,
         query: LxAppUpdateQuery,
     ) -> Result<Option<UpdatePackageInfo>, lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         let provider = crate::get_provider();
         let keys = lingxia_update::embedded_update_public_keys();
         if !lingxia_update::check_package_update_enabled("lxapp", &keys) {
@@ -380,6 +381,7 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
     ) -> Result<(), lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         let downloaded = match metadata::downloaded_get(lxappid, release_type)? {
             Some(rec) => rec,
             None => return Ok(()),
@@ -473,6 +475,7 @@ pub async fn ensure_first_install(
     target_appid: &str,
     release_type: Channel,
 ) -> Result<(), lingxia_error::Error> {
+    lxapp_runtime::refuse_registered_owner(target_appid)?;
     // A dev-served app id is installed once its source is registered. Instance
     // creation registers it too, but after this check would have refused it.
     // The fetch blocks, so it runs off the opener's thread.
@@ -512,6 +515,7 @@ pub async fn ensure_target_version_ready(
     release_type: Channel,
     target_version: &str,
 ) -> Result<(), lingxia_error::Error> {
+    lxapp_runtime::refuse_registered_owner(target_appid)?;
     lingxia_update::ensure_lxapp_target_version_ready(
         &BoundLxAppUpdateHost::new(
             current_lxapp.clone(),

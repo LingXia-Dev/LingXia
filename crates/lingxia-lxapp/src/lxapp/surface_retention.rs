@@ -10,7 +10,7 @@
 //! releases every other one. Platforms only execute.
 
 use super::runtime_registry::get_lxapps_manager;
-use super::{HOST_SURFACE_OWNER_APP_ID, LxAppSessionStatus};
+use super::{LxAppSessionStatus, hidden_lxapp};
 use crate::page::PageView;
 use crate::warn;
 use std::time::Instant;
@@ -87,7 +87,7 @@ fn enforce_with_limit(limit: usize) {
     };
     let mut pages = Vec::new();
     for entry in manager.lxapps.iter() {
-        if entry.key().as_str() == HOST_SURFACE_OWNER_APP_ID
+        if hidden_lxapp(entry.key())
             || !matches!(
                 entry.value().status(),
                 LxAppSessionStatus::Opened | LxAppSessionStatus::Opening

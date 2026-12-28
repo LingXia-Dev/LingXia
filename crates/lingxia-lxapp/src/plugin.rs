@@ -262,7 +262,12 @@ pub fn register_dev_plugin_source(
     plugin_id: impl Into<String>,
     dir: PathBuf,
 ) {
-    dev_overrides().insert((host_appid.into(), plugin_id.into()), dir);
+    let host_appid = host_appid.into();
+    if let Err(error) = crate::lxapp::refuse_registered_owner(&host_appid) {
+        warn!("{}", error);
+        return;
+    }
+    dev_overrides().insert((host_appid, plugin_id.into()), dir);
 }
 
 pub fn clear_dev_plugin_sources_for_app(host_appid: &str) {
@@ -270,6 +275,9 @@ pub fn clear_dev_plugin_sources_for_app(host_appid: &str) {
 }
 
 pub(crate) fn dev_plugin_source_for(host_appid: &str, plugin_id: &str) -> Option<PathBuf> {
+    if crate::lxapp::is_registered_owner(host_appid) {
+        return None;
+    }
     dev_overrides()
         .get(&(host_appid.to_string(), plugin_id.to_string()))
         .map(|entry| entry.value().clone())

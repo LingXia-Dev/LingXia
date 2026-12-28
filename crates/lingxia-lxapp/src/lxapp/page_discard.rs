@@ -7,7 +7,7 @@
 
 use super::host_class::{HostClass, host_class};
 use super::runtime_registry::{get_lxapps_manager, get_platform};
-use super::{HOST_SURFACE_OWNER_APP_ID, LxAppSessionStatus};
+use super::{LxAppSessionStatus, hidden_lxapp};
 use crate::{LxApp, debug, warn};
 use lingxia_platform::traits::prelude::*;
 use std::collections::HashSet;
@@ -102,7 +102,7 @@ pub fn enforce_page_webview_budget_with_limit(limit: usize) {
     let apps: Vec<std::sync::Arc<LxApp>> = manager
         .lxapps
         .iter()
-        .filter(|entry| entry.key().as_str() != HOST_SURFACE_OWNER_APP_ID)
+        .filter(|entry| !hidden_lxapp(entry.key()))
         .filter(|entry| {
             matches!(
                 entry.value().status(),

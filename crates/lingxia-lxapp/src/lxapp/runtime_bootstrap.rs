@@ -329,6 +329,7 @@ fn init_with_native_authority(
         spawn_cache_cleanup(runtime_arc);
         return Ok((None, terminal_authority, browser_registration_authority));
     };
+    super::refuse_registered_owner(home_app_id)?;
     let home_app_id = home_app_id.to_string();
 
     let bundled_home_version = match Version::parse(home_app_version) {

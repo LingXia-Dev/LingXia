@@ -59,9 +59,10 @@ pub fn ensure_control_surface_lxapp(
 }
 
 pub fn ensure_builtin_lxapp(appid: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
+    refuse_registered_owner(appid)?;
     let manager = super::runtime_registry::get_lxapps_manager()
         .ok_or_else(|| lingxia_error::Error::internal("LxApps manager not initialized"))?;
-    manager.ensure_builtin_lxapp(appid)
+    manager.with_builtin_lxapp(appid, std::convert::identity)
 }
 
 /// Ensure the SDK's content-less desktop surface owner exists. It provides a
@@ -122,6 +123,7 @@ pub async fn show_lxapp_in_region(
     region: LxAppOpenRegion,
     edge: Option<&str>,
 ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+    refuse_registered_owner(appid)?;
     let app = super::runtime_registry::try_get(appid)
         .ok_or_else(|| lingxia_error::Error::not_found(format!("lxapp is not active: {appid}")))?;
     match region {
@@ -228,7 +230,7 @@ pub fn list_lxapps() -> Vec<LxAppRuntimeInfo> {
     let mut apps: Vec<LxAppRuntimeInfo> = manager
         .lxapps
         .iter()
-        .filter(|entry| entry.key().as_str() != HOST_SURFACE_OWNER_APP_ID)
+        .filter(|entry| !hidden_lxapp(entry.key()))
         .map(|entry| entry.value().runtime_info())
         .collect();
     apps.sort_by(|a, b| a.appid.cmp(&b.appid));
@@ -266,6 +268,7 @@ pub fn refresh_auto_appearances() {
 }
 
 pub fn close_lxapp(appid: &str) -> Result<(), lingxia_error::Error> {
+    refuse_registered_owner(appid)?;
     let app = super::runtime_registry::try_get(appid)
         .ok_or_else(|| lingxia_error::Error::not_found(appid.to_string()))?;
     // Every host keeps its home lxapp: closing it would leave an empty host behind.
@@ -334,6 +337,7 @@ pub fn restart_lxapp(appid: &str) -> Result<(), lingxia_error::Error> {
 }
 
 pub fn uninstall_lxapp(appid: &str) -> Result<(), lingxia_error::Error> {
+    refuse_registered_owner(appid)?;
     let manager = super::runtime_registry::get_lxapps_manager()
         .ok_or_else(|| lingxia_error::Error::internal("LxApps manager not initialized"))?;
     let app = if let Some(app) = super::runtime_registry::try_get(appid) {

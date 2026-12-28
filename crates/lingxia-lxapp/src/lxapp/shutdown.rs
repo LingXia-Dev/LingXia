@@ -60,6 +60,17 @@ impl Admission {
     }
 
     pub(super) fn block(&self, preserved: HashSet<String>) -> Result<(), lingxia_error::Error> {
+        // An empty set shuts down the entire host, including any native page.
+        #[cfg(all(feature = "dev", feature = "js-appservice"))]
+        let preserved = {
+            let mut keep = preserved;
+            if !keep.is_empty()
+                && let Some(owner) = super::registered_plugin_owner_id()
+            {
+                keep.insert(owner.to_string());
+            }
+            keep
+        };
         let mut state = self.state.lock().unwrap();
         if state
             .preserved

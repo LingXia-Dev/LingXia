@@ -285,8 +285,14 @@ async fn it_opens_over_the_linked_lxapp_and_home_opens_when_that_closes() {
     for placement in [COVER, SHEET, DRAWER] {
         let _phone = starts("").await;
         opens(LINKED);
+        assert!(lxapp::plugin_page::register_owner("com.example.late", ACCOUNT, "1.0.0").is_err());
         let mut page = sign_in(placement).await.unwrap();
         let home = app(HOME);
+        assert_eq!(
+            lxapp::plugin_page::owner_app_id(ACCOUNT).as_deref(),
+            Some(HOME)
+        );
+        assert!(Arc::ptr_eq(page.host(), &home));
         assert!(!home.is_opened(), "{placement:?}");
         assert!(home.current_page().is_err(), "{placement:?}");
         assert_eq!(current(), LINKED, "{placement:?}");
@@ -598,4 +604,273 @@ async fn its_page_hears_why_it_can_open_no_other() {
     assert_eq!(refused[0], "E_INVALID_STATE");
     let why = refused[1].as_str().unwrap();
     assert!(why.contains("visible on screen"), "{why}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_project_without_the_plugin_keeps_home_during_sign_in() {
+    // Registration and home are process-wide. The other tests share an unregistered host.
+    const CHILD: &str = "LINGXIA_TEST_PLUGIN_OWNER";
+    if std::env::var_os(CHILD).is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_project_without_the_plugin_keeps_home_during_sign_in",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+
+    use lxapp::plugin_page::{close, close_all, front, owner_app_id, register_owner};
+    const OWNER: &str = "com.example.sign-in";
+    let store = lingxia::testing::TestStore::__new(__lingxia_install_routes).home(HOME);
+    lxapp::register_gpu_page_view_factory(Arc::new(Views)).unwrap();
+    assert!(register_owner(HOME, ACCOUNT, "^1.0.0").is_err());
+    assert!(register_owner(lxapp::HOST_SURFACE_OWNER_APP_ID, ACCOUNT, "^1.0.0").is_err());
+    for call in [
+        lxapp::ensure_ordinary_app_target(lxapp::RUNNER_SIGN_IN_APP_ID),
+        lxapp::uninstall_lxapp(lxapp::RUNNER_SIGN_IN_APP_ID),
+    ] {
+        assert!(call.unwrap_err().message().contains("reserved"));
+    }
+    assert!(register_owner(OWNER, "../bad", "^1.0.0").is_err());
+    assert!(register_owner(OWNER, ACCOUNT, "bad").is_err());
+    register_owner(OWNER, ACCOUNT, "^1.0.0").unwrap();
+    assert!(register_owner(LINKED, PAY, "1.0.0").is_err());
+
+    let root = tempfile::tempdir().unwrap();
+    let project = root.path().join(HOME);
+    package(&project, HOME, "globalThis.project = true;");
+    let manifest = project.join("lxapp.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&manifest).unwrap()).unwrap();
+    config["plugins"].as_object_mut().unwrap().remove("account");
+    std::fs::write(manifest, config.to_string()).unwrap();
+    lxapp::register_dev_bundle_source(HOME, &project);
+
+    let platform = store.platform();
+    let asset = |id: &str, name: &str, text: &str| {
+        platform.put_asset(format!("lxplugin/{id}/{name}"), text.as_bytes().to_vec());
+    };
+    for id in [ACCOUNT, PAY] {
+        asset(id, "lxplugin.json", &plugin(id));
+        asset(id, "pages/signin/index.js", "export {};");
+    }
+    asset(
+        PAY,
+        "logic.js",
+        &format!(r#"__registerPage("lxplugin/{PAY}/pages/signin/index.js", {{ data: {{}} }});"#),
+    );
+    asset(
+        ACCOUNT,
+        "logic.js",
+        &format!(
+            r#"__registerPage("lxplugin/{ACCOUNT}/pages/signin/index.js", {{
+                data: {{}}, actions: {{
+                    identity() {{ return [lx.app.info.appId, lx.app.info.role, !!globalThis.project]; }},
+                    finish() {{ lx.plugin.close({{ signedIn: true }}); }},
+                }},
+            }});"#
+        ),
+    );
+
+    let other = root.path().join(OWNER);
+    package(&other, OWNER, "throw new Error('wrong bundle');");
+    let forged = other.join(".dev-plugins").join(ACCOUNT);
+    write(
+        &forged,
+        &[
+            ("lxplugin.json", &plugin(ACCOUNT)),
+            ("logic.js", "throw 1;"),
+        ],
+    );
+    lxapp::register_dev_bundle_source(OWNER, &other);
+    lxapp::register_dev_plugin_source(OWNER, ACCOUNT, forged);
+    lxapp::register_builtin_asset_bundle(OWNER);
+    lxapp::register_synthetic_lxapp(OWNER);
+    assert!(!lxapp::is_dev_bundle_appid(OWNER));
+    assert!(!lxapp::is_host_bundled_lxapp(OWNER));
+    assert!(store.stage(&other).is_err());
+    assert!(lxapp::ensure_ordinary_app_target(OWNER).is_err());
+    assert!(lxapp::ensure_open_allowed(OWNER).await.is_err());
+    assert!(lxapp::ensure_builtin_lxapp(OWNER).is_err());
+    assert!(lxapp::open_lxapp(OWNER, lxapp::LxAppStartupOptions::new("")).is_err());
+    assert!(lxapp::try_get(OWNER).is_none());
+
+    opens(HOME);
+    let home = app(HOME);
+    tokio::time::timeout(Duration::from_secs(5), home.wait_launch_settled())
+        .await
+        .unwrap();
+    assert_eq!(owner_app_id(ACCOUNT).as_deref(), Some(OWNER));
+    assert_eq!(owner_app_id(PAY).as_deref(), Some(HOME));
+    assert_eq!(
+        home.eval_logic("globalThis.project".into()).await.unwrap(),
+        json!(true)
+    );
+    let release = lxapp::Channel::Release;
+    let updates = lxapp::UpdateManager::new(home.clone());
+    assert!(
+        lxapp::ensure_first_install(&home, OWNER, release)
+            .await
+            .is_err()
+    );
+    assert!(
+        lxapp::ensure_target_version_ready(&home, OWNER, release, "1.0.0")
+            .await
+            .is_err()
+    );
+    assert!(lxapp::UpdateManager::install_from_assets(platform.clone(), OWNER, "1.0.0").is_err());
+    let refused = updates
+        .apply_update_archive(OWNER, release, "1.0.0", &other)
+        .unwrap_err();
+    assert!(refused.message().contains("reserved"));
+
+    let shows = platform.calls_to("show_lxapp").len();
+    use std::sync::atomic::Ordering;
+    plugin_views::HELD.store(true, Ordering::SeqCst);
+    let opening = tokio::spawn(sign_in(COVER));
+    until("the owner starts", async || lxapp::try_get(OWNER)).await;
+    until("the flow begins", async || front()).await;
+    assert!(!store.preempt(OWNER));
+    plugin_views::HELD.store(false, Ordering::SeqCst);
+    let mut page = opening.await.unwrap().unwrap();
+    let owner = app(OWNER);
+    assert!(Arc::ptr_eq(page.host(), &owner));
+    assert_eq!(
+        owner.app_session_class(),
+        lxapp::AppSessionClass::StandardApp
+    );
+    assert!(!owner.is_home_lxapp && !owner.is_opened() && !owner.is_shown());
+    assert!(owner.current_page().is_err());
+    assert!(owner.runtime_info().page_entries.is_empty());
+    assert_ne!(owner.runtime_info().data_dir, home.runtime_info().data_dir);
+    assert_eq!(platform.calls_to("show_lxapp").len(), shows);
+    assert!(!lxapp::mark_lxapp_active(OWNER));
+    owner.set_active_main();
+    reports(OWNER, "");
+    assert_eq!(current(), HOME);
+    assert!(lxapp::list_lxapps().iter().all(|app| app.appid != OWNER));
+    assert_eq!(front().unwrap().1, page.page_instance_id());
+    let identity = json!([OWNER, "guest", false]);
+    assert_eq!(
+        calls(page.page_instance_id(), "identity").await,
+        Ok(identity.clone())
+    );
+    let push = r#"__lingxiaNative.invoke("push.register").then(() => "in", error => error.code)"#;
+    assert_eq!(
+        owner.eval_logic(push.into()).await.unwrap(),
+        json!("E_NOT_FOUND")
+    );
+    owner.adopt_dev_bundle(&other);
+    assert!(owner.reload_dev_plugin(ACCOUNT).is_err());
+    assert!(owner.restart().is_err());
+    assert!(lxapp::ensure_lxapp(OWNER, release).is_err());
+    assert!(
+        lxapp::ensure_lxapp_ready(OWNER, lxapp::Channel::Draft)
+            .await
+            .is_err()
+    );
+    assert!(
+        lxapp::show_lxapp_in_region(None, OWNER, lxapp::LxAppOpenRegion::Main, None)
+            .await
+            .is_err()
+    );
+    assert!(lxapp::uninstall_lxapp(OWNER).is_err());
+    assert!(lxapp::terminate_lxapp(OWNER).is_err());
+    assert!(lxapp::close_lxapp(OWNER).is_err());
+
+    {
+        home.run_in_logic(Box::new(|ctx| {
+            lingxia_automation::init_automation_context(&ctx).unwrap();
+        }))
+        .unwrap();
+        for (call, needed) in [
+            ("closeAllNative()".to_string(), "host_privilege_required"),
+            (
+                format!("closeNative('{ACCOUNT}')"),
+                "host_privilege_required",
+            ),
+            (
+                format!("closeNative('{PAY}')"),
+                "automation_privilege_required",
+            ),
+        ] {
+            let attempt = format!(
+                "(() => {{ try {{ return lx.automation().plugin.{call}; }} \
+                 catch (error) {{ return error.message; }} }})()"
+            );
+            let denied = home.eval_logic(attempt).await.unwrap();
+            assert!(
+                denied.as_str().unwrap().contains(needed),
+                "{call}: {denied}"
+            );
+        }
+    }
+
+    // The project's other plugin is still its own, beside the open sign-in.
+    {
+        let opening = || lxapp::plugin_page::open(PluginPageRequest::new(PAY), SHEET);
+        let mut pay = opening().await.unwrap();
+        assert!(Arc::ptr_eq(pay.host(), &home));
+        let (host, instance) = front().unwrap();
+        assert!(Arc::ptr_eq(&host, &home));
+        assert_eq!(instance, pay.page_instance_id());
+        assert!(close(PAY));
+        assert_eq!(pay.wait().await, PluginPageResult::Canceled);
+        assert_eq!(front().unwrap().1, page.page_instance_id());
+    }
+
+    // Home and the owner hold two of the four workers. Fill the rest.
+    for id in [LINKED, "com.example.second", "com.example.third"] {
+        let dir = root.path().join(id);
+        package(&dir, id, "");
+        lxapp::register_dev_bundle_source(id, dir);
+    }
+    store.start_logic(LINKED).unwrap();
+    store.start_logic("com.example.second").unwrap();
+    let full = lxapp::open_lxapp("com.example.third", lxapp::LxAppStartupOptions::new(""));
+    assert_eq!(full.err().unwrap().code(), "E_QUOTA");
+    assert!(!store.preempt(OWNER));
+
+    lxapp::block_lxapp_admission(vec![HOME.into()]).unwrap();
+    lxapp::drain_lxapps().unwrap().await.unwrap();
+    assert!(lxapp::try_get(LINKED).is_none());
+    assert_eq!(current(), HOME);
+    assert_eq!(
+        calls(page.page_instance_id(), "identity").await,
+        Ok(identity)
+    );
+    calls(page.page_instance_id(), "finish").await.unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(5), page.wait())
+        .await
+        .unwrap();
+    assert_eq!(result, PluginPageResult::Ok(json!({ "signedIn": true })));
+    drop(page);
+    assert!(store.preempt(OWNER));
+    assert!(store.make_live(LINKED).is_err());
+    let mut next = sign_in(SHEET).await.unwrap();
+    assert_ne!(next.host().session_id(), owner.session_id());
+    assert!(close(ACCOUNT));
+    assert_eq!(next.wait().await, PluginPageResult::Canceled);
+    drop(next);
+    let _last = sign_in(DRAWER).await.unwrap();
+    let _pay = lxapp::plugin_page::open(PluginPageRequest::new(PAY), SHEET)
+        .await
+        .unwrap();
+    assert_eq!(close_all(), 2);
+    assert!(front().is_none());
+    assert!(store.make_live(LINKED).is_err());
+    lxapp::resume_lxapp_admission().unwrap();
+    let mut ending = sign_in(COVER).await.unwrap();
+    lxapp::shutdown_lxapps_except(Vec::new())
+        .unwrap()
+        .await
+        .unwrap();
+    assert!(lxapp::try_get(OWNER).is_none());
+    let result = tokio::time::timeout(Duration::from_secs(5), ending.wait())
+        .await
+        .unwrap();
+    assert_eq!(result, PluginPageResult::Canceled);
 }

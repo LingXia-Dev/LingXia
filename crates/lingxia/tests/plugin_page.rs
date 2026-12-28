@@ -38,6 +38,8 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
     let open = OPEN.get_or_init(async || {
         let store = STORE.get_or_init(|| {
             let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
+            #[cfg(feature = "devtool")]
+            lxapp::plugin_page::register_owner("com.example.unused", ACCOUNT, "^2.0.0").unwrap();
             lxapp::register_gpu_page_view_factory(Arc::new(Views)).unwrap();
             store
         });
@@ -192,6 +194,12 @@ fn float(app: &lingxia::LxApp) -> Option<String> {
 async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     let app = home().await;
     let mut sign_in = opens_sign_in().await;
+    assert_eq!(
+        lxapp::plugin_page::owner_app_id(ACCOUNT).as_deref(),
+        Some(HOME)
+    );
+    assert!(Arc::ptr_eq(sign_in.host(), &app));
+    assert!(lxapp::try_get("com.example.unused").is_none());
     let id = sign_in.page_instance_id().to_string();
     hears_its_open(&app).await;
     let visit = sign_in.page();
