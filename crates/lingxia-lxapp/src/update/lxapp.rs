@@ -33,7 +33,7 @@ fn emit_update_failed_event(
 
 #[derive(Clone)]
 struct BoundLxAppUpdateHost {
-    context_lxapp: Arc<lxapp_runtime::LxApp>,
+    platform: Arc<Platform>,
     target_appid: String,
     release_type: Channel,
     current_version_hint: Option<String>,
@@ -49,7 +49,7 @@ impl BoundLxAppUpdateHost {
         current_version_hint: Option<String>,
     ) -> Self {
         Self {
-            context_lxapp,
+            platform: context_lxapp.platform.clone(),
             target_appid,
             release_type,
             current_version_hint,
@@ -58,7 +58,7 @@ impl BoundLxAppUpdateHost {
     }
 
     fn manager(&self) -> UpdateManager {
-        UpdateManager::new(self.context_lxapp.clone())
+        UpdateManager::for_platform(self.platform.clone())
     }
 }
 
@@ -196,7 +196,10 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
     fn is_bundled_available(&self) -> bool {
         // Host assets belong to release; an explicit draft must come from its feed.
         self.release_type == Channel::Release
-            && bundled_lxapp_available(&self.context_lxapp, &self.target_appid)
+            && self
+                .platform
+                .read_asset(&format!("{}/lxapp.json", self.target_appid))
+                .is_ok()
     }
 
     fn register_builtin_bundle(&self) -> Result<(), UpdateError> {
@@ -214,6 +217,26 @@ impl LxAppUpdateHost for BoundLxAppUpdateHost {
 }
 
 impl UpdateManager {
+    /// Stage a replacement via the ordinary signed update path even when setup
+    /// failed before a session could be registered. Activation waits for open.
+    pub(crate) fn repair_on_next_open(
+        platform: Arc<Platform>,
+        appid: &str,
+        channel: Channel,
+        version: Option<String>,
+    ) {
+        if !lxapp_runtime::is_ota_managed_appid(appid) || !crate::provider::has_update_provider() {
+            return;
+        }
+        let host = BoundLxAppUpdateHost {
+            platform,
+            target_appid: appid.to_owned(),
+            release_type: channel,
+            current_version_hint: version.clone(),
+        };
+        lingxia_update::spawn_lxapp_background_update_check(host, version);
+    }
+
     pub(super) fn spawn_background_update_check_internal(
         context_lxapp: Arc<lxapp_runtime::LxApp>,
         target_appid: String,
@@ -531,11 +554,6 @@ pub async fn ensure_first_install(
                 .into_inner()
                 .unwrap_or_else(|| error.into())
         })
-}
-
-fn bundled_lxapp_available(current_lxapp: &Arc<lxapp_runtime::LxApp>, target_appid: &str) -> bool {
-    let manifest = format!("{target_appid}/lxapp.json");
-    current_lxapp.platform.read_asset(&manifest).is_ok()
 }
 
 /// Ensure a specific target version package is prepared before opening.

@@ -3240,6 +3240,14 @@ impl LxApp {
             AppSessionClass::StandardApp,
         );
         app.setup().inspect_err(|e| {
+            if app.is_ota_managed() {
+                UpdateManager::repair_on_next_open(
+                    app.platform.clone(),
+                    &app.appid,
+                    app.release_type,
+                    None,
+                );
+            }
             error!("Setup failed: {}", e).with_appid(&app.appid);
         })?;
         Ok(app)
@@ -3264,6 +3272,14 @@ impl LxApp {
         app.is_home_lxapp = true;
 
         app.setup().inspect_err(|e| {
+            if app.is_ota_managed() {
+                UpdateManager::repair_on_next_open(
+                    app.platform.clone(),
+                    &app.appid,
+                    app.release_type,
+                    None,
+                );
+            }
             error!("Setup failed for home app: {}", e).with_appid(&app.appid);
         })?;
         app.state.lock().unwrap().startup_options.path = app.config().get_initial_route();
@@ -3552,9 +3568,12 @@ impl LxApp {
         let config = LxAppConfig::from_value(app_json)
             .map_err(|e| crate::error::app_incompatible(format!("lxapp.json: {}", e)))?;
 
-        // An absent `appId` is not a claim to be another app, and failing
-        // the load would leave an installed package with no way back: the
-        // instance never comes up, so the update that replaces it never runs.
+        lingxia_update::ensure_package_line_readable(
+            config.minRuntime.as_deref(),
+            &self.appid,
+            &config.version,
+        )
+        .map_err(lingxia_error::Error::from)?;
         if !config.appId.is_empty() && config.appId != self.appid {
             return Err(lingxia_error::Error::invalid_data(format!(
                 "lxapp.json appId '{}' does not match the host-selected application '{}'",
@@ -3562,16 +3581,8 @@ impl LxApp {
             )));
         }
 
-        // Install refuses a downloaded package below its floor, so reaching
-        // here means a bundled or already-committed one: refusing the load
-        // would leave no instance to run the update that replaces it.
-        if let Err(error) = config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)
-        {
-            error!("Loading despite runtime floor: {}", error).with_appid(self.appid.clone());
-        }
-        if let Err(error) = config.ensure_extensions_linked(&self.appid) {
-            error!("Loading despite native extensions: {}", error).with_appid(self.appid.clone());
-        }
+        config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)?;
+        config.ensure_extensions_linked(&self.appid)?;
 
         let mut tabbar = config
             .tabBar

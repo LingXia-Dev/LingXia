@@ -27,8 +27,7 @@ pub use self::lxapp::{
 /// Coordinates update preparation, download, and installation for LxApps.
 #[derive(Clone)]
 pub struct UpdateManager {
-    /// Bound app reference used to access platform runtime (paths, fs) and app context.
-    lxapp: Arc<lxapp_runtime::LxApp>,
+    platform: Arc<Platform>,
     /// Directory where archives are downloaded before installation.
     downloads_dir: PathBuf,
 }
@@ -92,8 +91,11 @@ impl UpdateManager {
 
     /// Create a new UpdateManager bound to a specific LxApp.
     pub fn new(lxapp: Arc<lxapp_runtime::LxApp>) -> Self {
-        let downloads_dir = lxapp
-            .platform
+        Self::for_platform(lxapp.platform.clone())
+    }
+
+    fn for_platform(platform: Arc<Platform>) -> Self {
+        let downloads_dir = platform
             .app_cache_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR)
@@ -101,7 +103,7 @@ impl UpdateManager {
         let _ = fs::create_dir_all(&downloads_dir);
 
         Self {
-            lxapp,
+            platform,
             downloads_dir,
         }
     }
@@ -227,6 +229,15 @@ impl UpdateManager {
         }
         if let Err(e) = Self::copy_bundled_assets(&runtime, lxappid, &staging)
             .and_then(|()| Self::validate_installed_lxapp_manifest(&staging))
+            .and_then(|config| {
+                if !config.appId.is_empty() && config.appId != lxappid {
+                    return Err(lingxia_error::Error::invalid_data(
+                        "bundled home identity mismatch",
+                    ));
+                }
+                config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
+                config.ensure_extensions_linked(lxappid)
+            })
         {
             let _ = fs::remove_dir_all(&staging);
             return Err(e);
@@ -314,7 +325,7 @@ impl UpdateManager {
         let snapshot = staged.as_ref().and_then(|r| r.snapshot.as_ref());
 
         let (install_path, _cleanup_protection) = Self::install_archive_to_dir(
-            &self.lxapp.platform,
+            &self.platform,
             lxappid,
             release_type,
             version,
@@ -514,7 +525,6 @@ impl UpdateManager {
             }
 
             let data_dir = self
-                .lxapp
                 .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
@@ -525,7 +535,6 @@ impl UpdateManager {
             }
 
             let cache_dir = self
-                .lxapp
                 .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
@@ -536,7 +545,6 @@ impl UpdateManager {
             }
 
             let plugins_dir = self
-                .lxapp
                 .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
@@ -549,7 +557,6 @@ impl UpdateManager {
         } else {
             let fingermark = lxapp_fingermark(lxappid, release_type);
             let plugins_dir = self
-                .lxapp
                 .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
@@ -567,13 +574,12 @@ impl UpdateManager {
             .map(|rec| rec.fingermark.clone())
             .unwrap_or_else(|| lxapp_fingermark(lxappid, release_type));
         let storage_file = self
-            .lxapp
             .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(STORAGE_DIR)
             .join(format!("{fingermark}.redb"));
-        crate::file_handle_store::forget_all(&self.lxapp.platform, &storage_file);
+        crate::file_handle_store::forget_all(&self.platform, &storage_file);
         if record.is_some() && storage_file.exists() {
             let _ = fs::remove_file(&storage_file);
         }
@@ -647,7 +653,7 @@ impl UpdateManager {
             config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
             config.ensure_extensions_linked(lxappid)?;
             if let Some(snapshot) = crate::plugin::snapshot::prepare(
-                &self.lxapp.platform,
+                &self.platform,
                 lxappid,
                 release_type,
                 &dest,
@@ -658,7 +664,7 @@ impl UpdateManager {
                 return Ok(Some(snapshot));
             }
             crate::plugin::ensure_plugins_staged_for_lxapp_update(
-                &self.lxapp.platform,
+                &self.platform,
                 lxappid,
                 release_type,
                 &config.plugins,
@@ -819,6 +825,11 @@ mod tests {
             siblings.is_empty(),
             "nothing stranded beside it: {siblings:?}"
         );
+
+        let future = manifest("1.2.0").replacen('{', r#"{"minRuntime":"9999.0.0","#, 1);
+        bundle(&runtime, &appid, &future, "future");
+        assert!(UpdateManager::install_from_assets(runtime.clone(), &appid, "1.2.0").is_err());
+        assert_eq!(std::fs::read_to_string(&page).unwrap(), "v2");
 
         // A bundle that fails validation leaves the working install as it was.
         runtime.put_asset(format!("{appid}/lxapp.json"), b"{".to_vec());

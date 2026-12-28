@@ -409,12 +409,22 @@ fn init_with_native_authority(
             home_app_version,
         ) {
             error!("Failed to install home LxApp: {}", e);
-            return Err(e);
-        }
-        if let Some(hash) = &dev_bundle {
+            crate::update::UpdateManager::repair_on_next_open(
+                runtime_arc.clone(),
+                &home_app_id,
+                home_channel,
+                Some(home_app_version.to_owned()),
+            );
+            if metadata::get(&home_app_id, home_channel)?.is_none()
+                && metadata::downloaded_get(&home_app_id, home_channel)?.is_none()
+            {
+                return Err(e);
+            }
+        } else if let Some(hash) = &dev_bundle {
             let _ = fs::write(&marker, hash);
         }
-    } else {
+    }
+    if !home_is_dev_sourced && !dev_session_active {
         let has_pending_home_update = metadata::downloaded_get(&home_app_id, home_channel)
             .map(|record| record.is_some())
             .unwrap_or(false);
