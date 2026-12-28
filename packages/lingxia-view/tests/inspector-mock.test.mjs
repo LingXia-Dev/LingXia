@@ -64,7 +64,7 @@ async function inspector(tab, mock) {
 test('a press asks for exactly one change, named by its target', async () => {
   const { screen, asked, button } = await mockTab();
   for (const name of ['GET **/cart: Mock', 'native notes.list: Real', 'orders.submit: Real',
-    'Everything: Mock', 'Reset', 'Use scenario wifi', 'Reapply scenario wifi:b', 'Copy key GET **/offers',
+    'All apps: Mock', 'Reset mocks', 'Use scenario wifi', 'Reapply scenario wifi:b', 'Copy key GET **/offers',
     // Selected already.
     'GET **/cart: Real', 'native notes.list: Mock', 'Auto-reload app']) {
     screen.click(button(name));
@@ -102,10 +102,25 @@ test('nothing can be changed during a test run or another change', async () => {
   ]) {
     const { screen, button } = await mockTab(change, mock);
     assert.ok(screen.getByText(text));
-    for (const name of ['Everything: Mock', 'GET **/cart: Mock', 'Reset', 'Use scenario wifi']) {
+    for (const name of ['All apps: Mock', 'GET **/cart: Mock', 'Reset mocks', 'Use scenario wifi']) {
       assert.equal(button(name).disabled, true, name);
     }
   }
+});
+
+test('filters narrow their own lists without hiding errors or changing the selection', async () => {
+  const { screen, button, asked } = await mockTab();
+  assert.ok(screen.getByText('Mixed'));
+  screen.fill(screen.getByRole('textbox', { name: 'Filter scenarios' }), 'NET B');
+  screen.fill(screen.getByRole('textbox', { name: 'Filter handlers' }), 'notes');
+  await screen.settle();
+  assert.equal(screen.queryByRole('button', { name: 'Use scenario wifi' }), null);
+  assert.ok(button('Reapply scenario wifi:b'));
+  assert.equal(screen.queryByRole('button', { name: 'GET **/cart: Mock' }), null);
+  assert.ok(button('native notes.list: Real'));
+  assert.ok(screen.getByText('mocks/cart.ts:12: TypeError: x'));
+  assert.equal(screen.queryByText(/^HTTP calls fail/), null);
+  assert.deepEqual(asked, []);
 });
 
 test('an installed scenario distinguishes waiting for requests from partial matches', async () => {
@@ -118,7 +133,9 @@ test('an installed scenario distinguishes waiting for requests from partial matc
   scenario.rules[0].hits = 3;
   const active = await mockTab({ scenario }, { restart: true });
   assert.ok(active.screen.getByText('Rules matched: 1 of 2'));
-  assert.ok(active.screen.getByText(/Runner stays open/));
+  assert.ok(active.screen.getByText(/Scenario rules take priority/));
+  const reload = await mockTab({}, { restart: true });
+  assert.ok(reload.screen.getByText(/Runner stays open/));
   const paused = await mockTab({ scenario: { ...scenario, suspended: true } });
   assert.equal(paused.screen.queryByText(/^Rules matched/), null);
 });
@@ -131,6 +148,10 @@ test('a scenario on top shows what reached it, and a blocked network the way out
       rules: [{ index: 1, target: 'GET **/w', hits: 1 }, { index: 2, target: 'function f' }],
     },
   }, { error: 'the companion exited' });
+  assert.equal(screen.queryByText('GET **/w'), null);
+  screen.click(button('Show rules'));
+  await screen.settle();
+  assert.ok(screen.getByText('GET **/w'));
   assert.ok(screen.getByText('Answers shop before the handlers'));
   assert.ok(screen.getByText('Rules matched: 1 · 1 unknown'));
   assert.ok(screen.getByText('?×'));

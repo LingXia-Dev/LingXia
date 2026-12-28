@@ -1,5 +1,5 @@
 // The Mock tab: who answers the app's calls in this dev session, and the scenario on top.
-import { cx } from '@lingxia/view';
+import { cx, useLocal } from '@lingxia/view';
 
 type Selected = 'mock' | 'real' | 'mixed';
 
@@ -242,11 +242,13 @@ function Notice({
 function AppHandlers({
   app,
   named,
+  filtering,
   disabled,
   actions,
 }: {
   app: MockApp;
   named: boolean;
+  filtering: boolean;
   disabled: boolean;
   actions: MockActions;
 }) {
@@ -303,7 +305,7 @@ function AppHandlers({
           </text>
         </view>
       ))}
-      {app.http.length === 0 && app.rest === 'mock' && (
+      {!filtering && app.http.length === 0 && app.rest === 'mock' && (
         <text className="px-3 py-1.5 text-xs text-warning border-b border-line/50">
           HTTP calls fail: they are mocked, and no handler takes one
         </text>
@@ -360,44 +362,130 @@ function Scenarios({
   disabled: boolean;
   actions: MockActions;
 }) {
-  const active = session.scenario;
-  const counted = active?.rules.filter((rule) => typeof rule.hits === 'number') ?? [];
-  const matched = counted.filter((rule) => (rule.hits ?? 0) > 0).length;
+  const filter = useLocal('');
+  const query = filter.value.trim().toLowerCase();
+  const visible = (session.scenarios ?? []).filter(
+    (item) => !query || item.name.toLowerCase().includes(query) || item.about?.toLowerCase().includes(query),
+  );
   return (
-    <scroll className="h-2/5 sm:h-auto sm:w-80 shrink-0 border-t sm:border-t-0 sm:border-l border-line bg-surface">
-      {active && (
-        <view className="flex-col gap-1.5 px-3 py-2 bg-warning-soft border-b border-line">
-          <view className="flex-row items-center gap-2">
-            <text className="flex-1 min-w-0 text-xs font-semibold text-warning truncate">
-              {active.label}
-            </text>
-            <button
-              disabled={disabled}
-              onClick={() => void actions.clearScenario()}
-              className="px-2 py-0.5 rounded bg-surface border border-line hover:bg-neutral-soft shrink-0"
-            >
-              <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
-                Clear
+    <view className="h-2/5 sm:h-auto sm:w-80 shrink-0 flex-col border-b sm:border-b-0 sm:border-r border-line bg-surface">
+      <view className="flex-row items-center gap-2 px-3 py-1.5 border-b border-line shrink-0">
+        <text className="text-xs font-semibold text-text">Scenarios</text>
+        <input
+          aria-label="Filter scenarios"
+          placeholder="Filter scenarios"
+          value={filter.value}
+          onChange={(value) => filter.set(value)}
+          keys={{ Escape: () => filter.set('') }}
+          className="flex-1 min-w-0 h-7 px-2 rounded-md bg-canvas border border-line text-xs text-text"
+        />
+      </view>
+      <scroll className="flex-1">
+        {query && visible.length === 0 && (
+          <text className="px-3 py-2 text-xs text-muted">No matching scenarios</text>
+        )}
+        {note && <text className="px-3 py-2 text-xs text-danger select-text">{note}</text>}
+        {!note && session.scenarios?.length === 0 && (
+          <text className="px-3 py-2 text-xs text-muted">
+            None yet. Each JSON file under tests/scenarios/ is one.
+          </text>
+        )}
+        {visible.map((scenario) => (
+          <view
+            key={scenario.name}
+            className={cx(
+              'flex-row items-start gap-2 px-3 py-2 border-b border-line/50',
+              scenario.active && 'bg-accent-soft',
+            )}
+          >
+            <view className="flex-1 min-w-0 flex-col">
+              <text
+                className={cx(
+                  'font-mono text-xs break-all mb-0.5',
+                  scenario.active ? 'font-semibold text-accent' : 'text-text',
+                )}
+              >
+                {scenario.name}
               </text>
-            </button>
+              {(scenario.error || scenario.about) && (
+                <text className={cx('text-xs', scenario.error ? 'text-danger' : 'text-muted')}>
+                  {scenario.error ?? scenario.about}
+                </text>
+              )}
+            </view>
+            {!scenario.error && (
+              <button
+                aria-label={`${scenario.active ? 'Reapply' : 'Use'} scenario ${scenario.name}`}
+                disabled={disabled}
+                onClick={() => void actions.useScenario({ name: scenario.name })}
+                className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft"
+              >
+                <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
+                  {scenario.active ? 'Reapply' : 'Use'}
+                </text>
+              </button>
+            )}
           </view>
+        ))}
+      </scroll>
+    </view>
+  );
+}
+
+function ActiveScenario({
+  active,
+  disabled,
+  actions,
+}: {
+  active: NonNullable<MockSession['scenario']>;
+  disabled: boolean;
+  actions: MockActions;
+}) {
+  const expanded = useLocal(false);
+  const counted = active.rules.filter((rule) => typeof rule.hits === 'number');
+  const matched = counted.filter((rule) => (rule.hits ?? 0) > 0).length;
+  const unknown = active.rules.length - counted.length;
+  return (
+    <view className="flex-col shrink-0 border-b border-line bg-accent-soft">
+      <view className="flex-row items-center gap-2 px-3 py-1.5">
+        <view className="flex-1 min-w-0 flex-col">
+          <text className="text-xs font-semibold text-accent truncate">
+            {active.suspended ? 'Paused' : 'Active'} · {active.label}
+          </text>
           <text className="text-xs text-muted">
             {active.suspended
-              ? 'Stands aside while a test run is active'
-              : `Answers ${active.appid ?? 'the app'} before the handlers`}
-          </text>
-          {!active.suspended && counted.length > 0 && (
-            <text className="text-xs text-muted">
-              {counted.length !== active.rules.length
-                ? `Rules matched: ${matched} · ${active.rules.length - counted.length} unknown`
+              ? 'Paused during the test run'
+              : unknown > 0
+                ? `Rules matched: ${matched} · ${unknown} unknown`
                 : matched === 0
                   ? 'No matches yet. Refresh the page or repeat the action.'
                   : `Rules matched: ${matched} of ${active.rules.length}`}
-            </text>
-          )}
+          </text>
+        </view>
+        <button
+          aria-expanded={expanded.value}
+          onClick={() => expanded.set(!expanded.value)}
+          className="px-2 py-1 rounded hover:bg-neutral-soft shrink-0"
+        >
+          <text className="text-xs font-medium text-accent">{expanded.value ? 'Hide rules' : 'Show rules'}</text>
+        </button>
+        <button
+          disabled={disabled}
+          onClick={() => void actions.clearScenario()}
+          className="px-2 py-1 rounded bg-surface border border-line hover:bg-neutral-soft shrink-0"
+        >
+          <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear</text>
+        </button>
+      </view>
+      {expanded.value && (
+        <scroll className="max-h-32 bg-surface border-t border-line">
+          <text className="px-3 py-1 text-xs text-muted">
+            {active.suspended ? 'Paused' : `Answers ${active.appid ?? 'the app'} before the handlers`}
+          </text>
           {active.rules.map((rule) => (
-            <view key={String(rule.index)} className="flex-row items-start gap-2">
-              <text className="flex-1 min-w-0 font-mono text-xs text-text break-all">
+            <view key={String(rule.index)} className="flex-row items-start gap-2 px-3 py-1">
+              <text className="font-mono text-xs text-faint">{rule.index}</text>
+              <text className="flex-1 min-w-0 font-mono text-xs text-text select-text break-all">
                 {rule.target}
               </text>
               <text className="shrink-0 font-mono text-xs text-muted tabular-nums">
@@ -406,56 +494,16 @@ function Scenarios({
               </text>
             </view>
           ))}
-        </view>
+        </scroll>
       )}
-      <view className="flex-row items-center px-3 h-7 border-b border-line">
-        <text className="text-xs font-semibold text-muted">Scenarios</text>
-      </view>
-      {note && <text className="px-3 py-2 text-xs text-danger select-text">{note}</text>}
-      {!note && session.scenarios?.length === 0 && (
-        <text className="px-3 py-2 text-xs text-muted">
-          None yet. Each JSON file under tests/scenarios/ is one.
-        </text>
-      )}
-      {(session.scenarios ?? []).map((scenario) => (
-        <view
-          key={scenario.name}
-          className="flex-row items-center gap-2 px-3 py-1.5 border-b border-line/50"
-        >
-          <view className="flex-1 min-w-0 flex-col">
-            <text
-              className={cx(
-                'font-mono text-xs break-all',
-                scenario.active ? 'font-semibold text-accent' : 'text-text',
-              )}
-            >
-              {scenario.name}
-            </text>
-            {(scenario.error || scenario.about) && (
-              <text className={cx('text-xs', scenario.error ? 'text-danger' : 'text-muted')}>
-                {scenario.error ?? scenario.about}
-              </text>
-            )}
-          </view>
-          {!scenario.error && (
-            <button
-              aria-label={`${scenario.active ? 'Reapply' : 'Use'} scenario ${scenario.name}`}
-              disabled={disabled}
-              onClick={() => void actions.useScenario({ name: scenario.name })}
-              className="px-2 py-0.5 rounded border shrink-0 bg-surface-raised border-line hover:bg-neutral-soft"
-            >
-              <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
-                {scenario.active ? 'Reapply' : 'Use'}
-              </text>
-            </button>
-          )}
-        </view>
-      ))}
-    </scroll>
+    </view>
   );
 }
 
 export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActions }) {
+  const filter = useLocal('');
+  const query = filter.value.trim().toLowerCase();
+  const matches = (row: MockRow) => row.key.toLowerCase().includes(query);
   const session = mock.session;
   // Stays when the session is gone: what failed may be why.
   const failure = mock.error && (
@@ -485,22 +533,16 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
   return (
     <view className="flex-1 flex-col overflow-hidden">
       <view className="flex-row flex-wrap items-center gap-2 px-3 py-1.5 bg-surface-raised border-b border-line shrink-0">
-        <text className="text-xs font-medium text-muted">Everything</text>
+        <text className="text-xs font-medium text-muted">All apps</text>
         <Sides
-          label="Everything"
+          label="All apps"
           selected={session.whole}
           disabled={disabled}
           onSelect={(mode) => void actions.selectMock({ mode })}
         />
-        <button
-          disabled={disabled}
-          onClick={() => void actions.resetMocks()}
-          className="px-2 py-1 rounded bg-surface border border-line hover:bg-neutral-soft"
-        >
-          <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
-            Reset
-          </text>
-        </button>
+        {session.whole === 'mixed' && (
+          <text className="text-xs font-semibold text-accent">Mixed</text>
+        )}
         <text className="flex-1 min-w-40 text-xs text-muted truncate">
           {mock.pending
             ? `${mock.pending}…`
@@ -508,9 +550,11 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
               ? 'Another change is in progress…'
               : mock.stale
                 ? 'Reading the selection…'
-                : mock.restart
-                  ? 'Reload the lxapp after changes. Runner stays open.'
-                  : 'Changes apply to new requests across the session.'}
+                : session.scenario && !session.scenario.suspended
+                  ? 'Scenario rules take priority over Mock and Real.'
+                  : mock.restart
+                    ? 'Reload the lxapp after changes. Runner stays open.'
+                    : 'Changes apply to new requests.'}
         </text>
         <button
           onClick={() => void actions.setMockRestart({ restart: !mock.restart })}
@@ -524,6 +568,15 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
         >
           <text className={cx('text-xs font-medium', mock.restart ? 'text-accent' : 'text-muted')}>
             Auto-reload app
+          </text>
+        </button>
+        <button
+          disabled={disabled}
+          onClick={() => void actions.resetMocks()}
+          className="px-2 py-1 rounded bg-surface border border-line hover:bg-neutral-soft"
+        >
+          <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>
+            Reset mocks
           </text>
         </button>
       </view>
@@ -568,35 +621,65 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
       )}
 
       <view className="flex-1 flex-col sm:flex-row overflow-hidden">
-        <scroll className="flex-1 bg-canvas">
-          {empty && session.loadErrors.length === 0 && (
-            <view className="flex-col gap-1 px-3 py-3 border-b border-line">
-              <text className="text-xs font-medium text-muted">No mock handlers are loaded</text>
-              <text className="text-xs text-muted">
-                {session.rest === 'mock' ? 'HTTP calls fail while they are mocked. ' : ''}
-                Add mocks/index.ts to the lxapp; it loads without a restart.
-              </text>
-            </view>
-          )}
-          {session.apps.map((app) => (
-            <AppHandlers
-              key={app.appid}
-              app={app}
-              named={session.apps.length > 1}
-              disabled={disabled}
-              actions={actions}
-            />
-          ))}
-          {session.functions && (
-            <Functions functions={session.functions} disabled={disabled} actions={actions} />
-          )}
-        </scroll>
         <Scenarios
           session={session}
           note={mock.scenariosNote}
           disabled={disabled}
           actions={actions}
         />
+        <view className="flex-1 min-w-0 flex-col overflow-hidden">
+          {session.scenario && (
+            <ActiveScenario
+              key={session.scenario.label}
+              active={session.scenario}
+              disabled={disabled}
+              actions={actions}
+            />
+          )}
+          <view className="flex-row items-center gap-2 px-3 py-1.5 bg-surface border-b border-line shrink-0">
+            <text className="text-xs font-semibold text-text">Handlers</text>
+            <input
+              aria-label="Filter handlers"
+              placeholder="Filter by method or key"
+              value={filter.value}
+              onChange={(value) => filter.set(value)}
+              keys={{ Escape: () => filter.set('') }}
+              className="flex-1 min-w-0 h-7 px-2 rounded-md bg-canvas border border-line text-xs text-text"
+            />
+          </view>
+          <scroll className="flex-1 bg-canvas">
+            {query && !session.apps.some((app) => app.http.some(matches) || app.native.some(matches)) &&
+              !session.functions?.rows?.some(matches) && (
+                <text className="px-3 py-2 text-xs text-muted">No matching handlers</text>
+              )}
+            {empty && session.loadErrors.length === 0 && (
+              <view className="flex-col gap-1 px-3 py-3 border-b border-line">
+                <text className="text-xs font-medium text-muted">No mock handlers are loaded</text>
+                <text className="text-xs text-muted">
+                  {session.rest === 'mock' ? 'HTTP calls fail while they are mocked. ' : ''}
+                  Add mocks/index.ts to the lxapp; it loads without a restart.
+                </text>
+              </view>
+            )}
+            {session.apps.map((app) => (
+              <AppHandlers
+                key={app.appid}
+                app={query ? { ...app, http: app.http.filter(matches), native: app.native.filter(matches) } : app}
+                filtering={!!query}
+                named={session.apps.length > 1}
+                disabled={disabled}
+                actions={actions}
+              />
+            ))}
+            {session.functions && (
+              <Functions
+                functions={query ? { ...session.functions, rows: session.functions.rows?.filter(matches) } : session.functions}
+                disabled={disabled}
+                actions={actions}
+              />
+            )}
+          </scroll>
+        </view>
       </view>
     </view>
   );
