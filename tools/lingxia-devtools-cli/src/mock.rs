@@ -305,15 +305,21 @@ pub(crate) fn watch(
         }
         let parsed = files::parse_text(path, &text);
         let next = parsed.as_ref().ok().and_then(preview);
-        if next.is_some() && next == applied && rejected.is_none() && !waiting {
+        if next.is_some() && next == applied {
+            rejected = None;
+            waiting = false;
             last = Some(text);
             continue;
         }
         let installed = parsed
             .map_err(|err| anyhow!(err))
             .and_then(|loaded| install(&loaded));
+        // A parse failure never reached the session. Only an attempted change
+        // with an uncertain outcome invalidates our last confirmed preview.
         if installed.is_ok() {
             applied = next;
+        } else if next.is_some() && installed.as_ref().is_err_and(|err| !refused_for_now(err)) {
+            applied = None;
         }
         // This save is still owed.
         let refused = installed.as_ref().is_err_and(refused_for_now);
@@ -1291,13 +1297,15 @@ mod tests {
         let path = dir.path().join("wifi.json");
         std::fs::write(&path, WIFI).unwrap();
         // What each look finds, and how the session answers an install then.
-        let steps: [(Option<String>, Option<&str>); 13] = [
+        let steps: [(Option<String>, Option<&str>); 14] = [
             (Some(format!("  {WIFI}")), None),
             (Some(WIFI.replace("\"B\"", "\"B2\"")), None),
             // Unchanged: nothing to do.
             (None, None),
             (Some("{".into()), None),
             (None, None),
+            // Repairing JSON without changing b must preserve its consumed rules.
+            (Some(format!("  {}", WIFI.replace("\"B\"", "\"B2\""))), None),
             // A run is active: reported once, tried again, then installed.
             (
                 Some(WIFI.replace("\"B\"", "\"B3\"")),
