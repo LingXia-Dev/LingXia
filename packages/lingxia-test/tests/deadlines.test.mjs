@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createWorld, installFakeHost } from "./helpers/fake-host.mjs";
 import { test as lxTest, expect } from "../dist/index.js";
+import { PageLocator } from "../dist/locator.js";
 import { reset } from "../dist/runner.js";
 
 afterEach(() => {
@@ -257,6 +258,40 @@ test("waitFor retries a page that is not ready yet", async () => {
   lxTest("waits across the transition", (t) => t.app.view.testId("sheet").waitFor({ timeout: 1_000, interval: 5 }));
 
   assert.equal((await runOne()).status, "passed");
+});
+
+function rowLocator(page) {
+  return new PageLocator(page, op => op(), (_, __, op) => op(), '[data-testid="row"]',
+    { source: "rows.ts", line: 1, column: 1 });
+}
+
+const nothing = { renderer: "gpu", total: 0, items: [] };
+const unbuilt = { renderer: "gpu", total: 1, items: [{ renderer: "gpu", visible: true, inViewport: false, enabled: false, virtual: true }] };
+const missingRow = () => Object.assign(new Error('Element not found: [data-testid="row"] (index 0)'),
+  { code: "E_NOT_FOUND", reason: "elementNotFound" });
+
+test("click looks again for a List row that a new frame moved before it was revealed", async () => {
+  const frames = [nothing, unbuilt, nothing, unbuilt];
+  const shown = { total: 1, items: [{ renderer: "gpu", visible: true, inViewport: true }] };
+  let reveals = 0, clicks = 0;
+  const row = rowLocator({
+    async query() { return frames.shift() ?? shown; },
+    async scrollTo() { if (++reveals === 1) throw missingRow(); },
+    async click() { clicks++; },
+  });
+  await row.click({ timeout: 1_000 });
+  assert.equal(reveals, 2);
+  assert.equal(clicks, 1);
+});
+
+test("a missing page is no missing row", async () => {
+  let reads = 0;
+  const row = rowLocator({
+    async query() { reads++; return unbuilt; },
+    async scrollTo() { throw Object.assign(new Error("unknown page"), { code: "E_NOT_FOUND", reason: "pageNotFound" }); },
+  });
+  await assert.rejects(row.click({ timeout: 200 }), { reason: "pageNotFound" });
+  assert.equal(reads, 1);
 });
 
 for (const action of ["click", "waitFor"]) {

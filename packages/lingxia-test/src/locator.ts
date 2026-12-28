@@ -869,7 +869,8 @@ export class PageLocator implements Locator {
             if (failure instanceof TimeoutError && refusal) failure.message += `\n${refusal.reason}`;
             if (error instanceof DispatchFailure) throw failure;
             // Reads only: a dispatch error is a DispatchFailure, never retried.
-            if (!isTransientPageError(error) && !isTransientTransportError(error)) throw failure;
+            // A new frame between finding a List row and revealing it voids where it was: look again.
+            if (!isElementRefusal(error) && !isTransientPageError(error) && !isTransientTransportError(error)) throw failure;
             // Keep an earlier native element refusal over a late query timeout.
             reason = refusal?.reason ?? transientReason(error);
             cause = refusal?.cause ?? error;
@@ -910,6 +911,7 @@ class DispatchFailure {
 
 function transientReason(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
+  if (isElementRefusal(error)) return text;
   return isTransientTransportError(error) ? `read dropped by the transport: ${text}` : `page not ready: ${text}`;
 }
 
