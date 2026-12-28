@@ -161,6 +161,8 @@ type InspectorData = {
     filtered: number;
     errorCount: number;
     warnCount: number;
+    matched: number;
+    levelCounts: Partial<Record<LogRow['level'], number>>;
     apps?: string[];
     regexError: string | null;
     rows: LogRow[];
@@ -1343,6 +1345,8 @@ export function render({ data, actions }: View) {
     filtered: 0,
     errorCount: 0,
     warnCount: 0,
+    matched: 0,
+    levelCounts: {},
     apps: [],
     regexError: null,
     rows: [],
@@ -1375,12 +1379,13 @@ export function render({ data, actions }: View) {
   const currentApp = logFilter.app ?? 'all';
   const consoleApps = con.apps ?? [];
   const showAppFilter = consoleApps.length > 1 || currentApp !== 'all';
+  const allLevels = logFilter.levels.length === LOG_LEVELS.length;
   const hasActiveLogFilter =
     Boolean(logFilter.query) ||
     logFilter.source !== 'all' ||
     currentApp !== 'all' ||
     logFilter.regex ||
-    logFilter.levels.length < LOG_LEVELS.length;
+    !allLevels;
 
   const splitRatio = data?.splitRatio ?? 0.48;
   const effectiveSplitRatio = dragRatio.value ?? splitRatio;
@@ -2196,45 +2201,40 @@ export function render({ data, actions }: View) {
             )}
 
             <view className="flex-row items-center gap-1">
+              <button
+                aria-label="All levels"
+                aria-pressed={allLevels}
+                onClick={() => void actions.setLogFilter({ levels: [] })}
+                className={cx('px-2 py-0.5 rounded', allLevels ? 'bg-accent-soft' : 'hover:bg-neutral-soft')}
+              >
+                <text className={cx('text-xs font-medium', allLevels ? 'text-accent' : 'text-muted')}>All levels</text>
+              </button>
               {LOG_LEVELS.map((lvl) => {
-                const active = logFilter.levels.includes(lvl.id);
-                const count =
-                  lvl.id === 'error'
-                    ? con.errorCount
-                    : lvl.id === 'warn'
-                      ? con.warnCount
-                      : 0;
+                const active = !allLevels && logFilter.levels.includes(lvl.id);
                 return (
                   <button
                     key={lvl.id}
-                    onClick={() => void actions.setLogFilter({ toggleLevel: lvl.id })}
+                    aria-label={lvl.label}
+                    onClick={(event) => void actions.setLogFilter(
+                      event.altKey ? { levels: [lvl.id] } : { toggleLevel: lvl.id },
+                    )}
                     aria-pressed={active}
                     className={cx(
-                      'flex-row items-center gap-1 px-2 py-0.5 rounded border',
-                      active
-                        ? 'bg-surface border-line-strong text-text'
-                        : 'bg-transparent border-transparent text-faint hover:bg-neutral-soft',
+                      'flex-row items-center gap-1 px-2 py-0.5 rounded',
+                      !active ? 'hover:bg-neutral-soft' : lvl.id === 'error' ? 'bg-danger-soft'
+                        : lvl.id === 'warn' ? 'bg-warning-soft' : 'bg-accent-soft',
                     )}
                   >
-                    <text
-                      className={cx(
-                        'text-xs font-medium',
-                        active
-                          ? lvl.id === 'error'
-                            ? 'text-danger'
-                            : lvl.id === 'warn'
-                              ? 'text-warning'
-                              : 'text-text'
-                          : 'text-faint',
-                      )}
-                    >
+                    <text className={cx(
+                      'text-xs font-medium',
+                      !active ? 'text-muted' : lvl.id === 'error' ? 'text-danger'
+                        : lvl.id === 'warn' ? 'text-warning' : 'text-accent',
+                    )}>
                       {lvl.label}
                     </text>
-                    {count > 0 && (
-                      <text className="font-mono text-xs tabular-nums text-muted">
-                        {count}
-                      </text>
-                    )}
+                    <text className="font-mono text-xs tabular-nums text-muted">
+                      {String(con.levelCounts?.[lvl.id] ?? 0)}
+                    </text>
                   </button>
                 );
               })}
@@ -2275,13 +2275,14 @@ export function render({ data, actions }: View) {
             </button>
 
             <text className="font-mono text-xs text-faint tabular-nums">
-              {con.filtered}/{con.total}
+              {con.matched}/{con.total} logs{con.filtered < con.matched ? ` · ${con.filtered} rows` : ''}
             </text>
           </view>
 
           {showLogHelp.value && (
             <view className="flex-row items-center gap-1.5 px-3 py-1.5 bg-surface-sunken border-b border-line shrink-0 flex-wrap">
               <text className="text-xs font-semibold text-muted mr-1">Click to insert:</text>
+              <text className="text-xs text-muted">Click levels to combine. Alt/Option-click to isolate one.</text>
               {LOG_FILTER_SYNTAX.map((item) => (
                 <button
                   key={item.token}

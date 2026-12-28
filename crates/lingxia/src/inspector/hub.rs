@@ -319,18 +319,39 @@ pub struct LogFilter {
     pub collapse_dups: bool,
 }
 
+impl LogFilter {
+    fn all_levels() -> Vec<String> {
+        ["error", "warn", "info", "debug", "verbose"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    pub(super) fn toggle_level(&mut self, level: &str) {
+        let all = Self::all_levels();
+        if !all.iter().any(|item| item == level) {
+            return;
+        }
+        if self.levels.len() == all.len() {
+            self.levels.clear();
+        }
+        if let Some(index) = self.levels.iter().position(|item| item == level) {
+            self.levels.remove(index);
+            if self.levels.is_empty() {
+                self.levels = all;
+            }
+        } else {
+            self.levels.push(level.to_owned());
+        }
+    }
+}
+
 impl Default for LogFilter {
     fn default() -> Self {
         Self {
             source: "all".into(),
             app: "all".into(),
-            levels: vec![
-                "error".into(),
-                "warn".into(),
-                "info".into(),
-                "debug".into(),
-                "verbose".into(),
-            ],
+            levels: Self::all_levels(),
             query: String::new(),
             regex: false,
             collapse_dups: true,
@@ -1378,6 +1399,8 @@ impl InspectorHub {
             parse_query_tokens(&log_filter.query)
         };
 
+        let mut level_counts = HashMap::<&str, usize>::new();
+        let mut matched = 0;
         let mut log_rows: Vec<Value> = Vec::new();
         let mut prev_key: Option<LogKey> = None;
 
@@ -1385,7 +1408,7 @@ impl InspectorHub {
             if regex_error.is_some() {
                 continue;
             }
-            if !matches_log_filter(
+            if !matches_log_scope(
                 entry,
                 log_filter,
                 &parsed_log_query,
@@ -1393,6 +1416,12 @@ impl InspectorHub {
             ) {
                 continue;
             }
+            // Other levels remain discoverable within the same source, app and search.
+            *level_counts.entry(&entry.level).or_default() += 1;
+            if !log_filter.levels.contains(&entry.level) {
+                continue;
+            }
+            matched += 1;
             if log_filter.collapse_dups {
                 let key = (
                     entry.source,
@@ -1425,6 +1454,8 @@ impl InspectorHub {
             "console": {
                 "total": total_logs,
                 "filtered": log_rows.len(),
+                "matched": matched,
+                "levelCounts": level_counts,
                 "errorCount": error_count,
                 "warnCount": warn_count,
                 "apps": apps,
@@ -2239,7 +2270,7 @@ fn sort_network_entries(
     });
 }
 
-fn matches_log_filter(
+fn matches_log_scope(
     entry: &LogEntry,
     filter: &LogFilter,
     tokens: &[QueryToken],
@@ -2252,9 +2283,6 @@ fn matches_log_filter(
         && !filter.app.is_empty()
         && entry.appid.as_deref() != Some(filter.app.as_str())
     {
-        return false;
-    }
-    if !filter.levels.iter().any(|lvl| lvl == &entry.level) {
         return false;
     }
     if filter.query.trim().is_empty() {
@@ -3192,6 +3220,19 @@ mod tests {
     }
 
     #[test]
+    fn console_selects_from_all_combines_levels_and_returns_to_all() {
+        let mut filter = LogFilter::default();
+        filter.toggle_level("error");
+        assert_eq!(filter.levels, ["error"]);
+        filter.toggle_level("warn");
+        assert_eq!(filter.levels, ["error", "warn"]);
+        filter.toggle_level("error");
+        assert_eq!(filter.levels, ["warn"]);
+        filter.toggle_level("warn");
+        assert_eq!(filter.levels, LogFilter::all_levels());
+    }
+
+    #[test]
     fn collapses_consecutive_duplicate_logs_and_enriches_json_and_stacks() {
         let hub = InspectorHub::new_for_test();
         let make_msg = |appid: Option<&str>, level: LogLevel, text: &str| LogMessage {
@@ -3221,6 +3262,23 @@ mod tests {
 
         let data = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), None);
         assert_eq!(data["console"]["total"], 4);
+        assert_eq!(data["console"]["matched"], 4);
+        assert_eq!(data["console"]["filtered"], 3);
+        assert_eq!(
+            data["console"]["levelCounts"],
+            json!({"info": 3, "error": 1})
+        );
+        let errors = hub.build_view_data(
+            &NetFilter::default(),
+            &LogFilter {
+                levels: vec!["error".into()],
+                ..Default::default()
+            },
+            None,
+        );
+        assert_eq!(errors["console"]["matched"], 1);
+        assert_eq!(errors["console"]["levelCounts"]["info"], 3);
+        assert_eq!(errors["console"]["rows"][0]["level"], "error");
         assert_eq!(data["console"]["errorCount"], 1);
         assert_eq!(data["console"]["apps"], json!(["demo", "subapp"]));
         let rows = data["console"]["rows"].as_array().unwrap();
@@ -3242,6 +3300,7 @@ mod tests {
             },
             None,
         );
+        assert_eq!(filtered["console"]["levelCounts"], json!({"info": 1}));
         let frows = filtered["console"]["rows"].as_array().unwrap();
         assert_eq!(frows.len(), 1);
         assert_eq!(frows[0]["json"]["role"], "admin");

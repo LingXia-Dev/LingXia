@@ -249,15 +249,7 @@ impl InspectorSession {
                     };
                 }
                 if let Some(toggle_level) = params.get("toggleLevel").and_then(Value::as_str) {
-                    if let Some(pos) = ui.log_filter.levels.iter().position(|l| l == toggle_level) {
-                        ui.log_filter.levels.remove(pos);
-                        // Never leave 0 levels selected (which would desync dimmed UI pills).
-                        if ui.log_filter.levels.is_empty() {
-                            ui.log_filter.levels = LogFilter::default().levels;
-                        }
-                    } else {
-                        ui.log_filter.levels.push(toggle_level.to_string());
-                    }
+                    ui.log_filter.toggle_level(toggle_level);
                 }
                 self.persist_prefs(&ui);
                 Ok(json!({ "ok": true }))
