@@ -114,6 +114,10 @@ impl ViewSession {
             inputs.place_entry_selection(identity, select_all, &mut self.renderer)?;
         }
         inputs.hold_keyboard(false);
+        for (handle, text) in inputs.take_committed() {
+            self.text_event(self.generation, handle, &text)?;
+            self.input_rebuild = true;
+        }
         // The editor focus moved from hears `onBlur` before this one hears `onFocus`.
         if left.as_deref() != Some(identity) {
             if let Some(left) = &left {
@@ -122,10 +126,6 @@ impl ViewSession {
             self.focus_event(identity, true, left.as_deref())?;
             // A keyboard already up does not change again: the newly focused field clears it now.
             self.reveal_input = true;
-        }
-        for (handle, text) in inputs.take_committed() {
-            self.text_event(self.generation, handle, &text)?;
-            self.input_rebuild = true;
         }
         let reply = inputs.reply(identity, self.input_rebuild);
         if self.pending_inputs.is_none() {
@@ -485,12 +485,14 @@ impl ViewSession {
         let mut rebuild = self.input_rebuild || self.key_heard;
         match (committed, inputs.handler(identity, false)) {
             (Some(text), Some(handle)) => {
+                if let Some(word) = inputs.between_compositions(identity, &self.inputs) {
+                    self.text_event(self.generation, handle, word)?;
+                }
                 if !self.input_heard(&mut inputs, identity, handle, &text)? {
                     return Err("VIEW_INPUT: unavailable input callback".into());
                 }
                 rebuild = true;
             }
-            // A composition that ended without a new text shows what the page answered to it.
             (None, _) => inputs.answered(identity, &self.inputs, None, &mut self.renderer),
             _ => {}
         }
@@ -547,7 +549,13 @@ impl ViewSession {
         handle: u64,
         text: &str,
     ) -> Result<bool, String> {
-        let Some(left) = self.text_answer(self.generation, handle, text)? else {
+        let Some(left) = self.text_answer(
+            self.generation,
+            handle,
+            text,
+            inputs.preedit_changed(identity),
+        )?
+        else {
             return Ok(false);
         };
         inputs.answered(identity, &self.inputs, left, &mut self.renderer);
@@ -780,11 +788,11 @@ impl ViewSession {
         let mut inputs = self.inputs.clone();
         inputs.blur(&mut self.renderer)?;
         inputs.hold_keyboard(true);
-        self.focus_event(identity, false, None)?;
         for (handle, text) in inputs.take_committed() {
             self.text_event(self.generation, handle, &text)?;
             self.input_rebuild = true;
         }
+        self.focus_event(identity, false, None)?;
         if self.pending_inputs.is_none() {
             self.pending_inputs = Some(self.inputs.clone());
         }

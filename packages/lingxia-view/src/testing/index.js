@@ -276,7 +276,7 @@ export async function render(page, view, options) {
     queryByTestId: id => maybe(byTestId(id), `with data-testid="${id}"`),
 
     click,
-    fill: (element, text) => wire.type(editor(element, 'fill'), text),
+    fill: (element, text, event) => wire.type(editor(element, 'fill'), text, event),
     type(element, text) {
       // One change per character, each on the value the field holds after the last.
       for (const character of text) {

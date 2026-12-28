@@ -154,7 +154,7 @@ export function CheckedOnLeave() {
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
-| `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
+| `onChange` | `((value: string, event: TextChangeEvent) => void)` |  | Keep the value as the person types. Record undo steps only when `event.composing` is false. Required with `value`. With `bind`, the optional callback runs once after the cell is updated. |
 | `onPaste` | `((event: PasteEvent) => void)` |  | Before a paste goes in, with its `text`, `html` and `files`. |
 | `onCopy` | `((event: EditorCommandEvent) => void)` |  | Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. |
 | `onCut` | `((event: EditorCommandEvent) => void)` |  | Cut; as `onCopy`, and the field then removes the selected text. |

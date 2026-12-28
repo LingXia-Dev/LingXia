@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { render } from '@lingxia/view/testing';
 import { build } from './support/build.mjs';
 import { viewAbi, viewContract } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
@@ -100,6 +101,41 @@ async function renderCompiled(root, data) {
   const view = globalThis.__lingxiaCreateView(data, env);
   return globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, view);
 }
+
+test('the guide records a composed word as one undo step', async () => {
+  const example = blocks.find(block => block.name.includes('inputs-and-forms.md') && block.source.includes('onUndo='));
+  const source = example.source.replace('import {', 'import { useEditor,')
+    .replace('return (', "const saved = useLocal(''), editor = useEditor(); return (")
+    .replace('<textarea', '<textarea ref={editor}')
+    .replace('</page>', `
+      <button onClick={() => saved.set(text.value)}>Save</button>
+      <text data-testid="saved">{saved.value}</text>
+      <button keepFocus onClick={() => editor.replaceRange(1, text.value.length, '你好')}>Replace</button>
+    </page>`);
+  await project({ ...example, source }, async root => {
+    const screen = await render(join(root, 'page.tsx'));
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    screen.type(note, 'A');
+    for (const [expected, replace] of [['A你好', false], ['Anih', false], ['A你好', true]]) {
+      screen.fill(note, 'Ani', { composing: true });
+      screen.fill(note, 'Anih', { composing: true });
+      screen.click(screen.getByRole('button', { name: 'Save' }));
+      assert.equal(screen.getByTestId('saved').text, 'Anih');
+      if (replace) screen.click(screen.getByRole('button', { name: 'Replace' }));
+      else screen.fill(note, expected);
+      assert.equal(note.value, expected);
+      screen.undo(note);
+      assert.equal(note.value, 'A');
+      screen.fill(note, 'Ani', { composing: true });
+      screen.fill(note, 'A');
+      screen.redo(note);
+      assert.equal(note.value, expected, 'cancel preserves redo');
+      screen.undo(note);
+    }
+    screen.undo(note);
+    assert.equal(note.value, '');
+  });
+});
 
 test('the guide has examples', () => assert.ok(blocks.length > 0));
 

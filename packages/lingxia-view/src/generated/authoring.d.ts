@@ -335,16 +335,28 @@ export interface Local<T> {
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
 /**
+ * The second argument of `onChange` on every input and textarea.
+ * A new value from the page ends composition without calling `onChange`.
+ * Disabling or removing a composing field also skips the final call.
+ */
+export interface TextChangeEvent extends TimeStamped {
+  /** True while an input method composes in the value. The last change reports false even if the text stays the same. */
+  readonly composing: boolean;
+}
+type Binding<T, Change> =
+  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: Change }
+  | { bind?: never; value?: T; defaultValue?: never; onChange?: Change }
+  | { bind?: never; value?: never; defaultValue: T; onChange?: Change };
+/**
  * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
- * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
- * control writes that value back. With `bind`, the field shows what `onChange` leaves in the cell, so
+ * or `defaultValue` to start it and let it keep its own. `onChange` takes the value first so
+ * a cell setter can take it directly. With `bind`, the field shows what `onChange` leaves in the cell, so
  * setting the cell back refuses the typing. With `value`, a text field keeps the typing until `value`
  * changes, since a value from Logic may come later; to refuse it, use `bind`.
  */
-export type BindingProps<T> =
-  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
-  | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void }
-  | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void };
+export type BindingProps<T> = Binding<T, (value: T) => void>;
+/** The binding forms for an `<input>` or `<textarea>`, including composition changes. */
+export type TextBindingProps = Binding<string, (value: string, event: TextChangeEvent) => void>;
 /** A two-thumb `<slider>`: `values` (or `bind` a pair) with a label per thumb. */
 export type RangeBindingProps =
   | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string];
@@ -2914,7 +2926,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** The highest value: a number for `type="number"`, a date or time string for a picker. */ max?: number | string;
   /** The interval a number snaps to. */ step?: number;
   /** On `type="date"`: days the picker grays and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
-} & BindingProps<string>;
+} & TextBindingProps;
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; `lingxia api role` says where the others go. */
 export type TextareaRole = never;
@@ -2952,7 +2964,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role" | "ref"> &
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalizes on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
-} & BindingProps<string>;
+} & TextBindingProps;
 export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text;
 /** The roles a `<checkbox>` takes; `lingxia api role` says where the others go. */
 export type CheckboxRole = never;

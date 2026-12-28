@@ -119,7 +119,7 @@ function editorMembers(cell, describe) {
       else {
         if (typeof editor.onChange !== 'function') throw Error(`VIEW_INPUT: replaceRange() on ${describe()}'s editor needs onChange beside value`);
         editor.sent = next;
-        editor.onChange(next);
+        editor.onChange(next, Object.freeze({ composing: false, timeStamp: page.eventTime ?? Date.now() }));
       }
       request(start + text.length, start + text.length, own);
     } },

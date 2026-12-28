@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type Editor, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type Editor, type ElementHandle, type TextChangeEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import type { FieldInfo, FieldSize } from '../Field/Field';
@@ -17,6 +17,7 @@ import { SpinnerMark } from '../internal/spinner';
 import { ClearButton } from '../internal/ClearButton';
 import { glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { searchFieldRecipe as r } from './SearchField.recipe';
+import { useRepeatedText } from '../internal/editing';
 import { dataOf } from '../internal/data';
 
 // What a native search input holds at its natural width: 20 characters.
@@ -146,9 +147,13 @@ export function SearchField(props: SearchFieldProps) {
   const mark = useTextGrowth(16, glyphGrowth);
   const pause = useTimer();
   // Typing waits for a pause; a submit or a clear searches at once.
-  const onText = onSearch && ((value: string, cleared: boolean) => {
-    if (cleared) { pause.cancel(); onSearch(value); } else pause.after(searchDelayMs, () => onSearch(value));
-  });
+  const isRepeated = useRepeatedText(props.bind ? props.bind.value : props.value);
+  const change = (value: string, event: TextChangeEvent) => {
+    const repeated = isRepeated(value, event);
+    props.onChange?.(value);
+    if (onSearch && !repeated) pause.after(searchDelayMs, () => onSearch(value));
+  };
+  const onClear = onSearch && (() => { pause.cancel(); onSearch(''); });
   const onSubmit = onSearch ? (value: string) => { pause.cancel(); onSearch(value); ownSubmit?.(value); } : ownSubmit;
   const spinner = loading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;
   const shared = {
@@ -168,12 +173,12 @@ export function SearchField(props: SearchFieldProps) {
     size,
     disabled,
     'data-testid': testId, ...dataOf(props),
-    ...{ lxSearch: true, lxOnText: onText },
+    ...{ lxSearch: true, lxOnClear: onClear },
   } as const;
   return (
     <view aria-busy={loading || undefined} className={cx(r.root.base, className)}>
       {filters ? <Filtered {...props} filters={filters} size={size} spinner={spinner} clearLabel={clearLabel} />
-        : props.bind ? <TextInput {...shared} bind={props.bind} onChange={props.onChange} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
+        : props.bind ? <TextInput {...shared} bind={props.bind} onChange={change} /> : <TextInput {...shared} value={props.value} onChange={change} />}
       <text aria-hidden style={mark && { paddingInlineStart: 21 + mark.width }} className={cx(r.natural.base, r.natural.size[size])}>{natural}</text>
       {/* Always mounted: a status region announces a change, not its first appearance. */}
       <text role="status" data-testid={testId && `${testId}-results`} className={cx(r.results.base, (resultsLabelHidden || resultsLabel === undefined) && r.results.hidden)}>
@@ -230,6 +235,11 @@ function Filtered(props: FilteredProps) {
   const set = (next: readonly SearchFilter[]) => { own.bind?.set(next); own.onChange?.(next); };
   const query = props.bind ? props.bind.value : props.value;
   const setQuery = (next: string) => { props.bind?.set(next); props.onChange?.(next); };
+  const isRepeated = useRepeatedText(query);
+  const typeQuery = (next: string, event: TextChangeEvent) => {
+    if (!isRepeated(next, event)) { active.set(-1); dismissed.set(false); }
+    setQuery(next);
+  };
   const id = (part: string) => (testId === undefined ? undefined : `${testId}-${part}`);
   const fieldOf = (key: string) => fields.find(each => each.id === key);
   const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
@@ -334,7 +344,7 @@ function Filtered(props: FilteredProps) {
             enterKeyHint="search"
             autoFocus={autoFocus || undefined}
             disabled={disabled}
-            onChange={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
+            onChange={typeQuery}
             onSubmit={() => onSubmit?.(query)}
             keys={{
               ArrowDown: event => { if (offered.length === 0) return; event.preventDefault(); active.set((at + 1) % offered.length); },

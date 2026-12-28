@@ -24,12 +24,13 @@ in either direction.
 `check-style.mjs` holds the published contract (`api.json`, the declarations,
 the hints, the View docs) to the house rules of the View API review: summaries,
 one doc comment per declaration, `px` as the only length word, `…Ms`
-durations, one-parameter `void` handlers, hint targets that exist. Findings that
+durations, `void` handlers, hint targets that exist. Findings that
 predate a rule sit in `style-baseline.json`; CI fails on a new one and on a
 baseline entry that no longer fires.
 
 Handler naming, checked there: `onChange`, `onChangeEnd` and `on<Prop>Change`,
-where `<prop>` is a prop of the same element, take the bare value. Every other
+where `<prop>` is a prop of the same element, take the value. Text fields also
+pass a `TextChangeEvent` to `onChange`. Every other
 `on<X>` takes one exported `<X>Event` (or `<Element><X>Event`, as
 `ImageLoadEvent`) extending `TimeStamped`. Shared types are the exceptions:
 `FocusChangeEvent`, `EditorCommandEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
@@ -222,12 +223,19 @@ same handler included: the runtime marks its `selectionRequest` with a fourth
 drops the mark, so a value from elsewhere still starts a new history; a
 controlled editor's value always comes back through `onChange`, so it keeps it.
 
+Every input and textarea passes a time-stamped `TextChangeEvent` after the value.
+`composing` follows `preedit_changed()` except on number and picker fields, which
+report only changes in value. Marking a word for suggestions alone is silent.
+Finishing as typed reports once more, before `onBlur` if leaving the field.
+A page replacement, disabling or removal ends composition silently.
+
 A bound editor is answered in the turn of its input: `dispatch` returns the text
 `onChange` left in the cell when the page set another, and `Editor::answered` puts
 it in place of the input before the platform's reply is made. The text from before
 the input restores the history from before it; any other one ends the input's own
-step. An open composition is never broken off: the answer waits in `owed`. The
-platform learns of it with the reply it takes, the one to its newest request, so
+step. During composition `owed` identifies the cell's answer so its echo
+leaves the input method alone. The final change offers the text on screen again.
+The platform learns of it with the reply it takes, the one to its newest request, so
 until then its offsets count in its own text. The editor keeps that text beside its
 own (`host`) and carries a range over to the same characters. Any other wrong offset
 is logged and its request dropped, as is a text too long for the editor. A platform

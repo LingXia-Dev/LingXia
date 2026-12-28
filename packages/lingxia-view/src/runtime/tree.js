@@ -285,13 +285,13 @@ export function reset() {
 }
 
 const accepts = (kind, value) => kind === 'number' ? typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e9
-  : kind === 'text' ? validInputText(value)
+  : kind === 'text' || kind === 'input' ? validInputText(value)
   : kind === 'paste' || kind === 'key' || kind === 'command' ? typeof value === 'string'
   : kind === 'check' || kind === 'focus' ? value === undefined || typeof value === 'boolean' : value === undefined;
 
 
 // Focus reaching or leaving an element: whether it shows, and when.
-const focusEvent = (focusVisible, timeStamp, relatedId) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+const focusEvent = (focusVisible, timeStamp, relatedId) => Object.freeze({ focusVisible: focusVisible === true, timeStamp,
   ...(typeof relatedId === 'string' ? { relatedId } : {}) });
 
 function pasteEvent(payload, timeStamp) {
@@ -299,7 +299,7 @@ function pasteEvent(payload, timeStamp) {
   return cancelable({
     text, ...(typeof html === 'string' ? { html } : {}), files: hostFiles(files), omitted: Object.freeze([...omitted]),
     selection: Object.freeze({ start: selection[0], end: selection[1] }), plain: plain === true,
-    timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+    timeStamp,
   }, 'onPaste');
 }
 
@@ -308,7 +308,7 @@ function keyEvent(payload, timeStamp) {
   const { key, selection, edge } = JSON.parse(payload);
   return cancelable({
     key, selection: Object.freeze({ start: selection[0], end: selection[1] }), ...(edge ? { edge } : {}),
-    timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+    timeStamp,
   }, `keys.${key}`);
 }
 
@@ -317,7 +317,7 @@ function commandEvent(payload, timeStamp, name) {
   const { selection } = JSON.parse(payload);
   return cancelable({
     selection: Object.freeze({ start: selection[0], end: selection[1] }),
-    timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+    timeStamp,
   }, name);
 }
 const cancelEvent = ({ kind, site }, value, timeStamp) => kind === 'paste' ? pasteEvent(value, timeStamp)
@@ -340,7 +340,11 @@ export function dispatch(handle, value, timeStamp, detail) {
   // The picker's state is not in cells.
   if (hasPicker()) page.invalidated = true;
   let cancel = null;
+  const previousTime = page.eventTime;
   try {
+    // A synchronous replaceRange inherits the event that triggered it.
+    if (typeof timeStamp !== 'number') timeStamp = Date.now();
+    page.eventTime = timeStamp;
     const epoch = actionEpochNow();
     hapticTurn(true);
     cancel = cancelEvent(entry, value, timeStamp);
@@ -348,7 +352,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
-      : cancel ? entry.callback(cancel.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
+      : entry.kind === 'input' ? entry.callback(value, Object.freeze({ composing: detail?.composing === true, timeStamp }))
+      : cancel ? entry.callback(cancel.event) : entry.callback(value, timeStamp);
     if (cancel) { cancel.state.open = false; refuseBoolean(result, where(entry), refusals[entry.kind] ?? refusals[entry.site[0]]); }
     if (written && !cancel.state.prevented && [...page.updates].some(([cell, next]) => !written.has(cell) || !Object.is(written.get(cell), next)))
       globalThis.__lingxiaWarn(`VIEW_INPUT: ${entry.site[0]} changed the page and the field ${repeats[entry.site[0]]} as well; call event.preventDefault()`);
@@ -363,7 +368,7 @@ export function dispatch(handle, value, timeStamp, detail) {
     // The host inserts the pasted text, or edits with the key or command, unless the handler prevented it.
     if (cancel) return cancel.state.prevented ? 'prevented' : true;
     // The text a bound editor is to show instead of the one it reported; marked, since it may be empty.
-    const left = entry.kind === 'text' ? editorLeft(entry.callback, value) : undefined;
+    const left = entry.kind === 'input' ? editorLeft(entry.callback, value) : undefined;
     return left === undefined ? true : `=${left}`;
   } catch (thrown) {
     const error = sited(thrown);
@@ -381,6 +386,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     for (const [cell, kept] of previous) page.updates.set(cell, kept);
     report(error);
     return ran;
+  } finally {
+    page.eventTime = previousTime;
   }
 }
 

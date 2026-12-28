@@ -167,7 +167,7 @@ export function CommandPalette({
           placeholder={placeholder}
           autoFocus={!inline}
           enterKeyHint="go"
-          onChange={text => { query.set(text); active.set(-1); report(text); }}
+          onChange={text => { if (text === query.value) return; query.set(text); active.set(-1); report(text); }}
           // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
           onFocus={() => report(query.value)}
           keys={keys}

@@ -881,10 +881,10 @@ function authoring(source, api) {
     // The open forms: a dialog takes `open` or `bind`; a popover may take neither.
     const open = element.open === 'required' ? ' & OpenProps' : element.open === 'optional' ? ' & (OpenProps | { bind?: never; open?: boolean })' : '';
     if (binding) {
-      // The binding forms are api.d.ts's `BindingProps` and `RangeBindingProps`, which name these props.
+      // The binding forms are api.d.ts's binding types, which name these props.
       if (binding.event !== 'onChange' || (binding.end && binding.end !== 'onChangeEnd') || (binding.pair && (binding.pair.values !== 'values' || binding.pair.labels !== 'thumbLabels')))
         throw Error(`schema.json: ${name}'s binding must be onChange (onChangeEnd, values, thumbLabels) as BindingProps names them`);
-      const single = `BindingProps<${binding.type}>`;
+      const single = binding.changeEvent ? 'TextBindingProps' : `BindingProps<${binding.type}>`;
       lines.push(`${props} = ${base}${open} & ${binding.pair
         ? `((${single} & { values?: never; thumbLabels?: never${binding.end ? `; onChangeEnd?: (value: ${binding.type}) => void` : ''} }) | RangeBindingProps)`
         : binding.end ? `${single} & { onChangeEnd?: (value: ${binding.type}) => void }` : single};`);

@@ -339,7 +339,7 @@ impl ViewSession {
         handle: u64,
         text: &str,
     ) -> Result<bool, String> {
-        Ok(self.text_answer(generation, handle, text)?.is_some())
+        Ok(self.text_answer(generation, handle, text, false)?.is_some())
     }
 
     /// [`Self::text_event`], with what a bound editor's `onChange` left in the cell when that
@@ -349,6 +349,7 @@ impl ViewSession {
         generation: lifecycle::CommitTicket,
         handle: u64,
         text: &str,
+        composing: bool,
     ) -> Result<Option<Option<String>>, String> {
         if !self.presented_commit(generation) || handle == 0 {
             return Ok(None);
@@ -366,7 +367,8 @@ impl ViewSession {
             uncontrolled::Proposal::Bound => false,
         };
         let encoded = serde_json::to_string(text).map_err(|e| e.to_string())?;
-        let answer = self.dispatch_payload(handle, &encoded)?;
+        let detail = composing.then_some(r#"{"composing":true}"#);
+        let answer = self.dispatch_payload(handle, &encoded, detail)?;
         Ok(answer.or(took.then_some(None)))
     }
 
@@ -400,10 +402,9 @@ impl ViewSession {
         self.boxes_due.sort_by(|a, b| a.0.cmp(&b.0));
     }
 
-    /// A frame left `onLayout`, `onSelectionChange` or `onVisibleChange` calls to make once it
-    /// lands.
+    /// A frame left callbacks to run once it lands.
     pub(crate) fn frame_events_due(&self) -> bool {
-        !self.boxes_due.is_empty() || self.inputs.selection_due() || self.visibility.due()
+        !self.boxes_due.is_empty() || self.inputs.events_due() || self.visibility.due()
     }
 
     /// A scroll moved by less than `onVisibleChange` reports at once; [`Self::settle_visibility`]
@@ -419,11 +420,12 @@ impl ViewSession {
         self.report_frame_events()
     }
 
-    /// Calls `onSelectionChange` for the focused editor's selection the frame moved or showed
-    /// elsewhere, then `onLayout` for each changed box through the element's current callback;
-    /// true when one ran.
+    /// Reports editor, visibility and layout changes through the committed frame's handles.
     pub fn report_frame_events(&mut self) -> Result<bool, String> {
         let mut ran = false;
+        for (handle, text) in self.inputs.take_committed() {
+            ran |= self.text_event(self.generation, handle, &text)?;
+        }
         for (handle, payload) in self.inputs.take_selection_changes() {
             ran |= self.text_event(self.generation, handle, &payload)?;
         }
@@ -959,7 +961,7 @@ impl ViewSession {
                 false,
             ),
         };
-        self.dispatch_payload(handle, &encoded)
+        self.dispatch_payload(handle, &encoded, None)
             .map(|answer| answer.is_some() || took)
     }
 
@@ -969,9 +971,10 @@ impl ViewSession {
         &mut self,
         handle: u64,
         encoded: &str,
+        detail: Option<&str>,
     ) -> Result<Option<Option<String>>, String> {
         self.send_loudness()?;
-        let result = self.dispatch_call(handle, Some(encoded), None, None)?;
+        let result = self.dispatch_call(handle, Some(encoded), Some(self.event_time()), detail)?;
         let answer = if result.is_string() {
             let left: String = result
                 .to_rust()

@@ -239,6 +239,9 @@ export const sharedEvents = new Map([
   ['onWheel', ['WheelInputEvent', "the web's WheelEvent has another shape"]],
 ]);
 
+// A text field keeps its value first so a cell setter can hear it directly.
+export const textChangeParameters = 'value: string, event: TextChangeEvent';
+
 // Handlers that return a value, against rules 2 and 3: the type they return, and why.
 export const handlerResults = new Map([
   ['onContext', ['CanvasContextResult', "rules 2 and 3: runs once per context and returns that context's disposer, as an effect does"]],

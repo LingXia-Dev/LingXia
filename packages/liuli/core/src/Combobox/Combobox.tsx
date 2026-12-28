@@ -176,7 +176,7 @@ function ComboboxPanel({
         size={size}
         placeholder={searchPlaceholder}
         value={query.value}
-        onChange={text => { query.set(text); onQueryChange?.(text); }}
+        onChange={text => { if (text === query.value) return; query.set(text); onQueryChange?.(text); }}
         // Return takes the first match, so a choice needs no pointer and no arrow keys.
         onSubmit={() => { if (first) onSelect(first.value); }}
         data-testid={testId && `${testId}-search`}
@@ -281,7 +281,7 @@ function ComboboxTypeahead({
           aria-required={control['aria-required']}
           value={query.value ?? chosen?.label ?? ''}
           placeholder={placeholder}
-          onChange={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
+          onChange={text => { if (text === (query.value ?? chosen?.label ?? '')) return; query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
           onFocus={() => open.set(true)}
           // Leaving with the text emptied clears the choice; anything else typed and not chosen is dropped.
           onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== null) onChange(null); close(); onBlur?.(); }}

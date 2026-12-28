@@ -182,6 +182,24 @@ test('description and info: the help text describes the field, plain or with fil
   }
 });
 
+test('finishing before a controlled value comes back does not repeat a search', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { SearchField } from '@liulidesign/core/SearchField';
+    export function render() {
+      const log = useLocal('');
+      return <page>
+        <SearchField label="Search" data-testid="q" value="" onChange={() => {}} onSearch={value => log.set(log.value + '[' + value + ']')} />
+        <text data-testid="log">{log.value}</text>
+      </page>;
+    }`);
+  screen.type(screen.getByTestId('q'), 'ni', { composing: true });
+  screen.advance(400);
+  screen.type(screen.getByTestId('q'), 'ni');
+  screen.advance(400);
+  assert.equal(screen.getByTestId('log').text, '[ni]');
+});
+
 test('onSearch runs once typing pauses, and at once on a clear', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
@@ -198,11 +216,14 @@ test('onSearch runs once typing pauses, and at once on a clear', async () => {
   const searched = () => screen.getByTestId('searched').text;
   screen.type(screen.getByTestId('q'), 'a');
   screen.advance(100);
-  screen.type(screen.getByTestId('q'), 'ab');
+  screen.type(screen.getByTestId('q'), 'ab', { composing: true });
   screen.advance(200);
   assert.equal(searched(), '', 'still typing');
   screen.advance(150);
   assert.equal(searched(), '[ab]', 'one search for the pause');
+  screen.type(screen.getByTestId('q'), 'ab');
+  screen.advance(300);
+  assert.equal(searched(), '[ab]', 'finishing as typed does not search again');
   screen.press(screen.getByTestId('q-clear'));
   assert.equal(searched(), '[ab][]');
 });

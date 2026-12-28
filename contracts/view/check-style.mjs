@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { constantName, constantType, cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, handlerResults, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
+import { constantName, constantType, cssColorLists, physical, standardProps, hasParts, instants, statusDomains, pastOrProgressive, booleanVerb, british, britishIn, copiedLiterals, eventTense, facts, handlerResults, isStandardProp, kebab, kindParameters, nameFindings, sharedEvents, standardTypes, statuses, textChangeParameters, timeName, vocabularies, webNames, webTwins, words } from '../naming/rules.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const baselinePath = join(root, 'contracts/view/style-baseline.json');
@@ -35,7 +35,7 @@ const rules = {
   'length-unit': '`px` is the only length-unit word; not "points", "logical pixels", "dp" or "pt"',
   'hint-contract': 'every tag and prop a diagnostic hint suggests exists in the contract',
   'ms-suffix': 'a duration in milliseconds is named `…Ms`; `timeStamp` and the `<video>` seconds are the registered web twins',
-  'handler-shape': 'an `on<Event>` prop takes exactly one parameter and returns `void`; a callback the element waits on is `<x>Action`, one parameter, returning `void | Promise<unknown>` (the suffix is reserved for such callbacks)',
+  'handler-shape': 'an `on<Event>` prop takes one parameter (text fields also pass TextChangeEvent to onChange) and returns `void`; a callback the element waits on is `<x>Action`, one parameter, returning `void | Promise<unknown>` (the suffix is reserved for such callbacks)',
   'handler-event': '`onChange`, `onChangeEnd` and `on<Prop>Change` for a prop of the element take the value; every other `on<X>` takes an exported `<X>Event` (or `<Element><X>Event`, or the shared type its table names) that is `TimeStamped`',
   'env-required': 'every `Env` member is always present',
   'hook-shape': 'a hook returns an object: never a tuple, never a Promise',
@@ -197,7 +197,8 @@ for (const prop of api.props) {
   for (const variant of prop.variants) {
     const shape = parameters(variant.type);
     const returns = handlerResults.get(prop.name)?.[0] ?? (awaited ? 'void | Promise<unknown>' : 'void');
-    if (shape && (shape.count !== 1 || shape.returns !== returns)) { find('handler-shape', `prop ${prop.name}`); break; }
+    const editor = prop.name === 'onChange' && shape?.list === textChangeParameters && variant.elements.every(tag => tag === 'input' || tag === 'textarea');
+    if (shape && (shape.count !== (editor ? 2 : 1) || shape.returns !== returns)) { find('handler-shape', `prop ${prop.name}`); break; }
   }
 }
 

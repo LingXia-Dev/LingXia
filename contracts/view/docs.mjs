@@ -80,8 +80,10 @@ export function elementFacts(schema, name) {
   if (name === 'webview') facts.push('Its page\'s `prefers-color-scheme` follows the View page\'s appearance, live.');
   const binding = [];
   if (element.binding) {
-    const { type, event } = element.binding;
-    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, \`value\` plus \`${event}(value: ${type})\`, or \`defaultValue\` to start it and let it keep its own value; never two of them. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${element.wire === 'input' || element.wire === 'textarea' ? ' `onChange` runs on every value change, a composition included, as the web\'s `input` event.' : ''}`);
+    const { type, event, changeEvent } = element.binding;
+    const args = `value: ${type}${changeEvent ? `, event: ${changeEvent}` : ''}`;
+    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, \`value\` plus \`${event}(${args})\`, or \`defaultValue\` to start it and let it keep its own value; never two of them. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.`);
+    if (changeEvent) binding.push('`event.composing` is true while an input method composes in the value. The last `onChange` reports false even if the text stays the same.');
     const { end, pair } = element.binding;
     if (end) binding.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`);
     if (pair) binding.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`);

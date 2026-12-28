@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps, type CallAction, type StreamAction, type ViewActions } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type PageView, type Local, type JSX, type TextChangeEvent, type TextBindingProps, type BindingProps, type RangeBindingProps, type OpenProps, type CallAction, type StreamAction, type ViewActions } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -46,7 +46,21 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error textarea preserves the binding union
   const textarea = <textarea bind={draft} value="conflict"/>;
   // Beside bind, onChange hears each change, typed as the cell's value.
-  const heard = <textarea bind={draft} onChange={value => void value.length}/>;
+  const heard = <textarea bind={draft} onChange={(value, event) => {
+    const change: TextChangeEvent = event;
+    if (!change.composing) void value.length;
+    // @ts-expect-error the editor owns the event
+    event.composing = true;
+  }}/>;
+  const type = view.data.title ? 'number' : 'text';
+  <input type={type} onChange={(value, event) => { draft.set(value); void event.timeStamp.toFixed(); }}/>;
+  const binding: TextBindingProps = { bind: draft, onChange: (_, event) => void event.composing };
+  <textarea {...binding}/>;
+  <textarea value={draft.value} onChange={draft.set}/>;
+  // @ts-expect-error a select reports only the value
+  <select options={[]} onChange={(value: string, event: TextChangeEvent) => {}}/>;
+  <input type="date" {...binding}/>;
+  <input type="time" onChange={(value, event) => { void value.length; void event.composing; }}/>;
   // @ts-expect-error Omit must not erase the search binding union
   const search = <input type="search" bind={draft} value="conflict"/>;
   // @ts-expect-error style properties are checked per element

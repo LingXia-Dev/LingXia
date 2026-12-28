@@ -233,7 +233,9 @@ Children: none.
 
 Children: text and `<span>` runs. As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
+Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string, event: TextChangeEvent)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+
+`event.composing` is true while an input method composes in the value. The last `onChange` reports false even if the text stays the same.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -281,7 +283,9 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 Children: text and `<span>` runs. Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret.
 
-Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell. `onChange` runs on every value change, a composition included, as the web's `input` event.
+Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(value: string, event: TextChangeEvent)`, or `defaultValue` to start it and let it keep its own value; never two of them. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
+
+`event.composing` is true while an input method composes in the value. The last `onChange` reports false even if the text stays the same.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |

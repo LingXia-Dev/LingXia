@@ -242,3 +242,22 @@ test('selection requests are numbered page-wide, so a mounting editor can tell a
   const nodes = render(view);
   assert.ok(byId(nodes, 'b').props.selectionRequest[0] > byId(nodes, 'a').props.selectionRequest[0]);
 });
+
+test('controlled replaceRange during composition reports the replacement with the initiating event time', () => {
+  reset();
+  const changes = [];
+  const view = () => {
+    const editor = useEditor();
+    const text = useLocal('');
+    return h('page', {},
+      h('textarea', { 'data-testid': 'note', ref: editor, value: text.value, onChange(value, event) {
+        text.set(value);
+        changes.push([value, event.composing, event.timeStamp]);
+      } }),
+      h('button', { 'data-testid': 'replace', onClick: () => editor.replaceRange(0, 2, '你') }, 'Replace'));
+  };
+  dispatch(byId(render(view), 'note').props.onInput, 'ni', 1, { composing: true });
+  dispatch(byId(render(view), 'replace').props.onClick, undefined, 2);
+  assert.equal(byId(render(view), 'note').props.inputValue, '你');
+  assert.deepEqual(changes, [['ni', true, 1], ['你', false, 2]]);
+});

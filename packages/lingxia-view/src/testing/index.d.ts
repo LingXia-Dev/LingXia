@@ -4,7 +4,7 @@
  * `type`, `press`, `selectOption`). Roles and names are the ones the engine gives a screen reader
  * and `t.app.view.getByRole`.
  */
-import type { ClipboardContent, Env, HapticKind, KeyCommandName, Props, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, KeyCommandName, Props, TextChangeEvent, VideoErrorCode, WebViewErrorCode, WebViewErrorReason } from "../index.js";
 import type { ServedChannel, TestFile, ViewInput } from "./wire.js";
 
 /** Roles `getByRole` finds; kept in parity with `@lingxia/test`'s `LocatorRole`. */
@@ -132,8 +132,8 @@ export interface Screen {
 
   /** A press: `onClick` of the element or the nearest one around it that has one; a checkbox or switch flips. */
   click(element: TestElement, options?: ClickOptions): void;
-  /** Replaces a text field's value: one `onChange` with `text`. */
-  fill(element: TestElement, text: string): void;
+  /** Replaces a text field's value: pass `{ composing: true }` for unfinished text. */
+  fill(element: TestElement, text: string, event?: Pick<TextChangeEvent, "composing">): void;
   /** Types `text` at the end of a text field's value: one `onChange` per character. */
   type(element: TestElement, text: string): void;
   /**

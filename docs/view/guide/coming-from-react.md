@@ -129,7 +129,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
 - `onClick`'s `ClickEvent` has the web's `shiftKey`, `altKey`, `metaKey`, `ctrlKey` and `detail` (2 on a
   double click, so there is no `onDoubleClick`), plus `source` in place of `pointerType`.
-- A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapIndexChange(index)` beside `snapIndex`. Every other handler takes an event object, named for its handler (`onSubmit` gets a `SubmitEvent`, `onLayout` a `LayoutEvent`). There is no bubbling or
+- A handler that writes a prop back takes its value first, as in `onOpenChange(open)` and `onSnapIndexChange(index)`. On `<input>` and `<textarea>`, `onChange(value, event)` also tells you when the input method is composing via `event.composing`. Every other handler takes an event object, named for its handler (`onSubmit` gets a `SubmitEvent`, `onLayout` a `LayoutEvent`). There is no bubbling or
   `stopPropagation`; `preventDefault()` exists only on `onPaste`, `onUndo`, `onRedo`, `onCopy`, `onCut`, `onSelectAll`, `onCloseRequest` and an editor's `keys` handlers.
 - A `value` that `onChange` does not change resets the field in React; here the field keeps the typing, since a value from Logic may come later. To refuse it, use `bind`.
 - React hears every Backspace, Delete, Left and Right in `onKeyDown`; an editor's `keys` hear them only where the field has nothing left for them, with `event.edge` set. For the rest, compare the text in `onChange` or read `onSelectionChange`.

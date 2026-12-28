@@ -11,7 +11,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, standardTypes, statusDomains, statuses, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
+import { pastOrProgressive, placeWords, booleanVerb, british, defaultTrue, hasParts, initialTargets, vocabularyExceptions, britishIn, eventTense, facts as sharedFacts, instants, isStandardProp, kebab, kindParameters, nameFindings, physical, standardTypes, statusDomains, statuses, textChangeParameters, timeName, vocabularies, webTwins, words } from '../../../contracts/naming/rules.mjs';
 
 const liuli = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -318,7 +318,9 @@ export function checkNames({ dirs, compilerOptions, base = liuli } = {}) {
     if (/^on[A-Z]/.test(name))
       for (const signature of callSignatures(type)) {
         const parameters = signature.getParameters();
-        if (parameters.length > 1 && !(parameters.length === 2 && parameters[1].name === 'details'))
+        const textChange = name === 'onChange' && owner === 'TextInputBinding' &&
+          parameters.map(each => each.valueDeclaration?.getText()).join(', ') === textChangeParameters;
+        if (parameters.length > 1 && !textChange && !(parameters.length === 2 && parameters[1].name === 'details'))
           report('eventArgs', node, owner, name, `${name}(${parameters.map(each => each.name).join(', ')})`);
         // The payload is a named value, or a time-stamped <X>Event; an inline object is neither.
         const payload = parameters[0] && strip(checker.getTypeOfSymbol(parameters[0]))[0];

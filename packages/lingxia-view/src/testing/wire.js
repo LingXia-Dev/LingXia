@@ -351,11 +351,11 @@ function screen(host, view, resolved) {
     const { start, end } = selection ?? (caret.at === path(node) && caret.value === value ? caret : { start: value.length, end: value.length });
     return [Math.min(start, end), Math.max(start, end)];
   };
-  const fire = (node, authored, value, relatedId) => {
+  const fire = (node, authored, value, detail) => {
     const prop = wired(node, authored);
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
-    if (!dispatch(host, handle, value, clock, relatedId)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
+    if (!dispatch(host, handle, value, clock, detail)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
     refresh();
   };
   const json = (node, prop, payload) => fire(node, prop, JSON.stringify(payload));
@@ -417,7 +417,10 @@ function screen(host, view, resolved) {
       try { this.advance(ms); } finally { host.__lingxiaEndRepeat(); }
       refresh();
     },
-    type: (node, text) => fire(node, 'onInput', text),
+    type(node, text, event) {
+      const { inputFilter, keyboard } = node.props;
+      fire(node, 'onInput', text, inputFilter === 'number' || keyboard === 'date' || keyboard === 'time' ? undefined : event);
+    },
     /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. Without text, nothing changes. */
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');

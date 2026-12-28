@@ -190,7 +190,7 @@ function bind(tag, element, props, identity) {
     const binding = local(identity, props.defaultValue, 'default');
     const heard = props[event];
     props.value = binding.value;
-    props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    props[event] = editorChange(binding, heard);
     return binding;
   }
   if (props[event] !== undefined && typeof props[event] !== 'function') throw Error(`${code}: ${event}`);
@@ -1179,7 +1179,7 @@ function resolveElement(tag, original, children, identity, depth, parent, locati
         if (rows !== undefined) wire('rows', rows);
         if (maxRows !== undefined) wire('maxRows', maxRows);
       }
-      if (!disabled && props.onChange) on('onInput', props.onChange, 'text');
+      if (!disabled && props.onChange) on('onInput', props.onChange, 'input');
       if (!disabled && props.onSubmit) { const { onSubmit } = props; on('onSubmit', (value, timeStamp) => onSubmit(Object.freeze({ value, timeStamp })), 'text'); }
       // Keys the page takes from the editor: the map's keys are the capture set.
       if (props.keys !== undefined) {
