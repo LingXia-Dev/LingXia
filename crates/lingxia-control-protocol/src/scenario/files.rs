@@ -82,6 +82,11 @@ impl Found {
 
     /// How a list of scenarios shows it to a program.
     pub fn to_json(&self) -> Value {
+        let stateful = |rules: &[Value]| {
+            rules
+                .iter()
+                .any(|r| r["times"].is_number() || r["sequence"].is_array())
+        };
         // A name that is not UTF-8 has no JSON of its own.
         let path = self.path.to_string_lossy();
         match &self.file {
@@ -89,11 +94,15 @@ impl Found {
                 "name": self.name,
                 "path": path,
                 "title": file.name,
+                "entries": file.entries,
+                "stateful": stateful(&file.rules),
                 "description": file.description,
                 "use": self.usable(),
                 "variants": file.variants.iter().map(|(name, variant)| json!({
                     "name": name,
                     "description": variant.description,
+                    "entries": variant.entries,
+                    "stateful": stateful(&variant.rules),
                     "rules": variant.rules.len(),
                 })).collect::<Vec<_>>(),
                 "rules": file.rules.len(),

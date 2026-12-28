@@ -25,9 +25,16 @@ use serde_json::{Map, Value};
 pub mod files;
 
 /// Keys a scenario file may have.
-pub const FILE_KEYS: [&str; 5] = ["$schema", "name", "description", "rules", "variants"];
+pub const FILE_KEYS: [&str; 6] = [
+    "entries",
+    "$schema",
+    "name",
+    "description",
+    "rules",
+    "variants",
+];
 /// Keys a variant may have.
-pub const VARIANT_KEYS: [&str; 2] = ["description", "rules"];
+pub const VARIANT_KEYS: [&str; 3] = ["entries", "description", "rules"];
 /// Keys every rule may have besides its answer.
 pub const RULE_KEYS: [&str; 6] = ["http", "native", "function", "match", "times", "note"];
 /// Answer keys of a `function` rule.
@@ -51,11 +58,37 @@ pub fn test_owner(run_id: &str) -> String {
     format!("test:{run_id}")
 }
 
+/// Optional Inspector shortcuts. Applying a scenario never navigates.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub label: String,
+    pub page: String,
+}
+
+fn parse_entries(fields: &Map<String, Value>) -> Result<Option<Vec<Entry>>, String> {
+    let Some(value) = fields.get("entries") else {
+        return Ok(None);
+    };
+    let entries: Vec<Entry> =
+        serde_json::from_value(value.clone()).map_err(|e| format!("entries: {e}"))?;
+    for (index, entry) in entries.iter().enumerate() {
+        if entry.label.trim().is_empty()
+            || !valid_variant_name(&entry.page)
+            || entry.page.starts_with('.')
+        {
+            return Err(format!("entries[{index}] needs a label and a page name"));
+        }
+    }
+    Ok(Some(entries))
+}
+
 /// A parsed scenario file: shared rules and variants, in file order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScenarioFile {
     pub name: Option<String>,
     pub description: Option<String>,
+    pub entries: Option<Vec<Entry>>,
     pub rules: Vec<Value>,
     pub variants: Vec<(String, Variant)>,
 }
@@ -63,6 +96,7 @@ pub struct ScenarioFile {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
     pub description: Option<String>,
+    pub entries: Option<Vec<Entry>>,
     pub rules: Vec<Value>,
 }
 
@@ -359,6 +393,7 @@ pub fn parse_file(value: &Value) -> Result<ScenarioFile, String> {
         return Err("a scenario needs a non-empty rules array (or variants)".into());
     }
     Ok(ScenarioFile {
+        entries: parse_entries(fields)?,
         name,
         description,
         rules,
@@ -396,7 +431,11 @@ fn parse_variant(name: &str, value: &Value) -> Result<Variant, String> {
     if rules.is_empty() {
         return Err(format!("{path} must not be empty"));
     }
-    Ok(Variant { description, rules })
+    Ok(Variant {
+        description,
+        rules,
+        entries: parse_entries(fields).map_err(|e| format!("variants.{name}.{e}"))?,
+    })
 }
 
 fn optional_text(
@@ -1104,6 +1143,17 @@ pub mod companion {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn entries_are_page_names_and_variants_can_clear_them() {
+        let mut value = json!({"entries":[{"label":"Map","page":"network-map"}],
+            "variants":{"a":{"entries":[],"rules":[{"http":"GET **/a","status":200}]}}});
+        let parsed = parse_file(&value).unwrap();
+        assert_eq!(parsed.entries.unwrap()[0].page, "network-map");
+        assert!(parsed.variants[0].1.entries.as_ref().unwrap().is_empty());
+        value["entries"][0]["page"] = json!("https://example.com");
+        assert!(parse_file(&value).is_err());
+    }
 
     fn file(value: Value) -> ScenarioFile {
         parse_file(&value).unwrap()

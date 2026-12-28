@@ -145,7 +145,9 @@ Function name (`orders.submit`, switched by the companion).
 
 A scenario puts the app into a named product state — "gateway offline",
 "payment result unknown" — on top of the selection. One file per business
-scenario under `tests/scenarios/`; its name is the path without `.json`.
+scenario under `tests/scenarios/`. Its name is the path without `.json`.
+Optional `"entries": [{"label":"Cart","page":"cart"}]` adds Inspector shortcuts.
+A variant can replace the list or clear it with `[]`. Applying rules never navigates.
 
 ```json
 {
