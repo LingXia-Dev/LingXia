@@ -412,9 +412,9 @@ async function keystrokes({ screen, at }) {
   return runs;
 }
 
-test('a keystroke runs the open field and what is around it, the same in 30 blocks and in 800, on a desktop and a phone', async () => {
+test('a keystroke runs the open field and what is around it, the same in 30, 800 and 3,000 blocks, on a desktop and a phone', async () => {
   for (const env of [desk, phone]) {
-    for (const count of [30, 800]) {
+    for (const count of [30, 800, 3000]) {
       const page = await editorOver(mixedBlocks(count), env);
       page.screen.press(openerOf(page.screen, 'p1'));
       await page.screen.settle();

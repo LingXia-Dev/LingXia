@@ -20,7 +20,7 @@ import { isAlike } from './same.ts';
 import { hashString, walkBlocks, inlineKind, newBlockId, paragraph } from './helpers.ts';
 import { checkMarkdownProfile } from './profile.ts';
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
-import { upgraded } from './upgrade.ts';
+import { safeFallback, upgraded } from './upgrade.ts';
 import type {
   BlockSpec,
   CheckOptions,
@@ -291,16 +291,6 @@ export function normalizeInlines(inlines: readonly Inline[], options?: {
     }
   }
   return out;
-}
-
-export function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attributes: unknown, current: unknown): string | undefined {
-  try {
-    const text = spec.fallbackText(attributes as Rec);
-    if (typeof text === 'string') return text;
-  } catch {
-    // An app's fallbackText throwing on malformed attributes must not break normalize; validation reports the attributes.
-  }
-  return typeof current === 'string' ? current : undefined;
 }
 
 // Top-level blocks normalizeDocument made, with their registry: documents are never changed in place, so

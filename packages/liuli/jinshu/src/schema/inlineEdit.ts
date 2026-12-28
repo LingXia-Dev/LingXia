@@ -173,13 +173,11 @@ function write(raw: string, { text: source, at }: CookedText, units: readonly In
   let start: number;
   let end: number;
   const isHeld = (span: InlineSpan) => span.inner.start <= start && end <= span.inner.end && !(start === end && span.isWhole && (start === span.start || end === span.end));
-  // Bold in a heading says nothing.
-  const says = (span: InlineSpan) => !(options.context === 'heading' && span.mark === 'bold');
   /** Whether what is written in `span` may stay in it. */
   const takes = (span: InlineSpan, units: readonly Glyph[]) => {
     const inside = was.find(({ item }, i) => 'text' in item && spanHas(span, i));
     // A break or a formula has no marks wherever it stands.
-    return !span.isWhole && (!says(span) || (inside !== undefined && units.every(glyph => !('text' in glyph.item) || valueOf(glyph, span.mark) === valueOf(inside, span.mark))));
+    return !span.isWhole && inside !== undefined && units.every(glyph => !('text' in glyph.item) || valueOf(glyph, span.mark) === valueOf(inside, span.mark));
   };
   const spanHas = (span: InlineSpan, i: number) => units[i] !== undefined && span.inner.start <= units[i].start && units[i].end <= span.inner.end;
   if (from < to) [start, end] = [units[from].start, units[to - 1].end];
@@ -209,7 +207,7 @@ function write(raw: string, { text: source, at }: CookedText, units: readonly In
       if (start <= span.start && span.end <= end) continue;
       const isApart = end <= span.start || span.end <= start;
       const isEmptied = () => glyphs.length === 0 && from < to && !spanHas(span, from - 1) && !spanHas(span, to);
-      const isJoined = isApart && says(span) && [[from - 1, 0], [to, glyphs.length - 1]].some(([unit, glyph]) =>
+      const isJoined = isApart && [[from - 1, 0], [to, glyphs.length - 1]].some(([unit, glyph]) =>
         glyphs[glyph] && spanHas(span, unit) && valueOf(glyphs[glyph], span.mark) !== undefined && valueOf(glyphs[glyph], span.mark) === valueOf(was[unit], span.mark));
       if (isApart ? !isJoined : isHeld(span) && !isEmptied() && takes(span, glyphs)) continue;
       spread(span);
@@ -218,7 +216,7 @@ function write(raw: string, { text: source, at }: CookedText, units: readonly In
   }
 
   const holders = spans.filter(span => isHeld(span) && !(start <= span.start && span.end <= end));
-  const held = new Set(holders.filter(says).map(span => FIELD[span.mark]));
+  const held = new Set(holders.map(span => FIELD[span.mark]));
   const inlines = inlinesOf(glyphs).map(item => ('text' in item ? (Object.fromEntries(Object.entries(item).filter(([field]) => !held.has(field as keyof InlineRun))) as unknown as Inline) : item));
   let text = '';
   if (held.has('code')) {
@@ -264,15 +262,14 @@ function patched(raw: string, patches: readonly Patch[]): string | null {
 
 /** `raw` changed to read as `next`, the bytes of all that did not change as they were; null when that cannot be told. */
 export function editInlines(raw: string, next: readonly Inline[], options: InlineEditOptions): string | null {
-  const isInHeading = options.context === 'heading';
-  const wanted = normalizeInlines(fitInlines(normalizeInlines(next as Inline[]), { dialect: 'markdown', context: options.context }), { inHeading: isInHeading });
+  const wanted = normalizeInlines(fitInlines(normalizeInlines(next as Inline[]), { dialect: 'markdown', context: options.context }));
   const target = glyphsOf(wanted);
   let origins: (number | undefined)[] | null | undefined;
   for (let reads = 0; reads < MOST_READS; ) {
     const cooked = options.cook(raw);
     const runs = options.read(raw);
     if (!cooked || !runs) return null;
-    const { units, spans } = inlineUnits(cooked.text, { dialect: 'markdown', strict: true, inHeading: isInHeading, refs: options.refs });
+    const { units, spans } = inlineUnits(cooked.text, { dialect: 'markdown', strict: true, refs: options.refs });
     const read = glyphsOf(runs);
     const was = read.map((glyph, i): Glyph => {
       const span = spans.find(({ mark, inner, isWhole }) => mark === 'link' && !isWhole && units[i] && inner.start <= units[i].start && units[i].end <= inner.end);

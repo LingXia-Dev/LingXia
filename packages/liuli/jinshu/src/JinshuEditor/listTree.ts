@@ -85,10 +85,14 @@ export function outdentRow(root: ListBlock, { list, index, up }: ListRow, taken:
   if (!up) return [root];
   const kids = up.item.blocks ?? [];
   const below = list.items.slice(to + 1);
-  const out = list.items.slice(index, to + 1).map((item, at) =>
-    at === to - index && below.length ? nestInto(item, below, list.style) : item);
+  const at = kids.findIndex(child => child.id === list.id);
+  const out = list.items.slice(index, to + 1);
+  const last = out.length - 1;
+  if (below.length) out[last] = nestInto(out[last], below, list.style);
+  if (at + 1 < kids.length) out[last] = withChildren(out[last], [...(out[last].blocks ?? []), ...kids.slice(at + 1)]);
   const above = list.items.slice(0, index);
-  const left = kids.flatMap(child => child !== list ? [child] : above.length ? [{ ...list, items: above }] : []);
+  const left = kids.slice(0, at);
+  if (above.length) left.push({ ...list, items: above });
   const parent = withChildren(up.item, left);
   const moved = above.length ? listOf(out, list.style) : { ...list, items: out };
   return placeItems(root, up.list, up.index, [parent, ...out], [moved], taken);

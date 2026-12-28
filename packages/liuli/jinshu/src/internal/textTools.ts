@@ -127,7 +127,7 @@ export function pasteWords(
   event: PasteEvent, value: string, put: (value: string) => void, isOneLine = true,
   { start, overflow, original }: { start?: () => void; overflow?: 'split' | (() => void); original?: string } = {},
 ): void {
-  const words = event.text || original || (event.html && !event.plain ? visibleText(event.html) : '');
+  const words = original || event.text || (event.html && !event.plain ? visibleText(event.html) : '');
   if (!words) return event.preventDefault();
   const lines = words.replace(/\r\n?/g, '\n');
   const insert = isOneLine ? lines.replace(event.text || original ? /\n/g : /\s*\n\s*/g, ' ') : lines;
@@ -139,7 +139,7 @@ export function pasteWords(
     return;
   }
   start?.();
-  if (event.text && !event.files.length && !over) return;
+  if (words === event.text && !event.files.length && !over) return;
   event.preventDefault();
   put(next);
 }

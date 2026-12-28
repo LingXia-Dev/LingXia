@@ -91,12 +91,13 @@ export const writtenText = (text: string): string =>
     unpriced(text)
       .replace(/^[ \t>]*(?:`{3,}|~{3,})(.*)$/gm, (_, info: string) => {
         const named = /(?:^|\s)(?:filename|title)\s*=\s*("[^"]*"|'[^']*'|\S+)/i.exec(info);
-        return named?.[1] ?? /^\s*[\w.+#-]+:([^\s:]\S*)/.exec(info)?.[1] ?? '';
+        return named?.[1] ?? /^\s*[\w.+#-]+:([^\s:]\S*)/.exec(info)?.[1] ?? /^\s*\S+[ \t]+("[^"]+"|'[^']+'|[^=\s]+)\s*$/.exec(info)?.[1] ?? '';
       })
       .replace(/^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t])?/gm, ' ')
       .replace(/^[ \t>]*\[!\w+\]/gm, ' ')
       .replace(/(!\[[^\]\n]*\]\([^\s()]*)[ \t]+("[^"\n]*"|'[^'\n]*')\)/g, '$1) $2')
       .replace(/(\]\([^\s()]*|^[ \t>]*\[[^\]\n]+\]:[ \t]*\S+)[ \t]+(?:"[^"\n]*"|'[^'\n]*')/gm, '$1')
+      .replace(/\\([!-/:-@[-\x60{-~])/g, '$1')
       .replace(/<br\s*\/?>/gi, ' '),
   );
 

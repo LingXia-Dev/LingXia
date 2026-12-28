@@ -750,6 +750,7 @@ function singleInlineContent(blk: JinshuBlock): { runs: readonly Inline[] } | { 
     case 'heading':
       return { runs: blk.runs };
     case 'code':
+      if (blk.filename || blk.highlightLines?.length) return { lost: 'the file name or highlighted lines' };
       if (blk.code.includes('\n')) return { lost: 'the code\'s line breaks' };
       return { runs: blk.code ? [{ text: blk.code }] : [] };
     case 'list': {
@@ -1624,11 +1625,14 @@ function applyOneInner(
       if ((prev.type !== 'paragraph' && prev.type !== 'heading') || (curr.type !== 'paragraph' && curr.type !== 'heading')) {
         return fail({ code: 'INVALID', id: op.id, message: 'Only paragraph/heading blocks can be merged.' });
       }
+      if (prev.type === 'heading' && curr.runs.some(run => 'break' in run)) {
+        return fail({ code: 'INVALID', id: op.id, message: 'A heading cannot hold line breaks.' });
+      }
       if (op.into === undefined) resolve({ ...op, into: prev.id });
       // previous block keeps id; current block id disappears
       loc.list[loc.index - 1] = {
         ...prev,
-        runs: prev.type === 'heading' ? normalizeHeading([...prev.runs, ...headingInlines(curr.runs)]) : normalizeInlines([...prev.runs, ...curr.runs]),
+        runs: prev.type === 'heading' ? normalizeHeading([...prev.runs, ...curr.runs]) : normalizeInlines([...prev.runs, ...curr.runs]),
       };
       loc.list.splice(loc.index, 1);
       return false;

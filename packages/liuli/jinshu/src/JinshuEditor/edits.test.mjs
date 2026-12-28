@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openerOf, renderPage } from '../testing/harness.mjs';
 import { applyBatch, createJinshuSource, serveOn } from '../testing/source.mjs';
-import { applyOps, codeBlock, documentToMarkdown, list, listItem, createDocument, details, heading, image, markdownToDocument, paragraph, plainText } from '../schema/internal.ts';
+import { applyOps, codeBlock, documentToMarkdown, list, listItem, createDocument, details, heading, image, table, markdownToDocument, paragraph, plainText } from '../schema/internal.ts';
 
 const label = n => n.props.ariaLabel ?? n.props['aria-label'];
 const imageFile = { name: 'chart.png', path: 'lx://temp/chart', type: 'image/png', size: 12 };
@@ -26,13 +26,19 @@ export function render() {
   const { actions } = useView<any>();
   const doc = useLocal<any>(JSON.parse(useView().data.first || 'null'));
   const saved = useLocal('');
+  const visible = useLocal(true);
+  const update = () => doc.set({ ...doc.value, blocks: doc.value.blocks.map((b: any) => b.type === 'table'
+    ? { ...b, rows: b.rows.map((r: any) => ({ ...r, cells: [...r.cells].reverse() })) }
+    : b.id === 'lead' ? { ...b, runs: [{ text: 'Updated' }] } : b) });
   return <page>
     <text>{'saved=' + saved.value}</text>
+    <button data-testid="change" onClick={update}><text>Change</text></button>
+    <button data-testid="hide" onClick={() => visible.set(!visible.value)}><text>Toggle</text></button>
     <button data-testid="banner" onClick={() => doc.set({ ...doc.value, blocks: [${JSON.stringify(heading(2, 'Preface', { id: 'pre' }))}, ...doc.value.blocks] })}><text>Add heading</text></button>
     <button data-testid="publish" onClick={() => doc.set({ ...doc.value, title: 'Published' })}><text>Publish</text></button>
     <text data-testid="state">{JSON.stringify(doc.value.blocks)}</text>
-    ${page ? '<JinshuEditor doc={doc.value} onChange={next => doc.set(next)} saveStatus="dirty" saveAction={() => saved.set(JSON.stringify(doc.value))}' : '{actions?.syncDoc && <JinshuEditor docKey="w" channel={actions.syncDoc}'}
-      format="${format}" tools={['markdown', 'history']} confirmLeave={false} />${page ? '' : '}'}
+    {visible.value && <view>${page ? '<JinshuEditor doc={doc.value} onChange={next => doc.set(next)} saveStatus="dirty" saveAction={() => saved.set(JSON.stringify(doc.value))}' : '{actions?.syncDoc && <JinshuEditor docKey="w" channel={actions.syncDoc}'}
+      format="${format}" tools={['markdown', 'history']} confirmLeave={false} />${page ? '' : '}'}</view>}
   </page>;
 }`, {
     env: { language, sizeClass: 'regular', pointer: 'fine', viewport: { width: 1280, height: 900 } },
@@ -69,6 +75,207 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
   const blank = () => paragraph('', { id: 'blank' });
   const end = () => paragraph('End', { id: 'end' });
   const show = (blocks, options) => editor(format, page, blocks, options);
+
+  const clickWord = async (t, word) => {
+    let button = t.screen.queryAll(n => n.text === word)[0];
+    while (button.tag !== 'button') button = button.parent;
+    await t.press(button);
+  };
+  const keyAt = async (t, key, at) => {
+    t.screen.selectText(t.field(), at, at);
+    t.screen.key(t.field(), key, { selection: { start: at, end: at } });
+    await t.settle();
+  };
+  const quiet = t => assert.doesNotMatch(t.shown().join(' '), /not applied|Copy the text|Couldn't get a file/);
+
+  test(where + ' keeps spaces and task boxes when pasting into words', async () => {
+    const t = await show([paragraph('23', { id: 'line' }), table(['Total'], [['cost']]), end()]);
+    await t.open('line');
+    await t.paste({ text: ' 10 ', html: '<b>10</b>', selection: { start: 1, end: 1 } });
+    assert.match(t.field().props.inputValue, /^2 .*10.* 3$/);
+    await t.press(t.screen.queryAll(n => label(n)?.startsWith('Edit row 1, column 1'))[0]);
+    await t.paste({ text: '> - [x] Fare\n> - [ ] Food' });
+    const [line, grid] = (await t.save()).blocks;
+    assert.equal(plainText(line.runs), '2 10 3');
+    assert.match(plainText(grid.rows[1].cells[0].runs), /\[x\] Fare\s+\[ \] Foodcost/);
+    quiet(t);
+  });
+
+  test(where + ' checkboxes in HTML go into code with their labels', async () => {
+    const t = await show([codeBlock(''), end()]);
+    await t.press(t.by('Edit code'));
+    await t.paste({ text: 'Rent\nTax', html: '<ul><li><input type="checkbox" checked>Rent</li><li><input type="checkbox">Tax</li></ul>' }, t.by('Code'));
+    const text = '[x] Rent\n[ ] Tax';
+    assert.equal(t.by('Code').props.inputValue, text);
+    assert.equal((await t.save()).blocks[0].code, text);
+    quiet(t);
+  });
+
+  test(where + ' keeps a checked label through paste, split and Undo', async () => {
+    const t = await show([list('task', [listItem('Paid', { checked: true, id: 'paid' }), listItem('Open')]), end()]);
+    await clickWord(t, 'Paid');
+    await t.paste({ text: 'Fare\n\nHotel', selection: { start: 0, end: 4 } });
+    const items = (await t.save()).blocks[0].items;
+    assert.deepEqual(items.map(i => [plainText(i.runs), !!i.checked]), [['Fare', true], ['Hotel', false], ['Open', false]]);
+    await clickWord(t, 'Fare');
+    await keyAt(t, 'Enter', 2);
+    assert.equal(t.field().props.inputValue, 're');
+    await t.press(t.by('Undo'));
+    assert.equal((await t.save()).blocks[0].items[0].checked, true);
+    quiet(t);
+  });
+
+  test(where + ' Backspace and Enter take a checked box away, never a word', async () => {
+    const cases = [
+      ['Backspace', 'Paid', 0, ['o Zero', 'x Paid'], ['o ZeroPaid', 'o Open']],
+      ['Backspace', '', 0, ['o Zero', 'x Paid'], ['Zero', 'Open']],
+      ['Enter', '', 0, ['o Zero', 'x Paid'], ['Zero', 'Open']],
+      ['Backspace', '', 0, ['x Paid'], ['Open']],
+    ];
+    for (const [key, words, at, above, expected] of cases) {
+      const t = await show([list('task', [...above, 'o Open'].map(line => listItem(line.slice(2), { checked: line[0] === 'x' }))), end()]);
+      await clickWord(t, 'Paid');
+      if (!words) t.screen.type(t.field(), '');
+      await t.settle();
+      await keyAt(t, key, at);
+      const { blocks } = await t.save();
+      const lines = blocks.flatMap(b => b.type === 'list' ? b.items.map(i => (i.checked ? 'x ' : 'o ') + plainText(i.runs)) : []);
+      assert.ok(!lines.includes('x '), key + ' ' + lines);
+      for (const line of expected) assert.ok(lines.some(l => l.endsWith(line)), key + ' ' + lines);
+      await t.press(t.by('Undo'));
+      assert.match(JSON.stringify((await t.save()).blocks), /"checked":true/);
+      quiet(t);
+    }
+  });
+
+  test(where + ' Shift+Tab keeps later lists and their boxes below the lifted item', async () => {
+    const t = await show([list('bullet', [listItem('Trip', { blocks: [
+      list('bullet', [listItem('Pay'), listItem('Print')]), list('task', [listItem('Pack', { checked: true })]),
+    ] })]), end()]);
+    await clickWord(t, 'Pay');
+    await keyAt(t, 'Shift+Tab', 0);
+    assert.equal(t.field().props.inputValue, 'Pay');
+    const { blocks } = await t.save();
+    assert.match(documentToMarkdown({ version: 1, blocks }).text, /Trip[\s\S]*Pay[\s\S]*Print[\s\S]*\[x\] Pack/);
+    quiet(t);
+  });
+
+  test(where + ' typing preserves stored heading marks and Backspace respects code information', async () => {
+    const mark = json ? { script: 'super' } : { bold: true };
+    const t = await show([heading(2, [{ text: '10' }, { text: '6', ...mark }], { id: 'h' }), codeBlock('', { language: 'js' }), end()]);
+    await t.open('h');
+    t.screen.type(t.field(), '106 cases', { composing: true });
+    await t.settle();
+    await t.press(t.by('Edit code'));
+    if (json) t.screen.type(t.by('File name'), 'sales.js', { composing: true });
+    await t.settle();
+    await keyAt(t, 'Backspace', 0);
+    assert.equal(t.by('Language')?.props.inputValue, 'js');
+    const [h, c] = (await t.save()).blocks;
+    assert.deepEqual(h.runs[1], { text: '6', ...mark });
+    assert.equal(c.language, 'js');
+    if (json) assert.equal(c.filename, 'sales.js');
+    await t.open('h');
+    await keyAt(t, 'Enter', 3);
+    const [upper, lower] = (await t.save()).blocks;
+    assert.deepEqual(upper.runs[1], { text: '6', ...mark });
+    assert.equal(plainText(lower.runs).trim(), 'cases');
+    quiet(t);
+  });
+
+  const panels = [['Link', 'Link address', 'https://kept.example/path'], ['Equation', 'LaTeX equation', 'x^2']];
+  test(where + ' leaving link and equation panels hands back only changed words', async () => {
+    for (const [button, name, words] of panels) {
+      const t = await show([paragraph('Start', { id: 'lead' }), end()]);
+      await t.open('lead');
+      await t.press(t.by(button));
+      t.screen.type(t.by(name), words, { composing: true });
+      await t.settle();
+      await t.open('end');
+      assert.ok(t.shown().includes(words), t.shown().join(' '));
+      assert.ok(t.shown().includes('Copy the text'));
+      assert.equal(plainText((await t.save()).blocks[0].runs), 'Start');
+    }
+  });
+
+  test(where + ' media selection closes the typed field and Undo takes back only its words', async () => {
+    const t = await show([image(url), image(url, { alt: 'Next' }), end()]);
+    await t.press(t.by('Select: Image without a description'));
+    await clickWord(t, json ? 'Add a caption' : 'Add alt text');
+    t.screen.type(t.by(json ? 'Caption' : 'Alt text'), 'Sales', { composing: true });
+    await t.settle();
+    await t.press(t.by('Next'));
+    assert.equal(t.by(json ? 'Caption' : 'Alt text'), undefined);
+    const [photo] = (await t.save()).blocks;
+    assert.equal(photo.alt || plainText(photo.caption), 'Sales');
+    await t.press(t.by('Undo'));
+    assert.doesNotMatch(JSON.stringify((await t.save()).blocks), /Sales/);
+    quiet(t);
+  });
+
+  if (page) test(where + ' hiding the editor hands the open panel to the page', async () => {
+    for (const [button, name, words] of panels) {
+      const t = await show([paragraph('Start', { id: 'lead' }), end()]);
+      await t.open('lead');
+      await t.press(t.by(button));
+      t.screen.type(t.by(name), words, { composing: true });
+      await t.settle();
+      await t.press(t.screen.getByTestId('hide'));
+      const saved = t.screen.getByTestId('state').text;
+      assert.ok(saved.includes('Start') && saved.includes(words), saved);
+    }
+  });
+
+  if (page) test(where + ' an unanswered Markdown conflict stays unanswered on close', async () => {
+    const t = await show([paragraph('Old', { id: 'lead' }), end()]);
+    await t.press(t.by('Edit as Markdown'));
+    t.screen.type(t.field(), t.field().props.inputValue.replace('Old', 'Local'), { composing: true });
+    await t.settle();
+    await t.press(t.screen.getByTestId('change'));
+    await t.press(t.by('Back to blocks'));
+    assert.match(t.shown().join(' '), /These blocks changed/);
+    await t.press(t.screen.getByTestId('hide'));
+    assert.equal(plainText(JSON.parse(t.screen.getByTestId('state').text)[0].runs), 'Updated');
+  });
+
+  if (page) test(where + ' a cell follows the column the page moves', async () => {
+    const t = await show([table(['Pay', 'Tax'], [['0', '0']]), end()]);
+    await t.press(t.screen.queryAll(n => label(n)?.startsWith('Edit row 1, column 1'))[0]);
+    t.screen.type(t.field(), '800', { composing: true });
+    await t.settle();
+    await t.press(t.screen.getByTestId('change'));
+    assert.equal(t.by('Row 1, column 2')?.props.inputValue, '800');
+    await t.open('end');
+    assert.deepEqual((await t.save()).blocks[0].rows[1].cells.map(c => plainText(c.runs)), ['0', '800']);
+    quiet(t);
+  });
+
+  if (!page) test(where + ' the last empty line takes a paste, a file and a command', async () => {
+    for (const how of ['file', 'paste', 'command']) {
+      const t = await show([end(), codeBlock('run')], {
+        media: { pick: async () => ({ src: url }), upload: async () => ({ src: url }) },
+      });
+      await t.press(t.by('Continue writing at the end'));
+      if (how === 'command') {
+        t.screen.type(t.field(), '/image', { composing: true });
+        await t.settle();
+        await t.key('Enter');
+      } else await t.paste(how === 'file' ? { text: '', files: [imageFile] } : { text: '## North\n\nSouth' });
+      const { blocks } = await t.save();
+      if (how === 'paste') assert.deepEqual(blocks.slice(-2).map(b => plainText(b.runs)), ['North', 'South']);
+      else assert.equal(blocks.at(-1).src, url);
+      quiet(t);
+    }
+  });
+
+  if (page) test(where + ' keeps a web picture by address without an upload', async () => {
+    const t = await show([blank(), end()]);
+    await t.open('blank');
+    await t.paste({ text: '', html: '<img src="' + url + '" alt="Chart">', files: [imageFile] });
+    assert.ok(t.by('Chart') || t.shown().includes('Chart'));
+    assert.equal((await t.save()).blocks[0].src, url);
+    quiet(t);
+  });
 
   test(where + ' pastes words around a picture once and ignores a preview', async () => {
     for (const [src, middle, expected] of [[url, [url], []], ['file:///chart.png', [page ? '[Chart]' : url], page ? [] : ['chart.png']], [null, [], []]]) {
@@ -260,8 +467,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
   test(where + ' pastes fence names and a picture title', async () => {
     const { open, paste, shown, save } = await show([blank(), end()]);
     await open('blank');
-    const info = ['js filename=west.js', 'js title="East gate"', "js filename='By train'", 'js title=Ride', 'js:map.js'];
-    const names = ['west.js', 'East gate', 'By train', 'Ride', 'map.js'];
+    const info = ['js filename=west.js', 'js title="East gate"', "js filename='By train'", 'js title=Ride', 'js:map.js', 'js log.js'];
+    const names = ['west.js', 'East gate', 'By train', 'Ride', 'map.js', 'log.js'];
     await paste({ text: [...info.map(line => '~~~' + line + '\nrun\n~~~'), '![Chart](' + url + ' "Our sales")'].join('\n\n') });
     assert.match(shown().join(' '), /west.js/);
     const { blocks } = await save();
@@ -360,7 +567,7 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
   });
 
   test(where + ' pastes a heading and its reference into an open empty paragraph', async () => {
-    const { screen, field, by, open, key, press, settle, paste, save } = await show([heading(2, 'North', { id: 'h' }), paragraph([{ text: 'Back', link: '#h' }]), blank()]);
+    const { screen, field, by, open, key, press, settle, paste, save } = await show([heading(2, 'North', { id: 'h' }), paragraph([{ text: 'Back', link: '#h' }, { text: ' to ann@x.dev *here*' }]), blank()]);
     await open('h');
     await key('Escape');
     screen.key(field(), 'Shift+ArrowDown');
@@ -374,6 +581,7 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     assert.equal(blocks[2].type, 'heading');
     assert.notEqual(blocks[2].id, blocks[0].id);
     assert.equal(blocks[3].runs[0].link, '#' + blocks[2].id);
+    assert.equal(plainText(blocks[3].runs), 'Back to ann@x.dev *here*');
   });
 
   if (!page) test(where + ' a refusal while entering Markdown keeps the blocks and the rejected words', async () => {

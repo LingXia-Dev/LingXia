@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { openerOf, renderPage } from '../testing/harness.mjs';
 import { agentAs, createJinshuSource, serveOn, suggestionsOf } from '../testing/source.mjs';
 import { registry, oldBadge, tasks, moveTasks, keepsTicks } from '../testing/tasks.mjs';
-import { createRegistry, defineBlock, callout, codeBlock, createDocument, documentToMarkdown, heading, list, listItem, markdownToDocument, paragraph, plainText, table } from '../schema/internal.ts';
+import { createRegistry, defineBlock, callout, codeBlock, createDocument, documentToMarkdown, fileBlock, heading, image, list, listItem, markdownToDocument, paragraph, plainText, table } from '../schema/internal.ts';
 
 const desk = { sizeClass: 'regular', pointer: 'fine', viewport: { width: 1280, height: 900 } };
 const PAUSE = 500;
@@ -144,7 +144,11 @@ async function session(format, seed, length) {
     log.push(`  by ${way}`);
     if (way === 'key') {
       const target = openField() ?? heldField();
-      if (target) return screen[action](target);
+      if (target) {
+        // A word still composing is the keyboard's to take back: `composing.test.mjs`.
+        if (keyboard && target === openField()) screen.type(target, target.props.inputValue, { composing: false });
+        return screen[action](openField() ?? heldField());
+      }
       if (screen.command(action === 'undo' ? 'Mod+Z' : 'Mod+Shift+Z')) return;
     }
     if (way === 'nav') screen.press(screen.getByTestId(action));
@@ -295,10 +299,14 @@ async function session(format, seed, length) {
       if (field()) await actions.type(index);
     },
     async paste(index) {
-      const v = token();
+      const word = token();
+      const spaced = pick([word, ' ' + word, word + ' ', ' ' + word + ' ']);
       const isPlain = valueOf() === now[index];
       const to = isPlain ? draw(now[index].length + 1) : valueOf().length;
-      const html = !/code$/.test(placesOf(source.getState().doc)[index].kind) && draw(2) === 0 ? `<b>${v}</b>` : undefined;
+      // Test separators between words. Markdown trims spaces at a line boundary.
+      const left = to ? spaced : spaced.trimStart();
+      const v = to === valueOf().length ? left.trimEnd() : left;
+      const html = !/code$/.test(placesOf(source.getState().doc)[index].kind) && draw(2) === 0 ? `<b>${word}</b>` : undefined;
       screen.paste(field(), { text: v, ...(html ? { html } : {}), selection: { start: to, end: to } });
       step(changed(index, isPlain ? now[index].slice(0, to) + v + now[index].slice(to) : now[index] + v));
     },
@@ -823,7 +831,8 @@ for (const format of ['json', 'markdown']) {
       assert.equal(source.apply(peer ? [edit, move] : [move], { by: 'person' }).status, 'applied');
       if (!peer) wire.open(how === 'restart' ? start() : source);
       await screen.settle();
-      assert.equal(screen.queryAll(n => n.tag === 'text' && n.text === ours).length, ['overlap', 'restart'].includes(how) ? 1 : 0, how);
+      const told = () => screen.queryAll(n => n.tag === 'text' && n.text === ours).length;
+      assert.equal(told(), how === 'restart' ? 1 : 0, how);
       if (how === 'restart') {
         assert.equal(field(), undefined);
         continue;
@@ -831,10 +840,11 @@ for (const format of ['json', 'markdown']) {
       const expected = peer ? how === 'merge' ? 'green apple pie' : 'green apple' : how === 'untouched' ? 'red apple' : ours;
       if (how === 'typing') assert.ok(wire.typed > 0, 'the page told the new channel about its typing');
       assert.equal(labelOf(field()), 'Row 1, column 2', how);
-      assert.equal(field().props.inputValue, expected, how);
+      assert.equal(field().props.inputValue, how === 'overlap' ? ours : expected, how);
       screen.key(field(), 'Escape');
       await screen.settle();
       assert.deepEqual(textsOf(source.getState().doc).slice(-2), ['red apple', expected], how);
+      if (how === 'overlap') assert.equal(told(), 1);
     }
   });
 
@@ -861,7 +871,7 @@ for (const format of ['json', 'markdown']) {
   });
 
   test(`${format}: by chance, each Undo takes back one thing done, and what is only in a field is never told as kept`, async () => {
-    for (const seed of (process.env.SEEDS ?? '1,2,3,4').split(',')) await session(format, Number(seed), Number(process.env.STEPS ?? 60));
+    for (const seed of (process.env.SEEDS ?? '1,2,3,4,5,14,22').split(',')) await session(format, Number(seed), Number(process.env.STEPS ?? 60));
   });
 }
 
@@ -885,6 +895,8 @@ export function render() {
     doc.set({ ...doc.value, blocks: [{ type: 'heading', level: 2, id, runs: [{ text: id }] }, ...doc.value.blocks] });
   };
   return <page>
+    <button data-testid="update" onClick={() => doc.set({ ...doc.value, blocks: doc.value.blocks.map((b: any) =>
+      b.id === 'lead' ? { ...b, runs: [{ text: 'New Lead' }] } : b) })}><text>Update</text></button>
     <button data-testid="add" onClick={add}><text>Add</text></button>
     <button data-testid="undo" onClick={() => nav.undo()}><text>Undo</text></button>
     <button data-testid="redo" onClick={() => nav.redo()}><text>Redo</text></button>
@@ -901,7 +913,24 @@ export function render() {
   const banners = [], done = [], undone = [], log = [];
   let now = rows(first.blocks);
   const area = () => screen.queryAll(n => n.tag === 'textarea')[0];
+  const changeAt = pick(Array.from({ length: steps }, (_, i) => i));
   for (let step = 0; step < steps; step++) {
+    if (step === changeAt) {
+      if (area()?.props.inputValue !== 'Lead') screen.press(openerOf(screen, 'lead'));
+      await screen.settle();
+      const suffix = ' ' + seed;
+      screen.type(area(), 'Lead' + suffix, { composing: pick([true, false]) });
+      await screen.settle();
+      screen.press(screen.getByTestId('update'));
+      await screen.settle();
+      screen.key(area(), 'Escape');
+      await screen.settle();
+      for (const lines of [...done, now]) lines[lines.indexOf('Lead')] = 'New Lead';
+      done.push([...now]);
+      undone.length = 0;
+      now[now.indexOf('New Lead')] += suffix;
+      assert.equal(plainText(JSON.parse(screen.getByTestId('doc').text).blocks.find(b => b.id === 'lead').runs), 'New Lead' + suffix);
+    }
     const actions = ['add', 'tick', 'paste', 'swap'];
     if (done.length) actions.push('undo', 'undo');
     if (undone.length) actions.push('redo', 'redo');
@@ -924,7 +953,7 @@ export function render() {
       const word = action === 'swap' ? now[0] : action === 'tick' ? pick(['Plan', 'Buy', 'Ship']) :
         action === 'Tab' ? 'Buy' : action === 'Shift+Tab' ? 'Ship' : 'Finish';
       if (area()?.props.inputValue !== word) {
-        let button = action === 'swap' ? openerOf(screen, word.toLowerCase()) : screen.getByText(word);
+        let button = action === 'swap' ? openerOf(screen, word === 'Body' ? 'body' : 'lead') : screen.getByText(word);
         while (button.tag !== 'button') button = button.parent;
         screen.press(button);
         await screen.settle();
@@ -935,7 +964,9 @@ export function render() {
         [now[0], now[1]] = [now[1], now[0]];
       } else if (action === 'paste') {
         const end = word.length;
-        screen.paste(area(), { text: '- [x] A' + step + '\n- [ ] B' + step, selection: { start: end, end } });
+        const quote = pick(['', '> ', '> > ']);
+        const alert = quote && pick([true, false]) ? quote + '[!NOTE]\n' : '';
+        screen.paste(area(), { text: alert + quote + '- [x] A' + step + '\n' + quote + '- [ ] B' + step, selection: { start: end, end } });
         now.splice(i + 1, 0, 'xA' + step, 'oB' + step);
       } else {
         screen.key(area(), action === 'tick' ? 'Mod+Enter' : action);
@@ -1040,4 +1071,167 @@ export function render() {
 
 for (const page of [true, false]) test((page ? 'page' : 'source') + ' edits beside old and newer cards by chance', async () => {
   for (const seed of (process.env.SEEDS ?? '1,2,3,4').split(',')) await cardSession(page, Number(seed), Number(process.env.STEPS ?? 30));
+});
+
+for (const format of ['json', 'markdown']) {
+  test(format + ' two writers keep separate changes and see overlapping words in a notice', async () => {
+    for (const kind of ['paragraph', 'heading', 'item', 'code', 'cell', 'overlap', 'overlap code', 'overlap cell', 'deleted', ...(format === 'json' ? ['title', 'overlap title'] : [])]) {
+      const overlaps = kind.startsWith('overlap');
+      const place = kind.replace('overlap ', '');
+      const item = kind === 'item' || kind === 'deleted';
+      const block = item ? list('task', [listItem('red apple', { id: 'one', checked: true }), listItem('red apple', { id: 'two' })])
+        : place === 'code' ? codeBlock('red apple') : place === 'cell' ? table(['Fruit'], [['red apple']])
+        : kind === 'heading' ? heading(2, 'red apple') : paragraph('red apple');
+      let file;
+      const start = createDocument({ blocks: [block, paragraph('End')], ...(place === 'title' ? { title: 'red apple' } : {}) });
+      const source = createJinshuSource({ key: 'w', format, defaultDoc: start, save: async ({ text }) => (file = text, { status: 'saved', version: '2' }) });
+      const { screen } = await connected(source);
+      const field = () => screen.queryAll(n => n.tag === 'textarea' || labelOf(n) === 'Document title')[0];
+      const button = place === 'title' ? 'Edit document title' : place === 'code' ? 'Edit code' : place === 'cell' ? 'Edit row 1' : 'Edit to-do 1';
+      screen.press(item || ['code', 'title', 'cell'].includes(place) ? screen.queryAll(n => labelOf(n).startsWith(button))[0] : openerOf(screen, block.id));
+      await screen.settle();
+      screen.type(field(), 'red apple pie', { composing: kind !== 'paragraph' });
+      await screen.settle();
+      const other = overlaps ? 'red apple juice' : 'fresh red apple';
+      const op = place === 'title' ? { op: 'set-meta', title: other }
+        : place === 'code' ? { op: 'update', id: block.id, attributes: { code: other } }
+        : kind === 'deleted' ? { op: 'delete', id: 'one' }
+        : { op: 'text', target: { blockId: item ? 'one' : block.id, ...(place === 'cell' ? { field: { cell: [block.rows[1].id, 0] } } : {}) }, from: 0, to: 9, insert: [{ text: other }] };
+      assert.equal(source.apply([op], { by: 'person' }).status, 'applied', kind);
+      await screen.settle();
+      if (overlaps) {
+        // Nobody takes the words out from under the caret: they are asked about once the person leaves.
+        assert.equal(field().props.inputValue, 'red apple pie', kind);
+        assert.ok(!screen.nodes.some(n => n.text === 'Copy the text'), kind);
+        // The first letter after a pause starts a step, and still does not write over the other change.
+        await screen.advance(5000);
+        screen.type(field(), 'red apple pies');
+        await screen.settle();
+        assert.ok([source.getState().doc.title, ...textsOf(source.getState().doc)].includes(other), kind);
+      }
+      if (field()) screen.key(field(), 'Escape');
+      await screen.settle();
+      const notice = screen.nodes.map(n => n.text).filter(Boolean);
+      if (overlaps || kind === 'deleted') {
+        assert.ok(notice.includes(overlaps ? 'red apple pies' : 'red apple pie'), kind + ' ' + notice.join(' | '));
+        assert.ok(notice.includes('Copy the text'));
+        if (kind === 'deleted') {
+          const [kept] = source.getState().doc.blocks[0].items;
+          assert.deepEqual([kept.id, plainText(kept.runs), !!kept.checked], ['two', 'red apple', false]);
+        } else {
+          const { doc } = source.getState();
+          assert.ok([doc.title, ...textsOf(doc)].includes(other), kind);
+        }
+      } else {
+        assert.ok(!notice.includes('Copy the text'), kind);
+        const saving = source.save();
+        await screen.settle();
+        assert.equal((await saving).status, 'saved', kind);
+        assert.ok(textsOf(format === 'json' ? JSON.parse(file) : markdownToDocument(file).doc).includes('fresh red apple pie'), kind + ' ' + file);
+      }
+    }
+  });
+
+  test(format + ' by chance two windows edit the same line, leave media open and paste at the end', async () => {
+    const url = 'https://example.org/';
+    for (const seed of (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number)) {
+      let state = seed;
+      const pick = a => a[((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) >>> 8) % a.length];
+      const words = ['one', 'two', 'three'];
+      const json = format === 'json';
+      const media = json ? fileBlock(url + 'contract.pdf', 'contract.pdf') : image(url + 'chart');
+      const start = createDocument({ blocks: [...words.map((w, i) => paragraph(w, { id: 'p' + i })), media, image(url + 'end', { alt: 'Next' })] });
+      let file;
+      const source = createJinshuSource({ key: 'w', format, defaultDoc: start, saveMode: 'manual',
+        media: { pick: async () => null, upload: async f => ({ src: url + f.name }) },
+        save: async ({ text }) => (file = text, { status: 'saved', version: '2' }) });
+      const windows = [(await connected(source)).screen, (await connected(source)).screen];
+      const by = (s, name) => s.queryAll(n => labelOf(n) === name)[0];
+      const area = s => s.queryAll(n => n.tag === 'textarea')[0];
+      const press = async (s, n) => { s.press(n); await s.settle(); };
+      const type = async (s, field, value) => { s.type(field, value, { composing: pick([false, true]) }); await s.settle(); };
+      const actions = ['line', 'line', 'dialog', 'tail'];
+      let description;
+      while (actions.length) {
+        const action = pick(actions);
+        actions.splice(actions.indexOf(action), 1);
+        const a = pick(windows), b = windows.find(w => w !== a);
+        const token = 'W' + seed + 'S' + actions.length;
+        if (action === 'line') {
+          const i = pick([0, 1, 2]);
+          for (const s of [a, b]) await press(s, openerOf(s, 'p' + i));
+          await type(a, area(a), words[i] + ' ' + token);
+          await type(b, area(b), token + ' ' + words[i]);
+          for (const s of pick([[a, b], [b, a]])) {
+            s.key(area(s), 'Escape');
+            for (const w of windows) await w.settle();
+          }
+          words[i] = token + ' ' + words[i] + ' ' + token;
+        } else if (action === 'dialog') {
+          if (json) {
+            await press(a, a.queryAll(n => n.tag === 'button' && labelOf(n).includes('contract.pdf'))[0]);
+            await press(a, a.queryAll(n => n.tag === 'button' && /^More( actions)?$/.test(labelOf(n) || n.children?.[0]?.text)).at(-1));
+            let info = a.getByText('Name and description');
+            while (info.tag !== 'button') info = info.parent;
+            await press(a, info);
+          } else {
+            await press(a, by(a, 'Select: Image without a description'));
+            await press(a, a.getByText('Add alt text').parent);
+          }
+          await type(a, a.queryAll(n => n.tag === 'input' && /description|Alt text/i.test(labelOf(n)))[0], description = token);
+          await press(a, by(a, 'Next'));
+        } else {
+          await press(a, by(a, 'Continue writing at the end'));
+          const name = token + '.png';
+          a.paste(area(a), { text: '', files: [{ name, type: 'image/png', path: 'lx://temp/' + name, size: 5 }] });
+          await a.settle();
+          assert.equal(source.getState().doc.blocks.at(-1).src, url + name, 'seed ' + seed);
+        }
+        const doc = source.getState().doc;
+        assert.deepEqual(doc.blocks.slice(0, 3).map(b => plainText(b.runs)), words, 'seed ' + seed);
+        if (description) assert.equal(doc.blocks[3].alt || doc.blocks[3].description, description, 'seed ' + seed);
+      }
+      const saving = source.save();
+      for (const s of windows) await s.settle();
+      assert.equal((await saving).status, 'saved');
+      for (const w of [...words, description]) assert.ok(file.includes(w), w);
+    }
+  });
+}
+
+test('leaving the page over another change keeps both words, or asks about ours once', async () => {
+  const page = linked => `import { useLocal, useView } from '@lingxia/view';
+import { JinshuEditor } from ${JSON.stringify(`${linked}/src/index`)};
+export function render() {
+  const { actions } = useView();
+  const shown = useLocal(true);
+  return <page>
+    <button data-testid="leave" onClick={() => shown.set(false)}><text>Leave</text></button>
+    {shown.value && actions?.syncDoc && <JinshuEditor docKey="w" channel={actions.syncDoc} confirmLeave={false} />}
+  </page>;
+}`;
+  for (const place of ['paragraph', 'title', 'code']) for (const composing of [false, true]) for (const other of ['fresh Meet', 'Meet Bob']) {
+    const what = [place, other, composing].join(' ');
+    const start = createDocument({ title: 'Meet', blocks: [paragraph('Meet', { id: 'p' }), codeBlock('Meet', { id: 'c' })] });
+    const source = createJinshuSource({ key: 'w', defaultDoc: start });
+    const screen = await renderPage(page, { env: desk, channels: { syncDoc: (params, channel) => serveOn(source, params, channel) } });
+    await screen.settle();
+    const button = { title: 'Edit document title', code: 'Edit code' }[place];
+    screen.press(button ? screen.queryAll(n => labelOf(n).startsWith(button))[0] : openerOf(screen, 'p'));
+    await screen.settle();
+    screen.type(screen.queryAll(n => n.props.inputValue === 'Meet')[0], 'Meet Ann', { composing });
+    await screen.settle();
+    const op = place === 'title' ? { op: 'set-meta', title: other }
+      : place === 'code' ? { op: 'update', id: 'c', attributes: { code: other } }
+      : { op: 'text', target: { blockId: 'p' }, from: 0, to: 4, insert: [{ text: other }] };
+    assert.equal(source.apply([op], { by: 'person' }).status, 'applied', what);
+    await screen.settle();
+    screen.press(screen.getByTestId('leave'));
+    await screen.settle();
+    const { doc, waiting } = source.getState();
+    const said = { paragraph: plainText(doc.blocks[0].runs), title: doc.title, code: doc.blocks[1].code }[place];
+    const isApart = other === 'fresh Meet';
+    assert.equal(said, isApart ? 'fresh Meet Ann' : other, what);
+    assert.deepEqual(waiting.map(({ kind, text }) => [kind, text.includes('Meet Ann')]), isApart ? [] : [['displaced-words', true]], what);
+  }
 });

@@ -26,7 +26,7 @@ interface Common {
 export type Field = Common &
   (
     | { readonly kind: 'paragraph' }
-    | { readonly kind: 'heading'; readonly level: HeadingLevel }
+    | { readonly kind: 'heading'; readonly level: HeadingLevel; readonly stored: readonly Inline[] }
     | { readonly kind: 'math'; readonly latex: string }
     | { readonly kind: 'item'; readonly row: ListRow; readonly rowIndex: number }
     | { readonly kind: 'title' }
@@ -42,7 +42,7 @@ export function fieldOf(block: JinshuBlock, part: FieldPart): Field | null {
   const at = { blockId: block.id, part };
   if (part === null) {
     if (block.type === 'paragraph') return { ...at, kind: 'paragraph', runs: block.runs };
-    if (block.type === 'heading') return { ...at, kind: 'heading', level: block.level, runs: headingInlines(block.runs) };
+    if (block.type === 'heading') return { ...at, kind: 'heading', level: block.level, stored: block.runs, runs: headingInlines(block.runs) };
     if (block.type === 'math') return { ...at, kind: 'math', runs: [], latex: block.latex };
     return null;
   }
@@ -239,7 +239,10 @@ export function runsOps(field: Field, runs: readonly Inline[], kept?: KeptLetter
   if (isSameRuns(runs, field.runs, field.kind === 'heading')) return [];
   const noteWord = noteOf(field);
   const noted = noteWord ? { noteWord } : {};
-  if (kept && isMistaken(field.runs, runs, kept)) return stretches(field.runs, runs, kept).map(stretch => ({ op: 'text', target: fieldTarget(field), ...stretch, ...noted }));
+  if (kept && (field.kind === 'heading' || isMistaken(field.runs, runs, kept))) {
+    const visible = field.kind === 'heading' ? headingInlines(runs) : runs;
+    return stretches(field.runs, visible, kept).map(stretch => ({ op: 'text', target: fieldTarget(field), ...stretch, ...noted }));
+  }
   // A title or caption that is emptied goes, so the callout or picture has none.
   if (field.kind === 'title' || field.kind === 'caption') return [{ op: 'update', id: field.blockId, attributes: { [field.kind]: runs.length > 0 ? runs : null }, ...noted }];
   return [{ op: 'text', target: fieldTarget(field), from: 0, to: inlineLength(field.runs), insert: runs, ...noted }];

@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useLocal, useRef, type Child, type ClickEvent, type Editor, type EditorKeys, type EditorSelection, type JSX, type Local, type PasteEvent, type TextChangeEvent, type RunChild, useEditor } from '@lingxia/view';
+import { cx, useAbortSignal, useElement, useEnv, useLocal, useRef, type Child, type ClickEvent, type Editor, type EditorKeys, type EditorSelection, type JSX, type Local, type PasteEvent, type TextChangeEvent, type RunChild, useEditor } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Field } from '@liulidesign/core/Field';
@@ -54,7 +54,6 @@ import { stableCallbacks } from '../internal/stable';
 import { holdsBlock, type PickedRun } from './places';
 import { nameOf } from '../internal/names';
 import { spokenMath } from '../internal/spokenMath';
-import { mergedText } from '../source/rebase';
 import { headOf } from '../internal/wholeText';
 import { pasteFieldWords } from './blockClipboard';
 import { breakCode, foundRuns, indentCode, type CodeEdit, type FindHit } from '../internal/textTools';
@@ -91,6 +90,9 @@ export interface TypedOps {
 export interface HeldField {
   /** Null while nothing in it is new. */
   readonly typed: () => TypedOps | null;
+  readonly follow: () => boolean;
+  /** Whether words typed here stand over a change to the same text. */
+  readonly isOverChange: () => boolean;
   readonly save: () => FlushResult;
   readonly drafts: () => DraftText[];
 }
@@ -160,6 +162,8 @@ export interface EditorContext {
   readonly pressBlock: (id: string, event?: Pick<ClickEvent, 'shiftKey'>) => void;
   /** A field of the block's own hands over how to save it; `null` once closed. For `useHeldField` alone. */
   readonly holdSave: (id: string, held: HeldField | null) => void;
+  readonly mergeDraft: (was: string, now: string, draft: DraftText, leaving: boolean) => string | null;
+  readonly closeHeld: (id: string, held: HeldField) => void;
   /** What a field that was open in block `id` holds unsaved, as its row is drawn anew. */
   readonly heldField: (id: string) => HeldField | undefined;
   /** Whether a toggle stood open, as its row is drawn anew; undefined for one not drawn yet. */
@@ -174,7 +178,7 @@ export interface EditorContext {
   readonly emptyToText: (id: string) => void;
   /** Around each input of a field the block holds itself, `field` naming it. For `useHeldField` alone. */
   readonly composing: (key: string) => boolean;
-  readonly beforeTyping: (field: string, was?: string, composing?: boolean) => void;
+  readonly beforeTyping: (field: string, composing?: boolean) => void;
   readonly noteTyping: () => void;
   /** What is typed next in it is a step of its own. */
   readonly endStep: () => void;
@@ -184,6 +188,8 @@ export interface EditorContext {
   /** Writes what a menu, a box or a drag does, after what is typed. */
   readonly command: (ops: readonly AnyJinshuOp[]) => string | false | undefined;
   readonly getRevision: () => number | undefined;
+  /** The block as the document has it now. */
+  readonly blockNow: (id: string) => JinshuBlock | undefined;
 
   readonly selectBlock: (id: string | null) => void;
   readonly renderSelectionBar: (block: JinshuBlock, place: 'float' | 'dock') => JSX.Element;
@@ -1433,6 +1439,9 @@ interface FieldDraft {
   /** The revision the typing began at; undefined while nothing is typed. */
   readonly base: number | undefined;
   set(next: string, continuing: boolean): void;
+  /** Takes in what changed in the block. False: nothing did, or the typed words stay over it. */
+  follow(leaving?: boolean): boolean;
+  isOverChange(): boolean;
   /** What is typed was sent: the field follows the block again. */
   settle(): void;
 }
@@ -1452,6 +1461,7 @@ function useHeldField(ed: EditorContext, id: string, fields: readonly FieldDraft
     return { base: bases.length ? Math.min(...bases) : undefined, ops: [{ op: 'update', id, attributes, noteWord: { key } }] };
   };
   const save = (): FlushResult => {
+    for (const field of fields) field.follow(true);
     const pending = changed();
     for (const field of pending) {
       const { ops, base } = typedOps([field]);
@@ -1462,19 +1472,27 @@ function useHeldField(ed: EditorContext, id: string, fields: readonly FieldDraft
   };
   const held: HeldField = {
     save,
+    follow: () => fields.map(field => field.follow()).some(Boolean),
+    isOverChange: () => fields.some(field => field.isOverChange()),
     drafts: () => changed().map(draft),
     typed: () => {
       const pending = changed();
       return pending.length ? typedOps(pending) : null;
     },
   };
+  const gone = useAbortSignal();
+  const last = useRef<HeldField | null>(null);
+  if (!last.current) gone.addEventListener('abort', () => {
+    void Promise.resolve().then(() => ed.closeHeld(id, last.current!));
+  }, { once: true });
+  last.current = held;
   ed.holdSave(id, held);
   return {
     save,
     typed: (field: FieldDraft, text: string, event?: TextChangeEvent) => {
       const key = fieldKey(field);
       const continuing = ed.composing(key);
-      ed.beforeTyping(key, undefined, event?.composing);
+      ed.beforeTyping(key, event?.composing);
       field.set(text, continuing);
       ed.holdSave(id, held);
       if (isAlone.current && save() !== 'refused') ed.endStep();
@@ -1502,15 +1520,30 @@ function useLeft(id: string, ed: EditorContext): TypedOps | null {
  * A field's draft that follows the block until the person types: a change made elsewhere meanwhile
  * shows, and leaving the field does not write the old text back over it. `say` is what the block holds of a text.
  */
-function useFieldDraft(current: string, ed: EditorContext, id: string, left: TypedOps | null, name: string, say = (text: string) => text): FieldDraft {
+function useFieldDraft(drawn: string, ed: EditorContext, id: string, left: TypedOps | null, name: string, say = (text: string) => text): FieldDraft {
   const readRevision = () => ed.getRevision();
   const inWord = () => ed.composing(id + '|' + name);
+  // What was drawn is older than the document right after a save.
+  const written = () => {
+    const block = ed.blockNow(id) as unknown as Record<string, unknown> | undefined;
+    return block ? String(block[name] ?? '') : drawn;
+  };
   const op = left?.ops[0];
   const typed = op?.op === 'update' ? op.attributes[name] : undefined;
-  const draft = useLocal({ seed: current, text: typeof typed === 'string' ? typed : current, base: left?.base ?? readRevision() ?? 0 });
-  const isEdited = () => draft.value.text !== draft.value.seed;
+  const draft = useLocal({ seed: drawn, text: typeof typed === 'string' ? typed : drawn, base: left?.base ?? readRevision() ?? 0 });
+  // What is drawn no longer changes once the page closed, when the last words are still to be saved.
+  const last = useRef(draft.value);
+  const held = () => (draft.value === last.current ? draft.value : last.current);
+  const hold = (next: typeof last.current) => {
+    last.current = next;
+    draft.set(next);
+  };
+  const isEdited = () => held().text !== held().seed;
   // A space at the end stays while the person types on, though the block has the words without it.
-  const shown = () => (inWord() || isEdited() || say(draft.value.text) === current ? draft.value.text : current);
+  const shown = () => {
+    const now = written();
+    return inWord() || isEdited() || say(held().text) === now ? held().text : now;
+  };
   return {
     name,
     // Read as they are asked for: a letter is told before it is drawn.
@@ -1521,24 +1554,29 @@ function useFieldDraft(current: string, ed: EditorContext, id: string, left: Typ
       return say(shown());
     },
     get isNew() {
-      return isEdited() && say(shown()) !== current;
+      return isEdited() && say(shown()) !== written();
     },
     get base() {
-      return isEdited() && draft.value.base > 0 ? draft.value.base : undefined;
+      return isEdited() && held().base > 0 ? held().base : undefined;
     },
-    set: (next, continuing) => {
-      const { seed, base } = draft.value;
-      if (continuing && !inWord() && current !== say(seed)) {
-        const merged = mergedText(seed, current, next);
-        if (merged !== null) {
-          draft.set({ seed: current, text: merged, base: readRevision() ?? 0 });
-          return;
-        }
-      }
-      const from = isEdited() || continuing ? seed : current;
-      draft.set({ seed: from, text: next, base: (isEdited() || continuing) && next !== from ? base : readRevision() ?? 0 });
+    set(next, continuing) {
+      const { seed, base } = held();
+      const from = isEdited() || continuing ? seed : written();
+      hold({ seed: from, text: next, base: (isEdited() || continuing) && next !== from ? base : readRevision() ?? 0 });
+      if (continuing && !inWord()) this.follow();
     },
-    settle: () => draft.set({ seed: shown(), text: shown(), base: readRevision() ?? 0 }),
+    follow(leaving = false) {
+      if (inWord() ? !leaving : !isEdited()) return false;
+      const { seed, text } = held();
+      const now = written();
+      if (say(seed) === now) return false;
+      const merged = ed.mergeDraft(say(seed), now, { blockId: id, fieldId: name, text, runs: [{ text }] }, leaving);
+      if (merged === null) return false;
+      hold({ seed: now, text: merged, base: readRevision() ?? 0 });
+      return true;
+    },
+    isOverChange: () => isEdited() && say(held().seed) !== written(),
+    settle: () => hold({ seed: shown(), text: shown(), base: readRevision() ?? 0 }),
   };
 }
 

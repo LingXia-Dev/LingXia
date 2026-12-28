@@ -2174,12 +2174,11 @@ export function writeInlines(inlines: readonly Inline[], options: InlineWriteOpt
     dialect: options.dialect,
     strict,
     existingAtoms: fitted.filter(i => inlineKind(i) === 'atom') as InlineAtom[],
-    inHeading: options.context === 'heading',
     ...(options.refs ? { refs: options.refs } : {}),
     ...(options.addresses ? { addresses: options.addresses } : {}),
   };
   const isShorthand = options.context === 'shorthand';
-  const want = JSON.stringify(isShorthand ? fitted : normalizeInlines(fitted, { inHeading: options.context === 'heading' }));
+  const want = JSON.stringify(isShorthand ? fitted : normalizeInlines(fitted));
   const variants = !strict ? (fitted.some(item => 'text' in item && MAY_HOLD_ADDRESS_RE.test(item.text)) ? ADDRESS_VARIANTS : SHORTHAND_VARIANTS) : options.dialect === 'markdown' && options.context === 'block' ? VARIANTS : PLAIN_VARIANTS;
   let fallback: string | undefined;
   // Source read as text is first tried as it stood, then escaped like any other text.

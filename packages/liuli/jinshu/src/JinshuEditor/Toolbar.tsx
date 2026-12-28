@@ -74,7 +74,7 @@ export interface ToolbarContext {
 /** What is typed in the panel of a formula, or of a link: `href` with the words it shows, or only words while the address is none. */
 export type TypedForm =
   | { readonly latex: string; readonly id: string }
-  | { readonly href?: string; readonly words: string };
+  | { readonly href?: string; readonly words: string; readonly pending: string };
 
 const allows = (tools: ToolbarContext, what: Parameters<typeof formatAllows>[1]) => formatAllows(tools.format, what);
 const testIdOf = (tools: ToolbarContext, part: string) => tools.testId && `${tools.testId}-${part}`;

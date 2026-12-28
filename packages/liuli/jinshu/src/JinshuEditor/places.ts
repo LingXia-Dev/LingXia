@@ -1,5 +1,4 @@
 import type { JinshuBlock, JinshuDocument, ListBlock, ListItem } from '../schema/types';
-import { plainText } from '../schema/helpers';
 import { topLevelBlockId } from '../internal/topOwners';
 
 /** Where a block sits. */
@@ -176,21 +175,21 @@ export function rootList(doc: JinshuDocument, list: ListBlock): ListBlock {
   }
 }
 
-const noText = (blocks: readonly JinshuBlock[]) => blocks.every(block => block.type === 'paragraph' && plainText(block.runs).trim() === '');
+const noText = (blocks: readonly JinshuBlock[]) => blocks.every(block => block.type === 'paragraph' && block.runs.length === 0);
 
 /** A list, quote, callout or toggle with nothing in it: what a person leaves when they change their mind. */
 export function isBlank(block: JinshuBlock): boolean {
   switch (block.type) {
     case 'list':
-      return block.items.length === 1 && plainText(block.items[0].runs).trim() === '' && !block.items[0].blocks?.length;
+      return block.items.length === 1 && !block.items[0].checked && block.items[0].runs.length === 0 && !block.items[0].blocks?.length;
     case 'quote':
       return block.blocks.length <= 1 && noText(block.blocks);
     case 'callout':
-      return !plainText(block.title ?? []).trim() && block.blocks.length <= 1 && noText(block.blocks);
+      return !block.title?.length && block.blocks.length <= 1 && noText(block.blocks);
     case 'details':
-      return !plainText(block.summary).trim() && block.blocks.length <= 1 && noText(block.blocks);
+      return !block.summary.length && block.blocks.length <= 1 && noText(block.blocks);
     case 'code':
-      return block.code.trim() === '' && !block.filename;
+      return block.code === '' && !block.filename && !block.highlightLines?.length && block.language === 'text';
     default:
       return false;
   }

@@ -6,6 +6,16 @@ import type { BlockSpec, CustomBlock, InlineAtom, InlineSpec, JinshuBlock, Jinsh
 
 type Own = CustomBlock | InlineAtom;
 type Spec = BlockSpec<any> | InlineSpec<any>;
+export function safeFallback(spec: Spec, attributes: unknown, current: unknown): string | undefined {
+  try {
+    const text = spec.fallbackText(attributes);
+    if (typeof text === 'string') return text;
+  } catch {
+    // An app's fallbackText throwing on malformed attributes must not break normalize; validation reports the attributes.
+  }
+  return typeof current === 'string' ? current : undefined;
+}
+
 const made = new WeakMap<Own, { readonly spec: Spec; readonly own?: Own; readonly why?: string }>();
 
 const specOf = (own: Own, registry: JinshuRegistry): Spec | undefined => ('inline' in own ? registry.inlines.get(own.inline) : registry.blocks.get(own.type));
@@ -20,7 +30,7 @@ export function upgraded<T extends Own>(own: T, registry: JinshuRegistry): { rea
     try {
       const attributes: unknown = spec.upgrade(own.attributes, version);
       const why = isRecord(attributes) ? validateJsonSchema(attributes, spec.attributesSchema).join(', ') : '`upgrade` gave back no attributes';
-      known = why ? { spec, why } : { spec, own: { ...own, version: spec.version, attributes } as Own };
+      known = why ? { spec, why } : { spec, own: { ...own, version: spec.version, attributes, fallback: safeFallback(spec, attributes, own.fallback) } as Own };
     } catch (error) {
       known = { spec, why: error instanceof Error ? error.message : String(error) };
     }

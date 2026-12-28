@@ -56,10 +56,9 @@ test('the Undo button right after a word', async () => {
   await s.settle();
   assert.equal(s.text(), 'Meet Ann');
 });
-test('the keyboard’s Undo right after a word', async () => {
+test('keyboard Undo cancels composition before it reaches document history', async () => {
   const s = await open(start); await word(s);
-  // The input method takes back its own word; the page hears of the next one.
-  assert.ok(!s.screen.undo(s.field()).prevented);
+  assert.equal(s.screen.undo(s.field()).prevented, false);
   await s.settle();
   assert.equal(s.field().props.inputValue, 'Meet ');
   assert.ok(s.screen.undo(s.field()).prevented);

@@ -18,7 +18,7 @@ export interface LinkPanelProps {
   readonly hasTarget: (id: string) => boolean;
   readonly onApply: (href: string, label: string) => void;
   /** What is typed so far: the link it makes, or its words as they are while the address is none. */
-  readonly onTyped: (form: { readonly href?: string; readonly words: string }) => void;
+  readonly onTyped: (form: { readonly href?: string; readonly words: string; readonly pending: string }) => void;
   readonly onRemove: () => void;
 }
 
@@ -43,7 +43,8 @@ export function LinkPanel({ target, addressField, sections, allowedLxApps, hasTa
     if (words !== label.value) label.set(words);
     if (to !== address.value) address.set(to);
     const link = linkAddress(to, { allowedLxApps, hasTarget });
-    onTyped('href' in link ? { href: link.href, words: words.trim() } : { words: [words !== target.label ? words.trim() : '', to !== target.href ? to.trim() : ''].filter(Boolean).join(' ') });
+    const pending = [words !== target.label ? words : '', to !== target.href ? to : ''].filter(Boolean).join(' ');
+    onTyped('href' in link ? { href: link.href, words: words.trim(), pending } : { words: pending, pending });
   };
   const keys = {
     Enter: (event: { preventDefault(): void }) => {

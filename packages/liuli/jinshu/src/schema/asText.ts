@@ -31,7 +31,7 @@ const LABELS: Readonly<Partial<Record<string, string>>> = { image: 'alt', video:
  */
 export function blockAsText(block: JinshuBlock): readonly JinshuBlock[] {
   if (block.type === 'paragraph') return [block];
-  if (block.type === 'list') return block.items.flatMap(({ runs, blocks }) => [paragraph(runs), ...(blocks ?? [])]);
+  if (block.type === 'list') return block.items.flatMap(({ runs, blocks, checked }) => [paragraph(block.style === 'task' ? [{ text: checked ? '[x] ' : '[ ] ' }, ...runs] : runs), ...(blocks ?? [])]);
   if (block.type === 'table') return [paragraph(inOne(block.rows.flatMap(row => row.cells.map(cell => cell.runs)).filter(runs => runs.length > 0)))];
   const fields = blockFields(block.type) ?? [];
   const of = block as unknown as Record<string, unknown>;

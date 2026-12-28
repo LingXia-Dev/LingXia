@@ -1,9 +1,9 @@
 import type { PasteEvent } from '@lingxia/view';
 import { pasteWords } from '../internal/textTools';
 import type { Inline, JinshuBlock } from '../schema/types';
-import { newBlockId } from '../schema/helpers';
+import { newBlockId, plainText } from '../schema/helpers';
 import { documentToMarkdown } from '../schema/markdown';
-import { copyReference } from '../schema/html';
+import { copyReference, pastedHtml } from '../schema/html';
 import { linesOf } from '../schema/asText';
 import { visitBlocks } from '../schema/visit';
 import { utf8Bytes } from '../internal/wholeText';
@@ -32,7 +32,14 @@ export function pasteFieldWords(
   event: PasteEvent, value: string, put: (value: string) => void, isOneLine: boolean,
   start: (() => void) | undefined, overflow: 'split' | (() => void),
 ) {
-  const original = !event.text && !event.plain ? keptBlocks('', event.html)?.text : undefined;
+  let original = !event.text && !event.plain ? keptBlocks('', event.html)?.text : undefined;
+  // Browsers can put only the labels in the text part of a copy.
+  if (!original && !event.plain && event.html && /checkbox|data-checked/i.test(event.html)) {
+    const blocks = pastedHtml(event.html, { text: event.text });
+    visitBlocks(blocks, { block: block => {
+      if (block.type === 'list' && block.style === 'task') original ??= linesOf(blocks).map(line => plainText(line)).join('\n');
+    } });
+  }
   pasteWords(event, value, put, isOneLine, { start, overflow, original });
 }
 

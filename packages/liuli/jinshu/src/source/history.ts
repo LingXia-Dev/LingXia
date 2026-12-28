@@ -4,9 +4,9 @@
  * Text is kept with what was taken out of it, so a place in it counts the same whichever steps count: a step is
  * played again where it wrote, not where the same letters are. Blocks, items, rows and columns have a key each.
  */
-import { currentFields } from '../schema/upgrade.ts';
+import { currentFields, safeFallback } from '../schema/upgrade.ts';
 import { emptyRegistry } from '../schema/registry.ts';
-import { normalizeHeading, safeFallback } from '../schema/validate.ts';
+import { normalizeHeading } from '../schema/validate.ts';
 import { diffWords, inlineLength, normalizeInlines, plainText, splitInlinesAt } from '../schema/internal.ts';
 import { indexOf } from '../schema/holdings.ts';
 import { lettersIn, type KeptLetters } from '../schema/inlineEdit.ts';
@@ -915,7 +915,7 @@ export function joinChanges(last: readonly Change[], next: readonly Change[]): r
 }
 
 /** For each column of `next`, the one of `was` it is; -1 where neither its heading nor its values say so for certain. */
-function columnsWere(was: Raw, next: Raw): readonly number[] {
+export function columnsWere(was: Raw, next: Raw): readonly number[] {
   const rowsOf = (table: Raw) => (table.rows as readonly Raw[]).map(row => ({ id: row.id, cells: cellsOf(row).map(cell => plainText(cell.runs)) }));
   const [old, now] = [rowsOf(was), rowsOf(next)];
   const shared = old.flatMap(row => now.filter(other => other.id === row.id).map(other => [row.cells, other.cells] as const));

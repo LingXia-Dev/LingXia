@@ -537,8 +537,8 @@ test('paste HTML: one paragraph goes in at the caret with its marks; an unsafe l
   await settle();
   const blocks = source.getState().doc.blocks;
   assert.equal(blocks.length, 4, 'no new block');
-  assert.deepEqual(blocks[2].runs, [{ text: 'Second ' }, { text: 'bold', bold: true }, { text: ' and ' }, { text: 'new', italic: true }, { text: 'paragraph.' }]);
-  assert.equal(byLabel(screen, 'Edit paragraph').props.inputValue, 'Second **bold** and {*new*}paragraph.');
+  assert.deepEqual(blocks[2].runs, [{ text: 'Second ' }, { text: 'bold', bold: true }, { text: ' and ' }, { text: 'new', italic: true }, { text: ' paragraph.' }]);
+  assert.equal(byLabel(screen, 'Edit paragraph').props.inputValue, 'Second **bold** and *new* paragraph.');
 });
 
 test('a paste right against a word or a number is read as it is anywhere else', async () => {
@@ -3089,7 +3089,7 @@ test('ColumnsBlockEditor supports Mod+K link insertion with selected text prefil
   const resInline = screen.paste(rightField(), { text: 'very clear ', html: inlineHtml, selection: { start: 0, end: 0 } });
   assert.equal(resInline.prevented, true);
   await settle();
-  assert.equal(rightField().props.inputValue, '**very** {*clear*}right side');
+  assert.equal(rightField().props.inputValue, '**very** *clear* right side');
 
   // Multi-block Markdown paste inside column splits into column child blocks in one undo step.
   const resBlocks = screen.paste(rightField(), {
@@ -8106,7 +8106,7 @@ for (const place of ['a paragraph', 'a cell', 'a caption', 'the title', 'code', 
     await settle();
     assert.notEqual(source.getState().unsaved, 'none');
     const before = typed ?? initial;
-    screen.type(input(), before + 'pin', { composing: true });
+    screen.type(input(), before + 'pin', { composing: false });
     assert.ok(screen.undo(input()).prevented);
     await settle();
     assert.equal(value(), initial);

@@ -55,6 +55,8 @@ function mergedRuns(was: readonly Inline[], now: readonly Inline[], ours: readon
 }
 
 export function mergedText(was: string, now: string, ours: string): string | null {
+  if (ours === was || ours === now) return now;
+  if (now === was) return ours;
   const runs = (text: string) => text ? [{ text }] : [];
   const merged = mergedRuns(runs(was), runs(now), runs(ours));
   return merged && plainText(merged);

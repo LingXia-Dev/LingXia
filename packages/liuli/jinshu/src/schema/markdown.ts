@@ -60,7 +60,7 @@ import type {
   TextTarget,
 } from './types.ts';
 import { JINSHU_DOC_VERSION } from './types.ts';
-import { checkDocument, normalizeDocument, normalizeInlines } from './validate.ts';
+import { checkDocument, normalizeDocument, normalizeHeading, normalizeInlines } from './validate.ts';
 import { visitBlocks } from './visit.ts';
 
 // ============================================================================
@@ -734,7 +734,7 @@ function asText(items: readonly (Inline | InlineImage)[], ctx: ReadContext, line
     } else out.push(item);
   }
   if (images) ctx.warn('An image inside text is kept as its Markdown source.', 'inline-image', line);
-  return normalizeInlines(out, { inHeading });
+  return inHeading ? normalizeHeading(out) : normalizeInlines(out);
 }
 
 /** A paragraph that is only images (and the spaces between them) becomes image blocks. */
@@ -832,7 +832,8 @@ function convertNode(node: MdNode, ctx: ReadContext, where: Where): JinshuBlock[
       if (ctx.paste) {
         const attr = /(?:^|\s)(?:filename|title)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"']+))/i.exec(info);
         const colon = /^([^:\s=]+):([^:\s].*)$/.exec(words[0] ?? '');
-        filename = attr?.slice(1).find(Boolean) ?? colon?.[2];
+        const bare = /^\S+[ \t]+(?:"([^"]+)"|'([^']+)'|([^=\s]+))$/.exec(info.trim());
+        filename = attr?.slice(1).find(Boolean) ?? colon?.[2] ?? bare?.slice(1).find(Boolean);
         language = attr?.index === 0 ? 'text' : colon?.[1] ?? language;
       }
       if (node.isFormula && !filename) return [{ id: ctx.id('m'), type: 'math', latex: code }];
