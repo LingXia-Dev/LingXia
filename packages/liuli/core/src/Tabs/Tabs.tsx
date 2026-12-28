@@ -116,8 +116,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, widt
                   data-state={selected ? 'on' : 'off'}
                   disabled={item.disabled}
                   data-testid={testId && `${testId}-${item.value}`}
-                  // A tab chosen at the row's edge is brought fully into view.
-                  onClick={() => { if (!selected) { onChange(item.value); reveal(tabId); } }}
+                  onClick={() => { if (!selected) onChange(item.value); }}
                   // Its content box is the whole tab: the padding sits on the content inside.
                   onLayout={boxes.of(at).report}
                   className={cx(r.tab.base, r.tab[width], r.tab.underline)}
@@ -136,6 +135,10 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, widt
             })}
           </view>
         </scroll>
+        {/* A restored or programmatically selected tab also needs revealing. Run once
+            after layout for each selection, so scrolling away remains possible. */}
+        {chosen && <view key={chosen.value} aria-hidden className={r.current.base}
+          data-testid={testId && `${testId}-reveal`} onLayout={() => reveal(`${id}-${chosen.value}`)} />}
       </view>
       {/* Kept while no tab is chosen, so content for a value still loading stays on screen. */}
       {children !== undefined && (
