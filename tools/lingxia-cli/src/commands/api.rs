@@ -2593,7 +2593,9 @@ mod tests {
         }
         assert!(found("slider.values").contains("readonly [number, number]"));
         assert!(found("input.bind").contains("Local<string>"));
-        assert!(found("input onChange").contains("(value: string) => void"));
+        assert!(
+            found("input onChange").contains("(value: string, event: TextChangeEvent) => void")
+        );
         let text = missed("checkbox.checked");
         assert!(
             text.contains("Nearest: checkbox.bind, checkbox.value"),
