@@ -43,6 +43,7 @@ pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>
                 scenario,
                 text("variant").as_deref(),
                 text("source").as_deref(),
+                text("fileId").as_deref(),
                 dry_run,
                 generation,
             )

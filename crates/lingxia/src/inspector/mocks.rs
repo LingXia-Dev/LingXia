@@ -504,7 +504,8 @@ fn scenario_rows(found: &Value, active: &Value) -> Vec<Value> {
                 .and_then(|rest| rest.strip_prefix(':'));
             let details = variant.and_then(|key| list(&found["variants"]).find(|one| one["name"] == key)).unwrap_or(found);
             let preview = &details["preview"];
-            let selected = active["source"] == name && active["variant"].as_str() == variant;
+            let selected = active["source"] == name && active["variant"].as_str() == variant
+                && active["fileId"] == found["fileId"];
             json!({
                 "name": usable,
                 "file": name,
@@ -602,6 +603,12 @@ mod tests {
         file["variants"][0]["preview"] = json!({"revision":"new","about":"Updated"});
         let mut current = status();
         current["scenario"]["preview"] = json!({"revision":"old","about":"Installed"});
+        current["scenario"]["fileId"] = json!("app-b");
+        file["fileId"] = json!("app-a");
+        let other = session_view(&current, Some(std::slice::from_ref(&file)));
+        assert_eq!(other["scenarios"][1]["active"], false);
+        assert_eq!(other["scenarios"][1]["changed"], false);
+        file["fileId"] = json!("app-b");
         let changed = session_view(&current, Some(&[file]));
         assert_eq!(changed["scenarios"][1]["changed"], true);
         assert_eq!(changed["scenario"]["preview"]["about"], "Installed");

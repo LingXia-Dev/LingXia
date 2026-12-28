@@ -68,6 +68,7 @@ pub(crate) fn installed(parsed: &scenario::Scenario, source: Option<&str>) -> In
         name: parsed.resolved.name.clone(),
         variant: parsed.resolved.variant.clone(),
         source: source.map(str::to_string),
+        file_id: None,
         rules: parsed
             .resolved
             .rules
@@ -112,7 +113,7 @@ pub fn use_scenario(
     source: Option<&str>,
     dry_run: bool,
 ) -> Result<Value, String> {
-    use_scenario_generation(appid, scenario, variant, source, dry_run, None)
+    use_scenario_generation(appid, scenario, variant, source, None, dry_run, None)
 }
 
 pub fn use_scenario_generation(
@@ -120,6 +121,7 @@ pub fn use_scenario_generation(
     scenario: &Value,
     variant: Option<&str>,
     source: Option<&str>,
+    file_id: Option<&str>,
     dry_run: bool,
     generation: Option<u64>,
 ) -> Result<Value, String> {
@@ -131,7 +133,8 @@ pub fn use_scenario_generation(
             "http": parsed.http.len(),
         }));
     }
-    let slot = installed(&parsed, source);
+    let mut slot = installed(&parsed, source);
+    slot.file_id = file_id.map(str::to_owned);
     let http = parsed.http.len();
     let native = parsed.native.len();
     let functions = parsed.resolved.function_rules().count();
@@ -310,6 +313,7 @@ pub(crate) fn status_of(routes: &Registry) -> Value {
             "variant": dev.variant,
             "label": dev.label(),
             "source": dev.source,
+            "fileId": dev.file_id,
             "appid": dev.appid,
             "installedAt": scenario::iso_utc(dev.installed_ms as i64),
             "installedMs": dev.installed_ms,

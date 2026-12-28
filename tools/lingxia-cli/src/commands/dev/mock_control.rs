@@ -203,7 +203,8 @@ impl DevServerState {
                 let scenario = Scenario::from_params(&params, &self.scenario_roots())?;
                 let mut appid = params["appid"].as_str().map(str::to_owned);
                 if let Some(active) = checked {
-                    if active["source"] != scenario.source
+                    if active["fileId"].as_str() != scenario.file_id.as_deref()
+                        || active["source"] != scenario.source
                         || active["variant"].as_str() != scenario.variant.as_deref()
                     {
                         return Err(error(
@@ -497,8 +498,23 @@ impl Session for Live<'_> {
 /// A scenario to install, under the name the host logs it by.
 struct Scenario {
     loaded: Loaded,
+    file_id: Option<String>,
     source: String,
     variant: Option<String>,
+}
+
+// Compare file identity across discovery, use and apply without forwarding
+// a developer's absolute path to the app. Client-provided paths are never opened.
+fn file_id(path: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(path.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn local_file_id(path: &Path) -> Option<String> {
+    path.canonicalize().ok()?.to_str().map(file_id)
 }
 
 impl Scenario {
@@ -516,6 +532,7 @@ impl Scenario {
             let target = files::resolve_name(name, roots).map_err(invalid)?;
             return Ok(Self {
                 loaded: files::read_file(&target.path).map_err(invalid)?,
+                file_id: local_file_id(&target.path),
                 source: target.source,
                 variant: target.variant,
             });
@@ -525,6 +542,7 @@ impl Scenario {
         let file = format::parse_file(&value).map_err(|err| invalid(format!("{source}: {err}")))?;
         Ok(Self {
             loaded: Loaded { value, file },
+            file_id: params["sourcePath"].as_str().map(file_id),
             source,
             variant: params["variant"].as_str().map(str::to_string),
         })
@@ -536,7 +554,11 @@ fn scenarios(roots: &[PathBuf]) -> Value {
     let found = files::discover(roots);
     json!({
         "roots": roots.iter().map(|root| root.to_string_lossy()).collect::<Vec<_>>(),
-        "scenarios": found.iter().map(files::Found::to_json).collect::<Vec<_>>(),
+        "scenarios": found.iter().map(|entry| {
+            let mut value = entry.to_json();
+            value["fileId"] = json!(local_file_id(&entry.path));
+            value
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -559,6 +581,7 @@ fn host_args(scenario: &Scenario, appid: Option<&str>, dry_run: bool) -> Value {
         "scenario": scenario.loaded.value,
         "variant": scenario.variant,
         "source": scenario.source,
+        "fileId": scenario.file_id,
         "appid": appid,
         "dryRun": dry_run,
     })
@@ -1478,6 +1501,7 @@ mod tests {
         Scenario {
             loaded: files::parse_text(Path::new("s.json"), text).unwrap(),
             source: "checkout".into(),
+            file_id: None,
             variant: variant.map(str::to_string),
         }
     }
@@ -2286,6 +2310,39 @@ mod tests {
             session.log().last().unwrap(),
             &format!("host lxapp.restart \"{CURRENT_APP}\"")
         );
+    }
+
+    #[test]
+    fn apply_cannot_replace_a_sibling_apps_same_named_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let roots = files::roots(vec![dir.path().to_owned(), dir.path().join("other")]);
+        for root in &roots {
+            std::fs::create_dir_all(root).unwrap();
+            std::fs::write(root.join("wifi.json"), WIFI).unwrap();
+        }
+        let state = dev_state(dir.path());
+        let mut session = Fake::new(None);
+        let client = Scenario::from_params(
+            &json!({
+                "scenario": serde_json::from_str::<Value>(WIFI).unwrap(),
+                "source":"wifi", "sourcePath":roots[1].join("wifi.json").canonicalize().unwrap()
+            }),
+            &roots,
+        )
+        .unwrap();
+        let id = host_args(&client, Some("other"), false)["fileId"].clone();
+        assert!(id.is_string());
+        assert_ne!(id, scenarios(&roots)["scenarios"][0]["fileId"]);
+        session.status =
+            json!({"scenario":{"source":"wifi","fileId":id,"appid":"other","installedMs":1}});
+        let err = state
+            .mock_request(
+                &session,
+                method::USE,
+                json!({"installedMs":1,"name":"wifi"}),
+            )
+            .unwrap_err();
+        assert_eq!(err.code, "invalid_scenario");
     }
 
     #[test]

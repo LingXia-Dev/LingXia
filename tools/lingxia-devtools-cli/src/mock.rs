@@ -222,6 +222,7 @@ fn use_params(loaded: &Loaded, target: &Target, appid: Option<&str>, restart: bo
     json!({
         "scenario": loaded.value,
         "source": target.source,
+        "sourcePath": target.path.canonicalize().ok(),
         "variant": target.variant,
         "appid": appid,
         "restart": restart,
