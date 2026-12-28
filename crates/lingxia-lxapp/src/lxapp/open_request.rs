@@ -165,7 +165,7 @@ impl LxApp {
         number: u64,
     ) -> Result<(), lingxia_error::Error> {
         if !self.takes_pages().await {
-            self.warn_closed_first(url);
+            self.warn_not_opened(url, "the lxapp closed first");
             return Ok(());
         }
         // A newer request for the same URL must not join one that will stand down.
@@ -183,24 +183,19 @@ impl LxApp {
             return Ok(());
         }
         match self.go_to_asked(url) {
-            // It closed while its page was being made.
-            Err(error)
-                if error.is(lingxia_error::code::ABORT)
-                    && matches!(
-                        self.status(),
-                        LxAppSessionStatus::Closing | LxAppSessionStatus::Closed
-                    ) =>
-            {
-                self.warn_closed_first(url);
+            // Its page went while it was being made, as when the lxapp closes. By now the lxapp
+            // can be open again, so its status does not tell.
+            Err(error) if error.is(lingxia_error::code::ABORT) => {
+                self.warn_not_opened(url, &error.to_string());
                 Ok(())
             }
             done => done,
         }
     }
 
-    fn warn_closed_first(&self, url: &str) {
+    fn warn_not_opened(&self, url: &str, why: &str) {
         let path = url.split('?').next().unwrap_or_default();
-        crate::warn!("{path} did not open: the lxapp closed first").with_appid(self.appid.clone());
+        crate::warn!("{path} did not open: {why}").with_appid(self.appid.clone());
     }
 
     /// Waits until a page may open over the first one; `false` when the lxapp closed instead. A

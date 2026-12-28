@@ -3767,9 +3767,12 @@ impl PageInstance {
         let Some(error) = error else {
             return app.restore_current_page();
         };
-        crate::error!("{}", error)
-            .with_appid(self.appid())
-            .with_path(self.path());
+        // A page that went meanwhile is no fault; the caller hears of it.
+        if !error.is(lingxia_error::code::ABORT) {
+            crate::error!("{}", error)
+                .with_appid(self.appid())
+                .with_path(self.path());
+        }
         Err(error)
     }
 
