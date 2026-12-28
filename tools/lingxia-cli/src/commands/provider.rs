@@ -17,7 +17,7 @@
 //!     host crate's `[package.metadata.lingxia.providers.<NAME>] features = [..]`.
 
 use anyhow::{Context, Result, anyhow, bail};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -59,7 +59,7 @@ struct ResolvedProvider {
     dir: PathBuf,
     /// The provider's dependency names — intersected with workspace members to
     /// derive the crates.io->local patches the provider needs to unify types.
-    deps: Vec<String>,
+    deps: BTreeSet<String>,
     /// Extra cargo features the host asked for (additive to provider defaults).
     features: Vec<String>,
 }
@@ -262,8 +262,9 @@ fn resolve_provider(
 /// The provider crate's package name and its resolved dependency package names.
 /// `cargo metadata` resolves `workspace = true` and renamed deps (e.g. a key
 /// `lxapp` whose package is `lingxia-lxapp`) to real crate names, so the
-/// workspace-patch intersection below is correct.
-fn provider_crate(dir: &Path) -> Result<(String, Vec<String>)> {
+/// workspace-patch intersection below is correct. Cargo lists a crate once per
+/// kind (normal, dev, build) and target; a patch table takes it once.
+fn provider_crate(dir: &Path) -> Result<(String, BTreeSet<String>)> {
     let meta = cargo_metadata(dir)?;
     let manifest = dir.join("Cargo.toml");
     let pkg = meta["packages"]
@@ -672,7 +673,7 @@ fn backup_lock(workspace_dir: &Path, guard: &mut ProviderInjection) {
 mod tests {
     use super::{
         ProviderInjection, ResolvedProvider, dependency_git_source, duplicated_framework_crates,
-        patch_git_dependency_source, patch_native_manifest,
+        inject, patch_git_dependency_source, patch_native_manifest,
     };
     use serde_json::json;
     use std::fs;
@@ -741,6 +742,50 @@ mod tests {
     }
 
     #[test]
+    fn a_crate_the_provider_names_for_its_tests_too_is_patched_once() {
+        let temp = tempfile::tempdir().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = temp.path().join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        let package = |name: &str| format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n");
+        for path in [
+            "host/shared/src/lib.rs",
+            "host/native/src/lib.rs",
+            "cloud/src/lib.rs",
+        ] {
+            write(path, "");
+        }
+        let root = "[workspace]\nmembers = [\"shared\", \"native\"]\n\n[patch.crates-io]\n";
+        write("host/Cargo.toml", root);
+        write("host/shared/Cargo.toml", &package("shared"));
+        write(
+            "host/native/Cargo.toml",
+            &format!("{}\n[features]\ncloud = []\n", package("native")),
+        );
+        let shared = "shared = { version = \"0.1\"";
+        write(
+            "cloud/Cargo.toml",
+            &format!(
+                "{}\n[workspace]\n\n[dependencies]\n{shared}, optional = true }}\n\n\
+                 [dev-dependencies]\n{shared} }}\n",
+                package("cloud-client")
+            ),
+        );
+
+        let native = temp.path().join("host/native");
+        let cloud = temp.path().join("cloud");
+        let guard = inject(&native, &["cloud".into()], cloud.to_str()).unwrap();
+        let manifest = temp.path().join("host/Cargo.toml");
+        let patched = fs::read_to_string(&manifest).unwrap();
+        let parsed: toml::Value = toml::from_str(&patched).expect("the root is still TOML");
+        assert!(parsed["patch"]["crates-io"]["shared"]["path"].is_str());
+        drop(guard);
+        assert_eq!(fs::read_to_string(manifest).unwrap(), root);
+    }
+
+    #[test]
     fn local_provider_accepts_quoted_keys_and_commented_features() {
         let temp = tempfile::tempdir().unwrap();
         let manifest = temp.path().join("Cargo.toml");
@@ -759,7 +804,7 @@ path = "../old"
             feature: "cloud".into(),
             crate_name: "lingxia-cloud-client".into(),
             dir: temp.path().join("cloud"),
-            deps: Vec::new(),
+            deps: Default::default(),
             features: vec!["dev".into()],
         };
         let mut guard = ProviderInjection {
@@ -815,7 +860,7 @@ lingxia-cloud-client = { git = "https://example.invalid/cloud.git", rev = "abc",
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
-            deps: Vec::new(),
+            deps: Default::default(),
             features: vec!["dev".to_string()],
         };
         let mut guard = ProviderInjection {
@@ -887,7 +932,7 @@ features = []
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
-            deps: Vec::new(),
+            deps: Default::default(),
             features: vec!["dev".to_string()],
         };
         let mut guard = ProviderInjection {
@@ -937,7 +982,7 @@ other = { path = "../other" }
             feature: "cloud".to_string(),
             crate_name: "lingxia-cloud-client".to_string(),
             dir: provider_dir.clone(),
-            deps: Vec::new(),
+            deps: Default::default(),
             features: Vec::new(),
         };
         let mut guard = ProviderInjection {
