@@ -16,7 +16,12 @@ function repository(t) {
   git("init", "-q");
   const source = join(root, "crates/lingxia-view/src/protocol/generated.rs");
   mkdirSync(dirname(source), { recursive: true });
+  const table = join(root, "tools/lingxia-cli/src/commands/publish/view-lines.json");
+  mkdirSync(dirname(table), {recursive:true});
+  const targets = {"0.40":"7/aaaa","0.41":"7/aaaa","0.42":"7/bbbb","1.0":"7/bbbb"};
+  writeFileSync(table, JSON.stringify(targets));
   return {
+    targets(values) { writeFileSync(table, JSON.stringify(values)); },
     contract(hash, abi = 7) {
       writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
     },
@@ -40,6 +45,7 @@ function repository(t) {
 test("a patch whose View contract is not its line's is stopped, and told the version it needs", (t) => {
   const repo = repository(t);
   repo.contract("aaaa");
+  repo.release("lingxia-view-v0.40.0");
   repo.release("lingxia-crates-v0.41.0", "lingxia-cli-v0.41.0");
   assert.ok(repo.verify("0.41.1").ok);
 
@@ -52,6 +58,7 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
   assert.equal(repo.verify("1.0.0").ok, false);
   repo.reader("7/bbbb 7/aaaa");
   assert.ok(repo.verify("0.42.0").ok);
+  repo.release("lingxia-view-v0.42.0");
   assert.ok(repo.verify("1.0.0").ok);
   assert.equal(repo.verify("0.41.1").ok, false, "old hosts cannot read new modules");
   repo.contract("cccc");
@@ -61,7 +68,7 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
 test("a line is held to its first release, not to its latest", (t) => {
   const repo = repository(t);
   repo.contract("aaaa");
-  repo.release("lingxia-view-v0.41.0");
+  repo.release("lingxia-view-v0.40.0", "lingxia-view-v0.41.0");
   repo.contract("bbbb");
   repo.release("lingxia-view-v0.41.2", "lingxia-view-v0.41.10");
   assert.equal(repo.verify("0.41.11").ok, false);
@@ -85,4 +92,17 @@ test("a checkout without the release tags is no proof", (t) => {
   assert.equal(line.ok, false);
   assert.match(line.text, /no release tag of 0\.41 is here .*fetch them/);
   assert.ok(repo.verify("0.41.0").ok, "a new line has none yet");
+});
+
+
+test("a partial tag set and a mismatched CLI baseline both fail", (t) => {
+  const repo = repository(t);
+  repo.contract("aaaa");
+  repo.release("lingxia-sdk-v0.40.1");
+  assert.equal(repo.verify("0.41.0").ok, false);
+  repo.release("lingxia-sdk-v0.40.0");
+  repo.targets({"0.40":"7/wrong","0.41":"7/aaaa"});
+  assert.equal(repo.verify("0.41.0").ok, false);
+  repo.targets({"0.40":"7/aaaa"});
+  assert.equal(repo.verify("0.41.0").ok, false);
 });

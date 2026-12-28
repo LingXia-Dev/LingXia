@@ -437,19 +437,64 @@ fn check_release_wire(dir: &Path, manifest: &serde_json::Value, floor: &str) -> 
         return Ok(());
     }
     let version = lingxia_update::Version::parse(floor)?;
-    let (abi, contract) = match (version.major, version.minor) {
-        (0, 40) => (7, "3a5ef554981e0803"),
-        _ => return Ok(()),
-    };
+    let lines: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(include_str!("publish/view-lines.json"))?;
+    let line = format!("{}.{}", version.major, version.minor);
+    let expected = lines
+        .get(&line)
+        .with_context(|| format!("no published View contract for Runtime {line}"))?;
+    let mut modules = Vec::new();
     for page in manifest["pages"].as_array().into_iter().flatten() {
-        let path = page["path"]
-            .as_str()
-            .context("missing built GPU page path")?;
+        modules.push(
+            page["path"]
+                .as_str()
+                .context("missing built GPU page path")?
+                .to_owned(),
+        );
+    }
+    let chunks = dir.join("_view");
+    if chunks.try_exists()? {
+        collect_view_chunks(dir, &chunks, &mut modules, 0)?;
+    }
+    for path in &modules {
         let header = crate::commands::dev::lxapp_manifest::module_header(&dir.join(path))
             .with_context(|| format!("{path}: missing View module header"))?;
-        if header["viewAbi"] != abi || header["contract"] != contract {
+        let abi = header["viewAbi"].as_u64().context("missing View ABI")?;
+        let contract = header["contract"]
+            .as_str()
+            .context("missing View contract")?;
+        if &format!("{abi}/{contract}") != expected {
             bail!(
-                "{path}: minRuntime {floor} requires View {abi}/{contract}. Use the published @lingxia/view for that line or target a newer SDK with its matching CLI"
+                "{path}: minRuntime {floor} requires View {expected}. Use the published @lingxia/view for that line or target a newer SDK with its matching CLI"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn collect_view_chunks(
+    root: &Path,
+    dir: &Path,
+    modules: &mut Vec<String>,
+    depth: usize,
+) -> Result<()> {
+    if depth > 1 || dir.is_symlink() {
+        bail!("invalid View chunk directory {}", dir.display())
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_view_chunks(root, &path, modules, depth + 1)?;
+        } else if path.extension().is_some_and(|ext| ext == "js") {
+            if !entry.file_type()?.is_file() {
+                bail!("invalid View chunk {}", path.display())
+            }
+            modules.push(
+                path.strip_prefix(root)?
+                    .to_str()
+                    .context("invalid View chunk path")?
+                    .to_owned(),
             );
         }
     }
@@ -465,12 +510,9 @@ fn package_current_project(
     // A release build; env and channel are the package's, not the build's.
     let options = lxapp::BuildOptions::cli(true, false, progress.as_deref())?;
     lxapp::build_for_publish(cwd, options, |dir| {
-        if meta.channel.as_deref() != Some("release") {
-            return Ok(());
-        }
         let mut manifest = read_project_manifest(dir, &format!("{}.json", meta.target))?;
         check_release_wire(dir, &manifest, &meta.min_runtime)?;
-        if meta.target == "lxapp" {
+        if meta.target == "lxapp" && meta.channel.as_deref() == Some("release") {
             let locks = plugins::lock(&mut manifest, |id, req, floor| {
                 plugins::query(
                     server,
@@ -900,7 +942,11 @@ fn verify_plugin_semver_compat(
         .body_mut()
         .as_reader()
         .read_to_end(&mut prev_bytes)?;
-    if pkg["sha256"] != lingxia_update::archive_sha256_hex(&prev_bytes) {
+    let digest = lingxia_update::archive_sha256_hex(&prev_bytes);
+    if !pkg["sha256"]
+        .as_str()
+        .is_some_and(|sha| sha.trim().eq_ignore_ascii_case(&digest))
+    {
         bail!("plugin {prev_version_str} checksum mismatch");
     }
     let temp = tempfile::tempdir()?;
@@ -1197,6 +1243,24 @@ mod tests {
                 accepted
             );
         }
+    }
+
+    #[test]
+    fn reject_mixed_view_catalogue_and_unknown_target() {
+        let dir = TempDir::new().unwrap();
+        let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
+        let header = |hash: &str| {
+            format!(
+                "{}{}\n",
+                crate::lxapp::VIEW_MODULE_HEADER,
+                serde_json::json!({"viewAbi":7,"contract":hash})
+            )
+        };
+        std::fs::write(dir.path().join("page.js"), header("3a5ef554981e0803")).unwrap();
+        assert!(super::check_release_wire(dir.path(), &manifest, "9999.0.0").is_err());
+        std::fs::create_dir_all(dir.path().join("_view/i18n")).unwrap();
+        std::fs::write(dir.path().join("_view/i18n/en.js"), header("unknown")).unwrap();
+        assert!(super::check_release_wire(dir.path(), &manifest, "0.40.0").is_err());
     }
 
     #[test]
