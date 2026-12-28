@@ -32,7 +32,8 @@ GitHub keeps 10 GB of caches and drops the one unused for longest, so what one
 run on `main` saves must stay near that, or it drops its own. Only these jobs
 save a Rust cache: those every pull request runs (`Build CLI (linux)`, `Check`,
 `Control security`, `View fuzz smoke`), and those that hold up or serve many
-others (`Build CLI` on macOS and Windows, `Test` for all macOS jobs). The others
+others (`Build CLI` on macOS and Windows, `Test` for all macOS jobs, once it has built
+everything). The others
 build without one, `Android Target` too: it takes four minutes. Gradle's files and the prebuilt WebKit are saved on `main`
 too, by `Android SDK Build` and `Windows Target / lint`: GitHub shows a pull
 request's own cache to nobody else. Pull requests restore from `main`. A manual
@@ -54,6 +55,13 @@ a cold cache. Keep every suite in `CI Success` when changing the matrix.
 JavaScript actions use the Node 24 Actions runtime. Self-hosted runners must be
 version 2.327.1 or newer; the `setup-node` input still selects the Node version
 used by project build and test commands.
+
+### Lost jobs
+
+GitHub finds no Mac for about one request in three and gives up after 15 minutes. `CI goes on`
+(`ci-continue.yml`) repeats such jobs, and those our own Mac left or refused, once the run is over, at most twice, and keeps what is green. It
+does nothing when a job is really red or ran out of time, when somebody cancelled the run, or when a newer commit or run is
+there. Its log says which.
 
 ## Our own Mac
 
@@ -85,23 +93,36 @@ in ADMIN's home that your own builds on that Mac hold with `lockf -k`, so that C
 
 ### What it does
 
-A full run of a pull request (`full-ci`) or a dispatch on a branch gives it one job at a time, once
-Format and Workflow lint are green: `Build CLI (macos)`, then `example-ios` if it is idle. A run
-that starts without it stays without it. Everything else, `main`, releases, forks, bots, second
-attempts and pull requests that change a lockfile stay on GitHub's machines. Nothing built on our
-Mac is released.
+In a full run of a pull request (`full-ci`) or a dispatch on a branch it takes the macOS jobs that need no
+window, no port and no secret, one at a time. `mac-runner/rules.sh` has the list, with the minutes each
+needs: `Build CLI (macos)` first, for which the others wait, then `View unit tests`, `Clippy`,
+`example-macos`, `Apple SDK Source Package`, `example-ios`, `View corpus`. On GitHub's Macs stay
+`automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`. All of `main`, releases,
+forks, bots and pull requests that change a lockfile stay there too. Nothing built on our Mac is released.
 
-- CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets and `down` deletes. There
-  is no secret. CI cannot see whether the Mac is awake: a run that chose it and gets no answer for
-  three minutes is cancelled, and says with which command it goes on, on GitHub's machines.
-- That also happens while another build holds the lock, or under 12 GB free (`--floor`). `up` refuses
-  then; if it is up already and you have a day of builds of your own, `down`.
-- `runner-macos-arm64` and `example-macos` build without the cloud provider in a run our Mac has a
-  part in: what it made may have been changed by code of another pull request.
+- **Who chooses.** `Our Mac or GitHub's` plans the whole run once, after Format and Workflow lint. A job
+  goes to our Mac if that would be done with it within 60 minutes, the work other runs have planned
+  for it included; else to GitHub. The plan is the name of the job `Our Mac: …`, where other runs read it.
+- **When the Mac goes away.** `Our Mac: …` watches until each planned job has started. If the Mac does
+  nothing for four minutes while a job waits, it cancels the run, and `CI goes on` repeats on GitHub's
+  machines what was not green. CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets
+  and `down` deletes; it cannot see whether the Mac is awake.
+- **Your own builds** and CI take turns by the lock, but between two jobs CI keeps it for a minute. A
+  build that gets it while a run still has jobs waiting costs that run the Mac. For a day of builds: `down`.
+- **Second attempts.** "Re-run failed jobs" repeats neither the plan nor the watch, and a job for a Mac
+  that is gone would wait 24 hours, so it always uses GitHub's machines. "Re-run all jobs" plans anew.
+- **`main` never.** Every job of its runs can write the caches the signed Runner is built with.
+- `runner-macos-arm64` builds without the cloud provider in a run our Mac has a part in: what it made may
+  have been changed by code of another pull request.
 - It builds with its own Xcode, GitHub with the pinned 26.0. What passes here and fails there shows
   on the push to `main`, before any release.
-- It keeps up to 20 GB of build output (`--limit`) beside about 6 GB of toolchain and downloads.
+- It takes no job under 12 GB free (`--floor`), and keeps up to 20 GB of build output (`--limit`) beside
+  about 6 GB of toolchain and downloads. With 40 GB to share, a job then has at least 8 GB to grow.
 - `machine.sh` pins the runner's version. GitHub refuses it 63 days after a newer one.
+
+To give it another job: a line in `rules.sh`, the job's `needs`, `runs-on` and first steps as the others
+have them, its name in `JOBS` of `Our Mac or GitHub's`; `test-mac-runner.sh` says what is missing. Then
+`down` and `up`, which install the new rules.
 
 ### What protects the Mac
 
@@ -158,6 +179,7 @@ bot-dispatched executor; humans cannot start a new real internal publish directl
 | Workflow | Role |
 | --- | --- |
 | `CI` | Push/PR checks on `main` |
+| `CI goes on` | Repeats CI jobs that got no machine |
 | `Release Executor / Crates (internal)` | crates.io publish dispatched by Release / 2 |
 | `Release Executor / SDK (internal)` | SDK artifact upload dispatched by Release / 2 |
 | `Release Executor / CLI (internal)` | CLI binaries and GitHub Release dispatched by Release / 2 |

@@ -550,6 +550,7 @@ jobs:
           tar xzf actionlint.tar.gz actionlint
       - run: ./actionlint -color
       - run: bash scripts/ci/test-mac-runner.sh
+      - run: bash scripts/ci/test-ci-continue.sh
 
   fmt:
     # Never skipped in a full run: the macOS and Windows jobs wait for it, and a skipped job would
@@ -607,11 +608,10 @@ jobs:
             target/debug/lxdev
             target/debug/.lingxia-cli-fingerprint
 
-  # Whether our own Mac works for this run (README, "Our own Mac"). It then takes the CLI, for which
-  # nearly everything on macOS waits, and later jobs as it is idle. While it is not up, and for every
-  # fork, the answer is GitHub's machine. Only the step is conditional: a skipped job would skip
-  # everything after it.
-  mac-first:
+  # Which of this run's jobs our own Mac takes (README, "Our own Mac"); the list of what it may take is
+  # in scripts/ci/mac-runner/rules.sh. None while it is not up, and none for a fork. Only the step is
+  # conditional: a skipped job would skip everything after it.
+  mac:
     needs: [changes, fmt, workflow-lint]
     if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true') }}
     name: Our Mac or GitHub's
@@ -619,26 +619,41 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      # What our Mac is doing.
+      # What our Mac has to do.
       actions: read
     outputs:
-      mac_job: ${{ steps.mac.outputs.mac_job }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      # "Re-run failed jobs" repeats neither this choice nor the watch: such an attempt runs on
+      # GitHub's machines. "Re-run all jobs" chooses anew.
+      attempt: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v5
-      - id: mac
+      - id: plan
         if: ${{ needs.changes.outputs.dependencies != 'true' }}
         continue-on-error: true
+        # Less than the job's: a slow GitHub must cost our Mac, not every macOS job.
+        timeout-minutes: 3
         env:
           MAC_RUNNER: ${{ vars.MAC_RUNNER }}
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/mac-runner/pick.sh build-cli-macos >> "$GITHUB_OUTPUT"
+          # The jobs this run has, each by its own condition.
+          JOBS: >-
+            build-cli-macos
+            ${{ needs.changes.outputs.rust == 'true' && 'rust-clippy view-unit-tests' || '' }}
+            ${{ (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true') && 'view-corpus' || '' }}
+            ${{ needs.changes.outputs.macos == 'true' && 'macos' || '' }}
+            ${{ needs.changes.outputs.ios == 'true' && 'ios' || '' }}
+            ${{ needs.changes.outputs.sdk_apple == 'true' && 'sdk-apple' || '' }}
+        run: |
+          # shellcheck disable=SC2086
+          bash scripts/ci/mac-runner/plan.sh $JOBS >> "$GITHUB_OUTPUT"
 
   build-cli-macos:
     # Few macOS machines, each job takes one: none starts before the quick checks are green.
-    # mac-first has the condition: without it this job is skipped too.
-    needs: [changes, fmt, workflow-lint, mac-first]
+    # `mac` has the condition: without it this job is skipped too.
+    needs: [changes, fmt, workflow-lint, mac]
     name: Build CLI (macos)
-    runs-on: ${{ github.run_attempt == 1 && needs.mac-first.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' build-cli-macos ') && 'lingxia-mac' || 'macos-latest' }}
     # Our Mac may wait ten minutes for a build there.
     timeout-minutes: 40
     steps:
@@ -666,15 +681,16 @@ jobs:
             target/debug/lxdev
             target/debug/.lingxia-cli-fingerprint
 
-  # GitHub keeps a job for our Mac queued for 24 hours when the Mac goes away before it starts.
-  # Not needed by ci-success: these jobs end the run themselves. `!failure()`, because a plain
-  # condition skips the watch, though not its job, when any job before it was skipped.
-  mac-watch-cli:
-    needs: mac-first
-    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-first.outputs.mac_job != '' }}
-    name: Our Mac takes the CLI
+  # GitHub keeps a job for our Mac queued for 24 hours when the Mac goes away before it starts. Its
+  # name is the plan: other runs read there what our Mac has to do. Not needed by ci-success: this job
+  # ends the run itself. `!failure()`, because a plain condition skips the watch, though not the jobs,
+  # when any job before it was skipped.
+  mac-watch:
+    needs: mac
+    if: ${{ !failure() && !cancelled() && needs.mac.outputs.attempt == github.run_attempt && needs.mac.outputs.jobs != '' }}
+    name: "Our Mac:${{ needs.mac.outputs.jobs }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 160
     permissions:
       contents: read
       # Cancel this run.
@@ -682,7 +698,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - env:
-          JOB_NAME: Build CLI (macos)
+          JOBS: ${{ needs.mac.outputs.jobs }}
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/ci/mac-runner/watch.sh
 
@@ -1166,20 +1182,24 @@ jobs:
   # Workspace-wide lint lives on macOS: runtime crates have no plain-linux-gnu
   # host backend. Android / Windows backends are covered by the *-target jobs.
   rust-clippy:
-    needs: [changes, fmt, workflow-lint]
+    # After the CLI: everything on macOS waits for that, and nothing for this.
+    needs: [changes, mac, build-cli-macos]
     if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: Clippy
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' rust-clippy ') && 'lingxia-mac' || 'macos-latest' }}
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: ./.github/actions/mac-machine
 
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           # Every host-debug macOS job restores one cache; rust-test saves it.
           shared-key: macos
@@ -1210,27 +1230,27 @@ jobs:
   # Kept separate from Clippy so static lint errors never mask view/supervision test failures,
   # and clippy stays a fast pure-lint gate.
   view-unit-tests:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     if: ${{ needs.changes.outputs.full == 'true' && needs.changes.outputs.rust == 'true' }}
     name: View unit tests
-    runs-on: macos-latest
-    timeout-minutes: 30
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-unit-tests ') && 'lingxia-mac' || 'macos-latest' }}
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: ./.github/actions/mac-machine
 
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           shared-key: macos
           save-if: false
 
       - uses: ./.github/actions/build-web-runtime
-
-      - name: Test macOS activity viewer against WindowServer
-        run: cargo run -p lingxia-device-io --features supervision --example pip_viewer
 
       # The view-lab tests compile the showcase, whose pages import Liuli through its node_modules
       # and whose theme imports `.lingxia/theme/tokens.css` generated by `lingxia gen types`.
@@ -1256,7 +1276,7 @@ jobs:
           bash scripts/ci/cargo-test-required.sh -p lingxia-view --lib --features hot-swap,gpu renderer:: -- --ignored --test-threads=1
 
   runner:
-    needs: [changes, mac-first, build-cli-macos, view-unit-tests]
+    needs: [changes, mac, build-cli-macos, view-unit-tests]
     # Not `!failure()` alone: a CLI build that got no machine is `cancelled`.
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.runner == 'true' }}
     name: runner-macos-arm64
@@ -1325,7 +1345,7 @@ jobs:
       - uses: ./.github/actions/cloud-provider-env
         with:
           # Not into a build with what our Mac made: code from another pull request may have changed it.
-          github-token: ${{ needs.mac-first.outputs.mac_job == '' && secrets.LINGXIA_CLOUD_CLIENT_TOKEN || '' }}
+          github-token: ${{ needs.mac.outputs.jobs == '' && secrets.LINGXIA_CLOUD_CLIENT_TOKEN || '' }}
           repository: ${{ secrets.LINGXIA_CLOUD_CLIENT_REPOSITORY }}
           ref: ${{ secrets.LINGXIA_CLOUD_CLIENT_REF }}
 
@@ -1348,23 +1368,24 @@ jobs:
           if-no-files-found: error
 
   macos:
-    needs: [changes, mac-first, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     name: example-macos
     if: ${{ needs.changes.outputs.macos == 'true' }}
-    runs-on: macos-latest
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' macos ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       # Pin Xcode 26.0 (Swift 6.2): the media SDK needs 6.2 concurrency inference
       # the default Xcode 16 lacks, but latest-stable (26.5) is too strict.
-      - uses: maxim-lobanov/setup-xcode@v1
+      - uses: ./.github/actions/mac-machine
         with:
           xcode-version: "26.0"
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           shared-key: macos
           save-if: false
@@ -1376,23 +1397,11 @@ jobs:
       - uses: ./.github/actions/bootstrap-apple-sdk
         with:
           cli: ./target/debug/lingxia
-      - name: Test Apple bridge transport
-        run: cargo test -p lingxia-webview apple::bridge_transport --lib
-      - name: Test that a cancelled navigation sends no request
-        run: cargo test -p lingxia-webview --test cancelled_navigation
-      # Inject the private GitHub cloud client when its secrets are present
-      # (same-repo only); a no-op on forks, so the showcase still builds without it.
-      - uses: ./.github/actions/cloud-provider-env
-        with:
-          # Not into a build with what our Mac made: code from another pull request may have changed it.
-          github-token: ${{ needs.mac-first.outputs.mac_job == '' && secrets.LINGXIA_CLOUD_CLIENT_TOKEN || '' }}
-          repository: ${{ secrets.LINGXIA_CLOUD_CLIENT_REPOSITORY }}
-          ref: ${{ secrets.LINGXIA_CLOUD_CLIENT_REF }}
       - name: Build macOS example app
         working-directory: examples/lingxia-showcase
         run: ../../target/debug/lingxia build --platform macos
       - name: Upload macOS app
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: example-macos-app
           path: examples/lingxia-showcase/macos/.lingxia/*.app
@@ -1666,7 +1675,8 @@ jobs:
           if-no-files-found: warn
 
   showcase-automation:
-    needs: [changes, fmt, workflow-lint, build-cli-macos, view-unit-tests]
+    # The longest job of the run: it waits for nothing but the CLI.
+    needs: [changes, fmt, workflow-lint, build-cli-macos]
     name: automation-macos-showcase
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.automation_macos == 'true' }}
     runs-on: macos-latest
@@ -1785,32 +1795,11 @@ jobs:
             examples/lingxia-showcase/conformance/test-results/**
           if-no-files-found: warn
 
-  mac-ios:
-    needs: [changes, mac-first, build-cli-macos, view-corpus]
-    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' && needs.mac-first.outputs.mac_job != '' }}
-    name: Our Mac or GitHub's for iOS
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      # What our Mac is doing.
-      actions: read
-    outputs:
-      mac_job: ${{ steps.mac.outputs.mac_job }}
-    steps:
-      - uses: actions/checkout@v5
-      - id: mac
-        continue-on-error: true
-        env:
-          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/mac-runner/pick.sh ios >> "$GITHUB_OUTPUT"
-
   ios:
-    needs: [changes, build-cli-macos, view-corpus, mac-ios]
+    needs: [changes, mac, build-cli-macos]
     name: example-ios
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.ios == 'true' }}
-    runs-on: ${{ github.run_attempt == 1 && needs.mac-ios.outputs.mac_job != '' && 'lingxia-mac' || 'macos-latest' }}
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' ios ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -1850,23 +1839,6 @@ jobs:
           name: example-ios-app
           path: target/lingxia/ios/*.app
           if-no-files-found: error
-
-  mac-watch-ios:
-    needs: mac-ios
-    if: ${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.mac-ios.outputs.mac_job != '' }}
-    name: Our Mac takes the iOS example
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      # Cancel this run.
-      actions: write
-    steps:
-      - uses: actions/checkout@v5
-      - env:
-          JOB_NAME: example-ios
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci/mac-runner/watch.sh
 
   android:
     needs: [changes, build-cli-linux]
@@ -1922,7 +1894,7 @@ jobs:
     name: Test
     runs-on: macos-latest
     # Without a build cache: 18 min to build, 8 for the tests, 3 to set up, then the examples.
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
@@ -1933,9 +1905,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # The one macOS saver: `cargo test --workspace` leaves the fullest set
-          # of debug artifacts. Save even on a failed (advisory) test run.
+          # of debug artifacts.
           shared-key: macos
-          cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: ./.github/actions/build-web-runtime
@@ -1950,6 +1921,14 @@ jobs:
         run: |
           npm ci
           ../../../target/debug/lingxia gen types
+
+      - name: Build the tests of all workspace crates
+        run: cargo test --workspace --no-run
+
+      # From here on a red or cancelled run saves its cache too. Not before: GitHub never replaces a
+      # cache, so half a build would stay every macOS job's cache until Cargo.lock changes.
+      - name: Keep this build for the other macOS jobs
+        run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
 
       - name: Test all workspace crates
         run: cargo test --workspace
@@ -2022,11 +2001,11 @@ jobs:
           key: ${{ steps.gradle.outputs.cache-primary-key }}
 
   sdk-apple:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.sdk_apple == 'true' }}
     name: Apple SDK Source Package
-    # Its tests put windows on the screen, so never on our Mac.
-    runs-on: macos-latest
+    # Its tests open windows: see macos-screen.
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' sdk-apple ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -2058,7 +2037,74 @@ jobs:
           LINGXIA_CLI: ${{ github.workspace }}/target/debug/lingxia
         run: cargo xtask sdk --platform apple --out dist/sdk-ci --cli "$LINGXIA_CLI"
 
+  # What needs a screen, a port on localhost or the fonts of GitHub's macOS, and so never runs on our
+  # own Mac. In one job: GitHub has few Macs, and each request for one may find none.
+  macos-screen:
+    needs: [changes, build-cli-macos]
+    name: macOS windows and pictures
+    if: ${{ !failure() && !cancelled() && needs.build-cli-macos.result == 'success' && needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.sdk_apple == 'true') }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.0"
+
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos
+          save-if: false
+
+      - uses: ./.github/actions/build-web-runtime
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
+
+      # Each part says for itself whether it failed: a red one hides nothing of the next.
+      - name: Test macOS activity viewer against WindowServer
+        if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
+        run: cargo run -p lingxia-device-io --features supervision --example pip_viewer
+
+      # The CPU painter's fixture pages, each against its recorded hash. `View corpus` renders the
+      # lxapps' pages.
+      - name: Compare the fixture renders with their recorded hashes
+        id: visual
+        if: ${{ !cancelled() && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true') }}
+        run: node packages/lingxia-view/corpus/run.mjs --visual
+
+      - name: Upload the changed frames and this host's hashes
+        if: ${{ !cancelled() && steps.visual.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: view-corpus-changed
+          path: |
+            target/corpus/changed
+            target/corpus/renders.json
+          if-no-files-found: ignore
+
+      - uses: ./.github/actions/bootstrap-apple-sdk
+        if: ${{ !cancelled() && (needs.changes.outputs.macos == 'true' || needs.changes.outputs.sdk_apple == 'true') }}
+        with:
+          cli: ./target/debug/lingxia
+
+      - name: Test Apple bridge transport
+        if: ${{ !cancelled() && needs.changes.outputs.macos == 'true' }}
+        run: cargo test -p lingxia-webview apple::bridge_transport --lib
+
+      - name: Test that a cancelled navigation sends no request
+        if: ${{ !cancelled() && needs.changes.outputs.macos == 'true' }}
+        run: cargo test -p lingxia-webview --test cancelled_navigation
+
       - name: Test linkable Apple admission and Settings contracts
+        if: ${{ !cancelled() && needs.changes.outputs.sdk_apple == 'true' }}
         run: bash scripts/ci/control-security-gates.sh apple
 
   harmony-native:
@@ -2369,23 +2415,25 @@ jobs:
   # The release scripts have their own tests but no change signal of their own:
   # they used to ride on the showcase automation job, which a release-plumbing
   # PR never triggers.
-  # Renders the View renderer fixtures (crates/lingxia-view/tests/fixtures) and every GPU page of
-  # the showcase at phone and tablet size in both appearances, and fails on a page that does not
-  # render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
+  # Renders every GPU page of the showcase and of its conformance lxapp at phone and tablet size in
+  # both appearances, and fails on a page that does not render or a VIEW_* error. Cost budgets are checked locally; timings are printed for information.
   view-corpus:
-    needs: [changes, build-cli-macos]
+    needs: [changes, mac, build-cli-macos]
     if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.npm == 'true') }}
     name: View corpus
-    runs-on: macos-latest
+    runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' view-corpus ') && 'lingxia-mac' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: ./.github/actions/mac-machine
 
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: ${{ runner.environment == 'github-hosted' }}
         with:
           shared-key: macos
           save-if: false
@@ -2411,41 +2459,24 @@ jobs:
           (cd examples/lingxia-showcase/lxapp && ../../../target/debug/lingxia check)
           (cd examples/lingxia-showcase/conformance && ../../../target/debug/lingxia check)
 
-      # Both the CPU painter fixture pixel hashes (`--visual`) and the full showcase corpus
-      # render share the exact same macOS checkout, toolchain, and showcase setup; running them
-      # in one job frees a macOS runner slot while keeping independent failure diagnostics.
-      - name: Compare the fixture renders with their recorded hashes
-        id: visual
-        continue-on-error: true
-        run: node packages/lingxia-view/corpus/run.mjs --visual
-
-      - name: Upload the changed frames and this host's hashes
-        if: steps.visual.outcome == 'failure'
-        uses: actions/upload-artifact@v6
-        with:
-          name: view-corpus-changed
-          path: |
-            target/corpus/changed
-            target/corpus/renders.json
-          if-no-files-found: ignore
-
-      # Renders only: cost budgets are judged locally (`--update-budgets`), not as a merge gate.
+      # Renders only: cost budgets are judged locally (`--update-budgets`), not as a merge gate. The
+      # third lane, the renderer's own fixtures, is rendered by `macOS windows and pictures`.
       - name: Render the corpus
-        id: corpus
-        continue-on-error: true
-        run: node packages/lingxia-view/corpus/run.mjs --no-budgets
+        run: |
+          red=0
+          for lane in showcase conformance; do
+            node packages/lingxia-view/corpus/run.mjs --lane "$lane" --no-budgets || red=1
+            mv target/corpus/report.json "target/corpus/report-$lane.json" || red=1
+          done
+          exit "$red"
 
       - name: Upload the corpus report
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: view-corpus-report
-          path: target/corpus/report.json
+          path: target/corpus/report-*.json
           if-no-files-found: ignore
-
-      - name: Fail if visual or corpus check failed
-        if: steps.visual.outcome == 'failure' || steps.corpus.outcome == 'failure'
-        run: exit 1
 
   # libFuzzer smoke of the View wire decoder, layout, automation requests and strict JSON
   # contracts (crates/lingxia-view/fuzz); cargo-fuzz needs nightly.
@@ -2548,8 +2579,7 @@ jobs:
       - workflow-lint
       - fmt
       # A choice that fails skips its job, which must not pass for "not needed".
-      - mac-first
-      - mac-ios
+      - mac
       - build-cli-linux
       - build-cli-macos
       - build-cli-windows
@@ -2565,6 +2595,7 @@ jobs:
       - ios
       - android
       - sdk-apple
+      - macos-screen
       - sdk-android
       - npm-packages
       - liuli

@@ -36,7 +36,7 @@ assert_case skipped false "{\"include\":[$linux_x64]}"
 assert_case "rust but cli inputs unchanged" false "{\"include\":[$linux_x64]}" \
   RUST=true CLI_INPUTS_CHANGED=false
 assert_case pr true \
-  "{\"include\":[$linux_x64,$linux_arm64,$darwin_arm64,$windows_x64]}" \
+  "{\"include\":[$linux_x64,$linux_arm64,$windows_x64]}" \
   RUST=true
 assert_case main true \
   "{\"include\":[$linux_x64,$linux_arm64,$darwin_arm64,$darwin_x64,$windows_x64]}" \

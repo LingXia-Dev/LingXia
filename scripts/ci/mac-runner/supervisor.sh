@@ -12,9 +12,13 @@ source "$root/etc/account.sh"
 state=$root/state
 temp=$(cd "$(getconf DARWIN_USER_TEMP_DIR)/.." && pwd -P)
 every=${SUPERVISOR_EVERY:-3}
+# After a job the lock stays with CI this long: the next job of the same run starts within seconds,
+# and a build that got in between would cost that run its other machines.
+linger=${SUPERVISOR_LINGER:-60}
 listener=''
 holder=''
 started=0
+worked=''
 rm -f "$state/go" "$state/hold" "$state/stop" "$state/stop-now"
 
 say() {
@@ -86,18 +90,21 @@ while :; do
   if working && [[ ! -e $state/stop-now ]]; then
     [[ -e $state/go ]] || take_lock
     started=0
+    [[ ! -e $state/go ]] || worked=$SECONDS
     say "working on a job"
   else
-    release_lock
+    if [[ -z $worked || ! -e $state/go ]] || ((SECONDS - worked >= linger)); then release_lock; fi
     if [[ -e $state/stop || -e $state/stop-now ]]; then
       stop_listener
+      release_lock
       say "off"
       exit 0
-    elif lock_taken; then
+    elif [[ -z $holder ]] && lock_taken; then
       stop_listener
       say "off for now: another build holds $LOCK"
     elif (($(free_gb) < FLOOR_GB)); then
       stop_listener
+      release_lock
       [[ -z $(ls -A "$root/target") ]] || bash "$root/etc/prune.sh" "$root/target" "$FLOOR_GB" "$LIMIT_GB"
       say "off for now: less than $FLOOR_GB GB free"
     elif ! alive; then
