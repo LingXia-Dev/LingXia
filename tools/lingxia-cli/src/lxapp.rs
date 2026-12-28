@@ -21,6 +21,7 @@ mod webview_use;
 use anyhow::Result;
 use std::path::Path;
 
+pub(crate) use build::build_for_publish;
 pub(crate) use bundle::is_built_bundle_dir;
 pub(crate) use framework::ProjectFramework;
 pub(crate) use framework::VIEW_MODULE_HEADER;

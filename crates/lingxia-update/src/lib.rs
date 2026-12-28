@@ -156,6 +156,9 @@ pub enum VersionError {
     InvalidPluginRequirement,
 }
 
+/// Release archive sidecar keyed by plugin id. Old runtimes read the exact manifest pins.
+pub const PLUGIN_LOCK_FILE: &str = "lxplugin-lock.json";
+
 /// A plugin version requirement declared in `lxapp.json`: either an exact
 /// `major.minor.patch` lock or a caret range `^major.minor.patch`.
 #[derive(Debug, Clone, PartialEq, Eq)]

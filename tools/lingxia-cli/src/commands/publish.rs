@@ -1,3 +1,5 @@
+mod plugins;
+
 use anyhow::{Context, Result, bail};
 use colored::Colorize;
 use std::env;
@@ -422,17 +424,40 @@ fn resolve_publish_target(
         bail!("--dry-run takes a host package: lingxia publish <PACKAGE|DIR> --dry-run");
     }
     let mut meta = resolve_meta(cwd, opts.env.as_deref(), opts.channel.as_deref())?;
-    let package = package_current_project(cwd, opts.progress.clone())?;
+    let server = resolve_lingxia_server(meta.env, opts.lingxia_server.clone())?;
+    let package = package_current_project(cwd, opts.progress.clone(), &meta, &server)?;
     apply_packaged_manifest(&mut meta, &package.path)?;
     Ok((meta, package))
 }
 
-fn package_current_project(cwd: &Path, progress: Option<String>) -> Result<ResolvedPackage> {
+fn package_current_project(
+    cwd: &Path,
+    progress: Option<String>,
+    meta: &PackageMeta,
+    server: &str,
+) -> Result<ResolvedPackage> {
     // A release build; env and channel are the package's, not the build's.
-    lxapp::build_in_dir(
-        cwd,
-        lxapp::BuildOptions::cli(true, false, progress.as_deref())?,
-    )?;
+    let options = lxapp::BuildOptions::cli(true, false, progress.as_deref())?;
+    lxapp::build_for_publish(cwd, options, |dir| {
+        if meta.target == "lxapp" && meta.channel.as_deref() == Some("release") {
+            let mut manifest = read_project_manifest(dir, "lxapp.json")?;
+            let locks = plugins::lock(&mut manifest, |id, req, floor| {
+                plugins::query(server, id, "release", req, Some(floor))
+            })?;
+            let path = dir.join(lingxia_update::PLUGIN_LOCK_FILE);
+            if path.exists() {
+                bail!("{} is reserved for the release plugin lock", path.display());
+            }
+            if locks.as_object().is_some_and(|o| !o.is_empty()) {
+                fs::write(path, serde_json::to_vec(&locks)?)?;
+                fs::write(
+                    dir.join("lxapp.json"),
+                    serde_json::to_vec_pretty(&manifest)?,
+                )?;
+            }
+        }
+        Ok(())
+    })?;
     Ok(ResolvedPackage {
         path: lxapp::package_in_dir(cwd)?,
         platform: None,
@@ -802,70 +827,47 @@ fn verify_plugin_semver_compat(
     let ver = lingxia_update::Version::parse(&meta.version)
         .map_err(|e| anyhow::anyhow!("Invalid plugin version '{}': {e}", meta.version))?;
     let channel = meta.channel.as_deref().unwrap_or("release");
-    let query_url = format!(
-        "{}/api/v2/lxapp/{}/update?channel={}&version={}",
-        server.trim_end_matches('/'),
-        urlencoding::encode(meta.target_id.trim()),
-        urlencoding::encode(channel),
-        urlencoding::encode(&format!("^{}.0.0", ver.major)),
-    );
+    let base = if ver.major == 0 {
+        format!("^0.{}.0", ver.minor)
+    } else {
+        format!("^{}.0.0", ver.major)
+    };
+    let Some(pkg) = plugins::query(server, &meta.target_id, channel, &base, None)? else {
+        return Ok(());
+    };
+    let prev_version_str = pkg["version"]
+        .as_str()
+        .context("missing updateInfo.version")?;
+    let prev_ver = lingxia_update::Version::parse(prev_version_str)?;
+    if !lingxia_update::PluginVersionReq::parse(&base)?.matches(&prev_ver) {
+        bail!("plugin API check: {prev_ver} outside {base}");
+    }
+    if prev_ver >= ver {
+        return Ok(());
+    }
+    let download_url = pkg["downloadUrl"]
+        .as_str()
+        .context("missing updateInfo.downloadUrl")?;
     let agent = http_client::create_agent(30);
-    let Ok(mut resp) = agent.get(&query_url).call() else {
-        return Ok(());
-    };
-    if resp.status().as_u16() != 200 {
-        return Ok(());
-    }
-    let Ok(body) = resp.body_mut().read_to_string() else {
-        return Ok(());
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&body) else {
-        return Ok(());
-    };
-    if json.get("hasUpdate").and_then(serde_json::Value::as_bool) != Some(true) {
-        return Ok(());
-    }
-    let Some(pkg) = json.get("package") else {
-        return Ok(());
-    };
-    let Some(prev_version_str) = pkg.get("version").and_then(serde_json::Value::as_str) else {
-        return Ok(());
-    };
-    let Ok(prev_ver) = lingxia_update::Version::parse(prev_version_str) else {
-        return Ok(());
-    };
-    if prev_ver.major != ver.major {
-        return Ok(());
-    }
-    let Some(download_url) = pkg.get("downloadUrl").and_then(serde_json::Value::as_str) else {
-        return Ok(());
-    };
     let resolved_download_url = if download_url.starts_with('/') {
         format!("{}{download_url}", server.trim_end_matches('/'))
     } else {
         download_url.to_string()
     };
-    let Ok(mut pkg_resp) = agent.get(&resolved_download_url).call() else {
-        return Ok(());
-    };
-    if pkg_resp.status().as_u16() != 200 {
-        return Ok(());
-    }
+    let mut pkg_resp = agent.get(&resolved_download_url).call()?;
     let mut prev_bytes = Vec::new();
-    if pkg_resp
+    pkg_resp
         .body_mut()
         .as_reader()
-        .read_to_end(&mut prev_bytes)
-        .is_err()
-    {
-        return Ok(());
+        .read_to_end(&mut prev_bytes)?;
+    if pkg["sha256"] != lingxia_update::archive_sha256_hex(&prev_bytes) {
+        bail!("plugin {prev_version_str} checksum mismatch");
     }
     let temp = tempfile::tempdir()?;
     let prev_dir = temp.path().join("prev");
     let next_dir = temp.path().join("next");
-    if extract_archive_dts_bytes(&prev_bytes, &prev_dir).is_err()
-        || !prev_dir.join("api.d.ts").is_file()
-    {
+    extract_archive_dts_bytes(&prev_bytes, &prev_dir)?;
+    if !prev_dir.join("api.d.ts").is_file() {
         return Ok(());
     }
     let next_bytes = fs::read(package_path)?;
