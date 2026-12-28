@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 
-import { atomsIn, inlinesToShorthand, markdownToDocument, shorthandToInlines, sourceMarks, sourceSegments } from './index.ts';
+import { atomsIn, inlinesToShorthand, markdownToDocument, shorthandToInlines, sourceMarks, sourceSegments } from './internal.ts';
 
 const show = segments => segments.map(s => s.parts.map(p => (p.shorthand ? `[${p.text}]` : p.text)).join('')).join('|');
 const marksOf = segments => segments.map(s => s.marks);
@@ -58,7 +58,7 @@ function holds(source, dialect, existingAtoms = []) {
   assert.deepEqual(segmentUnits(segments), want, `reads as the codec does: ${what}`);
 }
 
-/** Each mark is one group: groups nest, each opens on shorthand, and all shorthand lies in one. */
+/** Each mark is one group: groups nest, each opens on shorthand but a bare address, and all shorthand lies in one. */
 function groupsHold(source, dialect, existingAtoms = []) {
   const { segments, groups } = sourceMarks(source, dialect, { existingAtoms });
   const what = `${dialect} ${JSON.stringify(source)}`;
@@ -66,7 +66,7 @@ function groupsHold(source, dialect, existingAtoms = []) {
   for (const segment of segments) for (const part of segment.parts) for (let i = 0; i < part.text.length; i++) shorthand.push(Boolean(part.shorthand));
   for (const [i, a] of groups.entries()) {
     assert.ok(0 <= a.start && a.start < a.end && a.end <= source.length, `a group inside ${what}`);
-    assert.ok(shorthand[a.start], `${source.slice(a.start, a.end)} opens on shorthand in ${what}`);
+    assert.ok(shorthand[a.start] || (a.mark === 'link' && a.inner.start === a.start && a.inner.end === a.end), `${source.slice(a.start, a.end)} opens on shorthand in ${what}`);
     for (const b of groups.slice(i + 1)) assert.ok(b.start >= a.end || b.end <= a.end, `groups nest in ${what}`);
   }
   shorthand.forEach((hidden, at) => {
@@ -165,7 +165,7 @@ describe('sourceMarks', () => {
     assert.deepEqual(groups('a **b *i* c** d'), ['**b *i* c**', '*i*']);
     assert.deepEqual(groups('***bi***'), ['***bi***', '**bi**']);
     assert.deepEqual(groups('see [docs](https://x.y) end'), ['[docs](https://x.y)']);
-    assert.deepEqual(groups('x \\* y \\\\'), ['\\*', '\\\\']);
+    assert.deepEqual(groups('x \\* y \\\\*'), ['\\*', '\\\\']);
     assert.deepEqual(groups('`c` $x^2$ =={warning}hot== ~~s~~'), ['`c`', '$x^2$', '=={warning}hot==', '~~s~~']);
     const atom = { id: 'at1', inline: 'x-demo-term', version: 1, attributes: {}, fallback: 'GPU' };
     assert.deepEqual(groups('see ⟦GPU#at1⟧⟦GPU#at1⟧', 'jinshu', [atom]), ['⟦GPU#at1⟧', '⟦GPU#at1⟧']);
@@ -178,6 +178,15 @@ describe('sourceMarks', () => {
     assert.equal(bold.end, 5);
     assert.equal(code.start, 5);
   });
+});
+
+it('amounts and faces in prose are text, and stay so when written back', () => {
+  for (const text of ['5$和6$', '价5$到6$', '^_^ ^_^', '(*^_^*)', '(^_^) (^_^)']) {
+    assert.deepEqual(shorthandToInlines(text), [{ text }]);
+    assert.equal(inlinesToShorthand([{ text }]), text);
+  }
+  assert.deepEqual(shorthandToInlines('2$x$和$速度$'), [{ text: '2' }, { math: 'x' }, { text: '和' }, { math: '速度' }]);
+  for (const runs of [[{ text: '——', italic: true }], [{ text: '5' }, { math: '和' }]]) assert.deepEqual(shorthandToInlines(inlinesToShorthand(runs)), runs);
 });
 
 it('a source the scanner cannot spell back is one plain segment', () => {

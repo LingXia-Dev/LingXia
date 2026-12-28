@@ -1,32 +1,34 @@
-import { documentTitle, exportAiSchema, newBlockId, walkBlocks } from '../schema/index.ts';
+import { documentTitle, exportAiSchema, newBlockId } from '../schema/internal.ts';
+import { topIndexOf } from '../schema/markup.ts';
 import type { JinshuDocument } from '../schema/types.ts';
 import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types.ts';
 import { logicText } from '../i18n/logicText.ts';
-import type { JinshuToolAssessment, JinshuToolCall, JinshuToolResult, JinshuTool } from './agent.ts';
+import type { JinshuTool, JinshuToolAssessment, JinshuToolCall, JinshuToolErrorCode, JinshuToolResult } from './agent.ts';
 import { anySignal, timeoutSignal } from './signal.ts';
 import { internals } from './internal.ts';
-import { waitingCount } from './page.ts';
+import { checkNames, isObject, kindOf, report } from './check.ts';
 import type { JinshuSources } from './sources.ts';
-import type { JinshuSource } from './types.ts';
+import type { JinshuAgent, JinshuSource } from './types.ts';
 
+/** A document as `jinshu_list` names it. */
 export interface JinshuDocumentEntry {
+  /** The key it is opened by. */
   readonly key: string;
+  /** What the person calls it. */
   readonly title: string;
 }
 
+/** What `createJinshuTools` works with. */
 export interface JinshuToolsOptions {
-  /** The app's shared sources, the ones its pages show; the tools never depend on a page being open. */
-  readonly documents: Pick<JinshuSources, 'open' | 'peek'>;
-  /** Documents matching `query` (empty: the app's choice of recent ones). */
+  /** The app's shared sources, the ones its pages show. */
+  readonly documents: JinshuSources;
+  /** Documents matching `query`; for an empty one, the app's choice of recent ones. */
   list(query: string): readonly JinshuDocumentEntry[] | Promise<readonly JinshuDocumentEntry[]>;
-  /**
-   * Where a person opens the document; results carry it so the agent can offer it. `at` is the
-   * top-level block the change landed in: open the page there (`openAt` on the View or Editor).
-   */
+  /** Where a person opens the document; results carry it for the agent to offer. `at` is the top-level block that the change is about: give it to `openAt` there. Without it results carry no page. */
   pageOf?(key: string, at?: string): string | undefined;
-  /** Custom blocks the markup guide teaches the model: the sources' registry. */
+  /** The app's own blocks, which the tools then explain to the model: the sources' `registry`. Without it an agent is told of none. */
   readonly registry?: JinshuRegistry;
-  /** The sources' file policy, which the guide describes. */
+  /** The sources' `filePolicy`, which the tools then explain too. Without it they say that a file may be shown in the page. */
   readonly filePolicy?: FilePolicy;
 }
 
@@ -35,6 +37,8 @@ type Args = Record<string, unknown>;
 const LIST_LIMIT = 20;
 const MARKDOWN_NOTE = 'This document is stored as Markdown: edits may use only what Markdown holds; anything else is refused with FORMAT.';
 const MAX_WAIT_MS = 25_000;
+/** Conversations whose reading is remembered; one before that reads again. */
+const MOST_KNOWN = 50;
 
 /** The agent behind a call: one origin per conversation, so undo and stop reach only its own edits. */
 function originOf(call: JinshuToolCall): Origin {
@@ -47,7 +51,7 @@ function originOf(call: JinshuToolCall): Origin {
   };
 }
 
-function error(code: string, message: string): JinshuToolResult {
+function error(code: JinshuToolErrorCode, message: string): JinshuToolResult {
   return { status: 'error', code, message };
 }
 
@@ -59,25 +63,164 @@ function problemsResult(problems: readonly Problem[]): JinshuToolResult {
   return error(errors[0]?.code ?? 'INVALID', message);
 }
 
-const docArg = { type: 'string', description: 'Document key from jinshu_list.' };
+const keyArg = { type: 'string', description: 'Document key from jinshu_list.' };
+
+interface ArgSchema {
+  readonly type?: string;
+  readonly description?: string;
+  readonly enum?: readonly unknown[];
+  readonly const?: unknown;
+  readonly minimum?: number;
+  readonly required?: readonly string[];
+  readonly properties?: Readonly<Record<string, ArgSchema>>;
+  readonly additionalProperties?: boolean;
+  readonly items?: { readonly oneOf?: readonly (ArgSchema & { readonly oneOf?: readonly ArgSchema[] })[] };
+}
+
+const TYPE_NAMES: Readonly<Record<string, string>> = { string: 'a string', integer: 'a whole number', number: 'a number', boolean: 'a boolean, true or false', object: 'an object', array: 'an array' };
+const OPS_EXAMPLE = '[{ "op": "edit", "id": "p1", "find": "old words", "replace": "new words" }]';
+
+/** What keeps `value` from being what `schema` asks for at its own level; undefined when nothing does. */
+function mismatch(value: unknown, schema: ArgSchema): string | undefined {
+  const { type, minimum } = schema;
+  const fits =
+    type === undefined ||
+    (type === 'array' ? Array.isArray(value)
+      : type === 'object' ? isObject(value)
+      : type === 'integer' ? Number.isInteger(value)
+      : typeof value === type);
+  if (!fits) return `must be ${TYPE_NAMES[type!]}, not ${typeof value === 'number' ? String(value) : kindOf(value)}`;
+  if (schema.enum && !schema.enum.includes(value)) return `must be ${schema.enum.map(each => JSON.stringify(each)).join(' or ')}, not ${JSON.stringify(value)}`;
+  return minimum !== undefined && (value as number) < minimum ? `must be ${minimum} or more, not ${String(value)}` : undefined;
+}
+
+/** The first thing wrong with the ops' own shape; what each asks of the document is checked as it is applied. */
+function opsProblem(ops: unknown, schema: ArgSchema): string | undefined {
+  if (!Array.isArray(ops) || ops.length === 0) {
+    const got = Array.isArray(ops) ? 'an empty one' : typeof ops === 'string' ? 'a string: send the array itself, not JSON text of it' : kindOf(ops);
+    return `"ops" must be an array of one or more operations, such as ${OPS_EXAMPLE}, not ${got}.`;
+  }
+  const variants = (schema.items?.oneOf ?? []).flatMap(each => each.oneOf ?? [each]);
+  for (const [index, op] of ops.entries()) {
+    const at = `"ops": ops[${index}]`;
+    if (!isObject(op)) return `${at} must be an object such as ${OPS_EXAMPLE.slice(1, -1)}, not ${kindOf(op)}.`;
+    if (typeof op.op !== 'string') return `${at}.op must name the operation, such as "edit" or "insert".`;
+    const known = variants.filter(each => each.properties?.op?.const === op.op);
+    if (known.length === 0) return `${at}.op, "${op.op}", is no operation; there are ${[...new Set(variants.map(each => String(each.properties?.op?.const)))].join(', ')}.`;
+    const place = op.op === 'insert' ? 'at' : op.op === 'move' ? 'to' : undefined;
+    if (place && !isObject(op[place])) return `${at}.${place} must be a place such as { "after": "p1" }, not ${kindOf(op[place])}.`;
+    const properties: Record<string, ArgSchema> = Object.assign({}, ...known.map(each => each.properties));
+    for (const [key, value] of Object.entries(op)) {
+      if (!Object.prototype.hasOwnProperty.call(properties, key)) return `${at}, "${op.op}", takes no "${key}"; it takes ${Object.keys(properties).join(', ')}.`;
+      const wrong = value === undefined ? undefined : mismatch(value, properties[key]);
+      if (wrong) return `${at}.${key} ${wrong}.`;
+    }
+  }
+  return undefined;
+}
+
+/** The first argument that is not as the tool's schema says, and what to send instead. */
+function argsProblem(tool: JinshuTool, args: unknown): string | undefined {
+  const schema = tool.inputSchema as ArgSchema;
+  const properties = schema.properties ?? {};
+  if (!isObject(args)) return `${tool.name} takes an object of arguments, not ${kindOf(args)}.`;
+  for (const [key, value] of Object.entries(args)) {
+    if (!Object.prototype.hasOwnProperty.call(properties, key)) return `${tool.name} has no argument "${key}"; it takes ${Object.keys(properties).join(', ')}.`;
+    if (value === undefined) continue;
+    const own = properties[key];
+    const wrong = key === 'ops' ? opsProblem(value, own) : mismatch(value, own);
+    if (wrong) return key === 'ops' ? `${tool.name}: ${wrong}` : `${tool.name}: "${key}" ${wrong}. ${own.description ?? ''}`.trim();
+    if (!own.properties || !isObject(value)) continue;
+    for (const [inner, held] of Object.entries(value)) {
+      const known = own.properties[inner];
+      const problem = known ? held !== undefined && mismatch(held, known) : `is no part of it; it takes ${Object.keys(own.properties).join(' and ')}`;
+      if (problem) return `${tool.name}: "${key}" is not right: "${inner}" ${problem}.`;
+    }
+  }
+  const missing = (schema.required ?? []).find(key => args[key] === undefined);
+  if (missing === undefined) return undefined;
+  return missing === 'ops' ? `${tool.name} needs "ops": an array of operations, such as ${OPS_EXAMPLE}.` : `${tool.name} needs "${missing}": ${properties[missing].description ?? ''}`;
+}
+
+/** `run`, answered at once when the call ends. What the app throws may say anything, so the agent only learns that it failed. */
+const guarded = ({ name, run }: JinshuTool): JinshuTool['run'] => async (args, call) => {
+  const ended = error('ABORTED', 'The call was ended.');
+  const { signal } = call;
+  if (signal?.aborted) return ended;
+  let stop = () => {};
+  try {
+    return await Promise.race([
+      run(args, call),
+      new Promise<JinshuToolResult>(resolve => {
+        stop = () => resolve(ended);
+        signal?.addEventListener('abort', stop, { once: true });
+      }),
+    ]);
+  } catch (err) {
+    if (signal?.aborted) return ended;
+    report(`a call to ${name} for ${String(args.key ?? 'the list')} failed`, err);
+    return error('UNAVAILABLE', 'The documents could not be reached. Try once more; if it fails again, tell the person.');
+  } finally {
+    signal?.removeEventListener('abort', stop);
+  }
+};
+
+/** `tool`, refusing arguments its schema does not allow: an edit that quietly did nothing would read as done. */
+function checked(tool: JinshuTool): JinshuTool {
+  const run = guarded(tool);
+  return {
+    ...tool,
+    // Nobody is asked to allow a call that will be refused.
+    async assess(args, call) {
+      const assessed = await tool.assess(isObject(args) ? args : {}, call);
+      return argsProblem(tool, args) === undefined ? assessed : { ...assessed, effect: 'read' };
+    },
+    async run(args, call) {
+      const wrong = argsProblem(tool, args);
+      return wrong === undefined ? run(args, call) : error('INVALID', wrong);
+    },
+  };
+}
+
+const TOOL_OPTIONS: Readonly<Record<keyof JinshuToolsOptions, true>> = { documents: true, list: true, pageOf: true, registry: true, filePolicy: true };
 
 /**
  * Jinshu's five agent tools over the app's documents, for the host app's agent integration. The
- * caller's identity comes from the call, never from arguments; each tool states its effect per call.
+ * caller's identity comes from the call, never from arguments; `assess` tells what a call would do before it runs.
  */
 export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
+  checkNames('createJinshuTools', options, TOOL_OPTIONS);
   const { documents } = options;
-  const exported = exportAiSchema(options.registry, { filePolicy: options.filePolicy });
+  const exported = exportAiSchema({ filePolicy: options.filePolicy, registry: options.registry });
 
-  const openDoc = async (args: Args): Promise<JinshuSource | null> => {
-    const key = typeof args.doc === 'string' ? args.doc : '';
-    return key ? documents.open(key) : null;
+  const openDoc = async (args: Args, { signal }: JinshuToolCall): Promise<JinshuSource | null> => {
+    const key = typeof args.key === 'string' ? args.key : '';
+    const source = key ? await documents.open(key) : null;
+    // The person may have ended the call while the document was on its way.
+    if (signal?.aborted) throw new Error('The call was ended.');
+    return source;
   };
-  const notFound = (args: Args) => error('NOT_FOUND', `No document "${String(args.doc ?? '')}". Call jinshu_list to find one.`);
+  /** For the words on the consent card: they stand without the title too. */
+  const known = (args: Args, call: JinshuToolCall) => openDoc(args, call).catch(() => null);
+  /** Each conversation's agent on each document, which knows what it has read there. */
+  const agents = new Map<string, { readonly source: JinshuSource; readonly agent: JinshuAgent }>();
+  const agentOn = (source: JinshuSource, call: JinshuToolCall): JinshuAgent => {
+    const origin = originOf(call);
+    const name = JSON.stringify([origin.id, source.key]);
+    const before = agents.get(name);
+    const mine = before?.source === source ? before : { source, agent: internals(source).agentAs(origin) };
+    // The one used last goes last, and the first makes room.
+    agents.delete(name);
+    agents.set(name, mine);
+    if (agents.size > MOST_KNOWN) agents.delete(agents.keys().next().value!);
+    return mine.agent;
+  };
+  const notFound = (args: Args) => error('NOT_FOUND', `No document "${String(args.key ?? '')}". Call jinshu_list to find one.`);
   const titleOf = (source: JinshuSource | null, language: string) =>
     (source && documentTitle(source.getState().doc)) || logicText(language, '@jinshu.agent.untitled');
   const pageOf = (source: JinshuSource, at?: string) => {
-    const top = at ? topLevelOf(source.getState().doc, at) : undefined;
+    const { blocks } = source.getState().doc;
+    const top = at ? blocks[topIndexOf(blocks, at)]?.id : undefined;
     return options.pageOf?.(source.key, top);
   };
 
@@ -85,12 +228,12 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
     name: 'jinshu_list',
     summary: 'Find Jinshu documents by keyword.',
     description:
-      'Search the app\'s Jinshu documents. Returns at most 20 rows: key, title, page, whether the document is on screen, where saving stands (saveStatus: saved, dirty, saving, conflict or failed), and how many items wait for the person.',
+      'Search the app\'s Jinshu documents. Returns at most 20 rows: key, title, page, whether the document is on screen, where saving stands (saveStatus: saved, dirty, saving, conflict or failed), and how many items wait for the person (waitingCount).',
     inputSchema: {
       type: 'object',
       properties: { query: { type: 'string', description: 'Words in the title; empty lists recent documents.' } },
     },
-    effect: 'read',
+    assess: async (_args, call) => ({ effect: 'read', summary: logicText(call.language, '@jinshu.agent.list') }),
     async run(args) {
       const query = typeof args.query === 'string' ? args.query : '';
       const entries = await options.list(query);
@@ -102,7 +245,7 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
           title: entry.title,
           onScreen: (state?.viewers ?? 0) > 0,
           saveStatus: state?.saveStatus ?? 'saved',
-          waiting: state ? waitingCount(state) : 0,
+          waitingCount: state?.waiting.length ?? 0,
           ...(page ? { page } : {}),
         };
       });
@@ -113,41 +256,40 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
   const read: JinshuTool = {
     name: 'jinshu_read',
     summary: 'Read a Jinshu document as markup with block ids.',
-    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists review outcomes after \`since\` (suggestions accepted or rejected, save decisions, Stop, how the person settled a save conflict, where \`theirs\` dropped the unsaved draft, and your direct changes the person undid or redid, by \`batchId\`), the suggestions still waiting, whether a save request or a save conflict waits, and the blocks under the person's caret (\`focusIds\`), and the document's \`format\` (\`json\` or \`markdown\`). A read longer than 32,000 characters returns the outline; ask for a \`range\` or \`search\`.\n\n${exported.markupGuide}`,
+    description: `Read a Jinshu document as concise Jinshu Markup with stable block IDs: whole, as an outline, a range, a search, or what changed since a revision. With \`since\` and \`waitMs\` it waits (at most 25 s) until something changes or the person reviews something, then returns at once. The result lists what the person decided after \`since\`: of a suggestion its \`outcome\` (\`accepted\`, \`rejected\`, \`reopened\` when the person took that back and it waits again, or \`outdated\` when what it changes is gone), with \`blockIds\` when it is only about the changes to those blocks; of a request to save \`saved\`, \`declined\` by the person, or \`failed\`; Stop; how a save conflict was settled, where \`theirs\` dropped the unsaved draft; and your direct changes the person undid or redid, by \`batchId\`. It has the suggestions still waiting (\`suggestionIds\`), whether a save request or a save conflict waits, the blocks under the person's caret (\`focusIds\`), the document's \`format\` (\`json\` or \`markdown\`), and in a document from a template its \`slots\`, the only places to change: \`inline\` the text of its \`block\`, \`blocks\` what that holds, at most \`maxBlocks\`, \`attributes\` its other fields. A read stops at about 32,000 characters and then has \`next\`: ask the same with \`range: { from: next }\`, or find the place with \`outline\` or \`search\`.\n\n${exported.markupGuide}`,
     inputSchema: {
       type: 'object',
-      required: ['doc'],
+      required: ['key'],
       properties: {
-        doc: docArg,
-        since: { type: 'integer', description: 'Return only blocks changed and reviews recorded after this revision.' },
+        key: keyArg,
+        since: { type: 'integer', minimum: 0, description: 'Return only blocks changed and reviews recorded after this revision; the whole document for a revision read before it was opened anew.' },
         waitMs: { type: 'integer', minimum: 0, maximum: MAX_WAIT_MS, description: 'With `since`: wait up to this long for a change or review.' },
-        outline: { type: 'boolean', description: 'Return only the heading outline.' },
+        outline: { type: 'boolean', description: 'Return only the outline: the headings, or in a document without any each block with its first words.' },
         range: {
           type: 'object',
           properties: { from: { type: 'string' }, to: { type: 'string' } },
-          description: 'Read a slice of top-level blocks by inclusive block IDs.',
+          description: 'Read a slice of top-level blocks, both ends included.',
         },
         search: { type: 'string', description: 'Return blocks matching this keyword plus 1 neighbor on each side.' },
       },
     },
-    effect: 'read',
+    assess: async (args, call) => ({ effect: 'read', summary: logicText(call.language, '@jinshu.agent.read', { title: titleOf(await known(args, call), call.language) }) }),
     async run(args, call) {
-      const source = await openDoc(args);
+      const source = await openDoc(args, call);
       if (!source) return notFound(args);
-      const agent = source.agent(originOf(call));
-      const since = typeof args.since === 'number' ? args.since : undefined;
+      const agent = agentOn(source, call);
+      const since = args.since as number | undefined;
+      const range = args.range as { from?: string; to?: string } | undefined;
+      const { blocks } = source.getState().doc;
+      const placeOf = (id: string | undefined, none: number) => (id === undefined ? none : topIndexOf(blocks, id));
+      const [from, to] = [placeOf(range?.from, 0), placeOf(range?.to, blocks.length - 1)];
+      if (from < 0 || to < 0) return error('NOT_FOUND', `No block "${(from < 0 ? range?.from : range?.to) ?? ''}" for the range; read the outline for the ids there are.`);
+      if (from > to) return error('INVALID', `The range runs backwards: "${range?.from}" comes after "${range?.to}".`);
       const waitMs = typeof args.waitMs === 'number' ? Math.min(Math.max(args.waitMs, 0), MAX_WAIT_MS) : 0;
       if (since !== undefined && waitMs > 0) {
         await agent.waitForChange(since, anySignal(call.signal, timeoutSignal(waitMs)));
       }
-      const range = args.range as { from?: string; to?: string } | undefined;
-      if (since === undefined) {
-        const blocks = source.getState().doc.blocks;
-        const from = range?.from ? blocks.findIndex(b => b.id === range.from) : 0;
-        const to = range?.to ? blocks.findIndex(b => b.id === range.to) : blocks.length - 1;
-        const blockIds = range && from >= 0 && to >= from ? blocks.slice(from, to + 1).map(b => b.id) : [];
-        agent.activity('reading', blockIds);
-      }
+      if (since === undefined) agent.activity('reading', range ? blocks.slice(from, to + 1).map(b => b.id) : []);
       const result = agent.read({
         since,
         outline: args.outline === true,
@@ -162,52 +304,49 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
 
   const edit: JinshuTool = {
     name: 'jinshu_edit',
-    summary: 'Edit a Jinshu document by block id, directly or as suggestions.',
+    summary: 'Edit a Jinshu document by block id, as suggestions or directly.',
     description:
-      'Apply an atomic batch of JinshuOp edits by block ID. `direct` changes the draft at once; `suggest` waits for the person to accept in the document. Direct edits to the block the person is typing in, rewrites and large deletions become suggestions. A suggestion returns status pending-review with its page; review outcomes come back from jinshu_read({ since }). STALE_BLOCK means the block changed after `base`: read it again and retry.',
+      'Apply an atomic batch of JinshuOp edits by block ID. The batch waits for the person to accept it in the document; with mode `direct` it changes the draft at once. Direct edits to the block the person is typing in, rewrites and large deletions become suggestions. A suggestion returns status pending-review with its page; review outcomes come back from jinshu_read({ since }). Read what you change first, in this conversation; a `rewrite` needs the whole document read. CHANGED_SINCE means it was not read, or changed since: read it again and retry.',
     inputSchema: {
       type: 'object',
-      required: ['doc', 'base', 'ops'],
+      required: ['key', 'ops'],
       properties: {
-        doc: docArg,
-        base: { type: 'integer', description: 'Document revision from your last jinshu_read.' },
-        mode: { type: 'string', enum: ['direct', 'suggest'], description: 'direct edits the draft now; suggest waits for review.' },
+        key: keyArg,
+        mode: { type: 'string', enum: ['suggest', 'direct'], default: 'suggest', description: 'suggest waits for the person\'s review; direct changes the draft now, for what they asked you to write.' },
+        note: { type: 'string', maxLength: 200, description: 'Why, in one line, for the person who reviews it.' },
         ops: exported.operationsSchema,
       },
     },
-    async effect(args, call): Promise<JinshuToolAssessment> {
-      const source = await openDoc(args);
+    async assess(args, call): Promise<JinshuToolAssessment> {
+      const source = await known(args, call);
       const title = titleOf(source, call.language);
-      if (args.mode === 'suggest') return { effect: 'read', summary: logicText(call.language, '@jinshu.agent.suggest', { title }) };
+      if (args.mode !== 'direct') return { effect: 'read', summary: logicText(call.language, '@jinshu.agent.suggest', { title }) };
       const count = Array.isArray(args.ops) ? args.ops.length : 0;
       return { effect: 'write', summary: logicText(call.language, '@jinshu.agent.edit', { title, count }) };
     },
     async run(args, call) {
-      const source = await openDoc(args);
+      const source = await openDoc(args, call);
       if (!source) return notFound(args);
-      // Without the revision the agent read, a stale edit would silently land on newer text.
-      if (typeof args.base !== 'number' || !Number.isInteger(args.base)) {
-        return error('INVALID', 'jinshu_edit needs "base": the revision from your last jinshu_read.');
-      }
-      const agent = source.agent(originOf(call));
-      const mode = args.mode === 'suggest' ? 'suggest' : 'direct';
-      const ops = Array.isArray(args.ops) ? (args.ops as JinshuOp[]) : [];
-      const res = agent.apply(ops, { base: args.base, mode });
-      if (res.problems.some(p => p.severity === 'error')) return problemsResult(res.problems);
-      const touched = source.getState().history.find(h => h.batchId === res.batchId)?.blockIds ?? [];
+      const agent = agentOn(source, call);
+      const mode = args.mode === 'direct' ? 'direct' : 'suggest';
+      const ops = args.ops as JinshuOp[];
+      const res = agent.apply(ops, { mode, ...(typeof args.note === 'string' ? { note: args.note } : {}) });
+      if (res.status === 'refused') return problemsResult(res.problems);
+      const batchId = res.status === 'applied' ? res.batchId : undefined;
+      const touched = source.getState().history.find(h => h.batchId === batchId)?.blockIds ?? [];
       const page = pageOf(source, touched[0] ?? opTarget(ops[0]));
-      if (res.suggestionId) {
-        const downgraded = source.getState().suggestions.find(s => s.id === res.suggestionId)?.downgraded;
+      if (res.status === 'suggested') {
+        const { downgraded } = res;
         return {
           status: 'pending-review',
           summary: logicText(call.language, '@jinshu.agent.suggested', { title: titleOf(source, call.language) }),
           ...(page ? { page } : {}),
-          data: { suggestionId: res.suggestionId, revision: res.revision, ...(downgraded ? { downgraded } : {}) },
+          data: { suggestionId: res.suggestionId, revision: res.revision, problems: res.problems, ...(downgraded ? { downgraded } : {}) },
         };
       }
       // Lingers briefly so a run of edits keeps a Stop in reach between calls.
       agent.activity('writing', touched);
-      return { status: 'ok', data: { revision: res.revision, batchId: res.batchId, problems: res.problems, ...(page ? { page } : {}) } };
+      return { status: 'ok', data: { revision: res.revision, ...(batchId !== undefined ? { batchId } : {}), problems: res.problems, ...(page ? { page } : {}) } };
     },
   };
 
@@ -215,26 +354,26 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
     name: 'jinshu_undo',
     summary: 'Undo your last Jinshu edit, or withdraw your suggestion.',
     description:
-      'Undo your own previous batch (or a specific batchId). Given the id of your pending suggestion, withdraws it. Refused when someone changed the same blocks later.',
+      'Undo your last change, or the one `id` names. With the id of a suggestion of yours that waits, withdraws it. Refused when someone changed the same blocks later.',
     inputSchema: {
       type: 'object',
-      required: ['doc'],
+      required: ['key'],
       properties: {
-        doc: docArg,
-        batchId: { type: 'string', description: 'A batchId or suggestionId of yours; default your last batch.' },
+        key: keyArg,
+        id: { type: 'string', description: 'The batchId or suggestionId that jinshu_edit gave you; without it, your last change.' },
       },
     },
-    async effect(args, call) {
-      const source = await openDoc(args);
+    async assess(args, call) {
+      const source = await known(args, call);
       return { effect: 'write', summary: logicText(call.language, '@jinshu.agent.undo', { title: titleOf(source, call.language) }) };
     },
     async run(args, call) {
-      const source = await openDoc(args);
+      const source = await openDoc(args, call);
       if (!source) return notFound(args);
-      const batchId = typeof args.batchId === 'string' ? args.batchId : undefined;
-      const res = source.agent(originOf(call)).undo(batchId);
-      if (res.problems.some(p => p.severity === 'error')) return problemsResult(res.problems);
-      return { status: 'ok', data: { revision: res.revision } };
+      const agent = agentOn(source, call);
+      const res = typeof args.id === 'string' ? agent.undo(args.id) : agent.undo();
+      if (res.status === 'unchanged') return error('NOT_FOUND', 'There is nothing of yours to undo here.');
+      return res.status === 'refused' ? problemsResult(res.problems) : { status: 'ok', data: { revision: res.revision } };
     },
   };
 
@@ -242,26 +381,26 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
     name: 'jinshu_save',
     summary: 'Ask to save a Jinshu document.',
     description:
-      'Ask to save the draft. By the app\'s policy it saves, waits for the person to confirm in the document (status pending-review; the outcome comes back from jinshu_read({ since })), or is refused. Refused while suggestions, conflicts or uploads are pending.',
+      'Ask to save the draft. By the app\'s policy it saves, waits for the person to confirm in the document (status pending-review; the outcome comes back from jinshu_read({ since })), or is refused. Refused while suggestions, conflicts, uploads or another agent\'s request are pending.',
     inputSchema: {
       type: 'object',
-      required: ['doc'],
+      required: ['key'],
       properties: {
-        doc: docArg,
+        key: keyArg,
         summary: { type: 'string', description: 'What changed, shown to the person when they confirm.' },
       },
     },
-    async effect(args, call) {
-      const source = await openDoc(args);
+    async assess(args, call) {
+      const source = await known(args, call);
       const summary = logicText(call.language, '@jinshu.agent.save', { title: titleOf(source, call.language) });
       // `confirm` asks the person in the document, so no consent card; `deny` refuses in `run`.
       return { effect: source && internals(source).agentSave === 'allow' ? 'write' : 'read', summary };
     },
     async run(args, call) {
-      const source = await openDoc(args);
+      const source = await openDoc(args, call);
       if (!source) return notFound(args);
-      const res = await source.agent(originOf(call)).requestSave(typeof args.summary === 'string' ? args.summary : undefined);
-      if (res.pendingConfirmation) {
+      const res = await agentOn(source, call).requestSave(typeof args.summary === 'string' ? args.summary : undefined);
+      if (res.status === 'waiting') {
         const page = pageOf(source);
         return {
           status: 'pending-review',
@@ -270,24 +409,13 @@ export function createJinshuTools(options: JinshuToolsOptions): JinshuTool[] {
           data: { revision: source.getState().revision },
         };
       }
-      if (!res.saved) return problemsResult(res.problems);
+      if (res.status === 'refused') return error('REJECTED', res.message);
+      if (res.status === 'failed') return error('FAILED', res.message);
       return { status: 'ok', data: { saved: true, revision: source.getState().revision } };
     },
   };
 
-  return [list, read, edit, undo, save];
-}
-
-/** The top-level block holding `id`, or `id` itself at the top. */
-function topLevelOf(doc: JinshuDocument, id: string): string | undefined {
-  for (const top of doc.blocks) {
-    let found = false;
-    walkBlocks([top], block => {
-      if (block.id === id) found = true;
-    });
-    if (found) return top.id;
-  }
-  return undefined;
+  return [list, read, edit, undo, save].map(checked);
 }
 
 /** The block an op points at, for a suggestion's page. */

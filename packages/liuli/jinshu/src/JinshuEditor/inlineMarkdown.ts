@@ -1,12 +1,19 @@
 /**
  * The editor's inline shorthand. Parsing and printing live in the schema's one inline codec (shared with
- * Markdown files); this module re-exports them and adds the format bar's toggles.
+ * Markdown files); this module re-exports them and adds what the format bar, the link panel and the keys
+ * do to a field's text. Each reads the text as inlines, changes those and writes them back, so what the
+ * person sees is what is edited.
  */
-import { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments } from '../schema/inlineMarkdown';
-import type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
+import { addressesIn, atomsIn, heldMarks, inlinesToShorthand, openShorthand, readShorthand, shorthandToInlines, sourceMarks, sourceSegments, type HeldAddresses, type HeldMarks, type HeldRun, type ReadLetters } from '../schema/inlineMarkdown';
+import type { InlineDialect, SegmentMarks, SourceGroup, SourceMark, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
+import { inlinePlainProjection, splitInlinesAt } from '../schema/ops';
+import { isInlineRun } from '../schema/helpers';
+import type { Inline, InlineAtom, InlineRun } from '../schema/types';
+import { normalizeInlines, validateLink } from '../schema/validate';
 
-export { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments };
-export type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment };
+export type { HeldMarks, HeldRun, ReadLetters };
+export { addressesIn, atomsIn, heldMarks, inlinesToShorthand, openShorthand, readShorthand, shorthandToInlines, sourceMarks, sourceSegments };
+export type { InlineDialect, SegmentMarks, SourceGroup, SourceMark, SourceMarks, SourcePart, SourceSegment };
 
 /** A selection in a field's text: UTF-16 offsets, `start <= end`, equal for a caret. */
 export interface TextRange {
@@ -14,294 +21,401 @@ export interface TextRange {
   readonly end: number;
 }
 
+/** What a field's text is read with: its document's dialect, and the atoms its tokens stand for. */
+export interface ShorthandOptions {
+  readonly dialect?: InlineDialect;
+  readonly existingAtoms?: readonly InlineAtom[];
+  readonly addresses?: HeldAddresses;
+  readonly held?: HeldMarks;
+}
+
 /** The shorthand mark delimiters, longest of each family first. */
 export const SHORTHAND_MARKS = ['**', '*', '++', '~~', '`', '==', '^', '~'] as const;
+export type ShorthandMark = (typeof SHORTHAND_MARKS)[number];
+
+const MARK_FIELDS = {
+  '**': { bold: true },
+  '*': { italic: true },
+  '++': { underline: true },
+  '~~': { strike: true },
+  '`': { code: true },
+  '==': { highlight: 'accent' },
+  '^': { script: 'super' },
+  '~': { script: 'sub' },
+} as const satisfies Record<ShorthandMark, SegmentMarks>;
+
+const MARK_NAMES: Readonly<Record<ShorthandMark, SourceMark>> = {
+  '**': 'bold',
+  '*': 'italic',
+  '++': 'underline',
+  '~~': 'strike',
+  '`': 'code',
+  '==': 'highlight',
+  '^': 'super',
+  '~': 'sub',
+};
 
 /** A field's text after a format, with the selection to show in it. */
 export interface FormattedText extends TextRange {
   readonly text: string;
 }
 
-interface MarkSpan {
-  readonly mark: string;
-  readonly open: number;
-  readonly close: number;
-  readonly openLen: number;
-  readonly closeLen: number;
+const inside = (at: number, group: SourceGroup): boolean => group.inner !== undefined && group.inner.start <= at && at <= group.inner.end;
+
+// ---------------------------------------------------------------------------
+// Offsets: a place in the source, and in the inlines it spells
+// ---------------------------------------------------------------------------
+
+/** Where each unit of the inlines is in the source: a UTF-16 unit of text, a line break, or a whole formula or atom. */
+interface UnitSpan extends TextRange {
+  readonly marks: SegmentMarks;
+  readonly whole?: true;
 }
 
-function hasMarkInSegments(segments: readonly SourceSegment[], from: number, to: number, mark: string): boolean {
+function unitsOf(parsed: SourceMarks): UnitSpan[] {
+  const units: UnitSpan[] = [];
+  const objects = parsed.groups.filter(g => g.mark === 'math' || g.mark === 'atom').sort((a, b) => a.start - b.start);
   let at = 0;
-  for (const seg of segments) {
-    const len = seg.parts.reduce((sum, p) => sum + p.text.length, 0);
-    const end = at + len;
-    if (end > from && at < to) {
-      const m = seg.marks;
-      if (mark === '**' && m.bold) return true;
-      if (mark === '*' && m.italic) return true;
-      if (mark === '++' && m.underline) return true;
-      if (mark === '~~' && m.strike) return true;
-      if (mark === '`' && m.code) return true;
-      if (mark === '==' && m.highlight) return true;
-      if (mark === '^' && m.script === 'super') return true;
-      if (mark === '~' && m.script === 'sub') return true;
-    }
-    at = end;
-  }
-  return false;
-}
-
-/** Active paired mark spans in single-line `text` matching `mark`, derived from the full inline lexer (`sourceMarks`). */
-function markSpansFor(text: string, mark: string, parsed = sourceMarks(text, 'jinshu')): MarkSpan[] {
-  const out: MarkSpan[] = [];
-  const ch = mark[0];
-  const want = mark.length;
-  for (const g of parsed.groups) {
-    if (text[g.start] !== ch || text[g.end - 1] !== ch) continue;
-    if (mark === '`') {
-      let ticks = 0;
-      while (g.start + ticks < g.end && text[g.start + ticks] === '`') ticks += 1;
-      if (ticks === 0 || g.end - g.start <= 2 * ticks || !text.slice(g.end - ticks, g.end).startsWith('`'.repeat(ticks))) continue;
-      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
-      out.push({ mark: '`'.repeat(ticks), open: g.start, close: g.end - ticks, openLen: ticks, closeLen: ticks });
-      continue;
-    }
-    if (ch === '*' || ch === '~') {
-      const innerOpen = parsed.groups.find(
-        other => other !== g && other.start > g.start && other.end <= g.end && other.start <= g.start + 2 && text[other.start] === ch,
-      );
-      const innerClose = parsed.groups.find(
-        other => other !== g && other.end < g.end && other.start >= g.start && other.end >= g.end - 2 && text[other.end - 1] === ch,
-      );
-      let openRun = 0;
-      const openCap = innerOpen ? innerOpen.start - g.start : 3;
-      while (openRun < openCap && g.start + openRun < g.end && text[g.start + openRun] === ch) openRun += 1;
-      let closeRun = 0;
-      const closeCap = innerClose ? g.end - innerClose.end : 3;
-      while (closeRun < closeCap && g.end - 1 - closeRun >= g.start && text[g.end - 1 - closeRun] === ch) closeRun += 1;
-      if (openRun !== want || closeRun !== want || g.end - g.start <= 2 * want) continue;
-      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
-      out.push({ mark, open: g.start, close: g.end - want, openLen: want, closeLen: want });
-    } else {
-      if (!text.startsWith(mark, g.start) || !text.endsWith(mark, g.end) || g.end - g.start <= 2 * want) continue;
-      if (!hasMarkInSegments(parsed.segments, g.start, g.end, mark)) continue;
-      out.push({ mark, open: g.start, close: g.end - want, openLen: want, closeLen: want });
-    }
-  }
-  return out;
-}
-
-function lineBoundsAt(text: string, pos: number): { readonly lineStart: number; readonly lineEnd: number } {
-  const lineStart = pos <= 0 ? 0 : text.lastIndexOf('\n', pos - 1) + 1;
-  const nl = text.indexOf('\n', pos);
-  return { lineStart, lineEnd: nl < 0 ? text.length : nl };
-}
-
-function markSpansOnLine(
-  text: string,
-  lineStart: number,
-  lineEnd: number,
-  mark: string,
-  parsed = sourceMarks(text.slice(lineStart, lineEnd), 'jinshu'),
-): MarkSpan[] {
-  return markSpansFor(text.slice(lineStart, lineEnd), mark, parsed).map(s => ({
-    ...s,
-    open: s.open + lineStart,
-    close: s.close + lineStart,
-  }));
-}
-
-/**
- * The `mark...mark` pair on the selection's line that holds the selection (or exactly is it), as
- * the offsets of its two delimiters; null when the selection is not inside one.
- */
-export function markSpanAt(text: string, range: TextRange, mark: string): { readonly open: number; readonly close: number } | null {
-  if (range.start < range.end && text.slice(range.start, range.end).includes('\n')) return null;
-  const { lineStart, lineEnd } = lineBoundsAt(text, range.start);
-  if (range.end > lineEnd) return null;
-  const spans = markSpansOnLine(text, lineStart, lineEnd, mark);
-  let best: MarkSpan | null = null;
-  for (const span of spans) {
-    const inside = span.open + span.openLen <= range.start && range.end <= span.close;
-    const whole =
-      range.start <= span.open &&
-      span.close + span.closeLen <= range.end &&
-      range.end - range.start <= span.close + span.closeLen - span.open;
-    if (inside || whole) {
-      if (!best || span.open >= best.open) best = span;
-    }
-  }
-  return best ? { open: best.open, close: best.close } : null;
-}
-
-const WORD_RE = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{N}_'’-]/u;
-
-function prevCodePointLen(text: string, index: number): number {
-  if (index >= 2) {
-    const lo = text.charCodeAt(index - 1);
-    const hi = text.charCodeAt(index - 2);
-    if (hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff) return 2;
-  }
-  return 1;
-}
-
-function nextCodePointLen(text: string, index: number): number {
-  const cp = text.codePointAt(index);
-  return cp !== undefined && cp > 0xffff ? 2 : 1;
-}
-
-function trimSelection(text: string, range: TextRange): TextRange {
-  let { start, end } = range;
-  while (end > start && /\s/.test(text[end - 1])) end -= 1;
-  while (start < end && /\s/.test(text[start])) start += 1;
-  return { start, end };
-}
-
-/**
- * Turns a mark on or off where the person is: inside a marked span it comes off that span; a
- * selection gets wrapped; a caret in a word wraps that word; elsewhere a selected placeholder goes
- * in, so typing replaces it. The selection stays on the same text.
- */
-export function toggleMarkAt(text: string, range: TextRange, mark: string, placeholder: string): FormattedText {
-  const trimmed = range.start < range.end ? trimSelection(text, range) : range;
-  const probe = range.start < range.end && trimmed.start < trimmed.end ? trimmed : range;
-  if (!text.slice(probe.start, probe.end).includes('\n')) {
-    const { lineStart, lineEnd } = lineBoundsAt(text, probe.start);
-    const spans = probe.end <= lineEnd ? markSpansOnLine(text, lineStart, lineEnd, mark) : [];
-    let hit: MarkSpan | null = null;
-    for (const span of spans) {
-      const inside = span.open + span.openLen <= probe.start && probe.end <= span.close;
-      const whole =
-        probe.start <= span.open &&
-        span.close + span.closeLen <= probe.end &&
-        probe.end - probe.start <= span.close + span.closeLen - span.open;
-      if (inside || whole) {
-        if (!hit || span.open >= hit.open) hit = span;
+  for (const { marks, parts } of parsed.segments) {
+    for (const part of parts) {
+      const end = at + part.text.length;
+      if (marks.math || marks.atom) {
+        while (objects.length > 0 && objects[0].start < end) {
+          const { start, end: past } = objects.shift()!;
+          units.push({ start, end: past, marks, whole: true });
+        }
+      } else if (!part.shorthand) {
+        for (let i = at; i < end; i += 1) units.push({ start: i, end: i + 1, marks });
       }
-    }
-    if (hit) {
-      const { open, close, openLen, closeLen } = hit;
-      const moved = (at: number) =>
-        at <= open ? at : at <= open + openLen ? open : at <= close ? at - openLen : at <= close + closeLen ? close - openLen : at - openLen - closeLen;
-      return {
-        text: text.slice(0, open) + text.slice(open + openLen, close) + text.slice(close + closeLen),
-        start: moved(range.start),
-        end: moved(range.end),
-      };
+      at = end;
     }
   }
-
-  const n = mark.length;
-  let { start, end } = range;
-  if (start === end) {
-    while (start > 0) {
-      const step = prevCodePointLen(text, start);
-      if (!WORD_RE.test(text.slice(start - step, start))) break;
-      start -= step;
-    }
-    while (end < text.length) {
-      const step = nextCodePointLen(text, end);
-      if (!WORD_RE.test(text.slice(end, end + step))) break;
-      end += step;
-    }
-    if (start === end) {
-      const out = text.slice(0, start) + mark + placeholder + mark + text.slice(end);
-      return { text: out, start: start + n, end: start + n + placeholder.length };
-    }
-    const out = text.slice(0, start) + mark + text.slice(start, end) + mark + text.slice(end);
-    return { text: out, start: range.start + n, end: range.end + n };
-  }
-
-  ({ start, end } = trimmed);
-  if (start === end) return { text, start: range.start, end: range.end };
-  const selected = text.slice(start, end);
-  if (selected.includes('\n')) {
-    const wrapped = selected
-      .split('\n')
-      .map(line => {
-        const sub = trimSelection(line, { start: 0, end: line.length });
-        return sub.start === sub.end ? line : line.slice(0, sub.start) + mark + line.slice(sub.start, sub.end) + mark + line.slice(sub.end);
-      })
-      .join('\n');
-    const out = text.slice(0, start) + wrapped + text.slice(end);
-    return { text: out, start: start + n, end: start + wrapped.length - n };
-  }
-  const out = text.slice(0, start) + mark + selected + mark + text.slice(end);
-  return { text: out, start: start + n, end: end + n };
+  return units;
 }
 
-function escapeLinkLabel(label: string): string {
-  return label.replace(/\\.|([[\]])/g, (all, bracket: string | undefined) => (bracket ? `\\${bracket}` : all));
+/** How many units come before `at`; from inside a formula or atom, which never breaks, the ones to its end, or with `keep` to its start. */
+function unitOffset(units: readonly UnitSpan[], at: number, keep?: 'start'): number {
+  let n = 0;
+  while (n < units.length && (units[n].end <= at || (units[n].whole && units[n].start < at && keep === undefined))) n += 1;
+  return n;
 }
 
-function encodeLinkHref(href: string): string {
-  let clean = href.trim().replace(/ /g, '%20');
-  let depth = 0;
-  let balanced = true;
-  for (const ch of clean) {
-    if (ch === '(') depth += 1;
-    else if (ch === ')') {
-      if (depth === 0) {
-        balanced = false;
-        break;
-      }
-      depth -= 1;
-    }
+/** The caret's place after `offset` units: past the delimiters that close there, before those that open. */
+function caretPlace(parsed: SourceMarks, units: readonly UnitSpan[], offset: number): number {
+  if (offset <= 0 || units.length === 0) return 0;
+  let at = units[Math.min(offset, units.length) - 1].end;
+  for (let next = at; ; at = next) {
+    for (const g of parsed.groups) if (g.inner?.end === next && g.end > next) next = g.end;
+    if (next === at) return at;
   }
-  if (!balanced || depth !== 0) {
-    clean = clean.replace(/\(/g, '%28').replace(/\)/g, '%29');
-  }
-  return clean;
 }
 
-/** Replaces the selection with a link to `href` showing `label`, else the selected text, else `href`; the link's text ends selected. */
-export function linkAt(text: string, range: TextRange, href: string, label: string): FormattedText {
-  const rep = range.start < range.end && !label ? trimSelection(text, range) : range;
-  const replaceRange = rep.start < rep.end ? rep : range;
-  const rawShown = label || text.slice(replaceRange.start, replaceRange.end).trim() || href.trim();
-  const shown = escapeLinkLabel(rawShown);
-  const safeHref = encodeLinkHref(href);
-  const out = `${text.slice(0, replaceRange.start)}[${shown}](${safeHref})${text.slice(replaceRange.end)}`;
-  return { text: out, start: replaceRange.start + 1, end: replaceRange.start + 1 + shown.length };
+/** Where the caret goes in `text` to stand just past `head`, the inlines it starts with. */
+export function offsetPast(head: readonly Inline[], text: string, options?: ShorthandOptions): number {
+  const parsed = sourceMarks(text, options?.dialect, options);
+  return caretPlace(parsed, unitsOf(parsed), inlinePlainProjection(head).length);
+}
+
+/** A field's text read once: its inlines, and where each of them is in the source. */
+function read(text: string, options: ShorthandOptions | undefined) {
+  const parsed = sourceMarks(text, options?.dialect, options);
+  return { parsed, units: unitsOf(parsed), runs: shorthandToInlines(text, options) };
+}
+
+/** Writes `runs` back as the field's text, with units `start` to `end` selected. */
+function written(runs: readonly Inline[], start: number, end: number, { held: _, ...options }: ShorthandOptions = {}): FormattedText {
+  const text = inlinesToShorthand(normalizeInlines(runs), options);
+  const parsed = sourceMarks(text, options?.dialect, options);
+  const units = unitsOf(parsed);
+  if (start < end && end <= units.length) return { text, start: units[start].start, end: units[end - 1].end };
+  const at = caretPlace(parsed, units, start);
+  return { text, start: at, end: at };
+}
+
+/** `shown`, written to be read with `was`, as a field that is read with `now` shows it. */
+export function respelled(shown: FormattedText, was: ShorthandOptions, now: ShorthandOptions): FormattedText {
+  const isSame = (key: keyof HeldAddresses) => [...(was.addresses?.[key] ?? [])].join(' ') === [...(now.addresses?.[key] ?? [])].join(' ');
+  if (isSame('linked') && isSame('plain') && isSame('blank')) return shown;
+  const { units, runs } = read(shown.text, was);
+  return written(runs, unitOffset(units, shown.start), unitOffset(units, shown.end), now);
+}
+
+function cut(runs: readonly Inline[], from: number, to: number): [Inline[], Inline[], Inline[]] {
+  const [before, rest] = splitInlinesAt(runs, from);
+  const [middle, after] = splitInlinesAt(rest, to - from);
+  return [before, middle, after];
+}
+
+// ---------------------------------------------------------------------------
+// Marks
+// ---------------------------------------------------------------------------
+
+const holds = (marks: SegmentMarks, mark: ShorthandMark): boolean => {
+  const [key, value] = Object.entries(MARK_FIELDS[mark])[0] as [keyof SegmentMarks, unknown];
+  return key === 'highlight' ? marks.highlight !== undefined : marks[key] === value;
+};
+
+/** The units a selection holds, without the spaces around them. */
+function selectedUnits(text: string, units: readonly UnitSpan[], range: TextRange): { readonly from: number; readonly to: number } {
+  let from = unitOffset(units, range.start);
+  let to = Math.max(from, unitOffset(units, range.end));
+  const blank = (unit: UnitSpan) => !unit.whole && /\s/.test(text[unit.start]);
+  while (to > from && blank(units[to - 1])) to -= 1;
+  while (from < to && blank(units[from])) from += 1;
+  return { from, to };
+}
+
+const isText = (text: string, unit: UnitSpan) => !unit.whole && text[unit.start] !== '\n';
+
+/** Whether every selected character carries `mark`. */
+function allHold(text: string, units: readonly UnitSpan[], from: number, to: number, mark: ShorthandMark): boolean {
+  const chars = units.slice(from, to).filter(unit => isText(text, unit));
+  return chars.length > 0 && chars.every(unit => holds(unit.marks, mark));
+}
+
+/** The marks that hold the caret, or every selected character: those a press of their button takes off. */
+export function marksAt(text: string, range: TextRange, options?: ShorthandOptions): ShorthandMark[] {
+  const parsed = sourceMarks(text, options?.dialect, options);
+  if (range.start === range.end) {
+    return SHORTHAND_MARKS.filter(mark => parsed.groups.some(g => g.mark === MARK_NAMES[mark] && inside(range.start, g)));
+  }
+  const units = unitsOf(parsed);
+  const { from, to } = selectedUnits(text, units, range);
+  return SHORTHAND_MARKS.filter(mark => allHold(text, units, from, to, mark));
+}
+
+const WORD_RE = /[\p{L}\p{M}\p{N}_'’\u200c\u200d-]/u;
+/** Scripts written without spaces: nothing in them tells where a word ends. */
+const UNSPACED_RE = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Bopomofo}\p{scx=Yi}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Tibetan}]/u;
+const isInWord = (char: string) => WORD_RE.test(char) && !(UNSPACED_RE.test(char) && /[\p{L}\p{M}]/u.test(char));
+
+/** The units of the word around `at`; empty between words and in text written without spaces. */
+function wordAround(plain: string, at: number): { readonly from: number; readonly to: number } {
+  let from = at;
+  let to = at;
+  while (from > 0) {
+    const step = from > 1 && /[\uDC00-\uDFFF]/.test(plain[from - 1]) ? 2 : 1;
+    if (!isInWord(plain.slice(from - step, from))) break;
+    from -= step;
+  }
+  while (to < plain.length) {
+    const step = plain.codePointAt(to)! > 0xffff ? 2 : 1;
+    if (!isInWord(plain.slice(to, to + step))) break;
+    to += step;
+  }
+  return { from, to };
+}
+
+function withMark(runs: readonly Inline[], mark: ShorthandMark, on: boolean): Inline[] {
+  const fields = MARK_FIELDS[mark];
+  return runs.map(run => {
+    if (!isInlineRun(run)) return run;
+    if (on) return { ...run, ...fields };
+    const rest: Record<string, unknown> = { ...run };
+    for (const key of Object.keys(fields)) delete rest[key];
+    return rest as unknown as Inline;
+  });
 }
 
 /**
- * Breaks a line at the selection, which goes. A mark open across the break is closed before it and
- * opened again after, so both halves keep their formatting; a half left with nothing inside a mark
- * drops that mark.
+ * Turns a mark on or off where the person is: a caret inside a marked span takes it off that span, a
+ * selection that carries it throughout loses it, any other selection gets it; a caret in a word marks
+ * that word; elsewhere a selected placeholder goes in, so typing replaces it. The selection stays on the
+ * same text.
  */
-export function splitAt(text: string, range: TextRange, marks: readonly string[]): readonly [string, string] {
-  const sLine = lineBoundsAt(text, range.start);
-  const sParsed = sourceMarks(text.slice(sLine.lineStart, sLine.lineEnd), 'jinshu');
-  const startSpans = marks
-    .flatMap(mark => markSpansOnLine(text, sLine.lineStart, sLine.lineEnd, mark, sParsed))
-    .filter(s => s.open + s.openLen <= range.start && range.start <= s.close)
-    .sort((a, b) => b.open - a.open);
+export function toggleMarkAt(text: string, range: TextRange, mark: ShorthandMark, placeholder: string, options?: ShorthandOptions): FormattedText {
+  const { parsed, units, runs } = read(text, options);
+  const apply = (from: number, to: number, on: boolean, start: number, end: number) => {
+    const [before, middle, after] = cut(runs, from, to);
+    return written([...before, ...withMark(middle, mark, on), ...after], start, end, options);
+  };
 
-  const eLine = range.end === range.start ? sLine : lineBoundsAt(text, range.end);
-  const eParsed = range.end === range.start ? sParsed : sourceMarks(text.slice(eLine.lineStart, eLine.lineEnd), 'jinshu');
-  const endSpans = marks
-    .flatMap(mark => markSpansOnLine(text, eLine.lineStart, eLine.lineEnd, mark, eParsed))
-    .filter(s => s.open + s.openLen <= range.end && range.end <= s.close)
-    .sort((a, b) => a.close - b.close);
-
-  let before = text.slice(0, range.start);
-  for (const s of startSpans) {
-    if (before.length === s.open + s.openLen) before = before.slice(0, s.open);
-    else before += s.mark;
+  if (range.start < range.end) {
+    const { from, to } = selectedUnits(text, units, range);
+    if (from === to) return { text, start: range.start, end: range.end };
+    return apply(from, to, !allHold(text, units, from, to, mark), from, to);
   }
 
-  let after = text.slice(range.end);
-  let afterAt = range.end;
-  for (const s of endSpans) {
-    if (afterAt === s.close) {
-      after = after.slice(s.closeLen);
-      afterAt += s.closeLen;
-    } else {
-      after = s.mark + after;
-    }
+  const at = unitOffset(units, range.start);
+  const held = parsed.groups.filter(g => g.mark === MARK_NAMES[mark] && inside(range.start, g)).sort((a, b) => b.start - a.start)[0];
+  if (held) return apply(unitOffset(units, held.inner!.start), unitOffset(units, held.inner!.end), false, at, at);
+
+  const word = wordAround(inlinePlainProjection(runs), at);
+  if (word.from < word.to) {
+    const next = apply(word.from, word.to, true, word.from, word.to);
+    // The caret stays in the word, inside the new delimiters.
+    const place = at === word.from ? next.start : at === word.to ? next.end : apply(word.from, word.to, true, at, at).start;
+    return { text: next.text, start: place, end: place };
   }
-  return [before, after];
+  const [before, , after] = cut(runs, at, at);
+  // Between two characters with the same marks, the placeholder takes them too.
+  const around = at > 0 && at < units.length && units[at - 1].end === units[at].start ? runAt(runs, at) : undefined;
+  const seed = withMark([{ ...around, text: placeholder }], mark, true);
+  return written([...before, ...seed, ...after], at, at + placeholder.length, options);
+}
+
+/** The run that unit `at` and the one before it are both in. */
+function runAt(runs: readonly Inline[], at: number): InlineRun | undefined {
+  let cursor = 0;
+  for (const run of runs) {
+    const length = isInlineRun(run) ? run.text.length : 1;
+    if (cursor < at && at < cursor + length) return isInlineRun(run) ? run : undefined;
+    cursor += length;
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Links
+// ---------------------------------------------------------------------------
+
+/** What a link panel opened at a selection works on. */
+export interface LinkTarget {
+  /** The words to link: the link's own around the caret, else the selected ones; `''` where a new link goes in. */
+  readonly label: string;
+  /** The address of the link that is there; absent when there is none. */
+  readonly href?: string;
+}
+
+interface LinkUnits extends LinkTarget {
+  readonly from: number;
+  readonly to: number;
+}
+
+function linkUnits(text: string, range: TextRange, { parsed, units, runs }: ReturnType<typeof read>): LinkUnits {
+  const plain = inlinePlainProjection(runs);
+  const shown = (from: number, to: number) => plain.slice(from, to).replace(/\n/g, ' ');
+  // Just past a link still means that link: its address and brackets are not on screen.
+  const group = parsed.groups.find(g => g.mark === 'link' && g.inner!.start <= range.start && range.end <= g.end);
+  if (group) {
+    const from = unitOffset(units, group.inner!.start);
+    const to = unitOffset(units, group.end);
+    const href = units.slice(from, to).find(unit => unit.marks.link)?.marks.link;
+    if (href) return { from, to, label: shown(from, to), href };
+  }
+  const { from, to } = selectedUnits(text, units, range);
+  const selected = units.slice(from, to);
+  const href = selected[0]?.marks.link;
+  return { from, to, label: shown(from, to), ...(href && selected.every(unit => unit.marks.link === href) ? { href } : {}) };
+}
+
+/** The link or words a link panel opened at `range` shows. */
+export function linkTargetAt(text: string, range: TextRange, options?: ShorthandOptions): LinkTarget {
+  const { label, href } = linkUnits(text, range, read(text, options));
+  return { label, ...(href ? { href } : {}) };
+}
+
+/**
+ * Points what `linkTargetAt` finds at `range` to `href`, showing `label`: words left as they were keep
+ * their marks, and with nothing there the link goes in at the caret, showing its address when it has no
+ * label. Selected words stay selected; otherwise the caret ends past the link.
+ */
+export function linkAt(text: string, range: TextRange, href: string, label: string, options?: ShorthandOptions): FormattedText {
+  const field = read(text, options);
+  const target = linkUnits(text, range, field);
+  const [before, middle, after] = cut(field.runs, target.from, target.to);
+  const link = href.trim();
+  const kept = target.from < target.to && (label === '' || label === target.label);
+  let linked: Inline[];
+  if (kept) linked = middle.map(run => (isInlineRun(run) ? { ...run, link } : run));
+  else {
+    const { text: _, ...marks } = middle.find(isInlineRun) ?? runAt(field.runs, target.from) ?? { text: '' };
+    linked = [{ ...marks, text: label || link, link }];
+  }
+  const end = target.from + inlinePlainProjection(linked).length;
+  return written([...before, ...linked, ...after], range.start < range.end ? target.from : end, end, options);
+}
+
+/** Puts a formula in the place of what is selected; the caret stands past it. */
+export function mathAt(text: string, range: TextRange, latex: string, options?: ShorthandOptions): FormattedText {
+  const { units, runs } = read(text, options);
+  const [before, , after] = cut(runs, unitOffset(units, range.start), unitOffset(units, range.end));
+  const past = unitOffset(units, range.start) + 1;
+  return written([...before, { math: latex }, ...after], past, past, options);
+}
+
+/** Puts `words` behind what is selected, as letters. */
+export function wordsAfter(text: string, range: TextRange, words: string, options?: ShorthandOptions): FormattedText {
+  const field = read(text, options);
+  const [before, , after] = cut(field.runs, linkUnits(text, range, field).to, linkUnits(text, range, field).to);
+  const linked: Inline = { text: before.length > 0 ? ` ${words}` : words };
+  return written([...before, linked, ...after], range.end, range.end, options);
+}
+
+/** Takes the link at `range` off its words, which stay. */
+export function unlinkAt(text: string, range: TextRange, options?: ShorthandOptions): FormattedText {
+  const field = read(text, options);
+  const { from, to } = linkUnits(text, range, field);
+  const [before, middle, after] = cut(field.runs, from, to);
+  const plain = middle.map(run => {
+    if (!isInlineRun(run)) return run;
+    const { link: _, ...rest } = run;
+    return rest;
+  });
+  return written([...before, ...plain, ...after], range.start < range.end ? from : to, to, options);
+}
+
+/** An address as a link keeps it, or why it cannot be one. */
+export type LinkAddress =
+  | { readonly href: string }
+  | { readonly problem: 'address' | 'section' | 'app' }
+  | { readonly problem: 'scheme'; readonly scheme: string };
+
+const HOST_RE = /^(?:(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}-]{2,}|localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])(?::\d{1,5})?(?=[/?#]|$)/iu;
+
+/**
+ * Reads what a person typed as an address: `x.dev/a` gets `https://`, a mail address `mailto:`, and what
+ * no link can hold comes back with the reason.
+ */
+export function linkAddress(
+  typed: string,
+  options?: { readonly allowedLxApps?: readonly string[]; readonly hasTarget?: (id: string) => boolean },
+): LinkAddress {
+  const address = typed.trim().replace(/\s/g, '%20');
+  if (address.startsWith('#')) {
+    const id = address.slice(1);
+    return validateLink(address) === null && (options?.hasTarget?.(id) ?? true) ? { href: address } : { problem: 'section' };
+  }
+  const bare = address.replace(/^\/\//, '');
+  if (HOST_RE.test(bare)) return { href: `${/^(?:localhost|127\.|\[)/i.test(bare) ? 'http' : 'https'}://${bare}` };
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(address)) return { href: `mailto:${address}` };
+  const [, scheme, rest] = /^([a-z][a-z\d+.-]*):(.*)$/is.exec(address) ?? [];
+  if (scheme === undefined) return { problem: 'address' };
+  if (/^lx$/i.test(scheme)) return validateLink(address, options) === null ? { href: address } : { problem: 'app' };
+  if (validateLink(address, options) !== null) return { problem: 'scheme', scheme };
+  const reaches = /^https?$/i.test(scheme) ? /^\/\/[^/?#%]+/.test(rest) : rest !== '' && !rest.startsWith('?');
+  return reaches ? { href: address } : { problem: 'address' };
+}
+
+/**
+ * The field after pasting `pasted`, when that is one web or mail address: selected words link to it, and
+ * at a caret it goes in as a link to itself. Null when it is anything else, or goes into code or a link.
+ */
+export function pasteLinkAt(text: string, range: TextRange, pasted: string, options?: ShorthandOptions): FormattedText | null {
+  const url = pasted.trim();
+  if (!/^(?:https?:\/\/|www\.|mailto:)\S+$/i.test(url)) return null;
+  const address = linkAddress(url);
+  if ('problem' in address) return null;
+  if (marksAt(text, range, options).includes('`')) return null;
+  if (range.start === range.end && linkTargetAt(text, range, options).href !== undefined) return null;
+  return linkAt(text, range, address.href, range.start === range.end ? url : '', options);
+}
+
+// ---------------------------------------------------------------------------
+// Breaking a block
+// ---------------------------------------------------------------------------
+
+/**
+ * Breaks a field's text at the selection, which goes: the inlines on each side, so a mark or link open
+ * across the break is on both halves and joining them again gives back the text. A formula or atom the
+ * selection only touches stays whole.
+ */
+export function splitAt(text: string, range: TextRange, options?: ShorthandOptions): readonly [Inline[], Inline[]] {
+  const { units, runs } = read(text, options);
+  const from = unitOffset(units, range.start);
+  const to = range.start === range.end ? from : Math.max(from, unitOffset(units, range.end, 'start'));
+  const [before, , after] = cut(runs, from, to);
+  return [normalizeInlines(before), normalizeInlines(after)];
 }
 
 // A Chinese keyboard's marks, read as the half-width ones the line-start rules match. Full-width ASCII

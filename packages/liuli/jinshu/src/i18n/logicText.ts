@@ -1,6 +1,6 @@
 import { packageText, type PackageWords } from '@lingxia/logic';
-import type { Problem } from '../schema/types.ts';
-import { formatWordsWith } from './formatWords.ts';
+import type { HistoryEntry, Problem } from '../schema/types.ts';
+import { historyEntryWith, problemWordsWith } from './formatWords.ts';
 import words from './words.ts';
 
 /**
@@ -11,7 +11,12 @@ export function logicText(language: string, key: `@jinshu.${string}`, args?: Rea
   return packageText(words as unknown as PackageWords, key, args, language);
 }
 
-/** What `FORMAT` problems lose, as distinct words in `language` for a person ("Highlight", "Audio"); agents keep `message`. */
+/** What each problem says to a person, in `language`, each once; agents and logs keep `message`. */
 export function formatProblemWords(problems: readonly Problem[], language: string): string[] {
-  return formatWordsWith(problems, (key, args) => logicText(language, key, args));
+  return problemWordsWith(problems, (key, args) => logicText(language, key, args));
+}
+
+/** What a step of `state.history` did, in `language`, for a list of the app's own: the words the editor's list has. Who did it is its `origin`. */
+export function formatHistoryEntry(entry: HistoryEntry, language: string): string {
+  return historyEntryWith(entry, (key, args) => logicText(language, key, args));
 }

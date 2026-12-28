@@ -25,7 +25,7 @@ const desk = { sizeClass: 'regular', pointer: 'fine', language: 'zh-CN', viewpor
 // A bare caret's formats live in the touch keyboard bar; a fine pointer formats a selection.
 const touch = { sizeClass: 'compact', pointer: 'coarse', language: 'zh-CN', viewport: { width: 393, height: 852 } };
 
-/** Mounts the controlled editor; emitted ops are applied and the screen re-rendered, like Logic would. */
+/** Mounts the controlled editor; the page gives back each document it is told, and the ops make the same one. */
 async function mountEditor(doc, env = desk) {
   const state = { doc, batches: [] };
   const screen = await render(
@@ -36,10 +36,14 @@ async function mountEditor(doc, env = desk) {
       actions: {
         ops(ops) {
           state.batches.push(ops);
-          const res = applyOps(state.doc, ops, registry);
+          const res = applyOps(state.doc, ops, { registry });
           const errors = res.problems.filter(p => p.severity === 'error');
           assert.deepEqual(errors, [], `ops applied cleanly: ${JSON.stringify(ops)}`);
-          state.doc = res.doc;
+          state.applied = JSON.parse(JSON.stringify(res.doc));
+        },
+        change(next) {
+          assert.deepEqual(next, state.applied, 'the ops and the document say the same');
+          state.doc = next;
           queueMicrotask(() => screen.rerender({ data: { doc: state.doc } }));
         },
       },
@@ -74,28 +78,28 @@ test('table: row bar moves a row down and inserts below', async () => {
   screen.click(button(screen, '下移'));
   await flush();
   assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0].runs)), ['r2', 'r1']);
-  screen.click(button(screen, '下插'));
+  screen.click(button(screen, '在下方插入'));
   await flush();
   assert.equal(bodyRows(state.doc.blocks[0]).length, 3);
 });
 
 test('table: cells edit in place, Enter moves down and appends a row at the end', async () => {
-  const doc = createDocument({ blocks: [table(['A', 'B'], [['', '']], { id: 't' })] });
+  const doc = createDocument({ blocks: [table(['A', 'B'], [['起点', '']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑单元格 1-1'));
-  screen.fill(field(screen, '单元格 1-1'), '**极限**');
-  screen.press(field(screen, '单元格 1-1'), 'Enter');
+  screen.click(screen.getByText('起点'));
+  screen.fill(field(screen, '第 1 行第 1 列'), '**极限**');
+  screen.press(field(screen, '第 1 行第 1 列'), 'Enter');
   await flush();
   assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0].runs), '极限');
   assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0].runs[0].bold, true, 'inline formatting kept');
   assert.equal(bodyRows(state.doc.blocks[0]).length, 2, 'Enter on the last row appended one');
-  assert.ok(field(screen, '单元格 2-1'), 'caret moved to the new row');
+  assert.ok(field(screen, '第 2 行第 1 列'), 'caret moved to the new row');
 });
 
 test('paragraph: Bold at a caret wraps only the last word', async () => {
   const doc = createDocument({ blocks: [paragraph('Limits describe behaviour near a point', { id: 'p' })] });
   const { screen, state } = await mountEditor(doc, touch);
-  screen.click(button(screen, '编辑块 p'));
+  screen.click(button(screen, '编辑正文：Limits describe behaviour near a point'));
   screen.click(button(screen, '粗体'));
   await flush();
   const runs = state.doc.blocks[0].runs;
@@ -108,15 +112,15 @@ test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits 
   const runs = [{ text: '2*3*4 ' }, atom, { text: ' warm', highlight: 'warning' }];
   const doc = createDocument({ blocks: [paragraph(runs, { id: 'p1' }), paragraph('next', { id: 'p2' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑块 p1'));
-  screen.click(button(screen, '编辑块 p2'));
+  screen.click(button(screen, '编辑正文：2*3*4 GPU warm'));
+  screen.click(button(screen, '编辑正文：next'));
   await flush();
   assert.deepEqual(state.batches, [], 'no ops for an unchanged paragraph');
 
-  screen.click(button(screen, '编辑块 p1'));
+  screen.click(button(screen, '编辑正文：2*3*4 GPU warm'));
   // The draft is the exact shorthand: escaped literals, an atom token, a toned highlight.
-  screen.fill(field(screen, '编辑 paragraph'), '2\\*3\\*4 ⟦GPU#at_1⟧=={warning} warm!==');
-  screen.click(button(screen, '编辑块 p2'));
+  screen.fill(field(screen, '编辑正文'), '2\\*3\\*4 ⟦GPU#at_1⟧=={warning} warm!==');
+  screen.click(button(screen, '编辑正文：next'));
   await flush();
   // The page runs in its own realm: compare as data.
   assert.deepEqual(JSON.parse(JSON.stringify(state.doc.blocks[0].runs)), [{ text: '2*3*4 ' }, atom, { text: ' warm!', highlight: 'warning' }]);
@@ -132,14 +136,15 @@ test('list: Enter on an empty item leaves the list for a new paragraph', async (
   assert.equal(state.doc.blocks[1].type, 'paragraph');
 });
 
-test('callout: every paragraph is editable; a blank line makes a new one', async () => {
+test('callout: each paragraph is edited in place; Enter makes a new one inside', async () => {
   const doc = createDocument({ blocks: [callout('tip', [paragraph('第一段', { id: 'c1' }), paragraph('第二段', { id: 'c2' })], { id: 'c', title: '易错点' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑提示块 c'));
-  const body = field(screen, '提示块正文');
-  assert.equal(body.value, '第一段\n\n第二段');
-  screen.fill(body, '第一段\n\n第二段改\n\n第三段');
-  screen.click(button(screen, '完成'));
+  screen.click(button(screen, '编辑正文：第二段'));
+  screen.fill(field(screen, '编辑正文'), '第二段改');
+  screen.press(field(screen, '编辑正文'), 'Enter');
+  await flush();
+  screen.fill(field(screen, '编辑正文'), '第三段');
+  screen.click(button(screen, '编辑正文：第一段'));
   await flush();
   const kids = state.doc.blocks[0].blocks;
   assert.deepEqual([...kids.map(b => plainText(b.runs))], ['第一段', '第二段改', '第三段']);
@@ -149,8 +154,10 @@ test('callout: every paragraph is editable; a blank line makes a new one', async
 test('heading and paragraph markdown shortcuts convert in place', async () => {
   const doc = createDocument({ blocks: [paragraph('', { id: 'p' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑块 p'));
-  screen.fill(field(screen, '编辑 paragraph'), '## 知识点');
+  screen.click(button(screen, '编辑空白正文'));
+  screen.fill(field(screen, '编辑正文'), '##');
+  await flush();
+  screen.fill(field(screen, '编辑正文'), '## ');
   await flush();
   assert.equal(state.doc.blocks[0].type, 'heading');
   assert.equal(state.doc.blocks[0].level, 2);
@@ -175,8 +182,8 @@ test('reader: a code block copies its code by default; hasCodeCopyButton={false}
 
 test('reader: resume offers to continue at the last position', async () => {
   const doc = createDocument({ blocks: [heading(2, '第一节', { id: 'h1' }), paragraph('…', { id: 'p1' }), heading(2, '第二节：极限', { id: 'h2' })] });
-  const { screen } = await mountReader({ doc, resume: { position: { blockId: 'h2', offset: 0 }, blocks: {}, media: {} } });
-  assert.ok(screen.getByText('上次读到「第二节：极限」'));
+  const { screen } = await mountReader({ doc, progress: { position: { blockId: 'h2', offset: 0 }, blocks: {}, media: {} } });
+  assert.ok(screen.getByText('上次读到“第二节：极限”'));
   screen.click(screen.getByTestId('reader-resume'));
   assert.equal(screen.queryByTestId('reader-resume'), null, 'bar dismissed after jumping');
 });
@@ -204,9 +211,9 @@ test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async ()
 test('math block: editing keeps live rendered preview above LaTeX source', async () => {
   const doc = createDocument({ blocks: [mathBlock('\\frac{1}{2}', { id: 'm1' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.click(button(screen, '编辑块 m1'));
-  assert.ok(screen.getByText('上方实时预览排版 · 按 Esc 完成'), 'live preview hint is shown');
-  screen.fill(field(screen, '编辑 math'), '\\frac{3}{4}');
+  screen.click(button(screen, '编辑公式：2 分之 1'));
+  assert.ok(screen.getByText('上方为实时预览 · 按 Esc 完成'), 'live preview hint is shown');
+  screen.fill(field(screen, '编辑公式'), '\\frac{3}{4}');
   screen.click(button(screen, '完成'));
   await flush();
   assert.equal(state.doc.blocks[0].latex, '\\frac{3}{4}');

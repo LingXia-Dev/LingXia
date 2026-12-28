@@ -63,7 +63,6 @@ const { FIELD_NOTES_MD } = await import('../logic/fieldNotes.ts');
 const { default: homePage } = await import('../pages/home/index.ts');
 const { default: docPage } = await import('../pages/doc/index.ts');
 
-const HUMAN = { kind: 'human', id: 'me' };
 const { createDocument, heading, paragraph } = await import('@liulidesign/jinshu/schema');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -82,7 +81,7 @@ test('the Markdown document: a library row with its format, saved automatically 
   const source = await store.openSource(store.NOTES_KEY);
   assert.equal(source.format, 'markdown');
   const last = source.getState().doc.blocks.at(-1);
-  source.apply({ batchId: 'e', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: last.id, find: '下次', replace: '下回' }] });
+  source.apply([{ op: 'edit', id: last.id, find: '下次', replace: '下回' }]);
   await wait(1_700);
   // Soft wraps, the table's alignment row and the front matter are as written.
   assert.equal(store.getSavedText(store.NOTES_KEY), FIELD_NOTES_MD.replace('下次试试', '下回试试'));
@@ -155,14 +154,14 @@ test('最近的文件: a file kept from an earlier launch opens by its id, says 
   gone.add('h1');
   const lost = await mount(docPage, { params: { doc: 'file:h1', mode: 'edit' } });
   assert.equal(lost.data.fileProblem, '', "the editor's own notice speaks while editing");
-  assert.equal(store.sources.peek('file:h1').getState().missingReason, 'not-found');
+  assert.equal(store.sources.peek('file:h1').getState().missing, 'not-found');
   await lost.unmount();
   const lostRead = await mount(docPage, { params: { doc: 'file:h1' } });
   assert.equal(lostRead.data.fileProblem, 'not-found', 'reading, the page offers to open it again');
   await lostRead.unmount();
 
   const unknown = await mount(docPage, { params: { doc: 'file:forgotten', mode: 'edit' } });
-  assert.equal(unknown.data.doc.status, 'failed', 'Jinshu shows the lost file in place of the document');
+  assert.equal(unknown.data.doc.status, 'missing', 'Jinshu shows the lost file in place of the document');
   assert.equal(unknown.data.fileProblem, '', 'and the page adds nothing');
   await unknown.unmount();
 
@@ -174,18 +173,18 @@ test('最近的文件: a file kept from an earlier launch opens by its id, says 
 });
 
 test('a lost file keeps its unsaved draft: it restores, Save As writes it, and reopening the file carries it over', async () => {
-  const draft = { doc: createDocument({ blocks: [heading(1, '草稿', { id: 'd1' }), paragraph('未保存的改动。', { id: 'd2' })] }) };
+  const draft = { content: { doc: createDocument({ blocks: [heading(1, '草稿', { id: 'd1' }), paragraph('未保存的改动。', { id: 'd2' })] }) } };
   const texts = key => store.sources.peek(key).getState().doc.blocks.map(b => b.runs.map(r => r.text).join(''));
   stored.set('jinshu:draft:file:lostA', draft);
   const lost = await store.sources.open('file:lostA');
   assert.deepEqual(texts('file:lostA'), ['草稿', '未保存的改动。'], 'the draft restores without the handle');
   await lost.refresh();
-  assert.equal(lost.getState().missingReason, 'access-revoked');
+  assert.equal(lost.getState().missing, 'access-revoked');
 
   kept.set('h-copy', fileHandle('h-copy', '草稿.md', ''));
   picker.saveFile = async () => ({ status: 'ok', file: kept.get('h-copy') });
   const before = went.length;
-  assert.deepEqual(await lost.saveAs(), { saved: true });
+  assert.deepEqual(await lost.saveAs(), { status: 'saved' });
   const asked = picker.saved.at(-1);
   assert.equal(asked.suggestedName, '草稿.md', "named from the draft's title");
   assert.equal(asked.startIn, undefined, 'no handle to start in');
@@ -220,9 +219,9 @@ test('模拟 Agent: each canned task reaches the document only through the regis
   assert.match(run.calls[1].args, /"mode":"suggest"/);
   assert.equal(consent.asked.length, 0);
   assert.match(typo(), /受权/);
-  const [suggestion] = spec.getState().suggestions;
+  const [{ suggestion }] = spec.getState().waiting.filter(item => item.kind === 'suggestion');
   assert.equal(suggestion.origin.label, '模拟 Agent');
-  spec.review('accept', suggestion.id);
+  spec.answerSuggestion(suggestion.id, 'accept');
   assert.match(typo(), /版权方授权/);
 
   // A direct change waits for the consent card; declined, nothing changes.

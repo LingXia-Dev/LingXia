@@ -1,8 +1,9 @@
 import {
+  isRecord,
   BLOCK_FIELDS,
   CHAPTER_FIELDS,
   DOC_FIELDS,
-  EXTENSION_BLOCK_FIELDS,
+  CUSTOM_BLOCK_FIELDS,
   INLINE_FIELDS,
   LIST_ITEM_FIELDS,
   SUBTITLE_FIELDS,
@@ -11,16 +12,19 @@ import {
   isBuiltinBlockType,
   type FieldSpec,
 } from './fields.ts';
+import { headOf } from '../internal/wholeText.ts';
 import { extractOutline, inlineKind, newBlockId, plainText } from './helpers.ts';
+import { isId, isLinkHeld, renamedProblem, withMovedLinks, withoutHeldLinks, type NewId } from './newIds.ts';
 import { emptyRegistry } from './registry.ts';
-import { isRecord, normalizeInlines, validateLink } from './validate.ts';
+import { normalizeInlines, validateLink } from './validate.ts';
+import { visitBlocks } from './visit.ts';
 import type {
-  ExtensionBlock,
+  CustomBlock,
   HeadingLevel,
   Inline,
   TableCell,
   InlineAtom,
-  InlineRun,
+  InlineMarks, InlineRun,
   JinshuBlock,
   JinshuDocument,
   JinshuRegistry,
@@ -41,12 +45,14 @@ function escapeAttribute(text: string): string {
   return escapeText(text).replace(/"/g, '&quot;');
 }
 
+const ENTITIES: Readonly<Record<string, string>> = { quot: '"', gt: '>', lt: '<', amp: '&', apos: "'", nbsp: '\u00a0' };
+
 function unescapeXml(text: string): string {
-  return text
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&');
+  return text.replace(/&(?:(quot|gt|lt|amp|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (whole, name: string | undefined, dec: string | undefined, hex: string | undefined) => {
+    if (name) return ENTITIES[name] ?? whole;
+    const code = dec ? Number(dec) : parseInt(hex!, 16);
+    return code > 31 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : whole;
+  });
 }
 
 function longestBacktickRun(code: string): number {
@@ -199,10 +205,10 @@ export function toBlockMarkup(
   const inner = indent + '  ';
   if (!isBuiltinBlockType(block.type)) {
     if (typeof block.type !== 'string' || !block.type.startsWith('x-')) return `${indent}<!-- unsupported block "${String(block.type)}" -->`;
-    const ext = block as ExtensionBlock;
+    const ext = block as CustomBlock;
     const spec = registry.blocks.get(ext.type);
     const fallback = spec ? safeFallbackText(spec, ext.attributes, ext.fallback) : ext.fallback;
-    const attributes = fieldAttributes({ ...raw, version: raw.version === 1 ? undefined : raw.version, fallback }, EXTENSION_BLOCK_FIELDS);
+    const attributes = fieldAttributes({ ...raw, version: raw.version === 1 ? undefined : raw.version, fallback }, CUSTOM_BLOCK_FIELDS);
     const hasAttributes = isRecord(ext.attributes) && Object.keys(ext.attributes).length > 0;
     const attributesEl = hasAttributes ? `<attributes>${escapeText(JSON.stringify(ext.attributes))}</attributes>` : '';
     if (Array.isArray(ext.blocks) && ext.blocks.length > 0) {
@@ -300,47 +306,24 @@ function safeFallbackText(spec: { fallbackText: (attributes: any) => string }, a
   }
 }
 
-/** Every inline atom in the document by id, so markup that echoes `<x-… id>` keeps the atom's attributes. */
-export function collectAtoms(blocks: readonly JinshuBlock[]): Map<string, InlineAtom> {
-  const out = new Map<string, InlineAtom>();
-  const visitInlines = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const item of list) {
-      if (inlineKind(item) === 'atom' && typeof (item as InlineAtom).id === 'string') out.set((item as InlineAtom).id, item as InlineAtom);
-    }
-  };
-  const visit = (list: unknown) => {
-    if (!Array.isArray(list)) return;
-    for (const b of list) {
-      if (!isRecord(b)) continue;
-      const fields = isBuiltinBlockType(b.type) ? BLOCK_FIELDS[b.type] : EXTENSION_BLOCK_FIELDS;
-      for (const f of fields) {
-        const v = b[f.name];
-        if (f.type === 'inlines') visitInlines(v);
-        else if (f.type === 'blocks') visit(v);
-        else if (Array.isArray(v) && (f.type === 'items' || f.type === 'columns' || f.type === 'rows')) {
-          for (const entry of v) {
-            if (!isRecord(entry)) continue;
-            visitInlines(entry.runs);
-            visit(entry.blocks);
-            if (Array.isArray(entry.cells)) for (const cell of entry.cells) if (isRecord(cell)) visitInlines(cell.runs);
-          }
-        }
-      }
-    }
-  };
-  visit(blocks);
-  return out;
+/** Finds an inline atom of the document by id. */
+export interface ExistingAtoms {
+  get(id: string): InlineAtom | undefined;
 }
 
-export interface AgentViewOptions {
+/** What of a document `documentToMarkup` writes. */
+export interface MarkupWriteOptions {
+  /** The app's own blocks and inlines, to read what they hold. */
   readonly registry?: JinshuRegistry;
-  /** @default false */
+  /** The headings, or without any each block with its first words. @default false */
   readonly outline?: boolean;
+  /** Top-level blocks, both ends included; an id inside a block stands for that block. */
   readonly range?: { readonly from?: string; readonly to?: string };
+  /** Only blocks holding this text, whatever its case, each with its neighbors. */
   readonly search?: string;
+  /** Stops at the end of the last block that fits, with a comment that names the next. @default no limit */
   readonly maxChars?: number;
-  /** @default false */
+  /** Numbers the lines of code, for ops with a `lineRange`. @default false */
   readonly includeLineNumbers?: boolean;
 }
 
@@ -353,60 +336,91 @@ function docWrapper(doc: JinshuDocument): { open: string; meta?: string } | null
   return { open: `<doc${attributes}>`, ...(hasMeta ? { meta: jsonChild('meta', raw.meta, '') } : {}) };
 }
 
-/** Renders a `JinshuDocument` into Jinshu Markup for AI agents; lossless for the whole document. */
-export function toAgentView(doc: JinshuDocument, options?: AgentViewOptions): string {
-  const registry = options?.registry ?? emptyRegistry;
+/** The place among `blocks` of the one that has `id`, or has it inside; -1 where none does. */
+export function topIndexOf(blocks: readonly JinshuBlock[], id: string): number {
+  const at = blocks.findIndex(block => block.id === id);
+  if (at >= 0) return at;
+  return blocks.findIndex(block => {
+    let has = false;
+    const look = (each: unknown) => { has ||= each === id; };
+    visitBlocks([block], { block: inner => look(inner.id), nestedId: look });
+    return has;
+  });
+}
 
-  if (options?.outline) {
-    const outline = extractOutline(doc);
-    const header = doc.title ? `# ${doc.title}\n` : '';
-    if (outline.length === 0) return `${header}(No headings; ${doc.blocks.length} top-level blocks)`;
-    return header + outline.map(item => `${'  '.repeat(item.level - 1)}- [h${item.level} id="${item.id}"] ${item.label}`).join('\n');
+/** One line for a block: its tag, its id and its first words. */
+function outlineOf(block: JinshuBlock, registry: JinshuRegistry): string {
+  const markup = toBlockMarkup(block, registry);
+  const words = unescapeXml(markup.replace(/<[^>]*>/g, ' ')).replace(/^\s*`{3,}|`{3,}\s*$/g, '').replace(/\s+/g, ' ').trim();
+  const [tag] = /^<[\w-]+/.exec(markup) ?? [`<${block.type}`];
+  const shown = words === '' ? markup.slice(tag.length).split('>', 1)[0].replace(/\s*\bid="[^"]*"|\/$/g, '').trim() : words;
+  return `- [${tag.slice(1)} id="${block.id}"] ${headOf(shown, OUTLINE_WORDS)}`.trimEnd();
+}
+const OUTLINE_WORDS = 80;
+
+export interface AgentView {
+  readonly markup: string;
+  /** Where the rest begins, when not all of it fits. */
+  readonly next?: string;
+  /** What is in it in full: top-level blocks, or in an outline the headings alone. */
+  readonly shown: readonly string[];
+  readonly isOutline: boolean;
+  /** The ends of `range` that are no top-level blocks: then nothing is in it. */
+  readonly missing: readonly string[];
+}
+
+/** Whole blocks from the first on, as many as `maxChars` holds and one at the least: who writes a block anew from a part of it would delete the rest. */
+export function agentView(doc: JinshuDocument, options: MarkupWriteOptions & { readonly only?: (block: JinshuBlock) => boolean } = {}): AgentView {
+  const { registry = emptyRegistry, range, outline, only, maxChars = 32_000 } = options;
+  const { blocks } = doc;
+  const missing = [...new Set([range?.from, range?.to])].filter((id): id is string => id !== undefined && topIndexOf(blocks, id) < 0);
+  if (missing.length > 0) return { markup: '', shown: [], isOutline: outline === true, missing };
+  const from = range?.from === undefined ? 0 : topIndexOf(blocks, range.from);
+  const to = range?.to === undefined ? blocks.length - 1 : topIndexOf(blocks, range.to);
+  let places = Array.from({ length: Math.max(0, to + 1 - from) }, (_, i) => from + i);
+  if (only) places = places.filter(at => only(blocks[at]));
+
+  const texts: string[] = [];
+  const textAt = (at: number) => (texts[at] ??= toBlockMarkup(blocks[at], registry, '', { includeLineNumbers: options.includeLineNumbers }));
+  const headings = outline ? extractOutline({ ...doc, blocks: places.map(at => blocks[at]) }) : [];
+  const found = new Set<number>();
+  let lines: readonly { readonly id: string; readonly text: () => string }[];
+  if (headings.length > 0) lines = headings.map(({ id, level, label }) => ({ id, text: () => `${'  '.repeat(level - 1)}- [h${level} id="${id}"] ${label}` }));
+  else {
+    const needle = outline ? undefined : options.search?.toLowerCase();
+    if (needle) {
+      for (const at of places) if (textAt(at).toLowerCase().includes(needle)) found.add(at);
+      places = places.filter(at => found.has(at) || found.has(at - 1) || found.has(at + 1));
+    }
+    lines = places.map(at => ({ id: blocks[at].id, text: () => (outline ? outlineOf(blocks[at], registry) : textAt(at)) }));
   }
 
-  let selectedBlocks = [...doc.blocks];
+  const shown: string[] = [];
+  for (let size = 0; shown.length < lines.length; ) {
+    const text = lines[shown.length].text();
+    size += text.length + 1;
+    if (size > maxChars && shown.length > 0) break;
+    shown.push(text);
+  }
+  // What stands below a place that was found is not read without it.
+  if (shown.length > 1 && shown.length < lines.length && found.has(places[shown.length] - 1) && !found.has(places[shown.length])) shown.pop();
+  const next = lines[shown.length]?.id;
 
-  if (options?.range) {
-    const { from, to } = options.range;
-    const startIdx = from ? selectedBlocks.findIndex(b => b.id === from) : 0;
-    const endIdx = to ? selectedBlocks.findIndex(b => b.id === to) : selectedBlocks.length - 1;
-    const s = startIdx >= 0 ? startIdx : 0;
-    const e = endIdx >= 0 ? endIdx : selectedBlocks.length - 1;
-    selectedBlocks = selectedBlocks.slice(s, Math.max(s, e + 1));
-  }
+  const wrapper = outline ? null : docWrapper(doc);
+  const markup = [
+    ...(next === undefined ? [] : [`<!-- A part: it ends before "${next}", in block ${topIndexOf(blocks, next) + 1} of ${blocks.length}. For the rest ask the same with range { from: "${next}"${range?.to === undefined ? '' : `, to: "${range.to}"`} }. -->`]),
+    ...(outline && doc.title ? [`# ${doc.title}`] : []),
+    ...(wrapper ? [wrapper.open, ...(wrapper.meta ? [wrapper.meta] : [])] : []),
+    ...shown,
+    ...(wrapper ? ['</doc>'] : []),
+  ].join('\n');
+  const isOutline = outline === true;
+  return { markup, ...(next === undefined ? {} : { next }), shown: isOutline && headings.length === 0 ? [] : lines.slice(0, shown.length).map(({ id }) => id), isOutline, missing };
+}
 
-  if (options?.search) {
-    const needle = options.search.toLowerCase();
-    const matchedIndices = new Set<number>();
-    selectedBlocks.forEach((block, idx) => {
-      const m = toBlockMarkup(block, registry);
-      if (m.toLowerCase().includes(needle)) {
-        if (idx > 0) matchedIndices.add(idx - 1);
-        matchedIndices.add(idx);
-        if (idx + 1 < selectedBlocks.length) matchedIndices.add(idx + 1);
-      }
-    });
-    selectedBlocks = selectedBlocks.filter((_, idx) => matchedIndices.has(idx));
-  }
-
-  const wrapper = docWrapper(doc);
-  const lines: string[] = [];
-  if (wrapper) {
-    lines.push(wrapper.open);
-    if (wrapper.meta) lines.push(wrapper.meta);
-  }
-  for (const b of selectedBlocks) {
-    lines.push(toBlockMarkup(b, registry, '', { includeLineNumbers: options?.includeLineNumbers }));
-  }
-  if (wrapper) lines.push('</doc>');
-
-  const full = lines.join('\n');
-  const maxChars = options?.maxChars ?? 32_000;
-  if (full.length > maxChars && !options?.range && !options?.search) {
-    const outline = toAgentView(doc, { ...options, outline: true });
-    return `<!-- Document truncated (${full.length} chars > ${maxChars}). Use range { from, to } or search to inspect sections. -->\n${outline}`;
-  }
-  return full;
+/** Writes a document as Jinshu Markup, with every id. All of it reads back the same with `markupToBlocks`; an `outline`, `range` or `search` is a part to read. */
+export function documentToMarkup(doc: JinshuDocument, options?: MarkupWriteOptions): string {
+  return agentView(doc, { ...options, maxChars: options?.maxChars ?? Infinity }).markup;
 }
 
 // ============================================================================
@@ -431,9 +445,47 @@ class XmlParser {
   private tooDeep = false;
   private readonly src: string;
   readonly problems: Problem[] = [];
+  // A closing tag was cut, or a code fence has no end yet: what follows may change where the element ends.
+  private isUnsure = false;
 
   constructor(src: string) {
     this.src = src;
+  }
+
+  /** What stands at the top level from here: an element, or null for what makes none. Whole when nothing that may follow changes it. */
+  nextRoot(): { readonly node: XmlNode | null; readonly end: number; readonly isWhole: boolean } | null {
+    if (this.eof()) return null;
+    const found = this.problems.length;
+    this.isUnsure = false;
+    let node: XmlNode | null = null;
+    // A comment about to open.
+    if ('<!--'.startsWith(this.src.slice(this.pos, this.pos + 4)) && this.src.length - this.pos < 4) {
+      this.pos = this.src.length;
+      this.problems.push({ code: 'PARSE', severity: 'error', message: 'The markup is cut off in the middle of a tag.' });
+      return { node, end: this.pos, isWhole: false };
+    }
+    if (this.src.startsWith('<!--', this.pos)) {
+      const end = this.src.indexOf('-->', this.pos + 4);
+      if (end < 0) this.problems.push({ code: 'PARSE', severity: 'error', message: 'Unclosed XML comment.' });
+      this.pos = end < 0 ? this.src.length : end + 3;
+      return { node, end: this.pos, isWhole: end >= 0 };
+    }
+    if (this.src.startsWith('</', this.pos)) {
+      const end = this.src.indexOf('>', this.pos);
+      const tag = this.src.slice(this.pos + 2, end < 0 ? undefined : end).trim();
+      this.pos = end < 0 ? this.src.length : end + 1;
+      this.problems.push({ code: 'PARSE', severity: 'error', message: `Unexpected closing tag </${tag}>.` });
+      return { node, end: this.pos, isWhole: end >= 0 };
+    }
+    if (this.peek() === '<') node = this.parseElement();
+    else {
+      // Words between blocks belong to none.
+      const next = this.src.indexOf('<', this.pos);
+      this.pos = next < 0 ? this.src.length : next;
+      return { node, end: this.pos, isWhole: true };
+    }
+    const isEnded = !this.eof() || (this.problems.length === found && this.src[this.pos - 1] === '>');
+    return { node, end: this.pos, isWhole: isEnded && !this.isUnsure };
   }
 
   private eof(): boolean {
@@ -442,6 +494,11 @@ class XmlParser {
 
   private peek(): string {
     return this.src[this.pos] ?? '';
+  }
+
+  /** Whether a tag, not a less-than sign, stands here. */
+  private opensTag(at: number): boolean {
+    return this.src[at] === '<' && /[a-z/!]/i.test(this.src[at + 1] ?? '/');
   }
 
   private skipWs(): void {
@@ -474,6 +531,11 @@ class XmlParser {
         const name = this.readTagName();
         this.skipWs();
         if (this.peek() === '>') this.pos += 1;
+        else if (this.eof()) {
+          this.isUnsure = true;
+          this.problems.push({ code: 'PARSE', severity: 'error', message: `The closing tag </${name} is cut off.` });
+          return nodes;
+        }
         if (name !== stopTag) {
           this.problems.push({
             code: 'PARSE',
@@ -484,12 +546,13 @@ class XmlParser {
         }
         return nodes;
       }
-      if (this.peek() === '<') {
+      if (this.opensTag(this.pos)) {
         const el = this.parseElement();
         if (el) nodes.push(el);
       } else {
-        const nextLt = this.src.indexOf('<', this.pos);
-        const end = nextLt < 0 ? this.src.length : nextLt;
+        let end = this.src.indexOf('<', this.pos + 1);
+        while (end >= 0 && !this.opensTag(end)) end = this.src.indexOf('<', end + 1);
+        if (end < 0) end = this.src.length;
         const raw = this.src.slice(this.pos, end);
         this.pos = end;
         nodes.push({ kind: 'text', text: unescapeXml(raw) });
@@ -561,9 +624,15 @@ class XmlParser {
       this.pos = valEnd + 1;
     }
 
+    // As in HTML, a line break has nothing in it, closed or not.
+    if (tag === 'br') {
+      if (this.src.startsWith('</br>', this.pos)) this.pos += 5;
+      return { kind: 'element', tag, attributes, children: [] };
+    }
+
     // Special raw-body parsing for fenced block `<code>` (distinguished by `lang` or `id` attribute or fenced body)
     if (tag === 'code' && (['id', 'language', 'filename', 'highlightLines'].some(k => k in attributes) || this.looksLikeFencedCode())) {
-      const rawBody = this.readCodeBlockBody();
+      const rawBody = this.readCodeBlockBody(attributes);
       return { kind: 'element', tag, attributes, rawBody };
     }
 
@@ -584,19 +653,20 @@ class XmlParser {
     return /^\s*```/.test(slice);
   }
 
-  private readCodeBlockBody(): string {
+  private readCodeBlockBody(attributes: Record<string, string>): string {
     // A backtick fence: optional newline, the fence (>= 3 backticks, possibly indented), body, the same
-    // fence, `</code>`. An indented fence's indent is taken off each body line, as Markdown does.
+    // fence, `</code>`. A language after the fence is the block's when it names none. An indented fence's indent is taken off each body line, as Markdown does.
     const save = this.pos;
-    const open = /^\n?([ \t]*)(`{3,})\n/.exec(this.src.slice(this.pos));
+    const open = /^\n?([ \t]*)(`{3,})([\w+#.-]*)[ \t]*\n/.exec(this.src.slice(this.pos));
     if (open) {
-      const [opening, indent, fence] = open;
+      const [opening, indent, fence, language] = open;
       const bodyStart = this.pos + opening.length;
       const close = new RegExp(`(^|\\n)[ \\t]*${fence}[ \\t]*\\n?[ \\t]*</code>`);
       const rest = this.src.slice(bodyStart);
       const found = close.exec(rest);
       if (found) {
         this.pos = bodyStart + found.index + found[0].length;
+        if (language && !attributes.language) attributes.language = language;
         const body = rest.slice(0, found.index);
         if (!indent) return body;
         return body
@@ -608,6 +678,7 @@ class XmlParser {
           })
           .join('\n');
       }
+      this.isUnsure = true;
     }
 
     // Fallback: raw text until </code>
@@ -641,10 +712,16 @@ function isBlockNode(node: XmlNode): boolean {
 interface ParseContext {
   readonly problems: Problem[];
   readonly registry: JinshuRegistry;
-  readonly existingAtoms?: ReadonlyMap<string, InlineAtom>;
+  readonly existingAtoms?: ExistingAtoms;
   /** The document's link and src rules, so an allowed `lx:` link is kept. */
   readonly check?: CheckOptions;
+  /** The id of the next block, item, column, row or atom, given the one written. */
+  readonly idOf?: (written: string | undefined, prefix: string, isAtom?: boolean) => string;
+  /** Takes a link to an id no block can have, which a new block may have been written with; without it the link goes at once. */
+  readonly holdLink?: () => void;
 }
+
+const idFor = (ctx: ParseContext, written: string | undefined, prefix: string) => ctx.idOf?.(written, prefix) ?? (written || newBlockId(prefix));
 
 function textOf(nodes: readonly XmlNode[]): string {
   return nodes.map(c => (c.kind === 'text' ? c.text ?? '' : textOf(c.children ?? []))).join('');
@@ -672,9 +749,9 @@ function nodeToAtom(node: XmlNode, ctx: ParseContext): Inline {
   const attributesNode = (node.children ?? []).find(c => c.kind === 'element' && c.tag === 'attributes');
   const parsedAttributes = attributesNode ? parseJsonChild(attributesNode, ctx) : undefined;
   return {
-    ...(lookupId !== undefined ? { id: lookupId } : {}),
+    ...(lookupId !== undefined ? { id: ctx.idOf?.(lookupId, 'at', true) ?? lookupId } : {}),
     inline: node.tag as `x-${string}-${string}`,
-    version: (fields.version as number | undefined) ?? existing?.version ?? 1,
+    version: (fields.version as number | undefined) ?? (parsedAttributes ? undefined : existing?.version) ?? ctx.registry.inlines.get(node.tag ?? '')?.version ?? 1,
     attributes: parsedAttributes ?? existing?.attributes ?? {},
     fallback: (fields.fallback as string | undefined) ?? existing?.fallback ?? `[${node.tag}]`,
   } as InlineAtom;
@@ -682,12 +759,12 @@ function nodeToAtom(node: XmlNode, ctx: ParseContext): Inline {
 
 function nodesToInlines(
   nodes: readonly XmlNode[],
-  marks: Partial<Omit<InlineRun, 'text'>>,
+  marks: InlineMarks,
   ctx: ParseContext,
   inHeading = false,
 ): Inline[] {
   const out: Inline[] = [];
-  const nested = (children: readonly XmlNode[], next: Partial<Omit<InlineRun, 'text'>>) =>
+  const nested = (children: readonly XmlNode[], next: InlineMarks) =>
     out.push(...nodesToInlines(children, next, ctx, inHeading));
   for (const node of nodes) {
     if (node.kind === 'text') {
@@ -725,6 +802,9 @@ function nodesToInlines(
       const linkError = href ? validateLink(href, ctx.check) : null;
       if (!href) {
         ctx.problems.push({ code: 'PARSE', severity: 'error', message: '<a> tag requires an href attribute.' });
+      } else if (linkError && ctx.holdLink && isLinkHeld(href)) {
+        ctx.holdLink();
+        nested(children, { ...marks, link: href });
       } else if (linkError) {
         // Keep the words, drop the unsafe target: the text is still the author's.
         ctx.problems.push({ code: 'INVALID', severity: 'warning', message: `${linkError}; link removed, text kept.` });
@@ -748,10 +828,69 @@ function elementNodes(nodes: readonly XmlNode[]): XmlNode[] {
   return nodes.filter(n => n.kind === 'element');
 }
 
+/** Words that stand in no block, and the tags of other markup, are told with what to write instead. */
+const WORDS_LEFT_OUT = 'were left out: text belongs in a block, such as <p>…</p>.';
+const EXPECTED_MARKUP = 'Expected Jinshu Markup, blocks such as <h2>…</h2><p>…</p>, and found none (exportAiSchema().markupGuide describes it to a model). For Markdown, call markdownToBlocks(text) and insert its blocks.';
+const TAG_HINTS: Readonly<Record<string, string>> = {
+  ul: '<list style="bullet"><li>…</li></list>', ol: '<list style="ordered"><li>…</li></list>', li: '<list><li>…</li></list>',
+  div: '<p>…</p>', section: '<p>…</p>', article: '<p>…</p>', span: '<p>…</p>', br: '<br/> inside <p>…</p>',
+  b: '<p><b>…</b></p>', strong: '<p><b>…</b></p>', i: '<p><i>…</i></p>', em: '<p><i>…</i></p>', a: '<p><a href="…">…</a></p>',
+  blockquote: '<quote><p>…</p></quote>', pre: '<code language="…">…</code>', hr: '<divider/>', img: '<image src="…"/>', tr: '<table><tr>…</tr></table>',
+};
+
+/** `text` without the fence a model puts around its whole answer; empty when that is all there is. */
+const strayWords = (text: string) => text.replace(/^[ \t]*```\w*[ \t]*$/gm, '').replace(/\s+/g, ' ').trim();
+const textBetween = (nodes: readonly XmlNode[]) => nodes.map(node => (node.kind === 'text' ? node.text ?? '' : '')).join(' ');
+const shortened = (text: string) => (text.length > 60 ? `${text.slice(0, 59).trimEnd()}…` : text);
+
+const INLINE_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'del', 'sub', 'sup', 'mark', 'a', 'br', 'span', 'math', 'code']);
+const hasWords = (node: XmlNode) => node.kind === 'text' && (node.text ?? '').trim() !== '';
+/** Whether a node belongs in a line of text. */
+const isInlineNode = (node: XmlNode, ctx: ParseContext) => node.kind === 'text' || (!isBlockNode(node) && (INLINE_TAGS.has(node.tag!) || ctx.registry.inlines.has(node.tag!)));
+
+/** A line of text without the white space around it. */
+function trimmedLine(nodes: readonly XmlNode[]): XmlNode[] {
+  const line = [...nodes];
+  const isBlank = (node: XmlNode | undefined) => node?.kind === 'text' && !hasWords(node);
+  while (isBlank(line[0])) line.shift();
+  while (isBlank(line[line.length - 1])) line.pop();
+  if (line[0]?.kind === 'text') line[0] = { ...line[0], text: line[0].text!.trimStart() };
+  const last = line[line.length - 1];
+  if (last?.kind === 'text') line[line.length - 1] = { ...last, text: last.text!.trimEnd() };
+  return line;
+}
+
+/** The blocks in a container; text written straight into it is a paragraph. */
 function childBlocksOf(nodes: readonly XmlNode[], ctx: ParseContext): JinshuBlock[] {
-  return elementNodes(nodes)
-    .map(c => nodeToBlock(c, ctx))
-    .filter((b): b is JinshuBlock => b !== null);
+  const out: JinshuBlock[] = [];
+  const add = (node: XmlNode) => {
+    const block = nodeToBlock(node, ctx);
+    if (block) out.push(block);
+  };
+  let line: XmlNode[] = [];
+  const endLine = () => {
+    const words = trimmedLine(line);
+    line = [];
+    // A formula or code with no words beside it is a block.
+    if (words.every(node => !hasWords(node) && (node.kind === 'text' || node.tag === 'math' || node.tag === 'code'))) elementNodes(words).forEach(add);
+    else out.push({ id: idFor(ctx, undefined, 'p'), type: 'paragraph', runs: nodesToInlines(words, {}, ctx) });
+  };
+  for (const node of nodes) {
+    if (isInlineNode(node, ctx)) line.push(node);
+    else {
+      endLine();
+      add(node);
+    }
+  }
+  endLine();
+  return out;
+}
+
+/** Tells the words and tags that `parent` has no place for. */
+function refuseOthers(nodes: readonly XmlNode[], parent: string, child: string, ctx: ParseContext, id: string): void {
+  const words = strayWords(textBetween(nodes));
+  if (words) ctx.problems.push({ code: 'PARSE', severity: 'error', id, message: `The words "${shortened(words)}" stand outside any <${child}> of a <${parent}>.` });
+  for (const { tag } of elementNodes(nodes)) if (tag !== child) ctx.problems.push({ code: 'PARSE', severity: 'error', id, message: `Expected <${child}> inside <${parent}>, got <${tag}>.` });
 }
 
 function parseChapter(node: XmlNode): Rec {
@@ -781,17 +920,17 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
   const attributes = node.attributes ?? {};
   const children = node.children ?? [];
   const { problems } = ctx;
-  const id = attributes.id || newBlockId(tag.slice(0, 4));
   const inlines = (nodes: readonly XmlNode[], inHeading = false) => nodesToInlines(nodes, {}, ctx, inHeading);
 
   const headingMatch = /^h([1-6])$/.exec(tag);
-  const blockType = headingMatch ? 'heading' : TAG_TYPES[tag] ?? (tag.startsWith('x-') ? tag : undefined);
+  const blockType = headingMatch ? 'heading' : (Object.keys(TAG_TYPES).includes(tag) ? TAG_TYPES[tag] : tag.startsWith('x-') ? tag : undefined);
   if (!blockType) {
-    problems.push({ code: 'PARSE', severity: 'error', message: `Unsupported block tag <${tag}>.` });
+    problems.push({ code: 'PARSE', severity: 'error', message: `Unsupported block tag <${tag}>.${Object.keys(TAG_HINTS).includes(tag) ? ` Write ${TAG_HINTS[tag]}` : ''}` });
     return null;
   }
+  const id = idFor(ctx, attributes.id, tag.slice(0, 4));
   const out: Rec = { id, type: blockType };
-  const fields = isBuiltinBlockType(blockType) ? BLOCK_FIELDS[blockType] : EXTENSION_BLOCK_FIELDS;
+  const fields = isBuiltinBlockType(blockType) ? BLOCK_FIELDS[blockType] : CUSTOM_BLOCK_FIELDS;
   readFieldAttributes(attributes, fields, out);
   out.id = id;
 
@@ -815,43 +954,36 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
     case 'callout':
     case 'details': {
       if (blockType === 'callout' && out.tone === undefined) out.tone = 'info';
-      const blocks: JinshuBlock[] = [];
-      for (const child of elementNodes(children)) {
-        if (blockType === 'callout' && child.tag === 'title') out.title = inlines(child.children ?? []);
-        else if (blockType === 'details' && child.tag === 'summary') out.summary = inlines(child.children ?? []);
-        else {
-          const b = nodeToBlock(child, ctx);
-          if (b) blocks.push(b);
-        }
-      }
-      if (blockType === 'details' && out.summary === undefined) out.summary = [];
-      out.blocks = blocks;
+      const name = blockType === 'callout' ? 'title' : 'summary';
+      const line = elementNodes(children).find(child => child.tag === name);
+      if (line) out[name] = inlines(line.children ?? []);
+      else if (blockType === 'details') out.summary = [];
+      out.blocks = childBlocksOf(children.filter(child => child !== line), ctx);
       break;
     }
     case 'list': {
       if (out.style === undefined) out.style = 'bullet';
       const items: Rec[] = [];
+      refuseOthers(children, 'list', 'li', ctx, id);
       for (const child of elementNodes(children)) {
-        if (child.tag !== 'li') {
-          problems.push({ code: 'PARSE', severity: 'error', id, message: `Expected <li> inside <list>, got <${child.tag}>.` });
-          continue;
-        }
+        if (child.tag !== 'li') continue;
         const item: Rec = {};
         readFieldAttributes(child.attributes ?? {}, LIST_ITEM_FIELDS, item);
-        item.id = child.attributes?.id || newBlockId('li');
+        item.id = idFor(ctx, child.attributes?.id, 'li');
         const liChildren = child.children ?? [];
         if (!liChildren.some(isBlockNode)) {
           item.runs = inlines(liChildren);
         } else {
-          // a leading id-less <p> is the item's own text; the rest are child blocks
-          const elems = elementNodes(liChildren);
-          let startIdx = 0;
-          item.runs = [];
-          if (elems.length > 0 && elems[0].tag === 'p' && !elems[0].attributes?.id) {
-            item.runs = inlines(elems[0].children ?? []);
-            startIdx = 1;
+          // What comes before the first block, or a leading id-less <p>, is the item's own text; the rest are child blocks.
+          let first = liChildren.findIndex(node => !isInlineNode(node, ctx));
+          const own = trimmedLine(liChildren.slice(0, first));
+          const lead = liChildren[first];
+          item.runs = inlines(own);
+          if (own.length === 0 && lead.tag === 'p' && !lead.attributes?.id) {
+            item.runs = inlines(lead.children ?? []);
+            first += 1;
           }
-          const nestedBlocks = elems.slice(startIdx).map(e => nodeToBlock(e, ctx)).filter((b): b is JinshuBlock => b !== null);
+          const nestedBlocks = childBlocksOf(liChildren.slice(first), ctx);
           if (nestedBlocks.length > 0) item.blocks = nestedBlocks;
         }
         items.push(item);
@@ -872,8 +1004,9 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
       const readRow = (tr: XmlNode) => {
         const cellNodes = elementNodes(tr.children ?? []).filter(c => c.tag === 'td' || c.tag === 'th');
         if (rows.length === 0 && cellNodes.length > 0 && cellNodes.every(c => c.tag === 'th')) headerFromMarkup = true;
-        rows.push({ id: tr.attributes?.id || newBlockId('r'), cells: cellNodes.map(c => ({ runs: inlines(c.children ?? []) })) });
+        rows.push({ id: idFor(ctx, tr.attributes?.id, 'r'), cells: cellNodes.map(c => ({ runs: inlines(c.children ?? []) })) });
       };
+      refuseOthers(children.filter(child => child.tag !== 'thead' && child.tag !== 'tbody'), 'table', 'tr', ctx, id);
       for (const section of elementNodes(children)) {
         if (section.tag === 'tr') readRow(section);
         else if (section.tag === 'thead' || section.tag === 'tbody') {
@@ -886,9 +1019,10 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
       break;
     }
     case 'columns':
+      refuseOthers(children, 'columns', 'col', ctx, id);
       out.columns = elementNodes(children)
         .filter(c => c.tag === 'col')
-        .map(c => ({ id: c.attributes?.id || newBlockId('col'), blocks: childBlocksOf(c.children ?? [], ctx) }));
+        .map(c => ({ id: idFor(ctx, c.attributes?.id, 'col'), blocks: childBlocksOf(c.children ?? [], ctx) }));
       break;
     case 'divider':
     case 'file':
@@ -903,20 +1037,20 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
         if (child.tag === 'caption' && blockType !== 'audio') out.caption = inlines(child.children ?? []);
         else if (child.tag === 'chapter' && blockType !== 'image') chapters.push(parseChapter(child));
         else if (child.tag === 'track' && blockType === 'video') subtitles.push(parseTrack(child));
-        else if (blockType === 'audio') {
-          const b = nodeToBlock(child, ctx);
-          if (b) transcript.push(b);
-        } else {
+        else if (blockType !== 'audio') {
           problems.push({ code: 'PARSE', severity: 'warning', id, message: `<${child.tag}> is not a child of <${tag}>; ignored.` });
         }
       }
+      const others = children.filter(child => child.kind === 'text' || !['caption', 'chapter', 'track'].includes(child.tag!));
+      if (blockType === 'audio') transcript.push(...childBlocksOf(others, ctx));
+      else if (out.caption === undefined && others.some(hasWords)) out.caption = inlines(trimmedLine(others.filter(child => isInlineNode(child, ctx))));
       if (chapters.length > 0) out.chapters = chapters;
       if (subtitles.length > 0) out.subtitles = subtitles;
       if (transcript.length > 0) out.transcript = transcript;
       break;
     }
     default: {
-      // Extension block: `<attributes>` JSON child, then inline or block content.
+      // A custom block: `<attributes>` JSON child, then inline or block content.
       const spec = ctx.registry.blocks.get(blockType);
       const attributesNode = elementNodes(children).find(c => c.tag === 'attributes');
       out.attributes = (attributesNode ? parseJsonChild(attributesNode, ctx, id) : undefined) ?? {};
@@ -940,33 +1074,57 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
   return out as unknown as JinshuBlock;
 }
 
-export interface ParseMarkupResult {
+/** What `markupToBlocks` read. The fields besides `blocks` and `problems` are those of a `<doc>` around them. */
+export interface MarkupReadResult {
   readonly blocks: readonly JinshuBlock[];
   readonly problems: readonly Problem[];
   readonly title?: string;
   readonly lang?: string;
   readonly id?: string;
   readonly version?: number;
+  readonly template?: string;
   readonly meta?: Readonly<Record<string, unknown>>;
 }
 
-/** Parses a Jinshu Markup fragment (or `<doc>...</doc>`) into `JinshuBlock[]`. */
-export function parseAgentMarkup(
+/** Text around blocks is dropped with a warning; text alone is no markup. */
+const strayProblem = (words: string, hasBlocks: boolean): Problem =>
+  hasBlocks ? { code: 'PARSE', severity: 'warning', message: `The words "${shortened(words)}" ${WORDS_LEFT_OUT}` } : { code: 'PARSE', severity: 'error', message: EXPECTED_MARKUP };
+
+/**
+ * Reads Jinshu Markup, blocks or a whole `<doc>`. Never throws: what cannot be read is left out, with a problem.
+ * An `error` means the markup is not to be used. Blocks without an id get a new one.
+ */
+export function markupToBlocks(markup: string, options?: CheckOptions): MarkupReadResult {
+  let hasHeld = false;
+  const parsed = parseMarkupHolding(markup, { registry: options?.registry, check: options }, () => (hasHeld = true));
+  if (!hasHeld) return parsed;
+  // A link to a block written here stays with it: whoever puts the blocks in gives both the id they can have.
+  const written = new Set<unknown>();
+  visitBlocks(parsed.blocks, { block: ({ id }) => void written.add(id), nestedId: id => void written.add(id) });
+  const { blocks, problems } = withoutHeldLinks(parsed.blocks, written);
+  return { ...parsed, blocks: [...blocks], problems: [...parsed.problems, ...problems] };
+}
+
+/** {@link markupToBlocks}, where `holdLink` takes the links whose target may yet be found. */
+export function parseMarkupHolding(
   markup: string,
-  options?: { readonly registry?: JinshuRegistry; readonly existingAtoms?: ReadonlyMap<string, InlineAtom>; readonly check?: CheckOptions },
-): ParseMarkupResult {
+  options: { readonly registry?: JinshuRegistry; readonly existingAtoms?: ExistingAtoms; readonly check?: CheckOptions } | undefined,
+  holdLink: (() => void) | undefined,
+): MarkupReadResult {
   const normalized = String(markup ?? '').replace(/\r\n?/g, '\n');
   const parser = new XmlParser(normalized);
   const nodes = parser.parseNodes();
   const problems: Problem[] = [...parser.problems];
-  const ctx: ParseContext = { problems, registry: options?.registry ?? emptyRegistry, existingAtoms: options?.existingAtoms, check: options?.check };
+  const ctx: ParseContext = { problems, registry: options?.registry ?? emptyRegistry, existingAtoms: options?.existingAtoms, check: options?.check, holdLink };
 
+  let content: readonly XmlNode[] = nodes;
   let rootElements = elementNodes(nodes);
   const docFields: Rec = {};
 
   if (rootElements.length === 1 && rootElements[0].tag === 'doc') {
     readFieldAttributes(rootElements[0].attributes ?? {}, DOC_FIELDS, docFields);
-    rootElements = elementNodes(rootElements[0].children ?? []);
+    content = rootElements[0].children ?? [];
+    rootElements = elementNodes(content);
     const metaNode = rootElements.find(n => n.tag === 'meta');
     if (metaNode) {
       const meta = parseJsonChild(metaNode, ctx);
@@ -980,6 +1138,8 @@ export function parseAgentMarkup(
     const b = nodeToBlock(el, ctx);
     if (b) blocks.push(b);
   }
+  const words = strayWords(textBetween(content));
+  if (words) problems.push(strayProblem(words, rootElements.length > 0));
 
   return {
     blocks,
@@ -988,6 +1148,7 @@ export function parseAgentMarkup(
     ...(typeof docFields.lang === 'string' ? { lang: docFields.lang } : {}),
     ...(typeof docFields.id === 'string' ? { id: docFields.id } : {}),
     ...(typeof docFields.version === 'number' ? { version: docFields.version } : {}),
+    ...(typeof docFields.template === 'string' ? { template: docFields.template } : {}),
     ...(docFields.meta ? { meta: docFields.meta as Rec } : {}),
   };
 }
@@ -996,18 +1157,27 @@ export function parseAgentMarkup(
 export function parseInlineMarkup(
   markup: string,
   options?: {
-    readonly existingAtoms?: ReadonlyMap<string, InlineAtom>;
+    readonly existingAtoms?: ExistingAtoms;
     /** @default false */
     readonly inHeading?: boolean;
     readonly registry?: JinshuRegistry;
     readonly check?: CheckOptions;
   },
 ): { readonly runs: readonly Inline[]; readonly problems: readonly Problem[] } {
+  return parseInlineHolding(markup, options);
+}
+
+/** {@link parseInlineMarkup}, as {@link parseMarkupHolding}. */
+export function parseInlineHolding(
+  markup: string,
+  options: Parameters<typeof parseInlineMarkup>[1],
+  holdLink?: () => void,
+): { readonly runs: readonly Inline[]; readonly problems: readonly Problem[] } {
   const normalized = String(markup ?? '').replace(/\r\n?/g, '\n');
   const parser = new XmlParser(normalized);
   const nodes = parser.parseNodes();
   const problems: Problem[] = [...parser.problems];
-  const ctx: ParseContext = { problems, registry: options?.registry ?? emptyRegistry, existingAtoms: options?.existingAtoms, check: options?.check };
+  const ctx: ParseContext = { problems, registry: options?.registry ?? emptyRegistry, existingAtoms: options?.existingAtoms, check: options?.check, holdLink };
   const runs = nodesToInlines(nodes, {}, ctx, options?.inHeading);
   return { runs, problems };
 }
@@ -1029,5 +1199,144 @@ export function blockFingerprint(block: JinshuBlock): string {
       return `${block.type}:${block.src}`;
     default:
       return `${block.type}:${JSON.stringify(block).slice(0, 80)}`;
+  }
+}
+
+const DOC_OPEN_RE = /^\s*<doc(?:\s+[\w-]+(?:\s*=\s*"[^"]*")?)*\s*>/i;
+/** A document's opening tag that may still go on. */
+const DOC_OPENING_RE = /^\s*<(?:d(?:oc?)?)?$|^\s*<doc\s(?:[^">]|"[^"]*")*(?:"[^"]*)?$/i;
+
+interface MadeId {
+  readonly from: string;
+  readonly id: string;
+}
+
+/** The document a stream goes into: its ids are not for new blocks. */
+export interface StreamDocument {
+  isTaken(id: string): boolean;
+  readonly atoms?: ExistingAtoms;
+}
+const NO_DOCUMENT: StreamDocument = { isTaken: () => false };
+
+/**
+ * Reads markup as it arrives. A block is done at its closing tag and never read again; only the text after
+ * the last one is, so a long answer costs what its text does.
+ */
+export class MarkupReader {
+  /** The blocks that are done, each the same object from then on. */
+  readonly done: JinshuBlock[] = [];
+  /** The blocks still being written, as far as they came. */
+  open: readonly JinshuBlock[] = [];
+  private readonly found: Problem[] = [];
+  private readonly registry: JinshuRegistry;
+  private rest = '';
+  private isInDoc: boolean | undefined;
+  /** The words that stood in no block. */
+  private strays = '';
+  private readonly target: StreamDocument;
+  /** The ids of what is done. */
+  private readonly names = new Set<string>();
+  /** What was written with an id it could not have. */
+  readonly renamed: NewId[] = [];
+  /** The ids made for each block still open, by their order in it, so reading it again as it grows keeps its rows. */
+  private made: readonly MadeId[][] = [];
+  private hasHeldLinks = false;
+
+  constructor(registry: JinshuRegistry, target: StreamDocument = NO_DOCUMENT) {
+    this.registry = registry;
+    this.target = target;
+  }
+
+  /** Whether something written so far has this id. */
+  has(id: string): boolean {
+    return this.names.has(id);
+  }
+
+  /** What was written, for the document: links to a block that has another id than was written go to it. */
+  blocks(): readonly JinshuBlock[] {
+    const moved = withMovedLinks([...this.done, ...this.open], this.renamed);
+    return this.hasHeldLinks ? withoutHeldLinks(moved).blocks : moved;
+  }
+
+  /** Takes the next piece in; the problems are those of what is done. */
+  push(piece: string): readonly Problem[] {
+    this.rest += piece;
+    // The other half of a line break may be in the next piece.
+    const isCut = this.rest.endsWith('\r');
+    this.read((isCut ? this.rest.slice(0, -1) : this.rest).replace(/\r\n?/g, '\n'), false);
+    if (isCut) this.rest += '\r';
+    return this.found;
+  }
+
+  /** The end: what is open is read as it stands. */
+  finish(): readonly Problem[] {
+    this.read(this.rest.replace(/\r\n?/g, '\n'), true);
+    this.open = [];
+    this.found.push(...renamedProblem(this.renamed));
+    if (this.hasHeldLinks) this.found.push(...withoutHeldLinks(withMovedLinks(this.done, this.renamed)).problems);
+    const words = strayWords(this.strays);
+    if (words || this.done.length === 0) this.found.push(strayProblem(words, this.done.length > 0));
+    return this.found;
+  }
+
+  private read(text: string, isLast: boolean): void {
+    const was = this.made;
+    const made: MadeId[][] = [];
+    // The ids of the blocks still open, which are read again.
+    const now = new Set<string>();
+    this.rest = text;
+    if (this.isInDoc === undefined) {
+      // A model may put its whole answer in a code fence.
+      if (!isLast && /^\s*(?:`{1,2}|```\w*[ \t]*)$/.test(text)) return;
+      text = text.replace(/^\s*```\w*[ \t]*\n/, '');
+      this.rest = text;
+      if (!isLast && (text.trim() === '' || DOC_OPENING_RE.test(text))) return;
+      const doc = DOC_OPEN_RE.exec(text);
+      this.isInDoc = doc !== null;
+      if (doc) this.rest = text.slice(doc[0].length);
+    }
+    let seen = 0;
+    const take = (node: XmlNode | null, problems: Problem[], isDone: boolean): JinshuBlock[] => {
+      if (!node || (this.isInDoc && node.tag === 'meta')) return [];
+      const own = [...(was[seen] ?? [])];
+      let count = 0;
+      const isFree = (id: string) => isId(id) && !this.names.has(id) && !now.has(id) && !this.target.isTaken(id);
+      const idOf = (written: string | undefined, prefix: string, isAtom = false) => {
+        const at = count++;
+        let id = written || '';
+        if (!id || !isFree(id)) {
+          const from = id || prefix;
+          if (own[at]?.from !== from || !isFree(own[at].id)) own[at] = { from, id: newBlockId(from) };
+          while (!isFree(own[at].id)) own[at] = { from, id: newBlockId(from) };
+          id = own[at].id;
+          if (written && isDone && !isAtom) this.renamed.push({ from: written, to: id, ...(this.names.has(written) ? { isRepeat: true as const } : {}) });
+        }
+        (isDone ? this.names : now).add(id);
+        return id;
+      };
+      const block = nodeToBlock(node, { problems, registry: this.registry, existingAtoms: this.target.atoms, idOf, holdLink: () => (this.hasHeldLinks = true) });
+      if (!block) return [];
+      seen += 1;
+      if (!isDone) made.push(own);
+      return [block];
+    };
+    const parser = new XmlParser(this.rest);
+    let end = 0;
+    for (let root = parser.nextRoot(); root && (root.isWhole || isLast); root = parser.nextRoot()) {
+      const problems = parser.problems.splice(0);
+      const isDocEnd = this.isInDoc && /^<\/doc\s*>$/i.test(this.rest.slice(end, root.end));
+      this.done.push(...take(root.node, problems, true));
+      if (!isDocEnd) this.found.push(...problems);
+      if (!root.node && this.rest[end] !== '<') this.strays += this.rest.slice(end, root.end);
+      end = root.end;
+    }
+    this.rest = this.rest.slice(end);
+    // A paragraph shows as it is written: closed for now where it stands.
+    const cut = /<(p|h1|h2|h3|h4|math)\b[^>]*>([^<]*)$/.exec(this.rest);
+    const preview = new XmlParser(cut ? `${this.rest}</${cut[1]}>` : this.rest);
+    const open: JinshuBlock[] = [];
+    for (let root = preview.nextRoot(); root; root = preview.nextRoot()) open.push(...take(root.node, [], false));
+    this.open = open;
+    this.made = made;
   }
 }

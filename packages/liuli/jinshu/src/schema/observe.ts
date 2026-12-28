@@ -25,8 +25,8 @@ export function mergeIntervals(intervals: readonly (readonly [number, number])[]
 }
 
 /**
- * Pure arithmetic reducer for objective observations.
- * Deduplicates by `seenSeq[sessionId]`, merges playback ranges, accumulates dwell, and tracks latest position.
+ * Adds facts from `onObserve` to what is known: time on screen adds up, played stretches join, the last
+ * position stands. One that came before counts once, so events may be sent again.
  */
 export function reduceObservations(
   progress: JinshuProgress | undefined,
@@ -94,7 +94,7 @@ export function reduceObservations(
   };
 }
 
-/** Returns the fraction [0, 1] of unique duration played for a media block (verifying `src` if provided). */
+/** How much of a video or an audio was played, 0 to 1, each second counted once. With `expectedSrc`, 0 when it is another file by now. */
 export function playedRatio(
   progress: JinshuProgress | undefined,
   blockId: string,

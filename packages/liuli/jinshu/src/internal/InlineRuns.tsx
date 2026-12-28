@@ -1,19 +1,29 @@
-import { cx, type RunChild } from '@lingxia/view';
+import { cx, type Child, type RunChild } from '@lingxia/view';
 import { inlineKind } from '../schema/helpers';
 import type { SourceMarks } from '../schema/inlineMarkdown';
 import type { Inline, InlineAtom, InlineMath, InlineRun } from '../schema/types';
-import { formatInlineLatex } from './MathView';
+import { tellOnce } from './customBlocks';
+import { textPieces } from './longText';
+import { formatInlineLatex } from './mathParse';
+import { isCurrentMark } from './textTools';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
 
 import type { InlineAtomRenderer } from '../renderers';
 
 export type { InlineAtomRenderer };
 
+/** `text` in as many `<text>` as it takes. */
+export function drawText(text: string, className: string, isHidden?: true): Child {
+  const pieces = textPieces(text);
+  return pieces.length === 1 ? <text aria-hidden={isHidden} className={className}>{text}</text> : pieces.map((piece, index) => <text key={index} aria-hidden={isHidden} className={className}>{piece}</text>);
+}
+
 export interface InlineRunsOptions {
   readonly blockId: string;
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
   readonly onInPageLink?: (targetBlockId: string) => void;
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
+  readonly unreadable?: readonly string[];
 }
 
 function runMarksClass(run: InlineRun): string {
@@ -129,6 +139,25 @@ export function shownToInlineOffset(inlines: readonly Inline[], shown: number): 
   return at;
 }
 
+const plainCache = new WeakMap<readonly Inline[], readonly Inline[]>();
+/** `runs` as they read, without marks or links: one run, but for the current match in it. */
+export function plainRuns(runs: readonly Inline[]): readonly Inline[] {
+  let plain = plainCache.get(runs);
+  if (!plain) {
+    const out: InlineRun[] = [];
+    for (const item of runs) {
+      const kind = inlineKind(item);
+      const text = kind === 'text' ? (item as InlineRun).text : kind === 'math' ? formatInlineLatex((item as InlineMath).math) : kind === 'atom' ? (item as InlineAtom).fallback : '\n';
+      const last = out[out.length - 1];
+      if (isCurrentMark(item)) out.push({ text, highlight: 'accent' });
+      else if (last && !last.highlight) out[out.length - 1] = { text: last.text + text };
+      else out.push({ text });
+    }
+    plainCache.set(runs, (plain = out));
+  }
+  return plain;
+}
+
 /**
  * Renders `Inline[]` into `<text>` children (`RunChild[]`), grouping consecutive
  * runs sharing the same `link` href into a single `<link>` node.
@@ -161,7 +190,7 @@ export function renderInlineRuns(inlines: readonly Inline[], opts: InlineRunsOpt
 
     if (kind === 'atom') {
       const atom = item as InlineAtom;
-      const custom = opts.customInlines?.[atom.inline];
+      const custom = opts.unreadable?.includes(atom.id) ? undefined : opts.customInlines?.[atom.inline];
       if (custom) {
         out.push(custom({ atom }));
       } else {
@@ -201,7 +230,8 @@ export function renderInlineRuns(inlines: readonly Inline[], opts: InlineRunsOpt
           if (href.startsWith('#')) {
             opts.onInPageLink?.(href.slice(1));
           } else {
-            opts.onLinkClick?.(href, { blockId: opts.blockId });
+            if (opts.onLinkClick) opts.onLinkClick(href, { blockId: opts.blockId });
+            else tellOnce('link', 'onLinkClick', 'a link was pressed, and nothing opened it: give the component an `onLinkClick`, which calls `lx.openExternal` in Logic.');
           }
         };
         out.push(

@@ -2,6 +2,12 @@
   "@jinshu.agent.edit": {
     "defaultMessage": "《{title}》：{count} 处修改"
   },
+  "@jinshu.agent.list": {
+    "defaultMessage": "查看文档列表"
+  },
+  "@jinshu.agent.read": {
+    "defaultMessage": "阅读《{title}》"
+  },
   "@jinshu.agent.save": {
     "defaultMessage": "保存《{title}》"
   },
@@ -35,11 +41,26 @@
   "@jinshu.diff.after": {
     "defaultMessage": "修改后"
   },
+  "@jinshu.diff.attribute": {
+    "defaultMessage": "{field}：{before} → {after}"
+  },
+  "@jinshu.diff.attribute.changed": {
+    "defaultMessage": "{field}有改动"
+  },
   "@jinshu.diff.before": {
     "defaultMessage": "修改前"
   },
+  "@jinshu.diff.field": {
+    "defaultMessage": "{field, select, tone {样式} frontMatter {文件头信息} title {标题} summary {折叠块标题} defaultOpen {默认展开} style {列表样式} start {起始编号} language {语言} filename {文件名} highlightLines {高亮行} align {对齐方式} widths {列宽} headerRow {表头行} src {文件} poster {封面} cover {封面} alt {替代文本} caption {说明文字} size {大小} chapters {章节} subtitles {字幕} seek {拖动进度} maxRate {最高倍速} display {显示方式} name {名称} description {说明} level {级别} other {设置}}"
+  },
+  "@jinshu.diff.fromTo": {
+    "defaultMessage": "从“{before}”改为“{after}”"
+  },
+  "@jinshu.diff.hideUnchanged": {
+    "defaultMessage": "收起 {count} 个未修改的块"
+  },
   "@jinshu.diff.marksOnly": {
-    "defaultMessage": "仅行内格式变化"
+    "defaultMessage": "仅格式变化"
   },
   "@jinshu.diff.modified": {
     "defaultMessage": "修改"
@@ -48,16 +69,13 @@
     "defaultMessage": "~{count} 修改"
   },
   "@jinshu.diff.moved": {
-    "defaultMessage": "已移动 (#{from} → #{to})"
+    "defaultMessage": "从第 {from} 块移到第 {to} 块"
   },
   "@jinshu.diff.movedCount": {
     "defaultMessage": "↕{count} 移动"
   },
   "@jinshu.diff.next": {
     "defaultMessage": "下一处"
-  },
-  "@jinshu.diff.noData": {
-    "defaultMessage": "无差异数据"
   },
   "@jinshu.diff.position": {
     "defaultMessage": "{index} / {count}"
@@ -71,11 +89,23 @@
   "@jinshu.diff.removedCount": {
     "defaultMessage": "-{count} 删除"
   },
+  "@jinshu.diff.showAll": {
+    "defaultMessage": "{unit, select, row {显示全部 {count} 行} item {显示全部 {count} 项} other {显示全部 {count} 个块}}"
+  },
+  "@jinshu.diff.showLess": {
+    "defaultMessage": "收起"
+  },
   "@jinshu.diff.showUnchanged": {
-    "defaultMessage": "展开 {count} 个未改动的块"
+    "defaultMessage": "展开 {count} 个未修改的块"
   },
   "@jinshu.diff.total": {
     "defaultMessage": "{count, plural, =0 {无修改} other {共 {count} 处修改}}"
+  },
+  "@jinshu.diff.value.flag": {
+    "defaultMessage": "{on, select, yes {开} other {关}}"
+  },
+  "@jinshu.diff.value.none": {
+    "defaultMessage": "无"
   },
   "@jinshu.editor.activity.reading": {
     "defaultMessage": "{name} 正在阅读…"
@@ -101,38 +131,89 @@
   "@jinshu.editor.agent.view": {
     "defaultMessage": "查看"
   },
+  "@jinshu.editor.aside.copy": {
+    "defaultMessage": "复制文字"
+  },
+  "@jinshu.editor.aside.discard": {
+    "defaultMessage": "丢弃…"
+  },
+  "@jinshu.editor.aside.discardForGood": {
+    "defaultMessage": "永久删除"
+  },
+  "@jinshu.editor.aside.displaced": {
+    "defaultMessage": "你添加的一处内容没有写入文档"
+  },
+  "@jinshu.editor.aside.displaced.detail": {
+    "defaultMessage": "原来的位置有改动。这段文字仍保留在本机。"
+  },
+  "@jinshu.editor.aside.elsewhere": {
+    "defaultMessage": "这份文档还有另一处未保存的修改"
+  },
+  "@jinshu.editor.aside.elsewhere.detail": {
+    "defaultMessage": "在另一个窗口所做的修改仍保留在本机。"
+  },
+  "@jinshu.editor.aside.invalid": {
+    "defaultMessage": "有一份较早的草稿无法打开"
+  },
+  "@jinshu.editor.aside.invalid.detail": {
+    "defaultMessage": "其中有此文档不再允许的内容。草稿仍保留在本机。"
+  },
+  "@jinshu.editor.aside.keep": {
+    "defaultMessage": "保留这段文字"
+  },
+  "@jinshu.editor.aside.late": {
+    "defaultMessage": "有一份之前未保存的修改"
+  },
+  "@jinshu.editor.aside.late.detail": {
+    "defaultMessage": "你已开始编辑，之前的修改仍保留在本机。"
+  },
+  "@jinshu.editor.aside.otherDocument": {
+    "defaultMessage": "有一份来自其他文档的未保存修改"
+  },
+  "@jinshu.editor.aside.otherDocument.detail": {
+    "defaultMessage": "这些修改仍保留在本机，未合并到当前文档。"
+  },
+  "@jinshu.editor.aside.refused": {
+    "defaultMessage": "这段文字无法插入到这里"
+  },
+  "@jinshu.editor.aside.refused.detail": {
+    "defaultMessage": "它仍然保留着，你可以改为复制。"
+  },
+  "@jinshu.editor.aside.unread": {
+    "defaultMessage": "无法检查之前未保存的修改"
+  },
+  "@jinshu.editor.aside.unread.detail": {
+    "defaultMessage": "如果有，它们不会丢失。正在重试。"
+  },
   "@jinshu.editor.block.addColumnButton": {
-    "defaultMessage": "新增列"
+    "defaultMessage": "添加列"
   },
   "@jinshu.editor.block.addRowButton": {
-    "defaultMessage": "新增行"
+    "defaultMessage": "添加行"
   },
   "@jinshu.editor.block.align": {
     "defaultMessage": "{align, select, start {左对齐} center {居中} other {右对齐}}"
   },
-  "@jinshu.editor.block.calloutBody": {
-    "defaultMessage": "提示块正文"
-  },
-  "@jinshu.editor.block.calloutBodyPlaceholder": {
-    "defaultMessage": "正文；空一行开始新段落"
-  },
   "@jinshu.editor.block.calloutTitle": {
     "defaultMessage": "提示块标题"
   },
+  "@jinshu.editor.block.calloutTone": {
+    "defaultMessage": "提示块样式"
+  },
   "@jinshu.editor.block.cell": {
-    "defaultMessage": "单元格 {row}-{column}"
+    "defaultMessage": "第 {row} 行第 {column} 列"
   },
   "@jinshu.editor.block.codeBody": {
     "defaultMessage": "代码内容"
   },
   "@jinshu.editor.block.codeEdit": {
-    "defaultMessage": "编辑"
+    "defaultMessage": "编辑代码"
   },
   "@jinshu.editor.block.codeFilename": {
     "defaultMessage": "文件名"
   },
   "@jinshu.editor.block.codeFilenamePlaceholder": {
-    "defaultMessage": "filename（可选）"
+    "defaultMessage": "文件名（可选）"
   },
   "@jinshu.editor.block.codeLanguage": {
     "defaultMessage": "编程语言"
@@ -156,7 +237,7 @@
     "defaultMessage": "加宽第 {index} 栏"
   },
   "@jinshu.editor.block.columnWidthsLabel": {
-    "defaultMessage": "布局"
+    "defaultMessage": "分栏布局"
   },
   "@jinshu.editor.block.columnsEqual": {
     "defaultMessage": "等宽"
@@ -167,47 +248,26 @@
   "@jinshu.editor.block.deleteRow": {
     "defaultMessage": "删除行"
   },
-  "@jinshu.editor.block.detailsBody": {
-    "defaultMessage": "折叠块内容"
-  },
-  "@jinshu.editor.block.detailsBodyPlaceholder": {
-    "defaultMessage": "折叠内容；空一行开始新段落"
-  },
   "@jinshu.editor.block.detailsSummary": {
-    "defaultMessage": "折叠块摘要"
+    "defaultMessage": "折叠块标题"
   },
   "@jinshu.editor.block.detailsSummaryPlaceholder": {
-    "defaultMessage": "折叠标题"
+    "defaultMessage": "折叠块标题"
   },
   "@jinshu.editor.block.detailsToggle": {
     "defaultMessage": "展开或收起内容"
   },
-  "@jinshu.editor.block.done": {
-    "defaultMessage": "完成"
-  },
-  "@jinshu.editor.block.editCallout": {
-    "defaultMessage": "编辑提示块 {id}"
-  },
   "@jinshu.editor.block.editCell": {
-    "defaultMessage": "编辑单元格 {row}-{column}"
-  },
-  "@jinshu.editor.block.editColumnBlock": {
-    "defaultMessage": "编辑分栏块 {id}"
+    "defaultMessage": "编辑第 {row} 行第 {column} 列"
   },
   "@jinshu.editor.block.editHeaderCell": {
-    "defaultMessage": "编辑表头 {column}"
-  },
-  "@jinshu.editor.block.editInColumn": {
-    "defaultMessage": "编辑分栏内 {type}"
+    "defaultMessage": "编辑第 {column} 列表头"
   },
   "@jinshu.editor.block.editItem": {
-    "defaultMessage": "编辑列表项 {index}"
-  },
-  "@jinshu.editor.block.editQuote": {
-    "defaultMessage": "编辑引用块 {id}"
+    "defaultMessage": "{task, select, done {编辑待办 {index}，已完成} open {编辑待办 {index}，未完成} other {编辑列表项 {index}}}"
   },
   "@jinshu.editor.block.emptyItem": {
-    "defaultMessage": "空列表项（点击输入）"
+    "defaultMessage": "空列表项"
   },
   "@jinshu.editor.block.fileDescription": {
     "defaultMessage": "文件说明"
@@ -219,7 +279,7 @@
     "defaultMessage": "{display, select, attachment {附件} other {内嵌}}"
   },
   "@jinshu.editor.block.headerCell": {
-    "defaultMessage": "表头列 {column}"
+    "defaultMessage": "第 {column} 列表头"
   },
   "@jinshu.editor.block.headerPlaceholder": {
     "defaultMessage": "表头"
@@ -234,28 +294,19 @@
     "defaultMessage": "{size, select, sm {小} md {中} other {满宽}}"
   },
   "@jinshu.editor.block.insertAbove": {
-    "defaultMessage": "上插"
+    "defaultMessage": "在上方插入"
   },
   "@jinshu.editor.block.insertBelow": {
-    "defaultMessage": "下插"
+    "defaultMessage": "在下方插入"
   },
   "@jinshu.editor.block.insertLeft": {
-    "defaultMessage": "左插"
+    "defaultMessage": "在左侧插入"
   },
   "@jinshu.editor.block.insertRight": {
-    "defaultMessage": "右插"
+    "defaultMessage": "在右侧插入"
   },
   "@jinshu.editor.block.itemPlaceholder": {
     "defaultMessage": "输入列表项…"
-  },
-  "@jinshu.editor.block.keptChildren": {
-    "defaultMessage": "另有 {count} 个嵌套块（列表/代码/公式等）保持不变"
-  },
-  "@jinshu.editor.block.listHint": {
-    "defaultMessage": "空项回车退出列表"
-  },
-  "@jinshu.editor.block.listStyle": {
-    "defaultMessage": "{style, select, bullet {无序} ordered {有序} other {任务}}"
   },
   "@jinshu.editor.block.move": {
     "defaultMessage": "移动第 {number} 个块"
@@ -275,15 +326,6 @@
   "@jinshu.editor.block.moved": {
     "defaultMessage": "已移到第 {place} 位，共 {count} 位"
   },
-  "@jinshu.editor.block.quoteBody": {
-    "defaultMessage": "引用内容"
-  },
-  "@jinshu.editor.block.quoteBodyPlaceholder": {
-    "defaultMessage": "引用内容；空一行开始新段落"
-  },
-  "@jinshu.editor.block.removeItem": {
-    "defaultMessage": "删项"
-  },
   "@jinshu.editor.block.row": {
     "defaultMessage": "第 {index} 行"
   },
@@ -300,7 +342,10 @@
     "defaultMessage": "任务项"
   },
   "@jinshu.editor.blockMenu": {
-    "defaultMessage": "块操作菜单"
+    "defaultMessage": "块操作"
+  },
+  "@jinshu.editor.blockMenu.around": {
+    "defaultMessage": "整个{type, select, quote {引用} callout {提示块} details {折叠块} columns {分栏} other {列表}}"
   },
   "@jinshu.editor.blockMenu.askAgent": {
     "defaultMessage": "问助手"
@@ -308,44 +353,113 @@
   "@jinshu.editor.blockMenu.delete": {
     "defaultMessage": "删除块"
   },
+  "@jinshu.editor.blockMenu.deleteAround": {
+    "defaultMessage": "删除整个{type, select, quote {引用} callout {提示块} details {折叠块} columns {分栏} other {列表}}"
+  },
+  "@jinshu.editor.blockMenu.deleteItem": {
+    "defaultMessage": "删除列表项"
+  },
   "@jinshu.editor.blockMenu.detailsStart": {
     "defaultMessage": "{open, select, yes {默认收起} other {默认展开}}"
   },
   "@jinshu.editor.blockMenu.duplicate": {
-    "defaultMessage": "复制块"
+    "defaultMessage": "创建副本"
+  },
+  "@jinshu.editor.blockMenu.indent": {
+    "defaultMessage": "增加缩进"
+  },
+  "@jinshu.editor.blockMenu.item": {
+    "defaultMessage": "列表项"
   },
   "@jinshu.editor.blockMenu.moveDown": {
-    "defaultMessage": "下移一块"
+    "defaultMessage": "下移"
   },
   "@jinshu.editor.blockMenu.moveUp": {
-    "defaultMessage": "上移一块"
+    "defaultMessage": "上移"
+  },
+  "@jinshu.editor.blockMenu.outdent": {
+    "defaultMessage": "减少缩进"
+  },
+  "@jinshu.editor.blockMenu.pick": {
+    "defaultMessage": "选择多个块"
+  },
+  "@jinshu.editor.blockMenu.pickItems": {
+    "defaultMessage": "选择多个列表项"
   },
   "@jinshu.editor.blockMenu.select": {
     "defaultMessage": "选中"
   },
+  "@jinshu.editor.blockMenu.tick": {
+    "defaultMessage": "{done, select, yes {标为未完成} other {标为已完成}}"
+  },
   "@jinshu.editor.blockMenu.turnInto": {
     "defaultMessage": "转换为"
+  },
+  "@jinshu.editor.brokeOff": {
+    "defaultMessage": "{name} 没有写完就停下了"
+  },
+  "@jinshu.editor.brokeOff.kept": {
+    "defaultMessage": "已写好的部分已作为建议保留，等你决定。"
+  },
+  "@jinshu.editor.brokeOff.nothing": {
+    "defaultMessage": "没有留下可用的内容。"
+  },
+  "@jinshu.editor.compare": {
+    "defaultMessage": "对比"
+  },
+  "@jinshu.editor.compare.description": {
+    "defaultMessage": "查看采用已保存的版本后，文档会有哪些变化。"
+  },
+  "@jinshu.editor.compare.loading": {
+    "defaultMessage": "正在对比…"
+  },
+  "@jinshu.editor.compare.mine": {
+    "defaultMessage": "你的版本"
+  },
+  "@jinshu.editor.compare.theirs": {
+    "defaultMessage": "已保存的版本"
+  },
+  "@jinshu.editor.compare.title": {
+    "defaultMessage": "与已保存的版本对比"
+  },
+  "@jinshu.editor.compare.unreadable": {
+    "defaultMessage": "无法读取已保存的版本。"
   },
   "@jinshu.editor.conflict.copy": {
     "defaultMessage": "另存为副本"
   },
+  "@jinshu.editor.conflict.copyBehind": {
+    "defaultMessage": "副本里没有你刚才输入的内容"
+  },
+  "@jinshu.editor.conflict.copyBehind.detail": {
+    "defaultMessage": "文档没有被替换。再次保存副本即可包含这些内容。"
+  },
   "@jinshu.editor.conflict.mine": {
-    "defaultMessage": "保留我的（覆盖）"
+    "defaultMessage": "用我的版本覆盖"
   },
   "@jinshu.editor.conflict.theirs": {
-    "defaultMessage": "采用对方"
+    "defaultMessage": "采用已保存的版本"
   },
   "@jinshu.editor.done": {
     "defaultMessage": "完成"
   },
   "@jinshu.editor.edit.block": {
-    "defaultMessage": "编辑块 {id}"
+    "defaultMessage": "编辑{type, select, heading {标题} math {公式} other {正文}}：{text}"
+  },
+  "@jinshu.editor.edit.emptyBlock": {
+    "defaultMessage": "编辑空白{type, select, heading {标题} math {公式} other {正文}}"
+  },
+  "@jinshu.editor.edit.holding": {
+    "defaultMessage": "{name}：{text}"
   },
   "@jinshu.editor.edit.source": {
-    "defaultMessage": "编辑 {type}"
+    "defaultMessage": "编辑{type, select, paragraph {正文} heading {标题} math {公式} other {{type}}}"
   },
   "@jinshu.editor.file.checkFailed": {
     "defaultMessage": "无法检查文件是否有改动"
+  },
+  "@jinshu.editor.file.copyFailed": {
+    "defaultMessage": "没能保存副本"
   },
   "@jinshu.editor.file.missing": {
     "defaultMessage": "找不到此文件"
@@ -364,6 +478,9 @@
   },
   "@jinshu.editor.file.saveFailed": {
     "defaultMessage": "无法保存你的修改"
+  },
+  "@jinshu.editor.file.wouldDrop": {
+    "defaultMessage": "保存会丢失或改变这些内容"
   },
   "@jinshu.editor.find.close": {
     "defaultMessage": "关闭查找"
@@ -410,6 +527,9 @@
   "@jinshu.editor.find.replaceWith": {
     "defaultMessage": "替换为"
   },
+  "@jinshu.editor.find.replaced": {
+    "defaultMessage": "已替换 {count, number} 处{skipped, plural, =0 {} other {，已跳过 # 处}}"
+  },
   "@jinshu.editor.find.toggle": {
     "defaultMessage": "查找与替换"
   },
@@ -446,6 +566,12 @@
   "@jinshu.editor.format.underline": {
     "defaultMessage": "下划线"
   },
+  "@jinshu.editor.full": {
+    "defaultMessage": "这个块太长了"
+  },
+  "@jinshu.editor.full.detail": {
+    "defaultMessage": "请缩短或拆分文字才能保留修改。每块最多 50,000 个字符。"
+  },
   "@jinshu.editor.heading.placeholder": {
     "defaultMessage": "输入标题…"
   },
@@ -456,10 +582,40 @@
     "defaultMessage": "还没有修改"
   },
   "@jinshu.editor.history.entry": {
-    "defaultMessage": "修改 {count} 块"
+    "defaultMessage": "修改 {count} 个块"
+  },
+  "@jinshu.editor.history.noted": {
+    "defaultMessage": "{note}：“{text}”"
+  },
+  "@jinshu.editor.history.redoAnyway": {
+    "defaultMessage": "仍然重做"
+  },
+  "@jinshu.editor.history.redoAnyway.detail": {
+    "defaultMessage": "那{count, plural, =1 {处} other {些}}修改或这一步的部分内容可能会丢失，再撤销一次即可恢复原样。"
+  },
+  "@jinshu.editor.history.refused": {
+    "defaultMessage": "{action, select, redo {没有重做} other {没有撤销}}：之后的修改以此为基础"
+  },
+  "@jinshu.editor.history.refused.other": {
+    "defaultMessage": "{action, select, redo {没有重做} other {没有撤销}}：{name} 之后又改过这里"
+  },
+  "@jinshu.editor.history.refused.you": {
+    "defaultMessage": "{action, select, redo {没有重做} other {没有撤销}}：你之后又改过这里"
+  },
+  "@jinshu.editor.history.show": {
+    "defaultMessage": "{note}，在文档中查看"
   },
   "@jinshu.editor.history.titleCount": {
     "defaultMessage": "修改记录 · {count}"
+  },
+  "@jinshu.editor.history.undoAnyway": {
+    "defaultMessage": "仍然撤销"
+  },
+  "@jinshu.editor.history.undoAnyway.detail": {
+    "defaultMessage": "那{count, plural, =1 {处} other {些}}修改也会一起撤销，重做可以全部恢复。"
+  },
+  "@jinshu.editor.history.words": {
+    "defaultMessage": "{kind, select, wrote {写入“{text}”} removed {删除“{text}”} formatted {设置“{text}”的格式} other {修改“{text}”}}"
   },
   "@jinshu.editor.insert": {
     "defaultMessage": "插入"
@@ -479,6 +635,9 @@
   "@jinshu.editor.insert.quick": {
     "defaultMessage": "插入{kind}"
   },
+  "@jinshu.editor.insert.refused": {
+    "defaultMessage": "“{name}”添加失败：应用为它准备的初始内容不符合要求。"
+  },
   "@jinshu.editor.insert.tableCancel": {
     "defaultMessage": "取消"
   },
@@ -494,11 +653,20 @@
   "@jinshu.editor.insert.tableSize": {
     "defaultMessage": "插入 {rows} 行 {columns} 列表格"
   },
-  "@jinshu.editor.leave.description": {
-    "defaultMessage": "离开当前页面将保留本地草稿，是否直接离开？"
-  },
   "@jinshu.editor.leave.discard": {
-    "defaultMessage": "不保存离开"
+    "defaultMessage": "放弃修改并离开"
+  },
+  "@jinshu.editor.leave.kept": {
+    "defaultMessage": "你的修改会以草稿形式保留在本机。"
+  },
+  "@jinshu.editor.leave.leave": {
+    "defaultMessage": "保留草稿并离开"
+  },
+  "@jinshu.editor.leave.lost": {
+    "defaultMessage": "不保存就离开，未保存的修改会丢失。"
+  },
+  "@jinshu.editor.leave.outside": {
+    "defaultMessage": "有文字还没写入文档，保存时不会包含。离开前请先复制。"
   },
   "@jinshu.editor.leave.save": {
     "defaultMessage": "保存并离开"
@@ -513,10 +681,28 @@
     "defaultMessage": "链接地址"
   },
   "@jinshu.editor.link.addressPlaceholder": {
-    "defaultMessage": "https://… 或 #章节"
+    "defaultMessage": "网址、邮箱或 #章节"
   },
   "@jinshu.editor.link.needsText": {
     "defaultMessage": "请先把光标放在段落或标题中"
+  },
+  "@jinshu.editor.link.problem.address": {
+    "defaultMessage": "这不是网址或邮箱地址"
+  },
+  "@jinshu.editor.link.problem.app": {
+    "defaultMessage": "本文档不能链接到这个应用"
+  },
+  "@jinshu.editor.link.problem.missing": {
+    "defaultMessage": "请输入或粘贴链接地址"
+  },
+  "@jinshu.editor.link.problem.scheme": {
+    "defaultMessage": "链接不能打开“{scheme}:”开头的地址"
+  },
+  "@jinshu.editor.link.problem.section": {
+    "defaultMessage": "本文档没有这一节"
+  },
+  "@jinshu.editor.link.remove": {
+    "defaultMessage": "移除链接"
   },
   "@jinshu.editor.link.sections": {
     "defaultMessage": "本文章节"
@@ -530,8 +716,20 @@
   "@jinshu.editor.link.title": {
     "defaultMessage": "链接"
   },
+  "@jinshu.editor.link.update": {
+    "defaultMessage": "更新"
+  },
   "@jinshu.editor.loading": {
     "defaultMessage": "正在加载文档…"
+  },
+  "@jinshu.editor.lost": {
+    "defaultMessage": "你的文字无法写入"
+  },
+  "@jinshu.editor.lost.insert": {
+    "defaultMessage": "插入到下方"
+  },
+  "@jinshu.editor.lost.stale": {
+    "defaultMessage": "你输入时这里已被修改，文字没有写入"
   },
   "@jinshu.editor.math.block": {
     "defaultMessage": "独立成块"
@@ -540,13 +738,13 @@
     "defaultMessage": "输入 LaTeX 公式，例如 {example}"
   },
   "@jinshu.editor.math.hint": {
-    "defaultMessage": "上方实时预览排版 · 按 Esc 完成"
+    "defaultMessage": "上方为实时预览 · 按 Esc 完成"
   },
   "@jinshu.editor.math.inline": {
     "defaultMessage": "行内"
   },
   "@jinshu.editor.math.source": {
-    "defaultMessage": "LaTeX 公式源码"
+    "defaultMessage": "LaTeX 公式"
   },
   "@jinshu.editor.math.sourcePlaceholder": {
     "defaultMessage": "LaTeX，如 {example}"
@@ -563,6 +761,12 @@
   "@jinshu.editor.media.caption": {
     "defaultMessage": "说明文字"
   },
+  "@jinshu.editor.media.chooseAgain": {
+    "defaultMessage": "选择文件"
+  },
+  "@jinshu.editor.media.cutOff": {
+    "defaultMessage": "文件还没上传完，应用就关闭了"
+  },
   "@jinshu.editor.media.dismiss": {
     "defaultMessage": "放弃"
   },
@@ -577,6 +781,18 @@
   },
   "@jinshu.editor.media.name": {
     "defaultMessage": "{kind, select, image {图片} video {视频} audio {音频} other {文件}}：{name}"
+  },
+  "@jinshu.editor.media.nameOnly": {
+    "defaultMessage": "此文档只能保留“{name}”的文件名"
+  },
+  "@jinshu.editor.media.namesOnly": {
+    "defaultMessage": "此文档只能保留这 {count} 个文件的文件名"
+  },
+  "@jinshu.editor.media.pickFailed": {
+    "defaultMessage": "无法选取文件"
+  },
+  "@jinshu.editor.media.pickFailed.detail": {
+    "defaultMessage": "请确认此应用可以访问你的照片和文件，然后重试。"
   },
   "@jinshu.editor.media.replaceFailed": {
     "defaultMessage": "替换失败"
@@ -596,8 +812,23 @@
   "@jinshu.editor.media.width": {
     "defaultMessage": "宽度"
   },
+  "@jinshu.editor.names.last": {
+    "defaultMessage": "{names} 和 {name}"
+  },
+  "@jinshu.editor.names.more": {
+    "defaultMessage": "{names}、{name}"
+  },
+  "@jinshu.editor.newer": {
+    "defaultMessage": "这篇文档由更新版本的应用创建"
+  },
+  "@jinshu.editor.newer.detail": {
+    "defaultMessage": "你可以在这里阅读；更新应用后才能编辑。"
+  },
   "@jinshu.editor.object.delete": {
     "defaultMessage": "删除"
+  },
+  "@jinshu.editor.origin.app": {
+    "defaultMessage": "应用"
   },
   "@jinshu.editor.origin.via": {
     "defaultMessage": "{name}（经 {via}）"
@@ -605,14 +836,59 @@
   "@jinshu.editor.origin.you": {
     "defaultMessage": "你"
   },
+  "@jinshu.editor.pasteMerged": {
+    "defaultMessage": "文字已全部粘贴，末尾的段落已合并，用换行分隔。"
+  },
+  "@jinshu.editor.pick.all": {
+    "defaultMessage": "全选"
+  },
+  "@jinshu.editor.pick.copy": {
+    "defaultMessage": "复制"
+  },
+  "@jinshu.editor.pick.count": {
+    "defaultMessage": "{of, select, items {已选中 {count} 项} other {已选中 {count} 个块}}"
+  },
+  "@jinshu.editor.pick.cut": {
+    "defaultMessage": "剪切"
+  },
+  "@jinshu.editor.pick.delete": {
+    "defaultMessage": "删除"
+  },
+  "@jinshu.editor.pick.done": {
+    "defaultMessage": "取消选择"
+  },
+  "@jinshu.editor.pick.duplicate": {
+    "defaultMessage": "创建副本"
+  },
+  "@jinshu.editor.pick.gap": {
+    "defaultMessage": "位于块之间"
+  },
+  "@jinshu.editor.pick.more": {
+    "defaultMessage": "更多操作"
+  },
+  "@jinshu.editor.pick.notCut": {
+    "defaultMessage": "剪切时内容有改动，因此只复制，没有删除。"
+  },
+  "@jinshu.editor.pick.tooLong": {
+    "defaultMessage": "{clip, select, bar {内容较长，键盘的复制和剪切放不下，请用这里的按钮。} other {内容太多，一次复制不下，没有删除任何内容。请少选一些块。}}"
+  },
+  "@jinshu.editor.pick.toolbar": {
+    "defaultMessage": "选中的块"
+  },
+  "@jinshu.editor.pick.upTo": {
+    "defaultMessage": "{of, select, item {选到这一项} other {选到这个块}}"
+  },
   "@jinshu.editor.queue.conflict": {
-    "defaultMessage": "服务端已有更新的版本"
+    "defaultMessage": "已有更新的版本"
   },
   "@jinshu.editor.queue.conflict.file": {
     "defaultMessage": "{name} 已在此编辑器之外被修改，你的修改尚未保存。"
   },
+  "@jinshu.editor.queue.conflict.undo": {
+    "defaultMessage": "采用已保存的版本后，可以撤销，恢复你的版本。"
+  },
   "@jinshu.editor.queue.count": {
-    "defaultMessage": "{count} 项待你处理"
+    "defaultMessage": "第 {index} 条，共 {count} 条"
   },
   "@jinshu.editor.queue.downgraded.focus": {
     "defaultMessage": "你正在编辑此处，已改为建议"
@@ -642,10 +918,19 @@
     "defaultMessage": "重做"
   },
   "@jinshu.editor.refused": {
-    "defaultMessage": "你最后的修改无法应用。"
+    "defaultMessage": "上一处修改未能应用。"
   },
   "@jinshu.editor.refused.stale": {
-    "defaultMessage": "你编辑期间有人修改了这里，你最后的修改未应用。"
+    "defaultMessage": "你编辑时这里已被他人修改，上一处修改未能应用。"
+  },
+  "@jinshu.editor.restored": {
+    "defaultMessage": "已恢复你未保存的修改"
+  },
+  "@jinshu.editor.restored.discard": {
+    "defaultMessage": "恢复已保存的版本"
+  },
+  "@jinshu.editor.restored.keep": {
+    "defaultMessage": "保留我的修改"
   },
   "@jinshu.editor.review.acceptAll": {
     "defaultMessage": "全部接受"
@@ -659,11 +944,26 @@
   "@jinshu.editor.save": {
     "defaultMessage": "保存"
   },
+  "@jinshu.editor.save.anyway": {
+    "defaultMessage": "舍弃这些行并保存"
+  },
   "@jinshu.editor.save.conflict": {
-    "defaultMessage": "未保存：已有更新的版本"
+    "defaultMessage": "未保存（已有新版）"
   },
   "@jinshu.editor.save.failed": {
     "defaultMessage": "保存失败"
+  },
+  "@jinshu.editor.save.kept": {
+    "defaultMessage": "修改已保留在本机。"
+  },
+  "@jinshu.editor.save.notNow": {
+    "defaultMessage": "保留这些行，取消保存"
+  },
+  "@jinshu.editor.save.notUploaded": {
+    "defaultMessage": "{count} 个文件未上传"
+  },
+  "@jinshu.editor.save.overwrite": {
+    "defaultMessage": "跳过这段文字并覆盖"
   },
   "@jinshu.editor.save.readOnly": {
     "defaultMessage": "只读"
@@ -671,53 +971,41 @@
   "@jinshu.editor.save.retry": {
     "defaultMessage": "重试保存"
   },
+  "@jinshu.editor.save.retrying": {
+    "defaultMessage": "正在自动重试…"
+  },
   "@jinshu.editor.save.saved": {
     "defaultMessage": "已保存"
   },
   "@jinshu.editor.save.saving": {
-    "defaultMessage": "保存中…"
+    "defaultMessage": "正在保存…"
+  },
+  "@jinshu.editor.save.typed": {
+    "defaultMessage": "没有保存"
+  },
+  "@jinshu.editor.save.typed.detail": {
+    "defaultMessage": "刚输入的文字还没写入文档。完成后再保存一次。"
   },
   "@jinshu.editor.save.unsaved": {
     "defaultMessage": "未保存"
   },
+  "@jinshu.editor.save.without": {
+    "defaultMessage": "跳过这段文字保存"
+  },
   "@jinshu.editor.saveAs": {
     "defaultMessage": "另存为…"
   },
-  "@jinshu.editor.seed.calloutBody": {
-    "defaultMessage": "补充说明"
+  "@jinshu.editor.saveAs.typed": {
+    "defaultMessage": "没有保存副本"
   },
-  "@jinshu.editor.seed.calloutTitle": {
-    "defaultMessage": "提示"
+  "@jinshu.editor.saveAs.typed.detail": {
+    "defaultMessage": "刚输入的文字还没写入文档。完成后再试一次。"
+  },
+  "@jinshu.editor.saveAs.without": {
+    "defaultMessage": "跳过这段文字另存"
   },
   "@jinshu.editor.seed.column": {
     "defaultMessage": "列 {column}"
-  },
-  "@jinshu.editor.seed.columnEnd": {
-    "defaultMessage": "右栏内容"
-  },
-  "@jinshu.editor.seed.columnStart": {
-    "defaultMessage": "左栏内容"
-  },
-  "@jinshu.editor.seed.detailsBody": {
-    "defaultMessage": "在此编写解题步骤或补充说明…"
-  },
-  "@jinshu.editor.seed.detailsSummary": {
-    "defaultMessage": "点击展开详细解析"
-  },
-  "@jinshu.editor.seed.firstItem": {
-    "defaultMessage": "第一项"
-  },
-  "@jinshu.editor.seed.linkText": {
-    "defaultMessage": "链接文字"
-  },
-  "@jinshu.editor.seed.listItem": {
-    "defaultMessage": "列表项"
-  },
-  "@jinshu.editor.seed.quote": {
-    "defaultMessage": "引用内容"
-  },
-  "@jinshu.editor.seed.task": {
-    "defaultMessage": "待办事项"
   },
   "@jinshu.editor.seed.text": {
     "defaultMessage": "文本"
@@ -734,9 +1022,6 @@
   "@jinshu.editor.selection.replace": {
     "defaultMessage": "替换"
   },
-  "@jinshu.editor.selection.select": {
-    "defaultMessage": "选中块"
-  },
   "@jinshu.editor.selection.selectLevel": {
     "defaultMessage": "选中{type}"
   },
@@ -747,19 +1032,40 @@
     "defaultMessage": "选择要插入的块类型（↑↓ 选择 · Enter 插入）"
   },
   "@jinshu.editor.slash.matching": {
-    "defaultMessage": "匹配「/{query}」（↑↓ 选择 · Enter 插入）"
+    "defaultMessage": "匹配“/{query}”（↑↓ 选择 · Enter 插入）"
+  },
+  "@jinshu.editor.slash.unchosen": {
+    "defaultMessage": "按 ↓ 选择块类型 · Enter 换行"
   },
   "@jinshu.editor.source.apply": {
     "defaultMessage": "仍然应用"
   },
+  "@jinshu.editor.source.compare": {
+    "defaultMessage": "查看改动"
+  },
+  "@jinshu.editor.source.compare.description": {
+    "defaultMessage": "与文档当前内容相比会有哪些变化。"
+  },
+  "@jinshu.editor.source.compare.mine": {
+    "defaultMessage": "你的文本"
+  },
+  "@jinshu.editor.source.compare.now": {
+    "defaultMessage": "当前"
+  },
+  "@jinshu.editor.source.compare.title": {
+    "defaultMessage": "应用你的文本后"
+  },
+  "@jinshu.editor.source.compare.unreadable": {
+    "defaultMessage": "这段文本无法直接应用。"
+  },
   "@jinshu.editor.source.discard": {
-    "defaultMessage": "放弃我的修改"
+    "defaultMessage": "放弃我的 Markdown 修改"
   },
   "@jinshu.editor.source.enter": {
     "defaultMessage": "以 Markdown 编辑"
   },
   "@jinshu.editor.source.field": {
-    "defaultMessage": "Markdown 源码"
+    "defaultMessage": "Markdown 文本"
   },
   "@jinshu.editor.source.keep": {
     "defaultMessage": "继续编辑"
@@ -770,35 +1076,59 @@
   "@jinshu.editor.source.refused": {
     "defaultMessage": "无法应用这段文本，你的文本已保留。"
   },
+  "@jinshu.editor.source.section": {
+    "defaultMessage": "Markdown 文本，第 {index} 部分，共 {count} 部分"
+  },
   "@jinshu.editor.source.stale": {
-    "defaultMessage": "你编辑期间有人修改了这些块，你的文本已保留。"
+    "defaultMessage": "你编辑期间，这些内容有改动。你的 Markdown 仍在这里，应用后可能覆盖后来的修改。"
   },
   "@jinshu.editor.source.unavailable": {
     "defaultMessage": "文档含有 Markdown 无法表示的内容：{reason}"
   },
   "@jinshu.editor.source.warnings": {
-    "defaultMessage": "{count} 处内容无法原样保留："
+    "defaultMessage": "有 {count} 处可能发生变化："
   },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "接受"
   },
+  "@jinshu.editor.suggestion.acceptGroup": {
+    "defaultMessage": "接受整条建议"
+  },
+  "@jinshu.editor.suggestion.acceptOne": {
+    "defaultMessage": "接受这处修改"
+  },
   "@jinshu.editor.suggestion.formatOnly": {
-    "defaultMessage": "只改格式"
+    "defaultMessage": "仅格式变化"
+  },
+  "@jinshu.editor.suggestion.refused": {
+    "defaultMessage": "原文已变，无法接受这条建议"
   },
   "@jinshu.editor.suggestion.reject": {
     "defaultMessage": "拒绝"
   },
-  "@jinshu.editor.suggestion.stale": {
+  "@jinshu.editor.suggestion.rejectGroup": {
+    "defaultMessage": "拒绝整条建议"
+  },
+  "@jinshu.editor.suggestion.rejectOne": {
+    "defaultMessage": "拒绝这处修改"
+  },
+  "@jinshu.editor.suggestion.outdated": {
     "defaultMessage": "原文已变，只能拒绝"
+  },
+  "@jinshu.editor.suggestion.outdatedNewer": {
+    "defaultMessage": "会删掉之后新写的内容，只能拒绝"
+  },
+  "@jinshu.editor.suggestion.title": {
+    "defaultMessage": "文档标题"
   },
   "@jinshu.editor.suggestion.untitled": {
     "defaultMessage": "建议修改"
   },
-  "@jinshu.editor.suggestion.wholeBlock": {
-    "defaultMessage": "（整块）"
+  "@jinshu.editor.suggestion.words": {
+    "defaultMessage": "{kind, select, wrote {写入“{text}”} removed {删除“{text}”} formatted {设置“{text}”的格式} other {修改“{text}”}}"
   },
   "@jinshu.editor.text.placeholder": {
-    "defaultMessage": "输入内容，或输入 / 呼出块菜单…"
+    "defaultMessage": "输入内容，或按 / 插入块…"
   },
   "@jinshu.editor.title": {
     "defaultMessage": "文档标题"
@@ -807,7 +1137,16 @@
     "defaultMessage": "编辑文档标题"
   },
   "@jinshu.editor.title.untitled": {
-    "defaultMessage": "无标题文档"
+    "defaultMessage": "未命名文档"
+  },
+  "@jinshu.editor.tooLong": {
+    "defaultMessage": "这段文字太长，无法在一个输入框里编辑"
+  },
+  "@jinshu.editor.tooLong.detail": {
+    "defaultMessage": "内容完整保留，照常显示。"
+  },
+  "@jinshu.editor.tooLong.split": {
+    "defaultMessage": "拆成多个段落"
   },
   "@jinshu.editor.toolbar": {
     "defaultMessage": "文档编辑工具栏"
@@ -819,16 +1158,25 @@
     "defaultMessage": "转到工具栏开头"
   },
   "@jinshu.editor.trailing": {
-    "defaultMessage": "在末尾继续写作"
+    "defaultMessage": "在末尾继续写"
   },
   "@jinshu.editor.trailing.hint": {
-    "defaultMessage": "点击此处继续写作，或输入 / 插入新块…"
+    "defaultMessage": "在此继续写，或按 / 插入块…"
   },
   "@jinshu.editor.undo": {
     "defaultMessage": "撤销"
   },
+  "@jinshu.editor.unkept": {
+    "defaultMessage": "你的修改没能保留在本机"
+  },
+  "@jinshu.editor.unkept.detail": {
+    "defaultMessage": "离开前请先保存。正在继续重试。"
+  },
   "@jinshu.editor.uploading": {
-    "defaultMessage": "上传中"
+    "defaultMessage": "正在上传"
+  },
+  "@jinshu.editor.waits": {
+    "defaultMessage": "等待你处理"
   },
   "@jinshu.editor.wordCount": {
     "defaultMessage": "{count} 字"
@@ -837,25 +1185,106 @@
     "defaultMessage": "{block}{field}"
   },
   "@jinshu.format.field": {
-    "defaultMessage": "{field, select, title {标题} caption {说明} filename {文件名} width {尺寸} height {尺寸} size {尺寸} poster {封面} lang {语言} meta {文档元数据} language {语言} summary {摘要} checked {勾选} other {{field}}}"
+    "defaultMessage": "{field, select, title {标题} caption {说明文字} filename {文件名} width {尺寸} height {尺寸} size {尺寸} cover {封面} durationMs {时长} poster {封面} lang {语言} meta {文档元数据} language {语言} summary {折叠块标题} checked {勾选} other {{field}}}"
   },
   "@jinshu.format.mark": {
     "defaultMessage": "{mark, select, bold {粗体} italic {斜体} underline {下划线} strike {删除线} highlight {高亮} script {上标和下标} code {行内代码} link {链接} math {行内公式} atom {行内组件} other {{mark}}}"
   },
   "@jinshu.format.rule": {
-    "defaultMessage": "{rule, select, titleMarks {标题格式已去掉} frontMatterLine {前言中的分隔线} cellBreak {表格中的换行} cellCodePipe {表格代码中的竖线} inlineMath {部分行内公式} inlineInexact {部分文字格式} codeLanguage {带空格的代码语言名} imageLine {多行的图片描述或地址} listStart {过大的列表编号} tableHeader {没有表头的表格} inlineImage {文中图片保留为文字} linkAsText {链接保留为文字} linkTitle {链接标题已去掉} emptyAlt {空的图片描述已去掉} blockInList {列表项中的块保留为文字} headingInQuote {引用中的标题改为正文} headingLevel {五、六级标题改为四级} codeInfo {代码块的附加信息已去掉} rawHtml {HTML 保留为文字} alertType {未知提示类型改为备注} calloutTitle {提示标题改为第一行} listDepth {过深的列表改为正文} tableCells {多出的表格单元格已去掉} unreadable {文件无法读取} other {{rule}}}"
+    "defaultMessage": "{rule, select, titleMarks {标题格式已去掉} frontMatterLine {文件头中的分隔线} cellBreak {表格中的换行} cellCodePipe {表格代码中的竖线} inlineMath {部分行内公式} inlineInexact {部分文字格式} codeLanguage {带空格的代码语言名} imageLine {多行的图片描述或地址} listStart {过大的列表编号} tableHeader {没有表头的表格} linesLost {文件中未改动的行} linesRewritten {部分行换了写法} inlineImage {文中图片保留为文字} linkAsText {链接保留为文字} linkTitle {链接标题已去掉} linkUnused {未被引用的链接地址已去掉} blockInList {列表项中的块保留为文字} headingInQuote {引用中的标题改为正文} headingLevel {五、六级标题改为四级} codeInfo {代码块的附加信息已去掉} rawHtml {HTML 保留为文字} alertType {未知提示类型改为普通提示} calloutTitle {提示标题改为第一行} listDepth {过深的列表改为正文} tableCells {多出的表格单元格已去掉} unreadable {文件无法读取} other {{rule}}}"
   },
   "@jinshu.format.separator": {
     "defaultMessage": "、"
   },
+  "@jinshu.limit": {
+    "defaultMessage": "{limit, select, blockText {一个块最多 50,000 个字符。} blocks {文档已满，最多 5,000 个块。} size {文档已满，不能再增大了。} nesting {块不能再往里嵌套了。} listDepth {列表最多 6 级。} other {}}"
+  },
+  "@jinshu.load.failed": {
+    "defaultMessage": "无法加载此文档"
+  },
+  "@jinshu.load.failed.detail": {
+    "defaultMessage": "请检查网络连接，然后重试。"
+  },
+  "@jinshu.load.offline": {
+    "defaultMessage": "当前没有网络连接"
+  },
+  "@jinshu.load.offline.detail": {
+    "defaultMessage": "恢复连接后，此文档会自动打开。"
+  },
+  "@jinshu.load.unknown": {
+    "defaultMessage": "此文档不存在"
+  },
+  "@jinshu.load.unknown.detail": {
+    "defaultMessage": "它可能已被删除，或者链接有误。"
+  },
+  "@jinshu.load.unreadable": {
+    "defaultMessage": "无法打开此文档"
+  },
+  "@jinshu.load.unreadable.detail": {
+    "defaultMessage": "此文件无法作为文档读取。文件没有被改动。"
+  },
+  "@jinshu.math.accent": {
+    "defaultMessage": "{accent, select, hat {{base} 尖帽} bar {{base} 拔} tilde {{base} 波浪} vec {向量 {base}} dot {{base} 上一点} ddot {{base} 上两点} other {{base}}}"
+  },
+  "@jinshu.math.arrow": {
+    "defaultMessage": "上方写有 {above} 的{direction, select, left {左} other {右}}箭头"
+  },
+  "@jinshu.math.binomial": {
+    "defaultMessage": "{n} 中取 {k} 的组合数"
+  },
+  "@jinshu.math.capital": {
+    "defaultMessage": "大写 {letter}"
+  },
+  "@jinshu.math.cases": {
+    "defaultMessage": "分 {count} 种情况：{rows}"
+  },
+  "@jinshu.math.fraction": {
+    "defaultMessage": "{long, select, yes {分子为 {top}、分母为 {bottom} 的分式} other {{bottom} 分之 {top}}}"
+  },
+  "@jinshu.math.function": {
+    "defaultMessage": "{name, select, sin {正弦} cos {余弦} tan {正切} cot {余切} sec {正割} csc {余割} arcsin {反正弦} arccos {反余弦} arctan {反正切} log {对数} ln {自然对数} exp {指数函数} det {行列式} dim {维数} gcd {最大公约数} lcm {最小公倍数} other {{name}}}"
+  },
+  "@jinshu.math.logBase": {
+    "defaultMessage": "以 {base} 为底的对数"
+  },
+  "@jinshu.math.matrix": {
+    "defaultMessage": "{rows} 行 {columns} 列的矩阵：{body}"
+  },
+  "@jinshu.math.matrixRow": {
+    "defaultMessage": "第 {row} 行：{cells}"
+  },
+  "@jinshu.math.operator": {
+    "defaultMessage": "{bounds, select, range {从 {from} 到 {to} 的} below {{name, select, lim {当 {from} 时的} limsup {当 {from} 时的} liminf {当 {from} 时的} other {对 {from} 的}}} other {}}{name, select, sum {总和} prod {连乘积} coprod {余积} int {积分} iint {二重积分} iiint {三重积分} oint {环路积分} bigcup {并集} bigcap {交集} lim {极限} limsup {上极限} liminf {下极限} max {最大值} min {最小值} sup {上确界} inf {下确界} argmax {最大值点} argmin {最小值点} other {{name}}}"
+  },
+  "@jinshu.math.over": {
+    "defaultMessage": "上方加横线的 {base}"
+  },
+  "@jinshu.math.power": {
+    "defaultMessage": "{kind, select, square {{base} 的平方} cube {{base} 的立方} other {{base} 的 {power} 次方}}"
+  },
+  "@jinshu.math.root": {
+    "defaultMessage": "{kind, select, square {根号} cube {三次根号} other {{index} 次根号}} {body}{long, select, yes {，根号结束} other {}}"
+  },
+  "@jinshu.math.rowSeparator": {
+    "defaultMessage": "；"
+  },
+  "@jinshu.math.sub": {
+    "defaultMessage": "{base} 下标 {sub}{long, select, yes {，下标结束} other {}}"
+  },
+  "@jinshu.math.symbol": {
+    "defaultMessage": "{name, select, equals {等于} plus {加} minus {减} negative {负} plusMinus {正负} minusPlus {负正} times {乘以} dot {点乘} divide {除以} star {星} compose {复合} less {小于} greater {大于} atMost {小于等于} atLeast {大于等于} notEqual {不等于} approx {约等于} equivalent {恒等于} congruent {全等于} similar {相似于} proportional {正比于} muchLess {远小于} muchGreater {远大于} to {趋于} yields {生成} left {左箭头} both {双向箭头} implies {推出} impliedBy {的充分条件是} iff {等价于} mapsTo {映射到} reversible {可逆生成} up {上箭头} down {下箭头} in {属于} notIn {不属于} contains {包含元素} subset {真包含于} superset {真包含} subsetEqual {包含于} supersetEqual {包含或等于} union {并} intersect {交} without {去掉} empty {空集} forAll {对任意} exists {存在} notExists {不存在} not {非} and {且} or {或} therefore {所以} because {因为} angle {角} triangle {三角形} perpendicular {垂直于} parallel {平行于} degrees {度} partial {偏} nabla {nabla} infinity {无穷大} dots {省略号} circlePlus {圈加} circleTimes {圈乘} circleMinus {圈减} open {左括号} close {右括号} openSquare {左方括号} closeSquare {右方括号} openBrace {左花括号} closeBrace {右花括号} bar {竖线} doubleBar {双竖线} factorial {的阶乘} prime {撇} reals {实数集} naturals {自然数集} integers {整数集} rationals {有理数集} complexes {复数集} realPart {实部} imaginaryPart {虚部} hBar {h 拔} other {{name}}}"
+  },
   "@jinshu.note.accepted": {
-    "defaultMessage": "接受了 {name} 的建议"
+    "defaultMessage": "接受 {name} 的建议"
+  },
+  "@jinshu.note.acceptedAll": {
+    "defaultMessage": "接受 {count} 条建议"
   },
   "@jinshu.note.columnAlign": {
     "defaultMessage": "调整列对齐"
   },
   "@jinshu.note.columnBack": {
-    "defaultMessage": "前移列"
+    "defaultMessage": "左移列"
   },
   "@jinshu.note.columnCount": {
     "defaultMessage": "改为 {count} 栏"
@@ -864,7 +1293,7 @@
     "defaultMessage": "删除列"
   },
   "@jinshu.note.columnForward": {
-    "defaultMessage": "后移列"
+    "defaultMessage": "右移列"
   },
   "@jinshu.note.columnInsert": {
     "defaultMessage": "插入列"
@@ -873,16 +1302,22 @@
     "defaultMessage": "调整栏宽"
   },
   "@jinshu.note.custom": {
-    "defaultMessage": "更新扩展块"
+    "defaultMessage": "更新自定义块"
   },
   "@jinshu.note.delete": {
     "defaultMessage": "删除块"
   },
+  "@jinshu.note.deleteBlocks": {
+    "defaultMessage": "{of, select, items {删除 {count} 个列表项} other {删除 {count} 个块}}"
+  },
   "@jinshu.note.detailsStart": {
-    "defaultMessage": "更改了折叠块的默认状态"
+    "defaultMessage": "更改折叠块的默认状态"
   },
   "@jinshu.note.duplicate": {
-    "defaultMessage": "复制块"
+    "defaultMessage": "创建块的副本"
+  },
+  "@jinshu.note.duplicateBlocks": {
+    "defaultMessage": "{of, select, items {创建 {count} 个列表项的副本} other {创建 {count} 个块的副本}}"
   },
   "@jinshu.note.editCallout": {
     "defaultMessage": "编辑提示块"
@@ -893,17 +1328,14 @@
   "@jinshu.note.editDetails": {
     "defaultMessage": "编辑折叠块"
   },
-  "@jinshu.note.editQuote": {
-    "defaultMessage": "编辑引用"
-  },
   "@jinshu.note.imageProps": {
     "defaultMessage": "更新图片属性"
   },
   "@jinshu.note.insert": {
     "defaultMessage": "插入{kind, select, paragraph {正文} heading {标题 {level}} bullet {无序列表} ordered {有序列表} task {任务列表} list {列表} quote {引用} callout {提示块} details {折叠块} columns {分栏} code {代码块} math {公式} table {表格} divider {分割线} image {图片} video {视频} audio {音频} file {文件} other {块}}"
   },
-  "@jinshu.note.insertText": {
-    "defaultMessage": "插入内容"
+  "@jinshu.note.leave": {
+    "defaultMessage": "{kind, select, list {新增列表项} other {在下方新增正文}}"
   },
   "@jinshu.note.link": {
     "defaultMessage": "将网址转为链接"
@@ -929,6 +1361,9 @@
   "@jinshu.note.merge": {
     "defaultMessage": "合并两个块"
   },
+  "@jinshu.note.moveBlocks": {
+    "defaultMessage": "{of, select, items {移动 {count} 个列表项} other {移动 {count} 个块}}"
+  },
   "@jinshu.note.moveDown": {
     "defaultMessage": "下移块"
   },
@@ -938,8 +1373,17 @@
   "@jinshu.note.paste": {
     "defaultMessage": "粘贴 {count} 个块"
   },
+  "@jinshu.note.pasteCells": {
+    "defaultMessage": "粘贴 {count} 个单元格"
+  },
+  "@jinshu.note.rejected": {
+    "defaultMessage": "拒绝 {name} 的建议"
+  },
+  "@jinshu.note.rejectedAll": {
+    "defaultMessage": "拒绝 {count} 条建议"
+  },
   "@jinshu.note.replace": {
-    "defaultMessage": "替换「{text}」"
+    "defaultMessage": "替换“{text}”"
   },
   "@jinshu.note.replaceMedia": {
     "defaultMessage": "替换{kind, select, image {图片} video {视频} audio {音频} other {文件}}"
@@ -957,13 +1401,16 @@
     "defaultMessage": "上移行"
   },
   "@jinshu.note.source": {
-    "defaultMessage": "编辑 Markdown 源码"
+    "defaultMessage": "编辑 Markdown 文本"
   },
-  "@jinshu.note.spaceCjk": {
-    "defaultMessage": "中英文之间加了空格"
+  "@jinshu.note.split": {
+    "defaultMessage": "拆分长段落"
+  },
+  "@jinshu.note.streamBroke": {
+    "defaultMessage": "中断前写好的内容"
   },
   "@jinshu.note.streamStopped": {
-    "defaultMessage": "停止前已写好的内容"
+    "defaultMessage": "停止前写好的内容"
   },
   "@jinshu.note.tableCell": {
     "defaultMessage": "编辑单元格"
@@ -972,13 +1419,19 @@
     "defaultMessage": "编辑表头"
   },
   "@jinshu.note.taskToggle": {
-    "defaultMessage": "切换任务"
+    "defaultMessage": "勾选或取消勾选任务"
   },
   "@jinshu.note.title": {
     "defaultMessage": "修改文档标题"
   },
   "@jinshu.note.turnInto": {
     "defaultMessage": "转为{kind, select, paragraph {正文} heading {标题 {level}} bullet {无序列表} ordered {有序列表} task {任务列表} list {列表} quote {引用} callout {提示块} details {折叠块} columns {分栏} code {代码块} math {公式} table {表格} divider {分割线} image {图片} video {视频} audio {音频} file {文件} other {块}}"
+  },
+  "@jinshu.note.useStored": {
+    "defaultMessage": "改用已保存的文件"
+  },
+  "@jinshu.problem": {
+    "defaultMessage": "{code, select, CHANGED_SINCE {这里刚刚被改动过。} NOT_FOUND {文档里已经没有这部分内容。} NO_MATCH {要改的文字已经不在了。} AMBIGUOUS_MATCH {这段文字出现了不止一次。} REJECTED {这里不能修改。} LIMIT {文档放不下这些内容。} FORMAT {文件保存不了这些内容。} VERSION {这由更新版本的应用写成，请先更新应用再编辑。} STOPPED {助手已被停止。} other {未能完成这次修改。}}"
   },
   "@jinshu.view.agent.changed": {
     "defaultMessage": "{name} 修改了 {count} 处"
@@ -1011,10 +1464,10 @@
     "defaultMessage": "{title} 进度"
   },
   "@jinshu.view.audio.rate": {
-    "defaultMessage": "切换音频倍速"
+    "defaultMessage": "切换播放速度"
   },
   "@jinshu.view.audio.transcript": {
-    "defaultMessage": "查看文字稿"
+    "defaultMessage": "文字稿"
   },
   "@jinshu.view.code.copy": {
     "defaultMessage": "复制"
@@ -1025,8 +1478,8 @@
   "@jinshu.view.details": {
     "defaultMessage": "详情"
   },
-  "@jinshu.view.extensionFailed": {
-    "defaultMessage": "扩展块渲染异常 ({type})"
+  "@jinshu.view.customBlockFailed": {
+    "defaultMessage": "无法显示此自定义块（{type}）"
   },
   "@jinshu.view.file.download": {
     "defaultMessage": "下载"
@@ -1041,7 +1494,7 @@
     "defaultMessage": "{count} 页"
   },
   "@jinshu.view.fromStart": {
-    "defaultMessage": "从头读"
+    "defaultMessage": "从头开始阅读"
   },
   "@jinshu.view.image.blocked": {
     "defaultMessage": "图片地址受安全策略拦截"
@@ -1055,11 +1508,14 @@
   "@jinshu.view.image.preview": {
     "defaultMessage": "图片预览"
   },
+  "@jinshu.view.image.undescribed": {
+    "defaultMessage": "图片无文字说明"
+  },
   "@jinshu.view.images": {
-    "defaultMessage": "文档图片浏览"
+    "defaultMessage": "文档中的图片"
   },
   "@jinshu.view.imagesOf": {
-    "defaultMessage": "{title} 图片浏览"
+    "defaultMessage": "《{title}》中的图片"
   },
   "@jinshu.view.media.buffering": {
     "defaultMessage": "缓冲中…"
@@ -1074,7 +1530,7 @@
     "defaultMessage": "继续阅读"
   },
   "@jinshu.view.resumeAt": {
-    "defaultMessage": "上次读到「{heading}」"
+    "defaultMessage": "上次读到“{heading}”"
   },
   "@jinshu.view.resumeHere": {
     "defaultMessage": "上次读到这里"
@@ -1084,9 +1540,6 @@
   },
   "@jinshu.view.task": {
     "defaultMessage": "任务项"
-  },
-  "@jinshu.view.unavailable": {
-    "defaultMessage": "文档暂不可用"
   },
   "@jinshu.view.video.blocked": {
     "defaultMessage": "视频地址受安全策略拦截"

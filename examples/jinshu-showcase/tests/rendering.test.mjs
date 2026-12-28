@@ -12,14 +12,14 @@ const desk = { sizeClass: 'regular', pointer: 'fine', language: 'zh-CN', viewpor
 const touch = { sizeClass: 'compact', pointer: 'coarse', language: 'zh-CN', viewport: { width: 393, height: 852 } };
 
 const editor = (doc, env = desk) =>
-  render(resolve(root, 'tests/editor-harness.page.tsx'), { env, data: { doc }, actions: { ops() {} } }, { root });
+  render(resolve(root, 'tests/editor-harness.page.tsx'), { env, data: { doc }, actions: { ops() {}, change() {} } }, { root });
 const reader = doc => render(resolve(root, 'tests/reader-harness.page.tsx'), { env: desk, data: { doc } }, { root });
 const labelled = (screen, label) => screen.queryAll(n => n.props.ariaLabel === label)[0];
 
 test('paragraph: the editor grows with its lines', async () => {
   const screen = await editor(createDocument({ blocks: [paragraph('Limits describe behaviour near a point', { id: 'p' })] }), touch);
-  screen.press(labelled(screen, '编辑块 p'));
-  assert.equal(labelled(screen, '编辑 paragraph').props.maxRows, 24, 'textarea auto-grows instead of collapsing to one row');
+  screen.press(labelled(screen, '编辑正文：Limits describe behaviour near a point'));
+  assert.equal(labelled(screen, '编辑正文').props.maxRows, 24, 'textarea auto-grows instead of collapsing to one row');
 });
 
 test('list: items keep inline formatting outside edit mode', async () => {
@@ -40,10 +40,10 @@ test('reader: code is syntax-highlighted in one selectable text', async () => {
   assert.equal(spans.length, 3, 'keyword, number and comment are coloured runs');
 });
 
-test('reader: selection survives long documents (budgeted, not switched off)', async () => {
+test('reader: a long document selects as one text', async () => {
   const blocks = Array.from({ length: 120 }, (_, i) => paragraph(`第 ${i + 1} 段`, { id: `p${i}` }));
   const screen = await reader(createDocument({ blocks }));
-  const selectable = screen.queryAll(n => n.tag === 'text' && n.props.userSelect === 'text');
-  assert.ok(selectable.length > 0, 'a 120-block document still has selectable text');
-  assert.ok(selectable.length <= 56, `stays within the page budget (${selectable.length})`);
+  const [root, ...others] = screen.queryAll(n => n.props.userSelect === 'text');
+  assert.ok(root, 'its text can be selected');
+  assert.equal(others.length, 0, 'set once, around every block');
 });

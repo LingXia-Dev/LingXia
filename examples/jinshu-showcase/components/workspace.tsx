@@ -10,10 +10,10 @@ import { Popover } from '@liulidesign/core/Popover';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { Split } from '@liulidesign/core/Split';
 import { TopBar } from '@liulidesign/core/TopBar';
-import type { DiffMode, JinshuDocument, OutlineItem } from '@liulidesign/jinshu/schema';
+import type { JinshuDiffMode, JinshuDocument } from '@liulidesign/jinshu/schema';
 import type { JinshuMissingReason } from '@liulidesign/jinshu/source';
 import { JinshuDiff } from '@liulidesign/jinshu/JinshuDiff';
-import { JinshuEditor, type JinshuEditorSaveStatus } from '@liulidesign/jinshu/JinshuEditor';
+import { JinshuEditor, type JinshuSaveStatus } from '@liulidesign/jinshu/JinshuEditor';
 import { Outline } from '@liulidesign/core/Outline';
 import { JinshuView, useJinshuNav, type JinshuChannelAction } from '@liulidesign/jinshu/JinshuView';
 import type { RunLog, ScenarioId, ShownFile } from '../shared/agent';
@@ -29,9 +29,8 @@ export interface WorkspaceProps {
   readonly mode: DocMode;
   readonly isCourse: boolean;
   readonly waiting: number;
-  readonly saveStatus: JinshuEditorSaveStatus;
+  readonly saveStatus: JinshuSaveStatus;
   readonly revision: number;
-  readonly outline: readonly OutlineItem[];
   readonly savedDoc: JinshuDocument | null;
   readonly draftDoc: JinshuDocument | null;
   readonly runs: readonly RunLog[];
@@ -59,7 +58,6 @@ export interface WorkspaceProps {
 }
 
 const CUSTOM_BLOCKS = { 'x-demo-quiz': QuizBlockView };
-const FILE_POLICY = { default: 'attachment', inline: 'never' } as const;
 const COURSE_MEDIA = { seek: 'played-only', maxRate: 1.5 } as const;
 
 /** One document, read, edited and compared in one place; the agent drill opens beside it on request. */
@@ -67,10 +65,11 @@ export function Workspace(props: WorkspaceProps) {
   const env = useEnv();
   const isWide = env.sizeClass === 'regular';
   const assistantOpen = useLocal(false);
-  const diffMode = useLocal<DiffMode>('smart');
+  const diffMode = useLocal<JinshuDiffMode>('smart');
   const dismissed = useLocal('');
   const latest = props.runs[props.runs.length - 1];
   const nav = useJinshuNav();
+  const outline = nav.outline();
   const outlineOpen = useLocal(false);
 
   const toolbar = (
@@ -97,7 +96,7 @@ export function Workspace(props: WorkspaceProps) {
             label="更多"
             alignment="end"
             items={[
-              ...(props.mode !== 'changes' && props.outline.length > 0
+              ...(props.mode !== 'changes' && outline.items.length > 0
                 ? [{ label: '目录', icon: 'list' as const, onClick: () => outlineOpen.set(true), 'data-testid': 'doc-outline' }]
                 : []),
               ...(props.docKey !== '' ? [{ label: '源文件', icon: 'file' as const, onClick: props.onShowFile, 'data-testid': 'doc-file' }] : []),
@@ -108,8 +107,8 @@ export function Workspace(props: WorkspaceProps) {
           </Menu>
         ) : (
         <view className="flex-row items-center gap-1">
-          {props.mode !== 'changes' && props.outline.length > 0 && (
-            <Popover title="目录" alignment="end" content={<Outline items={props.outline} value={nav.state.activeHeadingId} onChange={nav.scrollTo} titleHidden className="w-64" />}>
+          {props.mode !== 'changes' && outline.items.length > 0 && (
+            <Popover title="目录" alignment="end" content={<Outline {...outline} titleHidden className="w-64" />}>
               <IconButton label="目录" icon="list" data-testid="doc-outline" />
             </Popover>
           )}
@@ -144,11 +143,10 @@ export function Workspace(props: WorkspaceProps) {
         channel={props.syncDoc}
         docKey={props.docKey}
         nav={nav}
-        saveStatus={props.saveStatus}
         customBlocks={CUSTOM_BLOCKS}
         openAt={props.openAt}
         confirmLeave
-        fileActions={reopen}
+        recoveryActions={reopen}
         className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pt-6 pb-2' : 'px-4 pt-4 pb-2')}
       />
     ) : props.mode === 'changes' ? (
@@ -161,7 +159,7 @@ export function Workspace(props: WorkspaceProps) {
                 label="对比粒度"
                 size="sm"
                 value={diffMode.value}
-                onChange={v => diffMode.set(v as DiffMode)}
+                onChange={v => diffMode.set(v as JinshuDiffMode)}
                 items={[
                   { value: 'smart', label: '智能' },
                   { value: 'inline', label: '逐词' },
@@ -194,12 +192,11 @@ export function Workspace(props: WorkspaceProps) {
           channel={props.syncDoc}
           docKey={props.docKey}
           nav={nav}
-          filePolicy={FILE_POLICY}
           mediaPolicy={props.isCourse ? COURSE_MEDIA : undefined}
           customBlocks={CUSTOM_BLOCKS}
           hasUpdateHighlights
           openAt={props.openAt}
-          fileActions={reopen}
+          recoveryActions={reopen}
           className={cx('grow basis-0 min-h-0', isWide ? 'px-8 pb-6' : 'px-4 pb-6', props.waiting > 0 ? 'pt-2' : isWide ? 'pt-6' : 'pt-4')}
         />
       </view>
@@ -242,7 +239,7 @@ export function Workspace(props: WorkspaceProps) {
   // changes land in view. Phone: a sheet picks a task and steps aside, a strip reports it, and the log
   // opens again only on request, so the document is never covered while it changes.
   return (
-    <page className="bg-canvas">
+    <page>
       {toolbar}
       {fileNotice}
       {notes}
@@ -271,7 +268,7 @@ export function Workspace(props: WorkspaceProps) {
             <view style={{ height: Math.round(env.viewport.height * 0.7) }}>{panel}</view>
           </Dialog>
           <Dialog placement="bottom" open={outlineOpen.value} onOpenChange={open => outlineOpen.set(open)} label="目录">
-            <Outline items={props.outline} value={nav.state.activeHeadingId} onChange={id => { nav.scrollTo(id); outlineOpen.set(false); }} titleHidden />
+            <Outline {...outline} onChange={id => { nav.scrollTo(id); outlineOpen.set(false); }} titleHidden />
           </Dialog>
         </>
       )}

@@ -82,7 +82,7 @@ export interface DocRow {
   readonly blocks: number;
   readonly saveStatus: 'saved' | 'dirty' | 'saving' | 'conflict' | 'failed';
   readonly suggestions: number;
-  readonly saveWaiting: boolean;
+  readonly saveRequest: boolean;
   /** An agent changed it since the person last had it open. */
   readonly agentChanged: boolean;
   /** Share of the document read, 0–1, when it is tracked. */

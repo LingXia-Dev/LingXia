@@ -1,242 +1,250 @@
 # @liulidesign/jinshu
 
-Jinshu (锦书) is a block document that people and AI agents edit together: a JSON format with stable ids,
-a Logic-side source that owns the draft, saving, history and review, and GPU page components that read,
-edit and compare it. It follows `@liulidesign/core` in every convention: one import path per component,
-a recipe beside each, colors from the app's theme roles, words from a catalogue the app can override.
+Jinshu (锦书) is a block document that people and AI agents write together: a reader, an editor and a comparison for GPU
+pages, a source in Logic that keeps the draft, saves, undoes and has an agent's changes reviewed, and tools for agents.
 
-Scope: one person and their agents edit a draft held in one Logic process. Another device or person
-saving the same document meets a version conflict at save, resolved as mine, theirs or a copy; there is
-no real-time co-editing. Text is edited as shorthand (`**bold**`, `[text](#id)`) drawn styled while
-typing, because View text input is plain text: there is no rich-text field to type into.
+A document is stored as JSON in which every block has an id, or as a Markdown file that other programs open too. What Jinshu
+does not know in a Markdown file stays in the file.
 
-Status: preview. The schema and source are unit-tested in Node; each component has a reference page in
-`docs/`, and `jinshu-showcase` in the repository's examples is a document app built on it.
+One person and their agents write on one draft. When another device saves the same document, the person is asked which
+version stays; two people do not write at once. Status: preview.
 
-## What it needs
+- [Install](#install) · [A first page](#a-first-page) · [A saved document](#a-saved-document) · [A title bar](#a-title-bar) · [An agent](#an-agent)
+- By task: [stores and files](docs/stores.md) · [pictures and other files](docs/pictures.md) · [reading](docs/reading.md) · [agents](docs/agents.md) · [your own blocks](docs/blocks.md) · [text formats and the command line](docs/text.md) · [tests](docs/tests.md)
+- To look up: [the source](docs/source.md) · [the format](docs/format.md) · [JinshuEditor](docs/JinshuEditor.md) · [JinshuView](docs/JinshuView.md) · [JinshuDiff](docs/JinshuDiff.md)
 
-- A GPU View lxapp with `@lingxia/view` and `@liulidesign/core`.
-- The document lives in Logic. Pages only render it and send edits back over a channel, so several pages
-  can show one document and stay in step.
+## Install
 
-## Use
-
-In Logic, keep one source per document key; pages bind to it and serve it to their components:
-
-```ts
-import { definePage, lx } from '@lingxia/logic';
-import { createJinshuSources, emptyJinshuPageState } from '@liulidesign/jinshu/source';
-
-// One source per key for as long as Logic runs; pages and agent tools share it. Opening one restores
-// an unsaved draft, else calls `load`. `null` for a key the app does not know.
-export const documents = createJinshuSources(key => ({
-  load: () => api.load(key),                                     // { doc, version }
-  save: ({ doc, text, baseVersion }) => api.save(key, doc, baseVersion),  // { status: 'saved', version }, or 'conflict' / 'failed'
-  storage: lx.storage,                                           // unsaved drafts survive a crash
-}));
-
-export default definePage({
-  data: { doc: emptyJinshuPageState() },
-  setup(page) {
-    // Keeps `data.doc` (title, saveStatus, waiting, canUndo…) current while the page shows the document;
-    // hiding or leaving the page saves an auto-saving draft.
-    const shown = documents.bind(page, (d, doc) => void (d.doc = doc));
-    return {
-      onLoad: query => void shown.show(query.doc),
-      actions: { syncDoc: documents.serve },                     // an unknown key closes with E_NOT_FOUND
-    };
-  },
-});
+```sh
+npm install @liulidesign/jinshu @liulidesign/core
 ```
 
-In the page, give the channel to a reader or an editor:
-
-```tsx
-import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
-
-export function render({ actions }) {
-  return (
-    <page>
-      <JinshuEditor channel={actions.syncDoc} docKey="lesson-42" />
-    </page>
-  );
-}
-```
-
-The editor hears where saving stands over the channel, so its Save button, saved mark and leave guard
-need no props; `data.doc` is for the page's own chrome. `JinshuView` reads the same channel, or takes a
-`doc` directly when nothing edits it. Give the sources a `progress` store (`{ load(key), save(key,
-progress) }`) and a reader on the channel resumes where the person stopped and reports what was read,
-with no page wiring.
+It needs a GPU View lxapp with `@lingxia/view` and `@lingxia/logic`.
 
 <!-- components:start -->
 3 components, each at its own import path, and all of their exports from `@liulidesign/jinshu`:
 
 | Import | Exports | What it is |
 | --- | --- | --- |
-| `@liulidesign/jinshu/JinshuView` | JinshuProvider, useJinshuNav, extractOutline, JinshuView | A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations |
-| `@liulidesign/jinshu/JinshuEditor` | JinshuEditor | A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks |
+| `@liulidesign/jinshu/JinshuView` | JinshuProvider, useJinshuNav, JinshuView | A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations |
+| `@liulidesign/jinshu/JinshuEditor` | useJinshuNav, JinshuProvider, JinshuEditor | A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks |
 | `@liulidesign/jinshu/JinshuDiff` | JinshuDiff | What changed between two versions of a Jinshu document, block by block, with words struck and inserted |
 <!-- components:end -->
 
-| Import | What it is |
-| --- | --- |
-| `@liulidesign/jinshu/schema` | The format: types, builders (`paragraph`, `heading`, `table`…), `checkDocument`, `applyOps`, markup, diff, `defineBlock` |
-| `@liulidesign/jinshu/source` | Logic side: `createJinshuSources`, `createJinshuTools` |
+`@liulidesign/jinshu/schema` is the format, for pages and Logic: types, `createDocument` with `paragraph`, `heading` and a function for every
+other block, `applyOps`, `markdownToDocument`, `diffDocuments`, `defineBlock`. `@liulidesign/jinshu/source` is for Logic only:
+`createJinshuSources`, `createJinshuTools`; a page imports nothing but types from it.
 
-These two have only their own paths, not the root: `source` runs in Logic, never in a page, and
-`schema`'s builders (`list`, `table`, `image`…) read as components beside them.
+## A first page
 
-The reference for each component is in `docs/<Name>.md` and the format in `docs/format.md`, both
-generated, with `catalog.json` holding the components for agents. `docs/design.md` explains the rules
-behind them.
+A page alone is enough for a document nobody keeps:
 
-## The format
+```tsx
+// pages/note/index.tsx
+import { useLocal } from '@lingxia/view';
+import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
+import { createDocument, paragraph, type JinshuDocument } from '@liulidesign/jinshu/schema';
 
-A document is a list of typed blocks: paragraph, heading, quote, callout, details, list, code, math,
-table, columns, divider, image, video, audio, file, and custom `x-<scope>-<name>` blocks. Text is a
-list of flat runs whose marks are keys (`{ text, bold: true, link }`), never a nested tree.
+const blank = createDocument({ blocks: [paragraph('')] });
 
-- Every block, list item, table row, column and inline atom has an id, so an edit, a link, a comment or
-  a reading position points at content that moves without breaking.
-- Agents see the document as Jinshu Markup, an XML subset that reads like the document itself, ids
-  included, and converts to and from the JSON without loss.
-- A key the format does not list is an error, and so is a document from a newer format version.
-- `loadDocument` reads a stored document: it normalizes it and gives a bad or repeated id a new one, the
-  same on every load. There is no migration step: custom blocks and atoms carry no upgrade hook.
-
-`docs/format.md` lists every field, its type, default and allowed values.
-
-## Markdown or JSON
-
-`format` picks the file a document is stored as. `json` (the default) holds every block and mark;
-`markdown` holds what ordinary Markdown can say, for files people also open elsewhere.
-
-```ts
-createJinshuSources(key => ({
-  format: 'markdown',
-  defaultText: '# Notes\n\nFirst line.\n',
-  load: () => api.load(key),                                  // { text, version } or { doc, version }
-  save: ({ text, baseVersion }) => api.save(key, text, baseVersion),
-}));
+export function render() {
+  const note = useLocal<JinshuDocument>(blank);
+  return (
+    <page>
+      <JinshuEditor doc={note.value} onChange={next => note.set(next)} scrollable className="grow basis-0 min-h-0" />
+    </page>
+  );
+}
 ```
 
-- `save` receives the file text (`text`) beside the document; `source.file()` returns the same
-  text without saving. A Markdown file keeps the bytes of every block that did not change.
-- In a Markdown document, edits outside the profile are refused with `FORMAT`, and the editor offers
-  only what fits. The profile is the Markdown section of `docs/format.md`.
-- Markdown has no ids: they are derived on each read, kept for blocks that did not change. An id of
-  a block whose text changed outside Jinshu is new, so a link, comment or reading position on it is lost.
+`onChange` tells the document after each edit, and the page gives it back. Pass `scrollable`, with a height to fill,
+where the document is what the page is for; leave it out for one that scrolls with other content. `<JinshuView doc={…} />` shows one to read.
 
-## Command line
+## A saved document
 
-The package ships a `jinshu` command for scripts and CI, running the same schema code. The format
-follows the extension: `.md` Markdown, `.json` Jinshu JSON, `.xml` Jinshu Markup.
-
-```sh
-npx @liulidesign/jinshu check lesson.md           # problems with code and id; exit 1 on an error
-npx @liulidesign/jinshu check doc.json --profile markdown   # also what Markdown cannot hold
-npx @liulidesign/jinshu outline lesson.md
-npx @liulidesign/jinshu diff old.json new.json    # block by block, words included; exit 1 when they differ
-npx @liulidesign/jinshu apply lesson.md ops.json --write    # one atomic batch; `-` reads ops from stdin
-```
-
-`apply` takes a JSON array of ops (or `{ "ops": [...] }`), prints the result in the file's format, or
-writes it with `--write` or `-o <file>` (another extension converts). A batch with any failing op
-changes nothing and exits 1; a Markdown file keeps the bytes of every block the ops did not touch.
-Every command takes `--json`; exit code 2 is a usage or I/O error. It needs Node 22.15 or later and no
-build step: the command loads the TypeScript source as it ships.
-
-## Edits, history and review
-
-Every change is an operation batch (`insert`, `replace`, `edit`, `update`, `move`, `delete`, table row
-and column ops, text and mark ops), applied atomically and recorded with its origin: a person, an agent,
-or the app. A batch that fails validation changes nothing and returns its problems.
-
-- **Who acts**: the source's own methods act as the person (`undo`, `redo`, `review`, `save`);
-  `source.agent(origin)` is a handle an agent acts through (`read`, `apply`, `stream`, `undo`,
-  `requestSave`), so its edits carry its origin and its undo reaches only its own.
-- **Undo** goes by batch and by origin, so a person can undo an agent's change without losing their own.
-- **Suggestions**: an agent edit in `suggest` mode waits for review in place, accepted or rejected
-  one at a time or all at once. An agent edit to the block a person is editing becomes a suggestion
-  on its own, as do rewrites and edits that delete more than 30% of the document.
-- **Saving**: `saveMode` is `manual` or `auto`; `agentSave` decides whether an agent may save
-  (`allow`), must ask (`confirm`), or may not (`deny`). A version conflict is resolved as mine, theirs
-  or a copy.
-- **Streaming**: `source.agent(origin).stream()` writes blocks as an agent produces them; aborting keeps
-  what arrived as a suggestion.
-
-## Agents
-
-`createJinshuTools({ documents })` returns five agent tools with fixed names and parameters, the
-same in every app: `jinshu_list`, `jinshu_read`, `jinshu_edit`, `jinshu_undo`, `jinshu_save`. Jinshu
-provides the capability; the host app connects it to whatever runs its agent. Each is a `JinshuTool`
-(name, summary, description, input schema, effect, `run`): the host offers them to the model, asks the
-person first when `effect` says so, and runs a call with the caller's identity from its own session:
+A document that is saved, or that an agent works on, lives in Logic: a source owns the one draft of it, and a channel connects a
+page to that draft. The app says where each key is stored; which documents there are is the app's own list. Put all sources in one
+file, which pages and agents share:
 
 ```ts
-export const tools = createJinshuTools({
-  documents,                                                    // the sources pages use
-  list: query => api.search(query),                             // [{ key, title }]
-  pageOf: key => `pages/lesson?id=${key}`,                      // optional: where a person opens it
-  registry,                                                     // optional: your custom blocks
-});
+// logic/documents.ts
+import { lx } from '@lingxia/logic';
+import { createJinshuSources } from '@liulidesign/jinshu/source';
 
-// In the host's agent integration, for a call the model made:
-const tool = tools.find(t => t.name === name);
-const result = await tool.run(args, { caller, conversation, agent, approved, language, signal });
-```
+const urlOf = (key: string) => `https://api.example.com/documents/${encodeURIComponent(key)}`;
 
-`jinshu_read` returns markup with ids, optionally just the outline, a range, a search, or what changed
-since a revision; `jinshu_edit` needs the revision it read (`base`) and returns problems instead of
-throwing.
+// Without a version nobody would notice that two devices save over each other.
+function versionOf(answer: Response): string {
+  const tag = answer.headers.get('etag');
+  if (!tag) throw new Error('The server must send an ETag with a document.');
+  return tag;
+}
 
-## Images, video, audio and files
-
-The app decides where media comes from: a course library, the photo picker, a recorder, a cloud drive.
-Without a `media` adapter the editor offers no media entries.
-
-```ts
-createJinshuSources(key => ({
-  load: () => api.load(key),
-  media: {
-    async pick({ kind }) {
-      const res = await lx.pick.media({ kinds: [kind], limit: 1 });
-      return res.status === 'ok' ? { file: res.files[0] } : null;     // or { src, width, height } from your library
-    },
-    async upload(file, onProgress) {                                   // optional; without it the local path is kept
-      return api.upload(file.path, onProgress);                        // { src, width, height, … }
-    },
+export const documents = createJinshuSources(key => ({
+  async load() {
+    const answer = await fetch(urlOf(key));
+    if (answer.status === 404) return { text: '', version: '' }; // a new document; null says that there is none
+    if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+    return { text: await answer.text(), version: versionOf(answer) };
   },
+  // `text` is the whole file, and `baseVersion` the version it goes over.
+  async save({ text, baseVersion }) {
+    const answer = await fetch(urlOf(key), { method: 'PUT', body: text, headers: baseVersion ? { 'if-match': baseVersion } : { 'if-none-match': '*' } });
+    if (answer.status === 412) return { status: 'conflict' };
+    if (answer.status === 507) return { status: 'failed', error: 'HTTP 507', notice: 'Your storage is full' };
+    if (!answer.ok) return { status: 'failed', error: `HTTP ${answer.status}` };
+    return { status: 'saved', version: versionOf(answer) };
+  },
+  storage: lx.storage, // keeps what is not saved on the device, within a second
+  saveMode: 'auto', // without this only the Save button and `source.save()` save
 }));
 ```
 
-The block shows the local file at once and the upload's progress, then switches to the uploaded `src`.
+`text` is JSON here; with `format: 'markdown'` beside these options it is a [Markdown file](docs/stores.md#markdown-or-json).
 
-## Custom blocks
+**A key names one document of one person**, for good: the draft on the device is found by it. Where people sign in and out, put the
+person in it, such as `${userId}/plan`, or the next one finds the draft of the last.
 
 ```ts
-import { createRegistry, defineBlock } from '@liulidesign/jinshu/schema';
+// pages/write/index.ts
+import { definePage } from '@lingxia/logic';
+import { documents } from '../../logic/documents';
 
-const quiz = defineBlock<{ question: string; options: string[]; answerIndex: number }>({
-  type: 'x-school-quiz',
-  version: 1,
-  attributesSchema: { type: 'object', required: ['question', 'options', 'answerIndex'], properties: { /* … */ } },
-  content: 'none',
-  aiDescription: 'A single-choice question with one correct answer.',
-  fallbackText: attributes => attributes.question,
-});
-
-createJinshuSources(key => ({ load: () => api.load(key), registry: createRegistry({ blocks: [quiz] }) }));
+export default definePage({ actions: { syncDoc: documents.serve } });
 ```
 
-Render it with `customBlocks={{ 'x-school-quiz': QuizView }}` on `JinshuView` and `JinshuEditor`. The
-agent tools describe it to the model from `aiDescription` and its schema. A reader without the renderer
-shows `fallbackText`.
+```tsx
+// pages/write/index.tsx
+import { useView } from '@lingxia/view';
+import { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';
+import type page from './index';
 
-## Conventions, beyond core's
+export function render() {
+  const { actions } = useView<typeof page>();
+  return (
+    <page>
+      <JinshuEditor channel={actions.syncDoc} docKey="plan" scrollable className="grow basis-0 min-h-0" />
+    </page>
+  );
+}
+```
 
-- The document is data: the app formats nothing into it, and nothing in it depends on the platform.
-- Every edit has an origin; agents never write around the source.
-- The reader keeps a person's place: a block that did not change keeps its playback position, open
-  state and scroll offset when an update arrives.
+`JinshuView` takes the same `channel` and `docKey`; one `<JinshuProvider channel={actions.syncDoc}>` around several readers and editors
+gives it to all of them. The editor asks the person all that has to be asked: which version
+stays after a conflict, what becomes of a draft from before a crash, whether to take an agent's change. After a crash all is there that `unsaved` said is `on-device`. For a file or the device, one function gives all the options: [stores and files](docs/stores.md).
+
+In Logic, `await documents.open(key)` gives the source itself. It is null when there is no such document, and rejects when `load` failed; `documents.peek(key)` gives it only if it is open already.
+
+```ts
+// logic/today.ts
+import { paragraph } from '@liulidesign/jinshu/schema';
+import type { EditResult } from '@liulidesign/jinshu/source';
+import { documents } from './documents';
+
+/** Puts the date at the end. The result says whether it is in, or why not; `source.undo(result.batchId)` takes just that back. */
+export async function addDate(key: string): Promise<EditResult | null> {
+  const source = await documents.open(key);
+  // By the person, whose button it is: their Undo takes it back too. Without `by` it is the app's.
+  return source && source.apply([{ op: 'insert', at: { end: 'doc' }, blocks: [paragraph(new Date().toDateString())] }], { by: 'person' });
+}
+```
+
+## A title bar
+
+`documents.bind(page, write)` keeps a page's data up to date with how its document stands. It also has the source look at the store
+again whenever the page is shown again and whenever its window has the focus again.
+
+```ts
+// pages/plan/index.ts
+import { definePage, type } from '@lingxia/logic';
+import { emptyJinshuPageState } from '@liulidesign/jinshu/source';
+import { documents } from '../../logic/documents';
+
+export default definePage({
+  params: type<{ key: string }>(),
+  data: { doc: emptyJinshuPageState() },
+  setup(page) {
+    const shown = documents.bind(page, (data, state) => {
+      data.doc = state;
+    });
+    return {
+      async onLoad({ key }) {
+        await shown.show(key); // null, and `status` says why, when it cannot be shown
+      },
+      actions: { syncDoc: documents.serve },
+    };
+  },
+});
+```
+
+```tsx
+// pages/plan/index.tsx
+import { useView } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
+import { JinshuEditor, useJinshuNav } from '@liulidesign/jinshu/JinshuEditor';
+import type page from './index';
+
+const words = { saved: 'Saved', dirty: 'Not saved yet', saving: 'Saving', conflict: 'Changed elsewhere', failed: 'Not saved' } as const;
+
+export function render() {
+  const { data: { doc }, actions } = useView<typeof page>();
+  const nav = useJinshuNav();
+  return (
+    <page>
+      <view className="flex-row items-center gap-2 p-3">
+        <text className="text-body">{doc.title || 'Plan'}</text>
+        <text className="text-footnote text-muted">{doc.saveNotice ?? (doc.status === 'ready' ? words[doc.saveStatus] : doc.status)}</text>
+        {doc.waitingCount > 0 && <text className="text-footnote">{`${doc.waitingCount} to answer`}</text>}
+        <Button label="Undo" variant="ghost" disabled={!nav.state.canUndo} onClick={() => nav.undo()} />
+        <Button label="Redo" variant="ghost" disabled={!nav.state.canRedo} onClick={() => nav.redo()} />
+      </view>
+      {doc.key !== '' && <JinshuEditor nav={nav} hasUndo={false} channel={actions.syncDoc} docKey={doc.key} scrollable className="grow basis-0 min-h-0" />}
+    </page>
+  );
+}
+```
+
+Before the app closes, one call saves every open document, those with `saveMode: 'manual'` too, and says which would still lose something:
+
+```ts
+// logic/closing.ts
+import { documents } from './documents';
+
+/** Whether the app may close. What could not be saved but is on the device is there again next time, so nobody is asked about it. */
+export async function mayClose(ask: (question: string) => Promise<boolean>): Promise<boolean> {
+  const result = await documents.saveAll();
+  return result.status === 'safe' || ask(`Part of ${result.keys.join(', ')} is not saved. Close all the same?`);
+}
+```
+
+It answers within half a minute, however slow a store is. A guard that must answer at once reads `documents.unsaved`: only
+`'in-memory'` means that something would be lost. The editor asks by itself before its page is left.
+
+## An agent
+
+An agent reads the document, proposes a change, and hears what the person decided:
+
+```ts
+// logic/ada.ts
+import type { JinshuOp } from '@liulidesign/jinshu/schema';
+import { documents } from './documents';
+
+/** Whatever thinks: it gets the document as markup with ids, and gives ops, such as `{ op: 'edit', id: 'intro', find: 'was', replace: 'were' }`. */
+export type Think = (markup: string) => Promise<readonly JinshuOp[]>;
+
+export async function propose(key: string, think: Think, note: string): Promise<string> {
+  const ada = (await documents.open(key))?.agent({ id: 'ada', label: 'Ada' });
+  if (!ada) return 'There is no such document.';
+  const ops = await think(ada.read().markup); // the person may write on meanwhile
+  const result = ada.apply(ops, { note });
+  if (result.status === 'refused') return `Not done: ${result.problems.map(({ message }) => message).join(' ')}`;
+  if (result.status !== 'suggested') return 'It is like that already.';
+  // In the document the person now sees the change and the note, and accepts or rejects it.
+  const review = await ada.waitForReview(result.suggestionId);
+  if (review.outcome === 'accepted-in-part') return `The person took it without ${review.unacceptedIds.join(', ')}.`;
+  return review.outcome === 'accepted' ? 'The person took it.' : `Nothing came of it: ${review.outcome}.`;
+}
+```
+
+What the person changed since the agent read it is never written over: the edit is `refused` as `changed-since`, and the agent
+reads again. For a model with tools, `createJinshuTools` has them ready: [agents](docs/agents.md).

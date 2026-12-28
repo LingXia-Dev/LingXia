@@ -11,7 +11,7 @@
       "status": "preview",
       "since": "2026-11-24",
       "summary": "What changed between two versions of a Jinshu document, block by block, with words struck and inserted",
-      "description": "JinshuDiff compares two versions of a document and shows what changed: blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.",
+      "description": "JinshuDiff compares two versions of a document and shows what changed: a changed title first, then blocks added, removed, moved and modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy to read word by word; `mode` chooses.",
       "keywords": [
         "diff",
         "compare",
@@ -25,25 +25,25 @@
       "props": [
         {
           "name": "before",
-          "type": "JinshuDocument",
+          "type": "JinshuDocument | null",
           "required": false,
           "description": "The earlier document."
         },
         {
           "name": "after",
-          "type": "JinshuDocument",
+          "type": "JinshuDocument | null",
           "required": false,
           "description": "The later document."
         },
         {
           "name": "diff",
-          "type": "DocumentDiff",
+          "type": "DocumentDiff | null",
           "required": false,
-          "description": "A diff computed in Logic with `diffDocuments`, in place of `before` and `after`; for a long document."
+          "description": "A diff made in Logic with `diffDocuments`, for a long document."
         },
         {
           "name": "mode",
-          "type": "DiffMode",
+          "type": "JinshuDiffMode",
           "required": false,
           "description": "`smart` shows words for a light edit and the whole block for a heavy one; `inline` always words; `block` always whole blocks.",
           "values": [
@@ -52,6 +52,13 @@
             "block"
           ],
           "default": "'smart'"
+        },
+        {
+          "name": "labels",
+          "type": "JinshuDiffLabels",
+          "required": false,
+          "description": "What the two versions are called over a block shown as it was and as it is, such as their dates.",
+          "default": "\"Before\" and \"After\""
         },
         {
           "name": "className",
@@ -67,7 +74,17 @@
         }
       ],
       "otherProps": {},
-      "choices": [],
+      "choices": [
+        [
+          [
+            "before",
+            "after"
+          ],
+          [
+            "diff"
+          ]
+        ]
+      ],
       "parts": {
         "root": "view",
         "summary": "view",
@@ -78,19 +95,18 @@
         "entries": "view",
         "expand": "button",
         "expandText": "text",
-        "unchanged": "view",
+        "near": "text",
         "unchangedBlock": "view",
         "change": "view",
         "changeHeader": "view",
-        "blockId": "text",
+        "changeKind": "text",
         "removedBlock": "view",
         "words": "text",
         "sides": "view",
         "side": "view",
         "sideLabel": "text",
         "attributes": "view",
-        "attribute": "text",
-        "empty": "text"
+        "attribute": "text"
       },
       "accessibility": {
         "pattern": null,
@@ -162,6 +178,7 @@
         ],
         "notes": [
           "Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.",
+          "A changed title is read with its whole old and new text.",
           "Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.",
           "The stepper's buttons are named Previous and Next, and the position is read beside them."
         ]
@@ -190,7 +207,7 @@
       ],
       "gaps": [],
       "limits": [
-        "Inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.",
+        "In a block, inserted words are told apart by their tint alone; a screen reader reads the block's new text without marking them.",
         "It compares two versions; it does not merge them or accept a change."
       ],
       "theming": {
@@ -260,13 +277,15 @@
       "name": "JinshuEditor",
       "import": "@liulidesign/jinshu/JinshuEditor",
       "exports": [
+        "useJinshuNav",
+        "JinshuProvider",
         "JinshuEditor"
       ],
       "category": "documents",
       "status": "preview",
       "since": "2026-11-24",
       "summary": "A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks",
-      "description": "JinshuEditor edits a Jinshu document where it is read: each block keeps the reader's geometry, so moving between reading and editing does not jump. Text blocks edit in place; tables, code, folds, callouts, columns and media have their own editors, and `/` inserts any block. On a live `channel` the source keeps the history, the save state and the review: an agent's change is marked at each block it touched, with a bar to view or undo that batch; its suggestions and save requests wait in one queue; and an agent at work shows a mark the person can stop. A paste from a web page, a word processor or Markdown keeps its headings, lists, links and marks, and in a Markdown document (`format`) the menus offer only what Markdown holds. Source mode edits the whole document as Markdown text and applies only the changed blocks, in one undo step.",
+      "description": "JinshuEditor edits a Jinshu document where it is read: each block keeps the reader's geometry, so moving between reading and editing does not jump. Text blocks edit in place; tables, code, folds, callouts, columns and media have their own editors, and `/` inserts any block. On one of the app's sources (`docKey`) the source keeps the history, the save state and the review: an agent's change is marked at each block it touched, with a bar to view or undo that batch; its suggestions and save requests wait in one queue; and an agent at work shows a mark the person can stop. A paste from a web page, a word processor or Markdown keeps its headings, lists, links and marks, and in a Markdown document (`format`) the menus offer only what Markdown holds. Source mode edits the whole document as Markdown text and applies only the changed blocks, in one undo step.",
       "keywords": [
         "editor",
         "document editor",
@@ -280,28 +299,88 @@
       ],
       "props": [
         {
-          "name": "channel",
-          "type": "JinshuChannelAction",
+          "name": "doc",
+          "type": "JinshuDocument | null",
           "required": false,
-          "description": "The page's `syncDoc` action, which Logic answers with `source.serve`: edits, history, saving, the review queue and agent changes all go through the source."
+          "description": "A document the page holds; null while it is not here yet, as `useRead`'s `value` is. When it cannot be read, the page says so in the editor's place. A block whose id is missing, malformed or taken twice gets one."
+        },
+        {
+          "name": "format",
+          "type": "JinshuFormat",
+          "required": false,
+          "description": "The file format the document is stored as. In `markdown` the editor offers only what Markdown holds.",
+          "values": [
+            "json",
+            "markdown"
+          ],
+          "default": "'json'"
+        },
+        {
+          "name": "filePolicy",
+          "type": "FilePolicy",
+          "required": false,
+          "description": "Whether files may show inline or only as attachments. A source has this in its own options."
         },
         {
           "name": "docKey",
           "type": "string",
           "required": false,
-          "description": "Which document `channel` serves."
+          "description": "Which document of the app's sources to edit."
         },
         {
-          "name": "doc",
-          "type": "JinshuDocument",
+          "name": "channel",
+          "type": "JinshuChannelAction",
           "required": false,
-          "description": "The document, held by the page, when there is no `channel`; each edit comes back through `onOps`."
+          "description": "The page's `syncDoc` action, which Logic answers with `documents.serve`: edits, history, saving, the review queue and agent changes all go through the source. Defaults to the one of a `JinshuProvider` around it."
+        },
+        {
+          "name": "recoveryActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's own buttons beside why the document cannot be shown, or that its stored file is gone: Open again."
+        },
+        {
+          "name": "appAsks",
+          "type": "readonly (\"conflict\" | \"would-drop\" | \"displaced-words\" | \"aside-draft\" | \"restored-draft\" | \"failed-upload\" | \"save-request\" | \"suggestion\")[]",
+          "required": false,
+          "description": "What waits for the person that the page asks itself, from the source's `state.waiting`: the editor then does not. The save mark still says that something waits. None by default."
+        },
+        {
+          "name": "registry",
+          "type": "JinshuRegistry",
+          "required": false,
+          "description": "The registry of block and inline definitions returned by `createRegistry`. With `docKey`, pass it to the source."
+        },
+        {
+          "name": "onChange",
+          "type": "((doc: JinshuDocument) => void)",
+          "required": false,
+          "description": "The document after each edit, for the page to pass back as `doc`."
         },
         {
           "name": "onOps",
           "type": "((ops: readonly AnyJinshuOp[]) => void)",
           "required": false,
-          "description": "The ops of each edit to `doc`, for the page to apply with `applyOps`."
+          "description": "The same edit as ops, for a page that sends on only what changed. Told right before `onChange`."
+        },
+        {
+          "name": "saveAction",
+          "type": "(() => void | Promise<unknown>)",
+          "required": false,
+          "description": "Saves the document: the toolbar's Save, Mod+S and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it the page saves on its own."
+        },
+        {
+          "name": "saveStatus",
+          "type": "JinshuSaveStatus",
+          "required": false,
+          "description": "Where saving stands: anything but `saved` is an unsaved change, which leaving asks about and, with `saveAction`, the toolbar shows with Save or Retry. Without it leaving asks only about what is still in a field.",
+          "values": [
+            "conflict",
+            "saved",
+            "dirty",
+            "saving",
+            "failed"
+          ]
         },
         {
           "name": "readOnly",
@@ -314,12 +393,19 @@
           "name": "tools",
           "type": "readonly JinshuEditorTool[]",
           "required": false,
-          "description": "The utilities in the bottom bar. Review, agent marks and save state always show when they occur.",
-          "default": "['find', 'history'], with 'source' for a Markdown document"
+          "description": "What the bottom bar offers: `find`, find and replace (also Mod+F); `history`, Undo, Redo and the changes with an undo for each; `markdown`, the document as Markdown text; `word-count`, its length, not on a phone. Without `history` the page has its own Undo and Redo, and the keys go on working. Review, agent marks and save state show whatever is given.",
+          "default": "['find', 'history'], with 'markdown' for a Markdown document"
         },
         {
-          "name": "toolbar",
-          "type": "JinshuEditorToolbar",
+          "name": "hasUndo",
+          "type": "boolean",
+          "required": false,
+          "description": "Whether the bar shows Undo and Redo. False for an app with buttons of its own: they call `nav.undo()` and `nav.redo()`. The keys work either way.",
+          "default": "true"
+        },
+        {
+          "name": "toolbarPosition",
+          "type": "JinshuEditorToolbarPosition",
           "required": false,
           "description": "`sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `static` lets them scroll with the document.",
           "values": [
@@ -346,51 +432,26 @@
           "name": "toolbarActions",
           "type": "Child",
           "required": false,
-          "description": "Extra quiet action(s) beside the status controls at the end of the bottom bar."
-        },
-        {
-          "name": "fileActions",
-          "type": "Child",
-          "required": false,
-          "description": "The app's action(s) where the stored file is missing or unreachable, e.g. opening it again: in the notice, or in place of a document that could not load. Save as joins the notice's while changes are unsaved."
+          "description": "The app's own buttons at the end of the bottom bar: Share, Export. Small ghost `IconButton`s sit best."
         },
         {
           "name": "onAskAgent",
           "type": "((blockIds: readonly string[]) => void)",
           "required": false,
-          "description": "Hands blocks to the app's agent as context; offered in each block's menu when set."
+          "description": "Hands blocks, or list items selected together, to the app's agent as context by their ids; offered in each block's menu when set."
         },
         {
           "name": "confirmLeave",
           "type": "boolean",
           "required": false,
-          "description": "Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes.",
+          "description": "Confirm before leaving (`useConfirmLeave`) while there are unsaved changes, saying whether they are kept on this device. An auto-saving document whose draft is kept does not ask.",
           "default": "true"
-        },
-        {
-          "name": "saveStatus",
-          "type": "JinshuEditorSaveStatus",
-          "required": false,
-          "description": "Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up.",
-          "values": [
-            "saved",
-            "dirty",
-            "saving",
-            "conflict",
-            "failed"
-          ]
-        },
-        {
-          "name": "saveAction",
-          "type": "(() => void | Promise<unknown>)",
-          "required": false,
-          "description": "Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered."
         },
         {
           "name": "nav",
           "type": "JinshuNavHandle",
           "required": false,
-          "description": "From `useJinshuNav()`, shared with an `Outline` that lists its headings. Without `scrollable`, give `nav.onVisibleChange` to the `<scroll>` holding the editor; either way an agent change's View hides while the change is on screen."
+          "description": "From `useJinshuNav()`, shared with an `Outline` (`{...nav.outline()}`) that lists its headings. Without `scrollable`, give `nav.onVisibleChange` to the `<scroll>` holding the editor; either way an agent change's View hides while the change is on screen."
         },
         {
           "name": "scrollable",
@@ -406,38 +467,22 @@
           "description": "A top-level block to open at, once: where an agent's change landed (a tool result's `page`)."
         },
         {
-          "name": "format",
-          "type": "JinshuFormat",
-          "required": false,
-          "description": "The document's file format; on a live `channel` the source's. In `markdown` the editor offers only what Markdown holds.",
-          "values": [
-            "json",
-            "markdown"
-          ]
-        },
-        {
-          "name": "filePolicy",
-          "type": "FilePolicy",
-          "required": false,
-          "description": "As on JinshuView."
-        },
-        {
           "name": "mediaPolicy",
           "type": "MediaPolicy",
           "required": false,
-          "description": "As on JinshuView."
+          "description": "How media may be scrubbed (`any`, `played-only`, `none`) and the fastest rate offered."
         },
         {
           "name": "resolveSrc",
           "type": "((src: string) => string)",
           "required": false,
-          "description": "As on JinshuView."
+          "description": "Turns a block's `src` into what the page loads: a signed URL, a custom scheme."
         },
         {
           "name": "customBlocks",
-          "type": "Readonly<Record<string, CustomBlockRenderer>>",
+          "type": "Readonly<Record<string, CustomBlockRenderer | CustomBlockView<BlockSpec<Record<string, unknown>>>>>",
           "required": false,
-          "description": "Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attributes."
+          "description": "The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`, where `insert` offers it in the insert menus. They edit through their attributes."
         },
         {
           "name": "customInlines",
@@ -449,13 +494,13 @@
           "name": "onLinkClick",
           "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "As on JinshuView."
+          "description": "Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere."
         },
         {
           "name": "onFileClick",
-          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuEditorFileAction; }) => void)",
+          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuFileAction; }) => void)",
           "required": false,
-          "description": "As on JinshuView."
+          "description": "Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it (`lx.openFile`) or saves it. Without it a file has no such buttons."
         },
         {
           "name": "className",
@@ -471,7 +516,21 @@
         }
       ],
       "otherProps": {},
-      "choices": [],
+      "choices": [
+        [
+          [
+            "doc",
+            "format",
+            "filePolicy"
+          ],
+          [
+            "docKey",
+            "channel",
+            "recoveryActions",
+            "appAsks"
+          ]
+        ]
+      ],
       "parts": {
         "root": "view",
         "scroll": "scroll",
@@ -479,6 +538,7 @@
         "footer": "view",
         "footerInner": "view",
         "toolbar": "view",
+        "findBar": "view",
         "toolbarScroll": "scroll",
         "toolbarRow": "view",
         "toolbarEnd": "view",
@@ -488,7 +548,6 @@
         "wordCount": "text",
         "link": "view",
         "math": "view",
-        "findBar": "view",
         "agentBar": "view",
         "activity": "view",
         "queue": "view",
@@ -509,6 +568,7 @@
         "textBlock": "view",
         "objectBlock": "view",
         "selectionBar": "view",
+        "pickBar": "view",
         "bubbleBar": "view",
         "suggestions": "view",
         "suggestion": "view",
@@ -525,15 +585,39 @@
         "keyboard": [
           {
             "keys": "Enter in a text block",
-            "effect": "ends it and starts a new paragraph below; in an empty list item, leaves the list"
+            "effect": "ends it and starts a new paragraph below; in a list item, starts the next, taking the items nested under it unless at its end; in an empty one, leaves the list"
           },
           {
             "keys": "Arrow up and down in a text block",
-            "effect": "move to the text block above or below; in the `/` menu, move through its choices"
+            "effect": "move to the text block above or below, and below the last block to a new line; in the `/` menu, move through its choices; after other words on the line Enter takes one only once an arrow or its name has chosen it"
           },
           {
             "keys": "Escape",
-            "effect": "leaves the field, keeping the edit; in the `/` menu, closes it"
+            "effect": "leaves the field, keeping the edit, and selects its block, or its list item; again, the item, list or block around it, then nothing; in the `/` menu, closes it"
+          },
+          {
+            "keys": "On selected blocks: Shift+arrow up and down, Mod+A",
+            "effect": "take in the next block that way or let the last one go; take in all of them; past the end of a list, what the list stands in"
+          },
+          {
+            "keys": "On selected list items",
+            "effect": "every key for selected blocks acts on the items, with what they hold; Tab and Shift+Tab move them a level in or out"
+          },
+          {
+            "keys": "On selected blocks: Mod+C, Mod+X, Mod+V, Backspace",
+            "effect": "copy or cut them (Markdown for other apps, whole when pasted here), paste below them, delete them in one undo step; no other key removes them"
+          },
+          {
+            "keys": "On selected blocks: Mod+Z, Mod+Shift+Z",
+            "effect": "undo or redo the last step, also right after they were deleted or Escape let go of them"
+          },
+          {
+            "keys": "After selected blocks were deleted: arrow up and down, Enter",
+            "effect": "go into the block above or below; start a new line there"
+          },
+          {
+            "keys": "Mod+D",
+            "effect": "duplicates the block or list item being edited, or the selected ones"
           },
           {
             "keys": "Backspace at a block's start",
@@ -544,8 +628,16 @@
             "effect": "indent it under the item above, or bring it out a level"
           },
           {
-            "keys": "Mod+B, Mod+I",
-            "effect": "bold or italic over the selection or the word at the caret"
+            "keys": "Mod+Enter in a to-do, or on selected ones",
+            "effect": "marks it done, or not done again"
+          },
+          {
+            "keys": "Tab and Shift+Tab in code",
+            "effect": "indent the selected lines one step, or take one off; Escape leaves the code"
+          },
+          {
+            "keys": "Mod+B, Mod+I, Mod+U, Mod+E",
+            "effect": "bold, italic, underline or inline code over the selection or the word at the caret"
           },
           {
             "keys": "Mod+K",
@@ -553,15 +645,23 @@
           },
           {
             "keys": "Mod+1 to Mod+4, Mod+0",
-            "effect": "turn the block into a heading of that level, or back into a paragraph"
+            "effect": "turn the block, or the list item, into a heading of that level or into a paragraph; an item leaves its list, which goes on below it"
           },
           {
             "keys": "Mod+/",
             "effect": "opens or closes the `/` menu"
           },
           {
-            "keys": "Mod+F",
-            "effect": "opens find and replace, when `tools` has `find`"
+            "keys": "Mod+S",
+            "effect": "saves, unless a conflict waits: its notice answers it"
+          },
+          {
+            "keys": "Mod+F; Mod+H or Mod+Shift+H",
+            "effect": "open find; open find and replace, when `tools` has `find`"
+          },
+          {
+            "keys": "Mod+G, Mod+Shift+G",
+            "effect": "move to the next or previous match"
           },
           {
             "keys": "On selected media: Enter, Space, Backspace, Escape, arrows",
@@ -577,19 +677,27 @@
           },
           {
             "keys": "Mod+Shift+ArrowUp and ArrowDown",
-            "effect": "move the block being edited or selected one place, the caret kept (Apple keyboards; other platforms use the block menu)"
+            "effect": "move the block or list item being edited, or the selected ones, one place, the caret kept (Apple keyboards; other platforms use the block menu)"
           },
           {
             "keys": "Mod+Shift+C",
-            "effect": "copies the block being edited or selected as Markdown"
+            "effect": "copies the block or list item being edited, or the selected ones, as Markdown"
           },
           {
-            "keys": "Enter in the find field",
-            "effect": "moves to the next match; in the replacement field, replaces the current one"
+            "keys": "Enter, Shift+Enter in the find field",
+            "effect": "move to the next or previous match; in the replacement field, Enter replaces the current one"
           },
           {
-            "keys": "Enter, arrows in a table cell",
-            "effect": "Enter moves down a row and adds one at the end; up and down move between rows"
+            "keys": "Escape in find",
+            "effect": "closes it, the caret behind the current match"
+          },
+          {
+            "keys": "Tab, Shift+Tab, Enter, arrows in a table cell",
+            "effect": "Tab moves to the next cell and Shift+Tab to the one before; Enter moves down a row and adds one at the end; up and down move between rows"
+          },
+          {
+            "keys": "Arrows, Home, End on a closed table cell",
+            "effect": "move between the cells, which are one Tab stop; Enter opens the one in focus"
           }
         ],
         "contrast": [
@@ -683,19 +791,21 @@
         {
           "name": "Draft",
           "title": "A draft the page holds",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { callout, codeBlock, createDocument, heading, list, listItem, mathBlock, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', { id: 'h1' }),\n    paragraph('A limit describes where a function heads.', { id: 'p1' }),\n    mathBlock('\\\\lim_{x \\\\to 1} \\\\frac{x^2 - 1}{x - 1} = 2', { id: 'm1' }),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', { id: 'c1p' })], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('const f = (x: number) => x * x;\\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** The editor on a document the page holds: each edit comes back as ops the page applies. */\nexport function Draft() {\n  const doc = useLocal(draft);\n  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} confirmLeave={false} data-testid=\"draft\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { callout, codeBlock, createDocument, heading, list, listItem, mathBlock, paragraph, table } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst draft = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', { id: 'h1' }),\n    paragraph('A limit describes where a function heads.', { id: 'p1' }),\n    mathBlock('\\\\lim_{x \\\\to 1} \\\\frac{x^2 - 1}{x - 1} = 2', { id: 'm1' }),\n    list('bullet', [listItem('Definition', { id: 'i1' }), listItem('Exercises', { id: 'i2' })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph before you compute.', { id: 'c1p' })], { title: 'Tip', id: 'c1' }),\n    table(['Week', 'Topic', 'Due'], [['3', 'Limits', 'Friday'], ['4', 'Continuity', 'Next Friday']], { id: 't1' }),\n    codeBlock('const f = (x: number) => x * x;\\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),\n  ],\n});\n\n/** The editor on a document the page holds: each edit gives the page the document it is now. */\nexport function Draft() {\n  const doc = useLocal(draft);\n  return <JinshuEditor doc={doc.value} onChange={next => doc.set(next)} confirmLeave={false} data-testid=\"draft\" />;\n}"
         },
         {
           "name": "AskAgent",
           "title": "Handing blocks to the app's agent",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { applyOps } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst notes = createDocument({\n  title: 'Meeting notes',\n  blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],\n});\n\n/** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */\nexport function AskAgent() {\n  const doc = useLocal(notes);\n  const asked = useLocal<string>('');\n  return (\n    <view className=\"gap-3\">\n      <JinshuEditor\n        doc={doc.value}\n        onOps={ops => doc.set(applyOps(doc.value, ops).doc)}\n        onAskAgent={ids => asked.set(ids.join(', '))}\n        confirmLeave={false}\n        data-testid=\"ask-agent\"\n      />\n      {asked.value !== '' && <text className=\"text-footnote text-muted\">{`Handed to the assistant: ${asked.value}`}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuEditor } from '@liulidesign/jinshu/JinshuEditor';\n\nconst notes = createDocument({\n  title: 'Meeting notes',\n  blocks: [heading(2, 'Decisions', { id: 'n1' }), paragraph('Ship the reader first; the editor follows in May.', { id: 'n2' }), paragraph('Open: who owns the migration?', { id: 'n3' })],\n});\n\n/** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */\nexport function AskAgent() {\n  const doc = useLocal(notes);\n  const asked = useLocal<string>('');\n  return (\n    <view className=\"gap-3\">\n      <JinshuEditor\n        doc={doc.value}\n        onChange={next => doc.set(next)}\n        onAskAgent={ids => asked.set(ids.join(', '))}\n        confirmLeave={false}\n        data-testid=\"ask-agent\"\n      />\n      {asked.value !== '' && <text className=\"text-footnote text-muted\">{`Handed to the assistant: ${asked.value}`}</text>}\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
       "limits": [
         "The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.",
-        "History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.",
+        "The change list, the change bar, the review queue and the activity mark need a source (`docKey`). A page-held `doc` has undo and redo, and is saved by the page through `saveAction`.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
+        "In a text field Mod+Z is the field's own and undoes only what was typed there; the Undo button, or Mod+Z with blocks selected, takes back a move or a duplicate. Where the person has not worked in the document yet, or last pressed something else, only the button does. While the document is edited as Markdown the button steps through what was typed there first; Redo of what was typed there ends with leaving it.",
+        "Blocks of more than about 64 KB of text cannot be copied or cut at once.",
         "A table's header row scrolls with the page; it does not stay pinned.",
         "`typewriterMode` centers the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
         "Find counts and steps through at most 999 matches; Replace all replaces every one."
@@ -736,7 +846,6 @@
           "surface-raised",
           "surface-sunken",
           "text",
-          "text-faint",
           "text-muted",
           "warning-soft"
         ]
@@ -769,14 +878,13 @@
       "exports": [
         "JinshuProvider",
         "useJinshuNav",
-        "extractOutline",
         "JinshuView"
       ],
       "category": "documents",
       "status": "preview",
       "since": "2026-11-24",
       "summary": "A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations",
-      "description": "JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and the app's own `x-` blocks. It reads a document the page holds (`doc`), or follows a live one that Logic serves (`channel` and `docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.",
+      "description": "JinshuView draws a Jinshu document for reading: headings, paragraphs, lists, callouts, folds, code, formulas, tables, images, video, audio, files and the app's own `x-` blocks. It shows a document the page holds (`doc`), or follows one of the app's sources (`docKey`), so an edit made elsewhere, by a person or an agent, appears as it lands, with a bar naming an agent's change and a mark where one is writing. It can offer to continue where the reader stopped, open at one block, hold media to a policy, and report what was read and played through `onObserve`.",
       "keywords": [
         "document",
         "reader",
@@ -794,31 +902,69 @@
           "name": "doc",
           "type": "JinshuDocument | null",
           "required": false,
-          "description": "The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`."
+          "description": "A document the page holds; null while it is not here yet, as `useRead`'s `value` is. When it cannot be read, the page says so in the reader's place. A block whose id is missing, malformed or taken twice gets one."
         },
         {
-          "name": "channel",
-          "type": "JinshuChannelAction",
+          "name": "filePolicy",
+          "type": "FilePolicy",
           "required": false,
-          "description": "The page's `syncDoc` action, which Logic answers with `source.serve`: the reader follows the live document."
+          "description": "Whether files may show inline or only as attachments. A source has this in its own options."
         },
         {
           "name": "docKey",
           "type": "string",
           "required": false,
-          "description": "Which document `channel` serves."
+          "description": "Which document of the app's sources to show."
+        },
+        {
+          "name": "channel",
+          "type": "JinshuChannelAction",
+          "required": false,
+          "description": "The page's `syncDoc` action, which Logic answers with `documents.serve`. Defaults to the one of a `JinshuProvider` around it."
+        },
+        {
+          "name": "hasUpdateHighlights",
+          "type": "boolean",
+          "required": false,
+          "description": "Tints the blocks a live update changed, briefly.",
+          "default": "false"
+        },
+        {
+          "name": "hasAgentActivity",
+          "type": "boolean",
+          "required": false,
+          "description": "Shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks.",
+          "default": "true"
+        },
+        {
+          "name": "fallback",
+          "type": "Child",
+          "required": false,
+          "description": "Drawn when the document cannot be shown, in place of why it cannot, Retry and `recoveryActions`. While it loads its shape stands there."
+        },
+        {
+          "name": "recoveryActions",
+          "type": "Child",
+          "required": false,
+          "description": "The app's own buttons beside why the document cannot be shown: Open again."
+        },
+        {
+          "name": "registry",
+          "type": "JinshuRegistry",
+          "required": false,
+          "description": "The registry of block and inline definitions returned by `createRegistry`. With `docKey`, pass it to the source."
         },
         {
           "name": "nav",
           "type": "JinshuNavHandle",
           "required": false,
-          "description": "From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position."
+          "description": "From `useJinshuNav()`, shared with an `Outline` (`{...nav.outline()}`): pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position."
         },
         {
-          "name": "resume",
+          "name": "progress",
           "type": "JinshuProgress",
           "required": false,
-          "description": "Saved progress: offers to continue at its position and resumes media where it stopped. On a `channel` whose source has a `progress` store, the source's."
+          "description": "Saved progress: offers to continue at its position and resumes media where it stopped. Without it, what the source's `progress` store kept."
         },
         {
           "name": "openAt",
@@ -830,13 +976,7 @@
           "name": "onObserve",
           "type": "((events: readonly Observation[]) => void)",
           "required": false,
-          "description": "What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. On a `channel` whose source has a `progress` store, they go to the source."
-        },
-        {
-          "name": "filePolicy",
-          "type": "FilePolicy",
-          "required": false,
-          "description": "Whether files may show inline or only as attachments."
+          "description": "What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. Without it, they go to the source's `progress` store."
         },
         {
           "name": "mediaPolicy",
@@ -852,9 +992,9 @@
         },
         {
           "name": "customBlocks",
-          "type": "Readonly<Record<string, CustomBlockRenderer>>",
+          "type": "Readonly<Record<string, CustomBlockRenderer | CustomBlockView<BlockSpec<Record<string, unknown>>>>>",
           "required": false,
-          "description": "Renderers for the app's own block types, keyed by `x-scope-name`."
+          "description": "The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`."
         },
         {
           "name": "customInlines",
@@ -863,30 +1003,16 @@
           "description": "Renderers for the app's own inline atoms, keyed by `x-scope-name`."
         },
         {
-          "name": "hasUpdateHighlights",
-          "type": "boolean",
-          "required": false,
-          "description": "Tints the blocks a live update changed, briefly.",
-          "default": "false"
-        },
-        {
-          "name": "hasAgentFeedback",
-          "type": "boolean",
-          "required": false,
-          "description": "On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks.",
-          "default": "true"
-        },
-        {
           "name": "onLinkClick",
           "type": "((href: string, details: { readonly blockId: string; }) => void)",
           "required": false,
-          "description": "Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own."
+          "description": "Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere."
         },
         {
           "name": "onFileClick",
-          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction; }) => void)",
+          "type": "((src: string, details: { readonly blockId: string; readonly action: JinshuFileAction; }) => void)",
           "required": false,
-          "description": "Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing."
+          "description": "Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it (`lx.openFile`) or saves it. Without it a file has no such buttons."
         },
         {
           "name": "hasCodeCopyButton",
@@ -896,7 +1022,7 @@
           "default": "true"
         },
         {
-          "name": "onCopyCode",
+          "name": "onCodeCopy",
           "type": "((code: string, details: { readonly blockId: string; }) => void)",
           "required": false,
           "description": "A code block's code was copied, with its block's id in `details`: for counting, not for copying."
@@ -905,12 +1031,19 @@
           "name": "userSelect",
           "type": "JinshuViewUserSelect",
           "required": false,
-          "description": "`text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off.",
+          "description": "`text` lets people select and copy everything they can read, however long the document; `none` turns it off.",
           "values": [
             "text",
             "none"
           ],
           "default": "'text'"
+        },
+        {
+          "name": "hasFind",
+          "type": "boolean",
+          "required": false,
+          "description": "Finding words with `Mod+F` or `nav.openFind()`: every match is tinted, and Enter goes to the next.",
+          "default": "true"
         },
         {
           "name": "hasTitle",
@@ -938,18 +1071,6 @@
           "default": "false"
         },
         {
-          "name": "fallback",
-          "type": "Child",
-          "required": false,
-          "description": "Drawn in place of the document when it is unavailable. Defaults to one line in the page's language, or for a file that is gone or unreachable, what happened with `fileActions`."
-        },
-        {
-          "name": "fileActions",
-          "type": "Child",
-          "required": false,
-          "description": "As on JinshuEditor: the app's way back to a file that is gone or unreachable."
-        },
-        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -963,10 +1084,26 @@
         }
       ],
       "otherProps": {},
-      "choices": [],
+      "choices": [
+        [
+          [
+            "doc",
+            "filePolicy"
+          ],
+          [
+            "docKey",
+            "channel",
+            "hasUpdateHighlights",
+            "hasAgentActivity",
+            "fallback",
+            "recoveryActions"
+          ]
+        ]
+      ],
       "parts": {
         "root": "view",
         "docTitle": "text",
+        "findBar": "view",
         "resume": "view",
         "agentBar": "view",
         "activity": "view",
@@ -984,14 +1121,27 @@
         "audio": "view",
         "file": "view",
         "columns": "view",
-        "extension": "view"
+        "customBlock": "view"
       },
       "accessibility": {
         "pattern": null,
         "name": null,
         "description": [],
         "states": [],
-        "keyboard": [],
+        "keyboard": [
+          {
+            "keys": "Mod+F",
+            "effect": "opens find, with what was looked for last selected"
+          },
+          {
+            "keys": "Mod+G, Mod+Shift+G",
+            "effect": "move to the next or previous match"
+          },
+          {
+            "keys": "Escape in the find field",
+            "effect": "closes find"
+          }
+        ],
         "contrast": [
           {
             "what": "body text",
@@ -1105,9 +1255,9 @@
         "notes": [
           "The title and each heading are headings at their level, so a screen reader can move between sections.",
           "Lists are lists of items; a task's box is a checkable item named by its text.",
-          "Images are named by `alt`, then the caption; a formula is named by its LaTeX; media controls are named by the block's title or caption.",
+          "Images are named by `alt`, then the caption; a formula is read in words (“1 over x squared”), in the page's language; media controls are named by the block's title or caption.",
           "The agent bar and the writing mark are status regions, so a change or an agent starting to write is announced without moving focus.",
-          "Selection is budgeted per page: past the budget, further text renders unselectable rather than slowing the page."
+          "Everything readable selects: titles, lists, tables, captions and folds as well as paragraphs; controls, bullets and line numbers stay out of what is copied, and a formula copies as its LaTeX."
         ]
       },
       "examples": [
@@ -1119,32 +1269,32 @@
         {
           "name": "Resume",
           "title": "Continue where the reader stopped",
-          "source": "import { callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst lesson = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', { id: 'h1' }),\n    paragraph([run('A limit describes where a function '), run('heads', { bold: true }), run(', not where it is.')], { id: 'p1' }),\n    image('public/photos/photo-1.png', { alt: 'The sea running out to the horizon at sunset', width: 480, height: 360, caption: 'The horizon: the sea heads toward it and never arrives.', id: 'g1' }),\n    mathBlock('\\\\lim_{x \\\\to 1} \\\\frac{x^2 - 1}{x - 1} = 2', { id: 'm1' }),\n    list('task', [listItem('Read the definition', { id: 'i1', checked: true }), listItem('Try the exercises', { id: 'i2', checked: false })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph first.', { id: 'p2' })], { title: 'Tip', id: 'c1' }),\n    table(['Notation', 'Read as', 'Means'], [['lim x→a f(x)', 'the limit of f at a', 'where f heads near a'], ['x→a⁺', 'from the right', 'only x greater than a']], { id: 't1' }),\n    quote([paragraph('The limit does not care what happens at the point itself.', { id: 'q1p' })], { id: 'q1' }),\n    details('Why the hollow point?', [paragraph('Dividing by x − 1 is undefined at 1, so the graph has a hole there.', { id: 'd1p' })], { id: 'd1' }),\n    codeBlock('const f = (x: number) => x * x;\\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),\n    fileBlock('https://example.com/limits.pdf', 'limits.pdf', { pageCount: 12, sizeBytes: 482_000, id: 'f1' }),\n  ],\n});\n\n/** A returning reader is offered their last position above the document. */\nexport function Resume() {\n  return <JinshuView doc={lesson} resume={{ position: { blockId: 'h1', offset: 0 }, blocks: {}, media: {} }} data-testid=\"resume\" />;\n}"
+          "source": "import { callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst lesson = createDocument({\n  title: 'Limits',\n  blocks: [\n    heading(2, 'What a limit says', { id: 'h1' }),\n    paragraph([run('A limit describes where a function '), run('heads', { bold: true }), run(', not where it is.')], { id: 'p1' }),\n    image('public/photos/photo-1.png', { alt: 'The sea running out to the horizon at sunset', width: 480, height: 360, caption: 'The horizon: the sea heads toward it and never arrives.', id: 'g1' }),\n    mathBlock('\\\\lim_{x \\\\to 1} \\\\frac{x^2 - 1}{x - 1} = 2', { id: 'm1' }),\n    list('task', [listItem('Read the definition', { id: 'i1', checked: true }), listItem('Try the exercises', { id: 'i2', checked: false })], { id: 'l1' }),\n    callout('tip', [paragraph('Sketch the graph first.', { id: 'p2' })], { title: 'Tip', id: 'c1' }),\n    table(['Notation', 'Read as', 'Means'], [['lim x→a f(x)', 'the limit of f at a', 'where f heads near a'], ['x→a⁺', 'from the right', 'only x greater than a']], { id: 't1' }),\n    quote([paragraph('The limit does not care what happens at the point itself.', { id: 'q1p' })], { id: 'q1' }),\n    details('Why the hollow point?', [paragraph('Dividing by x − 1 is undefined at 1, so the graph has a hole there.', { id: 'd1p' })], { id: 'd1' }),\n    codeBlock('const f = (x: number) => x * x;\\nf(2);', { language: 'ts', id: 'k1', filename: 'square.ts' }),\n    fileBlock('https://example.com/limits.pdf', 'limits.pdf', { pageCount: 12, sizeBytes: 482_000, id: 'f1' }),\n  ],\n});\n\n/** A returning reader is offered their last position above the document. */\nexport function Resume() {\n  return <JinshuView doc={lesson} progress={{ position: { blockId: 'h1', offset: 0 }, blocks: {}, media: {} }} data-testid=\"resume\" />;\n}"
         },
         {
           "name": "Course",
           "title": "Video and audio held to a policy",
-          "source": "import { audio, createDocument, paragraph, video } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst course = createDocument({\n  title: 'Week 3: continuity',\n  blocks: [\n    paragraph('Watch the lecture before the exercise set; it unlocks once you have seen it through.', { id: 'cp' }),\n    video(clip, {\n      poster,\n      durationMs: 10_000,\n      caption: 'Lecture 3, recorded on 12 March.',\n      chapters: [{ title: 'Definition', atMs: 0 }, { title: 'Three conditions', atMs: 3_000 }, { title: 'Worked examples', atMs: 6_000 }],\n      id: 'v1',\n    }),\n    audio(clip, {\n      title: 'Recap',\n      durationMs: 10_000,\n      transcript: [paragraph('A function is continuous at a point when its limit there equals its value.', { id: 'tr1' })],\n      id: 'a1',\n    }),\n  ],\n});\n\n/** A course page whose video can only be scrubbed back over what was watched, at up to 1.5×. */\nexport function Course() {\n  return <JinshuView doc={course} mediaPolicy={{ seek: 'played-only', maxRate: 1.5 }} data-testid=\"course\" />;\n}"
+          "source": "import { audio, createDocument, paragraph, video } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst course = createDocument({\n  title: 'Week 3: continuity',\n  blocks: [\n    paragraph('Watch the lecture before the exercise set; it unlocks once you have seen it through.', { id: 'cp' }),\n    video('https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', {\n      poster: 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg',\n      durationMs: 10_000,\n      caption: 'Lecture 3, recorded on 12 March.',\n      chapters: [{ title: 'Definition', atMs: 0 }, { title: 'Three conditions', atMs: 3_000 }, { title: 'Worked examples', atMs: 6_000 }],\n      id: 'v1',\n    }),\n    audio('https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', {\n      title: 'Recap',\n      durationMs: 10_000,\n      transcript: [paragraph('A function is continuous at a point when its limit there equals its value.', { id: 'tr1' })],\n      id: 'a1',\n    }),\n  ],\n});\n\n/** A course page whose video can only be scrubbed back over what was watched, at up to 1.5×. */\nexport function Course() {\n  return <JinshuView doc={course} mediaPolicy={{ seek: 'played-only', maxRate: 1.5 }} data-testid=\"course\" />;\n}"
         },
         {
           "name": "Attachments",
           "title": "Files, inline or attached",
-          "source": "import { Said } from '../example';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', { id: 'hp' }),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  return (\n    <Said>\n      {say => (\n        <JinshuView\n          doc={handbook}\n          filePolicy={{ default: 'attachment', inline: 'allow' }}\n          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}\n          data-testid=\"attachments\"\n        />\n      )}\n    </Said>\n  );\n}"
-        },
-        {
-          "name": "Unavailable",
-          "title": "No document",
-          "source": "import { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\n/** No document: the reader says so in place of the content. */\nexport function Unavailable() {\n  return <JinshuView doc={null} data-testid=\"unavailable\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\nconst handbook = createDocument({\n  title: 'Course handbook',\n  blocks: [\n    paragraph('Everything you need for the term, in two files.', { id: 'hp' }),\n    fileBlock('https://example.com/handbook.pdf', 'handbook.pdf', { pageCount: 36, sizeBytes: 2_400_000, display: 'inline', id: 'hf1' }),\n    fileBlock('https://example.com/timetable.xlsx', 'timetable.xlsx', { sizeBytes: 64_000, description: 'Spring term', id: 'hf2' }),\n  ],\n});\n\n/** Attachments: the app decides which files may show inline and handles the download. */\nexport function Attachments() {\n  const said = useLocal('');\n  return (\n    <view className=\"gap-2\">\n      <JinshuView\n        doc={handbook}\n        filePolicy={{ default: 'attachment', inline: 'allow' }}\n        onFileClick={(src, { action }) => said.set(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}\n        data-testid=\"attachments\"\n      />\n      {said.value !== '' && <text role=\"status\" className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "Loading",
           "title": "Loading",
-          "source": "import { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\n/** Waiting for the document: placeholders where the title and the first blocks will be. */\nexport function Loading() {\n  return <JinshuView doc={undefined} data-testid=\"loading\" />;\n}"
+          "source": "import { JinshuView } from '@liulidesign/jinshu/JinshuView';\n\n/** Waiting for the document: placeholders where the title and the first blocks will be. */\nexport function Loading() {\n  return <JinshuView doc={null} data-testid=\"loading\" />;\n}"
+        },
+        {
+          "name": "Find",
+          "title": "A button that opens find",
+          "source": "import { Button } from '@liulidesign/core/Button';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView, useJinshuNav } from '@liulidesign/jinshu/JinshuView';\n\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', { id: 'g1' }),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', { id: 'g1p' }),\n    heading(2, 'Your first week', { id: 'g2' }),\n    paragraph('Meet your team, read the handbook and pick a starter task.', { id: 'g2p' }),\n    heading(3, 'Accounts to request', { id: 'g3' }),\n    paragraph('Email, chat, the code host and the design library.', { id: 'g3p' }),\n    heading(2, 'Your first month', { id: 'g4' }),\n    paragraph('Ship your starter task and book a check-in with your manager.', { id: 'g4p' }),\n  ],\n});\n\n/** A button of the page's opens find, as Mod+F does: what a phone needs. */\nexport function Find() {\n  const nav = useJinshuNav();\n  return (\n    <view className=\"gap-3\">\n      <Button label=\"Find\" startIcon=\"search\" size=\"sm\" variant=\"tonal\" onClick={nav.openFind} data-testid=\"open-find\" />\n      <JinshuView doc={guide} nav={nav} data-testid=\"find\" />\n    </view>\n  );\n}"
         },
         {
           "name": "WithOutline",
           "title": "Beside an Outline of its headings",
-          "source": "import { useEnv } from '@lingxia/view';\nimport { Outline } from '@liulidesign/core/Outline';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView, extractOutline, useJinshuNav } from '@liulidesign/jinshu/JinshuView';\n\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', { id: 'g1' }),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', { id: 'g1p' }),\n    heading(2, 'Your first week', { id: 'g2' }),\n    paragraph('Meet your team, read the handbook and pick a starter task.', { id: 'g2p' }),\n    heading(3, 'Accounts to request', { id: 'g3' }),\n    paragraph('Email, chat, the code host and the design library.', { id: 'g3p' }),\n    heading(2, 'Your first month', { id: 'g4' }),\n    paragraph('Ship your starter task and book a check-in with your manager.', { id: 'g4p' }),\n  ],\n});\n\n/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */\nexport function WithOutline() {\n  const nav = useJinshuNav();\n  const isSide = useEnv().sizeClass === 'regular';\n  return (\n    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>\n      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid=\"guide-outline\" />\n      <scroll onVisibleChange={nav.onVisibleChange} className=\"grow min-w-0 max-h-72\">\n        <JinshuView doc={guide} nav={nav} />\n      </scroll>\n    </view>\n  );\n}"
+          "source": "import { useEnv } from '@lingxia/view';\nimport { Outline } from '@liulidesign/core/Outline';\nimport { createDocument, heading, paragraph } from '@liulidesign/jinshu/schema';\nimport { JinshuView, useJinshuNav } from '@liulidesign/jinshu/JinshuView';\n\nconst guide = createDocument({\n  title: 'Onboarding guide',\n  blocks: [\n    heading(2, 'Your first day', { id: 'g1' }),\n    paragraph('Collect your badge at reception and set up your laptop with IT.', { id: 'g1p' }),\n    heading(2, 'Your first week', { id: 'g2' }),\n    paragraph('Meet your team, read the handbook and pick a starter task.', { id: 'g2p' }),\n    heading(3, 'Accounts to request', { id: 'g3' }),\n    paragraph('Email, chat, the code host and the design library.', { id: 'g3p' }),\n    heading(2, 'Your first month', { id: 'g4' }),\n    paragraph('Ship your starter task and book a check-in with your manager.', { id: 'g4p' }),\n  ],\n});\n\n/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */\nexport function WithOutline() {\n  const nav = useJinshuNav();\n  const isSide = useEnv().sizeClass === 'regular';\n  return (\n    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>\n      <Outline {...nav.outline(guide)} className={isSide ? 'w-48 shrink-0' : undefined} data-testid=\"guide-outline\" />\n      <scroll onVisibleChange={nav.onVisibleChange} className=\"grow min-w-0 max-h-72\">\n        <JinshuView doc={guide} nav={nav} />\n      </scroll>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -1153,7 +1303,7 @@
         "A reader shows an agent's changes but takes none back and reviews nothing: Undo, Stop and the review queue are the editor's. A change made while no page showed the document is told to the first reader to open it, once.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
         "Dwell is measured per top-level block from scrolling alone: time with the page hidden or the reader away shows as one long `idleMs` stretch, and time since the last scroll is not reported when the page closes.",
-        "Every block is mounted; the page's scroll belongs to the app, so the reader does not mount blocks by viewport.",
+        "Without `scrollable` every block is mounted, near the screen or not: the scroll around the reader belongs to the page.",
         "It has no AI entry of its own: an agent reaches documents only through the tools the app registers with `createJinshuTools`."
       ],
       "theming": {
@@ -1194,7 +1344,6 @@
           "surface",
           "surface-sunken",
           "text",
-          "text-faint",
           "text-muted",
           "warning",
           "warning-soft"
@@ -1232,10 +1381,6 @@
             {
               "name": "Loading",
               "title": "Loading"
-            },
-            {
-              "name": "Unavailable",
-              "title": "Unavailable"
             }
           ],
           "statesLayout": "stack"

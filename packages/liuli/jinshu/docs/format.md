@@ -3,15 +3,18 @@
 
 A document is JSON: a `version`, optional metadata, and a list of blocks. Every block has a
 `type` and an `id`; list items, table rows, columns and inline atoms have an `id` too. Ids
-are unique in the document, and edits address content by id. Agents read and write the same document as
+are unique in the document, `doc` is not one, and edits address content by id. Agents read and write the same document as
 Jinshu Markup, an XML subset that converts both ways without loss.
 
 Rules that hold for every field below:
 
 - An optional field equal to its default is left out, and a `true`-only flag is left out when off.
 - A key the tables below do not list is an error (problem `UNKNOWN_FIELD`).
-- A document with a `version` newer than this package reads, or a custom block or inline atom newer
-  than its registered spec, is an error (problem `VERSION`).
+- `version` is the lowest version of this format that can read all of the document, so a new kind of
+  content raises it only in the documents that have it. One newer than this package reads is an error
+  (problem `VERSION`), and so is a custom block or inline atom newer than its registered spec.
+- A minor version may add block types, inlines, fields and problem codes: give a `switch` over them a default.
+- `template` is the `id` of the template the document was made from. Its slots bind agents in the documents that name it.
 - `update` sets only the fields marked in the `update` column; content changes go through
   `replace` or the text operations.
 
@@ -23,6 +26,7 @@ Rules that hold for every field below:
 | `id` | string |  |  |  |
 | `title` | string |  |  |  |
 | `lang` | string |  |  | BCP 47 tag |
+| `template` | string |  |  |  |
 | `meta` | object |  |  |  |
 | `blocks` | Block[] | yes |  |  |
 
@@ -165,8 +169,9 @@ Chapters are stored in time order, no two at the same `atMs`.
 
 ### Custom blocks (`x-<scope>-<name>`)
 
-Registered with `defineBlock`; `attributes` is checked against the block's own schema. Normalizing
-fills in a missing `version` with `1` and `fallback` from the registered spec, so the stored form always has both.
+Registered with `defineBlock`; `attributes` is checked against the block's own schema. A stored block needs its `fallback`:
+for a registered type normalizing fills it in from the spec, and a missing `version` with `1`. One of an earlier `version` is
+stored as it is until somebody edits it.
 
 | Field | Type | Required | Default | Allowed | `update` |
 | --- | --- | --- | --- | --- | --- |
@@ -277,7 +282,7 @@ Registered with `defineInline`.
 
 A document can be stored as a Markdown file instead of JSON. The model stays the same; the file holds
 the subset ordinary Markdown can say (CommonMark, GFM tables, task lists, strikethrough and autolinks,
-`$math$` and `$$` blocks, and the alert syntax for callouts), with no syntax of Jinshu's own. With
+`$math$` and `$$` blocks, and the alert syntax for callouts), with no syntax of Jinshu's own. An amount such as `$20` is text, not the start of math. With
 `format: 'markdown'`, `checkDocument` and `applyOps` refuse anything outside it with problem
 `FORMAT`. Markdown has no ids: reading derives them from content and keeps those of a previous version
 for blocks that did not change or stand in the same place.
@@ -297,6 +302,9 @@ for blocks that did not change or stand in the same place.
 
 Not in Markdown: `details`, `columns`, `video`, `audio`, `file` and custom blocks.
 
+`documentToMarkdown` writes them all the same, every word as text: a caption, a file name or a transcript stands
+beside its link. Its `problems` name the blocks, and what is not in the file: a cover, a length, a size.
+
 | Mark | Markdown |
 | --- | --- |
 | `bold` | `**bold**` |
@@ -313,7 +321,7 @@ line.
 | --- | --- |
 | `meta` | Only `meta.frontMatter`: the file's leading `---` block, kept verbatim |
 
-Not in Markdown: `id`, `title`, `lang`.
+Not in Markdown: `id`, `title`, `lang`, `template`.
 
 ## Markup
 
@@ -321,28 +329,29 @@ This is the guide the agent tools carry:
 
 ```text
 Jinshu Markup (strict XML subset, lowercase tags, double-quoted attribute values, explicit closing tags; a bare flag such as defaultOpen means true).
-An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); lists are comma lists (widths="2,1").
-Where HTML has a name, markup uses it: <mark tone> is the highlight mark, <a href> the link mark, <track> a video subtitle, <col> a column, <li> a list item.
+An attribute has the same name and unit as the JSON field (durationMs="125400", width="480"); a list has commas, and for a table or columns one entry per column (align="start,end", widths="2,1").
+There are no other tags than these: a list is <list>, not <ul> or <ol>; a picture <image>, a quotation <quote>, a highlight <mark>.
+Leave id out of what is new: every block, item, row and column gets one. Write an id only to keep one the document has, as in rewrite; an id of your own is 1 to 32 of a-z, 0-9, _ and -, and used once.
 Blocks (attributes in brackets are optional):
-  <p id>inline</p>
-  <h1..h4 id>inline</h1..h4>
-  <quote id>blocks</quote>
-  <callout id [tone="info|tip|warning|danger"]><title>inline</title> blocks</callout>
-  <details id [defaultOpen]><summary>inline</summary> blocks</details>
-  <list id [style="bullet|ordered|task"] [start]><li id [checked]>inline, or <p>inline</p> + child blocks</li></list>
-  <code id [language] [filename] [highlightLines]>a ``` fence line, the code, the same fence line (longer fence if the code has ```)</code>
-  <math id>LaTeX</math>
-  <table id [align="start|center|end"] [widths] [headerRow]><tr id><th|td>inline</th|td></tr> (headerRow: the first row is the header)</table>
-  <columns id [widths]><col id>blocks</col></columns>
-  <divider id/>
-  <image id src [alt] [width] [height] [size="sm|md|full"]><caption>inline</caption></image>
-  <video id src [poster] [durationMs] [seek="played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
-  <audio id src [title] [cover] [durationMs]><chapter atMs>title</chapter> transcript paragraphs</audio>
-  <file id [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
-  <x-scope-name id [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.
+  <p [id]>inline</p>
+  <h1..h4 [id]>inline</h1..h4>
+  <quote [id]>blocks</quote>
+  <callout [id] [tone="info|tip|warning|danger"]><title>inline</title> blocks</callout>
+  <details [id] [defaultOpen]><summary>inline</summary> blocks</details>
+  <list [id] [style="bullet|ordered|task"] [start]><li [id] [checked]>inline, or <p>inline</p> + child blocks</li></list>
+  <code [id] [language] [filename] [highlightLines]>a ``` fence line, the code, the same fence line (longer fence if the code has ```)</code>
+  <math [id]>LaTeX</math>
+  <table [id] [align="start|center|end,…"] [widths] [headerRow]><tr [id]><th|td>inline</th|td></tr> (headerRow: the first row is the header)</table>
+  <columns [id] [widths]><col [id]>blocks</col></columns>
+  <divider [id]/>
+  <image [id] src [alt] [width] [height] [size="sm|md|full"]><caption>inline</caption></image>
+  <video [id] src [poster] [durationMs] [seek="played-only|none"] [maxRate]><caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track></video>
+  <audio [id] src [title] [cover] [durationMs]><chapter atMs>title</chapter> transcript paragraphs</audio>
+  <file [id] [display="attachment|inline"] src name [mimeType] [sizeBytes] [pageCount] [description]/>
+  <x-scope-name [id] [version] [fallback]><attributes>{JSON}</attributes>inline or block content</x-scope-name> for custom blocks.
 Inline: <b>, <i>, <u>, <s>, <code>, <mark [tone="warning|success|danger"]>, <sub>, <sup>, <a href="...">, <br/>, <math>...</math>,
-  <x-scope-name id [fallback]/> for an inline atom (echo its id to keep it; add <attributes>{JSON}</attributes> to change it).
-Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. Escape only &lt; &gt; &amp; &quot;.
+  <x-scope-name [id] [fallback]><attributes>{JSON}</attributes></x-scope-name> for an inline atom; to keep one the document has, write its tag and id alone.
+Canonical nesting order: a > mark > b > i > u > s > sub/sup > code. In text write &lt; &gt; &amp; for < > &.
 edit matches `find` against the plain text of the field; `replace` is inline markup (plain text keeps the marks at the match).
 update sets non-structural fields only; change runs/items/blocks/rows/columns with replace.
 ```

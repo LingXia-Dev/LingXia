@@ -4,7 +4,6 @@ import {
   codeBlock,
   columns,
   createDocument,
-  createRegistry,
   customBlock,
   details,
   divider,
@@ -22,10 +21,9 @@ import {
   video,
   type JinshuDocument,
 } from '@liulidesign/jinshu/schema';
-import { quizBlock, type QuizAttributes } from '../shared/quiz-block';
+import { quizBlock } from '../shared/quiz-block';
 
-
-export const demoRegistry = createRegistry({ blocks: [quizBlock] });
+export { demoRegistry } from '../shared/quiz-block';
 
 export const lessonDoc: JinshuDocument = createDocument({
   id: 'light-lesson',
@@ -119,14 +117,13 @@ export const lessonDoc: JinshuDocument = createDocument({
     divider({ id: 'b_hr1' }),
     heading(2, '四、课后小测', { id: 'b_h_quiz' }),
     customBlock(
-      'x-demo-quiz',
+      quizBlock,
       {
         question: '日落前一小时拍海面，照片整体偏橙。想保留这种暖意，白平衡应该怎么设？',
         options: ['自动白平衡', '日光（约 5500 K）', '钨丝灯（约 3200 K）'],
         answerIndex: 1,
         explanation: '日光白平衡按正午的光来还原，傍晚的暖光会如实留下来；自动和钨丝灯都会把橙色校正掉。',
-      } satisfies QuizAttributes,
-      '[测验] 傍晚的白平衡',
+      },
       { id: 'b_quiz1' },
     ),
   ],

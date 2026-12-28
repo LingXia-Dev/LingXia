@@ -1,3 +1,4 @@
+import { fullBlocks } from '../testing/fullBlocks.mjs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -21,6 +22,7 @@ import {
   markdownToDocument,
   mathBlock,
   normalizeDocument,
+  normalizeInlines,
   paragraph,
   quote,
   run,
@@ -28,7 +30,8 @@ import {
   table,
   tableRow,
   video,
-} from './index.ts';
+  plainText,
+} from './internal.ts';
 import { trimLineEdges } from './inlineMarkdown.ts';
 
 const formatErrors = problems => problems.filter(p => p.severity === 'error' && p.code === 'FORMAT');
@@ -86,7 +89,7 @@ function markdownForm(doc) {
 /** doc → text → doc keeps the document as Markdown can say it, ids included, and the text is stable. */
 function roundTrip(doc) {
   const want = markdownForm(doc);
-  assert.deepEqual(formatErrors(checkDocument(want, undefined, { format: 'markdown' })), [], 'the document is in the Markdown profile');
+  assert.deepEqual(formatErrors(checkDocument(want, { format: 'markdown' })), [], 'the document is in the Markdown profile');
   const out = documentToMarkdown(want);
   assert.deepEqual(out.problems, [], `writes exactly: ${JSON.stringify(out.text)}`);
   const back = read(out.text, want);
@@ -173,9 +176,16 @@ describe('Markdown blocks, both directions', () => {
         '',
         '~~~py',
         'x = 1',
-        '~~~',
+        '   ~~~',
         '',
         '    indented',
+        '',
+        '  ```js',
+        '    in',
+        ' out',
+        '  ```',
+        '',
+        '[pad]( https://p.example\t"P" )',
         '',
         '```math',
         'a^2',
@@ -183,7 +193,9 @@ describe('Markdown blocks, both directions', () => {
         '',
         'See <https://a.example>, www.b.example and [ref][r].',
         '',
-        '[r]: https://r.example "Ref"',
+        '[r]: https://r.example "Ref"  ',
+        '',
+        'A&#66;C&#0;D',
       ]),
     );
     assert.equal(doc.title, undefined);
@@ -194,10 +206,13 @@ describe('Markdown blocks, both directions', () => {
     assert.equal(doc.blocks[1].blocks[1].type, 'quote');
     assert.deepEqual([doc.blocks[2].language, doc.blocks[2].code], ['py', 'x = 1']);
     assert.deepEqual([doc.blocks[3].language, doc.blocks[3].code], ['text', 'indented']);
-    assert.deepEqual([doc.blocks[4].type, doc.blocks[4].latex], ['math', 'a^2']);
-    const links = doc.blocks[5].runs.filter(r => r.link).map(r => [r.text, r.link]);
+    assert.equal(doc.blocks[4].code, '  in\nout', 'a fence set in takes its own indent off each line');
+    assert.deepEqual(doc.blocks[5].runs, [{ text: 'pad', link: 'https://p.example' }]);
+    assert.deepEqual([doc.blocks[6].type, doc.blocks[6].latex], ['math', 'a^2']);
+    const links = doc.blocks[7].runs.filter(r => r.link).map(r => [r.text, r.link]);
     assert.deepEqual(links, [['https://a.example', 'https://a.example'], ['www.b.example', 'http://www.b.example'], ['ref', 'https://r.example']]);
     assert.ok(problems.some(p => p.severity === 'warning' && /title "Ref" is dropped/.test(p.message)));
+    assert.equal(doc.blocks.at(-1).runs[0].text, 'ABC\ufffdD', 'a character no text may hold');
   });
 
   it('keeps lists apart, numbers from start, and keeps empty items', () => {
@@ -212,6 +227,7 @@ describe('Markdown blocks, both directions', () => {
         paragraph([run('line'), { break: true }, { break: true }, run('after')], { id: 'i' }),
       ],
     }));
+    assert.deepEqual(read('-   \n  under a bare mark\n').doc.blocks.map(b => b.items.map(item => item.runs)), [[[{ text: 'under a bare mark' }]]]);
   });
 
   it('writes an empty document as an empty file and reads one back', () => {
@@ -235,6 +251,11 @@ describe('Markdown marks, both directions', () => {
   it('writes a plain URL bare and reads bare URLs as links', () => {
     const text = roundTrip(createDocument({ blocks: [paragraph([run('see '), run('https://x.example/a', { link: 'https://x.example/a' }), run(' now')], { id: 'p' })] }));
     assert.equal(text, md(['see https://x.example/a now']));
+    // An address that reads like an entity, or holds an odd parenthesis, is escaped and comes back the same.
+    for (const [path, written] of [['?a=1&copy;=2', '?a=1\\&copy;=2'], ['a)b', 'a\\)b'], ['a_(b)', 'a_(b)'], ['a\\b', 'a\\\\b']]) {
+      const runs = [run('there', { link: `https://x.example/${path}` })];
+      assert.equal(roundTrip(createDocument({ blocks: [paragraph(runs, { id: 'p' })] })), md([`[there](https://x.example/${written})`]));
+    }
   });
 
   it('keeps Chinese text with marks, quotes beside a mark included', () => {
@@ -273,6 +294,19 @@ describe('Markdown marks, both directions', () => {
 });
 
 describe('Markdown escaping is minimal and exact', () => {
+  it('reads amounts in a file as text and formulas as math, and writes both back the same', () => {
+    for (const [text, kinds] of [
+      ['Tickets are $20 for adults and $10 for kids', ['text']],
+      ['From $20-$30', ['text']],
+      ['Let $x$ be $n$th', ['text', 'math', 'text', 'math', 'text']],
+    ]) {
+      const { doc } = markdownToDocument(text);
+      const kindsOf = d => d.blocks[0].runs.map(r => ('math' in r ? 'math' : 'text'));
+      assert.deepEqual(kindsOf(doc), kinds, text);
+      assert.deepEqual(markdownToDocument(documentToMarkdown(doc).text).doc.blocks[0].runs, doc.blocks[0].runs);
+    }
+  });
+
   const textOf = s => write(createDocument({ blocks: [paragraph(s, { id: 'p' })] }));
   const cases = [
     ['3*4*5', '3\\*4\\*5'],
@@ -384,7 +418,7 @@ describe('Markdown round trip holds for any document in the profile', () => {
     const block = (depth, inQuote) => {
       const r = rand();
       if (r < 0.25) return paragraph(runs(), { id: id('p') });
-      if (r < 0.35 && !inQuote) return heading(1 + Math.floor(rand() * 4), runs({ breaks: false }), { id: id('h') });
+      if (r < 0.35 && !inQuote) return heading(1 + Math.floor(rand() * 4), normalizeInlines(runs({ breaks: false }), { inHeading: true }), { id: id('h') });
       if (r < 0.42 && depth < 2) return quote([block(depth + 1, true), ...(rand() < 0.5 ? [block(depth + 1, true)] : [])], { id: id('q') });
       if (r < 0.48 && depth < 2) return callout(pick(['info', 'tip', 'warning', 'danger']), [block(depth + 1, false)], { id: id('c') });
       if (r < 0.62) return randomList(1);
@@ -433,6 +467,9 @@ describe('Markdown ids', () => {
     assert.notEqual(doc.blocks[0].id, 'p-a');
     assert.deepEqual(doc.blocks[3].items.map(i => i.id), ['li-x', 'li-y']);
     assert.equal(doc.blocks[2].runs[0].text, 'second, edited elsewhere');
+    // One new at the front and the last one changed: every one between keeps its own.
+    const both = read(`New.\n\n${text.replace('third', 'third, edited')}`, normalizeDocument(base)).doc;
+    assert.deepEqual(both.blocks.map(b => b.id).slice(1), ['p-a', 'p-b', 'l-1', 'p-c']);
   });
 
   it('reads a leading # line as a heading, marks kept, whatever the previous document had', () => {
@@ -453,6 +490,20 @@ describe('Markdown ids', () => {
     assert.equal(marked.doc.title, 'Some title');
     assert.deepEqual(marked.problems.map(p => [p.severity, p.subject?.rule]), [['warning', 'title-marks']]);
     assert.equal(markdownToDocument('## Two\n', { title: 'leading-heading' }).doc.title, undefined, 'only a level-1 heading');
+  });
+
+  it('typed over a document with a title, the leading heading is the title but for one that stood below it', () => {
+    const previous = createDocument({ title: 'Plan', blocks: [heading(1, 'Intro', { id: 'i' }), paragraph('Goals.', { id: 'g' })] });
+    for (const [text, title, blocks] of [
+      ['# Plan\n\n# Intro\n\nGoals.\n', 'Plan', ['i Intro', 'g Goals.']],
+      ['# Intro\n\nGoals.\n', undefined, ['i Intro', 'g Goals.']],
+      ['# Other\n\n# Intro\n\nGoals.\n', 'Other', ['i Intro', 'g Goals.']],
+      ['# Plans\n\n# Intros\n\nGoals.\n', 'Plans', ['i Intros', 'g Goals.']],
+      ['# Plan\n\nGoals.\n', 'Plan', ['g Goals.']],
+    ]) {
+      const { doc } = markdownToDocument(text, { previous, title: 'leading-heading' });
+      assert.deepEqual([doc.title, doc.blocks.map(b => `${b.id} ${plainText(b.runs)}`)], [title, blocks], text);
+    }
   });
 
   it('round-trips exactly: Markdown → doc → Markdown, and a document in the Markdown profile → Markdown → doc', () => {
@@ -481,6 +532,7 @@ describe('Markdown says what it could not keep', () => {
 
   it('warns when reading what Markdown-in-Jinshu cannot hold', () => {
     assert.ok(warnings('<div>x</div>\n').some(m => /Raw HTML is kept as text/.test(m)));
+    assert.deepEqual(read('<div>\nx\n</div>\n').doc.blocks[0].runs, [{ text: '<div>' }, { break: true }, { text: 'x' }, { break: true }, { text: '</div>' }]);
     assert.ok(warnings('a <span>b</span>\n').some(m => /Raw HTML/.test(m)));
     assert.ok(warnings('###### six\n').some(m => /level-6 heading is read as level 4/.test(m)));
     assert.ok(warnings('> # h\n').some(m => /heading inside a quote/.test(m)));
@@ -491,6 +543,11 @@ describe('Markdown says what it could not keep', () => {
     assert.equal(read('[2](附录)\n').doc.blocks[0].runs[0].text, '[2](附录)', 'an invalid link keeps every character');
   });
 
+  it('a text past the limits is an error, not a document cut short', () => {
+    const { problems } = read(`${'x'.repeat(50_001)}\n`);
+    assert.deepEqual(problems.map(p => [p.severity, p.subject?.limit]), [['error', 'block-text']]);
+  });
+
   it('checkDocument refuses what the profile does not allow, and applyOps with it', () => {
     const doc = createDocument({
       lang: 'en',
@@ -498,22 +555,33 @@ describe('Markdown says what it could not keep', () => {
         paragraph([run('u', { underline: true }), run('h', { highlight: 'warning' })], { id: 'p' }),
         details('More', [paragraph('x', { id: 'p2' })], { id: 'd' }),
         image('a.png', { alt: '', caption: 'c', id: 'g' }),
+        image('b.png', { alt: 'two\nlines', id: 'g2' }),
         codeBlock('x', { language: 'js', filename: 'a.js', id: 'k' }),
         table(null, [['a']], { id: 't' }),
         callout('tip', [paragraph('y', { id: 'p3' })], { title: 'Title', id: 'c' }),
       ],
     });
-    const errors = formatErrors(checkDocument(doc, undefined, { format: 'markdown' }));
+    const errors = formatErrors(checkDocument(doc, { format: 'markdown' }));
     const text = errors.map(e => `${e.id ?? '-'} ${e.message}`).join('\n');
-    for (const want of ['- Markdown cannot hold the document\'s "lang".', 'p Markdown cannot hold underline.', 'p Markdown cannot hold highlight.', 'd Markdown cannot hold "details" blocks.', 'g Markdown cannot hold "caption"', 'k Markdown cannot hold "filename"', 't A Markdown table needs a header row', 'c Markdown cannot hold "title"']) {
+    for (const want of ['- Markdown cannot hold the document\'s "lang".', 'p Markdown cannot hold underline.', 'p Markdown cannot hold highlight.', 'd Markdown cannot hold "details" blocks.', 'g Markdown cannot hold "caption"', 'g2 A Markdown image alt is one line.', 'k Markdown cannot hold "filename"', 't A Markdown table needs a header row', 'c Markdown cannot hold "title"']) {
       assert.ok(text.includes(want), `missing: ${want}\n${text}`);
     }
-    assert.ok(!/alt/.test(text), 'an empty alt is the same as none');
+    assert.ok(!/^g .*alt/m.test(text), 'an empty alt is the same as none');
     assert.deepEqual(formatErrors(checkDocument(doc)), [], 'JSON holds all of it');
     const ok = createDocument({ blocks: [paragraph('x', { id: 'p' })] });
-    const res = applyOps(ok, [{ op: 'replace', id: 'p', blocks: [paragraph([run('x', { underline: true })], { id: 'p' })] }], undefined, { format: 'markdown' });
+    const res = applyOps(ok, [{ op: 'replace', id: 'p', blocks: [paragraph([run('x', { underline: true })], { id: 'p' })] }], { format: 'markdown' });
     assert.ok(res.problems.some(p => p.code === 'FORMAT' && p.severity === 'error'));
     assert.equal(res.doc, ok, 'the edit is refused');
+  });
+
+  it('every word of every block is in the Markdown once, also after the file is read and written again, and what is told as lost is what is not in it', () => {
+    for (const { type, block, words } of fullBlocks()) {
+      const doc = createDocument({ blocks: [block] });
+      const { text, problems } = documentToMarkdown(doc);
+      for (const file of [text, documentToMarkdown(markdownToDocument(text).doc).text]) assert.deepEqual(words.filter(([, word]) => file.split(word).length !== 2), [], `${type}: ${file}`);
+      const fields = problems.flatMap(({ subject }) => (subject?.field ? [subject.field] : []));
+      assert.deepEqual(fields.filter(field => ['title', 'caption', 'filename', 'transcript', 'description', 'poster', 'cover', 'durationMs'].includes(field)), { video: ['poster', 'durationMs'], audio: ['cover', 'durationMs'] }[type] ?? [], type);
+    }
   });
 
   it('documentToMarkdown degrades what it cannot hold and lists each loss', () => {
@@ -568,7 +636,7 @@ describe('Markdown leaves what it does not need to say', () => {
   it('does not write empty paragraphs or spaces at line edges', () => {
     const doc = createDocument({ blocks: [paragraph([], { id: 'a' }), paragraph(' padded ', { id: 'b' }), paragraph([run('x '), { break: true }, run(' y')], { id: 'c' }), quote([paragraph([], { id: 'd' })], { id: 'q' })] });
     assert.equal(write(doc), md(['padded', '', 'x\\', 'y', '', '>']));
-    assert.deepEqual(checkDocument(doc, undefined, { format: 'markdown' }).filter(p => p.code === 'FORMAT'), []);
+    assert.deepEqual(checkDocument(doc, { format: 'markdown' }).filter(p => p.code === 'FORMAT'), []);
     roundTrip(doc);
   });
 
@@ -631,8 +699,8 @@ describe('Markdown keeps the bytes of what did not change', () => {
 
   it('writes an unedited file back byte for byte', () => {
     for (const text of [sample, sample.replace(/\n/g, '\r\n'), `﻿${sample}`, sample.trimEnd(), '', '\n\n', '[r]: https://r.example\n', '&nbsp;\n']) {
-      const { doc, source } = read(text);
-      assert.equal(documentToMarkdown(doc, { source }).text, text, JSON.stringify(text.slice(0, 30)));
+      const { doc, original } = read(text);
+      assert.equal(documentToMarkdown(doc, { original }).text, text, JSON.stringify(text.slice(0, 30)));
     }
   });
 
@@ -643,34 +711,173 @@ describe('Markdown keeps the bytes of what did not change', () => {
     const lines = ['', '', 'text', 'wrapped\ncontinued', '# H', 'Setext', '===', '---', '- a', '- [x] b', '* c', '1. one', '2) two', '   - indented', '> quote', '> [!NOTE]', '> > deep', '```js', '```', '~~~', '    code', '$$', 'x^2', '| a | b |', '|:---|---:|', '| 1 | 2 |', '<div>', '</div>', '[r]: https://r.example', 'see [r]', '![i](a.png)', '  edge  ', '\ttab', '***', 'a  ', 'b\\', '&nbsp;', '中文', '---\nfm: 1\n---'];
     for (let n = 0; n < 500; n++) {
       const text = Array.from({ length: Math.floor(rand() * 12) }, () => pick(lines)).join(pick(['\n', '\r\n'])) + pick(['', '\n', '\n\n']);
-      const { doc, source } = read(text);
-      assert.equal(documentToMarkdown(doc, { source }).text, text, JSON.stringify(text));
+      const { doc, original } = read(text);
+      assert.equal(documentToMarkdown(doc, { original }).text, text, JSON.stringify(text));
     }
   });
 
   it('rewrites only the lines of an edited block', () => {
-    const { doc, source } = read(sample);
+    const { doc, original } = read(sample);
     const edited = structuredClone(doc);
     const i = edited.blocks.findIndex(b => b.type === 'paragraph');
     edited.blocks[i].runs = [{ text: 'Rewritten.' }];
-    const out = documentToMarkdown(edited, { source }).text;
+    const out = documentToMarkdown(edited, { original }).text;
     assert.equal(out, sample.replace('This paragraph is hard\nwrapped at a narrow\nwidth, as people do.', 'Rewritten.'));
     const crlf = read(sample.replace(/\n/g, '\r\n'));
     const e2 = structuredClone(crlf.doc);
     e2.blocks[i].runs = [{ text: 'Rewritten.' }];
-    assert.equal(documentToMarkdown(e2, { source: crlf.source }).text, out.replace(/\n/g, '\r\n'), 'keeps the file\'s line endings');
+    assert.equal(documentToMarkdown(e2, { original: crlf.original }).text, out.replace(/\n/g, '\r\n'), 'keeps the file\'s line endings');
   });
 
   it('inserts, deletes and moves blocks without disturbing the rest', () => {
-    const { doc, source } = read(sample);
+    const { doc, original } = read(sample);
     const d = structuredClone(doc);
     const [moved] = d.blocks.splice(0, 1);
     d.blocks.push(moved);
     d.blocks.splice(1, 0, paragraph('New', { id: 'p-new' }), list('bullet', [listItem('x', { id: 'i-new' })], { id: 'l-new' }));
-    const out = documentToMarkdown(d, { source }).text;
+    const out = documentToMarkdown(d, { original }).text;
     assert.ok(out.includes('<div align="center">\n  raw html\n</div>'), 'untouched blocks keep their bytes');
     const strip = x => JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v));
     assert.equal(strip(markdownForm(read(out, { previous: d }).doc)), strip(markdownForm(d)));
+  });
+
+  /** The file after `word` was changed. */
+  const typeAt = (text, word, next = `${word}z`) => {
+    const { doc, original } = read(text);
+    const typed = JSON.parse(JSON.stringify(doc.blocks, (key, value) => (typeof value === 'string' && key !== 'id' ? value.replaceAll(word, next) : value)));
+    // As a draft keeps it.
+    return documentToMarkdown({ ...doc, blocks: typed }, { original: structuredClone(original) });
+  };
+
+  it('a letter typed in a file is all that changes in it, whatever stands beside it', () => {
+    for (const [what, text] of [
+      ['a definition nobody uses, on the line above', '[link]: https://e.org\nHere\n\nText\n'],
+      ['one between lists', '[link]: https://e.org\n\n* Here\n\n- Two\n'],
+      ['one in a list', '- One\n\n  [site]: https://e.org\n\n- Here\n'],
+      ['one in a quote', '> One\n>\n> [site]: https://e.org\n>\n> Here\n'],
+      ['one in the same quote of a list', '- > [site]: https://e.org\n  >\n  > Here\n'],
+      ['link titles and a cell too many', '| A | B |\n| --- | --- |\n| Here | [b](https://e.org "t") |\n| c | keep | extra |\n'],
+      ['an image title in another item', '- One\n\n  ![pic](p.jpg "credit")\n\n- Here\n'],
+      ['headings below the fourth level', '##### Five\n\nHere\n\n- One\n\n  ###### Six\n\n- Two\n'],
+      ['what a fence says after its language', '```js title="x"\nHere\n```\n'],
+      ['other marks, tabs and numbers', '*\tOne\n*\tHere\n\n7) a\n7) b\n\n+   c\n'],
+      ['a box in capitals', '- [X] One\n- [ ] Here\n'],
+      ['a callout with a title', '> [!WARNING] Title\n> One\n>\n> Here\n'],
+      ['spaces at line edges', '  Name  \n\n\nHere\n'],
+      ['lines, marks, links by name, escapes and entities', 'One __two__ of\nHere *three* \\* &amp; [text][name]\n  _four_ and [name].  \nEnd\n\n[name]: https://e.org\n'],
+      ['spaces before a hard break', 'Here \\\n  and  \nmore\n'],
+      ['a mark and a link around it', 'One [two __Here__\nthree][r] and _four_\n\n[r]: https://e.org\n'],
+      ['HTML inside text', 'One <kbd>Here</kbd><br>\nand &lt; <!-- note -->\n'],
+      ['a wrapped item, with a box', '- [ ] One __two__\n  Here _three_\n- [x] b\n'],
+      ['a line further left than its item', '* One __two__\nHere\n* b\n'],
+      ['a wrapped quote', '> One __two__\n>Here _three_\nfour\n'],
+      ['a quote in an item', '- One\n  > two\n  > Here _three_\n'],
+      ['headings of both kinds', '## Here _one_ ##\n\nTwo __three__\nfour\n---\n'],
+      ['a heading over two lines', 'Two __three__\nHere\n---\n'],
+      ['the width of a table', '| A    |  B |\n|------|---:|\n|  Here | a \\| [b][r] |\n| c    | __d__ |\n\n[r]: https://e.org\n'],
+      ['code by indentation, and a formula on one line', '    Here\n    more\n\n$$ x^2 $$\n'],
+    ]) {
+      const { text: out, problems } = typeAt(text, 'Here');
+      assert.equal(out, text.replace('Here', 'Herez'), what);
+      assert.deepEqual(problems.filter(p => p.subject?.rule?.startsWith('lines-')), [], what);
+    }
+  });
+
+  it('a change of words, marks or paragraphs is written where it is, the rest of the text as it was', () => {
+    const text = (...runs) => runs.map(run => (typeof run === 'string' ? { text: run } : run));
+    const bold = text => ({ text, bold: true });
+    const italic = text => ({ text, italic: true });
+    const file = 'One **two three** &amp;\nfour _five_ end\n\nSix\n__seven__\n';
+    const [five, six] = [italic('five'), text('Six ', bold('seven'))];
+    for (const [what, paragraphs, want] of [
+      ['words here and there', [text('A ', bold('two 3'), ' & four ', five, ' end.'), six], file.replace('One', 'A').replace('three', '3').replace('end', 'end.')],
+      ['a word gone, with its marks', [text('One & four ', five, ' end'), six], file.replace('**two three** ', '')],
+      ['a mark taken away', [text('One two three & four ', five, ' end'), six], file.replaceAll('**', '')],
+      ['a mark on more', [text(bold('One two three'), ' & four ', five, ' end'), six], file.replace('One **two', '**One two')],
+      ['a mark on another word', [text('One ', bold('two three'), ' & ', bold('four'), ' ', five, ' end'), six], file.replace('four', '**four**')],
+      ['what Markdown reads as more than itself', [text('One ', bold('two three'), ' & four ', five, ' end *a <b> '), six], file.replace('end', 'end \\*a \\<b>')],
+      ['a word gone at the end of a line', [text('One ', bold('two three'), '  four ', five, ' end'), six], file.replace(' &amp;\n', '  ')],
+      ['split in two', [text('One ', bold('two')), text(bold('three'), ' & four ', five, ' end'), six], file.replace('two three', 'two**\n\n**three')],
+      ['joined into one', [text('One ', bold('two three'), ' & four ', five, ' end, ', ...six)], file.replace('end\n\n', 'end,\n')],
+      ['a line that would start a list', [text('One ', bold('two three'), ' & - four ', five, ' end'), text('- Six ', bold('seven'))], file.replace('\nfour', '\n\\- four').replace('Six', '\\- Six')],
+    ]) {
+      const { doc, original } = read(file);
+      const blocks = paragraphs.map((runs, i) => {
+        // The one that starts as it did is the same; so is the last, when none was joined to another.
+        const was = i === 0 ? doc.blocks[0] : i === paragraphs.length - 1 && /Six/.test(runs[0].text) ? doc.blocks[1] : { type: 'paragraph', id: `new${i}` };
+        return { ...was, runs };
+      });
+      assert.equal(documentToMarkdown({ ...doc, blocks }, { original }).text, want, what);
+    }
+    const html = '<div class="a">\n  &lt; **x**\n  <img src="b">\n</div>\n\nEnd\n';
+    assert.equal(typeAt(html, 'x**', 'xy**').text, html.replace('x**', 'xy**'), 'raw HTML, while it is that');
+    assert.equal(typeAt('See [Here] and [r].\n\n[Here]: https://e.org\n\n[r]: https://e.org/r\n', 'Here').text.split('\n')[0], 'See [Herez][Here] and [r].', 'a link found by its text keeps that as its name');
+  });
+
+  it('files of any kinds of Markdown change where they were edited, and keep every line outside a block that was deleted or added', () => {
+    // `@` stands for a word of its own.
+    const KINDS = [
+      '@', '@ wrapped\nover __@__ lines\n  and @', 'One @ [text][r]\nand @ [r] \\* &amp;\n_@_', '@ <kbd>@</kbd><br>\n@ &lt;', '<p align="center">\n  @ <a href="@">&lt;**x**</a>\n</p>', '- @ of\n  __more__ @\n- [r] @\nlazy @', '> @ and\n>_more_ @\nlazy @', '# @', '##### @', '###### @ ###', 'Set\n-----', '**@** and *more* `code`', '[@](https://e.org "credit")', 'See [@][r] and [r]', '[u@]: https://e.org/@ "why"', '[u@]: https://e.org/@\nWords @', "[u@]: <a b>\n't'\n# Head @",
+      '- @\n- @', '* @\n* @\n\n  more @\n* @', '+   @\n+   @', '1. @\n2. @\n3. @', '1. @\n1. @\n1. @', '7) @\n8) @', ' - @\n - @\n   - @\n   - @\n - @',
+      '- [ ] @\n- [x] @', '* [X] @\n* [ ] @', '- @\n\n  [u@]: https://e.org/@\n\n- @', '- @\n\n  ![pic](p.jpg "credit")\n\n- @', '- @\n\n  ##### Deep\n\n- @', '- @\n\n  ```js title=x\n  a  b\n  ```\n- @', '- @\n  - @\n    1. @\n    2. @\n  - @\n- @', '-\t@\n-\t@', '- @\n\n\n- @',
+      '> @\n>\n> @', '>@\n>\n>@', '> @\n>\n> [u@]: https://e.org/@\n>\n> @', '> - @\n> - @\n>\n> @', '> > @\n>\n> @', '> [!TIP]\n> @\n>\n> $y = x^2$', '> [!WARNING] Title\n>\n> @', '> [!note]\n> * @\n> * @', '> ## Head @\n>\n> @',
+      '| A | @ |\n| --- | :-: |\n| @ | keep | extra |\n| c | [l](u "credit") |', 'a@ | b\n-|-\n@ | d\ne | f',
+      '```js title="x"\n[not]: a def\n@\n```', '~~~\n@\n~~~', '$$\nx_{@}\n$$', '<div align="center">\n  text\n</div>', '***', '- - -', '![a](b.png "t")', '![a](b.png) ![c](d.png)', '<!-- note -->', '&nbsp;', '\\* @ \\_', '中文**@**文字', '[^1]: note @', 'Foo[^1] @',
+    ];
+    const isList = part => /^ ?(?:[-*+]|\d+[.)])\s+[^-*\s]/.test(part);
+    let seed = 20261226;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000);
+    const pick = arr => arr[Math.floor(rand() * arr.length)];
+    let edits = 0;
+    for (let n = 0; n < 150; n++) {
+      const words = [];
+      const parts = Array.from({ length: 1 + Math.floor(rand() * 5) }, (_, part) =>
+        pick(KINDS).replace(/@/g, () => { words.push({ word: `w${words.length}w`, part }); return words.at(-1).word; }));
+      const eol = pick(['\n', '\n', '\r\n']);
+      const text = (pick(['', '', '---\nk: v\n---\n\n', '\n']) + parts.reduce((all, part) => all + pick(['\n\n', '\n\n\n']) + part) + pick(['\n', '', '\n\n'])).replaceAll('\n', eol);
+      for (const { word, part } of words) {
+        const changed = pick([`${word}z`, 'other words']);
+        const { text: out } = typeAt(text, word, changed);
+        // A word of a definition is in no block.
+        if (out === text) assert.match(text, new RegExp(`\\[u?${word}|^.*\\[u.*${word}`, 'm'));
+        else {
+          edits += 1;
+          assert.equal(out, text.replace(word, changed), `file ${n}: ${word} changed`);
+        }
+
+        const { doc, original } = read(text);
+        const at = doc.blocks.findIndex(b => JSON.stringify(b).includes(`${word}`));
+        // Lists beside each other can be one, or need other marks once they are.
+        if (at < 0 || isList(parts[part - 1] ?? '') || isList(parts[part + 1] ?? '')) continue;
+        const isDeleted = rand() < 0.5;
+        const blocks = isDeleted ? doc.blocks.toSpliced(at, 1) : doc.blocks.toSpliced(at + 1, 0, paragraph('Added.', { id: 'added' }));
+        const next = documentToMarkdown({ ...doc, blocks }, { original }).text.split('\n');
+        const others = parts.filter((_, i) => !isDeleted || i !== part).join('\n').split('\n').filter(Boolean).map(line => line + eol.slice(0, -1));
+        let from = 0;
+        for (const line of others) {
+          from = next.findIndex((l, i) => i >= from && l.replace(/\r$/, '') === line.replace(/\r$/, '')) + 1;
+          assert.ok(from > 0, `${JSON.stringify(text)}\n${isDeleted ? 'without the block' : 'with one after that'} of ${word} lost ${JSON.stringify(line)}:\n${JSON.stringify(next.join('\n'))}`);
+        }
+      }
+    }
+    assert.ok(edits > 400, `only ${edits} edits`);
+  });
+
+  it('where a file cannot be written over, the lines that would go are put back or named', () => {
+    const written = file => {
+      const { doc, original } = read(file);
+      const [first, ...rest] = doc.blocks;
+      return documentToMarkdown({ ...doc, blocks: [{ ...first, runs: [{ text: 'There' }] }, ...rest] }, { original: { text: original.text, segments: [{ kind: 'blocks' }] } });
+    };
+    const back = written('Here\n\n[site]: https://e.org\n\n- One\n\n  [other]: https://e.org/2\n');
+    assert.deepEqual([back.text.match(/There|One|\[site\]: https:\/\/e\.org$|\[other\]: https:\/\/e\.org\/2$/gm).sort(), back.problems], [['One', 'There', '[other]: https://e.org/2', '[site]: https://e.org'], []]);
+    const link = '[Link](https://e.org "credit")';
+    // Each block is said to stand where the other does.
+    const swapped = file => {
+      const { doc: { blocks: [first, last] }, original: { text, segments: [a, b] } } = read(file);
+      return documentToMarkdown(createDocument({ blocks: [{ ...first, runs: [{ text: 'There' }] }, last] }), { original: { text, segments: [{ ...a, ids: b.ids }, { ...b, ids: a.ids }] } });
+    };
+    assert.deepEqual(swapped(`Here\n\n${link}\n`).problems.map(p => [p.severity, p.subject]), [['error', { rule: 'lines-lost', lines: [link] }]]);
   });
 
   it('without a source writes the canonical form', () => {
@@ -690,10 +897,10 @@ describe('Jinshu shorthand tones', () => {
 
 describe('An edited Markdown paragraph keeps what Jinshu reads as text', () => {
   const fix = (text, from, to) => {
-    const { doc, source } = read(text);
+    const { doc, original } = read(text);
     const d = structuredClone(doc);
     for (const b of d.blocks) if (b.runs) b.runs = b.runs.map(r => ('text' in r ? { ...r, text: r.text.replace(from, to) } : r));
-    return documentToMarkdown(d, { source }).text;
+    return documentToMarkdown(d, { original }).text;
   };
 
   it('an inline image, raw HTML and a footnote reference stay as written', () => {
@@ -721,5 +928,88 @@ describe('Shorthand keeps a mark on a leading or trailing space', () => {
         assert.deepEqual(shorthandToInlines(sh, { dialect }), runs, `${dialect}: ${sh}`);
       }
     }
+  });
+});
+
+it('prose is written as it stands, and what only looks like prose is escaped', () => {
+  const written = text => documentToMarkdown({ version: 1, blocks: [{ id: 'p', type: 'paragraph', runs: [{ text }] }] }).text;
+  for (const text of ["It's a well-known line, with 3 parts; and a stop.", '一句话，带有标点。', 'Version 2 of it']) assert.equal(written(text), `${text}\n`);
+  for (const text of ['See www. for it', '1. not a list', '- nor this', 'a *b* c']) {
+    const out = written(text);
+    assert.notEqual(out, `${text}\n`);
+    assert.deepEqual(markdownToDocument(out).doc.blocks.map(b => [b.type, b.runs]), [['paragraph', [{ text }]]]);
+  }
+});
+
+it('a block moved to the front of a long text and one changed leave every other id with its own words', () => {
+  const parts = Array.from({ length: 1_200 }, (_, i) => `Text ${i} here.\n`);
+  const { doc: before } = read(parts.join('\n'));
+  const moved = [parts[900], ...parts.filter((_, i) => i !== 900)];
+  moved[400] = 'Another.\n';
+  const after = read(moved.join('\n'), before).doc;
+  const was = new Map(before.blocks.map(b => [b.id, b.runs[0].text]));
+  // The moved one may count as new; the one changed keeps its id.
+  assert.ok(after.blocks.filter(b => was.get(b.id) === b.runs[0].text).length >= 1_198);
+  assert.equal(was.get(after.blocks[400].id), 'Text 399 here.');
+});
+
+describe('long input costs what its length does', () => {
+  /**
+   * How many times more CPU one text takes than sixteen texts of a sixteenth, at their best of five: 1 when only the
+   * length counts, 16 when it counts twice. What a pattern tries over and over shows in no count of calls.
+   */
+  const growth = (make, fn) => {
+    const [short, long] = [make(4_000), make(64_000)];
+    const cost = (input, times) => {
+      const start = process.cpuUsage();
+      for (let i = 0; i < times; i++) fn(input);
+      const { user, system } = process.cpuUsage(start);
+      return user + system;
+    };
+    cost(short, 16);
+    const rounds = [1, 2, 3, 4, 5].map(() => [cost(short, 16), cost(long, 1)]);
+    return Math.min(...rounds.map(([, l]) => l)) / Math.min(...rounds.map(([s]) => s));
+  };
+  const doc = text => ({ version: 1, blocks: [{ id: 'p', type: 'paragraph', runs: [{ text }] }] });
+
+  for (const [name, line] of [['the same paragraph again and again', 'Same.\n\n'], ['lines wrapped by hand', 'a line\n'], ['a quote of them', '> a\n'], ['one long gap', ' ']]) {
+    it(`reading ${name}`, () => {
+      assert.ok(growth(size => `a${line.repeat(size / line.length)}b`, markdownToBlocks) < 6);
+    });
+  }
+
+  it('writing a run of asterisks', () => {
+    assert.ok(growth(size => doc('*'.repeat(size / 4)), documentToMarkdown) < 6);
+  });
+});
+
+describe('text without any Markdown', () => {
+  it('is written as it stands, and not read back to see that it says the same', () => {
+    const { stringify } = JSON;
+    const readBack = runs => {
+      let count = 0;
+      const doc = createDocument({ title: 'T', blocks: [paragraph(runs, { id: 'p' })] });
+      JSON.stringify = (...args) => (count++, stringify(...args));
+      try {
+        documentToMarkdown(doc);
+      } finally {
+        JSON.stringify = stringify;
+      }
+      return count;
+    };
+    const none = readBack([]);
+    for (const text of ['Plain words, and more.', '(1.4) A limit: "what it is", at 10:30?', 'And/or 25% – that’s it (so far)!', '第一段（完）。']) assert.equal(readBack([run(text)]), none, text);
+    assert.ok(readBack([run('2 * 3 * 4')]) > none);
+  });
+
+  it('a quote more than ten deep goes on in the tenth, with a warning', () => {
+    const text = `${Array.from({ length: 14 }, (_, i) => `${'> '.repeat(i + 1)}Reply ${i + 1}\n${'> '.repeat(i + 1)}`).join('\n')}\n`;
+    const { doc, problems } = markdownToDocument(text);
+    let depth = 0;
+    let within = doc.blocks;
+    while (within.at(-1).type === 'quote') [within, depth] = [within.at(-1).blocks, depth + 1];
+    assert.equal(depth, 10);
+    assert.deepEqual(within.map(b => b.runs[0].text), ['Reply 10', 'Reply 11', 'Reply 12', 'Reply 13', 'Reply 14']);
+    assert.ok(problems.some(p => p.severity === 'warning' && p.about?.rule === 'quote-depth' || /Quotes nest at most 10 deep/.test(p.message)), JSON.stringify(problems));
   });
 });

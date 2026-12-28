@@ -1,13 +1,9 @@
-import { cx, useEnv } from '@lingxia/view';
-import { Said } from '../example';
+import { cx, useEnv, useLocal } from '@lingxia/view';
+import { Button } from '@liulidesign/core/Button';
 import { Outline } from '@liulidesign/core/Outline';
 import { audio, callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table, video } from '../schema/helpers';
-import { JinshuView, extractOutline, useJinshuNav } from './JinshuView';
+import { JinshuView, useJinshuNav } from './JinshuView';
 import { jinshuViewRecipe } from './JinshuView.recipe';
-
-// Big Buck Bunny (c) Blender Foundation, CC BY 3.0: a public 10 s clip, as core's video examples use.
-const clip = 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4';
-const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';
 
 const lesson = createDocument({
   title: 'Limits',
@@ -26,18 +22,19 @@ const lesson = createDocument({
   ],
 });
 
+// Big Buck Bunny (c) Blender Foundation, CC BY 3.0: a public 10 s clip, as core's video examples use.
 const course = createDocument({
   title: 'Week 3: continuity',
   blocks: [
     paragraph('Watch the lecture before the exercise set; it unlocks once you have seen it through.', { id: 'cp' }),
-    video(clip, {
-      poster,
+    video('https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', {
+      poster: 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg',
       durationMs: 10_000,
       caption: 'Lecture 3, recorded on 12 March.',
       chapters: [{ title: 'Definition', atMs: 0 }, { title: 'Three conditions', atMs: 3_000 }, { title: 'Worked examples', atMs: 6_000 }],
       id: 'v1',
     }),
-    audio(clip, {
+    audio('https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', {
       title: 'Recap',
       durationMs: 10_000,
       transcript: [paragraph('A function is continuous at a point when its limit there equals its value.', { id: 'tr1' })],
@@ -62,7 +59,7 @@ export function Lesson() {
 
 /** A returning reader is offered their last position above the document. */
 export function Resume() {
-  return <JinshuView doc={lesson} resume={{ position: { blockId: 'h1', offset: 0 }, blocks: {}, media: {} }} data-testid="resume" />;
+  return <JinshuView doc={lesson} progress={{ position: { blockId: 'h1', offset: 0 }, blocks: {}, media: {} }} data-testid="resume" />;
 }
 
 /** A course page whose video can only be scrubbed back over what was watched, at up to 1.5×. */
@@ -72,28 +69,23 @@ export function Course() {
 
 /** Attachments: the app decides which files may show inline and handles the download. */
 export function Attachments() {
+  const said = useLocal('');
   return (
-    <Said>
-      {say => (
-        <JinshuView
-          doc={handbook}
-          filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileClick={(src, { action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
-          data-testid="attachments"
-        />
-      )}
-    </Said>
+    <view className="gap-2">
+      <JinshuView
+        doc={handbook}
+        filePolicy={{ default: 'attachment', inline: 'allow' }}
+        onFileClick={(src, { action }) => said.set(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
+        data-testid="attachments"
+      />
+      {said.value !== '' && <text role="status" className="text-footnote text-muted">{said.value}</text>}
+    </view>
   );
-}
-
-/** No document: the reader says so in place of the content. */
-export function Unavailable() {
-  return <JinshuView doc={null} data-testid="unavailable" />;
 }
 
 /** Waiting for the document: placeholders where the title and the first blocks will be. */
 export function Loading() {
-  return <JinshuView doc={undefined} data-testid="loading" />;
+  return <JinshuView doc={null} data-testid="loading" />;
 }
 
 const guide = createDocument({
@@ -110,13 +102,24 @@ const guide = createDocument({
   ],
 });
 
+/** A button of the page's opens find, as Mod+F does: what a phone needs. */
+export function Find() {
+  const nav = useJinshuNav();
+  return (
+    <view className="gap-3">
+      <Button label="Find" startIcon="search" size="sm" variant="tonal" onClick={nav.openFind} data-testid="open-find" />
+      <JinshuView doc={guide} nav={nav} data-testid="find" />
+    </view>
+  );
+}
+
 /** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */
 export function WithOutline() {
   const nav = useJinshuNav();
   const isSide = useEnv().sizeClass === 'regular';
   return (
     <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>
-      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid="guide-outline" />
+      <Outline {...nav.outline(guide)} className={isSide ? 'w-48 shrink-0' : undefined} data-testid="guide-outline" />
       <scroll onVisibleChange={nav.onVisibleChange} className="grow min-w-0 max-h-72">
         <JinshuView doc={guide} nav={nav} />
       </scroll>

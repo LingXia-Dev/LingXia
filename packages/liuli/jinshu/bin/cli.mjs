@@ -6,15 +6,16 @@ import {
   applyOps,
   checkDocument,
   diffDocuments,
+  wordChanges,
   documentToMarkdown,
   documentTitle,
   extractOutline,
   markdownToDocument,
   normalizeDocument,
-  parseAgentMarkup,
+  markupToBlocks,
   plainText,
-  toAgentView,
-} from '../src/schema/index.ts';
+  documentToMarkup,
+} from '../src/schema/internal.ts';
 
 const USAGE = `Usage: jinshu <command> [options]
 
@@ -69,13 +70,13 @@ function readDocument(path, format, io, previous, profile, title) {
     const read = markdownToDocument(text, { ...(previous ? { previous } : {}), ...(title ? { title } : {}) });
     const problems = [...read.problems];
     // A title promoted on the way out of Markdown is not a Markdown problem.
-    for (const p of checkDocument(read.doc, undefined, title ? undefined : { format: 'markdown' })) {
+    for (const p of checkDocument(read.doc, title ? undefined : { format: 'markdown' })) {
       if (!problems.some(q => q.message === p.message && q.id === p.id)) problems.push(p);
     }
-    return { doc: read.doc, problems, source: read.source };
+    return { doc: read.doc, problems, original: read.original };
   }
   if (format === 'markup') {
-    const parsed = parseAgentMarkup(text);
+    const parsed = markupToBlocks(text);
     const doc = {
       version: parsed.version ?? JINSHU_DOC_VERSION,
       ...(parsed.id !== undefined ? { id: parsed.id } : {}),
@@ -84,7 +85,7 @@ function readDocument(path, format, io, previous, profile, title) {
       ...(parsed.meta !== undefined ? { meta: parsed.meta } : {}),
       blocks: [...parsed.blocks],
     };
-    return { doc, problems: [...parsed.problems, ...checkDocument(doc, undefined, checkOptions)] };
+    return { doc, problems: [...parsed.problems, ...checkDocument(doc, checkOptions)] };
   }
   let doc;
   try {
@@ -92,12 +93,12 @@ function readDocument(path, format, io, previous, profile, title) {
   } catch (err) {
     return { doc: undefined, problems: [{ code: 'PARSE', severity: 'error', message: `Not JSON: ${err.message}` }] };
   }
-  return { doc, problems: checkDocument(doc, undefined, checkOptions) };
+  return { doc, problems: checkDocument(doc, checkOptions) };
 }
 
-function serialize(doc, format, source) {
-  if (format === 'markdown') return documentToMarkdown(doc, source ? { source } : undefined);
-  if (format === 'markup') return { text: `${toAgentView(normalizeDocument(doc))}\n`, problems: [] };
+function serialize(doc, format, original) {
+  if (format === 'markdown') return documentToMarkdown(doc, original ? { original } : undefined);
+  if (format === 'markup') return { text: `${documentToMarkup(normalizeDocument(doc))}\n`, problems: [] };
   return { text: `${JSON.stringify(normalizeDocument(doc), null, 2)}\n`, problems: [] };
 }
 
@@ -198,8 +199,9 @@ function entryLine(e) {
     case 'modified': {
       const type = e.typeChanged ? `${e.before.type} -> ${e.after.type}` : e.after.type;
       const parts = [];
-      if (e.wordDiff && !e.fullBlockReplace) parts.push(clip(wordDiffText(e.wordDiff), 120));
-      else if (e.fullBlockReplace) parts.push('replaced');
+      const words = wordChanges(e);
+      if (words) parts.push(clip(wordDiffText(words), 120));
+      else if (!e.marksOnly) parts.push('replaced');
       if (e.marksOnly) parts.push('marks only');
       if (e.attributeChanges.length) parts.push(`fields: ${e.attributeChanges.map(c => c.key).join(', ')}`);
       if (e.moved) parts.push(`moved ${e.moved.fromIndex} -> ${e.moved.toIndex}`);
@@ -221,7 +223,7 @@ function diff([fileA, fileB], opts, io) {
   const result = diffDocuments(normalizeDocument(a.doc), normalizeDocument(b.doc));
   const changed = result.stats.added + result.stats.removed + result.stats.modified + result.stats.moved > 0;
   if (opts.json) {
-    const entries = result.entries.filter(e => e.kind !== 'unchanged');
+    const entries = result.entries.filter(e => e.kind !== 'unchanged').map(e => (e.kind === 'modified' ? { ...e, words: wordChanges(e) } : e));
     io.out(JSON.stringify({ a: fileA, b: fileB, stats: result.stats, entries }, null, 2));
   } else {
     for (const e of result.entries) {
@@ -259,13 +261,13 @@ function apply([file, opsPath], opts, io) {
     return 1;
   }
   const markdown = format === 'markdown' || opts.profile === 'markdown';
-  const result = applyOps(read.doc, ops, undefined, markdown ? { format: 'markdown' } : undefined);
+  const result = applyOps(read.doc, ops, markdown ? { format: 'markdown' } : undefined);
   const refused = !result.ops;
   const target = opts.write ? file : opts.out;
   let written;
   if (!refused) {
     const outFormat = target && target !== '-' && target !== file ? formatOf(target) : format;
-    written = serialize(result.doc, outFormat, outFormat === format ? read.source : undefined);
+    written = serialize(result.doc, outFormat, outFormat === format ? read.original : undefined);
   }
   const problems = [...result.problems, ...(written?.problems ?? [])];
   const failed = refused || hasErrors(problems);

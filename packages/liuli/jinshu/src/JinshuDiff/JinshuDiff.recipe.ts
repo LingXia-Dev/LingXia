@@ -10,11 +10,11 @@ export const jinshuDiffParts = {
   entries: 'view',
   expand: 'button',
   expandText: 'text',
-  unchanged: 'view',
+  near: 'text',
   unchangedBlock: 'view',
   change: 'view',
   changeHeader: 'view',
-  blockId: 'text',
+  changeKind: 'text',
   removedBlock: 'view',
   words: 'text',
   sides: 'view',
@@ -22,7 +22,6 @@ export const jinshuDiffParts = {
   sideLabel: 'text',
   attributes: 'view',
   attribute: 'text',
-  empty: 'text',
 } as const;
 
 /**
@@ -57,11 +56,11 @@ export const jinshuDiffRecipe = {
   expandText: {
     base: 'text-caption text-muted',
   },
-  unchanged: {
-    base: 'gap-2 text-muted',
+  near: {
+    base: 'px-3 text-footnote text-muted truncate',
   },
   unchangedBlock: {
-    base: 'px-3',
+    base: 'px-3 text-muted',
   },
   change: {
     kind: {
@@ -70,14 +69,16 @@ export const jinshuDiffRecipe = {
       moved: 'rounded-container border-s-4 border-info bg-info-soft/40 p-3 gap-1.5',
       modified: 'rounded-container border border-line bg-surface p-3 gap-2',
     } satisfies Record<Exclude<BlockDiffEntry['kind'], 'unchanged'>, string>,
+    /** A change inside a changed block, in its card. */
+    inner: 'gap-1',
     focused: 'ring-2 ring-accent',
   },
   changeHeader: {
-    base: 'flex-row items-center gap-2',
-    wrapping: 'flex-row flex-wrap items-center gap-2',
+    base: 'flex-row items-start justify-between gap-2',
+    badges: 'grow min-w-0 flex-row flex-wrap items-center gap-2',
   },
-  blockId: {
-    base: 'text-caption font-mono text-muted',
+  changeKind: {
+    base: 'text-caption text-muted',
   },
   removedBlock: {
     base: 'text-muted',
@@ -102,9 +103,6 @@ export const jinshuDiffRecipe = {
     base: 'gap-1 pt-1 border-t border-line',
   },
   attribute: {
-    base: 'text-caption font-mono text-muted',
-  },
-  empty: {
-    base: 'text-footnote text-muted',
+    base: 'text-caption text-muted',
   },
 } as const;

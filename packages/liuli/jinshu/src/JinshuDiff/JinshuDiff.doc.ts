@@ -7,8 +7,8 @@ export const doc: ComponentDoc = {
   since: '2026-11-24',
   summary: 'What changed between two versions of a Jinshu document, block by block, with words struck and inserted',
   description:
-    'JinshuDiff compares two versions of a document and shows what changed: blocks added, removed, moved and modified, each in a ' +
-    'card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. ' +
+    'JinshuDiff compares two versions of a document and shows what changed: a changed title first, then blocks added, removed, moved and ' +
+    'modified, each in a card tinted by its kind, with the unchanged runs between them folded. A summary counts each kind and steps between the changes. ' +
     'A modified block shows its words struck and inserted in place, or the whole block before and after when the edit is too heavy ' +
     'to read word by word; `mode` chooses.',
   keywords: ['diff', 'compare', 'changes', 'revision', 'version history', 'track changes', 'redline', 'jinshu'],
@@ -16,17 +16,16 @@ export const doc: ComponentDoc = {
   recipe: { map: 'jinshuDiffRecipe', parts: 'jinshuDiffParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The summary, then the changes in document order.' },
-    { part: 'summary', required: true, description: 'A bar with the number of changes, a badge per kind, and the stepper.' },
+    { part: 'summary', required: true, description: 'A bar with the number of changes, or that there are none, a badge per kind, and the stepper.' },
     { part: 'counts', required: true, description: 'The total and one badge each for added, changed, removed and moved.' },
     { part: 'stepper', required: false, description: 'Previous and Next, with the position: "2 / 5"; each step scrolls to that change and rings it.' },
     { part: 'entries', required: true, description: 'The changes and the folded runs between them.' },
     { part: 'expand', required: false, description: 'A dashed row standing for unchanged blocks; pressing it shows them.' },
-    { part: 'change', required: false, description: 'One change, in a card tinted by its kind.' },
+    { part: 'change', required: false, description: 'One change, in a card tinted by its kind: of the title, a Markdown file\'s front matter, or a block.' },
     { part: 'changeHeader', required: false, description: 'The change\'s kind and the block\'s type.' },
     { part: 'words', required: false, description: 'A modified block\'s text with removed words struck through and inserted words tinted.' },
-    { part: 'sides', required: false, description: 'A heavily modified block, before then after, each labeled.' },
+    { part: 'sides', required: false, description: 'A heavily modified block, before then after, each labeled, by `labels` when given.' },
     { part: 'attributes', required: false, description: 'Attribute changes that have no text: a callout\'s tone, an image\'s size.' },
-    { part: 'empty', required: false, description: 'One line when the versions are the same.' },
   ],
   accessibility: {
     pattern: null,
@@ -45,6 +44,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Each card names its kind in words (added, removed, moved, changed), so the tint is never the only sign.',
+      'A changed title is read with its whole old and new text.',
       'Removed words are struck through as well as tinted; the before and after sides of a heavy edit are labeled.',
       'The stepper\'s buttons are named Previous and Next, and the position is read beside them.',
     ],
@@ -67,7 +67,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'Inserted words are told apart by their tint alone; a screen reader reads the block\'s new text without marking them.',
+    'In a block, inserted words are told apart by their tint alone; a screen reader reads the block\'s new text without marking them.',
     'It compares two versions; it does not merge them or accept a change.',
   ],
   related: ['JinshuEditor', 'JinshuView', 'Badge'],

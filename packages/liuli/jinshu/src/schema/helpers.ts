@@ -1,5 +1,6 @@
 import type {
   AudioBlock,
+  BlockSpec,
   CalloutBlock,
   CalloutTone,
   CodeBlock,
@@ -7,7 +8,7 @@ import type {
   ColumnsBlock,
   DetailsBlock,
   DividerBlock,
-  ExtensionBlock,
+  CustomBlock,
   FileBlock,
   FileDisplay,
   HardBreak,
@@ -19,7 +20,8 @@ import type {
   InlineAtom,
   InlineKind,
   InlineMath,
-  InlineRun,
+  InlineMarks, InlineRun,
+  InlineSpec,
   JinshuBlock,
   JinshuDocument,
   ListBlock,
@@ -29,6 +31,7 @@ import type {
   MediaChapter,
   OutlineItem,
   ParagraphBlock,
+  Position,
   QuoteBlock,
   TableAlign,
   TableBlock,
@@ -37,13 +40,15 @@ import type {
   VideoBlock,
   VideoSubtitle,
 } from './types.ts';
+import { headOfBytes } from '../internal/wholeText.ts';
 
 const ID_ALPHABET = '0123456789abcdefghijklmnopqrstuvwxyz';
 
 /** Generates a stable short random block id matching `[a-z0-9_-]{1,32}`. */
 export function newBlockId(prefix = 'b'): string {
   let rand = '';
-  for (let i = 0; i < 6; i++) {
+  // Eight, so that a paste of thousands of blocks does not make the same one twice.
+  for (let i = 0; i < 8; i++) {
     rand += ID_ALPHABET[Math.floor(Math.random() * ID_ALPHABET.length)];
   }
   const cleanPrefix = prefix.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 12) || 'b';
@@ -65,7 +70,7 @@ export function inlineKind(item: unknown): InlineKind | undefined {
   if (item === null || typeof item !== 'object' || Array.isArray(item)) return undefined;
   let kind: InlineKind | undefined;
   for (const [key, k] of INLINE_KIND_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(item, key) && (item as Record<string, unknown>)[key] !== undefined) {
+    if ((item as Record<string, unknown>)[key] !== undefined && Object.prototype.hasOwnProperty.call(item, key)) {
       if (kind) return undefined;
       kind = k;
     }
@@ -122,41 +127,44 @@ export function inlineLength(inlines: readonly Inline[]): number {
   return len;
 }
 
-export function run(text: string, marks?: Partial<Omit<InlineRun, 'text'>>): InlineRun {
+/** Text with its marks: `run('now', { bold: true })`. A builder that takes a string makes one without marks. */
+export function run(text: string, marks?: InlineMarks): InlineRun {
   return marks ? { text, ...marks } : { text };
 }
 
+/** A line break within a paragraph; `\n` may not stand in a text. */
 export function hardBreak(): HardBreak {
   return { break: true };
 }
 
+/** A formula within a line, in LaTeX. */
 export function inlineMath(latex: string): InlineMath {
   return { math: latex };
 }
 
-export function inlineAtom(
-  inline: `x-${string}-${string}`,
-  attributes: Readonly<Record<string, unknown>>,
-  fallback: string,
-  options?: { id?: string; version?: number },
-): InlineAtom {
-  return { id: options?.id ?? newBlockId('at'), inline, version: options?.version ?? 1, attributes, fallback };
+/** An inline of the app's own, as `spec` from `defineInline` has it. */
+export function inlineAtom<TAttrs extends Readonly<Record<string, unknown>>>(spec: InlineSpec<TAttrs>, attributes: TAttrs, options?: { id?: string }): InlineAtom {
+  return { id: options?.id ?? newBlockId('at'), inline: spec.inline, version: spec.version, attributes, fallback: spec.fallbackText(attributes) };
 }
 
 // Builders take what a block holds positionally, and everything optional, its id included, in one options object.
 
+/** A paragraph. As every builder here, it makes a new id unless given one. */
 export function paragraph(content: string | readonly Inline[] = [], options?: { id?: string }): ParagraphBlock {
   return { id: options?.id ?? newBlockId('p'), type: 'paragraph', runs: toInlines(content) };
 }
 
+/** A heading of level 1 to 4. */
 export function heading(level: HeadingLevel, content: string | readonly Inline[], options?: { id?: string }): HeadingBlock {
   return { id: options?.id ?? newBlockId('h'), type: 'heading', level, runs: toInlines(content) };
 }
 
+/** A quotation of blocks. */
 export function quote(blocks: readonly JinshuBlock[], options?: { id?: string }): QuoteBlock {
   return { id: options?.id ?? newBlockId('q'), type: 'quote', blocks };
 }
 
+/** A callout. Without a `title` the reader writes the name of its tone. */
 export function callout(
   tone: CalloutTone,
   blocks: readonly JinshuBlock[],
@@ -172,6 +180,7 @@ export function callout(
   return block;
 }
 
+/** A fold, closed unless `defaultOpen`. */
 export function details(
   summary: string | readonly Inline[],
   blocks: readonly JinshuBlock[],
@@ -190,6 +199,7 @@ export function details(
   };
 }
 
+/** An item of a `list`; `blocks` stand under its line, a nested list too. */
 export function listItem(
   content: string | readonly Inline[],
   options?: {
@@ -207,6 +217,7 @@ export function listItem(
   };
 }
 
+/** A list. `start` is the first number of an ordered one. */
 export function list(
   style: ListStyle,
   items: readonly ListItem[],
@@ -221,6 +232,7 @@ export function list(
   };
 }
 
+/** A block of code. `highlightLines` counts from 1. */
 export function codeBlock(
   code: string,
   options?: {
@@ -241,10 +253,12 @@ export function codeBlock(
   };
 }
 
+/** A formula on a line of its own, in LaTeX. */
 export function mathBlock(latex: string, options?: { id?: string }): MathBlock {
   return { id: options?.id ?? newBlockId('m'), type: 'math', latex };
 }
 
+/** A row for `table`, where it is to have an id of its own. */
 export function tableRow(cells: readonly (string | readonly Inline[])[], options?: { id?: string }): TableRow {
   return { id: options?.id ?? newBlockId('r'), cells: cells.map(c => ({ runs: toInlines(c) })) };
 }
@@ -283,6 +297,7 @@ export function tableColumnCount(block: TableBlock): number {
   return block.rows[0]?.cells.length ?? 0;
 }
 
+/** Blocks side by side: one array of blocks per column. `widths` are shares, such as `[2, 1]`. */
 export function columns(
   items: readonly (readonly JinshuBlock[] | ColumnItem)[],
   options?: { widths?: readonly number[]; id?: string },
@@ -295,10 +310,12 @@ export function columns(
   };
 }
 
+/** A line across. */
 export function divider(options?: { id?: string }): DividerBlock {
   return { id: options?.id ?? newBlockId('hr'), type: 'divider' };
 }
 
+/** A picture. With `width` and `height`, its place is kept before it loads. */
 export function image(
   src: string,
   options?: { alt?: string; width?: number; height?: number; caption?: string | readonly Inline[]; size?: ImageSize; id?: string },
@@ -315,6 +332,7 @@ export function image(
   };
 }
 
+/** A video. `seek` and `maxRate` only tighten what the reader allows. */
 export function video(
   src: string,
   options?: {
@@ -342,6 +360,7 @@ export function video(
   };
 }
 
+/** An audio. */
 export function audio(
   src: string,
   options?: {
@@ -365,6 +384,7 @@ export function audio(
   };
 }
 
+/** A file; without `display` it shows as the source's `filePolicy` says. */
 export function fileBlock(
   src: string,
   name: string,
@@ -390,28 +410,30 @@ export function fileBlock(
   };
 }
 
-export function customBlock(
-  type: `x-${string}-${string}`,
-  attributes: Readonly<Record<string, unknown>>,
-  fallback: string,
-  options?: { version?: number; runs?: readonly Inline[]; blocks?: readonly JinshuBlock[]; id?: string },
-): ExtensionBlock {
+/** A block of the app's own, as `spec` from `defineBlock` has it. */
+export function customBlock<TAttrs extends Readonly<Record<string, unknown>>>(
+  spec: BlockSpec<TAttrs>,
+  attributes: TAttrs,
+  options?: { runs?: readonly Inline[]; blocks?: readonly JinshuBlock[]; id?: string },
+): CustomBlock<TAttrs> {
   return {
     id: options?.id ?? newBlockId('x'),
-    type,
-    version: options?.version ?? 1,
+    type: spec.type,
+    version: spec.version,
     attributes,
-    fallback,
+    fallback: spec.fallbackText(attributes),
     ...(options?.runs ? { runs: options.runs } : {}),
     ...(options?.blocks ? { blocks: options.blocks } : {}),
   };
 }
 
-/** Creates a valid v1 JinshuDocument (defaults to a single empty paragraph if `blocks` is empty). */
+/** A new document; without `blocks` it holds an empty paragraph. */
 export function createDocument(options?: {
   id?: string;
   title?: string;
   lang?: string;
+  /** The `id` of the template it is made from. */
+  template?: string;
   meta?: Readonly<Record<string, unknown>>;
   blocks?: readonly JinshuBlock[];
 }): JinshuDocument {
@@ -421,31 +443,43 @@ export function createDocument(options?: {
     ...(options?.id ? { id: options.id } : {}),
     ...(options?.title !== undefined ? { title: options.title } : {}),
     ...(options?.lang ? { lang: options.lang } : {}),
+    ...(options?.template ? { template: options.template } : {}),
     ...(options?.meta ? { meta: options.meta } : {}),
     blocks,
   };
 }
 
-/** Recursively visits every JinshuBlock in document order. */
-export function walkBlocks(blocks: readonly JinshuBlock[], visit: (block: JinshuBlock, parentId: string | 'doc') => void, parentId: string | 'doc' = 'doc'): void {
+/** Visits every block in order, those within others too, with the id of what holds it: a block, a list item, a column, or `doc`. */
+export function walkBlocks(blocks: readonly JinshuBlock[], visit: (block: JinshuBlock, parentId: string | 'doc') => void): void {
+  walkIn(blocks, visit, 'doc');
+}
+
+function walkIn(blocks: readonly JinshuBlock[], visit: (block: JinshuBlock, parentId: string | 'doc') => void, parentId: string | 'doc'): void {
   for (const block of blocks) {
     visit(block, parentId);
     if (block.type === 'quote' || block.type === 'callout' || block.type === 'details') {
-      walkBlocks(block.blocks, visit, block.id);
+      walkIn(block.blocks, visit, block.id);
     } else if (block.type === 'list') {
       for (const item of block.items) {
-        if (item.blocks) walkBlocks(item.blocks, visit, item.id);
+        if (item.blocks) walkIn(item.blocks, visit, item.id);
       }
     } else if (block.type === 'columns') {
       for (const col of block.columns) {
-        walkBlocks(col.blocks, visit, col.id);
+        walkIn(col.blocks, visit, col.id);
       }
     } else if (block.type === 'audio' && block.transcript) {
-      walkBlocks(block.transcript, visit, block.id);
-    } else if (block.type.startsWith('x-') && (block as ExtensionBlock).blocks) {
-      walkBlocks((block as ExtensionBlock).blocks!, visit, block.id);
+      walkIn(block.transcript, visit, block.id);
+    } else if (block.type.startsWith('x-') && (block as CustomBlock).blocks) {
+      walkIn((block as CustomBlock).blocks!, visit, block.id);
     }
   }
+}
+
+/** Which side of what a place is; undefined for one that names none, or two. */
+export function sideOf(at: Position | undefined): { readonly side: 'before' | 'after' | 'start' | 'end'; readonly id: string } | undefined {
+  const named = (['before', 'after', 'start', 'end'] as const).filter(side => at?.[side] !== undefined);
+  const id = at?.[named[0]];
+  return named.length === 1 && typeof id === 'string' ? { side: named[0], id } : undefined;
 }
 
 /** Recursively collects blocks, optionally filtered by `type`. */
@@ -462,21 +496,15 @@ export function listBlocks(doc: JinshuDocument, type?: string): JinshuBlock[] {
   return out;
 }
 
-/** Convenience wrapper returning all `file` blocks in the document (including nested). */
-export function listFiles(doc: JinshuDocument): FileBlock[] {
-  return listBlocks(doc, 'file');
-}
-
 /** Finds a block anywhere in the document by `id`. */
 export function findBlockById(doc: JinshuDocument, id: string): JinshuBlock | undefined {
-  let found: JinshuBlock | undefined;
-  walkBlocks(doc.blocks, block => {
+  let found = doc.blocks.find(block => block.id === id);
+  if (!found) walkBlocks(doc.blocks, block => {
     if (!found && block.id === id) found = block;
   });
   return found;
 }
 
-/** Extracts heading outline items in document order. */
 /**
  * What to call a document: its title, else the plain text of a leading level-1 heading, as a Markdown
  * file names itself; '' when it has neither.
@@ -489,13 +517,14 @@ export function documentTitle(doc: JinshuDocument): string {
 
 const outlineCache = new WeakMap<JinshuDocument, OutlineItem[]>();
 
+/** The headings of a document in order, those within other blocks too. Worked out once per document. */
 export function extractOutline(doc: JinshuDocument): OutlineItem[] {
   const cached = outlineCache.get(doc);
   if (cached) return cached;
   const items = listBlocks(doc, 'heading').map(h => ({
     id: h.id,
     level: h.level,
-    label: plainText(h.runs),
+    label: headOfBytes(plainText(h.runs), 1_000),
   }));
   outlineCache.set(doc, items);
   return items;

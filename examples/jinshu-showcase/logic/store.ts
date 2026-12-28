@@ -24,7 +24,7 @@ import {
   type JinshuToolCall,
   type JinshuToolResult,
   type PickResult,
-  type SaveFile,
+  type SaveRequestOutcome,
   formatProblemWords,
 } from '@liulidesign/jinshu/source';
 import { type CallLog, type DocRow, type RunLog, type ScenarioId } from '../shared/agent';
@@ -191,7 +191,9 @@ export async function reopenLocalFile(lostKey: string): Promise<string | null> {
   });
   if (picked.status !== 'ok') return null;
   const key = registerLocalFile(picked.file);
-  await sources.moveDraft(lostKey, key);
+  const moved = await sources.moveDraft(lostKey, key);
+  // The file opens without it otherwise, and nobody would know that more was written.
+  if (moved.status === 'failed') throw new Error(moved.error);
   return key;
 }
 
@@ -203,10 +205,10 @@ function saveLocalFileAs(handle: FileHandle | undefined): NonNullable<JinshuSour
       data: text,
       ...(handle ? { startIn: handle } : {}),
     });
-    if (saved.status !== 'ok') return { saved: false };
+    if (saved.status !== 'ok') return { status: 'canceled' };
     const nextKey = registerLocalFile(saved.file);
     void lx.nav.go({ page: 'doc', params: { doc: nextKey, mode: 'edit' } }, { replace: true });
-    return { saved: true };
+    return { status: 'saved' };
   };
 }
 
@@ -241,24 +243,23 @@ export const sources = createJinshuSources(key => {
         format: 'markdown',
         saveMode: 'manual',
         load: forgottenFile,
-        getVersion: async () => ({ missing: true, reason: 'access-revoked' }),
-        save: async () => ({ status: 'failed', error: 'The file is no longer kept', code: 'E_NOT_FOUND', reason: 'handleForgotten' }),
+        getVersion: async () => ({ missing: 'access-revoked' }),
+        save: async () => ({ status: 'missing', reason: 'access-revoked' }),
         saveAs: saveLocalFileAs(undefined),
       };
     }
-    return {
-      registry: demoRegistry,
-      // The draft outlives a restart, so edits made before the file went missing can be saved elsewhere.
-      storage: lx.storage,
-      ...fileSourceOptions(handle, { saveAs: saveLocalFileAs(handle) }),
-    };
+    // The draft outlives a restart, so edits made before the file went missing can be saved elsewhere.
+    return { ...fileSourceOptions(handle), saveAs: saveLocalFileAs(handle), storage: lx.storage, registry: demoRegistry };
   }
   const entry = CATALOGUE[key];
   if (!entry) return null;
   return {
     registry: demoRegistry,
-    ...(entry.format === 'markdown' ? { format: 'markdown', defaultText: entry.text, saveMode: 'auto' } as const : { defaultDoc: catalogueDoc(key) }),
-    defaultVersion: 'v1',
+    ...(entry.format === 'markdown' ? { format: 'markdown', saveMode: 'auto' } as const : {}),
+    async load() {
+      const version = `v${saved[key]?.version ?? 1}`;
+      return entry.format === 'markdown' ? { text: saved[key]?.text ?? entry.text, version } : { doc: getSavedDoc(key), version };
+    },
     filePolicy: { default: 'attachment', inline: 'never' },
     agentSave: 'confirm',
     media,
@@ -314,10 +315,10 @@ export function getSavedText(key: string): string | undefined {
 export async function sourceFile(key: string): Promise<SourceFile | null> {
   const source = await openSource(key);
   if (!source) return null;
-  const file: SaveFile = source.file();
-  if (source.format === 'markdown') return { doc: key, format: 'markdown', text: file.text };
+  const text = source.file();
+  if (source.format === 'markdown') return { doc: key, format: 'markdown', text };
   const exported = documentToMarkdown(source.getState().doc);
-  return { doc: key, format: 'json', text: file.text, markdown: exported.text, lost: formatProblemWords(exported.problems, lx.app.language.get()) };
+  return { doc: key, format: 'json', text, markdown: exported.text, lost: formatProblemWords(exported.problems, lx.app.language.get()) };
 }
 
 let importSeq = 0;
@@ -395,8 +396,8 @@ export function libraryRows(): DocRow[] {
       autoSave: formatOf(key) === 'markdown',
       blocks: doc.blocks.length,
       saveStatus: state?.saveStatus ?? 'saved',
-      suggestions: state?.suggestions.length ?? 0,
-      saveWaiting: state?.pendingAgentSave !== undefined,
+      suggestions: state?.waiting.filter(item => item.kind === 'suggestion').length ?? 0,
+      saveRequest: state?.waiting.some(item => item.kind === 'save-request') ?? false,
       agentChanged: (state?.history ?? []).some(h => h.origin.kind === 'agent' && !h.undone && h.revision > seen),
       readRatio: readRatio(key, doc),
     };
@@ -467,6 +468,9 @@ function show(value: unknown): string {
 
 const clip = (text: string) => (text.length > MAX_RESULT ? `${text.slice(0, MAX_RESULT)}\n…（共 ${text.length} 字）` : text);
 
+/** What a tool answers, or the host where it did not run one. */
+type CallResult = JinshuToolResult | { readonly status: 'error'; readonly code: 'NO_TOOL' | 'DENIED'; readonly message: string };
+
 class Run {
   private log: RunLog;
   constructor(scenario: ScenarioId, doc: string) {
@@ -488,7 +492,7 @@ class Run {
     this.set({ calls: this.log.calls.map((c, i) => (i === at ? { ...c, ...call } : c)) });
   }
   /** One tool call, exactly as a host would make it. */
-  async tool(name: string, args: Record<string, unknown>): Promise<JinshuToolResult> {
+  async tool(name: string, args: Record<string, unknown>): Promise<CallResult> {
     const at = this.push({ name, args: JSON.stringify(args), status: 'running' });
     const result = await hostCall(name, args);
     this.patch(at, {
@@ -518,19 +522,19 @@ const CALL_BASE = { caller: AGENT, conversation: 'drill', agent: '模拟 Agent',
  * What a host does with an agent's call: find the tool the app registered, ask the tool what the call
  * would do, and show the person a consent card for a change before running it.
  */
-async function hostCall(name: string, args: Record<string, unknown>): Promise<JinshuToolResult> {
+async function hostCall(name: string, args: Record<string, unknown>): Promise<CallResult> {
   const tool = agentTools.find(t => t.name === name);
   if (!tool) return { status: 'error', code: 'NO_TOOL', message: `No tool "${name}".` };
-  const call: JinshuToolCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
-  const assessed = typeof tool.effect === 'function' ? await tool.effect(args, call) : { effect: tool.effect, summary: tool.summary };
+  const call: JinshuToolCall = { ...CALL_BASE, signal: new AbortController().signal };
+  const assessed = await tool.assess(args, call);
   if (assessed.effect !== 'read') {
     const yes = await lx.ui.confirm('允许模拟 Agent 修改文档？', { message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
     if (!yes) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
   }
-  return tool.run(args, { ...call, approved: true });
+  return tool.run(args, call);
 }
 
-const failure = (result: JinshuToolResult) =>
+const failure = (result: CallResult) =>
   result.status === 'error'
     ? result.code === 'DENIED'
       ? '你没有允许，文档没有变。'
@@ -539,11 +543,16 @@ const failure = (result: JinshuToolResult) =>
         : `没有改成：${result.message.split('\n')[0]}`
     : '';
 
-async function revisionOf(run: Run, doc: string): Promise<number> {
-  const read = await run.tool('jinshu_read', { doc, outline: true });
-  const revision = read.status === 'ok' ? (read.data as { revision: number }).revision : 1;
-  lastRevision[doc] = revision;
-  return revision;
+/** An agent changes only what it has read: all of the document, in as many parts as it comes. */
+async function readAll(run: Run, doc: string): Promise<void> {
+  for (let from: string | undefined; ; ) {
+    const read = await run.tool('jinshu_read', { key: doc, ...(from === undefined ? {} : { range: { from } }) });
+    if (read.status !== 'ok') return;
+    const { revision, next } = read.data as { revision: number; next?: string };
+    lastRevision[doc] = revision;
+    if (next === undefined) return;
+    from = next;
+  }
 }
 
 // A model would pick the place from the markup it read; the drill picks the first fitting clause.
@@ -589,33 +598,34 @@ function sectionsOf(key: string): { readonly heading: string; readonly ids: read
 /** The canned tasks: what a person might ask a host agent, done with the calls a model would make. */
 async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolean> {
   if (scenario === 'typos') {
-    const base = await revisionOf(run, doc);
-    const ops: { op: 'edit'; id: string; find: string; replace: string; all: true; note: string }[] = [];
+    await readAll(run, doc);
+    const ops: { op: 'edit'; id: string; find: string; replace: string; all: true }[] = [];
     walkBlocks(sources.peek(doc)?.getState().doc.blocks ?? [], block => {
       if (!('runs' in block) || !Array.isArray(block.runs)) return;
       const text = plainText(block.runs as never);
-      for (const [wrong, right] of TYPOS) if (text.includes(wrong)) ops.push({ op: 'edit', id: block.id, find: wrong, replace: right, all: true, note: `「${wrong}」应为「${right}」` });
+      for (const [wrong, right] of TYPOS) if (text.includes(wrong)) ops.push({ op: 'edit', id: block.id, find: wrong, replace: right, all: true });
     });
     if (ops.length === 0) {
       run.done('通读了一遍，没有找到错别字。');
       return true;
     }
-    const result = await run.tool('jinshu_edit', { doc, base, mode: 'suggest', ops });
+    const result = await run.tool('jinshu_edit', { key: doc, mode: 'suggest', note: `改正 ${ops.length} 处错别字`, ops });
     if (result.status === 'error') run.fail(failure(result));
     else run.done(`找到 ${ops.length} 处错别字，作为建议留在原处；在编辑模式里接受或拒绝。`);
     return true;
   }
 
   if (scenario === 'section') {
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const current = sources.peek(doc)?.getState().doc;
     const titles = current ? extractOutline(current).filter(item => item.level === 2).map(item => item.label) : [];
     const named = titles.length > 6 ? `${titles.slice(0, 6).join('；')}等 ${titles.length} 节` : titles.join('；');
     const recap = titles.length > 0 ? `这篇讲了：${named}。` : '这篇的要点已经写在正文里。';
     const result = await run.tool('jinshu_edit', {
-      doc,
-      base,
-      ops: [{ op: 'insert', at: { end: 'doc' }, markup: `<h2>小结</h2><p>${recap}</p>`, note: '加一节小结' }],
+      key: doc,
+      mode: 'direct',
+      note: '加一节小结',
+      ops: [{ op: 'insert', at: { end: 'doc' }, markup: `<h2>小结</h2><p>${recap}</p>` }],
     });
     if (result.status === 'error') run.fail(failure(result));
     else run.done('小结写在文末，带着改动标记；不合适就在编辑模式里撤销这次修改。');
@@ -628,12 +638,13 @@ async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolea
       run.fail('这篇不到两节，没有可调整的结构。');
       return true;
     }
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const [previous, last] = sections.slice(-2);
     const result = await run.tool('jinshu_edit', {
-      doc,
-      base,
-      ops: last.ids.map(id => ({ op: 'move', id, to: { before: previous.heading }, note: '最后一节提前' })),
+      key: doc,
+      mode: 'direct',
+      note: '最后一节提前',
+      ops: last.ids.map(id => ({ op: 'move', id, to: { before: previous.heading } })),
     });
     if (result.status === 'error') run.fail(failure(result));
     else run.done('最后一节移到了上一节前面，整批一次撤销。');
@@ -646,9 +657,9 @@ async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolea
       run.fail('这篇没有提示框。');
       return true;
     }
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const tone = callout.tone === 'warning' ? 'info' : 'warning';
-    const result = await run.tool('jinshu_edit', { doc, base, ops: [{ op: 'update', id: callout.id, attributes: { tone }, note: '改提示框样式' }] });
+    const result = await run.tool('jinshu_edit', { key: doc, mode: 'direct', note: '改提示框样式', ops: [{ op: 'update', id: callout.id, attributes: { tone } }] });
     if (result.status === 'error') run.fail(failure(result));
     else run.done(`提示框改成了「${tone === 'warning' ? '警告' : '说明'}」样式，文字没有动。`);
     return true;
@@ -668,38 +679,38 @@ export async function runScenario(scenario: ScenarioId, doc: string): Promise<vo
 async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void> {
   if (await task(scenario, doc, run)) return;
   if (scenario === 'read') {
-    const result = await run.tool('jinshu_read', { doc });
+    const result = await run.tool('jinshu_read', { key: doc });
     if (result.status !== 'ok') return run.fail(failure(result));
     lastRevision[doc] = (result.data as { revision: number }).revision;
     return run.done('这就是模型拿到的全部上下文：结构、块 id 和文字，没有排版细节。');
   }
 
   if (scenario === 'suggest') {
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const target = clauseIn(doc);
     if (!target) return run.fail('这篇没有适合改写的短句。');
     const result = await run.tool('jinshu_edit', {
-      doc,
-      base,
+      key: doc,
       mode: 'suggest',
-      ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>`, note: '加粗要点' }],
+      note: '加粗要点',
+      ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>` }],
     });
     if (result.status === 'error') return run.fail(failure(result));
     return run.done(`建议把「${target.find}」加粗。正文没有变，建议在编辑模式里等你决定。`);
   }
 
   if (scenario === 'direct') {
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const first = sources.peek(doc)?.getState().doc.blocks[0];
     const result = await run.tool('jinshu_edit', {
-      doc,
-      base,
+      key: doc,
+      mode: 'direct',
+      note: '补一段摘要',
       ops: [
         {
           op: 'insert',
           at: first ? { after: first.id } : { end: 'doc' },
           markup: '<callout tone="info"><title>摘要</title><p>先读第二节的表格，再回到第一节的示例，理解会快很多。</p></callout>',
-          note: '补一段摘要',
         },
       ],
     });
@@ -711,18 +722,19 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
     const focus = sources.peek(doc)?.getState().focusIds ?? [];
     const target = focus.length > 0 ? clauseIn(doc, focus[0]) : null;
     if (!target) return run.fail('没有正在编辑的段落：先切到「编辑」，点进一段文字，再运行。');
-    const base = await revisionOf(run, doc);
+    await readAll(run, doc);
     const result = await run.tool('jinshu_edit', {
-      doc,
-      base,
-      ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>`, note: '加粗要点' }],
+      key: doc,
+      mode: 'direct',
+      note: '加粗要点',
+      ops: [{ op: 'edit', id: target.id, find: target.find, replace: `<b>${target.find}</b>` }],
     });
     if (result.status === 'error') return run.fail(failure(result));
     return run.done('Agent 要求直接修改，但这一段你正在写：锦书把它改成了建议，你的输入没有被打断。');
   }
 
   if (scenario === 'save') {
-    const result = await run.tool('jinshu_save', { doc, summary: '整理完成' });
+    const result = await run.tool('jinshu_save', { key: doc, summary: '整理完成' });
     if (result.status === 'error') return run.fail(failure(result));
     if (result.status === 'pending-review') return run.done('保存请求在文档里等你确认；确认前服务器上的版本不变。');
     return run.done('已保存。');
@@ -733,11 +745,12 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
     const rows = list.status === 'ok' ? (list.data as { documents: { key: string; title: string; onScreen?: boolean }[] }).documents : [];
     const target = rows.find(row => row.key !== doc && !row.onScreen && row.key !== LONG_KEY) ?? rows.find(row => row.key !== doc);
     if (!target) return run.fail('没有别的文档。');
-    const base = await revisionOf(run, target.key);
+    await readAll(run, target.key);
     const result = await run.tool('jinshu_edit', {
       doc: target.key,
-      base,
-      ops: [{ op: 'insert', at: { end: 'doc' }, markup: '<p>补记：下次讨论前，请各自把意见写在对应段落下面。</p>', note: '补记' }],
+      mode: 'direct',
+      note: '补记',
+      ops: [{ op: 'insert', at: { end: 'doc' }, markup: '<p>补记：下次讨论前，请各自把意见写在对应段落下面。</p>' }],
     });
     if (result.status === 'error') return run.fail(failure(result));
     const page = (result.data as { page?: string }).page ?? pageOf(target.key);
@@ -746,21 +759,21 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
 
   if (scenario === 'outcomes') {
     const since = lastRevision[doc] ?? 1;
-    const result = await run.tool('jinshu_read', { doc, since, waitMs: 20_000, outline: true });
+    const result = await run.tool('jinshu_read', { key: doc, since, waitMs: 20_000, outline: true });
     if (result.status !== 'ok') return run.fail(failure(result));
-    const data = result.data as { revision: number; reviews: { kind: string; accepted?: boolean }[]; pending: string[]; saveWaiting: boolean };
+    const data = result.data as { revision: number; reviews: { kind: string; outcome?: string }[]; suggestionIds: string[]; saveRequest: boolean };
     lastRevision[doc] = data.revision;
-    const accepted = data.reviews.filter(r => r.kind === 'suggestion' && r.accepted === true).length;
-    const rejected = data.reviews.filter(r => r.kind === 'suggestion' && r.accepted === false).length;
+    const accepted = data.reviews.filter(r => r.kind === 'suggestion' && r.outcome === 'accepted').length;
+    const rejected = data.reviews.filter(r => r.kind === 'suggestion' && r.outcome === 'rejected').length;
     const undone = data.reviews.filter(r => r.kind === 'undone').length - data.reviews.filter(r => r.kind === 'redone').length;
     const saved = data.reviews.find(r => r.kind === 'save');
     const facts = [
       accepted > 0 ? `接受了 ${accepted} 条建议` : '',
       rejected > 0 ? `拒绝了 ${rejected} 条` : '',
       undone > 0 ? `撤销了 ${undone} 次直接修改` : '',
-      saved ? (saved.accepted ? '确认了保存' : '拒绝了保存') : '',
+      saved?.outcome ? { saved: '保存了文档', declined: '拒绝了保存', failed: '同意了保存，但服务器没有存下' }[saved.outcome as SaveRequestOutcome] : '',
     ].filter(Boolean);
-    const waiting = data.pending.length + (data.saveWaiting ? 1 : 0);
+    const waiting = data.suggestionIds.length + (data.saveRequest ? 1 : 0);
     if (facts.length === 0) return run.done(waiting > 0 ? `20 秒内没有新决定，还有 ${waiting} 项在等你。` : '20 秒内没有新决定。');
     return run.done(`Agent 收到：你${facts.join('，')}。它据此决定下一步，不会把撤销的内容改回去。`);
   }
@@ -775,16 +788,15 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
       '<p>出门前查好时间，到了现场先看影子。</p>',
       '<p>回来对照这一课的表格，挑出最满意的一张。</p>',
     ];
-    const origin = { kind: 'agent', id: 'demo-app-model', name: '应用的模型' } as const;
-    const at = run.app('source.stream', "{ at: { end: 'doc' } }");
-    const stream = source.agent(origin).stream({ at: { end: 'doc' } });
+    const at = run.app('source.stream', "{ at: { end: 'doc' }, mode: 'direct' }");
+    const stream = source.agent({ id: 'demo-app-model', label: '应用的模型' }).stream({ at: { end: 'doc' }, mode: 'direct' });
     for (const part of parts) {
       for (let i = 0; i < part.length; i += 6) {
         stream.push(part.slice(i, i + 6));
         await pause(60);
         if (!source.getState().activities.some(a => a.streamId === stream.streamId)) {
           run.appResult(at, { aborted: true }, 'error');
-          return run.done('你停止了写入；已经写完的块留在草稿里，写到一半的丢弃。');
+          return run.done('你停止了写入；已经写出来的部分作为一条建议等你决定。');
         }
       }
     }
@@ -799,12 +811,8 @@ async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void>
   const at = run.app('source.save', '()');
   const result = await source.save();
   run.appResult(at, result, result.status === 'saved' ? 'ok' : 'error');
-  const conflicts = source.getState().conflicts.length;
-  return run.done(
-    conflicts > 0
-      ? `同事先保存了一版。不冲突的块已经合并，${conflicts} 处两边都改了，在编辑模式里逐条决定。`
-      : '同事先保存了一版，改的是别的块，已自动合并进你的草稿；再保存一次即可。',
-  );
+  if (result.status !== 'conflict') return run.fail('这次没有遇到冲突。');
+  return run.done('同事先保存了一版，你的改动没有写上去，都还在草稿里：在编辑模式里对照两边，决定留哪一版。');
 }
 
 /** Opens a document's page from a tool result's `page` (`doc?doc=…&mode=…&at=…`). */

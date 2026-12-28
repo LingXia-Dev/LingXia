@@ -3,12 +3,16 @@ import {
   List,
   reveal,
   useChannel,
+  useEditor,
+  useElement,
   useEnv,
   useEvery,
   useId,
+  useKeyCommand,
   useList,
   useLocal,
   useRef,
+  useTimer,
   type Child,
   type Video,
   type VisibleChangeEvent,
@@ -17,12 +21,11 @@ import { Button } from '@liulidesign/core/Button';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Lightbox, type LightboxItem } from '@liulidesign/core/Lightbox';
 import { Tooltip } from '@liulidesign/core/Tooltip';
-import type { AgentActivity, AgentBatch } from '../source/types';
-import { applyDocDelta } from '../source/delta';
+import type { AgentActivity } from '../source/types';
+import type { AgentBatch } from '../source/wire';
+import { applyDocDelta, patchList } from '../source/delta';
 import { blockContentHash, findBlockById, listBlocks, plainText, walkBlocks } from '../schema/helpers';
-import { validateSrc } from '../schema/validate';
 import type {
-  DistributiveOmit,
   JinshuBlock,
   FilePolicy,
   HistoryEntry,
@@ -32,69 +35,106 @@ import type {
   Observation,
 } from '../schema/types';
 import type { InlineAtomRenderer } from '../internal/InlineRuns';
-import { blockElementId, scrollToInPage, setNavJump, setNavReader, type JinshuNavHandle } from '../nav';
+import { MOST_SHOWN, READER_FRAME, screenOf, shape, shapeOf, type Screen } from '../internal/cost';
+import { scaleOf, startLoad, useLoad } from '../internal/load';
+import { planRows, rowsFrom, type Plan } from '../internal/plan';
+import { cellElement, landOn, landOnHit, type Drawn } from '../internal/landing';
+import { openedIn, usePresses, type OpenedMemo } from '../internal/presses';
+import { nearRows, Rows, useNearCell, type RowAim } from '../internal/Rows';
+import { blockElementId, insideNav, revealTargetId, type JinshuNavHandle } from '../nav';
+import { FIND_CAP, FindBar } from '../internal/FindBar';
+import { isInToggle, markedBlock } from '../internal/findMarks';
+import { findHits, findPattern, type FindHit } from '../internal/textTools';
 import { newReadingState, readVisibility, SHOWN_TICK_MS, type ReadingState } from '../internal/reading';
-import { useJinshuChannelContext, type JinshuChannelAction } from '../channel';
+import { useJinshuChannel, type JinshuChannelAction, type WireAction } from '../channel';
+import { lineOf } from '../internal/longText';
+import { nameOf, nameWith } from '../internal/names';
+import { headOf } from '../internal/wholeText';
 import { jinshuText } from '../i18n/text';
-import { BlockBody, JinshuSkeleton, type BlockRenderContext, type CustomBlockRenderer, type ResumeMedia } from '../internal/Blocks';
-import { selectCost } from '../internal/select';
-import { stableCallbacks } from '../internal/stable';
+import { BlockBody, JinshuSkeleton, safeResolveSrc, withSmall, type BlockRenderContext, type ResumeMedia } from '../internal/Blocks';
+import { sameIds, stableCallbacks } from '../internal/stable';
 import { shallowMemoObject, topLevelBlockId } from '../internal/topOwners';
 import { jinshuViewRecipe as r } from './JinshuView.recipe';
-import { MissingFile, missingFileOf } from '../internal/MissingFile';
+import { soundDocument } from '../schema/sound';
+import { Unavailable } from '../internal/Unavailable';
 
 export { JinshuProvider, type JinshuChannelAction, type JinshuProviderProps } from '../channel';
-export type { CustomBlockRenderer, InlineAtomRenderer } from '../renderers';
-export { useJinshuNav, type JinshuNavHandle, type JinshuNavState } from '../nav';
+import type { CustomBlocks, JinshuFileAction } from '../renderers';
+export type { CustomBlockView, CustomBlockInsert, CustomBlockRenderer, CustomBlocks, InlineAtomRenderer, JinshuFileAction } from '../renderers';
+import { readingOf } from '../schema/upgrade';
+import { checkSourceBlocks, customNodesOf, pageRegistry, type PageBlocks } from '../internal/customBlocks';
+export { useJinshuNav, type JinshuNavHandle, type JinshuNavState, type JinshuOutline } from '../nav';
 // What an `Outline` beside the reader lists, taken out of a document here or in Logic.
-export { extractOutline } from '../schema/helpers';
 export type { OutlineItem } from '../schema/types';
 
 /** Whether the text can be selected. */
 export type JinshuViewUserSelect = 'text' | 'none';
 
-export type JinshuViewFileAction = 'open' | 'download';
+/** Lines as wide as reads well, or as the page. */
 export type JinshuViewContentWidth = 'prose' | 'full';
 
-export interface JinshuViewProps {
-  /** The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`. */
-  readonly doc?: JinshuDocument | null;
-  /** The page's `syncDoc` action, which Logic answers with `source.serve`: the reader follows the live document. */
-  readonly channel?: JinshuChannelAction;
-  /** Which document `channel` serves. */
-  readonly docKey?: string;
-  /** From `useJinshuNav()`, shared with an `Outline`: pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. */
+/** What a reader shows: a document the page holds, or one of the app's sources, which it follows live. */
+export type JinshuViewSubject =
+  | ({
+      /** A document the page holds; null while it is not here yet, as `useRead`'s `value` is. When it cannot be read, the page says so in the reader's place. A block whose id is missing, malformed or taken twice gets one. */
+      readonly doc: JinshuDocument | null;
+      /** Whether files may show inline or only as attachments. A source has this in its own options. */
+      readonly filePolicy?: FilePolicy;
+      readonly docKey?: never;
+      readonly channel?: never;
+      readonly hasUpdateHighlights?: never;
+      readonly hasAgentActivity?: never;
+      readonly fallback?: never;
+      readonly recoveryActions?: never;
+    } & PageBlocks)
+  | {
+      readonly registry?: never;
+      readonly doc?: never;
+      /** Which document of the app's sources to show. */
+      readonly docKey: string;
+      readonly filePolicy?: never;
+      /** The page's `syncDoc` action, which Logic answers with `documents.serve`. Defaults to the one of a `JinshuProvider` around it. */
+      readonly channel?: JinshuChannelAction;
+      /** Tints the blocks a live update changed, briefly. @default false */
+      readonly hasUpdateHighlights?: boolean;
+      /** Shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. @default true */
+      readonly hasAgentActivity?: boolean;
+      /** Drawn when the document cannot be shown, in place of why it cannot, Retry and `recoveryActions`. While it loads its shape stands there. */
+      readonly fallback?: Child;
+      /** The app's own buttons beside why the document cannot be shown: Open again. */
+      readonly recoveryActions?: Child;
+    };
+
+/** Props of `JinshuView`. */
+export type JinshuViewProps = JinshuViewSubject & {
+  /** From `useJinshuNav()`, shared with an `Outline` (`{...nav.outline()}`): pressing a heading scrolls the reader to it. Give `nav.onVisibleChange` to the `<scroll>` holding the reader to follow the heading being read and report dwell and position. */
   readonly nav?: JinshuNavHandle;
-  /** Saved progress: offers to continue at its position and resumes media where it stopped. On a `channel` whose source has a `progress` store, the source's. */
-  readonly resume?: JinshuProgress;
+  /** Saved progress: offers to continue at its position and resumes media where it stopped. Without it, what the source's `progress` store kept. */
+  readonly progress?: JinshuProgress;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
   readonly openAt?: string;
-  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. On a `channel` whose source has a `progress` store, they go to the source. */
+  /** What was read and played, in batches: played media ranges and events from custom blocks; dwell per block (while at least half of it, or half the screen, shows and the page is shown) and the reading position once `nav` hears the scroll. Facts only; the app decides what counts as done. Without it, they go to the source's `progress` store. */
   readonly onObserve?: (events: readonly Observation[]) => void;
-  /** Whether files may show inline or only as attachments. */
-  readonly filePolicy?: FilePolicy;
   /** How media may be scrubbed (`any`, `played-only`, `none`) and the fastest rate offered. */
   readonly mediaPolicy?: MediaPolicy;
   /** Turns a block's `src` into what the page loads: a signed URL, a custom scheme. */
   readonly resolveSrc?: (src: string) => string;
-  /** Renderers for the app's own block types, keyed by `x-scope-name`. */
-  readonly customBlocks?: Readonly<Record<string, CustomBlockRenderer>>;
+  /** The app's own block types, keyed by `x-scope-name`: each its renderer, or `{ renderBlock, insert, maxNodes }`. */
+  readonly customBlocks?: CustomBlocks;
   /** Renderers for the app's own inline atoms, keyed by `x-scope-name`. */
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
-  /** Tints the blocks a live update changed, briefly. @default false */
-  readonly hasUpdateHighlights?: boolean;
-  /** On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. @default true */
-  readonly hasAgentFeedback?: boolean;
-  /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. */
+  /** Runs with a pressed link's address and, in `details`, its block's id; the app opens it (`lx.openExternal`). Without it only links within the document go anywhere. */
   readonly onLinkClick?: (href: string, details: { readonly blockId: string }) => void;
-  /** Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. */
-  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: JinshuViewFileAction }) => void;
+  /** Runs with a file's address when its Open or Download is pressed, and in `details` its block's id and which; the app opens it (`lx.openFile`) or saves it. Without it a file has no such buttons. */
+  readonly onFileClick?: (src: string, details: { readonly blockId: string; readonly action: JinshuFileAction }) => void;
   /** A Copy button on each code block that puts its code on the clipboard. @default true */
   readonly hasCodeCopyButton?: boolean;
   /** A code block's code was copied, with its block's id in `details`: for counting, not for copying. */
-  readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
-  /** `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. @default 'text' */
+  readonly onCodeCopy?: (code: string, details: { readonly blockId: string }) => void;
+  /** `text` lets people select and copy everything they can read, however long the document; `none` turns it off. @default 'text' */
   readonly userSelect?: JinshuViewUserSelect;
+  /** Finding words with `Mod+F` or `nav.openFind()`: every match is tinted, and Enter goes to the next. @default true */
+  readonly hasFind?: boolean;
   /** Shows the document's title above its blocks. @default true */
   readonly hasTitle?: boolean;
   /** `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. @default 'prose' */
@@ -105,20 +145,16 @@ export interface JinshuViewProps {
    * needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. @default false
    */
   readonly scrollable?: boolean;
-  /** Drawn in place of the document when it is unavailable. Defaults to one line in the page's language, or for a file that is gone or unreachable, what happened with `fileActions`. */
-  readonly fallback?: Child;
-  /** As on JinshuEditor: the app's way back to a file that is gone or unreachable. */
-  readonly fileActions?: Child;
   readonly className?: string;
   readonly 'data-testid'?: string;
-}
+};
 
 
 // What a reader keeps outside render state, for as long as `anchor` (one of its cells) lives.
-const lives = new WeakMap<object, { readonly reading: ReadingState; readonly players: Map<string, Video>; shownTicks: number; opened?: ListOpen }>();
+const lives = new WeakMap<object, { readonly reading: ReadingState; readonly players: Map<string, Video>; shownTicks: number; seq: number; session: string; opened?: ListOpen }>();
 function liveOf(anchor: object) {
   let live = lives.get(anchor);
-  if (!live) lives.set(anchor, (live = { reading: newReadingState(), players: new Map(), shownTicks: 0 }));
+  if (!live) lives.set(anchor, (live = { reading: newReadingState(), players: new Map(), shownTicks: 0, seq: 0, session: '' }));
   return live;
 }
 
@@ -131,6 +167,8 @@ interface ListOpen {
 // The row before the blocks: title and resume. Not a block id, which never holds `#`.
 const HEAD = Object.freeze({ id: '#head' });
 type Row = typeof HEAD | JinshuBlock;
+const NO_ROWS: readonly Row[] = Object.freeze([]);
+const HEAD_SHAPE = shape({ nodes: 12, px: 60 });
 const EMPTY_RESUME_MEDIA: Readonly<Record<string, ResumeMedia>> = Object.freeze({});
 
 interface DocViewIndex {
@@ -139,7 +177,6 @@ interface DocViewIndex {
   readonly indexOf: ReadonlyMap<string, number>;
   readonly rows: readonly Row[];
   readonly images: readonly Extract<JinshuBlock, { type: 'image' }>[];
-  readonly selectableAt: readonly number[];
 }
 
 const docIndices = new WeakMap<JinshuDocument, DocViewIndex>();
@@ -149,15 +186,11 @@ function docIndexOf(doc: JinshuDocument): DocViewIndex {
   const byId = new Map<string, JinshuBlock>();
   const topIds = new Set<string>();
   const indexOf = new Map<string, number>();
-  let selectLeft = 56;
-  const selectableAt: number[] = new Array(doc.blocks.length);
   for (let i = 0; i < doc.blocks.length; i++) {
     const b = doc.blocks[i];
     byId.set(b.id, b);
     topIds.add(b.id);
     indexOf.set(b.id, i);
-    selectableAt[i] = selectLeft;
-    selectLeft = Math.max(0, selectLeft - selectCost(b));
   }
   cached = {
     byId,
@@ -165,7 +198,6 @@ function docIndexOf(doc: JinshuDocument): DocViewIndex {
     indexOf,
     rows: Object.freeze([HEAD, ...doc.blocks]),
     images: listBlocks(doc, 'image'),
-    selectableAt,
   };
   docIndices.set(doc, cached);
   return cached;
@@ -179,12 +211,7 @@ interface AgentFeedback {
   readonly dismiss: (batchId: string) => void;
 }
 
-function missingFallback(error: unknown, actions: Child | undefined): Child | undefined {
-  const reason = missingFileOf(error);
-  return reason ? <MissingFile reason={reason} actions={actions} className={r.unavailable.missing} /> : undefined;
-}
-
-function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: JinshuChannelAction; readonly docKey: string }) {
+function LiveJinshuView(props: Extract<JinshuViewProps, { readonly docKey: string }> & { readonly activeChannel: WireAction }) {
   // Until the first snapshot the document is loading, not missing: the skeleton shows, not "unavailable".
   const snapshot = useLocal<{
     docTick: number;
@@ -192,11 +219,13 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
+    isOffline?: boolean;
     /** Set once the source says it keeps progress: from then on the View reports what is read. */
     progress?: { readonly kept?: JinshuProgress };
   }>({ docTick: 0, highlightedIds: [], activities: [], batches: [] });
   // Held outside the cell, which copies what it is set to: unchanged blocks keep their identity, so they stay memoised.
-  const received = useRef<{ doc: JinshuDocument; revision: number } | null>(null);
+  const received = useRef<{ doc: JinshuDocument; revision: number; unreadable?: readonly string[] } | null>(null);
+  const steps = useRef<readonly HistoryEntry[]>([]);
 
   const channel = useChannel(props.activeChannel, {
     params: { doc: props.docKey, role: 'reader' },
@@ -224,25 +253,37 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
             if (was !== b && (!was || blockContentHash(was) !== blockContentHash(b))) changed.push(b.id);
           }
         }
-        received.current = { doc: nextDoc, revision: msg.revision };
-        snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed });
+        checkSourceBlocks(props.customBlocks, nextDoc, msg.unreadable);
+        received.current = { doc: nextDoc, revision: msg.revision, unreadable: sameIds(received.current?.unreadable, msg.unreadable) };
+        if (props.nav) insideNav(props.nav).showDoc(nextDoc);
+        snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed, isOffline: false });
+      } else if (msg.t === 'offline') {
+        snapshot.set({ ...cur, isOffline: true });
       } else if (msg.t === 'progress') {
         snapshot.set({ ...cur, progress: { kept: msg.progress as JinshuProgress | undefined } });
       } else if (msg.t === 'activity') {
         snapshot.set({ ...cur, activities: msg.activities as AgentActivity[] });
       } else if (msg.t === 'agent-batches') {
         snapshot.set({ ...cur, batches: [...cur.batches, ...(msg.batches as AgentBatch[])] });
-      } else if (msg.t === 'history' && cur.batches.length > 0) {
+      } else if (msg.t === 'history') {
+        steps.current = patchList(steps.current, msg, entry => entry.batchId);
+        if (cur.batches.length === 0) return;
         // A batch undone from anywhere drops its bar and marks.
-        const kept = new Set((msg.entries as HistoryEntry[]).filter(h => !h.undone).map(h => h.batchId));
+        const kept = new Set(steps.current.filter(h => !h.undone).map(h => h.batchId));
         const batches = cur.batches.filter(b => kept.has(b.batchId));
         if (batches.length !== cur.batches.length) snapshot.set({ ...cur, batches });
       }
     },
   });
 
+  const retry = () => {
+    snapshot.set({ ...snapshot.value, isOffline: false });
+    channel.close();
+    void channel.connect();
+  };
+
   const agent: AgentFeedback | undefined =
-    props.hasAgentFeedback === false
+    props.hasAgentActivity === false
       ? undefined
       : {
           activities: snapshot.value.activities,
@@ -253,12 +294,17 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
   return (
     <ControlledJinshuView
       {...props}
-      doc={(snapshot.value.docTick > 0 ? received.current?.doc : undefined) ?? (channel.error ? null : undefined)}
-      fallback={props.fallback ?? missingFallback(channel.error, props.fileActions)}
+      doc={(snapshot.value.docTick > 0 ? received.current?.doc : undefined) ?? null}
+      fallback={
+        channel.error || snapshot.value.isOffline
+          ? (props.fallback ?? <Unavailable error={channel.error} isOffline={!channel.error} onRetry={retry} actions={props.recoveryActions} className={r.unavailable.base} />)
+          : undefined
+      }
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
+      unreadable={received.current?.unreadable}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}
-      resume={props.resume ?? snapshot.value.progress?.kept}
+      progress={props.progress ?? snapshot.value.progress?.kept}
       onObserve={props.onObserve ?? (snapshot.value.progress ? events => channel.send({ t: 'observe', events }) : undefined)}
     />
   );
@@ -279,7 +325,7 @@ function changedTopIds(batches: readonly AgentBatch[], doc: JinshuDocument): str
 function ControlledJinshuView({
   doc,
   nav,
-  resume,
+  progress,
   openAt,
   onObserve,
   filePolicy,
@@ -287,25 +333,34 @@ function ControlledJinshuView({
   resolveSrc,
   customBlocks,
   customInlines,
+  unreadable,
   highlightedIds,
   agent,
   onLinkClick,
   onFileClick,
   hasCodeCopyButton = true,
-  onCopyCode,
+  onCodeCopy,
   userSelect = 'text',
+  hasFind = true,
   hasTitle = true,
   contentWidth = 'prose',
   scrollable = false,
   fallback,
   className,
   'data-testid': testId,
-}: JinshuViewProps & { readonly highlightedIds?: readonly string[]; readonly agent?: AgentFeedback }) {
+}: Omit<JinshuViewProps, keyof JinshuViewSubject> & {
+  /** Null while it is not here yet, or when a source cannot give it: then `fallback` stands there. */
+  readonly doc: JinshuDocument | null;
+  readonly filePolicy?: FilePolicy;
+  readonly unreadable?: readonly string[];
+  readonly fallback?: Child;
+  readonly highlightedIds?: readonly string[];
+  readonly agent?: AgentFeedback;
+}) {
   const ownScope = useId();
   // Driven by a nav, the view takes its scope so the nav's `scrollTo` finds the blocks.
-  const scope = nav ? nav.scope : ownScope;
-  const obsSeq = useLocal(0);
-  const obsSession = useLocal('');
+  const inside = nav && insideNav(nav);
+  const scope = inside ? inside.scope : ownScope;
   const lightboxOpen = useLocal(false);
   const lightboxIndex = useLocal(0);
   const resumeDismissed = useLocal(false);
@@ -313,6 +368,25 @@ function ControlledJinshuView({
   // Without a nav, an in-page link's target, so a fold holding it opens.
   const ownTarget = useLocal<string | null>(null);
   const list = useList();
+  const reading = useElement();
+  const findField = useEditor();
+  const finding = useLocal({ open: false, wasOpen: false, query: '', matchCase: false, regex: false, at: 0 });
+  // The toggle a match was found in, open until the nav goes elsewhere.
+  const aim = useLocal<RowAim | null>(null);
+  const foundIn = useLocal<{ readonly id: string; readonly seq: number } | null>(null);
+  const foundMemo = useRef<{ doc: JinshuDocument; key: string; hits: readonly FindHit[]; byBlock: ReadonlyMap<string, readonly FindHit[]> } | null>(null);
+  const settle = useTimer();
+  const canFind = hasFind && doc !== null;
+  const openFind = () => {
+    if (!canFind) return;
+    finding.set({ ...finding.value, open: true, wasOpen: true });
+    findField.focus();
+    findField.setSelection(0, finding.value.query.length);
+  };
+  useKeyCommand('Mod+F', openFind, { enabled: canFind });
+  useKeyCommand('Mod+G', () => stepFind(1), { enabled: canFind && finding.value.open });
+  useKeyCommand('Mod+Shift+G', () => stepFind(-1), { enabled: canFind && finding.value.open });
+  if (inside) inside.openFind = openFind;
   // Where View is in the latest batch's changed blocks.
   const changeCursor = useLocal({ batch: '', at: 0 });
   const ctxMemo = useRef<BlockRenderContext | null>(null);
@@ -323,14 +397,21 @@ function ControlledJinshuView({
     gallery: readonly { readonly blockId: string; readonly item: LightboxItem }[];
     items: readonly LightboxItem[];
   } | null>(null);
-  const live = liveOf(obsSeq);
+  const live = liveOf(lightboxOpen);
   const env = useEnv();
   // Timers count only the page's shown time, so these ticks keep a hidden stretch out of dwell.
   useEvery(SHOWN_TICK_MS, () => void live.shownTicks++, { enabled: (nav !== undefined || scrollable) && onObserve !== undefined });
 
-  const rootClass = scrollable ? r.root.scrollable : contentWidth === 'full' ? r.root.wide : r.root.base;
+  const nearCell = useNearCell();
+  const load = useLoad();
+  const planned = useRef<{ readonly rows: readonly Row[]; readonly screen: Screen; readonly opened: ReadonlySet<string>; readonly scale: number; readonly plan: Plan } | null>(null);
+  const presses = usePresses();
+  const openedMemo = useRef<OpenedMemo | null>(null);
+  const markedRows = useRef<{ readonly rows: readonly Row[]; readonly byBlock: ReadonlyMap<string, readonly FindHit[]>; readonly current: FindHit | undefined; readonly marked: readonly Row[] } | null>(null);
 
-  if (doc === undefined) {
+  const rootClass = cx(scrollable ? r.root.scrollable : contentWidth === 'full' ? r.root.wide : r.root.base, userSelect === 'text' && r.selectable);
+
+  if (doc === null && fallback === undefined) {
     return (
       <view data-testid={testId} className={cx(rootClass, className)}>
         <JinshuSkeleton />
@@ -341,7 +422,7 @@ function ControlledJinshuView({
   if (doc === null) {
     return (
       <view data-testid={testId} className={cx(rootClass, className)}>
-        {fallback ?? <text className={r.unavailable.base}>{jinshuText('@jinshu.view.unavailable')}</text>}
+        {fallback}
       </view>
     );
   }
@@ -351,30 +432,28 @@ function ControlledJinshuView({
   const highlightedSet = highlightedIds && highlightedIds.length > 0 ? new Set(highlightedIds) : undefined;
 
   // `at` is the event's time, when it has one.
-  const emitObservations = (events: readonly DistributiveOmit<Observation, 'seq' | 'sessionId'>[], at?: number) => {
+  const emitObservations = (events: readonly Observed[], at?: number) => {
     if (!onObserve || events.length === 0) return;
     // One session per mount: a reopened page restarts `seq`, which `reduceObservations` must not drop.
-    // Named by the first event's time, else by how many sessions `resume` has seen.
-    let sessionId = obsSession.value;
+    // Named by the first event's time, else by how many sessions `progress` has seen.
+    let sessionId = live.session;
     if (!sessionId) {
-      sessionId = `${scope}-${at !== undefined ? Math.round(at).toString(36) : `r${Object.keys(resume?.seenSeq ?? {}).length}`}`;
-      obsSession.set(sessionId);
+      sessionId = `${scope}-${at !== undefined ? Math.round(at).toString(36) : `r${Object.keys(progress?.seenSeq ?? {}).length}`}`;
+      live.session = sessionId;
     }
-    const first = obsSeq.value + 1;
-    obsSeq.set(first + events.length - 1);
+    const first = live.seq + 1;
+    live.seq += events.length;
     onObserve(events.map((event, idx) => ({ ...event, seq: first + idx, sessionId }) as Observation));
   };
-  const emitObservation = (event: DistributiveOmit<Observation, 'seq' | 'sessionId'>, at?: number) => emitObservations([event], at);
-
-  // Selection budget is precomputed per document in `docIdx.selectableAt` (56 selectable text nodes).
+  const emitObservation = (event: Observed, at?: number) => emitObservations([event], at);
 
   // Resume : offer to jump back to the last reading position; media seeks on its own metadata.
-  const resumeBlockId = resume?.position?.blockId;
+  const resumeBlockId = progress?.position?.blockId;
   const resumeTarget = resumeBlockId ? findBlockById(doc, resumeBlockId) : undefined;
   const resumeLabel =
-    resumeTarget && (resumeTarget.type === 'heading' || resumeTarget.type === 'paragraph') ? plainText(resumeTarget.runs).slice(0, 24) : '';
+    resumeTarget && (resumeTarget.type === 'heading' || resumeTarget.type === 'paragraph') ? headOf(plainText(resumeTarget.runs).trim(), 25) : '';
   let resumeMedia: Readonly<Record<string, ResumeMedia>> = EMPTY_RESUME_MEDIA;
-  const rawMedia = resume?.media;
+  const rawMedia = progress?.media;
   if (rawMedia) {
     if (resumeMediaMemo.current && resumeMediaMemo.current.source === rawMedia) {
       resumeMedia = resumeMediaMemo.current.map;
@@ -391,25 +470,124 @@ function ControlledJinshuView({
     }
   }
 
-  const target = nav ? nav.state.targetBlockId : ownTarget.value;
+  const navSeq = inside ? inside.seq : 0;
+  const target = foundIn.value?.seq === navSeq ? foundIn.value.id : nav ? nav.state.targetBlockId : ownTarget.value;
   // A scrollable reader's row holding a block: the title row comes first.
   const rowOf = (id: string) => {
     const top = topLevelBlockId(doc, id);
     const idx = top ? docIdx.indexOf.get(top) : undefined;
     return idx !== undefined ? idx + 1 : 0;
   };
-  const jump = (id: string) => {
-    const row = rowOf(id);
-    if (row > 0) list.scrollToIndex(row);
+  /** Goes to top-level block's row first, then to what is in it, once the row is there. */
+  const travel = (topId: string, land: () => void) => {
+    const row = scrollable ? rowOf(topId) : 0;
+    if (aim.value) aim.set(null);
+    if (row > 0) {
+      list.scrollToIndex(row);
+      near.goTo(row);
+    } else land();
+    settle.after(80, () => { if (!aim.value) land(); });
   };
-  if (nav && scrollable) setNavJump(nav, jump);
+  const jump = (id: string) => travel(id, () => landOn(doc, scope, id, aim, drawn));
+  if (inside) inside.jump = jump;
   const scrollToTarget = (id: string) => {
-    const resolved = scrollToInPage(doc, id, scope, nav);
-    if (resolved && !nav) {
-      ownTarget.set(resolved);
-      if (scrollable) jump(resolved);
+    const resolved = revealTargetId(doc, id);
+    if (!resolved) return;
+    if (nav) {
+      nav.scrollTo(resolved);
+      return;
     }
+    ownTarget.set(resolved);
+    foundIn.set(null);
+    jump(resolved);
   };
+
+  const hitsOf = (search: { readonly query: string; readonly matchCase: boolean; readonly regex: boolean }) => {
+    const key = JSON.stringify([search.query, search.matchCase, search.regex]);
+    if (foundMemo.current?.doc === doc && foundMemo.current.key === key) return foundMemo.current;
+    const pattern = findPattern(search.query, search);
+    const hits = pattern?.ok ? findHits(doc, pattern, FIND_CAP + 1) : [];
+    const byBlock = new Map<string, FindHit[]>();
+    for (const hit of hits.slice(0, FIND_CAP)) {
+      const held = byBlock.get(hit.blockId);
+      if (held) held.push(hit);
+      else byBlock.set(hit.blockId, [hit]);
+    }
+    return (foundMemo.current = { doc, key, hits, byBlock });
+  };
+  /** Brings a match on screen: its row or block, out of its toggle, or for one not built yet the block around it. */
+  const showHit = (hit: FindHit | undefined) => {
+    if (!hit) return;
+    const { blockId } = hit.field.target;
+    const block = docIdx.byId.get(hit.blockId);
+    if (block && isInToggle(block, blockId)) foundIn.set({ id: blockId, seq: navSeq });
+    travel(hit.blockId, () => landOnHit(doc, scope, hit, aim, drawn));
+  };
+  const search = (over: { readonly query?: string; readonly matchCase?: boolean; readonly regex?: boolean }) => {
+    const next = { ...finding.value, ...over, at: 0 };
+    finding.set(next);
+    showHit(hitsOf(next).hits[0]);
+  };
+  const stepFind = (by: 1 | -1) => {
+    const { hits } = hitsOf(finding.value);
+    const count = Math.min(hits.length, FIND_CAP);
+    if (count === 0) return;
+    const at = (Math.min(finding.value.at, count - 1) + by + count) % count;
+    finding.set({ ...finding.value, at });
+    showHit(hits[at]);
+  };
+  const found = finding.value.open && finding.value.query !== '' ? hitsOf(finding.value) : null;
+  const foundCount = found ? Math.min(found.hits.length, FIND_CAP) : 0;
+  const currentHit = found?.hits[Math.min(finding.value.at, foundCount - 1)];
+  const shownBlock = (block: JinshuBlock) => {
+    const hits = found?.byBlock.get(block.id);
+    return hits ? markedBlock(block, hits, currentHit?.blockId === block.id ? currentHit : undefined) : block;
+  };
+  // The matches' marks take nodes too.
+  if (found && (markedRows.current?.rows !== docIdx.rows || markedRows.current.byBlock !== found.byBlock || markedRows.current.current !== currentHit)) {
+    markedRows.current = { rows: docIdx.rows, byBlock: found.byBlock, current: currentHit, marked: docIdx.rows.map(row => (row === HEAD ? row : shownBlock(row as JinshuBlock))) };
+  }
+  const allRows = found ? markedRows.current!.marked : docIdx.rows;
+  const screen = screenOf(env, contentWidth === 'full', customNodesOf(customBlocks));
+  const targetTop = target ? topLevelBlockId(doc, target) : undefined;
+  const opened = openedIn(openedMemo, presses, [targetTop ? doc.blocks[docIdx.indexOf.get(targetTop) ?? -1] : undefined], target ? [target] : []);
+  const scale = scaleOf(load, screen);
+  if (planned.current?.rows !== allRows || planned.current.screen !== screen || planned.current.opened !== opened || planned.current.scale !== scale) {
+    planned.current = { rows: allRows, screen, opened, scale, plan: planRows(allRows.map(row => (row === HEAD ? HEAD_SHAPE : shapeOf(row as JinshuBlock, screen))), screen, { opened, scale, frame: READER_FRAME, most: MOST_SHOWN, isTold: scrollable, last: planned.current?.plan }) };
+  }
+  const { plan } = planned.current;
+  // What a press opens changes nothing else on a page that holds it all.
+  if (!plan.isWhole) void presses.tick.value;
+  // In a page's own scroll every block is built, as long as one page can hold them; the title is no row of theirs.
+  const ownRows = rowsFrom(plan, 1);
+  const drawn: Drawn = { screen, isWhole: plan.isWhole, isInRows: !scrollable && !plan.isWhole };
+  startLoad(load, screen, plan, scrollable ? 0 : plan.bareOf(0));
+  const near = nearRows(nearCell, allRows.length, scrollable ? plan : undefined, screen.height, load, {
+    first: () => {
+      const top = openAt ? topLevelBlockId(doc, openAt) : undefined;
+      return top ? (docIdx.indexOf.get(top) ?? -1) + 1 : 0;
+    },
+  });
+  const findBar = canFind && finding.value.open && (
+    <FindBar
+      field={findField}
+      query={finding.value.query}
+      matchCase={finding.value.matchCase}
+      regex={finding.value.regex}
+      isInvalid={findPattern(finding.value.query, finding.value)?.ok === false}
+      count={foundCount}
+      at={Math.min(finding.value.at, Math.max(0, foundCount - 1))}
+      isCapped={found !== null && found.hits.length > FIND_CAP}
+      onQueryChange={query => search({ query })}
+      onMatchCaseChange={matchCase => search({ matchCase })}
+      onRegexChange={regex => search({ regex })}
+      onStep={stepFind}
+      onOpenChange={open => {
+        finding.set({ ...finding.value, open });
+        if (!open) reading.focus();
+      }}
+    />
+  );
 
   // Agent feedback, read-only: every batch not dismissed or undone marks its blocks; the bar is the latest
   // batch, and dismissing it shows the one before, as in the editor.
@@ -464,14 +642,14 @@ function ControlledJinshuView({
           if (player && !player.paused) void player.pause();
         });
       }
-      if (headingId !== undefined) nav?.setActiveHeading(headingId);
+      if (headingId !== undefined) inside?.setActiveHeading(headingId);
       emitObservations(facts.map(fact => {
         if (fact.kind !== 'dwell') return fact;
         const block = byId.get(fact.blockId);
         return block ? { ...fact, contentHash: blockContentHash(block) } : fact;
       }), event.timeStamp);
     };
-    if (nav) setNavReader(nav, 'view', onShown);
+    inside?.readers.set('view', onShown);
   }
 
   // Collect all valid image blocks in document order for seamless multi-image Lightbox browsing (memoised per doc & resolveSrc).
@@ -480,11 +658,11 @@ function ControlledJinshuView({
     const gallery: { blockId: string; item: LightboxItem }[] = [];
     const items: LightboxItem[] = [];
     for (const img of docIdx.images) {
-      const resolved = resolveSrc ? resolveSrc(img.src) : img.src;
-      if (validateSrc(resolved)) continue;
+      const resolved = safeResolveSrc(img.src, resolveSrc);
+      if (resolved === null) continue;
       const item: LightboxItem = {
         src: resolved,
-        alt: img.alt ?? '',
+        alt: nameOf(img.alt ?? ''),
         ...(img.caption && img.caption.length > 0 ? { caption: plainText(img.caption) } : {}),
       };
       gallery.push({ blockId: img.id, item });
@@ -505,11 +683,17 @@ function ControlledJinshuView({
     mediaPolicy,
     customBlocks,
     customInlines,
+    unreadable,
     isSelectable: userSelect === 'text',
     hasCodeCopyButton,
     resumeMedia,
     players: live.players,
     targetBlockId: target,
+    aim,
+    presses,
+    screen,
+    load,
+    isWhole: plan.isWhole,
     ...stableCallbacks(lightboxOpen, {
       resolveSrc,
       onLinkClick,
@@ -522,7 +706,7 @@ function ControlledJinshuView({
           lightboxOpen.set(true);
         }
       },
-      onCopyCode,
+      onCodeCopy,
       onEmitBlockEvent: (blockId: string, type: string, data: unknown) => {
         emitObservation({ kind: 'block', blockId, type, data });
       },
@@ -543,11 +727,12 @@ function ControlledJinshuView({
   // A virtualized header can re-enter in a later render, when earlier JSX handles are stale.
   const renderTitle = () => hasTitle && doc.title && (
     <text role="heading" aria-level={1} className={r.docTitle.base}>
-      {doc.title}
+      {lineOf(doc.title)}
     </text>
   );
-  const agentHeader = (latestBatch || topMarks.length > 0) && (
+  const topBar = (findBar || latestBatch || topMarks.length > 0) && (
     <view className={r.agentHeader.base}>
+      {findBar}
       {latestBatch && (
         <view role="status" className={r.agentBar.base} data-testid={testId && `${testId}-agent-bar`}>
           <text className={r.agentBar.text}>
@@ -582,22 +767,23 @@ function ControlledJinshuView({
         onClick={() => {
           resumeDismissed.set(true);
           scrollToTarget(resumeTarget.id);
-          emitObservation({ kind: 'position', blockId: resumeTarget.id, offset: resume?.position?.offset ?? 0 });
+          emitObservation({ kind: 'position', blockId: resumeTarget.id, offset: progress?.position?.offset ?? 0 });
         }}
       />
       <IconButton label={jinshuText('@jinshu.view.fromStart')} icon="close" size="sm" onClick={() => resumeDismissed.set(true)} />
     </view>
   );
 
+  const foundField = currentHit?.field.target.field;
   const blockAt = (block: JinshuBlock, idx: number) => (
     <BlockBody
       key={block.id}
-      block={block}
+      block={shownBlock(block)}
       prevType={idx > 0 ? doc.blocks[idx - 1].type : null}
-      ctx={ctx}
-      selectLeft={userSelect === 'text' ? docIdx.selectableAt[idx] : 0}
-      isHighlighted={highlightedSet?.has(block.id) === true}
+      ctx={withSmall(ctx, plan.smallIn(idx + 1))}
+      isHighlighted={highlightedSet?.has(block.id) === true || (currentHit?.field.mathId !== undefined && currentHit.blockId === block.id)}
       isAgentChanged={changedSet?.has(block.id) === true}
+      foundCell={typeof foundField === 'object' && currentHit?.blockId === block.id ? cellElement(foundField.cell) : undefined}
     />
   );
   const lightbox = galleryEntry.items.length > 0 && (
@@ -606,10 +792,13 @@ function ControlledJinshuView({
       onOpenChange={open => lightboxOpen.set(open)}
       value={lightboxIndex.value}
       onChange={idx => lightboxIndex.set(idx)}
-      label={doc.title ? jinshuText('@jinshu.view.imagesOf', { title: doc.title }) : jinshuText('@jinshu.view.images')}
+      label={doc.title ? nameWith('@jinshu.view.imagesOf', { title: doc.title }) : jinshuText('@jinshu.view.images')}
       items={galleryEntry.items}
     />
   );
+
+  // Where the keyboard is once Find closes; a document not searched is no group of its own.
+  const region = canFind && finding.value.wasOpen ? { ref: reading, tabIndex: -1 as const, role: 'group' as const, 'aria-label': nameOf(doc.title ?? '') || jinshuText('@jinshu.editor.title.untitled') } : undefined;
 
   if (scrollable) {
     // `openAt` opens the list at the row holding its block; a jump (nav, link, resume, View) moves it from its
@@ -621,12 +810,13 @@ function ControlledJinshuView({
     const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
     const { indexOf, rows } = docIdx;
     return (
-      <view data-testid={testId} className={cx(r.root.scrollable, className)}>
-        {agentHeader && <view className={r.rows.row}><view className={measure}>{agentHeader}</view></view>}
+      <view {...region} data-testid={testId} className={cx(rootClass, region && r.root.focus, className)}>
+        {topBar && <view className={r.rows.row}><view className={measure}>{topBar}</view></view>}
         <List
           items={rows}
           getKey={row => row.id}
-          renderItem={row => {
+          renderItem={(row, index) => {
+            if (near.formOf(index) === 'box') return near.box(index);
             if (row === HEAD) return <view className={r.rows.row}><view className={measure}>{renderTitle()}{renderResumeBar()}</view></view>;
             const block = row as JinshuBlock;
             const mark = markByBlock.get(block.id);
@@ -641,7 +831,10 @@ function ControlledJinshuView({
           }}
           ref={list}
           anchor={live.opened.anchor}
-          onVisibleChange={nav ? nav.onVisibleChange : onShown}
+          onVisibleChange={event => {
+            near.onVisibleChange(event);
+            (nav ? nav.onVisibleChange : onShown)?.(event);
+          }}
           data-testid={testId && `${testId}-list`}
           className={r.rows.list}
         />
@@ -651,11 +844,32 @@ function ControlledJinshuView({
   }
 
   return (
-    <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
+    <view {...region} data-testid={testId} className={cx(rootClass, region && r.root.focus, className)}>
       {renderTitle()}
-      {agentHeader}
+      {topBar}
       {renderResumeBar()}
-      {doc.blocks.flatMap((block, idx) => {
+      {drawn.isInRows ? (
+        <>
+          {/* Opens at its block, which may not be built yet. */}
+          {openAt !== undefined && openedAt.value !== openAt && <view key={openAt} aria-hidden onLayout={() => {
+            openedAt.set(openAt);
+            jump(openAt);
+          }} />}
+          <Rows
+            isLong
+            aim={aim}
+            className={r.rows.page}
+            items={doc.blocks}
+            sizes={ownRows}
+            load={load}
+            keyOf={block => block.id}
+            renderRow={(block, idx) => {
+              const mark = markByBlock.get(block.id);
+              return <view key={block.id}>{mark && renderActivity(mark, true)}{blockAt(block, idx)}</view>;
+            }}
+          />
+        </>
+      ) : doc.blocks.flatMap((block, idx) => {
         // A sibling keyed apart, so the block stays mounted as the mark comes and goes.
         const mark = markByBlock.get(block.id);
         const before = mark ? [renderActivity(mark, true)] : [];
@@ -678,15 +892,20 @@ function ControlledJinshuView({
   );
 }
 
+/** One not numbered yet. */
+type Observed = Observation extends infer T ? (T extends Observation ? Omit<T, 'seq' | 'sessionId'> : never) : never;
+
 /**
- * Publication-grade GPU View renderer for Jinshu documents .
- * Minimal usage: `<JinshuView doc={doc} />`, or live channel sync: `<JinshuView channel={actions.syncDoc} docKey="lesson-42" />`.
+ * Draws a Jinshu document for reading: `<JinshuView doc={lesson.value} />` for one the page holds, or
+ * `<JinshuView docKey="lesson-42" channel={actions.syncDoc} />` to follow one of the app's sources.
  */
 export function JinshuView(props: JinshuViewProps) {
-  const ctxChannel = useJinshuChannelContext();
-  const activeChannel = props.channel ?? ctxChannel;
-  if (activeChannel && props.docKey && props.doc === undefined) {
-    return <LiveJinshuView key={props.docKey} {...props} activeChannel={activeChannel} docKey={props.docKey} />;
+  const channel = useJinshuChannel(props);
+  const registry = pageRegistry(props);
+  if (props.docKey === undefined || !channel) {
+    const doc = props.doc ? soundDocument(props.doc) : null;
+    const reading = doc && registry ? readingOf(doc, registry) : null;
+    return <ControlledJinshuView {...props} doc={reading?.doc ?? doc} unreadable={reading?.unreadable} />;
   }
-  return <ControlledJinshuView {...props} />;
+  return <LiveJinshuView key={props.docKey} {...props} activeChannel={channel} />;
 }

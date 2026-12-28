@@ -1,7 +1,7 @@
 /** Spacing between CJK and Latin text: typesetting an app may apply to a document, as ops. */
 import { isInlineRun } from './helpers.ts';
 import { textFields } from './textFields.ts';
-import type { AnyJinshuOp, Inline, InlineRun, JinshuDocument } from './types.ts';
+import type { AnyJinshuOp, Inline, InlineMarks, JinshuDocument } from './types.ts';
 
 type Kind = 'cjk' | 'latin' | 'other';
 interface Token {
@@ -35,13 +35,13 @@ function spacePoints(tokens: readonly Token[]): number[] {
 /** A space to insert into a field's runs: its offset, and the marks both neighbors share. */
 interface SpaceInsert {
   readonly at: number;
-  readonly marks: Omit<InlineRun, 'text'>;
+  readonly marks: InlineMarks;
 }
 
 /** Where `runs` need a space between CJK and Latin text; inline code, math and atoms are left alone. */
 function cjkSpaceInserts(runs: readonly Inline[]): SpaceInsert[] {
   const tokens: Token[] = [];
-  const marksAt: Omit<InlineRun, 'text'>[] = [];
+  const marksAt: InlineMarks[] = [];
   let at = 0;
   for (const item of runs) {
     if (isInlineRun(item)) {
@@ -62,7 +62,7 @@ function cjkSpaceInserts(runs: readonly Inline[]): SpaceInsert[] {
     const right = marksAt[index.get(point)! + 1];
     const shared: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(left)) if ((right as Record<string, unknown>)[key] === value) shared[key] = value;
-    return { at: point, marks: shared as Omit<InlineRun, 'text'> };
+    return { at: point, marks: shared as InlineMarks };
   });
 }
 

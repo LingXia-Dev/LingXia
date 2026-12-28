@@ -8,6 +8,7 @@ import type { IconName } from '@liulidesign/core/Icon';
 import type { JinshuDocument } from '@liulidesign/jinshu/schema';
 import { JinshuView } from '@liulidesign/jinshu/JinshuView';
 import type { DocRow, RecentFile } from '../shared/agent';
+import { demoRegistry } from '../shared/quiz-block';
 import { QuizBlockView } from './QuizBlockView';
 
 const CUSTOM_BLOCKS = { 'x-demo-quiz': QuizBlockView };
@@ -28,7 +29,7 @@ function flags(row: DocRow): { readonly label: string; readonly tone: 'neutral' 
   return [
     ...(row.agentChanged ? [{ label: '助手改过', tone: 'accent' as const }] : []),
     ...(row.suggestions > 0 ? [{ label: `${row.suggestions} 条建议`, tone: 'info' as const }] : []),
-    ...(row.saveWaiting ? [{ label: '待确认保存', tone: 'info' as const }] : []),
+    ...(row.saveRequest ? [{ label: '待确认保存', tone: 'info' as const }] : []),
     // An auto-saved document has no unsaved state worth flagging; its description says it saves itself.
     ...(!row.autoSave && row.saveStatus !== 'saved' ? [{ label: '未保存', tone: 'warning' as const }] : []),
   ];
@@ -131,7 +132,7 @@ function Preview({
   readonly onOpen: (mode?: 'read' | 'edit') => void;
 }) {
   const shown = sections.slice(0, 10);
-  const waiting = [row.suggestions > 0 ? `${row.suggestions} 条建议` : '', row.saveWaiting ? '一个保存请求' : ''].filter(Boolean).join('，');
+  const waiting = [row.suggestions > 0 ? `${row.suggestions} 条建议` : '', row.saveRequest ? '一个保存请求' : ''].filter(Boolean).join('，');
   return (
     <view className="gap-8" data-testid="doc-preview">
       <view className="gap-3">
@@ -154,7 +155,7 @@ function Preview({
         {excerpt && (
           <view className="grow basis-[26rem] min-w-0 rounded-container border border-line bg-surface overflow-hidden">
             <view className="max-h-[440px] overflow-hidden px-7 pt-6">
-              <JinshuView doc={excerpt} hasTitle={false} customBlocks={CUSTOM_BLOCKS} />
+              <JinshuView doc={excerpt} registry={demoRegistry} hasTitle={false} customBlocks={CUSTOM_BLOCKS} />
             </view>
             <view className="flex-row items-center justify-between gap-3 border-t border-line ps-7 pe-3 py-2">
               <text className="text-caption text-muted">{`开头 ${excerpt.blocks.length} 块`}</text>
@@ -205,7 +206,7 @@ export function Library({
 
   if (env.sizeClass !== 'regular') {
     return (
-      <page className="bg-canvas">
+      <page>
         <scroll className="grow">
           <view className="px-4 pt-2 pb-10 gap-6">
             <Masthead isWide={false} onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />
@@ -220,7 +221,7 @@ export function Library({
 
   const current = rows.find(row => row.key === chosen.value) ?? rows[0];
   return (
-    <page className="bg-canvas">
+    <page>
       <ListDetail value={current?.key ?? null} onChange={next => next !== null && chosen.set(next)} listLabel="文档库" paneWidth={340} contentWidth="wide">
         <ListDetail.List>
           <Masthead isWide onImport={onImport} onOpenFile={onOpenFile} onNewFile={onNewFile} />

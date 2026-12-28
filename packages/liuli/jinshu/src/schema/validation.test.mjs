@@ -9,11 +9,11 @@ import {
   loadDocument,
   normalizeDocument,
   paragraph,
-  parseAgentMarkup,
+  markupToBlocks,
   parseInlineMarkup,
   validateJsonSchema,
   validateSrc,
-} from './index';
+} from './internal';
 
 describe('schema and validation rules', () => {
   it('a protocol-relative src names no scheme, so allowedSrcSchemes refuses it', () => {
@@ -22,6 +22,15 @@ describe('schema and validation rules', () => {
     assert.match(validateSrc('//evil.example/x.png', https), /protocol-relative/);
     assert.match(validateSrc('\\\\evil.example/x.png', https), /protocol-relative/);
     assert.equal(validateSrc('images/x.png', https), null);
+  });
+
+  it('a relative src stays under its root, however the way out is written, and a hidden scheme is one', () => {
+    const cases = {
+      'images/../x.png': true, 'a..b/x.png': true, 'x.png?from=../../y': true, 'x.png#../..': true, '50%25.png': true,
+      '../x.png': false, '..\\x.png': false, '%2e%2e/x.png': false, '%2E./x.png': false, 'a/..%2f..%2fx.png': false, 'a\\..\\..\\x.png': false, 'a%5c..%5c..%5cx.png': false, '.\t./x.png': false, '/../x.png': false,
+      'java\nscript:alert(1)': false, '\u0001javascript:alert(1)': false,
+    };
+    assert.deepEqual(Object.fromEntries(Object.keys(cases).map(src => [src, validateSrc(src) === null])), cases);
   });
 
   it('a schema-valued additionalProperties checks the extra keys; inherited names are not properties', () => {
@@ -36,9 +45,9 @@ describe('schema and validation rules', () => {
 
   it('an lx: link is kept when allowedLxApps names its app, and dropped otherwise', () => {
     const markup = '<p>See <a href="lx://notes/today">today</a>.</p>';
-    const allowed = parseAgentMarkup(markup, { check: { allowedLxApps: ['notes'] } });
+    const allowed = markupToBlocks(markup, { allowedLxApps: ['notes'] });
     assert.equal(allowed.blocks[0].runs.find(run => run.link)?.link, 'lx://notes/today');
-    const refused = parseAgentMarkup(markup);
+    const refused = markupToBlocks(markup);
     assert.equal(refused.blocks[0].runs.some(run => run.link), false);
     const inline = parseInlineMarkup('<a href="lx://notes/today">today</a>', { check: { allowedLxApps: ['notes'] } });
     assert.equal(inline.runs[0].link, 'lx://notes/today');
@@ -108,7 +117,7 @@ describe('one meaning, one canonical form', () => {
   });
 
   it('a bare markup flag reads as true', () => {
-    const { blocks, problems } = parseAgentMarkup('<details id="d" defaultOpen><summary>s</summary><p id="p">x</p></details>');
+    const { blocks, problems } = markupToBlocks('<details id="d" defaultOpen><summary>s</summary><p id="p">x</p></details>');
     assert.deepEqual(problems, []);
     assert.equal(blocks[0].defaultOpen, true);
   });
@@ -122,10 +131,13 @@ describe('ids that do not fit the pattern, and old faults in untouched blocks', 
       blocks: [
         { id: 'Intro Part', type: 'paragraph', runs: [{ text: 'x' }] },
         { id: uuid, type: 'paragraph', runs: [{ text: 'y' }] },
+        // The document's own name in a place such as { end: 'doc' }.
+        { id: 'doc', type: 'paragraph', runs: [{ text: 'z' }] },
         { id: 'p', type: 'paragraph', runs: [{ text: 'see', link: '#Intro Part' }, { text: ' and ' }, { text: 'that', link: `#${uuid}` }] },
       ],
     });
-    const [a, b, p] = doc.blocks;
+    const [a, b, named, p] = doc.blocks;
+    assert.notEqual(named.id, 'doc');
     assert.match(a.id, /^[a-z0-9][a-z0-9-]*$/);
     assert.match(b.id, /^[a-z0-9][a-z0-9-]*$/);
     assert.notEqual(a.id, b.id);
@@ -187,6 +199,24 @@ describe('ids that do not fit the pattern, and old faults in untouched blocks', 
     assert.ok(res.problems.some(x => x.code === 'LIMIT'));
     assert.equal(parseInlineMarkup('<b><i>ok</i></b>').problems.length, 0);
   });
+
+  it('blocks nest 16 deep, lists and columns counted with the rest; the first one deeper is named, once', () => {
+    const nested = (depth, lists = 0) => {
+      let block = { id: 'words', type: 'paragraph', runs: [{ text: 'x' }] };
+      for (let i = depth; i > 0; i--) {
+        const id = `n${i}`;
+        block = depth - i < lists ? { id, type: 'list', style: 'bullet', items: [{ id: `${id}i`, runs: [], blocks: [block] }] }
+          : i === 1 ? { id, type: 'columns', columns: [{ id: 'c1', blocks: [block] }, { id: 'c2', blocks: [{ id: 'q', type: 'paragraph', runs: [] }] }] }
+          : { id, type: i % 2 ? 'quote' : 'callout', ...(i % 2 ? {} : { tone: 'info' }), blocks: [block] };
+      }
+      return { version: 1, blocks: [block] };
+    };
+    const errors = doc => checkDocument(normalizeDocument(doc)).filter(p => p.severity === 'error').map(p => [p.code, p.id]);
+    assert.deepEqual([errors(nested(16)), errors(nested(16, 6))], [[], []]);
+    assert.deepEqual(errors(nested(17)), [['LIMIT', 'n17']]);
+    assert.deepEqual(errors(nested(40)), [['LIMIT', 'n17']]);
+    assert.ok(errors(nested(19, 6)).every(([code]) => code === 'LIMIT'));
+  });
 });
 
 describe('op notes', () => {
@@ -197,8 +227,6 @@ describe('op notes', () => {
     const unknown = applyOps(doc(), [{ op: 'delete', id: 'p', noteWord: { key: '@jinshu.note.notAWord' } }]);
     assert.equal(unknown.doc.blocks.length, 1);
     assert.ok(unknown.problems.some(p => p.severity === 'error' && p.opIndex === 0 && p.message.includes('noteWord')), JSON.stringify(unknown.problems));
-    const free = applyOps(doc(), [{ op: 'delete', id: 'p', note: 'any words at all' }]);
-    assert.ok(!free.problems.some(p => p.severity === 'error'));
   });
 });
 

@@ -1,5 +1,5 @@
 import { definePage, lx } from '@lingxia/logic';
-import { createJinshuSources, type ChannelParams, type JinshuChannel, type JinshuSource } from '@liulidesign/jinshu/source';
+import { createJinshuSources, type JinshuSource } from '@liulidesign/jinshu/source';
 
 export interface Doc {
   id: string;
@@ -45,10 +45,10 @@ export default definePage({
     const track = (id: string, source: JinshuSource) => {
       if (tracked.has(id)) return;
       tracked.add(id);
-      let saved = source.getState().savedRevision;
+      let saved = source.getState().baseVersion;
       const off = source.subscribe(state => {
-        if (state.savedRevision === saved) return;
-        saved = state.savedRevision;
+        if (state.baseVersion === saved) return;
+        saved = state.baseVersion;
         const title = titleOf(files[id].text);
         page.update(d => {
           const doc = d.docs.find(each => each.id === id);
@@ -57,14 +57,16 @@ export default definePage({
       });
       page.signal.addEventListener('abort', off, { once: true });
     };
+    /** The editor's channel: the source of the document it names serves it. */
+    const syncDoc: typeof sources.serve = (params, channel) => {
+      sources.serve(params, channel);
+      const id = (params as { doc?: string } | undefined)?.doc;
+      // A document that cannot be opened closes the channel with the reason.
+      if (id) void sources.open(id).then(source => { if (source) track(id, source); }, () => {});
+    };
     return {
       actions: {
-        /** The editor's channel: the source of the document it names serves it. */
-        syncDoc(params: ChannelParams | undefined, channel: JinshuChannel) {
-          sources.serve(params, channel);
-          const id = params?.doc;
-          if (id) void sources.open(id).then(source => { if (source) track(id, source); }, () => {});
-        },
+        syncDoc,
         /** A new, empty document first in the list; returns its id to open. */
         create({ title }: { title: string }) {
           const id = `d-${next++}`;

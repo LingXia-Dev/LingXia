@@ -1,8 +1,9 @@
 import { blockFields } from './fields.ts';
-import { blockContentHash, plainText } from './helpers.ts';
+import { plainText } from './helpers.ts';
 import type { JinshuBlock, JinshuDocument } from './types.ts';
 
-export type DiffMode = 'smart' | 'inline' | 'block';
+/** `smart` compares the words of a light edit and shows a heavy one whole; `inline` always words; `block` always whole blocks. */
+export type JinshuDiffMode = 'smart' | 'inline' | 'block';
 
 export type WordDiffKind = 'equal' | 'insert' | 'delete';
 
@@ -11,12 +12,14 @@ export interface WordDiffSegment {
   readonly text: string;
 }
 
+/** A field of a block that is not its text or what it holds. */
 export interface AttributeChange {
   readonly key: string;
   readonly before: unknown;
   readonly after: unknown;
 }
 
+/** What became of one top-level block; what is within it changed when it is `modified`. */
 export type BlockDiffEntry =
   | { readonly kind: 'unchanged'; readonly id: string; readonly block: JinshuBlock }
   | { readonly kind: 'added'; readonly id: string; readonly block: JinshuBlock; readonly toIndex: number }
@@ -27,8 +30,6 @@ export type BlockDiffEntry =
     readonly block: JinshuBlock;
     readonly fromIndex: number;
     readonly toIndex: number;
-    /** @default false */
-    readonly changed?: boolean;
   }
   | {
       readonly kind: 'modified';
@@ -36,17 +37,27 @@ export type BlockDiffEntry =
       readonly before: JinshuBlock;
       readonly after: JinshuBlock;
       readonly typeChanged: boolean;
+      /** The text is the same and only its marks changed. */
       readonly marksOnly: boolean;
-      readonly wordDiff?: readonly WordDiffSegment[];
       readonly attributeChanges: readonly AttributeChange[];
-      readonly fullBlockReplace: boolean;
       /** Also moved, by the same measure as a `moved` entry; counted under `modified` only. */
       readonly moved?: { readonly fromIndex: number; readonly toIndex: number };
     };
 
+/** A text of the document itself, before and after; empty where it has none. */
+export interface TextChange {
+  readonly before: string;
+  readonly after: string;
+}
+
+/** What `diffDocuments` found, plain JSON: made in Logic, it can go to a page as `JinshuDiff`'s `diff`. `entries` are in the order of the later document, a removed block where it stood. */
 export interface DocumentDiff {
-  readonly mode: DiffMode;
+  /** Set when the title changed. */
+  readonly title?: TextChange;
+  /** Set when a Markdown file's front matter changed. */
+  readonly frontMatter?: TextChange;
   readonly entries: readonly BlockDiffEntry[];
+  /** How many blocks there are of each kind; a changed title or front matter counts as one more. */
   readonly stats: {
     readonly added: number;
     readonly removed: number;
@@ -101,16 +112,22 @@ export function defaultSegmenter(text: string): string[] {
 /** Simple LCS-based word diff for block text comparison. */
 export function diffWords(aText: string, bText: string, segmenter = defaultSegmenter): WordDiffSegment[] {
   if (aText === bText) return aText ? [{ kind: 'equal', text: aText }] : [];
-  const a = segmenter(aText);
-  const b = segmenter(bText);
+  const aAll = segmenter(aText);
+  const bAll = segmenter(bText);
+  // Most edits leave the words before and after them as they were.
+  const least = Math.min(aAll.length, bAll.length);
+  let head = 0;
+  while (head < least && aAll[head] === bAll[head]) head++;
+  let tail = 0;
+  while (tail < least - head && aAll[aAll.length - 1 - tail] === bAll[bAll.length - 1 - tail]) tail++;
+  const a = aAll.slice(head, aAll.length - tail);
+  const b = bAll.slice(head, bAll.length - tail);
+  const around = (segments: readonly WordDiffSegment[]): WordDiffSegment[] =>
+    [{ kind: 'equal' as const, text: aAll.slice(0, head).join('') }, ...segments, { kind: 'equal' as const, text: aAll.slice(aAll.length - tail).join('') }]
+      .filter(({ text }) => text !== '');
 
   // Guard against quadratic blowup on huge blocks
-  if (a.length * b.length > 200_000) {
-    return [
-      ...(aText ? [{ kind: 'delete' as const, text: aText }] : []),
-      ...(bText ? [{ kind: 'insert' as const, text: bText }] : []),
-    ];
-  }
+  if (a.length * b.length > 200_000) return around([{ kind: 'delete', text: a.join('') }, { kind: 'insert', text: b.join('') }]);
 
   const m = a.length;
   const n = b.length;
@@ -142,7 +159,7 @@ export function diffWords(aText: string, bText: string, segmenter = defaultSegme
 
   // Merge adjacent segments of same kind
   const merged: WordDiffSegment[] = [];
-  for (const seg of raw) {
+  for (const seg of around(raw)) {
     const prev = merged[merged.length - 1];
     if (prev && prev.kind === seg.kind) {
       merged[merged.length - 1] = { kind: prev.kind, text: prev.text + seg.text };
@@ -165,6 +182,34 @@ function blockPlainText(block: JinshuBlock): string | null {
     default:
       return null;
   }
+}
+
+export interface WordChangeOptions {
+  /** @default 'smart' */
+  readonly mode?: JinshuDiffMode;
+  readonly segmenter?: (text: string) => string[];
+}
+
+/**
+ * The words a changed block gained and lost, or null where the block is better shown whole before and after:
+ * it is no text, only its marks changed, or the mode says so. Work it out for what is on screen.
+ */
+export function wordChanges(
+  { before, after, marksOnly }: Extract<BlockDiffEntry, { readonly kind: 'modified' }>,
+  { mode = 'smart', segmenter = defaultSegmenter }: WordChangeOptions = {},
+): readonly WordDiffSegment[] | null {
+  const was = blockPlainText(before);
+  const now = blockPlainText(after);
+  return marksOnly || was === null || now === null ? null : textWords(was, now, { mode, segmenter });
+}
+
+/** The words a text gained and lost; null when `mode` has it shown whole before and after. */
+export function textWords(was: string, now: string, { mode = 'smart', segmenter = defaultSegmenter }: WordChangeOptions = {}): readonly WordDiffSegment[] | null {
+  if (mode === 'block') return null;
+  const words = diffWords(was, now, segmenter);
+  if (mode === 'inline') return words;
+  const kept = words.reduce((sum, { kind, text }) => (kind === 'equal' ? sum + text.length : sum), 0);
+  return kept / Math.max(1, was.length, now.length) < 0.5 ? null : words;
 }
 
 function diffAttributes(before: JinshuBlock, after: JinshuBlock): AttributeChange[] {
@@ -206,28 +251,56 @@ function longestIncreasing(values: readonly number[]): Set<number> {
   return out;
 }
 
-/**
- * Aligns two documents by stable block `id` and computes block/word/attribute diffs.
- */
-export function diffDocuments(
-  a: JinshuDocument,
-  b: JinshuDocument,
-  options?: { readonly mode?: DiffMode; readonly segmenter?: (text: string) => string[] },
-): DocumentDiff {
-  const mode: DiffMode = options?.mode ?? 'smart';
-  const segmenter = options?.segmenter ?? defaultSegmenter;
+/** What an item, row or block says, whatever its ids. */
+const contentOf = (item: unknown): string => JSON.stringify(item, (key, value) => (key === 'id' ? undefined : key === 'attributes' ? JSON.stringify(value) : value));
 
+/**
+ * `now` with the ids `was` has for the items that stayed: one rewritten whole comes with new ids throughout, so
+ * they are matched in order by what they say, and as many of the same kinds between two of them one by one.
+ */
+export function matchedIds<T extends { readonly id: string }>(was: readonly T[], now: readonly T[]): readonly T[] {
+  const [before, after] = [new Set(was.map(item => item.id)), new Set(now.map(item => item.id))];
+  const gone = was.filter(item => !after.has(item.id));
+  const come = now.filter(item => !before.has(item.id));
+  if (gone.length === 0 || come.length === 0 || gone.length * come.length > 200_000) return now;
+  const [a, b] = [gone.map(contentOf), come.map(contentOf)];
+  const common = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) common[i][j] = a[i] === b[j] ? common[i + 1][j + 1] + 1 : Math.max(common[i + 1][j], common[i][j + 1]);
+  }
+  const same = new Map<string, T>();
+  const kindOf = (item: T) => (item as { readonly type?: string }).type;
+  let [fromA, fromB] = [0, 0];
+  const pairUp = (toA: number, toB: number) => {
+    const [left, right] = [gone.slice(fromA, toA), come.slice(fromB, toB)];
+    if (left.length !== right.length || left.some((item, k) => kindOf(item) !== kindOf(right[k]))) return;
+    right.forEach((item, k) => same.set(item.id, { ...item, id: left[k].id }));
+  };
+  let [i, j] = [0, 0];
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      pairUp(i, j);
+      same.set(come[j].id, gone[i]);
+      [i, j] = [i + 1, j + 1];
+      [fromA, fromB] = [i, j];
+    } else if (common[i + 1][j] >= common[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  pairUp(a.length, b.length);
+  return same.size === 0 ? now : now.map(item => same.get(item.id) ?? item);
+}
+
+/** What changed from `before` to `after`: the title, the front matter, then block by block, matched by `id`. Its time grows with the blocks that differ, so do it in Logic for a long document. */
+export function diffDocuments(before: JinshuDocument, after: JinshuDocument): DocumentDiff {
   const aIndexById = new Map<string, number>();
   const aBlockById = new Map<string, JinshuBlock>();
-  const aHashById = new Map<string, string>();
-  a.blocks.forEach((blk, idx) => {
+  before.blocks.forEach((blk, idx) => {
     aIndexById.set(blk.id, idx);
     aBlockById.set(blk.id, blk);
-    aHashById.set(blk.id, blockContentHash(blk));
   });
 
   const bIndexById = new Map<string, number>();
-  b.blocks.forEach((blk, idx) => bIndexById.set(blk.id, idx));
+  after.blocks.forEach((blk, idx) => bIndexById.set(blk.id, idx));
 
   const entries: BlockDiffEntry[] = [];
   let added = 0;
@@ -236,13 +309,14 @@ export function diffDocuments(
   let moved = 0;
   let unchanged = 0;
 
-  // Track which removed blocks from `a` occur before the next surviving block in `b`
+  // Track which removed blocks from `before` occur before the next surviving block in `after`
   const emittedRemoved = new Set<string>();
   let aCursor = 0;
+  let lastKept = -1;
 
   function flushRemovedBefore(targetAIndex: number): void {
     while (aCursor < targetAIndex) {
-      const blk = a.blocks[aCursor];
+      const blk = before.blocks[aCursor];
       if (!bIndexById.has(blk.id) && !emittedRemoved.has(blk.id)) {
         emittedRemoved.add(blk.id);
         entries.push({ kind: 'removed', id: blk.id, block: blk, fromIndex: aCursor });
@@ -254,12 +328,14 @@ export function diffDocuments(
 
   // A block moved when it is outside the longest run of matched blocks still in their old order,
   // so one block moving up is one move, not a move of everything it jumped over.
-  const stayed = longestIncreasing(b.blocks.map(blk => aIndexById.get(blk.id) ?? -1).filter(i => i >= 0));
+  const stayed = longestIncreasing(after.blocks.map(blk => aIndexById.get(blk.id) ?? -1).filter(i => i >= 0));
 
-  for (let bIdx = 0; bIdx < b.blocks.length; bIdx++) {
-    const bBlock = b.blocks[bIdx];
+  for (let bIdx = 0; bIdx < after.blocks.length; bIdx++) {
+    const bBlock = after.blocks[bIdx];
     const aIdx = aIndexById.get(bBlock.id);
     if (aIdx === undefined) {
+      // What stood here goes first, then what came in its place.
+      while (aCursor < before.blocks.length && (aCursor <= lastKept || !bIndexById.has(before.blocks[aCursor].id))) flushRemovedBefore(aCursor + 1);
       entries.push({ kind: 'added', id: bBlock.id, block: bBlock, toIndex: bIdx });
       added += 1;
       continue;
@@ -268,11 +344,12 @@ export function diffDocuments(
     flushRemovedBefore(aIdx);
     const aBlock = aBlockById.get(bBlock.id)!;
     const isMoved = !stayed.has(aIdx);
+    if (!isMoved) lastKept = aIdx;
 
-    const sameHash = aHashById.get(bBlock.id) === blockContentHash(bBlock);
-    if (sameHash) {
+    // Two versions of a document share the blocks no edit reached.
+    if (aBlock === bBlock || JSON.stringify(aBlock) === JSON.stringify(bBlock)) {
       if (isMoved) {
-        entries.push({ kind: 'moved', id: bBlock.id, block: bBlock, fromIndex: aIdx, toIndex: bIdx, changed: false });
+        entries.push({ kind: 'moved', id: bBlock.id, block: bBlock, fromIndex: aIdx, toIndex: bIdx });
         moved += 1;
       } else {
         entries.push({ kind: 'unchanged', id: bBlock.id, block: bBlock });
@@ -286,26 +363,7 @@ export function diffDocuments(
     const bText = blockPlainText(bBlock);
     const attributeChanges = diffAttributes(aBlock, bBlock);
 
-    let wordDiff: WordDiffSegment[] | undefined;
-    let marksOnly = false;
-    let fullBlockReplace = mode === 'block';
-
-    if (aText !== null && bText !== null) {
-      if (aText === bText && !typeChanged && attributeChanges.length === 0) {
-        marksOnly = true;
-      } else if (mode !== 'block') {
-        wordDiff = diffWords(aText, bText, segmenter);
-        if (mode === 'smart') {
-          const equalChars = wordDiff.filter(s => s.kind === 'equal').reduce((acc, s) => acc + s.text.length, 0);
-          const maxLen = Math.max(1, aText.length, bText.length);
-          if (equalChars / maxLen < 0.5) {
-            fullBlockReplace = true;
-          }
-        }
-      }
-    } else if (mode === 'smart') {
-      fullBlockReplace = true;
-    }
+    const marksOnly = aText !== null && aText === bText && !typeChanged && attributeChanges.length === 0;
 
     entries.push({
       kind: 'modified',
@@ -314,18 +372,28 @@ export function diffDocuments(
       after: bBlock,
       typeChanged,
       marksOnly,
-      wordDiff,
       attributeChanges,
-      fullBlockReplace,
       ...(isMoved ? { moved: { fromIndex: aIdx, toIndex: bIdx } } : {}),
     });
     modified += 1;
   }
 
-  flushRemovedBefore(a.blocks.length);
+  flushRemovedBefore(before.blocks.length);
+
+  const textChange = (before: unknown, after: unknown): TextChange | undefined => {
+    const change = { before: typeof before === 'string' ? before : '', after: typeof after === 'string' ? after : '' };
+    if (change.before === change.after) return undefined;
+    if (!change.before) added += 1;
+    else if (!change.after) removed += 1;
+    else modified += 1;
+    return change;
+  };
+  const title = textChange(before.title, after.title);
+  const frontMatter = textChange(before.meta?.frontMatter, after.meta?.frontMatter);
 
   return {
-    mode,
+    ...(title ? { title } : {}),
+    ...(frontMatter ? { frontMatter } : {}),
     entries,
     stats: { added, removed, modified, moved, unchanged },
   };

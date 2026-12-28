@@ -1,9 +1,8 @@
-export * from './types.ts';
-export * from './agent.ts';
-export * from './source.ts';
-export * from './sources.ts';
-export * from './file.ts';
-export * from './tools.ts';
-export { emptyJinshuPageState, waitingCount, type JinshuPageState } from './page.ts';
+export type * from './types.ts';
+export type * from './agent.ts';
+export { createJinshuSources, type JinshuBindablePage, type JinshuPageBinding, type JinshuSources, type MoveDraftResult, type RemoveResult, type SaveAllResult } from './sources.ts';
+export { deviceSourceOptions, fileSourceOptions, type JinshuFile } from './file.ts';
+export { createJinshuTools, type JinshuDocumentEntry, type JinshuToolsOptions } from './tools.ts';
+export { emptyJinshuPageState, type JinshuPageState } from './page.ts';
 export type { AbortSignalLike } from './signal.ts';
-export { formatProblemWords } from '../i18n/logicText.ts';
+export { formatHistoryEntry, formatProblemWords } from '../i18n/logicText.ts';

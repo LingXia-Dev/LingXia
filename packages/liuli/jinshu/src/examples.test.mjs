@@ -4,7 +4,7 @@ import { renderExample } from './testing/harness.mjs';
 
 // Every example the reference and the gallery show compiles and draws, on a phone and on a desktop.
 const examples = {
-  JinshuView: ['Lesson', 'Resume', 'Course', 'Attachments', 'Unavailable', 'Loading', 'WithOutline', 'Specimen'],
+  JinshuView: ['Lesson', 'Resume', 'Course', 'Attachments', 'Loading', 'Find', 'WithOutline', 'Specimen'],
   JinshuEditor: ['Draft', 'AskAgent', 'Specimen'],
   JinshuDiff: ['Revision', 'Inline', 'Block', 'NoChanges', 'Specimen'],
 };

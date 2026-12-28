@@ -1,4 +1,4 @@
-import { defineBlock } from '@liulidesign/jinshu/schema';
+import { createRegistry, defineBlock } from '@liulidesign/jinshu/schema';
 
 /** The demo's custom block: Logic registers it, the View renders it. */
 export interface QuizAttributes extends Record<string, unknown> {
@@ -34,3 +34,5 @@ export const quizBlock = defineBlock<QuizAttributes>({
   },
   fallbackText: attributes => `[测验] ${attributes.question}`,
 });
+
+export const demoRegistry = createRegistry({ blocks: [quizBlock] });

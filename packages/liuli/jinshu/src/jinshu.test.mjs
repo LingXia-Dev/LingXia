@@ -26,30 +26,29 @@ import {
   inlineMath,
   list,
   listBlocks,
-  listFiles,
   listItem,
   mathBlock,
   normalizeDocument,
   paragraph,
-  parseAgentMarkup,
+  markupToBlocks,
   plainText,
   playedRatio,
   quote,
   reduceObservations,
   run,
   table,
-  toAgentView,
+  documentToMarkup,
   video,
-} from './schema/index.ts';
+} from './schema/internal.ts';
 
-import { createJinshuSource } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
 import { inlinesToShorthand, shorthandToInlines, toggleMarkAt } from './JinshuEditor/inlineMarkdown.ts';
 import { internals } from './source/internal.ts';
+import { agentAs, createJinshuSource, saveRequestOf, suggestionsOf } from './testing/source.mjs';
 
 const quizBlock = defineBlock({
   type: 'x-demo-quiz',
-  version: 2,
+  version: 2, upgrade: attributes => attributes,
   attributesSchema: {
     type: 'object',
     required: ['question', 'options', 'answerIndex'],
@@ -67,7 +66,25 @@ const quizBlock = defineBlock({
 const registry = createRegistry({ blocks: [quizBlock] });
 
 describe('Jinshu Schema & Validation', () => {
-  it('normalizes inline runs, heading marks and CRLF, and reports an unknown field', () => {
+  it('a custom block or inline with a slip is refused where it is defined, saying what it takes', () => {
+    const block = { ...quizBlock };
+    const { content: _content, type: _type, ...rest } = block;
+    const inline = { ...rest, inline: 'x-school-due' };
+    assert.equal(createRegistry({ blocks: [block], inlines: [inline] }).inlines.size, 1);
+    for (const [make, says] of [
+      [() => defineBlock({ ...block, type: 'quiz' }), /'x-<app>-<name>'.*it was "quiz"/],
+      [() => createRegistry({ blocks: [{ ...block, type: 'x-School-quiz' }] }), /lowercase/],
+      [() => createRegistry({ blocks: [block, block] }), /has "x-[a-z-]+" twice/],
+      [() => createRegistry({ inlines: [inline, inline] }), /has "x-school-due" twice/],
+      [() => defineBlock({ ...block, aiDescription: ' ' }), /`aiDescription`/],
+      [() => defineBlock({ ...block, fallbackText: undefined }), /`fallbackText`/],
+      [() => defineBlock({ ...block, content: undefined }), /`content`/],
+      [() => defineBlock({ ...block, version: '1' }), /`version`/],
+      [() => defineBlock({ ...block, attributesSchema: undefined }), /`attributesSchema`/],
+    ]) assert.throws(make, says);
+  });
+
+  it('normalizes inline runs and CRLF, keeps what a heading does not show, and reports an unknown field', () => {
     const rawDoc = {
       version: 1,
       title: 'Norm Test',
@@ -97,15 +114,17 @@ describe('Jinshu Schema & Validation', () => {
           language: 'ts',
           code: 'const a = 1;\r\nconst b = 2;\r',
         },
+        { id: 'b_m1', type: 'math', latex: 'a\r\n+ b' },
       ],
     };
 
-    const norm = normalizeDocument(rawDoc, registry);
-    assert.deepEqual(norm.blocks[0].runs, [{ text: 'Hello World' }]);
+    const norm = normalizeDocument(rawDoc, { registry });
+    assert.deepEqual(norm.blocks[0].runs, rawDoc.blocks[0].runs);
     assert.deepEqual(norm.blocks[1].runs, [{ text: 'foobar', code: true }]);
     assert.equal(norm.blocks[2].code, 'const a = 1;\nconst b = 2;\n');
+    assert.equal(norm.blocks[3].latex, 'a\n+ b');
 
-    const problems = checkDocument(norm, registry);
+    const problems = checkDocument(norm, { registry });
     const errors = problems.filter(p => p.severity === 'error');
     assert.deepEqual(errors.map(p => [p.code, p.id]), [['UNKNOWN_FIELD', 'b_h1']]);
     assert.match(errors[0].message, /"futureCrop"/);
@@ -118,7 +137,7 @@ describe('Jinshu Schema & Validation', () => {
         image('../../etc/passwd', { id: 'b_dup' }),
       ],
     });
-    const problems = checkDocument(badDoc, registry);
+    const problems = checkDocument(badDoc, { registry });
     const errors = problems.filter(p => p.severity === 'error');
     assert.ok(errors.some(e => e.message.includes('Duplicate id')));
     assert.ok(errors.some(e => e.message.includes('javascript:')));
@@ -169,11 +188,11 @@ describe('Jinshu Markup Round-Trip', () => {
       ],
     });
 
-    const markup = toAgentView(doc, { registry });
+    const markup = documentToMarkup(doc, { registry });
     assert.ok(markup.includes('<code id="b_empty_code" language="ts"/>'));
     assert.ok(markup.includes('````')); // dynamic 4-backtick fence because code contains ```
 
-    const parsed = parseAgentMarkup(markup, { registry });
+    const parsed = markupToBlocks(markup, { registry });
     assert.equal(parsed.problems.filter(p => p.severity === 'error').length, 0);
     assert.equal(parsed.blocks.length, doc.blocks.length);
     assert.equal(parsed.blocks[3].items[1].runs[0].text, '含代码块项');
@@ -181,7 +200,6 @@ describe('Jinshu Markup Round-Trip', () => {
     assert.equal(parsed.blocks[3].items[2].blocks[0].type, 'image');
     assert.equal(parsed.blocks[4].code, '');
 
-    assert.equal(listFiles(doc).length, 1);
     assert.equal(extractOutline(doc).length, 1);
   });
 });
@@ -242,7 +260,7 @@ describe('applyOps & Diff & Observations', () => {
 });
 
 describe('JinshuSource & JinshuTools & Streaming', () => {
-  it('supports block-level rebasing, focus downgrade to suggest, review accept, undo, and tools', async () => {
+  it('supports focus downgrade to suggest, review accept, undo, and tools', async () => {
     const initial = createDocument({
       title: 'Lesson 1',
       blocks: [
@@ -251,65 +269,59 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
         paragraph('Second paragraph.', { id: 'b_p2' }),
       ],
     });
-    const source = createJinshuSource({ key: 'lesson-1', defaultDoc: initial, registry, agentSave: 'confirm' });
+    const source = createJinshuSource({ key: 'lesson-1', defaultDoc: initial, registry, agentSave: 'confirm', save: async () => ({ status: 'saved', version: 'v2' }) });
     const tools = toolsOver({ 'lesson-1': source });
     const agent = { kind: 'agent', id: 'assistant', label: 'Codex' };
 
     // 1. Agent reads doc
-    const read1 = (await tools.call('jinshu_read', { doc: 'lesson-1' })).data;
-    assert.equal(read1.revision, 1);
-    assert.ok(read1.view.includes('jinshu-document-data'));
+    const read1 = (await tools.call('jinshu_read', { key: 'lesson-1' })).data;
+    assert.ok(read1.markup.includes('jinshu-document-data'));
 
-    // 2. Human focuses b_p1 -> Agent direct edit on b_p1 downgrades to suggest
+    // 2. The person focuses b_p1 -> Agent direct edit on b_p1 downgrades to suggest
     internals(source).setFocus(['b_p1']);
     const editRes = await tools.call(
       'jinshu_edit',
       {
-        doc: 'lesson-1',
-        base: read1.revision,
+        key: 'lesson-1',
         mode: 'direct',
-        ops: [{ op: 'edit', id: 'b_p1', find: 'Original', replace: 'Updated', note: 'Polish opening' }],
+        note: 'Polish opening',
+        ops: [{ op: 'edit', id: 'b_p1', find: 'Original', replace: 'Updated' }],
       },
     );
     assert.equal(editRes.status, 'pending-review');
     assert.equal(editRes.data.downgraded, 'focus');
     editRes.suggestionId = editRes.data.suggestionId;
-    assert.equal(source.getState().suggestions.length, 1);
+    assert.equal(suggestionsOf(source).length, 1);
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Original intro text.');
 
-    // 3. Human accepts suggestion -> updates doc & records review
-    source.review('accept', editRes.suggestionId);
+    // 3. The person accepts suggestion -> updates doc & records review
+    source.answerSuggestion(editRes.suggestionId, 'accept');
     assert.equal(plainText(source.getState().doc.blocks[1].runs), 'Updated intro text.');
-    const read2 = (await tools.call('jinshu_read', { doc: 'lesson-1', since: 1 })).data;
+    const read2 = (await tools.call('jinshu_read', { key: 'lesson-1', since: read1.revision })).data;
     assert.equal(read2.reviews.length, 1);
-    assert.equal(read2.reviews[0].accepted, true);
+    assert.equal(read2.reviews[0].outcome, 'accepted');
 
-    // 4. Stale block detection when editing with outdated base
-    const staleRes = await tools.call(
-      'jinshu_edit',
-      {
-        doc: 'lesson-1',
-        base: 1,
-        ops: [{ op: 'edit', id: 'b_p1', find: 'Updated', replace: 'Final' }],
-      },
-    );
-    assert.equal(staleRes.code, 'STALE_BLOCK');
-
-    // 5. Agent save requires confirmation under agentSave: 'confirm'
-    const saveReq = await tools.call('jinshu_save', { doc: 'lesson-1', summary: 'Save polished intro' });
+    // 4. Agent save requires confirmation under agentSave: 'confirm'
+    const saveReq = await tools.call('jinshu_save', { key: 'lesson-1', summary: 'Save polished intro' });
     assert.equal(saveReq.status, 'pending-review');
-    assert.equal(source.getState().pendingAgentSave?.summary, 'Save polished intro');
+    assert.equal(saveRequestOf(source)?.summary, 'Save polished intro');
 
-    // 6. Stream API
-    const stream = source.agent(agent).stream({ at: { end: 'doc' }, mode: 'direct' });
+    // 5. Stream API
+    const stream = agentAs(source, agent).stream({ at: { end: 'doc' }, mode: 'direct' });
     stream.push('<p id="b_stream1">Streamed ');
     stream.push('paragraph.</p>');
     const fin = stream.finish();
     assert.equal(fin.problems.length, 0);
     assert.equal(source.getState().doc.blocks.length, 4);
 
-    // 7. exportAiSchema includes custom block
-    const schema = exportAiSchema(registry);
+    // 6. exportAiSchema includes custom block
+    const schema = exportAiSchema({ registry });
+    const lineOf = (guide, tag) => guide.split('\n').find(line => line.trim().startsWith(`<${tag} `));
+    const closed = exportAiSchema({ filePolicy: { inline: 'never' }, registry }).markupGuide;
+    assert.equal(lineOf(closed, 'image'), lineOf(schema.markupGuide, 'image'));
+    assert.deepEqual([lineOf(schema.markupGuide, 'file'), lineOf(closed, 'file')].map(line => [/display=/.test(line), /sizeBytes/.test(line)]), [[true, true], [false, true]]);
+    // A model that reads an id as asked for makes them up, and repeats them.
+    assert.deepEqual(schema.markupGuide.match(/<[^>[]* id\b[^>]*>/g), null);
     assert.equal(schema.customBlocks.length, 1);
     assert.equal(schema.customBlocks[0].type, 'x-demo-quiz');
   });

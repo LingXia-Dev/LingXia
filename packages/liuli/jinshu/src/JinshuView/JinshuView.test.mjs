@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, zh } from '../testing/harness.mjs';
+import { agentAs, createJinshuSource, serveOn } from '../testing/source.mjs';
 
 const labelOf = node => node.props.ariaLabel;
 
@@ -20,12 +21,53 @@ test('Lesson: the title is a level-one heading and each block keeps its id', asy
 test('Lesson: the file and code chrome speak the page language', async () => {
   const en = await renderExample('JinshuView/JinshuView', 'Lesson');
   assert.ok(en.getByText('12 pages · 470.7 KB'));
-  assert.ok(en.getByText('Open'), 'a file opens in the system viewer');
-  assert.ok(en.getByText('Download'));
   const cn = await renderExample('JinshuView/JinshuView', 'Lesson', zh);
   assert.ok(cn.getByText('12 页 · 470.7 KB'));
-  assert.ok(cn.getByText('打开'));
-  assert.ok(cn.getByText('下载'));
+  const says = (screen, text) => screen.queryAll(node => node.text === text || node.props.text === text).length > 0;
+  const [files, own] = [await renderExample('JinshuView/JinshuView', 'Attachments'), await renderExample('JinshuView/JinshuView', 'Attachments', zh)];
+  assert.deepEqual([says(files, 'Open'), says(files, 'Download'), says(own, '打开'), says(own, '下载')], [true, true, true, true]);
+});
+
+test('text keeps to a reading measure, unless the content takes the full width', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  for (const attributes of ['', 'scrollable']) for (const width of ['prose', 'full']) {
+    const screen = await renderPage(linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: [paragraph('Text', { id: 'p' })] });
+export function render() {
+  return <page><JinshuView doc={doc} contentWidth="${width}" ${attributes} /></page>;
+}
+`);
+    const isHeld = screen.queryAll(n => n.props.maxWidthCh !== undefined).length > 0;
+    assert.equal(isHeld, width === 'prose', `${width} ${attributes}`);
+  }
+});
+
+test('a formula is read in words of the page language, not as its LaTeX', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const page = linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, mathBlock } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: [mathBlock('\\\\frac{1}{x^2}', { id: 'm' })] });
+export function render() {
+  return <page><JinshuView doc={doc} data-testid="r" /></page>;
+}
+`;
+  const formula = async options => labelOf((await renderPage(page, options)).getByTestId('r-block-m'));
+  assert.equal(await formula(), '1 over x squared');
+  assert.equal(await formula(zh), 'x 的平方 分之 1');
+});
+
+test('a command a formula does not know is drawn as it is written; one that only sets the style is not', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, mathBlock } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: [mathBlock('\\\\displaystyle \\\\farc x', { id: 'm' })] });
+export function render() {
+  return <page><JinshuView doc={doc} data-testid="r" /></page>;
+}
+`);
+  const drawn = screen.queryAll(n => n.tag === 'text').map(n => n.text);
+  assert.ok(drawn.includes('\\farc') && !drawn.includes('\\displaystyle'), drawn.join('|'));
 });
 
 test('Resume: the bar names the heading and offers to continue', async () => {
@@ -33,15 +75,8 @@ test('Resume: the bar names the heading and offers to continue', async () => {
   assert.ok(en.getByText('You stopped at “What a limit says”'));
   assert.ok(en.queryAll(node => labelOf(node) === 'Start from the beginning').length > 0);
   const cn = await renderExample('JinshuView/JinshuView', 'Resume', zh);
-  assert.ok(cn.getByText('上次读到「What a limit says」'));
+  assert.ok(cn.getByText('上次读到“What a limit says”'));
   assert.ok(cn.getByText('继续阅读'));
-});
-
-test('Unavailable: one line in place of the document', async () => {
-  const en = await renderExample('JinshuView/JinshuView', 'Unavailable');
-  assert.ok(en.getByText("This document isn't available"));
-  const cn = await renderExample('JinshuView/JinshuView', 'Unavailable', zh);
-  assert.ok(cn.getByText('文档暂不可用'));
 });
 
 test('openAt: the block where a change landed scrolls into view on its first layout', async () => {
@@ -92,11 +127,11 @@ const b = createDocument({ title: 'T', blocks: [heading(2, 'H', { id: 'h' }), pa
 export function render() {
   const nav = useJinshuNav();
   return <page>
-    <text data-testid="scope">{nav.scope}</text>
+    <button data-testid="go" onClick={() => nav.scrollTo('p')}><text>Go</text></button>
     <JinshuView doc={a} nav={nav} />
     <JinshuView doc={a} />
-    <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
-    <JinshuEditor doc={a} onOps={() => {}} confirmLeave={false} />
+    <JinshuEditor doc={a} onChange={() => {}} confirmLeave={false} />
+    <JinshuEditor doc={a} onChange={() => {}} confirmLeave={false} />
     <JinshuDiff before={a} after={b} />
     <JinshuDiff before={a} after={b} />
   </page>;
@@ -105,14 +140,14 @@ export function render() {
   );
   const ids = screen.queryAll(n => typeof (n.props.elementId ?? n.props.id) === 'string').map(n => n.props.elementId ?? n.props.id);
   assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
-  // The nav's scope names the blocks it scrolls to.
-  const scope = textOf(screen.getByTestId('scope'));
-  assert.equal(ids.filter(id => id === `jinshu-${scope}-b-p`).length, 1);
+  screen.press(screen.getByTestId('go'));
+  const [asked] = JSON.parse(screen.host.__lingxiaTakeReveals());
+  assert.equal(ids.indexOf(asked), ids.findIndex(id => id.endsWith('-b-p')), 'the nav scrolls the reader it was given to');
 });
 
 test('Course: with played-only, a chapter unlocks when the video plays up to it, not when it jumps there', async () => {
   const screen = await renderExample('JinshuView/JinshuView', 'Course');
-  const status = { loadState: 'ready', currentTime: 0, duration: 10, paused: false, ended: false, buffering: false, seeking: false,
+  const status = { loadState: 'ready', currentTime: 0, duration: 10, live: false, canSeek: true, paused: false, ended: false, buffering: false, seeking: false,
     bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const at = s => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: s }, [{ type: 'timeupdate', currentTime: s }]);
   // A chapter held back by the rule is a Liuli Button disabled with a reason: aria-disabled, kept in the Tab order.
@@ -124,10 +159,103 @@ test('Course: with played-only, a chapter unlocks when the video plays up to it,
   assert.equal(open('Worked examples'), false);
 });
 
+test('Playback: each stretch played is reported once it ends, a jump is not, and a rule that forbids it takes it back', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  // Steps: the event, the second the player is at, and the seconds that went by.
+  const play = at => ['play', at, 0];
+  const to = (at, passed = 0.5) => ['timeupdate', at, passed];
+  const seek = (at, passed = 0) => ['seeked', at, passed];
+  const run = (from, end) => Array.from({ length: (end - from) * 2 }, (_, i) => to(from + (i + 1) / 2));
+  for (const [what, policy, steps, ranges, seeks = []] of [
+    ['a pause', {}, [play(0), ...run(0, 3), ['pause', 3.1, 0.1]], [[0, 3100]]],
+    ['the end', {}, [play(8), ...run(8, 10), ['ended', 10, 0]], [[8000, 10_000, 'ended']]],
+    ['played again from the end', {}, [play(8), ...run(8, 10), ['ended', 10, 0], play(0), to(0.5), ['pause', 1, 0.5]], [[8000, 10_000, 'ended'], [0, 1000]]],
+    ['a change of speed', {}, [play(0), ...run(0, 2), ['ratechange', 2, 0, 2], to(3), to(4), ['pause', 4, 0]], [[0, 2000, 1], [2000, 4000, 2]]],
+    ['a jump on', {}, [play(0), ...run(0, 2), to(7), to(7.5), ['pause', 8, 0.5]], [[0, 2000], [7000, 8000]]],
+    ['a jump back', {}, [play(5), ...run(5, 7), to(1), to(1.5), ['pause', 2, 0.5]], [[5000, 7000], [1000, 2000]]],
+    ['a jump while paused', {}, [play(0), ...run(0, 2), ['pause', 2, 0], to(7, 60), play(7), to(7.5), ['pause', 8, 0.5]], [[0, 2000], [7000, 8000]]],
+    ['updates that waited while the page scrolled', {}, [play(0), to(0.5), to(6.5, 6), ['pause', 7, 0.5]], [[0, 7000]]],
+    ['a short seek', {}, [play(0), to(1, 1), seek(1.5), to(2), ['pause', 2, 0]], [[0, 1000], [1500, 2000]]],
+    ['a short forbidden seek', { seek: 'none' }, [play(0), to(1, 1), seek(1.5), seek(1), to(2, 1), ['pause', 2, 0]], [[0, 1000], [1000, 2000]], [1]],
+    ['a seek after delayed updates', { seek: 'played-only' }, [play(0), to(1, 1), seek(7, 6), seek(1), to(2, 1), ['pause', 2, 0]], [[0, 1000], [1000, 2000]], [1]],
+    ['less than a quarter second', {}, [play(3), ['pause', 3.2, 0.2]], []],
+    ['no seeking', { seek: 'none' }, [play(0), ...run(0, 2), to(7), to(2), to(2.5), ['pause', 3, 0.5]], [[0, 2000], [2000, 3000]], [2]],
+    ['only what was played, past it', { seek: 'played-only' }, [play(0), ...run(0, 3), to(8), to(3), ['pause', 3.5, 0.5]], [[0, 3000], [3000, 3500]], [3]],
+    ['only what was played, within it', { seek: 'played-only' }, [play(0), ...run(0, 5), to(1), to(1.5), to(4.5), to(5), ['pause', 5, 0]], [[0, 5000], [1000, 1500], [4500, 5000]]],
+  ]) {
+    const screen = await renderPage(linked => `${pageImports(linked)}
+import { audio } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: [audio('https://example.com/a.mp3', { durationMs: 10_000, id: 'a1' })] });
+export function render() {
+  const log = useLocal('');
+  return <page><JinshuView doc={doc} mediaPolicy={${JSON.stringify(policy)}} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} /><text data-testid="log">{log.value}</text></page>;
+}
+`);
+    const asked = [];
+    screen.host.__lingxiaVideoCommand = (_player, op, value) => (asked.push([op, value]), '');
+    let paused = true, rate = 1, now = 1_000, was = 0;
+    for (const [type, at, passed, speed] of steps) {
+      if (type === 'play') paused = false;
+      if (type === 'pause' || type === 'ended') paused = true;
+      rate = speed ?? rate;
+      now += passed * 1000;
+      const status = { loadState: 'ready', currentTime: at, duration: 10, live: false, canSeek: true, paused, ended: type === 'ended', buffering: false, seeking: false, bufferedAhead: 10, videoWidth: 0, videoHeight: 0, playbackRate: rate, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+      // As the engine tells them: a move first, and an end as a pause and then the end.
+      const events = [
+        ...(type === 'timeupdate' || type === 'seeked' || type === 'ended' || (type !== 'play' && Math.abs(at - was) >= 0.25) ? [{ type: 'timeupdate', currentTime: at }] : []),
+        ...(type === 'ended' ? [{ type: 'pause', reason: 'api' }] : []),
+        ...(type === 'timeupdate' ? [] : [{ type, ...(type === 'seeked' ? { currentTime: at } : {}), ...(speed ? { playbackRate: speed } : {}) }]),
+      ];
+      was = at;
+      screen.fire(screen.queryAll(node => node.tag === 'video')[0], 'onVideoEvent', JSON.stringify({ status, events, timeStamp: now }));
+    }
+    const played = textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(e => e.kind === 'played');
+    assert.deepEqual(played.map((e, i) => [...e.range, ...(ranges[i]?.length === 3 ? [e.ended ? 'ended' : e.rate] : [])]), ranges, what);
+    assert.deepEqual(asked, seeks.map(at => ['seek', at]), what);
+  }
+});
+
+test('Course: with seek none, a seek goes back once, and resuming and playing again stay', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `${pageImports(linked)}
+const doc = createDocument({ blocks: [video('https://example.com/a.mp4', { durationMs: 60_000, seek: 'none', id: 'v1' })] });
+const progress = { blocks: {}, media: { v1: { src: 'https://example.com/a.mp4', played: [[0, 30000]], positionMs: 20000, durationMs: 60_000 } } };
+export function render() {
+  const log = useLocal('');
+  return <page>
+    <JinshuView doc={doc} progress={progress} onObserve={events => log.set(log.value + events.filter(e => e.kind === 'played').map(e => JSON.stringify(e.range)).join('\\n') + '\\n')} />
+    <text data-testid="log">{log.value}</text>
+  </page>;
+}
+`);
+  const sent = [];
+  screen.host.__lingxiaVideoCommand = (_player, op, value) => { if (op === 'seek') sent.push(value); return ''; };
+  const status = { loadState: 'ready', currentTime: 0, duration: 60, live: false, canSeek: true, paused: false, ended: false, buffering: false, seeking: false,
+    bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
+  const tell = (currentTime, ...types) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime }, types.map(type => ({ type, currentTime })));
+  const landed = at => tell(at, 'timeupdate', 'seeked');
+  const taken = () => sent.splice(0);
+
+  tell(0, 'loadedmetadata');
+  assert.deepEqual(taken(), [20], 'on where the reader was');
+  landed(20);
+  assert.deepEqual(taken(), [], 'the place it resumes at is not sent back');
+  for (let at = 20.5; at <= 23; at += 0.5) tell(at, 'timeupdate');
+  landed(40);
+  assert.deepEqual(taken(), [23], 'a media key took it away');
+  landed(23);
+  assert.deepEqual(taken(), [], 'and that is the end of it');
+  tell(23.5, 'timeupdate');
+  landed(0);
+  assert.deepEqual(taken(), [], 'playing again from the start');
+  const ranges = textOf(screen.getByTestId('log')).split('\n').filter(Boolean).map(line => JSON.parse(line));
+  assert.deepEqual(ranges, [[20000, 23000], [23000, 23500]], 'the part jumped over was not watched');
+});
+
 const pageImports = linked => `import { useLocal } from '@lingxia/view';
 import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { Outline } from '@liulidesign/core/Outline';
-import { extractOutline, useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
 import { createDocument, details, heading, list, listItem, paragraph, run, video } from ${JSON.stringify(`${linked}/src/schema/index`)};
 `;
 
@@ -140,7 +268,7 @@ export function render() {
   const nav = useJinshuNav();
   const log = useLocal('');
   return <page>
-    <Outline items={extractOutline(doc)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} />
+    <Outline {...nav.outline(doc)} />
     <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>
       <JinshuView doc={doc} nav={nav} onObserve={events => log.set(log.value + events.map(e => JSON.stringify(e)).join('\\n') + '\\n')} />
     </scroll>
@@ -163,6 +291,36 @@ export function render() {
   assert.deepEqual(got.map(f => f.seq), got.map((_, i) => i + 1));
   const tinted = screen.queryAll(n => n.tag === 'text' && textOf(n) === 'Second' && n.props.color === 'accent');
   assert.equal(tinted.length, 1, 'the outline tints the heading being read');
+});
+
+test('an outline of a stored document lists the headings its reader or editor shows, and follows them as they change', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  for (const [name, props] of [['JinshuView', ''], ['JinshuEditor', 'confirmLeave={false}']]) {
+    const source = await sourceOf();
+    const screen = await renderPage(
+      linked => `import { useView } from '@lingxia/view';
+import { Outline } from '@liulidesign/core/Outline';
+import { ${name}, useJinshuNav } from ${JSON.stringify(`${linked}/src/index`)};
+export function render() {
+  const { actions } = useView();
+  const nav = useJinshuNav();
+  return <page>
+    <Outline {...nav.outline()} data-testid="toc" />
+    {actions?.syncDoc && <${name} channel={actions.syncDoc} docKey="w3" nav={nav} ${props} />}
+  </page>;
+}
+`,
+      { channels: { syncDoc: (params, channel) => serveOn(source, params, channel) } },
+    );
+    await screen.settle();
+    const listed = () => screen.queryAll(n => n.tag === 'button' && /^toc-/.test(n.testId)).map(textOf);
+    assert.deepEqual(listed(), ['Week 3'], name);
+    await agentEditOn(source, 'h', 'Week 3', 'Week 4');
+    await screen.settle();
+    assert.deepEqual(listed(), ['Week 4'], name);
+    screen.press(screen.getByTestId('toc-h'));
+    assert.match(JSON.parse(screen.host.__lingxiaTakeReveals()).at(-1), /-b-h$/, name);
+  }
 });
 
 test('Reading: dwell counts a block from when half of it shows, and not the time the page was hidden', async () => {
@@ -217,13 +375,13 @@ export function render() {
   assert.equal(screen.queryAll(n => String(n.props.elementId ?? n.props.id ?? '').endsWith('-b-i1')).length, 1, 'the item carries the id the link reveals');
 });
 
-test('Played-only resume: what was watched before stays open, for the same source only', async () => {
+test('Played-only progress: what was watched before stays open, for the same source only', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const page = src => linked => `${pageImports(linked)}
 const doc = createDocument({ blocks: [video('https://example.com/a.mp4', { durationMs: 10_000, chapters: [{ title: 'Start', atMs: 0 }, { title: 'Later', atMs: 6_000 }], id: 'v1' })] });
-const resume = { blocks: {}, media: { v1: { src: ${JSON.stringify(src)}, played: [[0, 6500]], positionMs: 6500, durationMs: 10_000 } } };
+const progress = { blocks: {}, media: { v1: { src: ${JSON.stringify(src)}, played: [[0, 6500]], positionMs: 6500, durationMs: 10_000 } } };
 export function render() {
-  return <page><JinshuView doc={doc} resume={resume} mediaPolicy={{ seek: 'played-only' }} /></page>;
+  return <page><JinshuView doc={doc} progress={progress} mediaPolicy={{ seek: 'played-only' }} /></page>;
 }
 `;
   const open = (screen, title) => screen.queryAll(node => labelOf(node)?.endsWith(title))[0].props.ariaDisabled !== 1;
@@ -257,28 +415,31 @@ export function render() {
   screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, currentTime: 2 });
   assert.equal(textOf(screen.getByTestId('c-video-v1-captions')), 'Hello there.', 'the track that carries its text');
 
+  screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, canSeek: false });
+  assert.equal(screen.queryAll(node => labelOf(node)?.endsWith('Start'))[0].props.enabled, 0, 'even a played chapter needs a player that can seek');
+
   const loose = await renderPage(page({ maxRate: 3 }, { seek: 'played-only', maxRate: 1.5 }));
   assert.equal(open(loose, 'Later'), false, 'a document cannot loosen the app\'s rule');
   loose.press(loose.getByTestId('c-video-v1-controls-settings'));
   assert.equal(loose.queryAll(node => node.testId === 'c-video-v1-controls-rate-2').length, 0);
 });
 
-test('Course: with seek none, a seek goes back once, and resuming and playing again stay', async () => {
+test('Course: with seek none, a seek to the end goes back once without marking the end watched', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const sent = [];
   const screen = await renderPage(linked => `${pageImports(linked)}
 const doc = createDocument({ blocks: [video('https://example.com/a.mp4', { durationMs: 60_000, seek: 'none', id: 'v1' })] });
-const resume = { blocks: {}, media: { v1: { src: 'https://example.com/a.mp4', played: [[0, 30000]], positionMs: 20000, durationMs: 60_000 } } };
+const progress = { blocks: {}, media: { v1: { src: 'https://example.com/a.mp4', played: [[0, 30000]], positionMs: 20000, durationMs: 60_000 } } };
 export function render() {
   const log = useLocal('');
   return <page>
-    <JinshuView doc={doc} resume={resume} onObserve={events => log.set(log.value + events.filter(e => e.kind === 'played').map(e => JSON.stringify(e.range)).join('\\n') + '\\n')} />
+    <JinshuView doc={doc} progress={progress} onObserve={events => log.set(log.value + events.filter(e => e.kind === 'played').map(e => JSON.stringify(e.range)).join('\\n') + '\\n')} />
     <text data-testid="log">{log.value}</text>
   </page>;
 }
 `);
   screen.host.__lingxiaVideoCommand = (_, op, value) => { if (op === 'seek') sent.push(value); return ''; };
-  const status = { loadState: 'ready', currentTime: 0, duration: 60, paused: false, ended: false, buffering: false, seeking: false,
+  const status = { loadState: 'ready', currentTime: 0, duration: 60, live: false, canSeek: true, paused: false, ended: false, buffering: false, seeking: false,
     bufferedAhead: 10, videoWidth: 1280, videoHeight: 720, playbackRate: 1, volume: 1, muted: false, quality: 'auto', qualities: [], error: null };
   const report = (state, ...types) => screen.video(screen.queryAll(node => node.tag === 'video')[0], { ...status, ...state }, types.map(type => ({ type, currentTime: state.currentTime })));
   const tell = (currentTime, ...types) => report({ currentTime }, ...types);
@@ -320,7 +481,7 @@ export function render() {
   return <page><Reader /></page>;
 }
 `,
-    { ...(env ? { env } : {}), channels: { syncDoc: (params, channel) => source.serve(params, channel) } },
+    { ...(env ? { env } : {}), channels: { syncDoc: (params, channel) => serveOn(source, params, channel) } },
   );
   await screen.settle();
   return screen;
@@ -330,12 +491,11 @@ const liveDoc = async () => {
   return createDocument({ title: 'Week 3', blocks: [heading(1, 'Week 3', { id: 'h' }), paragraph('First paragraph.', { id: 'p1' }), paragraph('Second paragraph.', { id: 'p2' })] });
 };
 const sourceOf = async () => {
-  const { createJinshuSource } = await import('../source/index.ts');
   return createJinshuSource({ key: 'w3', defaultDoc: await liveDoc() });
 };
 const agentEditOn = async (source, id, find, replace) => {
   const { toolsOver } = await import('../testing/agent.mjs');
-  return toolsOver({ w3: source }).call('jinshu_edit', { doc: 'w3', base: source.getState().revision, ops: [{ op: 'edit', id, find, replace }] });
+  return toolsOver({ w3: source }).edit({ key: 'w3', ops: [{ op: 'edit', id, find, replace }], mode: 'direct' });
 };
 const has = (screen, text) => screen.queryAll(n => n.tag === 'text' && textOf(n) === text).length > 0;
 // The change bar at a block's start edge.
@@ -383,7 +543,7 @@ test('agent change undone elsewhere: the reader drops its bar', async () => {
   const res = await agentEditOn(source, 'p2', 'Second', 'Agent');
   await screen.settle();
   assert.ok(has(screen, 'Codex changed 1 block'));
-  source.undo({ batchId: res.data.batchId });
+  source.undo(res.data.batchId);
   await screen.settle();
   assert.ok(!has(screen, 'Codex changed 1 block'));
   assert.ok(has(screen, 'Second paragraph.'));
@@ -396,14 +556,14 @@ test('agent writing: a mark names the agent above the block, with no Stop in a r
   await screen.settle();
   assert.ok(has(screen, 'Codex is writing…'));
   assert.ok(!has(screen, 'Stop'));
-  source.agent(source.getState().activities[0].origin).activity(null);
+  agentAs(source, source.getState().activities[0].origin).activity(null);
   await screen.settle();
   assert.ok(!has(screen, 'Codex is writing…'));
 });
 
-test('hasAgentFeedback={false}: the change lands with no bar or mark', async () => {
+test('hasAgentActivity={false}: the change lands with no bar or mark', async () => {
   const source = await sourceOf();
-  const screen = await live(source, { props: 'hasAgentFeedback={false}' });
+  const screen = await live(source, { props: 'hasAgentActivity={false}' });
   await agentEditOn(source, 'p2', 'Second', 'Agent');
   await screen.settle();
   assert.ok(has(screen, 'Agent paragraph.'));
@@ -475,7 +635,7 @@ const blocks = [];
 for (let i = 0; i < 300; i++) blocks.push(paragraph('Paragraph ' + i + '.', { id: 'b' + i }));
 const doc = createDocument({ title: 'Long', blocks });
 export function render() {
-  return <page><JinshuView doc={doc} openAt="b250" scrollable resume={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
+  return <page><JinshuView doc={doc} openAt="b250" scrollable progress={{ position: { blockId: 'b120', offset: 0 }, blocks: {}, media: {} }} className="grow basis-0 min-h-0" data-testid="r" /></page>;
 }
 `,
   );
@@ -483,4 +643,133 @@ export function render() {
   assert.deepEqual({ ...anchor() }, { index: 251, align: 'start' }, 'opens at b250');
   screen.press(screen.getByTestId('r-resume'));
   assert.equal(wired(screen.getByTestId('r-list').props.listScroll).index, 121, 'Continue goes to b120');
+});
+
+test('Selection: every text a reader sees selects, however long the document, without the controls, bullets and line numbers', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const mount = props => renderPage(
+    linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { callout, codeBlock, createDocument, list, listItem, mathBlock, paragraph, table } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ title: 'Long', blocks: [
+  ...Array.from({ length: 80 }, (_, i) => paragraph('Paragraph ' + i, { id: 'p' + i })),
+  list('ordered', [listItem('Buy milk', { id: 'i1' })], { id: 'l' }),
+  table(['Week'], [['Limits']], { id: 't' }),
+  callout('tip', [paragraph('Inside the tip', { id: 'cp' })], { id: 'c', title: 'Heads up' }),
+  codeBlock('let a;', { id: 'k', language: 'ts' }),
+  mathBlock('a^2', { id: 'm' }),
+] });
+export function render() { return <page><JinshuView doc={doc}${props} /></page>; }
+`,
+  );
+  const selects = screen => screen.queryAll(n => {
+    if (n.tag !== 'text') return false;
+    for (let at = n; at; at = at.parent) if (at.props.userSelect !== undefined) return at.props.userSelect !== 'none';
+    return false;
+  }).map(textOf);
+  const screen = await mount('');
+  const shown = selects(screen);
+  for (const text of ['Long', 'Paragraph 0', 'Paragraph 79', 'Buy milk', 'Week', 'Limits', 'Heads up', 'Inside the tip', 'let a;', 'a^2']) assert.ok(shown.includes(text), text);
+  assert.ok(!shown.includes('1.') && !shown.includes('1') && !shown.includes('ts'), 'bullets, line numbers and the code header stay out');
+  assert.equal(shown.filter(t => t.includes('a')).filter(t => t === 'a').length, 0, 'a formula copies as its LaTeX, not letter by letter');
+  assert.deepEqual(selects(await mount(' userSelect="none"')), []);
+});
+
+const findPage = linked => `import { JinshuView, useJinshuNav } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { codeBlock, createDocument, details, list, listItem, paragraph, run, table } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ title: 'Doc', blocks: [
+  paragraph([run('The lim'), run('it one', { bold: true }), run(' and a limit two.')], { id: 'p1' }),
+  table(['Week'], [['No Limit here']], { id: 't' }),
+  details('More', [list('bullet', [listItem('Folded limit', { id: 'i1' })], { id: 'l1' })], { id: 'd1' }),
+  codeBlock('let a;\\nlet limit;', { id: 'k', language: 'ts' }),
+] });
+export function render() {
+  const nav = useJinshuNav();
+  return <page><button data-testid="find" onClick={() => nav.openFind()}><text>Find</text></button><JinshuView doc={doc} nav={nav} data-testid="r" /></page>;
+}
+`;
+const tinted = (screen, tone) => screen.queryAll(n => n.tag === 'span' && n.props.background === tone).map(textOf).join('|');
+
+test('a file offers Open and Download only where the page takes them', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  for (const handler of ['', 'onFileClick={() => {}}']) {
+    const screen = await renderPage(linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/index`)};
+import { createDocument, fileBlock } from ${JSON.stringify(`${linked}/src/schema/index`)};
+export function render() { return <page><JinshuView doc={createDocument({ blocks: [fileBlock('https://cdn.example/n.pdf', 'Notes', { id: 'f' })] })} ${handler} /></page>; }
+`);
+    assert.deepEqual(['Notes', 'Open', 'Download'].map(words => screen.queryAll(n => textOf(n) === words).length > 0), [true, handler !== '', handler !== '']);
+  }
+});
+
+test('Find: Mod+F or the app\'s button opens it; every match is tinted, Enter steps through them, a fold opens for the one inside, Escape clears', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(findPage, { env: { pointer: 'fine', sizeClass: 'regular' } });
+  const field = () => screen.queryAll(n => n.tag === 'input')[0];
+  const told = () => textOf(screen.queryAll(n => n.props.role === 'status')[0]);
+  const count = () => screen.queryAll(n => n.tag === 'text' && textOf(n).endsWith(' of 5'))[0].text;
+  assert.equal(field(), undefined);
+  assert.equal(screen.command('Mod+F'), true);
+  for (const typed of ['li', 'lim', 'limit']) screen.type(field(), typed);
+  assert.equal(count(), '1 of 5');
+  assert.equal(told(), '', 'read aloud once the typing rests, not with every letter');
+  await screen.advance(500);
+  assert.equal(told(), '1 of 5');
+  assert.equal(tinted(screen, 'accent-soft'), 'lim|it', 'the current match, across a change of marks');
+  assert.equal(tinted(screen, 'warning-soft'), 'limit|Limit', 'the other matches on screen');
+  screen.key(field(), 'Enter');
+  assert.equal(tinted(screen, 'accent-soft'), 'limit');
+  screen.key(field(), 'Enter');
+  screen.key(field(), 'Enter');
+  assert.equal(told(), '4 of 5');
+  const fold = () => screen.queryAll(n => n.tag === 'button' && textOf(n) === 'More')[0];
+  assert.equal(fold().props.ariaExpanded, 1);
+  assert.equal(tinted(screen, 'accent-soft'), 'limit', 'the match in the fold');
+  screen.press(fold());
+  assert.equal(fold().props.ariaExpanded, 0, 'it closes again when asked');
+  screen.key(field(), 'Shift+Enter');
+  assert.equal(tinted(screen, 'accent-soft'), 'Limit', 'back to the table');
+  screen.key(field(), 'Escape');
+  assert.equal(field(), undefined);
+  assert.ok(screen.queryAll(n => n.props.role === 'group').at(0).props.focusRequest, 'the keyboard goes on from the document');
+  assert.equal(tinted(screen, 'warning-soft'), '');
+  screen.press(screen.getByTestId('find'));
+  assert.ok(field(), 'the app\'s button opens it too');
+});
+
+test('a scroll report redraws nothing of a reader that reports what is read', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { createDocument, heading, paragraph } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: Array.from({ length: 300 }, (_, i) => i % 5 ? paragraph('Paragraph ' + i, { id: 'b' + i }) : heading(2, 'Heading ' + i, { id: 'b' + i })) });
+export function render() {
+  return <page><JinshuView doc={doc} onObserve={() => {}} scrollable className="grow basis-0 min-h-0" data-testid="r" /></page>;
+}
+`);
+  const report = from => screen.visible(screen.getByTestId('r-list'), [0, 1, 2, 3].map(i => ({ index: from + i, ratio: 1, top: i * 60 })));
+  report(1);
+  for (const from of [3, 9, 20]) {
+    screen.advance(1000);
+    const before = screen.nodes;
+    report(from);
+    assert.ok(screen.nodes === before, `${screen.lastRender().components} components ran`);
+  }
+});
+
+test('read aloud: a table is a grid of rows, headers and cells; a titled callout has its tone; a task is a checkbox', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(linked => `import { JinshuView } from ${JSON.stringify(`${linked}/src/JinshuView/JinshuView`)};
+import { callout, createDocument, list, listItem, paragraph, table } from ${JSON.stringify(`${linked}/src/schema/index`)};
+const doc = createDocument({ blocks: [
+  table(['Name', 'Size'], [['a', '1'], ['b', '2']], { id: 't' }), callout('warning', [paragraph('x')], { title: [{ text: 'Mind the step' }] }), callout('tip', [paragraph('y')]),
+  list('task', [listItem('Done one', { checked: true }), listItem('Open one', { checked: false })]),
+] });
+export function render() { return <page><JinshuView doc={doc} /></page>; }
+`);
+  const within = (node, role) => screen.queryAll(n => { let at = n; while (at && at !== node) at = at.parent; return at === node && n.props.role === role; });
+  const [grid] = screen.queryAll(n => n.props.role === 'grid');
+  const rows = within(grid, 'row');
+  assert.deepEqual(rows.map(row => within(row, 'columnheader').length), [2, 0, 0]);
+  assert.deepEqual(rows.map(row => within(row, 'gridcell').length), [0, 2, 2]);
+  assert.deepEqual(screen.queryAll(n => n.props.role === 'group').map(labelOf), ['Warning'], 'an untitled one shows its tone as its title');
+  const boxes = screen.queryAll(n => n.tag === 'checkbox');
+  assert.deepEqual(boxes.map(n => [labelOf(n), Boolean(n.props.checked ?? n.props.value)]), [['Done one', true], ['Open one', false]]);
 });

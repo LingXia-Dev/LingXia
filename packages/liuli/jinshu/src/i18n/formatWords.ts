@@ -1,4 +1,5 @@
-import type { Problem } from '../schema/types.ts';
+import { noteWordOf } from '../schema/noteWords.ts';
+import type { HistoryEntry, Problem } from '../schema/types.ts';
 
 type Words = (key: `@jinshu.${string}`, args?: Readonly<Record<string, unknown>>) => string;
 
@@ -15,7 +16,7 @@ export function formatWordsWith(problems: readonly Problem[], word: Words): stri
   const out: string[] = [];
   for (const p of problems) {
     const s = p.subject;
-    if (p.code !== 'FORMAT' || !s) continue;
+    if (p.code !== 'FORMAT' || !s || 'limit' in s) continue;
     let text: string;
     if ('rule' in s) text = word('@jinshu.format.rule', { rule: ruleArm(s.rule) });
     else if ('mark' in s) text = word('@jinshu.format.mark', { mark: s.mark });
@@ -29,7 +30,38 @@ export function formatWordsWith(problems: readonly Problem[], word: Words): stri
   return out;
 }
 
+const limitWords = ({ code, subject }: Problem, word: Words): string => (code === 'LIMIT' && subject && 'limit' in subject ? word('@jinshu.limit', { limit: ruleArm(subject.limit) }) : '');
+
+/** Why a change was refused, for the person who made it: what the app's own rule said, the limits it is over, then what the file format cannot hold. */
+export function refusalWordsWith(problems: readonly Problem[], word: Words): string[] {
+  const own = problems.flatMap(p => p.notice || limitWords(p, word) || []);
+  return [...new Set([...own, ...formatWordsWith(problems.filter(p => !p.notice), word)])];
+}
+
+/** What each problem says to a person, each once, in order; none is passed over but the document's `id`. */
+export function problemWordsWith(problems: readonly Problem[], word: Words): string[] {
+  return [...new Set(problems.flatMap(p => {
+    if (p.notice) return p.notice;
+    if (p.code === 'FORMAT' && p.subject) return formatWordsWith([p], word);
+    return limitWords(p, word) || word('@jinshu.problem', { code: p.code });
+  }))];
+}
+
 /** `formatWordsWith` joined as one line. */
 export function formatLineWith(problems: readonly Problem[], word: Words): string {
   return formatWordsWith(problems, word).join(word('@jinshu.format.separator'));
+}
+
+/** A note: Jinshu's own word for the step, else what the writer said. */
+export function noteWith(item: { readonly note?: string }, word: Words): string | undefined {
+  const own = noteWordOf(item);
+  return own ? word(own.key, own.args) : item.note;
+}
+
+/** What a history step did: its note and a few of its words. */
+export function historyEntryWith(entry: HistoryEntry, word: Words): string {
+  const { words } = entry;
+  const note = noteWith(entry, word);
+  if (!words) return note || word('@jinshu.editor.history.entry', { count: entry.blockIds.length });
+  return note ? word('@jinshu.editor.history.noted', { note, text: words.text }) : word('@jinshu.editor.history.words', { kind: words.kind, text: words.text });
 }

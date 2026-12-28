@@ -5,7 +5,7 @@ export interface CodeToken {
   readonly text: string;
 }
 
-const COMMON_KEYWORDS = new Set([
+export const COMMON_KEYWORDS = new Set([
   'import', 'export', 'from', 'default', 'const', 'let', 'var', 'function', 'return',
   'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'break', 'continue', 'try',
   'catch', 'finally', 'throw', 'new', 'typeof', 'instanceof', 'in', 'of', 'async',
@@ -16,6 +16,9 @@ const COMMON_KEYWORDS = new Set([
   'with', 'as', 'None', 'True', 'False', 'and', 'or', 'not', 'is', 'select', 'where',
   'insert', 'into', 'update', 'delete', 'join', 'group', 'order', 'by', 'limit',
 ]);
+
+/** A language that is shown without colors. */
+export const isPlainCode = (language: string | undefined): boolean => /^(text|plain|txt)$/i.test(language ?? '');
 
 const IDENT_START_RE = /[A-Za-z_$]/;
 const IDENT_PART_RE = /[A-Za-z0-9_$]/;
@@ -32,7 +35,7 @@ const tokenLineCache = new Map<string, CodeToken[]>();
  */
 export function tokenizeCodeLine(line: string, language?: string, maxTokens = 56): CodeToken[] {
   const lang = (language ?? '').toLowerCase();
-  if (!line || lang === 'text' || lang === 'plain' || lang === 'txt') {
+  if (!line || isPlainCode(lang)) {
     return [{ kind: 'plain', text: line }];
   }
 
