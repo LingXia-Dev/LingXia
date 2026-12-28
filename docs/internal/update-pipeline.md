@@ -8,8 +8,9 @@ cross-component rules those implementations must preserve.
 
 Invariants:
 
-- Versions only move forward. The client decides; the server only reports its
-  latest package.
+- Versions only move forward. The provider may select the highest compatible
+  candidate. The client decides whether to install it and repeats the comparison
+  against the current install when promoting a staged lxapp or plugin.
 - The host build decides whether signatures are required; nothing a request
   carries can waive verification.
 - Install metadata is committed last, so a failed update always leaves the
@@ -34,6 +35,23 @@ without disk, network or UI), `lingxia-service` (host update coordination),
 
 Both pipelines share signature verification. Host build environment and lxapp
 channel are independent; see [env-version.md](env-version.md).
+
+## Lxapp and plugin selection
+
+Cloud v2 latest queries carry the host SDK as `runtimeVersion`. A plugin
+range travels as `targetVersion=^M.m.p` (URL-encoded). Filter by channel,
+the package and service runtime floors (major.minor), and the requested
+range before choosing the numerically highest three-part version.
+An exact target stays literal so a host can diagnose an incompatible pin.
+Deploy support for the optional parameter before enabling clients that
+send it. Hosts still verify the returned identity, signature, range and
+archive requirements.
+
+A bundled home upgrade can overtake a download between cold starts.
+Discard the stale pending record only if it still identifies that download.
+A plugin's valid installed copy also sets a floor while it satisfies the
+current declaration. A new declaration outside that range can switch the
+dependency. The bundled floor still applies to matching copies.
 
 ## Package download
 
