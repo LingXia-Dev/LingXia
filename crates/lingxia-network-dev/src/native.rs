@@ -481,7 +481,10 @@ mod tests {
         let ctx: JSContext = runtime.context();
         let code = format!(
             r#"(async () => {{
-                const runner = {runner}({{ handler: () => {handler} }});
+                const runner = {runner}({{
+                    handler: () => {handler},
+                    threw: error => ' threw: ' + error.message,
+                }});
                 const heard = [];
                 const sink = (kind, payload) => {{ heard.push(`${{kind}} ${{payload}}`); return true; }};
                 const grant = (url, {{ callbackUrl }}) => ({{ source: "lxdoc:1", result: Promise.resolve(`${{callbackUrl}}?from=${{url}}`) }});
