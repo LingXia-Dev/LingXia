@@ -25,6 +25,7 @@ fn handle_lxapp_nav_command_impl(
                 args.appid.as_deref(),
                 &args.page,
                 args.query,
+                args.shortcut,
             ))?;
             serde_json::to_value(info)
                 .map(Some)
@@ -87,6 +88,8 @@ where
 
 #[derive(Deserialize)]
 struct PageNavArgs {
+    #[serde(default)]
+    shortcut: bool,
     #[serde(default)]
     appid: Option<String>,
     page: String,

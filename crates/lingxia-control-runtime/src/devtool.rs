@@ -781,8 +781,15 @@ pub(crate) async fn lxapp_dev_nav_to(
     appid: Option<&str>,
     page_name: &str,
     query: Option<serde_json::Value>,
+    shortcut: bool,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Forward).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        (!shortcut).then_some(lxapp::NavigationType::Forward),
+    )
+    .await
 }
 
 /// Replace the current page with a configured page by page name.
@@ -791,7 +798,13 @@ pub(crate) async fn lxapp_dev_nav_redirect(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Replace).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        Some(lxapp::NavigationType::Replace),
+    )
+    .await
 }
 
 /// Switch to a configured tab page by page name.
@@ -800,7 +813,13 @@ pub(crate) async fn lxapp_dev_nav_switch_tab(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::SwitchTab).await
+    lxapp_dev_nav_with_kind(
+        appid,
+        page_name,
+        query,
+        Some(lxapp::NavigationType::SwitchTab),
+    )
+    .await
 }
 
 /// Relaunch the lxapp at a configured page by page name.
@@ -809,7 +828,7 @@ pub(crate) async fn lxapp_dev_nav_relaunch(
     page_name: &str,
     query: Option<serde_json::Value>,
 ) -> Result<LxAppDevPageInfo, String> {
-    lxapp_dev_nav_with_kind(appid, page_name, query, lxapp::NavigationType::Launch).await
+    lxapp_dev_nav_with_kind(appid, page_name, query, Some(lxapp::NavigationType::Launch)).await
 }
 
 /// Navigate back in the current page stack and return the destination page.
@@ -843,10 +862,11 @@ async fn lxapp_dev_nav_with_kind(
     appid: Option<&str>,
     page_name: &str,
     query: Option<serde_json::Value>,
-    kind: lxapp::NavigationType,
+    kind: Option<lxapp::NavigationType>,
 ) -> Result<LxAppDevPageInfo, String> {
     let _looks_on = appid.map(|id| lxapp::someone_looks_on(Some(id.trim())));
     let app = resolve_nav_lxapp(appid)?;
+    let kind = kind.unwrap_or_else(|| auto::shortcut_navigation(&app, page_name));
     let (page, name) = auto::navigate(&app, page_name, query.as_ref(), kind, false).await?;
     wait_dev_page_runtime_ready(&app, &page, name.as_deref()).await
 }

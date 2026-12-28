@@ -148,14 +148,14 @@ impl DevServerState {
             return session.host(methods::lxapp::RESTART, Some(json!({"appid":CURRENT_APP})));
         }
         if name == method::OPEN_ENTRY {
-            let name = params["name"]
-                .as_str()
-                .ok_or_else(|| error("invalid_params", "missing scenario name"))?;
-            let scenario = Scenario::from_params(&json!({"name":name}), &self.scenario_roots())?;
             let status = session.host(network::STATUS, None)?;
             let active = &status["scenario"];
-            if active["source"] != scenario.source
-                || active["variant"].as_str() != scenario.variant.as_deref()
+            let page = params["page"]
+                .as_str()
+                .ok_or_else(|| error("invalid_params", "missing page"))?;
+            let entries = active["preview"]["entries"].as_array();
+            if !params["installedMs"].is_u64()
+                || active["installedMs"] != params["installedMs"]
                 || status["suspended"] == true
             {
                 return Err(error(
@@ -163,24 +163,14 @@ impl DevServerState {
                     "this scenario is no longer active",
                 ));
             }
-            let file = &scenario.loaded.file;
-            let entries = match scenario.variant {
-                Some(key) => file
-                    .variants
-                    .iter()
-                    .find(|(k, _)| k == &key)
-                    .ok_or_else(|| error("invalid_scenario", "variant no longer exists"))?
-                    .1
-                    .entries
-                    .as_ref()
-                    .or(file.entries.as_ref()),
-                None => file.entries.as_ref(),
-            };
-            let entry = entries
-                .and_then(|entries| entries.iter().find(|e| params["page"] == e.page))
-                .ok_or_else(|| error("invalid_params", "page is not an entry for this scenario"))?;
+            if !entries.is_some_and(|list| list.iter().any(|e| e["page"] == page)) {
+                return Err(error(
+                    "invalid_params",
+                    "page is not an entry for this scenario",
+                ));
+            }
             return session.host(methods::lxapp_nav::TO, Some(json!({
-                "appid":active["appid"].as_str().unwrap_or(CURRENT_APP), "page":entry.page, "query":{}
+                "appid":active["appid"].as_str().unwrap_or(CURRENT_APP), "page":page, "shortcut":true
             })));
         }
         let mut restarts = CURRENT_APP.to_string();
@@ -199,7 +189,36 @@ impl DevServerState {
             }
             method::USE => {
                 let scenario = Scenario::from_params(&params, &self.scenario_roots())?;
-                let status = install(session, &scenario, params["appid"].as_str())?;
+                let mut appid = params["appid"].as_str().map(str::to_owned);
+                if let Some(expected) = params["installedMs"].as_u64() {
+                    let status = session.host(network::STATUS, None)?;
+                    let active = &status["scenario"];
+                    if active["installedMs"] != expected
+                        || active["source"] != scenario.source
+                        || active["variant"].as_str() != scenario.variant.as_deref()
+                        || status["suspended"] == true
+                    {
+                        return Err(error(
+                            "invalid_scenario",
+                            "the active scenario changed, refresh and try again",
+                        ));
+                    }
+                    if params["resetState"] == true {
+                        let resolved = scenario
+                            .loaded
+                            .file
+                            .resolve(scenario.variant.as_deref())
+                            .map_err(|err| error("invalid_scenario", err))?;
+                        if resolved.preview != active["preview"] {
+                            return Err(error(
+                                "invalid_scenario",
+                                "the file changed, apply changes before resetting state",
+                            ));
+                        }
+                    }
+                    appid = active["appid"].as_str().map(str::to_owned);
+                }
+                let status = install(session, &scenario, appid.as_deref())?;
                 if let Some(appid) = status["target"]["appid"].as_str() {
                     restarts = appid.to_string();
                 }
@@ -2192,19 +2211,37 @@ mod tests {
         std::fs::write(root.join("wifi.json"), r#"{"entries":[{"label":"Map","page":"map"}],"rules":[{"http":"GET **/a","status":200}]}"#).unwrap();
         let state = dev_state(dir.path());
         let mut session = Fake::new(None);
-        let params = json!({"name":"wifi","page":"map","restart":true});
+        let params = json!({"installedMs":1,"page":"map","restart":true});
         assert!(
             state
                 .mock_request(&session, method::OPEN_ENTRY, params.clone())
                 .is_err()
         );
-        session.status = json!({"scenario":{"source":"wifi","appid":"app"}});
+        session.status = json!({"scenario":{"source":"wifi","appid":"app","installedMs":1,"preview":{"entries":[{"page":"map"}]}}});
         assert!(
             state
                 .mock_request(
                     &session,
                     method::OPEN_ENTRY,
-                    json!({"name":"wifi","page":"other"})
+                    json!({"installedMs":1,"page":"other"})
+                )
+                .is_err()
+        );
+        assert!(
+            state
+                .mock_request(
+                    &session,
+                    method::USE,
+                    json!({"installedMs":1,"name":"wifi","resetState":true})
+                )
+                .is_err()
+        );
+        assert!(
+            state
+                .mock_request(
+                    &session,
+                    method::OPEN_ENTRY,
+                    json!({"installedMs":2,"page":"map"})
                 )
                 .is_err()
         );
