@@ -398,7 +398,9 @@ function logAccentBar(level: string): string {
 }
 
 function originTag(row: { origin: string; kind: string; answer?: string }): string | null {
-  if (row.answer) return row.answer.toUpperCase();
+  if (row.answer === 'scenario') return 'MOCK · SCENARIO';
+  if (row.answer === 'unhandled') return 'MOCK · UNHANDLED';
+  if (row.answer === 'route') return 'MOCK · ROUTE';
   if (row.origin === 'mock') return 'MOCK';
   if (row.origin === 'local') return 'LOCAL';
   if (row.kind === 'sse') return 'SSE';
@@ -745,7 +747,7 @@ function DetailDrawer({
             {originTag(detail) && (
               <button
                 onClick={() => onToggleFilterToken(
-                    detail.answer ? `answer:${detail.answer}` : detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
+                    detail.answer && detail.answer !== 'handler' ? `answer:${detail.answer}` : detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
                   )}
                 aria-label={`Filter by ${originTag(detail)}`}
                 className="px-1.5 py-0.5 rounded bg-warning-soft shrink-0 hover:opacity-80"
