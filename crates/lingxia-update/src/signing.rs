@@ -176,6 +176,32 @@ pub fn verify_checked_update(
     verify_checked_update_in_env(package, target, trusted_public_keys, env(), service_env())
 }
 
+/// [`verify_checked_update`] by the rule of a prod build, whatever this build is: on the prod
+/// service the package must be signed.
+pub fn verify_checked_update_as_prod_build(
+    package: UpdatePackageInfo,
+    target: &UpdateVerifyTarget,
+    trusted_public_keys: &[String],
+) -> Result<UpdatePackageInfo, UpdateError> {
+    verify_checked_update_in_env(
+        package,
+        target,
+        trusted_public_keys,
+        AppEnv::Prod,
+        service_env(),
+    )
+}
+
+/// Whether `keys` are at most two Ed25519 public keys, base64url.
+pub fn verify_trusted_keys(keys: &[String]) -> Result<(), UpdateError> {
+    if keys.len() > MAX_PUBLIC_KEYS {
+        return Err(UpdateError::invalid_parameter(
+            "at most two trusted public keys are allowed",
+        ));
+    }
+    decode_public_keys(keys).map(|_| ())
+}
+
 fn verify_checked_update_in_env(
     mut package: UpdatePackageInfo,
     target: &UpdateVerifyTarget,
@@ -541,6 +567,22 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_signature_no_key_can_check_counts_on_the_dev_service_only() {
+        let sha256 = archive_sha256_hex(ARCHIVE);
+        for (service, accepted) in [(AppEnv::Dev, true), (AppEnv::Prod, false)] {
+            let auth = sign_package(&SEED, &request(&sha256)).unwrap();
+            let result = verify_checked_update_in_env(
+                package(Some(auth), &sha256, ARCHIVE.len() as u64),
+                &target(),
+                &[],
+                AppEnv::Prod,
+                service,
+            );
+            assert_eq!(result.is_ok(), accepted, "{service}");
         }
     }
 

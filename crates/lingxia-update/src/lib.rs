@@ -29,6 +29,7 @@ pub use signing::{
     embedded_update_public_keys, encode_base64url, env_requires_signature, host_requires_signature,
     host_update_platform, parse_signing_seed, public_key_base64url, sign_package,
     sign_package_from_key, verify_archive_bytes, verify_checked_update,
+    verify_checked_update_as_prod_build, verify_trusted_keys,
 };
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]

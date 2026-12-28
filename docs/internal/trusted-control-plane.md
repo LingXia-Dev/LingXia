@@ -172,6 +172,10 @@ In the Runner the plugin's owner is not home but a lxapp of the Runner's own tha
 shown, has the session class `StandardApp` and declares only the sign-in plugin. Its id is
 reserved: no project, dev source, dev plugin or open can take it. An identity change does not
 close it. A project that declares the plugin itself is the owner instead.
+On the prod service its plugin installs only when signed for the Runner's own key, whatever the
+Runner's build env is; the dev service needs no signature, as for every package. Other packages
+follow the host's keys. Mocks, scenarios, recordings and the Inspector pass it by: it is no part of
+the project.
 
 `LxApp::serves_native_plugin_page_unopened` is the one place that says so, and all of these must
 hold:

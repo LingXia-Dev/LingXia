@@ -16,11 +16,13 @@ use crate::lxapp::page_chrome::AppearancePreference;
 use crate::lxapp::uri as lx_uri;
 use crate::lxapp::{Channel, LINGXIA_DIR, LXAPPS_DIR, PLUGINS_DIR, lxapp_fingermark};
 use crate::page::config::PageRenderer;
+use crate::plugin_install_error;
 use crate::provider::provider_error;
 use crate::{info, warn};
 use dashmap::DashMap;
 use lingxia_platform::Platform;
 use lingxia_platform::traits::prelude::*;
+use lingxia_provider::ProviderErrorCode;
 use lingxia_update::{PluginVersionReq, SemanticVersion, UpdatePackageInfo, UpdateTarget, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -175,7 +177,7 @@ impl LxPluginManifest {
             &self.lx_plugin_id,
             &self.version,
         )
-        .map_err(|err| crate::error::requires_runtime_upgrade(err.to_string()))
+        .map_err(needs_newer_runtime)
     }
 
     pub fn logic_entry(&self) -> Option<String> {
@@ -390,15 +392,51 @@ pub(crate) fn canonical_plugin_resource_path(
     resource.starts_with(&plugin_dir).then_some(resource)
 }
 
-/// Query the update provider for a plugin matching `req`.
+fn needs_newer_runtime(error: lingxia_update::RuntimeCompatibilityError) -> lingxia_error::Error {
+    use lingxia_update::RuntimeCompatibilityError::RequiresRuntimeUpgrade;
+    match error {
+        RequiresRuntimeUpgrade {
+            target,
+            update_version,
+            min_runtime,
+            current_runtime_version,
+        } => plugin_install_error::needs_newer_runtime(
+            &target,
+            &update_version,
+            &min_runtime,
+            &current_runtime_version,
+        ),
+        error => crate::error::requires_runtime_upgrade(error.to_string()),
+    }
+}
+
+fn could_not_download(plugin_id: &str, detail: &dyn std::fmt::Display) -> lingxia_error::Error {
+    warn!("Plugin {} could not be downloaded: {}", plugin_id, detail);
+    plugin_install_error::could_not_download(plugin_id)
+}
+
+fn no_released_version(plugin_id: &str, req: &PluginVersionReq) -> lingxia_error::Error {
+    let exact = req.exact_version();
+    let exact = exact
+        .as_ref()
+        .map(|version| version as &dyn std::fmt::Display);
+    plugin_install_error::not_released(plugin_id, exact)
+}
+
+/// Query the update provider for a plugin matching `req`, for the lxapp `host_appid`.
 /// On `Channel::Draft`, falls back to `Channel::Release` when no draft package exists.
 pub(crate) async fn check_plugin_update(
+    host_appid: &str,
     plugin_id: &str,
     req: &PluginVersionReq,
     host_channel: Channel,
 ) -> Result<Option<(UpdatePackageInfo, Channel)>, lingxia_error::Error> {
-    let keys = lingxia_update::embedded_update_public_keys();
-    if !lingxia_update::check_package_update_enabled("lxplugin", &keys) {
+    let owner_keys = crate::lxapp::plugin_owner_keys(host_appid);
+    let keys = match owner_keys {
+        Some(keys) => keys.to_vec(),
+        None => lingxia_update::embedded_update_public_keys(),
+    };
+    if owner_keys.is_none() && !lingxia_update::check_package_update_enabled("lxplugin", &keys) {
         return Err(lingxia_error::Error::invalid_arg(
             "plugin updates require update.trustedPublicKeys",
         ));
@@ -419,35 +457,46 @@ pub(crate) async fn check_plugin_update(
         };
         let checked =
             lingxia_transfer::scope_host_network_owner("update", provider.check_update(target))
-                .await
-                .map_err(|e| provider_error(&e))?;
-        let Some(pkg) = checked else {
-            continue;
+                .await;
+        let pkg = match checked {
+            Ok(Some(pkg)) => pkg,
+            Ok(None) => continue,
+            Err(e) => {
+                return match e.code() {
+                    ProviderErrorCode::NotFound => continue,
+                    ProviderErrorCode::Network | ProviderErrorCode::Timeout => {
+                        Err(could_not_download(plugin_id, &e))
+                    }
+                    _ => Err(provider_error(&e)),
+                };
+            }
         };
-        let verified = lingxia_update::verify_checked_update(
-            pkg,
-            &lingxia_update::UpdateVerifyTarget {
-                kind: "lxplugin".into(),
-                target_id: plugin_id.to_string(),
-                channel: channel.as_str().to_string(),
-                platform: "any".into(),
-                exact_version: exact_version.clone(),
-            },
-            &keys,
-        )
-        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+        let expected = lingxia_update::UpdateVerifyTarget {
+            kind: "lxplugin".into(),
+            target_id: plugin_id.to_string(),
+            channel: channel.as_str().to_string(),
+            platform: "any".into(),
+            exact_version: exact_version.clone(),
+        };
+        let claimed = pkg.version.clone();
+        let verified = if owner_keys.is_some() {
+            lingxia_update::verify_checked_update_as_prod_build(pkg, &expected, &keys)
+        } else {
+            lingxia_update::verify_checked_update(pkg, &expected, &keys)
+        }
+        .map_err(|e| {
+            warn!("Plugin {} {} was refused: {}", plugin_id, claimed, e);
+            plugin_install_error::untrusted(plugin_id, &claimed)
+        })?;
 
         let parsed = Version::parse(verified.version.trim()).map_err(|_| {
-            lingxia_error::Error::invalid_arg(format!(
+            lingxia_error::Error::invalid_data(format!(
                 "plugin {} returned invalid semantic version '{}'",
                 plugin_id, verified.version
             ))
         })?;
         if !req.matches(&parsed) {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "plugin {} server version {} does not satisfy requested {}",
-                plugin_id, parsed, req
-            )));
+            return Err(plugin_install_error::out_of_range(plugin_id, &parsed, req));
         }
         return Ok(Some((verified, channel)));
     }
@@ -504,7 +553,14 @@ async fn download_plugin_archive(
         lingxia_service::package_download::PackageDownloadError::StorageFull(_) => {
             lingxia_service::storage::StorageShort::unknown().into()
         }
-        e => lingxia_error::Error::network(format!("{plugin_id}: {e}")),
+        lingxia_service::package_download::PackageDownloadError::Checksum(detail) => {
+            warn!(
+                "Plugin {} {} is damaged: {}",
+                plugin_id, pkg.version, detail
+            );
+            plugin_install_error::damaged(plugin_id, &pkg.version)
+        }
+        e => could_not_download(plugin_id, &e),
     })?;
     touch_modified_time(&archive_path);
     Ok(archive_path)
@@ -1096,17 +1152,12 @@ async fn download_and_install_for_session(
             plugin_id
         )));
     }
-    let (pkg, resolved_channel) = check_plugin_update(plugin_id, req, host_channel)
+    let (pkg, resolved_channel) = check_plugin_update(host_appid, plugin_id, req, host_channel)
         .await?
-        .ok_or_else(|| {
-            lingxia_error::Error::not_found(format!(
-                "Plugin '{}' matching '{}' not found on server",
-                plugin_id, req
-            ))
-        })?;
+        .ok_or_else(|| no_released_version(plugin_id, req))?;
 
     pkg.ensure_runtime_compatible(crate::SDK_RUNTIME_VERSION, plugin_id)
-        .map_err(|err| crate::error::requires_runtime_upgrade(err.to_string()))?;
+        .map_err(needs_newer_runtime)?;
 
     let archive_path = download_plugin_archive(runtime, plugin_id, &pkg).await?;
     let extracted = atomic_extract_plugin_archive(
@@ -1255,6 +1306,36 @@ pub(crate) async fn check_and_stage_declared_plugin_updates(
     staged_version
 }
 
+/// Stages a newer version of the registered owner's plugin for the next start.
+#[cfg(all(feature = "dev", feature = "js-appservice"))]
+pub(crate) async fn stage_registered_plugin_update(owner: &Arc<crate::lxapp::LxApp>) {
+    let plugins = owner.config().plugins.clone();
+    for decl in plugins.values() {
+        let Ok(req) = decl.version_req() else {
+            continue;
+        };
+        if !req.allows_auto_update() {
+            continue;
+        }
+        let staged = stage_plugin_candidate(
+            &owner.platform,
+            &owner.appid,
+            &owner.fingermark,
+            owner.release_type,
+            &decl.lx_plugin_id,
+            &req,
+            false,
+        );
+        if let Err(err) = staged.await {
+            warn!(
+                "Background plugin update check for {} failed: {}",
+                decl.lx_plugin_id, err
+            )
+            .with_appid(owner.appid.clone());
+        }
+    }
+}
+
 /// Query and stage a single plugin update into `pending`.
 /// When `require_match` is true (new lxapp update requires a new plugin range), missing or
 /// runtime-incompatible candidates return `Err`. When false (routine background update check),
@@ -1268,22 +1349,18 @@ async fn stage_plugin_candidate(
     req: &PluginVersionReq,
     require_match: bool,
 ) -> Result<Option<String>, lingxia_error::Error> {
-    let Some((pkg, resolved_channel)) = check_plugin_update(plugin_id, req, host_channel).await?
+    let Some((pkg, resolved_channel)) =
+        check_plugin_update(host_appid, plugin_id, req, host_channel).await?
     else {
         if require_match {
-            return Err(lingxia_error::Error::not_found(format!(
-                "required plugin {} ({}) not found on server",
-                plugin_id, req
-            )));
+            return Err(no_released_version(plugin_id, req));
         }
         return Ok(None);
     };
 
     if let Err(compat_err) = pkg.ensure_runtime_compatible(crate::SDK_RUNTIME_VERSION, plugin_id) {
         if require_match {
-            return Err(crate::error::requires_runtime_upgrade(
-                compat_err.to_string(),
-            ));
+            return Err(needs_newer_runtime(compat_err));
         }
         info!(
             "Skipping plugin {} update {} requiring newer runtime: {}",
