@@ -43,13 +43,161 @@ fn parse(bytes: &[u8], config: &LxAppConfig) -> Result<Pins, Error> {
     Ok(pins)
 }
 
+// Keep borrowed directories alive, and remove only directories created by this
+// attempt if a later plugin, cancellation or the database commit fails.
+#[derive(Default)]
+pub(crate) struct Prepared {
+    pub(crate) records: Snapshot,
+    created: Vec<PathBuf>,
+    guards: Vec<CleanupProtection>,
+}
+
+impl Drop for Prepared {
+    fn drop(&mut self) {
+        for path in &self.created {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
+struct PrivateArchive {
+    path: PathBuf,
+    _guard: CleanupProtection,
+}
+impl PrivateArchive {
+    fn new(runtime: &Platform) -> Result<Self, Error> {
+        let root = plugin_downloads_dir(runtime);
+        fs::create_dir_all(&root)?;
+        let path = root.join(format!("snapshot-{}.tar.zst", uuid::Uuid::new_v4()));
+        let guard = protect_from_cleanup([path.clone(), path.with_extension("part")]);
+        Ok(Self {
+            path,
+            _guard: guard,
+        })
+    }
+}
+impl Drop for PrivateArchive {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+        let _ = fs::remove_file(self.path.with_extension("part"));
+    }
+}
+
+impl Prepared {
+    pub(crate) fn commit(mut self) {
+        self.created.clear();
+    }
+
+    fn reuse(
+        &mut self,
+        installed: Option<&Snapshot>,
+        id: &str,
+        pin: &Pin,
+        req: &PluginVersionReq,
+        floor: &str,
+    ) -> bool {
+        let Some(record) = installed.and_then(|s| s.get(id)) else {
+            return false;
+        };
+        let guard = protect_from_cleanup([PathBuf::from(&record.install_path)]);
+        if record.channel != pin.channel
+            || !record
+                .checksum_sha256
+                .as_deref()
+                .is_some_and(|s| s.eq_ignore_ascii_case(&pin.sha256))
+            || !load_valid_installed_plugin(record, id, req)
+                .is_some_and(|(_, m)| m.ensure_runtime_satisfies(floor).is_ok())
+        {
+            return false;
+        }
+        self.guards.push(guard);
+        self.records.insert(id.to_owned(), record.clone());
+        true
+    }
+
+    fn extract(
+        &mut self,
+        runtime: &Platform,
+        key: &str,
+        id: &str,
+        pin: &Pin,
+        floor: &str,
+        path: &Path,
+    ) -> Result<(), Error> {
+        archive::verify_sha256(path, &pin.sha256)?;
+        let (dir, manifest, guard) =
+            atomic_extract_plugin_archive(runtime, key, id, &pin.version, None, path)?;
+        self.created.push(dir.clone());
+        self.guards.push(guard);
+        manifest.ensure_runtime_satisfies(floor)?;
+        self.records.insert(
+            id.to_owned(),
+            InstalledPluginRecord {
+                version: SemanticVersion::from_version(
+                    &Version::parse(&pin.version)
+                        .map_err(|e| Error::invalid_data(e.to_string()))?,
+                ),
+                channel: pin.channel,
+                install_path: dir.to_string_lossy().into_owned(),
+                checksum_sha256: Some(pin.sha256.to_ascii_lowercase()),
+                updated_at: now_secs(),
+            },
+        );
+        Ok(())
+    }
+}
+
+fn app_floor(config: &LxAppConfig) -> Result<&str, Error> {
+    config
+        .minRuntime
+        .as_deref()
+        .ok_or_else(|| Error::invalid_data("locked app missing minRuntime"))
+}
+
+/// A directory copied from a plugin build has no archive identity. Only
+/// reuse a verified snapshot or the original bytes covered by the lock.
+pub(crate) fn offline(
+    runtime: &Platform,
+    appid: &str,
+    channel: Channel,
+    bytes: &[u8],
+    config: &LxAppConfig,
+) -> Result<Prepared, Error> {
+    if channel != Channel::Release {
+        return Err(Error::invalid_data("release plugin lock on a draft"));
+    }
+    let pins = parse(bytes, config)?;
+    let floor = app_floor(config)?;
+    let key = lxapp_fingermark(appid, channel);
+    let installed = metadata::get(appid, channel)?.and_then(|r| r.snapshot);
+    let mut prepared = Prepared::default();
+    for (id, pin) in pins {
+        let req = PluginVersionReq::parse(&pin.version)
+            .map_err(|e| Error::invalid_data(e.to_string()))?;
+        if prepared.reuse(installed.as_ref(), &id, &pin, &req, floor) {
+            continue;
+        }
+        let asset = format!("lxplugin/{id}/{}.lxplugin", pin.sha256.to_ascii_lowercase());
+        let mut reader = runtime.read_asset(&asset).map_err(|_| {
+            Error::not_found(format!(
+                "missing verified plugin {id}@{}: bundle {asset}",
+                pin.version
+            ))
+        })?;
+        let archive = PrivateArchive::new(runtime)?;
+        std::io::copy(&mut reader, &mut fs::File::create(&archive.path)?)?;
+        prepared.extract(runtime, &key, &id, &pin, floor, &archive.path)?;
+    }
+    Ok(prepared)
+}
+
 pub(crate) async fn prepare(
     runtime: &Platform,
     appid: &str,
     channel: Channel,
     archive_path: &Path,
     config: &LxAppConfig,
-) -> Result<Option<(Snapshot, Vec<CleanupProtection>)>, Error> {
+) -> Result<Option<Prepared>, Error> {
     if channel != Channel::Release || config.plugins.is_empty() {
         return Ok(None);
     }
@@ -59,13 +207,10 @@ pub(crate) async fn prepare(
         Err(e) => return Err(e),
     };
     let pins = parse(&bytes, config)?;
-    let floor = config
-        .minRuntime
-        .as_deref()
-        .ok_or_else(|| Error::invalid_data("locked app missing minRuntime"))?;
+    let floor = app_floor(config)?;
     let key = lxapp_fingermark(appid, channel);
-    let mut snapshot = Snapshot::new();
-    let mut guards = Vec::new();
+    let installed = metadata::get(appid, channel)?.and_then(|r| r.snapshot);
+    let mut prepared = Prepared::default();
     for (id, pin) in pins {
         let req = PluginVersionReq::parse(&pin.version)
             .map_err(|e| Error::invalid_data(e.to_string()))?;
@@ -82,28 +227,14 @@ pub(crate) async fn prepare(
                 "release identity changed for {id}"
             )));
         }
-        let path = download_plugin_archive(runtime, &id, &pkg).await?;
-        let _archive = protect_from_cleanup([path.clone()]);
-        archive::verify_sha256(&path, &pin.sha256)?;
-        let (dir, manifest, guard) =
-            atomic_extract_plugin_archive(runtime, &key, &id, &pin.version, Some(&req), &path)?;
-        guards.push(guard);
-        manifest.ensure_runtime_satisfies(floor)?;
-        snapshot.insert(
-            id,
-            InstalledPluginRecord {
-                version: SemanticVersion::from_version(
-                    &Version::parse(&pin.version)
-                        .map_err(|e| Error::invalid_data(e.to_string()))?,
-                ),
-                channel: source,
-                install_path: dir.to_string_lossy().into_owned(),
-                checksum_sha256: Some(pin.sha256),
-                updated_at: now_secs(),
-            },
-        );
+        if prepared.reuse(installed.as_ref(), &id, &pin, &req, floor) {
+            continue;
+        }
+        let archive = PrivateArchive::new(runtime)?;
+        download_plugin_to(&archive.path, &id, &pkg).await?;
+        prepared.extract(runtime, &key, &id, &pin, floor, &archive.path)?;
     }
-    Ok(Some((snapshot, guards)))
+    Ok(Some(prepared))
 }
 
 pub(crate) fn open(
@@ -118,7 +249,37 @@ pub(crate) fn open(
         }
         Err(e) => return Err(e.into()),
     };
-    let pins = parse(&bytes, config)?;
+    open_bytes(&bytes, config, snapshot)
+}
+
+pub(crate) fn open_assets(
+    runtime: &Platform,
+    appid: &str,
+    channel: Channel,
+    config: &LxAppConfig,
+) -> Result<Option<BTreeMap<String, LockedPlugin>>, Error> {
+    let prefix = format!("{appid}/");
+    for entry in runtime.asset_dir_iter(appid) {
+        let mut entry = entry?;
+        if entry.path.strip_prefix(&prefix).unwrap_or(&entry.path) != PLUGIN_LOCK_FILE {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        entry.reader.read_to_end(&mut bytes)?;
+        let prepared = offline(runtime, appid, channel, &bytes, config)?;
+        let locked = open_bytes(&bytes, config, Some(&prepared.records))?;
+        prepared.commit();
+        return Ok(locked);
+    }
+    Ok(None)
+}
+
+pub(crate) fn open_bytes(
+    bytes: &[u8],
+    config: &LxAppConfig,
+    snapshot: Option<&Snapshot>,
+) -> Result<Option<BTreeMap<String, LockedPlugin>>, Error> {
+    let pins = parse(bytes, config)?;
     let snapshot = snapshot
         .filter(|s| s.len() == pins.len())
         .ok_or_else(|| Error::invalid_data("missing staged plugin set"))?;
@@ -130,12 +291,15 @@ pub(crate) fn open(
             .get(&id)
             .filter(|r| {
                 r.channel == pin.channel
-                    && r.checksum_sha256.as_deref() == Some(pin.sha256.as_str())
+                    && r.checksum_sha256
+                        .as_deref()
+                        .is_some_and(|d| d.eq_ignore_ascii_case(&pin.sha256))
             })
             .and_then(|record| load_valid_installed_plugin(record, &id, &req))
             .ok_or_else(|| {
                 Error::invalid_data(format!("missing locked plugin {id}@{}", pin.version))
             })?;
+        manifest.ensure_runtime_satisfies(app_floor(config)?)?;
         locked.insert(id.clone(), LockedPlugin::new(id, dir, manifest));
     }
     Ok(Some(locked))
@@ -145,6 +309,89 @@ pub(crate) fn open(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn offline_pins_require_verified_bytes_and_abort_cleans_only_new_directories() {
+        metadata::init_for_tests();
+        let tmp = tempfile::tempdir().unwrap();
+        let runtime = Platform::new(
+            tmp.path().join("data").display().to_string(),
+            tmp.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .unwrap();
+        let appid = format!("offline-{}", uuid::Uuid::new_v4().simple());
+        let config = LxAppConfig::from_value(
+            json!({"appId":appid,"version":"1.0.0","minRuntime":"0.40.0",
+            "pages":[{"name":"home","path":"pages/home/index"}],
+            "plugins":{"pay":{"lxPluginId":"pay","version":"1.2.1"}}}),
+        )
+        .unwrap();
+        let path = tmp.path().join("pay.lxplugin");
+        let manifest =
+            json!({"lxPluginId":"pay","version":"1.2.1","logic":false,"pages":[]}).to_string();
+        let encoder =
+            zstd::stream::write::Encoder::new(fs::File::create(&path).unwrap(), 0).unwrap();
+        let mut builder = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_size(manifest.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, "lxplugin.json", manifest.as_bytes())
+            .unwrap();
+        builder.into_inner().unwrap().finish().unwrap();
+        let sha = archive::sha256_hex(&path).unwrap();
+        let asset = format!("lxplugin/pay/{sha}.lxplugin");
+        let lock=serde_json::to_vec(&json!({"pay":{"channel":"release","version":"1.2.1","requested":"^1.2.0","sha256":sha}})).unwrap();
+        let prepare = || offline(&runtime, &appid, Channel::Release, &lock, &config);
+        assert!(prepare().is_err());
+        runtime.put_asset(asset.clone(), b"bad".to_vec());
+        assert!(prepare().is_err());
+        runtime.put_asset(asset.clone(), fs::read(path).unwrap());
+        assert!(
+            open_assets(&runtime, &appid, Channel::Release, &config)
+                .unwrap()
+                .is_none()
+        );
+        runtime.put_asset(format!("{appid}/{PLUGIN_LOCK_FILE}"), lock.clone());
+        assert!(
+            open_assets(&runtime, &appid, Channel::Release, &config)
+                .unwrap()
+                .is_some()
+        );
+        let pending = prepare().unwrap();
+        let dir = PathBuf::from(&pending.records["pay"].install_path);
+        assert!(dir.is_dir());
+        drop(pending);
+        assert!(!dir.exists());
+        let complete = prepare().unwrap();
+        let dir = PathBuf::from(&complete.records["pay"].install_path);
+        assert!(
+            open_bytes(&lock, &config, Some(&complete.records))
+                .unwrap()
+                .is_some()
+        );
+        let mut record = metadata::LxAppRecord::new(
+            &appid,
+            Channel::Release,
+            SemanticVersion::from_version(&Version::parse("1.0.0").unwrap()),
+            lxapp_fingermark(&appid, Channel::Release),
+            tmp.path().display().to_string(),
+            0,
+        );
+        record.snapshot = Some(complete.records.clone());
+        metadata::upsert(&record).unwrap();
+        complete.commit();
+        runtime.put_asset(asset, b"bad".to_vec());
+        let reused = prepare().unwrap();
+        assert_eq!(
+            Path::new(&reused.records["pay"].install_path),
+            dir.as_path()
+        );
+        drop(reused);
+        assert!(dir.is_dir());
+    }
 
     #[test]
     fn pins_must_cover_the_manifest_and_match_the_original_requirement() {

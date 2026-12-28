@@ -227,6 +227,7 @@ impl UpdateManager {
                 fs::remove_dir_all(leftover)?;
             }
         }
+        let mut prepared = None;
         if let Err(e) = Self::copy_bundled_assets(&runtime, lxappid, &staging)
             .and_then(|()| Self::validate_installed_lxapp_manifest(&staging))
             .and_then(|config| {
@@ -237,6 +238,16 @@ impl UpdateManager {
                 }
                 config.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
                 config.ensure_extensions_linked(lxappid)?;
+                let lock = staging.join(lingxia_update::PLUGIN_LOCK_FILE);
+                if lock.try_exists()? {
+                    prepared = Some(crate::plugin::snapshot::offline(
+                        &runtime,
+                        lxappid,
+                        crate::default_channel(),
+                        &fs::read(lock)?,
+                        &config,
+                    )?);
+                }
                 crate::preflight::directory(
                     &staging,
                     config.renderer,
@@ -258,17 +269,27 @@ impl UpdateManager {
             let _ = fs::remove_dir_all(&staging);
             return Err(e.into());
         }
-        let _ = fs::remove_dir_all(&retired);
         crate::cache::touch_modified_time(&destination);
 
-        Self::record_install_metadata(
+        if let Err(error) = Self::record_install_metadata(
             lxappid,
             crate::default_channel(),
             version,
             &destination,
             None,
             None,
-        )?;
+            prepared.as_ref(),
+        ) {
+            let _ = fs::remove_dir_all(&destination);
+            if retired.exists() {
+                fs::rename(&retired, &destination)?;
+            }
+            return Err(error);
+        }
+        if let Some(prepared) = prepared {
+            prepared.commit();
+        }
+        let _ = fs::remove_dir_all(&retired);
         Ok(destination)
     }
 
@@ -338,8 +359,25 @@ impl UpdateManager {
             archive_path,
         )?;
 
+        let mut prepared = None;
         if let Err(e) = Self::validate_downloaded_lxapp_manifest(lxappid, version, &install_path)
-            .and_then(|config| crate::plugin::snapshot::open(&install_path, &config, snapshot))
+            .and_then(|config| {
+                let lock = install_path.join(lingxia_update::PLUGIN_LOCK_FILE);
+                if snapshot.is_none() && lock.try_exists()? {
+                    prepared = Some(crate::plugin::snapshot::offline(
+                        &self.platform,
+                        lxappid,
+                        release_type,
+                        &fs::read(lock)?,
+                        &config,
+                    )?);
+                }
+                crate::plugin::snapshot::open(
+                    &install_path,
+                    &config,
+                    snapshot.or_else(|| prepared.as_ref().map(|p| &p.records)),
+                )
+            })
         {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -359,6 +397,7 @@ impl UpdateManager {
             &install_path,
             Some(&checksum),
             staged.as_ref(),
+            prepared.as_ref(),
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(
@@ -371,6 +410,9 @@ impl UpdateManager {
             return Err(e);
         }
 
+        if let Some(prepared) = prepared {
+            prepared.commit();
+        }
         if release_type == Channel::Draft
             && let Some(prev) = previous_path
             && prev.exists()
@@ -688,10 +730,7 @@ impl UpdateManager {
             let _ = fs::remove_file(&dest);
         })?;
 
-        let (snapshot, _guards) = match staged {
-            Some((snapshot, guards)) => (Some(snapshot), guards),
-            None => (None, Vec::new()),
-        };
+        let snapshot = staged.as_ref().map(|prepared| prepared.records.clone());
         if let Err(e) = metadata::stage_download(
             lxappid,
             release_type,
@@ -707,6 +746,9 @@ impl UpdateManager {
             )));
         }
 
+        if let Some(prepared) = staged {
+            prepared.commit();
+        }
         crate::info!(
             "Recorded downloaded update: appid={}, release_type={}, version={}, archive={}",
             lxappid,
@@ -738,6 +780,7 @@ impl UpdateManager {
         install_path: &Path,
         checksum_sha256: Option<&str>,
         staged: Option<&metadata::PendingUpdateRecord>,
+        prepared: Option<&crate::plugin::snapshot::Prepared>,
     ) -> Result<(), lingxia_error::Error> {
         let installed_at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -756,7 +799,9 @@ impl UpdateManager {
             install_path.to_string_lossy().to_string(),
             installed_at,
         );
-        record.snapshot = staged.and_then(|r| r.snapshot.clone());
+        record.snapshot = prepared
+            .map(|p| p.records.clone())
+            .or_else(|| staged.and_then(|r| r.snapshot.clone()));
         record.checksum_sha256 = checksum_sha256
             .map(str::trim)
             .filter(|value| !value.is_empty())

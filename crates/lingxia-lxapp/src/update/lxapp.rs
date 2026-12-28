@@ -427,6 +427,7 @@ impl UpdateManager {
         };
 
         let archive_path = PathBuf::from(&downloaded.zip_path);
+        let _archive_guard = crate::cache::protect_from_cleanup([archive_path.clone()]);
         if !archive_path.exists() {
             metadata::downloaded_remove_if_current(&downloaded)?;
             return Ok(());
@@ -498,6 +499,7 @@ impl UpdateManager {
             &install_path,
             checksum.as_deref(),
             Some(&downloaded),
+            None,
         ) {
             if let Err(cleanup_err) = fs::remove_dir_all(&install_path) {
                 crate::error!(

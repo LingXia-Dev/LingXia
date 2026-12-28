@@ -535,6 +535,7 @@ pub(crate) fn stage_download(
     };
 
     let key = key_for(lxappid, release_type);
+    let mut retired = None;
     let db = database()?;
     let txn = db
         .begin_write()
@@ -558,6 +559,9 @@ pub(crate) fn stage_download(
                     "a newer or conflicting package is already pending",
                 ));
             }
+            if old.zip_path != record.zip_path {
+                retired = Some(std::path::PathBuf::from(old.zip_path));
+            }
         }
         let serialized = serde_json::to_vec(&record)?;
         table
@@ -566,6 +570,11 @@ pub(crate) fn stage_download(
     }
     txn.commit()
         .map_err(|e| metadata_error("commit downloaded write", e))?;
+    if let Some(path) = retired
+        && !crate::cache::is_protected_from_cleanup(&path)
+    {
+        let _ = std::fs::remove_file(path);
+    }
     Ok(())
 }
 
@@ -1085,6 +1094,26 @@ mod tests {
             install_path.to_string(),
             0,
         )
+    }
+
+    #[test]
+    fn restaging_retires_only_a_replaced_archive() {
+        init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let appid = format!("retire-{}", uuid::Uuid::new_v4().simple());
+        let old = root.path().join("old");
+        let new = root.path().join("new");
+        std::fs::write(&old, b"old").unwrap();
+        std::fs::write(&new, b"new").unwrap();
+        let stage = |version: &str, path: &std::path::Path| {
+            downloaded_upsert(&appid, Channel::Release, version, path, None).unwrap()
+        };
+        stage("1.0.0", &old);
+        stage("1.0.0", &old);
+        assert!(old.exists());
+        stage("1.1.0", &new);
+        assert!(!old.exists());
+        assert!(new.exists());
     }
 
     #[test]

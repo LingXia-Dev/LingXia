@@ -2,6 +2,7 @@
 use crate::PageRenderer;
 use crate::lxapp::config::LxAppPageEntry;
 use lingxia_error::Error;
+use lingxia_platform::{Platform, traits::prelude::*};
 use std::io::{BufRead, Read};
 use std::path::Path;
 use std::sync::OnceLock;
@@ -13,7 +14,8 @@ pub fn register_view_reader(reader: Reader) {
     let _ = READER.set(reader);
 }
 
-pub(crate) fn check(
+fn check(
+    reader: Option<Reader>,
     renderer: PageRenderer,
     pages: &[LxAppPageEntry],
     logic: bool,
@@ -37,7 +39,7 @@ pub(crate) fn check(
         };
     }
     // Standalone container users can supply their own page renderer.
-    let Some(reader) = READER.get() else {
+    let Some(reader) = reader else {
         return Ok(());
     };
     let mut contract = None;
@@ -67,11 +69,63 @@ pub(crate) fn directory(
     if renderer == PageRenderer::Gpu && READER.get().is_some() {
         collect_chunks(root, &root.join("_view"), &mut modules, 0)?;
     }
-    check(renderer, &modules, logic, |path| {
-        let file = std::fs::File::open(root.join(path))?;
-        let mut header = String::new();
-        std::io::BufReader::new(file.take(8192)).read_line(&mut header)?;
-        Ok(header)
+    check(READER.get().copied(), renderer, &modules, logic, |path| {
+        header(std::fs::File::open(root.join(path))?)
+    })
+}
+
+fn header(reader: impl Read) -> Result<String, Error> {
+    let mut header = String::new();
+    std::io::BufReader::new(reader.take(8192)).read_line(&mut header)?;
+    Ok(header)
+}
+
+pub(crate) fn assets(
+    runtime: &Platform,
+    appid: &str,
+    renderer: PageRenderer,
+    pages: &[LxAppPageEntry],
+    logic: bool,
+) -> Result<(), Error> {
+    check_assets(
+        runtime,
+        appid,
+        renderer,
+        pages,
+        logic,
+        READER.get().copied(),
+    )
+}
+
+fn check_assets(
+    runtime: &Platform,
+    appid: &str,
+    renderer: PageRenderer,
+    pages: &[LxAppPageEntry],
+    logic: bool,
+    reader: Option<Reader>,
+) -> Result<(), Error> {
+    let mut modules = pages.to_vec();
+    let prefix = format!("{appid}/");
+    if renderer == PageRenderer::Gpu && reader.is_some() {
+        for entry in runtime.asset_dir_iter(appid) {
+            let entry = entry?;
+            let path = entry.path.strip_prefix(&prefix).unwrap_or(&entry.path);
+            if path.starts_with("_view/") && path.ends_with(".js") {
+                if path.split('/').count() > 3 {
+                    return Err(crate::error::app_incompatible(
+                        "invalid View chunk directory",
+                    ));
+                }
+                modules.push(LxAppPageEntry {
+                    name: String::new(),
+                    path: path.to_owned(),
+                });
+            }
+        }
+    }
+    check(reader, renderer, &modules, logic, |path| {
+        header(runtime.read_asset(&format!("{prefix}{path}"))?)
     })
 }
 
@@ -112,4 +166,40 @@ fn collect_chunks(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builtin_catalogues_must_match_the_page_even_without_ota() {
+        let tmp = tempfile::tempdir().unwrap();
+        let runtime = Platform::new(
+            tmp.path().join("data").display().to_string(),
+            tmp.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .unwrap();
+        let pages = [LxAppPageEntry {
+            name: "home".into(),
+            path: "home.js".into(),
+        }];
+        runtime.put_asset("shop/home.js", b"old\npage".to_vec());
+        runtime.put_asset("shop/_view/shared.js", b"old\nshared".to_vec());
+        let verify = || {
+            check_assets(
+                &runtime,
+                "shop",
+                PageRenderer::Gpu,
+                &pages,
+                false,
+                Some(|header| Ok(header.trim().to_owned())),
+            )
+        };
+        runtime.put_asset("shop/_view/shared/en.js", b"old\nen".to_vec());
+        verify().unwrap();
+        runtime.put_asset("shop/_view/shared/en.js", b"new\nen".to_vec());
+        assert!(verify().is_err());
+    }
 }

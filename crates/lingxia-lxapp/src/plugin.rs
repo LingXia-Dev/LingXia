@@ -570,13 +570,23 @@ async fn download_plugin_archive(
     if archive_path.exists() {
         let _ = fs::remove_file(&archive_path);
     }
+    download_plugin_to(&archive_path, plugin_id, pkg).await?;
+    touch_modified_time(&archive_path);
+    Ok(archive_path)
+}
+
+async fn download_plugin_to(
+    archive_path: &Path,
+    plugin_id: &str,
+    pkg: &UpdatePackageInfo,
+) -> Result<(), lingxia_error::Error> {
     // Boxed: the transfer's state is large, and an lxapp's own install holds a plugin's in turn.
     // A debug build overflowed a 2 MB thread.
     Box::pin(lingxia_transfer::scope_host_network_owner(
         "update",
         lingxia_service::package_download::download_package(
             &pkg.url,
-            &archive_path,
+            archive_path,
             &pkg.checksum_sha256,
             None,
         ),
@@ -595,8 +605,7 @@ async fn download_plugin_archive(
         }
         e => could_not_download(plugin_id, &e),
     })?;
-    touch_modified_time(&archive_path);
-    Ok(archive_path)
+    Ok(())
 }
 
 /// Atomically unpack `archive_path` into `.staging-*`, validate `lxplugin.json` against

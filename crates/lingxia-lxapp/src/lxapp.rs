@@ -3600,12 +3600,13 @@ impl LxApp {
                 &config.pages,
                 config.logic_entry().is_some(),
             )?;
-        } else if self.is_ota_managed() {
-            crate::preflight::check(
+        } else if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
+            crate::preflight::assets(
+                &self.platform,
+                &self.appid,
                 config.renderer,
                 &config.pages,
                 config.logic_entry().is_some(),
-                |path| self.read_text(path),
             )?;
         }
 
@@ -3709,6 +3710,15 @@ impl LxApp {
                     &self.lxapp_dir,
                     &self.config(),
                     record.as_ref().and_then(|r| r.snapshot.as_ref()),
+                )?
+            } else if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets)
+                && !declared_plugins.is_empty()
+            {
+                crate::plugin::snapshot::open_assets(
+                    &self.platform,
+                    &self.appid,
+                    self.release_type,
+                    &self.config(),
                 )?
             } else {
                 None
