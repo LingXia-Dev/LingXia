@@ -33,6 +33,12 @@ case $address in
     echo cancel >>"$FAKE/cancelled" ;;
   */workflows/ci.yml/runs\?status=in_progress*) cat "$FAKE/runs" 2>/dev/null || exit 22 ;;
   */workflows/ci.yml/runs\?status=queued*) cat "$FAKE/runs-queued" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
+  */workflows/*release*/runs\?status=*) cat "$FAKE/runs-release" 2>/dev/null || echo '{"workflow_runs":[]}' ;;
+  */git/matching-refs/heads/release/*) cat "$FAKE/release-branches" 2>/dev/null || exit 22 ;;
+  # `released` has "BRANCH TAG STATUS" lines.
+  */compare/*) asked=${address##*/compare/}; asked=${asked%\?*}
+    echo "{\"status\":\"$(awk -v b="${asked%...*}" -v t="${asked#*...}" '$1 == b && $2 == t { print $3 }' "$FAKE/released")\"}" ;;
+  */runs/*/attempts/*/jobs\?*) attempt=${address%/jobs*}; cat "$FAKE/attempt-${attempt##*/}" 2>/dev/null || exit 22 ;;
   */runs/*/jobs\?*) run=${address%/jobs*}; cat "$FAKE/jobs-${run##*/}" 2>/dev/null || exit 22 ;;
 esac
 CURL
@@ -57,9 +63,9 @@ pull() { # HEAD_REPOSITORY USER_TYPE
 ours='{"full_name":"o/r"}'
 trusted=(GITHUB_REPOSITORY=o/r GITHUB_ACTOR=dev GITHUB_EVENT_PATH="$work/event.json"
   GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF=topic GITHUB_REF=refs/pull/1/merge GITHUB_RUN_ATTEMPT=1
-  MAC_RUNNER=mac GH_TOKEN=t GITHUB_WORKFLOW_REF=o/r/.github/workflows/ci.yml@refs/pull/1/merge GITHUB_JOB=build-cli-macos)
+  MAC_RUNNER='mac harmony' GH_TOKEN=t GITHUB_WORKFLOW_REF=o/r/.github/workflows/ci.yml@refs/pull/1/merge GITHUB_JOB=build-cli-macos)
 
-all='build-cli-macos view-unit-tests rust-clippy macos sdk-apple ios view-corpus'
+all='build-cli-macos view-unit-tests rust-clippy macos sdk-apple ios view-corpus harmony-har'
 asked=$all
 plans() { # JOBS ENV...
   local want=$1 got
@@ -74,6 +80,8 @@ jobs 2
 pull "$ours" User
 plans "$all"
 plans '' MAC_RUNNER= # no Mac is up
+plans "${all% harmony-har}" MAC_RUNNER=mac # it has no HarmonyOS tools
+grep -q 'left out, our Mac has no HarmonyOS tools: Harmony SDK HAR' "$work/said" || fail "nobody is told that the tools are missing"
 plans "$all" GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/topic
 plans "$all" GITHUB_RUN_ATTEMPT=2 # it is asked only when every job runs again
 plans '' GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
@@ -93,23 +101,24 @@ asked=$all
 # Another run: its plan is the name of its watch, and a job of it that waits for another is not listed.
 full='Our Mac: build-cli-macos view-unit-tests rust-clippy macos '
 jobs 2 "$full" queued ubuntu-latest
-plans 'build-cli-macos view-unit-tests view-corpus' # 36 minutes before it
+plans 'build-cli-macos view-unit-tests rust-clippy' # 36 minutes before it
+grep -q 'left out, ours would need 66 minutes: Harmony SDK HAR' "$work/said" || fail "a HAR without a machine is not named"
 jobs 2 "$full" in_progress ubuntu-latest 'Build CLI (macos)' completed lingxia-mac 'View unit tests' in_progress lingxia-mac Clippy queued lingxia-mac
-plans 'build-cli-macos view-unit-tests rust-clippy macos' # 20: of eight minutes three are left
-asked='build-cli-macos view-unit-tests rust-clippy macos ios view-corpus'
+plans 'build-cli-macos view-unit-tests rust-clippy macos sdk-apple' # 20: of eight minutes three are left
+asked='build-cli-macos view-unit-tests rust-clippy macos ios view-corpus harmony-har'
 jobs 2 'Our Mac: view-unit-tests view-corpus ' in_progress ubuntu-latest 'View corpus' in_progress lingxia-mac
-plans 'build-cli-macos view-unit-tests rust-clippy macos ios' # 9: a job over its time counts one minute
+plans "$asked" # 9: a job over its time counts one minute
 asked=$all
 # What moved to GitHub's machines is no work for ours, nor what a finished watch never saw asked for.
 jobs 2 "$full" completed ubuntu-latest 'View unit tests' queued macos-latest Clippy completed lingxia-mac
 plans "$all"
 # What still waits for ours is, watched or not.
 jobs 2 "$full" completed ubuntu-latest example-macos queued lingxia-mac
-plans 'build-cli-macos view-unit-tests rust-clippy macos sdk-apple view-corpus'
+plans 'build-cli-macos view-unit-tests rust-clippy macos sdk-apple ios'
 jobs 2
 jobs 3 "$full" in_progress ubuntu-latest
 echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued"
-plans 'build-cli-macos view-unit-tests view-corpus' # GitHub calls a run queued though a job of it works
+plans 'build-cli-macos view-unit-tests rust-clippy' # GitHub calls a run queued though a job of it works
 jobs 2 "$full" in_progress ubuntu-latest
 plans '' # two runs before it
 echo '<html>' >"$work/runs-queued" && plans ''
@@ -125,7 +134,7 @@ echo REPOSITORY=o/r >"$work/etc/settings"
 hook() {
   : >"$work/steps"
   # shellcheck disable=SC2016
-  { env "${trusted[@]}" GO_SECONDS=1 "$@" bash -c 'bash "$1" >/dev/null; result=$?; echo step >>"$2"; exit "$result"' \
+  { env "${trusted[@]}" GO_SECONDS=1 SAY_SECONDS=0 "$@" bash -c 'bash "$1" >/dev/null; result=$?; echo step >>"$2"; exit "$result"' \
     _ "$work/etc/job-started.sh" "$work/steps"; } 2>/dev/null && return
   [[ ! -s $work/steps ]] || fail "a refused job runs its next step"
   return 1
@@ -143,6 +152,81 @@ hook GITHUB_WORKFLOW_REF=o/r/.github/workflows/new.yml@refs/heads/main && fail "
 pull '{"full_name":"stranger/r"}' User
 hook && fail "a fork's job is taken"
 pull "$ours" User
+
+# The SDK release: one job of it, from a tag on main or a release branch.
+echo '[{"ref":"refs/heads/release/0.1"}]' >"$work/release-branches"
+cat >"$work/released" <<'END'
+refs/heads/main refs/tags/lingxia-sdk-v1.0.0 behind
+refs/heads/main refs/tags/lingxia-sdk-v1.1.0 identical
+refs/heads/main refs/tags/lingxia-cli-v1.0.0 behind
+refs/heads/main refs/tags/lingxia-sdk-v0.1.9 diverged
+refs/heads/release/0.1 refs/tags/lingxia-sdk-v0.1.9 behind
+refs/heads/main refs/tags/lingxia-sdk-v2.0.0 ahead
+refs/heads/release/0.1 refs/tags/lingxia-sdk-v2.0.0 diverged
+refs/heads/main topic behind
+END
+releases() { # WORKFLOW JOB REF TAG ENV...
+  echo "{\"inputs\":{\"tag\":\"$4\"}}" >"$work/release.json"
+  printf '%s\n' GITHUB_ACTOR='github-actions[bot]' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_EVENT_PATH="$work/release.json" \
+    GITHUB_REF="$3" GITHUB_WORKFLOW_REF="o/r/.github/workflows/$1@$3" GITHUB_JOB="$2" "${@:5}" >"$work/release-env"
+  release=()
+  while IFS= read -r line; do release+=("$line"); done <"$work/release-env"
+}
+release_plan() { env "${trusted[@]}" "${release[@]}" GITHUB_JOB=guard GITHUB_STEP_SUMMARY="$work/summary" "$@" bash "$scripts/plan-release.sh" 2>"$work/said"; }
+released() { # yes|no WHAT: the plan and the hook say the same
+  local planned=no taken=no
+  [[ $(release_plan) != mac=true ]] || planned=yes
+  hook "${release[@]}" && taken=yes
+  [[ $planned == "$1" && $taken == "$1" ]] || fail "$2: planned $planned, taken $taken: $(cat "$work/said")"
+  [[ $1 == yes ]] || grep -q '^::warning::Released without the HarmonyOS SDK: ' "$work/said" || fail "$2: nobody is told"
+}
+main=refs/heads/main
+mkdir -p "$work/work/r/r" "$work/tmp"
+trusted+=(GITHUB_WORKSPACE="$work/work/r/r" TMPDIR="$work/tmp")
+releases sdk-release.yml harmony $main lingxia-sdk-v1.0.0; released yes "an SDK release"
+releases sdk-release.yml harmony $main lingxia-sdk-v1.1.0; released yes "the newest commit of main"
+releases sdk-release.yml harmony refs/heads/release/0.1 lingxia-sdk-v0.1.9; released yes "a release of an older line"
+releases sdk-release.yml harmony refs/tags/lingxia-sdk-v1.0.0 '' GITHUB_EVENT_NAME=push; released yes "a pushed tag"
+releases sdk-release.yml harmony refs/tags/lingxia-sdk-v2.0.0 '' GITHUB_EVENT_NAME=push; released no "a pushed tag beside main"
+releases sdk-release.yml harmony $main lingxia-sdk-v2.0.0; released no "a tag that is not on main"
+releases sdk-release.yml harmony $main lingxia-sdk-v3.0.0; released no "a tag that is not there"
+releases sdk-release.yml harmony $main topic; released no "a branch in place of a tag"
+releases sdk-release.yml harmony $main ''; released no "no tag"
+releases sdk-release.yml harmony $main lingxia-cli-v1.0.0; released no "another component's tag"
+releases sdk-release.yml harmony refs/heads/topic lingxia-sdk-v1.0.0; released no "a branch's own release workflow"
+releases sdk-release.yml harmony $main lingxia-sdk-v1.0.0 GITHUB_EVENT_NAME=pull_request; released no "a pull request's release"
+releases sdk-release.yml harmony $main lingxia-sdk-v1.0.0 GITHUB_WORKFLOW_REF=o/r/.github/workflows/sdk-release.yml@refs/heads/topic; released no "a workflow of another branch"
+for job in apple android publish guard harmony-watch build-cli-macos harmony-har ''; do
+  releases sdk-release.yml "$job" $main lingxia-sdk-v1.0.0
+  hook "${release[@]}" && fail "a job of the SDK release that is not ours is taken: '$job'"
+done
+for workflow in release-cli.yml npm-release.yml crates-release.yml create-release-tag.yml ci-continue.yml website.yml; do
+  releases "$workflow" harmony $main lingxia-sdk-v1.0.0; released no "$workflow"
+done
+hook GITHUB_JOB=harmony && fail "CI has the job of the release"
+releases sdk-release.yml harmony $main lingxia-sdk-v1.0.0
+[[ $(release_plan MAC_RUNNER=) == mac=false ]] || fail "a release waits for a Mac that is off"
+grep -q 'our Mac is off' "$work/summary" || fail "the summary does not say what is missing"
+[[ $(release_plan MAC_RUNNER=mac) == mac=false ]] || fail "a release waits for a Mac without the tools"
+# GitHub does not answer.
+drop "$work/release-branches"; released no "a silent GitHub"
+echo '[]' >"$work/release-branches"; released yes "no release branch at all"
+
+# It meets nothing that others left. A CI job does: its checkout keeps the times of its files.
+mkdir -p "$work"/work/{_tool/node,_actions,_temp,.cargo,r/.cargo,r/r/.git} "$work/tmp/x"
+: >"$work/tmp/dotnet-diagnostic-1"
+hook || fail "a trusted job is refused"
+[[ -e $work/work/r/r/.git && -e $work/work/_tool/node ]] || fail "a CI job loses what is kept for it"
+chmod 000 "$work/work/r/r/.git"
+hook "${release[@]}" || fail "a release is refused"
+[[ $(cd "$work/work" && find . -mindepth 1 | sort | xargs) == "./_actions ./_temp ./r ./r/r" && $(ls -A "$work/tmp") == dotnet-diagnostic-1 ]] ||
+  fail "a release meets what other jobs left"
+mkdir "$work/work/r/r/stuck"
+fake "$work/bin/rm" <<<$'#!/bin/sh\nexit 1'
+hook "${release[@]}" && fail "a release goes on beside what could not be deleted"
+/bin/rm "$work/bin/rm"
+drop "$work/work"
+
 drop "$work/etc/settings"
 hook && fail "a hook without its settings lets the job run"
 echo REPOSITORY=o/r >"$work/etc/settings"
@@ -178,13 +262,13 @@ wants true merge "npm"
 # shellcheck source=mac-runner/rules.sh
 source "$scripts/rules.sh"
 [[ $(awk '{ sum += $2 } END { print sum }' <<<"$MAC_JOBS") -le $MAC_QUEUE_MINUTES ]] || fail "one run alone is too much for our Mac"
-ruby -ryaml - "$scripts/../../.." "$MAC_RUNNER_LABEL" "$MAC_JOBS" <<'RUBY' || fail "ci.yml and the rules disagree"
-root, label, table = ARGV
+ruby -ryaml - "$scripts/../../.." "$MAC_RUNNER_LABEL" "$MAC_JOBS" "$MAC_RELEASE_JOB" "$MAC_RELEASE_NAME" <<'RUBY' || fail "ci.yml and the rules disagree"
+root, label, table, mine, mine_name = ARGV
 jobs = YAML.load_file("#{root}/.github/workflows/ci.yml")['jobs']
 bad = []
 needs = ->(job) { [jobs[job]['needs']].flatten.compact }
 known = table.lines.map { |line| line.chomp.split(' ', 3) }.map { |job, _, name| [job, name] }.to_h
-ours = jobs.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys - ['harmony-har']
+ours = jobs.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys
 bad << "our Mac is asked for by #{ours}" unless ours.sort == known.keys.sort
 # Every action a job names, those of our own composite actions included.
 uses = lambda do |steps|
@@ -197,7 +281,10 @@ end
 known.each do |job, name|
   bad << "#{job} is called #{jobs[job]['name']}, not #{name}" unless jobs[job]['name'] == name
   bad << "#{job} goes elsewhere than the plan says" unless jobs[job]['runs-on'] ==
-    "${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' #{job} ') && '#{label}' || 'macos-latest' }}"
+    "${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' #{job} ') && '#{label}' || 'macos-latest' }}" ||
+    # GitHub's have no HarmonyOS tools: skipped where it is not planned.
+    (job == 'harmony-har' && jobs[job]['runs-on'] == label && jobs[job]['if'] ==
+      "${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' harmony-har ') }}")
   bad << "#{job} does not know the plan" unless needs.(job).include?('mac')
   bad << "#{job} can take our Mac before the CLI" unless job == 'build-cli-macos' || needs.(job).include?('build-cli-macos')
   bad << "#{job} is never planned" unless jobs['mac']['steps'].last['env']['JOBS'] =~ /(?<![\w-])#{job}(?![\w-])/
@@ -241,8 +328,70 @@ jobs.each do |name, job|
     bad << "#{name} has the cloud token beside our Mac's output" unless given.include?("needs.mac.outputs.jobs == '' &&")
   end
 end
+# The other workflows: who asks for our label, and what that job is given.
+Dir["#{root}/.github/workflows/*.yml"].each do |file|
+  next if File.basename(file) == 'ci.yml'
+  others = YAML.load_file(file)['jobs']
+  asks = others.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys
+  release = File.basename(file) == 'sdk-release.yml'
+  bad << "#{file} asks for our Mac in #{asks}" unless asks == (release ? [mine] : [])
+  next unless release
+  job = others[mine]
+  here = "#{File.basename(file)}, #{mine}"
+  bad << "#{here}: its name is not the one in the rules" unless job['name'] == mine_name
+  bad << "#{here}: it does not wait for the plan" unless job['if'] == "${{ needs.guard.outputs.mac == 'true' && needs.guard.outputs.attempt == github.run_attempt }}" &&
+    others['guard']['outputs'] == { 'mac' => '${{ steps.mac.outputs.mac }}', 'attempt' => '${{ github.run_attempt }}' }
+  bad << "#{here}: its token can write" unless job['permissions'] == { 'contents' => 'read' }
+  bad << "#{here}: it is given a secret" if job.to_s =~ /secrets\b|github\.token/
+  bad << "#{here}: it uses a cache" if job.to_s =~ /cache/
+  loose = uses.(job['steps']).reject { |action| action =~ /@\h{40}\z/ }
+  bad << "#{here}: movable actions #{loose.uniq}" unless loose.empty?
+  own = job['steps'][0]['run'].to_s
+  bad << "#{here}: no home and target of its own first" unless own.include?('HOME=$TMPDIR/release/home') && own.include?('LINGXIA_CI_TARGET=$TMPDIR/release/target')
+  bad << "#{here}: a branch can pass for the tag" unless job['steps'][1].dig('with', 'ref').include?('refs/tags/')
+  bad << "#{here}: the checkout keeps the token" unless job['steps'][1].dig('with', 'persist-credentials') == false
+  watch, out = others['harmony-watch'], others['harmony-left-out']
+  bad << "#{here}: nobody watches it" unless watch['if'] == job['if'] && watch['needs'] == job['needs'] &&
+    watch['steps'].last['env']['RELEASE'] == 1
+  bad << "#{here}: it cannot be taken back" unless out['concurrency'] == { 'group' => job.dig('concurrency', 'group'), 'cancel-in-progress' => true } &&
+    out['needs'] == 'harmony-watch' && out['if'] == "${{ needs.harmony-watch.outputs.gone == 'true' }}"
+  publish = others['publish']
+  bad << "#{here}: publishing does not wait for it" unless [mine, 'harmony-watch'].all? { |name| publish['needs'].include?(name) }
+  bad << "#{here}: publishing is skipped with it" unless publish['if'].include?('always()')
+  bad << "#{here}: published on another machine" unless publish['runs-on'] == 'ubuntu-latest'
+end
 abort bad.join("\n") unless bad.empty?
 RUBY
+
+# What CI Success and the SDK release make of a HarmonyOS job that is not green.
+step() { # WORKFLOW JOB NAME: the step's script
+  ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"][ARGV[1]]["steps"].find { |step| step["name"] == ARGV[2] }["run"]' \
+    "$scripts/../../../.github/workflows/$1" "$2" "$3"
+}
+har=$(step ci.yml ci-success 'No HarmonyOS package that failed or lost its Mac')
+accepts() { # yes|no WHAT ATTEMPT RUNNER CONCLUSION, the HAR of attempt 1
+  local got=no
+  if [[ $4 == silent ]]; then rm -f "${work:?}/attempt-1"; else
+    echo "{\"jobs\":[{\"name\":\"Harmony SDK HAR\",\"runner_name\":\"$4\",\"conclusion\":\"$5\"}]}" >"$work/attempt-1"
+  fi
+  env GITHUB_API_URL=https://x GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT="$3" PLANNED=1 GH_TOKEN=t \
+    bash -eo pipefail -c "$har" >/dev/null 2>&1 && got=yes
+  [[ $got == "$1" ]] || fail "CI Success accepts the HAR: $got for $2"
+}
+accepts yes "one that never got our Mac" 2 '' cancelled
+accepts no "one that failed" 2 mac failure
+accepts no "one that lost our Mac" 3 mac failure
+accepts no "one that ran out of time" 2 mac cancelled
+accepts no "a silent GitHub" 2 silent ''
+publish=$(step sdk-release.yml publish 'Verify selected SDK builds succeeded')
+for case in success::yes skipped::yes cancelled:true:yes abandoned:true:yes failure::no failure:true:no cancelled::no; do
+  IFS=: read -r result gone wanted <<<"$case"
+  got=no
+  env ANDROID_INPUT=true ANDROID_RESULT=success APPLE_INPUT=true APPLE_RESULT=success EVENT_NAME=workflow_dispatch HARMONY_INPUT=true \
+    HARMONY_RESULT="$result" HARMONY_GONE="$gone" GITHUB_STEP_SUMMARY="$work/summary" bash -e -c "$publish" >"$work/said" && got=yes
+  [[ $got == "$wanted" ]] || fail "the SDK release publishes: $got, with a HarmonyOS job that is $result (gone: ${gone:-no})"
+  [[ $got == no || $result == success ]] || grep -q '^::warning::Released without' "$work/said" || fail "the SDK release is silent about the missing part"
+done
 
 watches() {
   drop "$work/cancelled"
@@ -293,6 +442,28 @@ grep -q '^[56]s, ' "$work/log" || fail "a job behind another one is not waited f
 began=$SECONDS
 SLOW=1 watches && fail "a job is waited for without end"
 ((SECONDS - began <= 16)) || fail "a slow GitHub stretches the wait to $((SECONDS - began))s"
+
+# A release is not ended but told, and CI sees that our Mac works for a release.
+jobs 1 'SDK / HarmonyOS' queued lingxia-mac
+jobs 2
+: >"$work/output"
+watch_release() {
+  : >"$work/output"
+  env GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 RELEASE=1 GH_TOKEN=t GITHUB_OUTPUT="$work/output" WATCH_EVERY=1 WATCH_OTHERS_SECONDS=1 \
+    WATCH_GONE_SECONDS=3 WATCH_WAIT_SECONDS=6 bash "$scripts/watch.sh" >"$work/log" || fail "the watch of a release fails"
+}
+drop "$work/cancelled"
+watch_release
+[[ $(cat "$work/output") == gone=true && ! -e $work/cancelled ]] || fail "a release waits for a Mac that is gone, or is cancelled"
+jobs 1 'SDK / HarmonyOS' in_progress lingxia-mac
+watch_release
+[[ ! -s $work/output ]] || fail "a release whose job runs is told that our Mac is gone"
+jobs 1 "$cli" queued lingxia-mac
+jobs 4 'SDK / HarmonyOS' in_progress lingxia-mac
+echo '{"workflow_runs":[{"id":4}]}' >"$work/runs-release"
+watches && fail "a job is waited for without end"
+grep -q '^[56]s, ' "$work/log" || fail "a Mac that builds a release passes for gone"
+drop "$work/runs-release"
 
 # Disk: nothing goes while there is room, then the least useful profile first.
 kept=$work/kept
@@ -403,7 +574,7 @@ echo "gh $*" >>"$FAKE/asked"
 case $* in
   *"PUT"*fork-pr-contributor-approval*) echo all_external_contributors >"$FAKE/policy" ;;
   *fork-pr-contributor-approval*) cat "$FAKE/policy" ;;
-  "variable list"*) cat "$FAKE/variable" 2>/dev/null ;;
+  "variable list"*) cut -d' ' -f1 "$FAKE/variable" 2>/dev/null ;;
   "variable set"*) echo "${!#}" >"$FAKE/variable" ;;
   "variable delete"*) rm "$FAKE/variable" ;;
   *registration-token*) echo TOKEN; echo "7 online idle" >"$FAKE/registered" ;;
@@ -425,6 +596,7 @@ case $line in
   *"machine.sh running "*) exit 1 ;;
   *"machine.sh proven ") [[ -e $FAKE/proven ]] ;;
   *"machine.sh proven yes "*) : >"$FAKE/proven" ;;
+  *"machine.sh harmony "*) [[ -e $FAKE/harmony ]] ;;
   *"machine.sh "*) echo working ;;
   *) exec /bin/bash -c "$line" ;;
 esac
@@ -476,9 +648,12 @@ said=$(runner down mac) || fail "it does not go down: $said"
 [[ ! -e $work/variable && ! -e $work/registered ]] || fail "\`down\` leaves something on GitHub"
 grep -E 'variable delete|machine.sh stop' "$work/asked" | head -1 | grep -q 'variable delete' || fail "runs still choose a Mac that is going down"
 drop "$work/asked"
+: >"$work/harmony"
 said=$(runner up mac) || fail "it does not go up again: $said"
+[[ $(cat "$work/variable") == "mac harmony" ]] || fail "CI is not told of the HarmonyOS tools: $said"
 grep -q 'contents/' "$work/asked" && fail "the proof is made each time"
 said=$(runner down mac)
+[[ ! -e $work/variable ]] || fail "\`down\` leaves a Mac with HarmonyOS tools to CI: $said"
 
 # A changed copy of the scripts goes nowhere, the administrator's script above all.
 for change in 'new file' 'commit'; do
@@ -664,6 +839,10 @@ stand=$work/stand
 mkdir -p "$stand" "$top"/{Library/LaunchDaemons,Users/Shared,Users/boss/ci}
 chmod 755 "$top/Users/boss"
 : >"$top/Users/boss/ci/build.lock"
+mkdir -p "$top/Users/boss/ci/tools"/{bin,sdk/default}
+for tool in ohpm hvigorw; do fake "$top/Users/boss/ci/tools/bin/$tool" <<<'#!/bin/sh'; done
+: >"$top/Users/boss/ci/tools/sdk/default/sdk-pkg.json"
+chmod -R go-rwx "$top/Users/boss/ci/tools"
 fake "$stand/any" <<'SH'
 #!/bin/bash
 me=$(basename "$0")
@@ -687,10 +866,10 @@ case "$me $*" in
   "sudo -H -u ci /bin/bash "*) HOME=$FAKE/top/Users/ci exec "${@:4}" ;;
 esac
 SH
-for tool in id dscl dseditgroup sysadminctl createhomedir launchctl pfctl sudo nc ps uname xcrun; do ln -s any "$stand/$tool"; done
+for tool in chown id dscl dseditgroup sysadminctl createhomedir launchctl pfctl sudo nc ps uname xcrun; do ln -s any "$stand/$tool"; done
 sed -e "s|^system=''|system='$top'|" -e "s|^PATH=.*|PATH=$stand:/usr/bin:/bin|" "$scripts/admin.sh" >"$work/admin.sh"
 [[ $(grep -c "^system='$top'\|^PATH=$stand:/usr/bin:/bin\$" "$work/admin.sh") == 2 ]] || fail "setup would change this Mac"
-as_admin() { SUDO_USER=boss bash "$work/admin.sh" "$1" boss "ssh-ed25519 KEY" "${2-ci/build.lock}" 2>&1; }
+as_admin() { SUDO_USER=boss bash "$work/admin.sh" "$1" boss "ssh-ed25519 KEY" "${2-ci/build.lock}" "${3-ci/tools}" 2>&1; }
 
 shared=$top/Users/Shared/lingxia-build.lock
 # Broken off after the user was made, then again.
@@ -703,7 +882,20 @@ for round in first second; do
   [[ $(stat -f %Lp "$top/Users/boss") == 700 ]] || fail "the $round setup: the administrator's home is open"
   [[ $(cat "$top/Users/ci/.ssh/authorized_keys") == "restrict ssh-ed25519 KEY" ]] || fail "the $round setup: the key is not there once"
   [[ $(cat "$top/Library/LingXiaCIRunner/undo") == "755 $top/Users/boss" ]] || fail "the $round setup: how it was is forgotten"
+  tools=$top/Library/LingXiaCIRunner/command-line-tools
+  [[ -x $tools/bin/ohpm && $(stat -f %Lp "$tools/bin/ohpm" "$tools/sdk" | xargs) == "755 755" ]] || fail "the $round setup: ci cannot use the HarmonyOS tools"
 done
+grep -q "^chown -R root:wheel $tools\$" "$work/admin" || fail "a job could change the HarmonyOS tools"
+install_mac
+sed "s|^HARMONY_TOOLS=.*|HARMONY_TOOLS=$tools|" "$scripts/rules.sh" >"$mac/etc/rules.sh"
+bash "$mac/etc/machine.sh" harmony || fail "the HarmonyOS tools are not seen"
+chmod 000 "$tools/bin/ohpm"
+bash "$mac/etc/machine.sh" harmony && fail "HarmonyOS tools that ci cannot start pass"
+chmod 755 "$tools/bin/ohpm"
+said=$(as_admin setup ci/build.lock ci) && fail "a folder without the HarmonyOS tools passes"
+[[ -x $tools/bin/ohpm ]] || fail "a wrong folder costs the tools that are there"
+said=$(as_admin setup ci/build.lock '') || fail "setup without --harmony: $said"
+[[ -x $tools/bin/ohpm ]] || fail "setup without --harmony takes the tools away"
 [[ $(grep -c addUser "$work/admin") == 1 ]] || fail "the user is made twice"
 plutil -lint "$top/Library/LaunchDaemons/"*.plist >/dev/null || fail "launchd cannot read the firewall's file"
 /sbin/pfctl -n -f "$top/Library/LingXiaCIRunner/firewall.conf" 2>/dev/null || fail "the firewall rule does not parse"
@@ -730,7 +922,7 @@ drop "$work/macos-refuses" "$work/admin"
 : >"$work/admin"
 said=$(as_admin unsetup) || fail "unsetup: $said"
 [[ $(stat -f %Lp "$top/Users/boss") == 755 && -e $top/Users/boss/ci/build.lock ]] || fail "the administrator's home is not as it was"
-[[ $(cd "$top" && find . -type f -o -name ci -o -name 'LingXia*' | sort | xargs) == "./Users/boss/ci ./Users/boss/ci/build.lock" ]] || fail "unsetup leaves something: $(find "$top")"
+[[ $(cd "$top" && find . -type f -o -name ci -o -name 'LingXia*' | sort | xargs) == "./Users/boss/ci ./Users/boss/ci/build.lock ./Users/boss/ci/tools/bin/hvigorw ./Users/boss/ci/tools/bin/ohpm ./Users/boss/ci/tools/sdk/default/sdk-pkg.json" ]] || fail "unsetup leaves something: $(find "$top")"
 [[ $said == *"left: macOS's packet filter"* ]] || fail "unsetup does not say what it leaves"
 as_admin unsetup >/dev/null || fail "a second unsetup fails"
 mkdir "$top/Library/LingXiaCIRunner"
@@ -757,7 +949,7 @@ said=$(as_admin unsetup) && fail "somebody's user ci is deleted"
 drop "$work/admin" "$work/asked"
 echo "ssh-ed25519 KEY me@here" >"$work/key.pub"
 for command in setup unsetup; do
-  said=$(PATH="$stand:$PATH" bash "$scripts.sh" "$command" boss@mac --lock ci/build.lock --print 2>&1) || fail "$command --print: $said"
+  said=$(PATH="$stand:$PATH" bash "$scripts.sh" "$command" boss@mac --lock ci/build.lock --harmony ci/tools --print 2>&1) || fail "$command --print: $said"
   [[ ! -e $work/admin && ! -e $work/asked ]] || fail "$command --print does something"
 done
 

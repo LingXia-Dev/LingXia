@@ -72,6 +72,7 @@ jobs:
       sdk_apple: ${{ steps.compute.outputs.sdk_apple }}
       sdk_android: ${{ steps.compute.outputs.sdk_android }}
       harmony: ${{ steps.compute.outputs.harmony }}
+      on_macos: ${{ steps.compute.outputs.on_macos }}
       npm: ${{ steps.compute.outputs.npm }}
       automation_windows: ${{ steps.compute.outputs.automation_windows }}
       automation_macos: ${{ steps.compute.outputs.automation_macos }}
@@ -510,6 +511,9 @@ jobs:
             cli_build=false
             matrix_outputs=$(bash scripts/ci/automation-matrix.sh)
           fi
+          # Whether a job runs on macOS whoever's Mac it is; the HarmonyOS package needs ours.
+          automation_on_macos=$(sed -n 's/^automation_macos=//p' <<<"$matrix_outputs")
+          on_macos=$(any "$rust" "$runner" "$macos" "$ios" "$rust_test" "$sdk_apple" "$npm" "$automation_on_macos")
           {
             echo "$tier"
             echo "rust=$rust"
@@ -521,6 +525,7 @@ jobs:
             echo "sdk_apple=$sdk_apple"
             echo "sdk_android=$sdk_android"
             echo "harmony=$harmony"
+            echo "on_macos=$on_macos"
             echo "npm=$npm"
             grep -E '^(automation_windows|automation_macos|windows_matrix)=' <<<"$matrix_outputs"
             echo "automation_types=$automation_types"
@@ -614,7 +619,7 @@ jobs:
   # conditional: a skipped job would skip everything after it.
   mac:
     needs: [changes, fmt, workflow-lint]
-    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.ios == 'true' || needs.changes.outputs.rust_test == 'true' || needs.changes.outputs.sdk_apple == 'true' || needs.changes.outputs.npm == 'true' || needs.changes.outputs.automation_macos == 'true') }}
+    if: ${{ needs.changes.outputs.full == 'true' && (needs.changes.outputs.on_macos == 'true' || needs.changes.outputs.harmony == 'true') }}
     name: Our Mac or GitHub's
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -652,14 +657,15 @@ jobs:
             ${{ needs.changes.outputs.macos == 'true' && 'macos' || '' }}
             ${{ needs.changes.outputs.ios == 'true' && 'ios' || '' }}
             ${{ needs.changes.outputs.sdk_apple == 'true' && 'sdk-apple' || '' }}
+            ${{ needs.changes.outputs.harmony == 'true' && 'harmony-har' || '' }}
         run: |
           # shellcheck disable=SC2086
           bash scripts/ci/mac-runner/plan.sh $JOBS >> "$GITHUB_OUTPUT"
 
   build-cli-macos:
     # Few macOS machines, each job takes one: none starts before the quick checks are green.
-    # `mac` has the condition: without it this job is skipped too.
     needs: [changes, fmt, workflow-lint, mac]
+    if: ${{ needs.changes.outputs.on_macos == 'true' || contains(needs.mac.outputs.jobs, ' harmony-har ') }}
     name: Build CLI (macos)
     runs-on: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' build-cli-macos ') && 'lingxia-mac' || 'macos-latest' }}
     # Our Mac may wait ten minutes for a build there.
@@ -2204,34 +2210,32 @@ jobs:
           path: examples/lingxia-showcase/harmony/.lingxia/**/libs/**/*.so
           if-no-files-found: warn
 
-  # HAR compilation requires DevEco's ohpm/hvigorw, which GitHub-hosted images
-  # do not provide. A missing/false repository or organization Actions variable
-  # skips this job before GitHub tries to allocate a runner. Once an admin sets
-  # HARMONY_HAR_CI_ENABLED=true and assigns a trusted runner, ci-success still
-  # requires this job and propagates any build failure or cancellation.
+  # Needs Huawei's command line tools, which only our own Mac has: without it, in a second attempt and
+  # wherever else the plan leaves it out, this job is skipped and CI Success accepts that.
   harmony-har:
-    needs: changes
-    # Never execute fork-controlled code on a persistent self-hosted runner.
-    if: ${{ needs.changes.outputs.harmony == 'true' && vars.HARMONY_HAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: [changes, mac, build-cli-macos]
+    if: ${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' harmony-har ') }}
     name: Harmony SDK HAR
-    runs-on: self-hosted
-    timeout-minutes: 45
+    runs-on: lingxia-mac
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: ./.github/actions/mac-machine
 
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/resolve-cli
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-          prefix-key: control-security-harmony-har
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+          use-artifact: 'true'
 
-      - uses: ./.github/actions/build-web-runtime
+      - run: echo "$LINGXIA_HARMONY_TOOLS/bin" >> "$GITHUB_PATH"
 
       - name: Build Harmony SDK HAR
-        run: bash scripts/ci/control-security-gates.sh harmony-har
+        run: bash scripts/ci/control-security-gates.sh harmony-har --cli "$GITHUB_WORKSPACE/target/debug/lingxia"
 
   npm-packages:
     needs: [changes, build-cli-linux]
@@ -2630,6 +2634,9 @@ jobs:
       - release-tooling
     runs-on: ubuntu-latest
     if: always()
+    permissions:
+      # The jobs of an earlier attempt.
+      actions: read
     steps:
       # A job that never got a machine ends as `abandoned`, so only the two good results pass.
       - name: Every gating job succeeded or was not needed
@@ -2638,6 +2645,19 @@ jobs:
         run: |
           bad=$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "❌ \(.key): \(.value.result)"' <<<"$NEEDS")
           [[ -z $bad ]] || { echo "$bad"; exit 1; }
+      # "Re-run failed jobs" skips it, also after it failed. That it never got our Mac is no failure.
+      - name: No HarmonyOS package that failed or lost its Mac
+        if: ${{ contains(needs.mac.outputs.jobs, ' harmony-har ') && needs.harmony-har.result == 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLANNED: ${{ needs.mac.outputs.attempt }}
+        shell: bash
+        run: |
+          for ((attempt = PLANNED; attempt < GITHUB_RUN_ATTEMPT; attempt++)); do
+            bad=$(curl -sSf --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$attempt/jobs?per_page=100" |
+              jq -r '.jobs[] | select(.name == "Harmony SDK HAR" and (.runner_name // "") != "" and .conclusion != "success") | .conclusion') || { echo "❌ GitHub does not say how Harmony SDK HAR ended"; exit 1; }
+            [[ -z $bad ]] || { echo "❌ Harmony SDK HAR: $bad in attempt $attempt. \"Re-run all jobs\" builds it again"; exit 1; }
+          done
       - name: Check gating jobs
         run: |
           if [[ "${{ needs.changes.outputs.full }}" == "true" && "${{ needs.changes.outputs.rust }}" == "true" && "${{ needs.view-unit-tests.result }}" != "success" ]]; then

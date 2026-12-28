@@ -7,7 +7,7 @@ usage() {
 Build LingXia Harmony SDK HAR.
 
 Usage:
-  build.sh [--skip-rust]
+  build.sh [--skip-rust] [--cli LINGXIA]
 
 Notes:
   This script only builds the Harmony HAR. Rust .so build is handled by app-side
@@ -19,8 +19,13 @@ EOF
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LINGXIA_ROOT="$SCRIPT_DIR/../.."
 
-for arg in "$@"; do
-  case "$arg" in
+CLI=()
+while (($#)); do
+  case "$1" in
+    --cli)
+      CLI=(--cli "${2:?--cli needs a file}")
+      shift
+      ;;
     --skip-rust)
       echo "ℹ️  --skip-rust has no effect in lingxia-sdk/harmony/build.sh (no Rust compile stage)."
       ;;
@@ -33,12 +38,13 @@ for arg in "$@"; do
       exit 1
       ;;
   esac
+  shift
 done
 
 echo "Building Harmony HAR via cargo xtask sdk ..."
 (cd "$LINGXIA_ROOT" && cargo xtask sdk \
   --platform harmony \
-  --out "$LINGXIA_ROOT/target/sdk-harmony-build")
+  --out "$LINGXIA_ROOT/target/sdk-harmony-build" ${CLI[@]+"${CLI[@]}"})
 
 HAR_OUT="$LINGXIA_ROOT/target/ohpm/lingxia.har"
 if [[ ! -f "$HAR_OUT" ]]; then

@@ -1,12 +1,12 @@
 #!/bin/bash
 # All that `mac-runner.sh setup` and `unsetup` do as administrator, on the Mac. With `print` nothing
 # is done and each command is shown.
-# admin.sh setup|unsetup ADMIN PUBLIC_KEY LOCK [print]
+# admin.sh setup|unsetup ADMIN PUBLIC_KEY LOCK HARMONY_TOOLS [print]
 set -euo pipefail
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 cd /
 
-action=$1 admin=$2 key=$3 lock=$4 print=${5:-}
+action=$1 admin=$2 key=$3 lock=$4 harmony=$5 print=${6:-}
 system=''
 user=ci
 mark="LingXia CI runner" # the full name, by which a user of somebody else's making is told apart
@@ -51,10 +51,13 @@ else
   fi
 fi
 [[ -z $lock || $lock == /* ]] || lock=$admin_home/${lock#'~/'}
+[[ -z $harmony || $harmony == /* ]] || harmony=$admin_home/${harmony#'~/'}
 
 setup() {
   [[ -n $print || -z $lock || (-f $lock && ! -L $lock) ]] || fail "$lock is no plain file on this Mac"
   [[ -n $print || -L $shared || ! -d $shared ]] || fail "$shared is a folder"
+  [[ -n $print || -z $harmony || (-x $harmony/bin/ohpm && -x $harmony/bin/hvigorw && -d $harmony/sdk) ]] ||
+    fail "$harmony is not the folder of the HarmonyOS command line tools"
   if [[ -z $print ]]; then
     [[ $(uname -m) == arm64 ]] || fail "only a Mac with Apple silicon, as GitHub's are"
     xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1 || fail "Xcode with the iOS SDK is missing"
@@ -62,7 +65,7 @@ setup() {
 
   step "A standard user of the runner's own, not shown at login. Nobody is told its password."
   if when no user_exists; then
-    [[ ! -e $home ]] || fail "$home is there without a user $user"
+    [[ -n $print || ! -e $home ]] || fail "$home is there without a user $user"
     local password='RANDOM'
     [[ -n $print ]] || password=$(openssl rand -hex 24)
     run sysadminctl -addUser "$user" -fullName "$mark" -shell /bin/bash -password "$password"
@@ -121,6 +124,14 @@ END
     # Everybody may put a link there: -h replaces it instead of going where it leads.
     if [[ -n $print || -L $shared || ! $lock -ef $shared ]]; then run ln -fh "$lock" "$shared"; fi
     run chmod a+r "$shared"
+  fi
+
+  if [[ -n $harmony ]]; then
+    step "A copy of the HarmonyOS tools that user can read and nobody but root change. It shares the disk of the first."
+    run rm -rf "$ours/command-line-tools"
+    run cp -cR "$harmony" "$ours/command-line-tools"
+    run chown -R root:wheel "$ours/command-line-tools"
+    run chmod -R u+w,go-w,a+rX "$ours/command-line-tools"
   fi
 
   step "ssh for that user, by the key of the machine you type on. Who else has ssh stays as it is."

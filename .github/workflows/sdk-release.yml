@@ -22,9 +22,9 @@ on:
         default: true
         type: boolean
       harmony:
-        description: "Build + upload HarmonyOS artifact (requires self-hosted runner)"
+        description: "Build + upload HarmonyOS artifact (left out while our own Mac is off)"
         required: false
-        default: false
+        default: true
         type: boolean
       dry_run:
         description: "Dry run (build artifacts, skip GitHub Release upload)"
@@ -50,6 +50,11 @@ jobs:
   guard:
     name: Guard manual dispatch
     runs-on: ubuntu-latest
+    outputs:
+      # Whether our Mac builds the HarmonyOS part, and in which attempt that was decided: another one
+      # leaves it out, because a job for a Mac that is gone would wait for a day.
+      mac: ${{ steps.mac.outputs.mac }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Reject manual non-dry-run runs
         env:
@@ -70,6 +75,18 @@ jobs:
           echo "::error::Internal release executor — do not run it by hand."
           echo "::error::Use 'Release / 2. Publish Workspace Component' for a real release, or set dry_run=true to debug. (actor=$ACTOR)"
           exit 1
+
+      # The scripts of the branch this runs for, not of the tag.
+      - uses: actions/checkout@v5
+        if: ${{ github.event_name == 'push' || inputs.harmony }}
+        continue-on-error: true
+      - id: mac
+        continue-on-error: true
+        if: ${{ github.event_name == 'push' || inputs.harmony }}
+        env:
+          MAC_RUNNER: ${{ vars.MAC_RUNNER }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/plan-release.sh >> "$GITHUB_OUTPUT"
 
   # Pre-check job to verify version before any platform build uploads assets.
   pre-check:
@@ -217,28 +234,40 @@ jobs:
             dist/sdk-release/SHASUMS256-*-apple.txt
           if-no-files-found: error
 
+  # Huawei's tools are on our own Mac only (scripts/ci/mac-runner). Its hook takes this job of this
+  # workflow alone, and first deletes what pull requests left there.
   harmony:
     name: SDK / HarmonyOS
-    needs: pre-check
-    # HarmonyOS requires DevEco tooling (hvigorw) - only available on self-hosted runners
-    # Only triggered via workflow_dispatch with harmony=true
-    if: github.event_name == 'workflow_dispatch' && inputs.harmony
-    runs-on: self-hosted
+    needs: [guard, pre-check]
+    if: ${{ needs.guard.outputs.mac == 'true' && needs.guard.outputs.attempt == github.run_attempt }}
+    runs-on: lingxia-mac
     timeout-minutes: 45
+    concurrency:
+      group: harmony-${{ github.run_id }}
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v5
+      # Deleted with TMPDIR after the job.
+      - name: A home and a target of its own
+        run: |
+          mkdir -p "$TMPDIR/release/home" "$TMPDIR/release/target"
+          {
+            echo "HOME=$TMPDIR/release/home"
+            echo "LINGXIA_CI_TARGET=$TMPDIR/release/target"
+            echo "OHOS_NDK_HOME=$LINGXIA_HARMONY_TOOLS/sdk/default/openharmony"
+          } >> "$GITHUB_ENV"
+          echo "$LINGXIA_HARMONY_TOOLS/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          fetch-depth: 0
-          fetch-tags: true
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          ref: refs/tags/${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/mac-machine
 
       - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: sdk-harmony
 
       - uses: ./.github/actions/build-web-runtime
 
@@ -247,7 +276,7 @@ jobs:
           cargo xtask sdk --platform harmony --out dist/sdk-release --checksums
 
       - name: Upload HarmonyOS SDK artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: sdk-harmony
           path: |
@@ -255,9 +284,44 @@ jobs:
             dist/sdk-release/SHASUMS256-*-harmony.txt
           if-no-files-found: error
 
+  # Whether our Mac takes that job. GitHub keeps one for a Mac that is away queued for a day.
+  harmony-watch:
+    name: "Our Mac: harmony"
+    needs: [guard, pre-check]
+    if: ${{ needs.guard.outputs.mac == 'true' && needs.guard.outputs.attempt == github.run_attempt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      gone: ${{ steps.watch.outputs.gone }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: watch
+        env:
+          RELEASE: 1
+          WATCH_WAIT_SECONDS: 3600
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/mac-runner/watch.sh
+
+  # GitHub cancels no single job when asked, but does so for a newer one of the same group.
+  harmony-left-out:
+    name: Without HarmonyOS
+    needs: harmony-watch
+    if: ${{ needs.harmony-watch.outputs.gone == 'true' }}
+    concurrency:
+      group: harmony-${{ github.run_id }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "Our Mac did not take the HarmonyOS build."
+
   publish:
     name: Release / Publish SDK assets
-    needs: [pre-check, android, apple, harmony]
+    needs: [pre-check, android, apple, harmony, harmony-watch]
     if: always() && needs.pre-check.result == 'success' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -269,6 +333,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           HARMONY_INPUT: ${{ inputs.harmony }}
           HARMONY_RESULT: ${{ needs.harmony.result }}
+          HARMONY_GONE: ${{ needs.harmony-watch.outputs.gone }}
           APPLE_INPUT: ${{ inputs.apple }}
           APPLE_RESULT: ${{ needs.apple.result }}
         run: |
@@ -281,6 +346,7 @@ jobs:
           if [[ "$EVENT_NAME" == "push" ]]; then
             want_android=true
             want_apple=true
+            want_harmony=true
           else
             [[ "$ANDROID_INPUT" == "true" ]] && want_android=true
             [[ "$APPLE_INPUT" == "true" ]] && want_apple=true
@@ -300,7 +366,17 @@ jobs:
 
           verify_result "Android" "$want_android" "$ANDROID_RESULT"
           verify_result "Apple" "$want_apple" "$APPLE_RESULT"
-          verify_result "HarmonyOS" "$want_harmony" "$HARMONY_RESULT"
+
+          # Skipped, or taken back because our Mac did not take it: said, and released without it. One
+          # that was built and failed stops the release.
+          if [[ "$want_harmony" == "true" && "$HARMONY_RESULT" != "success" ]]; then
+            if [[ "$HARMONY_RESULT" == "failure" || ("$HARMONY_RESULT" != "skipped" && "$HARMONY_GONE" != "true") ]]; then
+              echo "::error::HarmonyOS SDK build did not succeed (result: $HARMONY_RESULT)"
+              exit 1
+            fi
+            echo "::warning::Released without the HarmonyOS SDK: our Mac did not build it."
+            echo "Released without the HarmonyOS SDK: our Mac did not build it." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/download-artifact@v7
         with:

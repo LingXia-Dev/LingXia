@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lends one of our own Macs to the CI jobs named in mac-runner/rules.sh.
 #
-#   scripts/ci/mac-runner.sh setup ADMIN@HOST [--lock PATH] [--print]   once
+#   scripts/ci/mac-runner.sh setup ADMIN@HOST [--lock PATH] [--harmony PATH] [--print]   once
 #   scripts/ci/mac-runner.sh up HOST [--floor GB] [--limit GB]          CI may use it
 #   scripts/ci/mac-runner.sh down HOST [--now] [--purge]                CI may not
 #   scripts/ci/mac-runner.sh status HOST
@@ -11,6 +11,8 @@
 # typed, with an account that administers the repository; that login never reaches the other Mac.
 #   --lock   a file on that Mac that our own builds hold with `lockf -k`: no job while they do, and
 #            the reverse. A path without / in front starts in ADMIN's home
+#   --harmony  the folder of the HarmonyOS command line tools on that Mac, given like --lock: CI gets a
+#            copy, and without one it leaves its HarmonyOS builds out. Again after an update of them
 #   --print  do nothing; show every command setup or unsetup would give as administrator
 #   --floor  free gigabytes below which no job is taken (12)
 #   --limit  gigabytes of build output kept between jobs (20)
@@ -30,7 +32,7 @@ fail() {
   exit 1
 }
 usage() {
-  sed -n '2,20s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+  sed -n '2,22s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
   exit "${1:-2}"
 }
 agrees() {
@@ -42,10 +44,11 @@ agrees() {
 command=${1:-}
 [[ -n $command ]] || usage
 shift
-host='' lock='' floor=12 limit=20 now='' purge='' print=''
+host='' lock='' harmony='' floor=12 limit=20 now='' purge='' print=''
 while (($#)); do
   case $1 in
     --lock) lock=${2:?--lock needs a file}; shift ;;
+    --harmony) harmony=${2:?--harmony needs a folder}; shift ;;
     --floor) floor=${2:?--floor needs a number}; shift ;;
     --limit) limit=${2:?--limit needs a number}; shift ;;
     --now) now=now ;;
@@ -99,10 +102,10 @@ public_key() {
 as_admin() { # ACTION KEY
   local line
   if [[ -n $print ]]; then
-    /bin/bash "$here/mac-runner/admin.sh" "$1" "$admin" "$2" "$lock" print
+    /bin/bash "$here/mac-runner/admin.sh" "$1" "$admin" "$2" "$lock" "$harmony" print
     return
   fi
-  printf -v line '%q ' sudo /bin/bash -c "$(cat "$here/mac-runner/admin.sh")" lingxia-ci "$1" "$admin" "$2" "$lock"
+  printf -v line '%q ' sudo /bin/bash -c "$(cat "$here/mac-runner/admin.sh")" lingxia-ci "$1" "$admin" "$2" "$lock" "$harmony"
   ssh -t -o ConnectTimeout=10 "$admin@$host" "$line"
 }
 
@@ -117,7 +120,8 @@ On $name, as administrator, this
   2. keeps that user from the Mac's own services and the home network, by a firewall rule
   3. closes the home of $admin to other users of the Mac
   4. gives the build lock a second name outside that home${lock:+ ($lock)}
-  5. lets this machine's ssh key in as \`ci\`
+  5. lets this machine's ssh key in as \`ci\`${harmony:+
+  6. copies the HarmonyOS tools ($harmony) to where \`ci\` can read them}
 \`unsetup\` takes it back; \`--print\` shows every command. The password is asked for by $name itself.
 END
     agrees "Go on?" || fail "nothing was done"
@@ -142,10 +146,10 @@ unsetup() {
 
 # --- up, down, status ---
 
-# Cleaned like $name: others may set it, and it is printed.
+# The name alone. Cleaned like $name: others may set it, and it is printed.
 mac_up() {
   gh variable list -R "$repository" --json name,value \
-    --jq ".[] | select(.name == \"$variable\") | .value | gsub(\"[^A-Za-z0-9._-]\"; \"-\")"
+    --jq ".[] | select(.name == \"$variable\") | .value | split(\" \")[0] | gsub(\"[^A-Za-z0-9._-]\"; \"-\")"
 }
 runners() {
   gh api "repos/$repository/actions/runners?per_page=100" \
@@ -232,7 +236,9 @@ up() {
   done
   [[ $row == *" online "* ]] || fail "it does not come online: $(machine status)"
   machine proven || prove
-  gh variable set "$variable" -R "$repository" --body "$name"
+  local tools=''
+  if machine harmony; then tools=' harmony'; else echo "$name has no HarmonyOS tools: CI leaves its HarmonyOS builds out. \`setup\` with --harmony adds them"; fi
+  gh variable set "$variable" -R "$repository" --body "$name$tools"
   trap - EXIT
   echo "$name is up: the next runs of CI use it. $(machine status)"
 }

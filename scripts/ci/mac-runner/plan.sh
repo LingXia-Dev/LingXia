@@ -26,12 +26,17 @@ echo "Our Mac has $queue minutes of work from other runs." >&2
 ours=''
 while read -r job minutes name; do
   [[ " $* " == *" $job "* ]] || continue
+  if [[ $job == "$MAC_HARMONY_JOB" ]] && ! has_harmony_tools; then
+    echo "left out, our Mac has no HarmonyOS tools: $name" >&2
+    continue
+  fi
   if ((queue + minutes <= MAC_QUEUE_MINUTES)); then
     queue=$((queue + minutes))
     ours+=" $job"
     echo "ours, done in about $queue minutes: $name" >&2
   else
-    echo "GitHub's, ours would need $((queue + minutes)) minutes: $name" >&2
+    [[ $job == "$MAC_HARMONY_JOB" ]] && where="left out" || where="GitHub's"
+    echo "$where, ours would need $((queue + minutes)) minutes: $name" >&2
   fi
 done <<<"$MAC_JOBS"
 echo "jobs=${ours:+$ours }"

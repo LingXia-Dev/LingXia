@@ -111,10 +111,10 @@ case "$profile" in
     command -v ohpm >/dev/null || { echo "ohpm is required" >&2; exit 1; }
     command -v hvigorw >/dev/null || { echo "hvigorw is required" >&2; exit 1; }
     cd "$ROOT_DIR"
-    bash lingxia-sdk/harmony/build.sh --skip-rust
+    bash lingxia-sdk/harmony/build.sh "${@:2}"
     ;;
   *)
-    echo "usage: $0 verify|portable-rust|bridge|android|apple|harmony-rust|harmony-har" >&2
+    echo "usage: $0 verify|portable-rust|bridge|android|apple|harmony-rust|harmony-har [--cli LINGXIA]" >&2
     exit 2
     ;;
 esac
