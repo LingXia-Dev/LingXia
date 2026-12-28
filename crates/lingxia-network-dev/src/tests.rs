@@ -1048,6 +1048,14 @@ ${{error && error.stack}}` }});
             .iter()
             .rfind(|event| event["url"] == "https://api.test/played")
             .unwrap();
+        assert_eq!(played["origin"], "mock");
+        assert_eq!(played["answer"], "handler");
+        assert!(
+            played["answeredBy"]
+                .as_str()
+                .unwrap()
+                .contains("GET **/played")
+        );
         assert!(played["durationMs"].as_f64().unwrap() >= 60.0, "{played}");
         drop(events);
         clear_run(OWNER);
