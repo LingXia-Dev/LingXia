@@ -249,3 +249,20 @@ test('network includes fallback requests since activation, scoped to the app', a
     ['setTab', { tab: 'network' }],
   ]);
 });
+
+test('handler scopes separate traffic and issues without changing routing', async () => {
+  const { screen, button, asked } = await mockTab();
+  screen.click(button('Filter handlers: Used'));
+  await screen.settle();
+  assert.ok(button('GET **/cart: Mock'));
+  assert.equal(screen.queryByRole('button', { name: 'native notes.list: Real' }), null);
+  screen.click(button('Filter handlers: Errors'));
+  await screen.settle();
+  assert.ok(screen.getByText('mocks/cart.ts:12: TypeError: x'));
+  assert.equal(screen.queryByText(/^No handler answered/), null);
+  screen.click(button('Filter handlers: Unhandled'));
+  await screen.settle();
+  assert.ok(screen.getByText(/^No handler answered/));
+  assert.equal(screen.queryByText('mocks/cart.ts:12: TypeError: x'), null);
+  assert.deepEqual(asked, []);
+});

@@ -562,7 +562,14 @@ function ActiveScenario({
 export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActions }) {
   const filter = useLocal('');
   const query = filter.value.trim().toLowerCase();
-  const matches = (row: MockRow) => row.key.toLowerCase().includes(query);
+  const scope = useLocal('All');
+  const filtering = !!query || scope.value !== 'All';
+  const issues = scope.value === 'Unhandled' || scope.value === 'Errors';
+  const matches = (row: MockRow) => row.key.toLowerCase().includes(query) && (
+    scope.value === 'All' || (scope.value === 'Used' && row.hits > 0) ||
+    (scope.value === 'Real' && row.selected === 'real') ||
+    (scope.value === 'Mocked' && row.selected === 'mock')
+  );
   const session = mock.session;
   // Stays when the session is gone: what failed may be why.
   const failure = mock.error && (
@@ -589,6 +596,17 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
   const busy = mock.pending !== null || session.changing;
   const disabled = busy || mock.stale || session.testRun || mock.phase !== 'ready';
   const empty = session.apps.length === 0;
+  const apps = filtering ? session.apps.map((app) => ({
+    ...app,
+    http: app.http.filter(matches),
+    native: app.native.filter(matches),
+    unhandled: !issues ? app.unhandled : scope.value === 'Errors' ? [] :
+      app.unhandled.filter((call) => `${call.method} ${call.url} ${call.key ?? ''}`.toLowerCase().includes(query)),
+    errors: !issues ? app.errors : scope.value === 'Unhandled' ? [] :
+      app.errors.filter((err) => `${err.key} ${err.message}`.toLowerCase().includes(query)),
+  })) : session.apps;
+  const functions = issues ? null : session.functions && filtering
+    ? { ...session.functions, rows: session.functions.rows?.filter(matches) } : session.functions;
   return (
     <view className="flex-1 flex-col overflow-hidden">
       <view className="flex-row flex-wrap items-center gap-2 px-3 py-1.5 bg-surface-raised border-b border-line shrink-0">
@@ -700,21 +718,31 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
               actions={actions}
             />
           )}
-          <view className="flex-row items-center gap-2 px-3 py-1.5 bg-surface border-b border-line shrink-0">
+          <view className="flex-row flex-wrap items-center gap-2 px-3 py-1.5 bg-surface border-b border-line shrink-0">
             <text className="text-xs font-semibold text-text">Handlers</text>
             <input
               aria-label="Filter handlers"
-              placeholder="Filter by method or key"
+              placeholder={issues ? "Filter issues" : "Filter by method or key"}
               value={filter.value}
               onChange={(value) => filter.set(value)}
               keys={{ Escape: () => filter.set('') }}
               className="flex-1 min-w-0 h-7 px-2 rounded-md bg-canvas border border-line text-xs text-text"
             />
+            <view className="flex-row items-center gap-0.5 bg-surface-sunken p-0.5 rounded-md border border-line">
+              {['All', 'Mocked', 'Real', 'Used', 'Unhandled', 'Errors'].map((name) => (
+                <button key={name} aria-label={`Filter handlers: ${name}`} aria-pressed={scope.value === name}
+                  onClick={() => scope.set(name)}
+                  className={cx('px-2 py-0.5 rounded', scope.value === name ? 'bg-surface' : 'hover:bg-neutral-soft')}>
+                  <text className={cx('text-xs font-medium', scope.value === name ? 'text-accent' : 'text-muted')}>{name}</text>
+                </button>
+              ))}
+            </view>
           </view>
           <scroll className="flex-1 bg-canvas">
-            {query && !session.apps.some((app) => app.http.some(matches) || app.native.some(matches)) &&
-              !session.functions?.rows?.some(matches) && (
-                <text className="px-3 py-2 text-xs text-muted">No matching handlers</text>
+            {filtering && !apps.some((app) => issues
+              ? app.unhandled.length || app.errors.length
+              : app.http.length || app.native.length) && !functions?.rows?.length && (
+                <text className="px-3 py-2 text-xs text-muted">{issues ? 'No matching issues' : 'No matching handlers'}</text>
               )}
             {empty && session.loadErrors.length === 0 && (
               <view className="flex-col gap-1 px-3 py-3 border-b border-line">
@@ -725,19 +753,19 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
                 </text>
               </view>
             )}
-            {session.apps.map((app) => (
+            {apps.map((app) => (
               <AppHandlers
                 key={app.appid}
-                app={query ? { ...app, http: app.http.filter(matches), native: app.native.filter(matches) } : app}
-                filtering={!!query}
+                app={app}
+                filtering={filtering}
                 named={session.apps.length > 1}
                 disabled={disabled}
                 actions={actions}
               />
             ))}
-            {session.functions && (
+            {functions && (
               <Functions
-                functions={query ? { ...session.functions, rows: session.functions.rows?.filter(matches) } : session.functions}
+                functions={functions}
                 disabled={disabled}
                 actions={actions}
               />
