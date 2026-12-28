@@ -66,9 +66,6 @@ pub(crate) struct BrowserTabState {
     pub(crate) discarded: bool,
     /// Website-data lifetime preserved when a discarded WebView is recreated.
     pub(crate) data_mode: WebViewDataMode,
-    /// The surface that waits for a callback URL and shows its web content in this tab. It
-    /// answers for every navigation, and the tab never becomes a product tab.
-    pub(crate) callback_surface: Option<Arc<str>>,
     /// When true this tab is hosted outside product browser chrome (e.g. a
     /// docked aside or URL surface). New-window requests (`target=_blank`,
     /// `window.open`) load in the same WebView instead of spawning a new
@@ -208,30 +205,17 @@ pub(crate) fn set_title_changed_handler(handler: TitleChangedHandler) {
 }
 
 fn records_browser_history(tab: &BrowserTabState) -> bool {
-    tab.data_mode != WebViewDataMode::Ephemeral && tab.callback_surface.is_none() && !tab.standalone
-}
-
-/// A sign-in's tab: a surface waits for its callback URL.
-pub(crate) fn tab_waits_for_callback(tab_id: &str) -> bool {
-    let state = lock_state();
-    let tab = state.tabs.get(tab_id);
-    tab.is_some_and(|tab| tab.callback_surface.is_some())
+    tab.data_mode != WebViewDataMode::Ephemeral && !tab.standalone
 }
 
 fn validate_reused_tab_policy(
     tab: &BrowserTabState,
     data_mode: WebViewDataMode,
     standalone: bool,
-    callback_surface: Option<&str>,
 ) -> Result<(), lingxia_error::Error> {
     if tab.data_mode != data_mode || tab.standalone != standalone {
         return Err(lingxia_error::Error::invalid_arg(
             "an existing browser tab cannot change data mode or standalone status".to_string(),
-        ));
-    }
-    if tab.callback_surface.as_deref() != callback_surface {
-        return Err(lingxia_error::Error::invalid_arg(
-            "a tab that waits for a callback URL belongs to one surface".to_string(),
         ));
     }
     Ok(())
@@ -343,14 +327,10 @@ fn declared_tabs() -> MutexGuard<'static, HashSet<String>> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether `tab_id` is a window main of its own: a main-area tab that no declared browser
-/// main holds and no flow (URL callback, ephemeral data, side panel) owns.
+/// A persistent main-area tab outside a declared browser main.
 fn is_window_main(tab_id: &str) -> bool {
     let own = lock_state().tabs.get(tab_id).is_some_and(|tab| {
-        !tab.standalone
-            && !tab.aside
-            && tab.callback_surface.is_none()
-            && tab.data_mode != WebViewDataMode::Ephemeral
+        !tab.standalone && !tab.aside && tab.data_mode != WebViewDataMode::Ephemeral
     });
     own && !declared_tabs().contains(tab_id)
 }
@@ -412,7 +392,6 @@ pub(crate) fn open_declared_main_tab(
         false,
         false,
         WebViewDataMode::ProfileDefault,
-        None,
     );
     match &opened {
         Ok(tab_id) => remove_window_main(tab_id),
@@ -664,7 +643,6 @@ fn tab_at_start(tab: &BrowserTabState) -> bool {
     let blank = |url: &Option<String>| url.as_deref().is_none_or(is_blank_url);
     !tab.standalone
         && !tab.aside
-        && tab.callback_surface.is_none()
         && !tab.error_document
         && blank(&tab.initial_url)
         && blank(&tab.pending_url)
@@ -820,8 +798,7 @@ pub fn browser_tab_failed_url(tab_id: &str) -> Option<String> {
 
 /// The browser tabs that can be behind a side-panel page opened at `url`,
 /// newest first: standalone or aside tabs (whichever the platform's side
-/// panel creates) whose initial URL is `url`. URL-callback tabs belong to
-/// their opener and never match.
+/// panel creates) whose initial URL is `url`.
 pub fn side_panel_tabs_for_url(url: &str) -> Vec<String> {
     let initial_url =
         lxapp::lingxia_surface::normalize_initial_url(&normalize_browser_target_url(url));
@@ -831,7 +808,6 @@ pub fn side_panel_tabs_for_url(url: &str) -> Vec<String> {
         .iter()
         .filter(|(_, tab)| {
             (tab.standalone || tab.aside)
-                && tab.callback_surface.is_none()
                 && tab.initial_url.as_deref() == Some(initial_url.as_str())
         })
         .map(|(tab_id, tab)| (tab.created_order, tab_id.clone()))
@@ -1272,10 +1248,8 @@ fn open_internal_browser_tab_with_scope(
     standalone: bool,
     aside: bool,
     data_mode: WebViewDataMode,
-    callback_surface: Option<&str>,
 ) -> Result<String, lingxia_error::Error> {
     let browser = ensure_browser_lxapp()?;
-    let callback_surface = callback_surface.map(Arc::<str>::from);
     let browser_session_id = browser.session_id();
 
     // Empty input means focus-only reuse.
@@ -1297,12 +1271,7 @@ fn open_internal_browser_tab_with_scope(
     {
         let mut state = lock_state();
         if let Some(existing) = state.tabs.get_mut(&tab_id) {
-            validate_reused_tab_policy(
-                existing,
-                data_mode,
-                standalone,
-                callback_surface.as_deref(),
-            )?;
+            validate_reused_tab_policy(existing, data_mode, standalone)?;
             if existing.session_id != session_id {
                 // The browser lxapp restarted. Its old WebView generation
                 // cannot satisfy a navigation for the new native session.
@@ -1339,7 +1308,6 @@ fn open_internal_browser_tab_with_scope(
                     can_go_forward: false,
                     discarded: false,
                     data_mode,
-                    callback_surface: callback_surface.clone(),
                     standalone,
                     aside,
                     owner_appid,
@@ -1354,15 +1322,7 @@ fn open_internal_browser_tab_with_scope(
 
     if is_new_tab {
         let token = create_token.expect("create_token must exist for new tab");
-        if let Err(e) = browser_create_webview(
-            &path,
-            session_id,
-            &tab_id,
-            token,
-            data_mode,
-            callback_surface.clone(),
-            None,
-        ) {
+        if let Err(e) = browser_create_webview(&path, session_id, &tab_id, token, data_mode, None) {
             lock_state().tabs.remove(&tab_id);
             return Err(e);
         }
@@ -1420,15 +1380,8 @@ fn open_internal_browser_tab_with_scope(
                     }
                 };
                 if let Some(token) = retry_token
-                    && let Err(e) = browser_create_webview(
-                        &path,
-                        session_id,
-                        &tab_id,
-                        token,
-                        data_mode,
-                        callback_surface.clone(),
-                        None,
-                    )
+                    && let Err(e) =
+                        browser_create_webview(&path, session_id, &tab_id, token, data_mode, None)
                 {
                     lock_state().tabs.remove(&tab_id);
                     return Err(e);
@@ -1459,7 +1412,6 @@ pub(crate) fn open_internal_browser_tab(
         false,
         false,
         WebViewDataMode::ProfileDefault,
-        None,
     )
 }
 
@@ -1471,7 +1423,6 @@ pub(crate) fn open_internal_browser_tab_for_owner(
     standalone: bool,
     aside: bool,
     data_mode: WebViewDataMode,
-    callback_surface: Option<&str>,
 ) -> Result<String, lingxia_error::Error> {
     let _owner = resolve_owner_lxapp(owner_appid, owner_session_id)?;
     if aside && tab_id.is_none() {
@@ -1503,7 +1454,6 @@ pub(crate) fn open_internal_browser_tab_for_owner(
         standalone,
         aside,
         data_mode,
-        callback_surface,
     )
 }
 
@@ -1536,7 +1486,7 @@ pub(crate) fn is_aside_tab(tab_id: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether `tab_id` is a product tab: not standalone, aside or a URL callback.
+/// Whether `tab_id` is a product tab: neither standalone nor aside.
 pub(crate) fn is_main_tab(tab_id: &str) -> bool {
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
@@ -1544,12 +1494,10 @@ pub(crate) fn is_main_tab(tab_id: &str) -> bool {
     lock_state()
         .tabs
         .get(&normalized)
-        .is_some_and(|tab| !tab.standalone && !tab.aside && tab.callback_surface.is_none())
+        .is_some_and(|tab| !tab.standalone && !tab.aside)
 }
 
-/// Whether `tab_id` is hosted outside product browser chrome. New-window
-/// requests from a URL-callback (login) tab go to the OS browser; other
-/// standalone tabs spawn a sibling aside rather than a main-area tab.
+/// Standalone tabs open new windows as sibling asides.
 pub(crate) fn is_standalone_tab(tab_id: &str) -> bool {
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
@@ -1562,18 +1510,16 @@ pub(crate) fn is_standalone_tab(tab_id: &str) -> bool {
 }
 
 /// Re-home a docked (standalone) tab as an ordinary main-browser tab and make
-/// it active. The tab keeps its id, WebView and history. URL-callback and
-/// ephemeral tabs stay docked: they belong to the flow that opened them.
+/// it active. The tab keeps its id, WebView and history. Ephemeral tabs stay docked.
 /// Whether [`promote_standalone_tab`] would accept `tab_id`.
 pub(crate) fn can_promote_standalone_tab(tab_id: &str) -> bool {
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
     };
-    lock_state().tabs.get(&normalized).is_some_and(|tab| {
-        tab.standalone
-            && tab.callback_surface.is_none()
-            && tab.data_mode != WebViewDataMode::Ephemeral
-    })
+    lock_state()
+        .tabs
+        .get(&normalized)
+        .is_some_and(|tab| tab.standalone && tab.data_mode != WebViewDataMode::Ephemeral)
 }
 
 pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::Error> {
@@ -1590,11 +1536,6 @@ pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::
                 "browser tab {normalized} is not docked"
             )));
         }
-        if tab.callback_surface.is_some() {
-            return Err(lingxia_error::Error::not_supported(
-                "a URL-callback tab cannot move into the main browser".to_string(),
-            ));
-        }
         if tab.data_mode == WebViewDataMode::Ephemeral {
             return Err(lingxia_error::Error::not_supported(
                 "an ephemeral tab cannot move into the main browser".to_string(),
@@ -1610,16 +1551,15 @@ pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::
 }
 
 /// Whether [`demote_tab_to_standalone`] would accept `tab_id`: a main-area
-/// tab that is not a URL-callback or ephemeral tab.
+/// tab that is not an ephemeral tab.
 pub(crate) fn can_demote_tab_to_standalone(tab_id: &str) -> bool {
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
     };
-    lock_state().tabs.get(&normalized).is_some_and(|tab| {
-        !tab.standalone
-            && tab.callback_surface.is_none()
-            && tab.data_mode != WebViewDataMode::Ephemeral
-    })
+    lock_state()
+        .tabs
+        .get(&normalized)
+        .is_some_and(|tab| !tab.standalone && tab.data_mode != WebViewDataMode::Ephemeral)
 }
 
 /// The inverse of [`promote_standalone_tab`]: hand a main-area tab to a
@@ -1643,9 +1583,9 @@ pub(crate) fn demote_tab_to_standalone(
                 "browser tab {normalized} is already docked"
             )));
         }
-        if tab.callback_surface.is_some() || tab.data_mode == WebViewDataMode::Ephemeral {
+        if tab.data_mode == WebViewDataMode::Ephemeral {
             return Err(lingxia_error::Error::not_supported(
-                "a URL-callback or ephemeral tab cannot move into the side panel".to_string(),
+                "an ephemeral tab cannot move into the side panel".to_string(),
             ));
         }
         tab.standalone = true;
@@ -1828,7 +1768,7 @@ pub(crate) fn replace_crashed_webview(
 ) {
     let path = browser_tab_path_for_runtime_id(tab_id);
     let crashed = browser_find_webview_for_generation(tab_id, &path, session_id, create_token);
-    let (token, data_mode, callback_surface) = {
+    let (token, data_mode) = {
         let mut state = lock_state();
         let Some(tab) = state
             .tabs
@@ -1839,24 +1779,12 @@ pub(crate) fn replace_crashed_webview(
         };
         tab.create_token = next_browser_create_token();
         tab.create_in_flight = true;
-        (
-            tab.create_token,
-            tab.data_mode,
-            tab.callback_surface.clone(),
-        )
+        (tab.create_token, tab.data_mode)
     };
     if let Some(webview) = crashed {
         browser_destroy_webview_if_matches(&webview);
     }
-    if let Err(error) = browser_create_webview(
-        &path,
-        session_id,
-        tab_id,
-        token,
-        data_mode,
-        callback_surface,
-        url,
-    ) {
+    if let Err(error) = browser_create_webview(&path, session_id, tab_id, token, data_mode, url) {
         lxapp::warn!("[InternalBrowser] No new view for crashed tab {tab_id}: {error}");
         if let Some(tab) = lock_state().tabs.get_mut(tab_id)
             && tab.create_token == token
@@ -1913,28 +1841,17 @@ pub(crate) fn reactivate_browser_tab(tab_id: &str) -> Result<(), lingxia_error::
             tab.discarded = false;
             tab.create_in_flight = true;
             // `pending_url` already holds the saved `current_url` from discard.
-            Some((
-                tab.session_id,
-                token,
-                tab.data_mode,
-                tab.callback_surface.clone(),
-            ))
+            Some((tab.session_id, token, tab.data_mode))
         } else {
             None
         }
     };
 
-    if let Some((session_id, token, data_mode, callback_surface)) = recreate {
+    if let Some((session_id, token, data_mode)) = recreate {
         let path = browser_tab_path_for_runtime_id(&normalized);
-        if let Err(error) = browser_create_webview(
-            &path,
-            session_id,
-            &normalized,
-            token,
-            data_mode,
-            callback_surface,
-            None,
-        ) {
+        if let Err(error) =
+            browser_create_webview(&path, session_id, &normalized, token, data_mode, None)
+        {
             if let Some(tab) = lock_state().tabs.get_mut(&normalized) {
                 tab.discarded = true;
                 tab.create_in_flight = false;
@@ -2043,7 +1960,6 @@ pub(crate) fn insert_blank_main_tab_for_test(tab_id: &str, session_id: u64) {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             standalone: false,
             aside: false,
             owner_appid: None,
@@ -2165,9 +2081,6 @@ mod tests {
         set(&|tab| tab.standalone = true);
         assert!(!at_start(&tab_id), "standalone");
         set(&|tab| tab.standalone = false);
-        set(&|tab| tab.callback_surface = Some("sign-in".into()));
-        assert!(!at_start(&tab_id), "a URL callback");
-        set(&|tab| tab.callback_surface = None);
         assert!(at_start(&tab_id));
         lock_state().tabs.remove(&tab_id);
     }
@@ -2381,7 +2294,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             standalone: false,
             aside: false,
             owner_appid: Some("owner".into()),
@@ -2409,7 +2321,7 @@ mod tests {
 
     #[test]
     fn side_panel_tabs_are_found_by_their_first_url_newest_first() {
-        let insert = |standalone: bool, aside: bool, url_callback: bool, url: &str| {
+        let insert = |standalone: bool, aside: bool, url: &str| {
             let tab_id = generate_tab_id();
             lock_state().tabs.insert(
                 tab_id.clone(),
@@ -2428,7 +2340,6 @@ mod tests {
                     can_go_forward: false,
                     discarded: false,
                     data_mode: WebViewDataMode::ProfileDefault,
-                    callback_surface: url_callback.then(|| "sign-in".into()),
                     standalone,
                     aside,
                     owner_appid: None,
@@ -2441,29 +2352,28 @@ mod tests {
             tab_id
         };
         let url = "https://side-panel.example/page";
-        // A product tab, a URL-callback tab and another URL never match.
-        let product = insert(false, false, false, url);
-        let callback = insert(true, false, true, url);
-        let other = insert(true, false, false, "https://elsewhere.example/");
+        // A product tab and another URL never match.
+        let product = insert(false, false, url);
+        let other = insert(true, false, "https://elsewhere.example/");
         assert!(side_panel_tabs_for_url(url).is_empty());
         // A standalone (macOS docked browser) or aside (Windows) tab does,
         // the newest when there are two.
-        let older = insert(true, false, false, url);
+        let older = insert(true, false, url);
         assert_eq!(side_panel_tabs_for_url(url), vec![older.clone()]);
-        let newer = insert(false, true, false, url);
+        let newer = insert(false, true, url);
         assert_eq!(
             side_panel_tabs_for_url(url),
             vec![newer.clone(), older.clone()]
         );
         let mut state = lock_state();
-        for tab_id in [product, callback, other, older, newer] {
+        for tab_id in [product, other, older, newer] {
             state.tabs.remove(&tab_id);
         }
     }
 
     #[test]
     fn only_product_tabs_are_main_tabs() {
-        let insert = |standalone: bool, aside: bool, url_callback: bool| {
+        let insert = |standalone: bool, aside: bool| {
             let tab_id = generate_tab_id();
             lock_state().tabs.insert(
                 tab_id.clone(),
@@ -2482,7 +2392,6 @@ mod tests {
                     can_go_forward: false,
                     discarded: false,
                     data_mode: WebViewDataMode::ProfileDefault,
-                    callback_surface: url_callback.then(|| "sign-in".into()),
                     standalone,
                     aside,
                     owner_appid: None,
@@ -2494,17 +2403,15 @@ mod tests {
             );
             tab_id
         };
-        let product = insert(false, false, false);
-        let standalone = insert(true, false, false);
-        let aside = insert(false, true, false);
-        let callback = insert(false, false, true);
+        let product = insert(false, false);
+        let standalone = insert(true, false);
+        let aside = insert(false, true);
         assert!(is_main_tab(&product));
         assert!(!is_main_tab(&standalone));
         assert!(!is_main_tab(&aside));
-        assert!(!is_main_tab(&callback));
         assert!(!is_main_tab("no-such-tab"));
         let mut state = lock_state();
-        for tab_id in [product, standalone, aside, callback] {
+        for tab_id in [product, standalone, aside] {
             state.tabs.remove(&tab_id);
         }
     }
@@ -2534,7 +2441,6 @@ mod tests {
                     can_go_forward: false,
                     discarded: false,
                     data_mode: WebViewDataMode::ProfileDefault,
-                    callback_surface: None,
                     standalone: false,
                     aside: false,
                     owner_appid: None,
@@ -2586,7 +2492,6 @@ mod tests {
                     can_go_forward: false,
                     discarded: false,
                     data_mode: WebViewDataMode::ProfileDefault,
-                    callback_surface: None,
                     standalone: false,
                     aside: false,
                     owner_appid: None,
@@ -2631,7 +2536,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             standalone: false,
             aside: false,
             owner_appid: None,
@@ -2699,7 +2603,6 @@ mod tests {
                 can_go_forward: false,
                 discarded: false,
                 data_mode: WebViewDataMode::ProfileDefault,
-                callback_surface: None,
                 standalone: false,
                 aside: false,
                 owner_appid: None,
@@ -2755,31 +2658,28 @@ mod tests {
             vec![("https://normal.test/".to_string(), "Normal".to_string())]
         );
 
-        let assert_private_policy =
-            |data_mode: WebViewDataMode, url_callback: bool, standalone: bool, suffix: &str| {
-                {
-                    let mut state = lock_state();
-                    let tab = state.tabs.get_mut(tab_id).unwrap();
-                    tab.data_mode = data_mode;
-                    tab.callback_surface = url_callback.then(|| "sign-in".into());
-                    tab.standalone = standalone;
-                }
-                let url = format!("https://auth.test/callback?code={suffix}");
-                notify_navigation_finished(tab_id, 1, 1, &url);
-                assert!(browser_update_tab_info_if_token_matches(
-                    tab_id,
-                    1,
-                    1,
-                    Some(&url),
-                    Some(&format!("Secret {suffix}"))
-                ));
-                assert_eq!(visits.lock().unwrap().len(), 2);
-                assert_eq!(titles.lock().unwrap().len(), 1);
-            };
+        let assert_private_policy = |data_mode: WebViewDataMode, standalone: bool, suffix: &str| {
+            {
+                let mut state = lock_state();
+                let tab = state.tabs.get_mut(tab_id).unwrap();
+                tab.data_mode = data_mode;
+                tab.standalone = standalone;
+            }
+            let url = format!("https://auth.test/callback?code={suffix}");
+            notify_navigation_finished(tab_id, 1, 1, &url);
+            assert!(browser_update_tab_info_if_token_matches(
+                tab_id,
+                1,
+                1,
+                Some(&url),
+                Some(&format!("Secret {suffix}"))
+            ));
+            assert_eq!(visits.lock().unwrap().len(), 2);
+            assert_eq!(titles.lock().unwrap().len(), 1);
+        };
 
-        assert_private_policy(WebViewDataMode::Ephemeral, false, false, "ephemeral");
-        assert_private_policy(WebViewDataMode::ProfileDefault, true, false, "callback");
-        assert_private_policy(WebViewDataMode::ProfileDefault, false, true, "standalone");
+        assert_private_policy(WebViewDataMode::Ephemeral, false, "ephemeral");
+        assert_private_policy(WebViewDataMode::ProfileDefault, true, "standalone");
 
         {
             let mut state = lock_state();
@@ -2818,7 +2718,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             standalone: false,
             aside: false,
             owner_appid: None,
@@ -2829,10 +2728,9 @@ mod tests {
         };
 
         let kept = WebViewDataMode::ProfileDefault;
-        assert!(validate_reused_tab_policy(&tab, kept, false, None).is_ok());
-        assert!(validate_reused_tab_policy(&tab, WebViewDataMode::Ephemeral, false, None).is_err());
-        assert!(validate_reused_tab_policy(&tab, kept, true, None).is_err());
-        assert!(validate_reused_tab_policy(&tab, kept, false, Some("sign-in")).is_err());
+        assert!(validate_reused_tab_policy(&tab, kept, false).is_ok());
+        assert!(validate_reused_tab_policy(&tab, WebViewDataMode::Ephemeral, false).is_err());
+        assert!(validate_reused_tab_policy(&tab, kept, true).is_err());
     }
 
     #[test]
@@ -2868,7 +2766,6 @@ mod tests {
                 can_go_forward: false,
                 discarded: false,
                 data_mode: WebViewDataMode::Ephemeral,
-                callback_surface: Some("sign-in".into()),
                 standalone: true,
                 aside: false,
                 owner_appid: Some("app.demo".to_string()),
@@ -2910,7 +2807,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             standalone,
             aside: false,
             owner_appid: None,
@@ -2962,9 +2858,8 @@ mod tests {
     fn promoting_a_docked_tab_makes_it_the_active_product_tab() {
         let _turn = active_tab_test_lock();
         let docked_tab_id = generate_tab_id();
-        let callback_tab_id = generate_tab_id();
         let ephemeral_tab_id = generate_tab_id();
-        let make_tab = |url_callback: bool, data_mode| BrowserTabState {
+        let make_tab = |data_mode| BrowserTabState {
             session_id: 7,
             created_order: next_browser_created_order(),
             create_token: 1,
@@ -2979,7 +2874,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode,
-            callback_surface: url_callback.then(|| "sign-in".into()),
             standalone: true,
             aside: false,
             owner_appid: Some("app.demo".to_string()),
@@ -2990,15 +2884,11 @@ mod tests {
         };
         lock_state().tabs.insert(
             docked_tab_id.clone(),
-            make_tab(false, WebViewDataMode::ProfileDefault),
-        );
-        lock_state().tabs.insert(
-            callback_tab_id.clone(),
-            make_tab(true, WebViewDataMode::ProfileDefault),
+            make_tab(WebViewDataMode::ProfileDefault),
         );
         lock_state().tabs.insert(
             ephemeral_tab_id.clone(),
-            make_tab(false, WebViewDataMode::Ephemeral),
+            make_tab(WebViewDataMode::Ephemeral),
         );
 
         promote_standalone_tab(&docked_tab_id).unwrap();
@@ -3016,13 +2906,10 @@ mod tests {
             Some("https://example.test/next".to_string())
         );
         assert!(promote_standalone_tab(&docked_tab_id).is_err());
-        assert!(promote_standalone_tab(&callback_tab_id).is_err());
-        assert!(is_standalone_tab(&callback_tab_id));
         assert!(promote_standalone_tab(&ephemeral_tab_id).is_err());
         assert!(is_standalone_tab(&ephemeral_tab_id));
 
         lock_state().tabs.remove(&docked_tab_id);
-        lock_state().tabs.remove(&callback_tab_id);
         lock_state().tabs.remove(&ephemeral_tab_id);
         lock_active_tab().take();
     }
@@ -3031,8 +2918,7 @@ mod tests {
     fn demoting_a_main_tab_docks_it_and_promoting_brings_it_back() {
         let _turn = active_tab_test_lock();
         let tab_id = generate_tab_id();
-        let callback_tab_id = generate_tab_id();
-        let make_tab = |url_callback: bool| BrowserTabState {
+        let make_tab = || BrowserTabState {
             session_id: 7,
             created_order: next_browser_created_order(),
             create_token: 1,
@@ -3047,7 +2933,6 @@ mod tests {
             can_go_forward: false,
             discarded: false,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: url_callback.then(|| "sign-in".into()),
             standalone: false,
             aside: false,
             owner_appid: None,
@@ -3056,28 +2941,21 @@ mod tests {
             start_focus: false,
             uncommitted_from: None,
         };
-        lock_state().tabs.insert(tab_id.clone(), make_tab(false));
-        lock_state()
-            .tabs
-            .insert(callback_tab_id.clone(), make_tab(true));
+        lock_state().tabs.insert(tab_id.clone(), make_tab());
         *lock_active_tab() = Some(tab_id.clone());
 
         assert!(can_demote_tab_to_standalone(&tab_id));
-        assert!(!can_demote_tab_to_standalone(&callback_tab_id));
         demote_tab_to_standalone(&tab_id, "app.shell", 4).unwrap();
 
         assert!(is_standalone_tab(&tab_id));
         assert_eq!(tab_owner_appid(&tab_id).as_deref(), Some("app.shell"));
         assert!(lock_active_tab().is_none());
         assert!(demote_tab_to_standalone(&tab_id, "app.shell", 4).is_err());
-        assert!(demote_tab_to_standalone(&callback_tab_id, "app.shell", 4).is_err());
-        assert!(!is_standalone_tab(&callback_tab_id));
 
         promote_standalone_tab(&tab_id).unwrap();
         assert!(!is_standalone_tab(&tab_id));
 
         lock_state().tabs.remove(&tab_id);
-        lock_state().tabs.remove(&callback_tab_id);
         lock_active_tab().take();
     }
 }

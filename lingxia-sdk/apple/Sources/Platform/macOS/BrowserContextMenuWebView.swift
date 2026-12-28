@@ -113,8 +113,7 @@ final class BrowserContextMenuWebView: InputReportingWebView {
         }
     }
 
-    /// A browser tab's menu starts with a download. A sign-in, the one tab that keeps nothing,
-    /// has none, and no address of it is looked up or logged.
+    /// Only persistent browser tabs look up download targets for the menu.
     var offersDownloads: Bool {
         currentPath?.hasPrefix("/tabs/") == true && configuration.websiteDataStore.isPersistent
     }

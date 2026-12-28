@@ -181,7 +181,6 @@ pub fn open_for_app(
         false,
         false,
         lingxia_webview::WebViewDataMode::ProfileDefault,
-        None,
     )
 }
 
@@ -200,32 +199,20 @@ pub fn open_aside_for_app(
         false,
         true,
         lingxia_webview::WebViewDataMode::ProfileDefault,
-        None,
     )
 }
 
 /// Open a standalone browser tab hosted outside the product browser chrome.
-/// This supports docked asides and URL surfaces. New-window requests load
-/// inline in the same WebView rather than spawning a main-area tab.
-/// `callback_surface` is the surface that waits for a callback URL in the tab:
-/// that surface then answers for every navigation.
+/// A new window from a docked tab opens in a sibling aside.
 pub fn open_standalone_for_app(
     appid: &str,
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
     data_mode: lingxia_webview::WebViewDataMode,
-    callback_surface: Option<&str>,
 ) -> Result<String, lingxia_error::Error> {
     tabs::open_internal_browser_tab_for_owner(
-        appid,
-        session_id,
-        url,
-        tab_id,
-        true,
-        false,
-        data_mode,
-        callback_surface,
+        appid, session_id, url, tab_id, true, false, data_mode,
     )
 }
 
@@ -241,7 +228,7 @@ pub fn tab_exists(tab_id: &str) -> bool {
     tabs::tab_exists(tab_id)
 }
 
-/// Whether `tab_id` is a product browser tab: not standalone, aside or a URL callback.
+/// Whether `tab_id` is a product browser tab: neither standalone nor aside.
 pub fn tab_is_main(tab_id: &str) -> bool {
     tabs::is_main_tab(tab_id)
 }
@@ -258,8 +245,7 @@ pub fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::Error> 
     tabs::promote_standalone_tab(tab_id)
 }
 
-/// Whether a docked tab may move into the main browser: URL-callback and
-/// ephemeral tabs belong to their opener.
+/// Whether a docked tab may move into the main browser. Ephemeral tabs belong to their opener.
 pub fn can_promote_standalone_tab(tab_id: &str) -> bool {
     tabs::can_promote_standalone_tab(tab_id)
 }
@@ -274,8 +260,7 @@ pub fn demote_tab_to_standalone(
     tabs::demote_tab_to_standalone(tab_id, owner_appid, owner_session_id)
 }
 
-/// Whether a main-area tab may move into the side panel: URL-callback and
-/// ephemeral tabs belong to their opener.
+/// Whether a main-area tab may move into the side panel. Ephemeral tabs belong to their opener.
 pub fn can_demote_tab_to_standalone(tab_id: &str) -> bool {
     tabs::can_demote_tab_to_standalone(tab_id)
 }

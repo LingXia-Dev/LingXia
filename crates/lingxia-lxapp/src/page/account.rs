@@ -6,7 +6,7 @@ use lingxia_webview::{NavigationEvent, NavigationId, WebView, WebViewStateChange
 
 use super::embedded_document::{EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError};
 use super::screen::{Command, DocumentSnapshot, Engine, FailedLoad, Screen};
-use super::web_document;
+use super::web_flow;
 
 pub type DocumentStateHandler = Arc<dyn Fn(DocumentSnapshot) + Send + Sync>;
 pub type DocumentLoadHandler = Arc<dyn Fn(String, String) + Send + Sync>;
@@ -28,7 +28,7 @@ pub(super) type PublicUrl = Box<dyn Fn(&str) -> String + Send + Sync>;
 
 pub(super) struct Account {
     screen: Mutex<Screen>,
-    /// `None` for a document native code owns: its page hears no address, no title and no detail.
+    /// `None` for a web flow: its page hears no address, no title and no detail.
     public_url: Option<PublicUrl>,
     on_state: Option<DocumentStateHandler>,
     on_load: Option<DocumentLoadHandler>,
@@ -160,7 +160,7 @@ impl Account {
 
     fn network(&self, message: String) -> EmbeddedSourceError {
         if self.is_secret() {
-            return web_document::load_failed();
+            return web_flow::load_failed();
         }
         EmbeddedSourceError {
             code: EmbeddedErrorCode::Network,
@@ -263,7 +263,7 @@ impl Account {
         });
     }
 
-    /// Native code that owns the document ended it.
+    /// The web flow has ended.
     pub(super) fn end(&self) {
         self.change(|screen, _| screen.end());
     }

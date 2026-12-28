@@ -42,7 +42,6 @@ impl NativeSurfaces for Platform {
             (request.interaction.dismiss == lingxia_surface::FloatDismiss::TapOutside).to_string(),
             request.interaction.modal.to_string(),
             request.ephemeral_web_data.to_string(),
-            request.url_callback.to_string(),
         ];
         let arg_refs = args.iter().map(String::as_str).collect::<Vec<_>>();
 

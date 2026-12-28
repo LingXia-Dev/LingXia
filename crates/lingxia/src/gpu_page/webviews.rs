@@ -13,7 +13,7 @@ use super::{Token, page_of};
 use lingxia_view::scene::webview::{
     WebViewCommand, WebViewFailure, WebViewInbound, WebViewMount, WebViewReport, WebViewStatus,
 };
-use lxapp::web_document::is_granted_source;
+use lxapp::web_flow::is_web_flow_source;
 use lxapp::{
     DocumentSnapshot, DocumentStatus, EmbeddedDocumentOptions, EmbeddedErrorCode,
     EmbeddedSourceError, OpenEmbeddedError, Reloaded,
@@ -142,7 +142,7 @@ impl PageWebViews {
             // other's history, cookies or late events.
             if let Some(entry) = self.entries.get(&mount.web_id)
                 && entry.src != mount.src
-                && (is_granted_source(&entry.src) || is_granted_source(&mount.src))
+                && (is_web_flow_source(&entry.src) || is_web_flow_source(&mount.src))
                 && let Some(old) = self.entries.remove(&mount.web_id)
             {
                 changes.removed.push(old.doc_id);
@@ -215,16 +215,15 @@ pub(crate) fn sync_webviews(
         actions,
     } = changes;
 
-    // Before anything queued: a document native code granted ends as it leaves, and goes to the
-    // first `<webview>` that names it.
+    // Mount order decides which view claims a web flow, even when actions are queued.
     if (!removed.is_empty() || !actions.is_empty())
         && let Some(page) = opened_on.or_else(|| page_of(token))
     {
         for doc_id in &removed {
-            page.release_web_document(doc_id);
+            page.release_web_flow(doc_id);
         }
         for action in &actions {
-            page.claim_web_document(&action.src, &action.doc_id);
+            page.claim_web_flow(&action.src, &action.doc_id);
         }
     }
 
@@ -667,7 +666,7 @@ pub(crate) fn clear_webviews(token: Token, ui_clear: Option<fn(Token)>) {
         page = views.page.or_else(|| page_of(token));
         if let Some(page) = &page {
             for entry in views.entries.values() {
-                page.release_web_document(&entry.doc_id);
+                page.release_web_flow(&entry.doc_id);
             }
         }
     }
@@ -854,14 +853,14 @@ mod tests {
 
     // One view would keep the history and cookies of what it showed before.
     #[test]
-    fn a_granted_document_shares_no_view_with_another_source() {
+    fn a_web_flow_shares_no_view_with_another_source() {
         let mut views = PageWebViews::default();
         let sources = [
             ("https://a.example/", true),
             ("https://b.example/", false),
-            ("lx-web-document:one", true),
-            ("lx-web-document:one", false),
-            ("lx-web-document:two", true),
+            ("lx-web-flow:one", true),
+            ("lx-web-flow:one", false),
+            ("lx-web-flow:two", true),
             ("https://a.example/", true),
         ];
         let mut shown = None;
@@ -935,8 +934,8 @@ mod tests {
         web_registry()
             .get_mut(&TOKEN)
             .unwrap()
-            .apply(&[mount("wv-1", "lx-web-document:one")]);
-        shown.report(done("lx-web-document:one"));
+            .apply(&[mount("wv-1", "lx-web-flow:one")]);
+        shown.report(done("lx-web-flow:one"));
         assert_eq!(TOLD.lock().unwrap().len(), 1);
         web_registry().remove(&TOKEN);
     }

@@ -27,7 +27,7 @@ pub enum SurfaceContent {
     Browser {
         initial_url: String,
         /// Ordinary browser asides reuse an existing matching initial URL.
-        /// Callback surfaces opt out to keep navigation and data isolated.
+        /// A live tab moved into the panel keeps its own identity.
         #[serde(
             default = "default_reuse_by_url",
             skip_serializing_if = "is_reuse_by_url"

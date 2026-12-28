@@ -16,7 +16,7 @@ Five ideas govern WebView creation, presentation, and teardown across every plat
    pages — all navigation, scheme, download, and new-window policy lives in **creator-supplied
    callbacks**. The only scheme the core reserves is `lx-apple` (the Apple bridge transport).
 2. **The security profile is the real boundary, not the platform engine.** Four profiles —
-   `AppPage`, `BrowserTab`, `Embedded`, and `WebDocument` — determine bridge installation, storage persistence,
+   `AppPage`, `BrowserTab`, `Embedded`, and `WebFlow` — determine bridge installation, storage persistence,
    downloads, dialogs, and navigation rules. Reason about a WebView by its profile, never by
    `WKWebView` vs Android `WebView` vs ArkWeb vs `WebView2`.
 3. **`PageInstance` is the unit of app lifecycle.** It wraps a page's view (a shared WebView
@@ -58,7 +58,7 @@ Profile capabilities live in one Rust rules table. Backends read its fields and 
 profile names; Android and Harmony receive the rules inside the create-options
 token and reject incomplete tokens so no platform keeps a stale copy.
 
-| Rule | `AppPage` | `BrowserTab` | `Embedded` | `WebDocument` |
+| Rule | `AppPage` | `BrowserTab` | `Embedded` | `WebFlow` |
 | --- | --- | --- | --- | --- |
 | LxApp bridge transport | Installed | **None** | **None** | **None** |
 | One-way `window.lingxia.postMessage` | No | No | **Yes** (main frame, `<= 64 KiB` JSON) | No |
@@ -69,24 +69,23 @@ token and reject incomplete tokens so no platform keeps a stale copy.
 | New window a script opens by itself | As above | As above; none in an ephemeral tab | As above | None: only right after a tap or key |
 | Downloads | Rejected at build time | Handed to creator's download flow | Cancelled; the creator's blocked-download callback gets the URL only | Cancelled; as `Embedded` |
 | JS `alert`/`confirm`/`prompt` | Answered without UI | Shown; after a fourth quick one none until the person reloads or enters an address | Answered without UI | Shown; after a fourth quick one none again |
-| JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the document's end until its view goes |
+| JS dialogs on Windows | As above | WebView2 draws its own: it names the site and goes with the view, but a fourth quick dialog and `beforeunload` still show | As above | As `BrowserTab`; stays open from the flow's end until its view goes |
 | An element fills the screen | No | Apple: yes, but not in an ephemeral tab | Fills its box; the creator hears it | No |
 | A server's user name and password, Apple | As its dialogs | Asked, named by the server; says when it is not the page's, or plain http; kept for the session | As its dialogs: the server's refusal shows | As `BrowserTab` |
 | "Leave this page?" (`beforeunload`) | Not asked | Asked on Windows only: Cancel would keep a page from ever being left, and WebKit has no public hook to ask | Not asked | As `BrowserTab` |
-| Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile; Android and Harmony ask the person first, by origin and question (`site_answer`). An ephemeral tab refuses camera and microphone, location as a `WebDocument`, and files where the engine asks | Not refused by the profile | Refused; WebKit does not ask the host for a location, and WebView2, and WebKit on iOS before 18.4, not for files |
+| Camera, microphone, location, file chooser | Not refused by the profile | Not refused by the profile; Android and Harmony ask the person first, by origin and question (`site_answer`). An ephemeral tab refuses camera and microphone, location as a `WebFlow`, and files where the engine asks | Not refused by the profile | Refused; WebKit does not ask the host for a location, and WebView2, and WebKit on iOS before 18.4, not for files |
 | Website data / DOM storage | Non-persistent; DOM storage off | Persistent, shared across tabs; DOM storage on | Non-persistent (ephemeral); DOM storage on | As `Embedded`; starts empty even in a shared store |
 | Proxy | Not applied | Applied (or creation fails) | Applied (or creation fails) | Applied (or creation fails) |
 | Document binding (Android/Harmony) | Bound on commit/finish | Proven visible commit only; no Android port | No port exists | No port exists |
-| Pinch zoom, a page over the whole window (Android) | Neither | Both; neither in a sign-in | A `<webview>` fills the window by its owner | Neither |
+| Pinch zoom, a page over the whole window (Android) | Neither | Both except in ephemeral tabs | A `<webview>` fills the window by its owner | Neither |
 
 Native logs keep only the scheme and host of a web address, and only the scheme for `file:`,
 `data:` and `blob:`. An lxapp's own page paths stay intact. For `lx://` and `lingxia://` files,
 omit only the query and fragment.
 
 Ephemeral means a store of the view's own, except where the engine has none. HarmonyOS keeps one
-incognito store for the whole app. There an ephemeral `BrowserTab` or `WebDocument` holds a sign-in,
-so `WebDocumentData.ets` clears the store before its first load, and again once its document has ended, its
-view is gone and no other sign-in is open. ArkWeb clears no service worker and no Cache Storage, so no view
+incognito store for the whole app. `WebFlowData.ets` clears it before the first load of a `WebFlow`
+or ephemeral `BrowserTab`, and again when the last such session ends and its view is gone. ArkWeb clears no service worker and no Cache Storage, so no view
 of that store has either, a page's `<webview>` included: a script takes both away before the site's own run, in every
 frame. A dedicated worker still reaches the caches. A view that is only hidden keeps its session. Android
 WebView before 119 has no profiles and uses the app's global store, which nobody clears: the app's
@@ -102,15 +101,16 @@ installed** on any backend (downstream admission in [`trusted-control-plane.md`]
 is not enough for untrusted documents).
 
 **WebView kinds**: **LxApp page** (`AppPage`, `PageInstance` delegate, full lifecycle); **Surface
-page target** (`AppPage`, isolated `PageInstance` in an overlay/window); **Surface URL target** (no
-Rust WebView; the platform surface presenter owns the view, gated by the lxapp's trusted domains, and
-its view asks `lxapp::url_surface_loads` for every navigation and new window, and where the platform draws
-JS dialogs itself, `url_surface_dialog_title` for each. One that waits for a callback URL takes no files and
-downloads nothing);
+page target** (`AppPage`, isolated `PageInstance` in an overlay/window); **Surface URL target** (a managed
+browser tab or a platform WebView that asks `lxapp::url_surface_loads` about navigation and
+`url_surface_dialog_title` about dialogs);
 **Browser tab** (`BrowserTab`, browser tab delegate, no app-page lifecycle; load failures render host HTML at
 `about:blank` tracked by delegate state so a user's `about:blank` is unaffected); and **Embedded
 `<webview>`** (`Embedded`, child tag with reserved `~child~` segment and no page instance id,
 admitting trusted `https://` hosts or single-file `lx://` and torn down with its owning page).
+`web_flow::embed` returns a `WebFlow` bound to a host or plugin GPU View page visit.
+`source()` supplies the single-use `lx-web-flow:` source for that page's `<webview>` (`WebFlow` profile).
+Only native code receives the callback URL through `wait()`.
 
 **What an embedded box shows** has one account in Rust (`page/screen.rs`), fed by the events below; the adapters only
 show or hide the view by it, and the View's `useWebView()` hears its snapshots in order. A failed or ended document is
@@ -145,12 +145,12 @@ views, but for an lxapp's pages, a site's service worker does not answer for its
 site that has a service worker of its own stays out of reach. Android asks `shouldOverrideUrlLoading` about no form, and
 about a frame only for a scheme that is not the web's; `shouldInterceptRequest` sees both, but no redirect, and of a
 frame only web addresses are looked at there. So inside a frame nobody notices a redirect to a web address, nor a form
-sent to an app's own scheme; a redirect to such a scheme is asked about. A granted document and native code's window go
-by this one rule (`UnaskedNavigations`, `judges_frames`); every other view leaves its frames to the engine.
+sent to an app's own scheme. A redirect to such a scheme is checked. Web flows use
+`UnaskedNavigations` and `judges_frames` to intercept callbacks in frames and forms.
 
 `failed` means that `reload()` is worth calling, but for a download. After a crash the native view is unusable on Android, so every
-platform opens a new one at the address the document was at. A document native code owns does not come back: a crash, or
-no web view to show it, ends it, and its box is `closed`. A new `src` on the same handle starts a new history.
+platform opens a new one at the address the document was at. A web flow ends on a crash or if
+view creation fails, leaving the box `closed`. A new `src` on the same handle starts a new history.
 
 ---
 
@@ -311,8 +311,7 @@ however late. Navigations the host asks for carry it in WebView2 too and never c
 WebKit says `linkActivated` of a script's `a.click()` as well, so with VoiceOver a script can open one app
 every 5 s. It says nothing of a button that goes there by script, so that button opens one app only once.
 
-A script opens no window by itself in a document that holds a sign-in (`scripted_windows`); one opened
-right after an act loads in the document's place, or goes to the system from a callback window.
+In a web flow, a script can open a new window only after an act (`scripted_windows`). It loads in place.
 
 ---
 

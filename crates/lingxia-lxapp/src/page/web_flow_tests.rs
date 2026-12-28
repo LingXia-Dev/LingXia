@@ -6,15 +6,15 @@ use lingxia_webview::{LoadError, LoadErrorKind, NavigationId};
 const START: &str = "https://id.example/authorize?marker=start";
 const CALLBACK: &str = "app-test://signed-in?code=marker-1";
 
-fn document() -> (Arc<GrantedDocument>, WebDocument) {
-    let (document, result) = GrantedDocument::for_page(
+fn flow() -> (Arc<EmbeddedFlow>, WebFlow) {
+    let (flow, result) = EmbeddedFlow::for_page(
         Weak::new(),
         "page",
         START.to_string(),
         CallbackUrl::parse("app-test://signed-in").unwrap(),
     );
-    let shown = Shown::InPage(Arc::clone(&document));
-    (document, WebDocument { shown, result })
+    let shown = Arc::clone(&flow);
+    (flow, WebFlow { shown, result })
 }
 
 fn main_frame(url: &str) -> NavigationRequest {
@@ -24,7 +24,7 @@ fn main_frame(url: &str) -> NavigationRequest {
 /// What the page is told, in order.
 type Heard = Arc<Mutex<Vec<String>>>;
 
-fn delegate(document: &Arc<GrantedDocument>) -> (GrantedDocumentDelegate, Heard) {
+fn delegate(flow: &Arc<EmbeddedFlow>) -> (EmbeddedFlowDelegate, Heard) {
     let heard = Heard::default();
     let state = heard.clone();
     let load = heard.clone();
@@ -46,16 +46,10 @@ fn delegate(document: &Arc<GrantedDocument>) -> (GrantedDocumentDelegate, Heard)
         listens: Some(Arc::new(|| true)),
         ..Default::default()
     };
-    let account = Account::new(
-        &document.source,
-        START,
-        None,
-        &mut options,
-        Default::default(),
-    );
-    document.tell(&account);
-    let delegate = GrantedDocumentDelegate {
-        document: Arc::clone(document),
+    let account = Account::new(&flow.source, START, None, &mut options, Default::default());
+    flow.tell(&account);
+    let delegate = EmbeddedFlowDelegate {
+        flow: Arc::clone(flow),
         account,
     };
     (delegate, heard)
@@ -86,15 +80,15 @@ fn failed(url: &str) -> NavigationEvent {
     }
 }
 
-fn taken(document: &mut WebDocument) -> Option<Outcome> {
-    document.result.try_recv().ok()
+fn taken(flow: &mut WebFlow) -> Option<Outcome> {
+    flow.result.try_recv().ok()
 }
 
 /// A provider that answers its callback twice (a refresh and a script) on one page: native hears
 /// it once and the page only that it is over, whichever of the three things that follow comes
 /// first.
 #[test]
-fn a_callback_ends_the_document_whatever_comes_next() {
+fn a_callback_ends_the_flow_whatever_comes_next() {
     for order in [
         ["took", "removed", "again"],
         ["took", "again", "removed"],
@@ -103,7 +97,7 @@ fn a_callback_ends_the_document_whatever_comes_next() {
         ["again", "took", "removed"],
         ["again", "removed", "took"],
     ] {
-        let (shown, mut web) = document();
+        let (shown, mut web) = flow();
         let (delegate, heard) = delegate(&shown);
         assert_eq!(
             shown.on_navigation(&main_frame(CALLBACK)),
@@ -114,7 +108,7 @@ fn a_callback_ends_the_document_whatever_comes_next() {
             match step {
                 "took" => result = Some(taken(&mut web)),
                 "removed" => {
-                    assert!(!shown.end(Err(WebDocumentEnd::Closed)));
+                    assert!(!shown.end(Err(WebFlowEnd::Closed)));
                 }
                 _ => {
                     for url in [CALLBACK, "https://id.example/again"] {
@@ -135,16 +129,16 @@ fn a_callback_ends_the_document_whatever_comes_next() {
 }
 
 #[test]
-fn a_document_ends_once_and_then_does_nothing() {
+fn a_flow_ends_once_and_then_does_nothing() {
     let native = NativeWebViewId::for_test(1);
-    let (shown, mut web) = document();
+    let (shown, mut web) = flow();
     let (crashing, heard) = delegate(&shown);
     crashing.on_web_content_process_terminated(native);
     crashing.on_web_content_process_terminated(native);
-    assert_eq!(taken(&mut web), Some(Err(WebDocumentEnd::Crashed)));
+    assert_eq!(taken(&mut web), Some(Err(WebFlowEnd::Crashed)));
     assert_eq!(*heard.lock().unwrap(), ["Closed still"]);
 
-    let (shown, web) = document();
+    let (shown, web) = flow();
     let (delegate, heard) = delegate(&shown);
     drop(web);
     delegate.on_web_content_process_terminated(native);
@@ -159,8 +153,8 @@ fn a_document_ends_once_and_then_does_nothing() {
 }
 
 #[test]
-fn a_page_that_comes_late_hears_that_the_document_is_over() {
-    let (shown, web) = document();
+fn a_page_that_comes_late_hears_that_the_flow_is_over() {
+    let (shown, web) = flow();
     drop(web);
     let (_delegate, heard) = delegate(&shown);
     assert_eq!(*heard.lock().unwrap(), ["Closed still"]);
@@ -175,12 +169,12 @@ fn a_first_load_without_a_document_has_failed_and_says_why() {
         (
             "bank-app://pay",
             "OpensApp",
-            "the document leads to another app",
+            "the web flow leads to another app",
         ),
         (download, "Download", "the address answered with a download"),
         ("http://another.example/", "Network", LOAD_FAILED),
     ] {
-        let (shown, _web) = document();
+        let (shown, _web) = flow();
         let (_delegate, heard) = delegate(&shown);
         if leads_to == download {
             shown.on_download_blocked(leads_to);
@@ -198,7 +192,7 @@ fn a_first_load_without_a_document_has_failed_and_says_why() {
 
 #[test]
 fn loading_a_failed_document_again_opens_it_again() {
-    let (shown, _web) = document();
+    let (shown, _web) = flow();
     let (delegate, _heard) = delegate(&shown);
     let lets_a_link_out = || shown.gate.admits(true, true).is_ok();
     assert!(lets_a_link_out());
@@ -215,8 +209,36 @@ fn loading_a_failed_document_again_opens_it_again() {
 }
 
 #[test]
-fn a_document_goes_to_any_secure_host_and_nowhere_else() {
-    let (shown, _web) = document();
+fn a_web_flow_shows_secure_pages_in_its_place() {
+    for url in [
+        "https://a.example/",
+        "http://127.0.0.1:9000/",
+        "http://[::1]/a",
+    ] {
+        assert_eq!(flow_step(url, true), Step::Load, "{url}");
+    }
+    for url in [
+        "http://a.example/",
+        "about:blank",
+        "javascript:x()",
+        "file:///a",
+        "lx://a",
+    ] {
+        assert_eq!(flow_step(url, true), Step::Cancel, "{url}");
+    }
+    for url in ["http://a.example/", "about:srcdoc", "data:text/html,x"] {
+        assert_eq!(flow_step(url, false), Step::Load, "{url}");
+    }
+    let link = "sample://open?token=1";
+    assert_eq!(flow_step(link, true), Step::Leave(link.to_string()));
+    for url in [link, "file:///a", "lx://a"] {
+        assert_eq!(flow_step(url, false), Step::Cancel, "{url}");
+    }
+}
+
+#[test]
+fn a_flow_goes_to_any_secure_host_and_nowhere_else() {
+    let (shown, _web) = flow();
     let goes = |url: &str| {
         let direct = shown.on_navigation(&main_frame(url)) == NavigationPolicy::Allow;
         let window = shown.on_new_window(url) == NewWindowPolicy::LoadInSelf;
@@ -252,7 +274,7 @@ fn a_document_goes_to_any_secure_host_and_nowhere_else() {
 #[test]
 fn a_page_hears_the_host_of_the_document_and_nothing_more() {
     const NEXT: &str = "https://id.example/password?marker=next";
-    let (shown, _web) = document();
+    let (shown, web) = flow();
     let (delegate, heard) = delegate(&shown);
     let location = |url: &str| WebViewStateChange::Location {
         url: url.to_string(),
@@ -279,22 +301,22 @@ fn a_page_hears_the_host_of_the_document_and_nothing_more() {
     );
     assert!(!shown.wait.is_over(), "a failed load is not the end");
 
-    let source = &shown.source;
-    assert!(is_granted_source(source) && !source.contains("example"));
+    let source = web.source();
+    assert!(is_web_flow_source(source) && !source.contains("example"));
 }
 
 #[test]
 fn an_author_who_passes_an_end_on_gives_a_code() {
     use lingxia_error::{Error, code};
     for (end, code, reason) in [
-        (WebDocumentEnd::Closed, code::ABORT, None),
+        (WebFlowEnd::Closed, code::ABORT, None),
         (
-            WebDocumentEnd::Crashed,
+            WebFlowEnd::Crashed,
             code::INVALID_STATE,
             Some("webviewCrashed"),
         ),
         (
-            WebDocumentEnd::Unavailable,
+            WebFlowEnd::Unavailable,
             code::NOT_SUPPORTED,
             Some("webviewUnsupported"),
         ),

@@ -1700,7 +1700,6 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
     session_id: jlong,
     url: JString<'a>,
     ephemeral_web_data: jboolean,
-    surface_id: JString<'a>,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         let appid = match appid.try_to_string(env) {
@@ -1708,10 +1707,6 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             Err(_) => return Ok(JString::null()),
         };
         let url = match url.try_to_string(env) {
-            Ok(value) => value.to_string(),
-            Err(_) => return Ok(JString::null()),
-        };
-        let surface_id = match surface_id.try_to_string(env) {
             Ok(value) => value.to_string(),
             Err(_) => return Ok(JString::null()),
         };
@@ -1724,7 +1719,6 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
             &url,
             None,
             ephemeral_web_data,
-            &surface_id,
         ) {
             Ok(tab_id) => tab_id,
             Err(error) => {
@@ -2272,21 +2266,6 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfacePersonActed<'a>(
     env.with_env(|env| -> Result<(), jni::errors::Error> {
         let surface_id: String = surface_id.try_to_string(env)?;
         lxapp::url_surface_person_acted(&surface_id, by_engine);
-        Ok(())
-    })
-    .resolve::<ThrowRuntimeExAndDefault>()
-}
-
-#[cfg(feature = "webview")]
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_lingxia_app_NativeApi_urlSurfaceCrashed<'a>(
-    mut env: EnvUnowned<'a>,
-    _class: JClass<'a>,
-    surface_id: JString<'a>,
-) {
-    env.with_env(|env| -> Result<(), jni::errors::Error> {
-        let surface_id: String = surface_id.try_to_string(env)?;
-        lxapp::url_surface_crashed(&surface_id);
         Ok(())
     })
     .resolve::<ThrowRuntimeExAndDefault>()

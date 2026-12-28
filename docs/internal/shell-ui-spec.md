@@ -284,7 +284,7 @@ slot). Triggers:
 - `lx.control.workspace.open({ app }, { placement: 'aside' })` or `lx.control.workspace.openDeclared(id, { placement: 'aside' })`.
 
 The stable root never moves; asking fails with `E_INVALID_STATE` (`rootSurfaceLocked`).
-URL-callback and ephemeral browser tabs belong to their opener and cannot be
+Ephemeral browser tabs belong to their opener and cannot be
 moved.
 
 ### 3.2 A reopen that names a role
@@ -477,7 +477,7 @@ The slot APIs also accept `lxapp` and `browser` as names of the side panel.
 Each tab has one menu, reached by its "···" button (space always reserved;
 shown on hover, always on a one-child header) and by right-click. In order:
 the content's identity header; **Open in Main Area** (§3.1; absent on
-URL-callback and ephemeral tabs); the content's own section (a URL tab's page
+ephemeral tabs); the content's own section (a URL tab's page
 actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 **Close**. Collapse and maximize are strip controls and stay out of the menu.
 
@@ -575,12 +575,11 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - Escape in a maximized aside's page, or in the shell, returns the aside to its
   dock; it never collapses it.
 - Escape that neither the page, a text field nor a dialog of the page took closes the front
-  float a tap outside would close. One with `dismiss: 'none'` stays, but for the window of a web
-  document native code owns, which it closes. A held key closes one.
+  float a tap outside would close. One with `dismiss: 'none'` stays. A held key closes one.
 - System Back and edge-swipe Back on a touch host act on the topmost region: an
   overlaid slot is dismissed whole (§9.2) before the main's stack pops. In a float they go to its
-  page: an open dialog, then a back handler or leave guard takes them, else the float closes. A
-  float that shows a web document closes at once. A cover asks only its page's back handler and
+  page. An open dialog, back handler or leave guard takes them, else the float closes.
+  A cover asks only its page's back handler and
   stays; Back then backgrounds the host, and the edge swipe of iOS does nothing.
 
 ### 5.7 Where each host puts the slots
@@ -1141,9 +1140,7 @@ notifications — are on `lx.host`, never on `lx.control`.
   admission (§4.3); a non-finite, negative or malformed size fails with
   `E_INVALID_ARG`, while too little room degrades instead of failing. On a touch host,
   a float is placed again from its original hints when its window changes size.
-- `interaction.closeButton` adds the standard circular close control. Over a web document native
-  code owns it lies in a strip of its own, 48 high, below the status bar and the notch; the float
-  keeps its size and the document gets the rest. Over anything else it lies on the content.
+- `interaction.closeButton` adds the standard circular close control over the content.
   On a touch host a plugin page's drawer that native code opens
   leaves 56 dp/pt beside it, measured on the narrower side of the screen. On iOS, which has no
   Back, so does every float of full height at a side that only a tap outside closes. A float

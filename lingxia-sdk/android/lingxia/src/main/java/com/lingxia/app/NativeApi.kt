@@ -309,10 +309,6 @@ internal object NativeApi {
     @JvmStatic
     external fun urlSurfacePersonActed(surfaceId: String, byEngine: Boolean)
 
-    /** The web content process behind the URL surface's own WebView is gone. */
-    @JvmStatic
-    external fun urlSurfaceCrashed(surfaceId: String)
-
     /**
      * Render the shared WebView load-error document for a failed URL.
      */
@@ -383,8 +379,7 @@ internal object NativeApi {
         appId: String,
         sessionId: Long,
         url: String,
-        ephemeralWebData: Boolean,
-        surfaceId: String
+        ephemeralWebData: Boolean
     ): String?
 
     /**

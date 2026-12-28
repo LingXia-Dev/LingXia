@@ -1,7 +1,7 @@
 use crate::PageLifecycleEvent;
 use crate::lifecycle::AppServiceEvent;
 use crate::lxapp::LxAppSessionStatus;
-use crate::page::runtime::{CloseReason, PageNamedBy};
+use crate::page::runtime::PageNamedBy;
 use crate::page::{LeaveReason, NavigationType, PageInstance};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
@@ -83,8 +83,6 @@ fn leave_pages(app: &LxApp) {
 /// The window's share of a close: its pages, its region and a sheet above it.
 fn release_lxapp_window(app: &Arc<LxApp>, reason: &str) {
     leave_pages(app);
-    // The session stays warm, and a sign-in in it would run on where nobody can see it.
-    app.close_callback_windows(CloseReason::AppClosed);
     let was_sheet = app.current_open_region() == Some(lxapp::LxAppOpenRegion::Sheet);
     app.clear_open_region();
     if was_sheet {

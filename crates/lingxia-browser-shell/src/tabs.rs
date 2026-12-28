@@ -36,7 +36,7 @@ struct ActiveTab {
     focus_token: Option<String>,
 }
 
-/// The current tab when it is a main tab: an aside or URL-callback tab can be current too.
+/// The current tab when it is a main tab: an aside tab can be current too.
 pub(crate) fn current_main_tab() -> Option<lingxia_browser::BrowserTabInfo> {
     lingxia_browser::current_tab().filter(|tab| lingxia_browser::tab_is_main(&tab.tab_id))
 }

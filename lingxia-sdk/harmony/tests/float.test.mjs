@@ -33,7 +33,7 @@ const { LxAppSurface, FloatSurfaceWindowManager: floats, surfaceLine, rect, size
 
 test('a clamped drawer regains its width after unfolding and keeps its page through a turn', async () => {
   assert.ok(LxAppSurface.present('drawer', 'app', '7', '0', 'web', 'page', '', '1',
-    '420', '', '', '1', '3', '2', 'false', 'true', 'false', 'false', 'false'));
+    '420', '', '', '1', '3', '2', 'false', 'true', 'false', 'false'));
   await new Promise(resolve => setImmediate(resolve));
   const layout = LxAppSurface.getActiveLayout();
   assert.ok(layout.frame.fullWidth && layout.frame.fullHeight);
@@ -53,7 +53,7 @@ test('a clamped drawer regains its width after unfolding and keeps its page thro
 
 test('a percentage sheet sits on the bottom and its exposed line follows the theme', () => {
   LxAppSurface.present('sheet', 'app', '7', '0', 'web2', 'page2', '', '1',
-    '', '', '1', '0.5', '1', '2', 'false', 'true', 'false', 'false', 'false');
+    '', '', '1', '0.5', '1', '2', 'false', 'true', 'false', 'false');
   LxAppSurface.resizeFloats(844, 390);
   const frame = LxAppSurface.getActiveLayout().frame;
   assert.deepEqual([frame.leftVp, frame.topVp, frame.widthVp, frame.heightVp], [0, 195, 844, 195]);

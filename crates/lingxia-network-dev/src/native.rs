@@ -50,7 +50,7 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
     }
     return { kind: 'failed', payload: "mock handler '" + key + "'" + mocks.threw(error) };
   };
-  const context = function (route, real, grant) {
+  const context = function (route, real, embed) {
     return Object.freeze({
       route: route,
       call: function (input) {
@@ -59,9 +59,9 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
           return result === undefined ? undefined : JSON.parse(result);
         });
       },
-      grantWebDocument: function (url, options) {
-        if (!grant) throw new TypeError("ctx.grantWebDocument: '" + route + "' answers at once, so no page can show a document for it");
-        return grant(url, options);
+      embedWebFlow: function (url, options) {
+        if (!embed) throw new TypeError("ctx.embedWebFlow: '" + route + "' answers at once, so no page can show a web flow for it");
+        return embed(url, options);
       },
       error: function (code, data, text) {
         const error = new Error(text === undefined ? String(code) : String(text));
@@ -82,12 +82,12 @@ const NATIVE_RUNNER: &str = r#"(function (mocks) {
     return value !== null && typeof value === 'object' && typeof value.next === 'function'
       && (typeof value[Symbol.asyncIterator] === 'function' || typeof value[Symbol.iterator] === 'function');
   };
-  const answer = function (key, route, input, sink, real, grant) {
+  const answer = function (key, route, input, sink, real, embed) {
     let found;
     try { found = handler(key); } catch (error) { sink('failed', error.missing || message(error)); return; }
     Promise.resolve().then(function () {
       const parsed = input === undefined ? undefined : JSON.parse(input);
-      return typeof found === 'function' ? found(parsed, context(route, real, grant)) : found;
+      return typeof found === 'function' ? found(parsed, context(route, real, embed)) : found;
     }).then(async function (value) {
       if (!isIterator(value)) { sink('json', text(value)); return; }
       while (true) {
@@ -134,13 +134,13 @@ pub(crate) fn install(ctx: &JSContext, mocks: JSValue) -> JSResult<()> {
     Ok(())
 }
 
-/// Grants the page a web document at a URL, by its options; the document's handle.
-pub type GrantWebDocument = fn(&JSContext, &PageVisit, JSValue, JSObject) -> JSResult<JSObject>;
+/// Embeds a web flow in the calling page and returns its handle.
+pub type EmbedWebFlow = fn(&JSContext, &PageVisit, JSValue, JSObject) -> JSResult<JSObject>;
 
 /// The hook lxapp calls for every native call of a dev build.
 pub struct NativeMocks {
-    /// `ctx.grantWebDocument`, for the page that calls the route.
-    pub grant_web_document: GrantWebDocument,
+    /// `ctx.embedWebFlow`, for the page that calls the route.
+    pub embed_web_flow: EmbedWebFlow,
 }
 
 /// What `sink` received.
@@ -277,7 +277,7 @@ impl NativeMockHook for NativeMocks {
         real: Option<Arc<dyn HostHandler>>,
     ) -> HostFuture<'static> {
         let route = route.to_string();
-        let grant = self.grant_web_document;
+        let embed = self.embed_web_flow;
         Box::pin(async move {
             let lxapp = invocation.lxapp();
             match decide(&lxapp.appid, &route, input.as_deref()) {
@@ -290,7 +290,7 @@ impl NativeMockHook for NativeMocks {
                     Err(lingxia_error::Error::not_found(detail))
                 }
                 NativeDecision::Select(MockDecision::Mock { key }) => {
-                    run(lxapp, key, route, invocation, input, cancel, real, grant).await
+                    run(lxapp, key, route, invocation, input, cancel, real, embed).await
                 }
             }
         })
@@ -340,12 +340,12 @@ impl NativeMockHook for NativeMocks {
     }
 }
 
-/// `ctx.grantWebDocument(url, options)`: `grant` for the page of `invocation`, if it has one.
+/// `ctx.embedWebFlow(url, options)`: `embed` for the page of `invocation`, if it has one.
 #[doc(hidden)]
-pub fn page_grants(
+pub fn page_embed(
     ctx: &JSContext,
     invocation: &HostInvocationContext,
-    grant: GrantWebDocument,
+    embed: EmbedWebFlow,
 ) -> JSResult<JSFunc> {
     let caller = PageVisit::__acquire(invocation);
     JSFunc::new(
@@ -354,7 +354,7 @@ pub fn page_grants(
             let page = caller.as_ref().map_err(|err| {
                 rong::HostError::new(err.static_code(), err.message().to_string())
             })?;
-            grant(&ctx, page, url, options)
+            embed(&ctx, page, url, options)
         },
     )
 }
@@ -369,7 +369,7 @@ async fn run(
     input: Option<String>,
     mut cancel: HostCancel,
     real: Option<Arc<dyn HostHandler>>,
-    grant: GrantWebDocument,
+    embed: EmbedWebFlow,
 ) -> lingxia_error::Result<HostOutput> {
     let (tx, mut rx) = mpsc::unbounded_channel::<Answer>();
     let listening = Arc::new(AtomicBool::new(true));
@@ -388,7 +388,7 @@ async fn run(
                     let _ = sink_tx.send(Answer::parse(&kind, payload));
                     listening.load(Ordering::SeqCst)
                 })?;
-                let grants = page_grants(&ctx, &invocation, grant)?;
+                let embeds = page_embed(&ctx, &invocation, embed)?;
                 let real = match real {
                     Some(real) => rong::IntoJSValue::into_js_value(
                         JSFunc::new(&ctx, move |input: Option<String>| {
@@ -411,7 +411,7 @@ async fn run(
                     ),
                     None => JSValue::null(&ctx),
                 };
-                answer.call::<_, ()>(None, (key, route, input, sink, real, grants))
+                answer.call::<_, ()>(None, (key, route, input, sink, real, embeds))
             })();
             if let Err(err) = started {
                 let _ = tx.send(Answer::Failed(format!("native mocks unavailable: {err}")));
@@ -487,7 +487,7 @@ mod tests {
                 }});
                 const heard = [];
                 const sink = (kind, payload) => {{ heard.push(`${{kind}} ${{payload}}`); return true; }};
-                const grant = (url, {{ callbackUrl }}) => ({{ source: "lxdoc:1", result: Promise.resolve(`${{callbackUrl}}?from=${{url}}`) }});
+                const embed = (url, {{ callbackUrl }}) => ({{ source: "lx-web-flow:1", result: Promise.resolve(`${{callbackUrl}}?from=${{url}}`) }});
                 {call}
                 return JSON.stringify(heard);
             }})()"#,
@@ -497,33 +497,33 @@ mod tests {
     }
 
     const SIGN_IN: &str = r#"async function* (_, ctx) {
-        const document = ctx.grantWebDocument("https://id.example/", { callbackUrl: "app://done" });
-        yield { source: document.source };
-        return { callback: await document.result };
+        const flow = ctx.embedWebFlow("https://id.example/", { callbackUrl: "app://done" });
+        yield { source: flow.source };
+        return { callback: await flow.result };
     }"#;
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_handler_gives_its_page_a_document_and_answers_with_its_end() {
-        let call = "runner.answer('k', 'account.signIn', undefined, sink, null, grant);
+    async fn a_handler_gives_its_page_a_web_flow_and_answers_with_its_end() {
+        let call = "runner.answer('k', 'account.signIn', undefined, sink, null, embed);
             for (let turn = 0; turn < 50 && heard.length < 2; turn++) await null;";
         let heard = tokio::task::LocalSet::new()
             .run_until(answers(SIGN_IN, call))
             .await;
         assert_eq!(
             heard,
-            r#"["event {\"source\":\"lxdoc:1\"}","return {\"callback\":\"app://done?from=https://id.example/\"}"]"#
+            r#"["event {\"source\":\"lx-web-flow:1\"}","return {\"callback\":\"app://done?from=https://id.example/\"}"]"#
         );
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_sync_route_has_no_document_to_give() {
-        let handler = "(_, ctx) => ctx.grantWebDocument('https://id.example/', {})";
+    async fn a_sync_route_cannot_embed_a_web_flow() {
+        let handler = "(_, ctx) => ctx.embedWebFlow('https://id.example/', {})";
         let call = "heard.push(runner.answerSync('k', 'account.now', undefined).payload);";
         let heard = tokio::task::LocalSet::new()
             .run_until(answers(handler, call))
             .await;
         assert!(
-            heard.contains("ctx.grantWebDocument: 'account.now' answers at once"),
+            heard.contains("ctx.embedWebFlow: 'account.now' answers at once"),
             "{heard}"
         );
     }

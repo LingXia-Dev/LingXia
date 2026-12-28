@@ -69,11 +69,10 @@ mod real {
             }
         };
         // What a page's `<webview>` shows for native code.
-        let document = WebViewBuilder::web_document(tag("document"))
+        let flow = WebViewBuilder::web_flow(tag("flow"))
             .delegate(Arc::new(Quiet))
             .on_navigation(judge())
             .create();
-        // What a sign-in window is.
         let tab = WebViewBuilder::browser_tab(tag("tab"))
             .data_mode(WebViewDataMode::Ephemeral)
             .delegate(Arc::new(Quiet))
@@ -89,7 +88,7 @@ mod real {
             })
             .on_navigation(judge())
             .create();
-        let document = ("document", ready(document));
+        let flow = ("flow", ready(flow));
         let tab = ("tab", ready(tab));
         #[cfg(all(target_os = "windows", feature = "webview-input"))]
         hidden_tab_input(&tab.1);
@@ -101,9 +100,9 @@ mod real {
         };
         let own_page = (false, "own-page", "lx://tab/start".to_string());
         let ways = [ways(false), ways(true)].concat();
-        let of_document = ways.iter().map(|way| (&document, way));
+        let of_flow = ways.iter().map(|way| (&flow, way));
         let of_tab = ways.iter().chain([&own_page]).map(|way| (&tab, way));
-        for ((view, shown), (own, way, start)) in of_document.chain(of_tab) {
+        for ((view, shown), (own, way, start)) in of_flow.chain(of_tab) {
             shown.load_url(start).unwrap();
             let url = asked.recv_timeout(PATIENCE);
             let url =
@@ -130,7 +129,7 @@ mod real {
 
         // On purpose, the very address that was refused.
         opened.store(true, Ordering::SeqCst);
-        for (nth, (view, shown)) in [&document, &tab].into_iter().enumerate() {
+        for (nth, (view, shown)) in [&flow, &tab].into_iter().enumerate() {
             shown
                 .load_url(&format!("{}?by=link", site.callback))
                 .unwrap();

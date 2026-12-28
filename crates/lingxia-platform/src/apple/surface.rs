@@ -59,7 +59,6 @@ impl NativeSurfaces for Platform {
             request.interaction.dismiss == lingxia_surface::FloatDismiss::TapOutside,
             request.interaction.modal,
             request.ephemeral_web_data,
-            request.url_callback,
             request.browser_tab_id.as_deref().unwrap_or_default(),
             request.chrome as i32,
         ) {

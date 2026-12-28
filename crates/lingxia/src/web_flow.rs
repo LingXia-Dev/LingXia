@@ -1,11 +1,12 @@
-//! Sign-in, payment or consent at an outside site, ended by a callback URL. In a page of yours:
-//! [`grant`], and the page places the `<webview>`. No page of yours, or only a WebView page:
-//! [`open`], and the framework draws the window.
+//! For sign-in, payment or consent, [`embed`] requires a GPU View page.
+//! For a WebView lxapp, open a plugin's GPU View page with `plugin_page::open`
+//! and pass its `.page()` to [`embed`].
 //!
-//! The URLs and the code stay here: neither the page nor a log ever holds one.
+//! Send only [`WebFlow::source`] to the page for its `<webview>`. Keep the URLs and
+//! authorization code in Rust.
 //!
 //! ```no_run
-//! use lingxia::web_document::{self, WebDocumentRequest};
+//! use lingxia::web_flow::{self, WebFlowRequest};
 //! # use std::sync::Arc;
 //! # struct Account;
 //! # impl lingxia::HostAddon for Account {}
@@ -31,17 +32,19 @@
 //!     progress: lingxia::Progress<SignInPage>,
 //! ) -> lingxia::Result<Profile> {
 //!     let flow = account.new_flow(); // `state` and PKCE stay here
-//!     let request = WebDocumentRequest::new(flow.authorize_url(), "my-app://signed-in");
-//!     let (source, web) = web_document::grant(&page, request)?;
-//!     progress.send(SignInPage { source })?;
+//!     let request = WebFlowRequest::new(flow.authorize_url(), "my-app://signed-in");
+//!     let web = web_flow::embed(&page, request)?;
+//!     progress.send(SignInPage {
+//!         source: web.source().to_owned(),
+//!     })?;
 //!     let callback = web.wait().await?;
 //!     account.finish(flow, &callback).await // checks `state`, exchanges the code
 //! }
 //! # fn main() {}
 //! ```
 //!
-//! The page's action hands its signal on, so that a cancel ends the document too. The event carries
-//! the `src` of its `<webview>`, the result the profile:
+//! Forward the action signal so cancellation ends the flow. The event supplies the
+//! `<webview>` source and the result supplies the profile.
 //!
 //! ```ts
 //! async *signIn(_: void, { signal }: ActionContext) {
@@ -49,4 +52,4 @@
 //! }
 //! ```
 
-pub use lxapp::web_document::{WebDocument, WebDocumentEnd, WebDocumentRequest, grant, open};
+pub use lxapp::web_flow::{WebFlow, WebFlowEnd, WebFlowRequest, embed};

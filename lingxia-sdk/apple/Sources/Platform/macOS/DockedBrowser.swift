@@ -8,8 +8,7 @@ import CLingXiaRustAPI
 /// more external-content tabs (https/file) behind a Chrome-style title tab strip
 /// — there is **no address input** (that is the only thing distinguishing the
 /// aside from the self/main browser). Tabs are opened only through the API
-/// (`lx.nav.go({ url }, { placement: 'aside' })`); ordinary tabs dedupe by URL, while
-/// callback tabs stay isolated. Each tab is a real
+/// (`lx.nav.go({ url }, { placement: 'aside' })`). Tabs deduplicate by URL and data mode. Each tab is a
 /// LingXia browser webview (created via the Rust browser path) so it takes
 /// native input and drives back/forward.
 ///
@@ -45,7 +44,6 @@ final class DockedBrowser: NSObject {
         let surfaceId: String
         let browserTabId: String
         let ephemeralWebData: Bool
-        let urlCallback: Bool
         var url: String
         var title: String = ""
         /// The resolved favicon; nil while the globe placeholder shows.
@@ -70,14 +68,12 @@ final class DockedBrowser: NSObject {
             surfaceId: String,
             browserTabId: String,
             url: String,
-            ephemeralWebData: Bool,
-            urlCallback: Bool
+            ephemeralWebData: Bool
         ) {
             self.surfaceId = surfaceId
             self.browserTabId = browserTabId
             self.url = url
             self.ephemeralWebData = ephemeralWebData
-            self.urlCallback = urlCallback
         }
         func invalidate() {
             urlObs?.invalidate(); backObs?.invalidate()
@@ -133,7 +129,6 @@ final class DockedBrowser: NSObject {
         url: String,
         adoptedBrowserTabId: String? = nil,
         ephemeralWebData: Bool,
-        urlCallback: Bool,
         onCloseTab: @escaping (String) -> Void,
         onCloseAside: @escaping () -> Void
     ) {
@@ -146,8 +141,7 @@ final class DockedBrowser: NSObject {
             surfaceId: surfaceId,
             url: url,
             adoptedBrowserTabId: adoptedBrowserTabId,
-            ephemeralWebData: ephemeralWebData,
-            urlCallback: urlCallback) else { return nil }
+            ephemeralWebData: ephemeralWebData) else { return nil }
         // First click inside the web area marks the active tab as interacted
         // (observe-only; the event passes through untouched).
         interactionMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
@@ -229,8 +223,7 @@ final class DockedBrowser: NSObject {
 
     // MARK: - Tab management
 
-    /// Add a tab for `url`, or focus an equivalent ordinary tab. Callback tabs
-    /// never deduplicate because each one owns an isolated navigation channel.
+    /// Add a tab for `url`, or focus an equivalent tab.
     /// Returns false only if the underlying browser tab could not be created.
     @discardableResult
     /// `adoptedBrowserTabId` is a live main-area tab moved in: it becomes
@@ -240,8 +233,7 @@ final class DockedBrowser: NSObject {
         surfaceId: String,
         url: String,
         adoptedBrowserTabId: String? = nil,
-        ephemeralWebData: Bool,
-        urlCallback: Bool
+        ephemeralWebData: Bool
     ) -> Bool {
         if torn { return false }
         if let adoptedBrowserTabId {
@@ -249,8 +241,7 @@ final class DockedBrowser: NSObject {
                 surfaceId: surfaceId,
                 browserTabId: adoptedBrowserTabId,
                 url: url,
-                ephemeralWebData: ephemeralWebData,
-                urlCallback: urlCallback)
+                ephemeralWebData: ephemeralWebData)
             tab.title = Self.shortTitle(for: url)
             tabs.append(tab)
             buildTabRow(tab)
@@ -258,9 +249,8 @@ final class DockedBrowser: NSObject {
             activate(surfaceId)
             return true
         }
-        if !urlCallback, let existing = tabs.first(where: {
-            !$0.urlCallback
-                && Self.sameURL($0.url, url)
+        if let existing = tabs.first(where: {
+            Self.sameURL($0.url, url)
                 && $0.ephemeralWebData == ephemeralWebData
         }) {
             activate(existing.surfaceId)
@@ -270,9 +260,8 @@ final class DockedBrowser: NSObject {
             owner.appId,
             owner.sessionId,
             url,
-            ephemeralWebData,
-            surfaceId) else {
-            LXLog.error("openStandaloneBrowserTab failed url=\(urlCallback ? "(a sign-in)" : LXLog.loggableURL(url))", category: "DockedBrowser")
+            ephemeralWebData) else {
+            LXLog.error("openStandaloneBrowserTab failed url=\(LXLog.loggableURL(url))", category: "DockedBrowser")
             return false
         }
         let browserTabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -281,8 +270,7 @@ final class DockedBrowser: NSObject {
             surfaceId: surfaceId,
             browserTabId: browserTabId,
             url: url,
-            ephemeralWebData: ephemeralWebData,
-            urlCallback: urlCallback)
+            ephemeralWebData: ephemeralWebData)
         tab.title = Self.shortTitle(for: url)
         tabs.append(tab)
         buildTabRow(tab)
@@ -326,7 +314,7 @@ final class DockedBrowser: NSObject {
     /// the browser tab id, or nil when the tab cannot leave the aside.
     func releaseTab(surfaceId: String) -> String? {
         guard let tab = tabs.first(where: { $0.surfaceId == surfaceId }),
-              !tab.urlCallback, !tab.ephemeralWebData else { return nil }
+              !tab.ephemeralWebData else { return nil }
         tab.released = true
         return tab.browserTabId
     }
@@ -335,10 +323,10 @@ final class DockedBrowser: NSObject {
     /// while the browser tab and its webview stay alive.
     func handOverTab(
         surfaceId: String
-    ) -> (browserTabId: String, url: String, ephemeralWebData: Bool, urlCallback: Bool)? {
+    ) -> (browserTabId: String, url: String, ephemeralWebData: Bool)? {
         guard let tab = tabs.first(where: { $0.surfaceId == surfaceId }) else { return nil }
         tab.released = true
-        let handed = (tab.browserTabId, tab.webView?.url?.absoluteString ?? tab.url, tab.ephemeralWebData, tab.urlCallback)
+        let handed = (tab.browserTabId, tab.webView?.url?.absoluteString ?? tab.url, tab.ephemeralWebData)
         removeTab(surfaceId: surfaceId)
         return handed
     }
@@ -683,8 +671,8 @@ final class DockedBrowser: NSObject {
         title.action = #selector(tabButtonClicked(_:))
         objc_setAssociatedObject(title, &AssociatedKeys.surfaceId, tab.surfaceId, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         // Dragging the chip onto the sidebar moves the page into the main
-        // browser. Callback and ephemeral tabs belong to their opener.
-        if !tab.urlCallback && !tab.ephemeralWebData {
+        // browser. Ephemeral tabs belong to their opener.
+        if !tab.ephemeralWebData {
             title.dragPayload = AsideTabDragPayload(kind: .browser, surfaceId: tab.surfaceId)
             title.dragImageSource = tab.row
         }
@@ -846,12 +834,12 @@ final class DockedBrowser: NSObject {
 
     /// The tab's menu: the page actions (bookmark, pin, copy link, open
     /// externally), the move into the main browser (what dropping the tab
-    /// on the sidebar does; callback and ephemeral tabs stay with their
+    /// on the sidebar does; ephemeral tabs stay with their
     /// opener), and Close. Collapse and Maximize stay out: they are slot
     /// controls, already on the bar.
     private func tabMenu(for tab: Tab) -> NSMenu {
         let menu = BrowserPageMenu.menu(for: pageMenuContext(for: tab))
-        if !tab.urlCallback && !tab.ephemeralWebData {
+        if !tab.ephemeralWebData {
             menu.addItem(.separator())
             let surfaceId = tab.surfaceId
             let openInMain = MenuActionItem(title: L10n.string("lx_aside_open_in_main")) {

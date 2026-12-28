@@ -16,7 +16,7 @@
  * });
  * ```
  */
-import type { GrantedWebDocument, NetworkRouteAnswer, WebDocumentOptions } from './automation/index.js';
+import type { WebFlow, NetworkRouteAnswer, WebFlowOptions } from './automation/index.js';
 import type { PluginLx } from './plugin.js';
 
 /**
@@ -83,16 +83,15 @@ export type NativeMockContext<R extends NativeRouteTypes = NativeRouteTypes> = {
   /** The real route, when a host registered it (call routes). */
   call(input?: R['input']): Promise<R['result']>;
   /**
-   * Grant the page that calls this route a web document at `url`, as the real route does for a
-   * sign-in: yield `source` for its `<webview>`, then await `result`. For stream routes: only they
-   * can hand `source` over and go on; a sync route throws a `TypeError`.
+   * Embed a web flow in the calling page. In a stream route, yield `source` for the page's
+   * `<webview>`, then await `result`. A sync route throws a `TypeError`.
    * @throws {E_INVALID_ARG} Not called through `page.native`, `callbackUrl` cannot end it, or `url`
    * is not `https:`. A dev session also takes `http:`, on Apple systems only to an IP address or a
    * local name.
    * @throws {E_INVALID_STATE} The page has ended.
    * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
    */
-  grantWebDocument(url: string | URL, options: WebDocumentOptions): GrantedWebDocument;
+  embedWebFlow(url: string | URL, options: WebFlowOptions): WebFlow;
   /** The route's own error, to throw: it reaches the caller as the route's would. */
   error<C extends R['error']['code']>(code: C, data?: NativeErrorData<R['error'], C>, message?: string): Error;
 };
@@ -119,7 +118,7 @@ type JsonValue = string | number | boolean | null | readonly unknown[] | { reado
 type AnyNativeMockContext = {
   route: string;
   call(input?: any): Promise<any>;
-  grantWebDocument(url: string | URL, options: WebDocumentOptions): GrantedWebDocument;
+  embedWebFlow(url: string | URL, options: WebFlowOptions): WebFlow;
   error(code: string, data?: any, message?: string): Error;
 };
 

@@ -12,7 +12,7 @@ mod visit;
 pub(crate) mod view_limits;
 mod view;
 #[cfg(feature = "webview")]
-pub mod web_document;
+pub mod web_flow;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
     GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
@@ -476,9 +476,9 @@ pub(crate) struct PageInstanceInner {
     #[cfg(feature = "webview")]
     embedded_documents:
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
-    /// Web documents native code granted this entry of the page.
+    /// Web flows embedded in this entry of the page.
     #[cfg(feature = "webview")]
-    web_documents: Mutex<web_document::GrantedDocuments>,
+    web_flows: Mutex<web_flow::PageFlows>,
     /// Counts the entries of this page that ended, so that a [`PageVisit`] names only its own.
     ended_entries: AtomicU64,
     /// The attached GPU View holds a module instance no connection has used yet.
@@ -876,7 +876,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             #[cfg(feature = "webview")]
-            web_documents: Mutex::default(),
+            web_flows: Mutex::default(),
             ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
@@ -944,7 +944,7 @@ impl PageInstance {
             #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             #[cfg(feature = "webview")]
-            web_documents: Mutex::default(),
+            web_flows: Mutex::default(),
             ended_entries: AtomicU64::new(0),
             gpu_module_fresh: AtomicBool::new(false),
             dev_theme: Mutex::new(None),
@@ -1478,11 +1478,11 @@ impl PageInstance {
     }
 
     /// A cold restart replaces Logic under a page that stays where it is: the same visit of it, so
-    /// a [`PageVisit`] stays good, while the documents it was granted end with what it showed.
+    /// a [`PageVisit`] stays good, while its web flows end.
     pub(crate) fn prepare_for_cold_restart(&self) {
         self.cancel_bridge_work();
         #[cfg(feature = "webview")]
-        self.end_web_documents(|| {});
+        self.end_web_flows(|| {});
         if let Ok(mut state) = self.inner.state.lock() {
             Self::reset_for_cold_restart(&mut state);
         }

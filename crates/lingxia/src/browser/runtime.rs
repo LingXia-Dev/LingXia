@@ -352,15 +352,13 @@ pub(crate) fn tab_exists(tab_id: &str) -> bool {
 }
 
 /// Open a browser tab hosted outside product browser chrome, such as a docked
-/// aside or URL surface. New-window requests load inline in the same WebView.
-/// `surface_id` is the surface that shows the tab.
+/// aside or URL surface.
 pub(crate) fn open_standalone_for_app(
     appid: &str,
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
     ephemeral_web_data: bool,
-    surface_id: &str,
 ) -> Result<String, lingxia_error::Error> {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::open_standalone_for_app(
@@ -373,18 +371,10 @@ pub(crate) fn open_standalone_for_app(
         } else {
             lingxia_webview::WebViewDataMode::ProfileDefault
         },
-        lxapp::url_surface_waits(surface_id).then_some(surface_id),
     );
     #[cfg(not(feature = "browser-runtime"))]
     {
-        let _ = (
-            appid,
-            session_id,
-            url,
-            tab_id,
-            ephemeral_web_data,
-            surface_id,
-        );
+        let _ = (appid, session_id, url, tab_id, ephemeral_web_data);
         unavailable()
     }
 }

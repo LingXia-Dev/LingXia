@@ -17,7 +17,7 @@ import com.lingxia.app.NativeApi
 import java.util.WeakHashMap
 
 /**
- * Touch-through dev mark. Auth sheets and guest lxapps are views in the
+ * Touch-through dev mark. Guest lxapps are views in the
  * current activity, so a chip inside the page paints underneath the next one
  * added. This is its own sub-window, above those, and it does not take
  * touches. A new activity gets its own; the previous one hides with its parent.

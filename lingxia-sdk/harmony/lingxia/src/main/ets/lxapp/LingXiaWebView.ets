@@ -33,7 +33,7 @@ import {
 } from './WebViewBridge';
 import { ProfileRules } from './WebViewCore';
 import { PersonActs } from './PersonActs';
-import { incognitoScripts, leaveWebDocument } from './WebDocumentData';
+import { incognitoScripts, leaveWebFlow } from './WebFlowData';
 import { admitWebViewDialog, WebJsDialogHost, WebJsDialogs } from './WebJsDialogs';
 import { hasPaintedDocument } from './WebGround';
 import { grantLocation, webViewAnswers, WebCapture, WebPermissions } from './WebPermissions';
@@ -260,7 +260,7 @@ export struct LingXiaWebView {
     WebViewManager.clearJsDialogDismisser(this.webTag, this.dismissJsDialogs);
     this.dismissJsDialogs();
     this.cleanupEmbedManager();
-    leaveWebDocument(this.controller);
+    leaveWebFlow(this.controller);
   }
 
   build() {

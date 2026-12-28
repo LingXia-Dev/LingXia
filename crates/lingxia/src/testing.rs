@@ -19,7 +19,7 @@ use std::any::Any;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::task::{Context, Poll};
 use tokio::sync::{mpsc, oneshot};
 
@@ -60,8 +60,6 @@ pub struct TestHost {
     addons: Vec<Arc<dyn Any + Send + Sync>>,
     class: AppSessionClass,
     permissions: Option<LxAppPermissions>,
-    /// Why the last call that failed did.
-    failed: Mutex<Option<String>>,
 }
 
 impl TestHost {
@@ -86,7 +84,6 @@ impl TestHost {
             addons,
             class,
             permissions,
-            failed: Mutex::default(),
         }
     }
 
@@ -125,28 +122,6 @@ impl TestHost {
         }
     }
 
-    /// The document a route shows with [`web_document::open`](crate::web_document::open), once it
-    /// is open. Let the route run meanwhile, as with `tokio::join!`. Panics after ten seconds.
-    #[cfg(feature = "webview")]
-    pub async fn web_document(&self) -> TestWebDocument {
-        let app = self.lxapp();
-        let opened = async {
-            loop {
-                if let Some(document) = lxapp::web_document::TestDocument::in_window(&app) {
-                    return TestWebDocument(document);
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            }
-        };
-        tokio::time::timeout(std::time::Duration::from_secs(10), opened)
-            .await
-            .unwrap_or_else(|_| {
-                let failed = self.failed.lock().unwrap().take();
-                let why = failed.unwrap_or_else(|| "no `call` failed either".into());
-                panic!("no route opened a web document: {why}")
-            })
-    }
-
     /// Calls a route and decodes its result. An unknown route, one this session's class may
     /// not call, and a route's own error all arrive as the error.
     pub async fn call<T: DeserializeOwned>(
@@ -158,19 +133,6 @@ impl TestHost {
     }
 
     async fn call_from<T: DeserializeOwned>(
-        &self,
-        page: Option<&PageInstance>,
-        route: &str,
-        input: impl Serialize,
-    ) -> crate::Result<T> {
-        let answer = self.answer_from(page, route, input).await;
-        if let Err(err) = &answer {
-            *self.failed.lock().unwrap() = Some(format!("'{route}' failed with {err}"));
-        }
-        answer
-    }
-
-    async fn answer_from<T: DeserializeOwned>(
         &self,
         page: Option<&PageInstance>,
         route: &str,
@@ -297,14 +259,13 @@ impl TestHost {
     }
 }
 
-/// One visit of a page, from [`TestHost::page`]. Dropping it leaves the page, which ends every web
-/// document it was granted.
+/// One visit of a page, from [`TestHost::page`]. Dropping it leaves the page, ending its web flows.
 ///
 /// ```ignore
 /// let page = host.page();
 /// let mut sign_in = page.stream::<SignInPage, Profile>("account.signIn", ());
 /// let source = sign_in.next().await.unwrap()?.source;
-/// page.web_document(&source).finish("my-app://signed-in?code=c&state=s");
+/// page.web_flow(&source).finish("my-app://signed-in?code=c&state=s");
 /// let profile = sign_in.result().await?;
 /// ```
 pub struct TestPage<'a> {
@@ -351,13 +312,13 @@ impl TestPage<'_> {
         self.host.stream_from(Some(&self.page), route, input)
     }
 
-    /// The document a route granted this page as `source`, as if a `<webview>` showed it. Panics,
-    /// with the reason, if this page may not show it: never granted here, or already over.
+    /// The web flow a route sent this page as `source`, as if a `<webview>` showed it. Panics,
+    /// with the reason, if this page may not show it: never embedded here, or already over.
     #[cfg(feature = "webview")]
     #[track_caller]
-    pub fn web_document(&self, source: &str) -> TestWebDocument {
-        match lxapp::web_document::TestDocument::show(&self.page, source) {
-            Ok(document) => TestWebDocument(document),
+    pub fn web_flow(&self, source: &str) -> TestWebFlow {
+        match lxapp::web_flow::TestWebFlow::show(&self.page, source) {
+            Ok(flow) => TestWebFlow(flow),
             Err(refused) => panic!("{refused}"),
         }
     }
@@ -369,14 +330,13 @@ impl Drop for TestPage<'_> {
     }
 }
 
-/// A web document on a page, from [`TestPage::web_document`], or in a window, from
-/// [`TestHost::web_document`]: the test plays its outcome.
+/// Play the outcome of a web flow from [`TestPage::web_flow`].
 #[cfg(feature = "webview")]
-pub struct TestWebDocument(lxapp::web_document::TestDocument);
+pub struct TestWebFlow(lxapp::web_flow::TestWebFlow);
 
 #[cfg(feature = "webview")]
-impl TestWebDocument {
-    /// The site goes to `callback`, which [`WebDocument::wait`](crate::web_document::WebDocument::wait)
+impl TestWebFlow {
+    /// The site goes to `callback`, which [`WebFlow::wait`](crate::web_flow::WebFlow::wait)
     /// returns. Panics if it is no address of the request's `callback_url`.
     #[track_caller]
     pub fn finish(self, callback: &str) {
@@ -386,7 +346,7 @@ impl TestWebDocument {
         );
     }
 
-    /// The page takes its `<webview>` away, or the person closes the window.
+    /// The page takes its `<webview>` away.
     pub fn close(self) {
         self.0.close();
     }

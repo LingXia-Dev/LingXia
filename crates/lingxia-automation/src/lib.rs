@@ -391,7 +391,7 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<page_events::JSPageEventDriver>()?;
     ctx.register_hidden_class::<plugin::JSPluginDriver>()?;
     ctx.register_hidden_class::<plugin::JSNativePluginPageHandle>()?;
-    ctx.register_hidden_class::<plugin::JSWebDocument>()?;
+    ctx.register_hidden_class::<plugin::JSWebFlow>()?;
     ctx.register_hidden_class::<terminal::JSTerminalDriver>()?;
     #[cfg(feature = "desktop")]
     {
@@ -445,7 +445,7 @@ pub fn register_automation_runtime() {
     // Every native call then passes the lxapp's mocks before its host route.
     #[cfg(feature = "runtime")]
     lxapp::host::register_native_mock_hook(Box::new(network::NativeMocks {
-        grant_web_document: plugin::grant_to,
+        embed_web_flow: plugin::embed_from_js,
     }));
     // And every GPU page `fetch` of an http(s) URL its routes and mocks, before the HTTP store.
     #[cfg(feature = "runtime")]

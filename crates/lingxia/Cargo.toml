@@ -228,7 +228,7 @@ name = "plugin_page_over_link"
 required-features = ["testing", "standard", "webview", "automation", "devtool"]
 
 [[test]]
-name = "web_document_window"
+name = "web_flow"
 required-features = ["testing", "standard", "webview"]
 
 [dev-dependencies]

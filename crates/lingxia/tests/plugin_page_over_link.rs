@@ -546,6 +546,57 @@ async fn control_logic_can_navigate_without_ever_opening_home() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_url_float_opens_another_app_only_while_on_screen() {
+    use lingxia_platform::fake::Call;
+    use lingxia_platform::traits::links::OpenUrlTarget;
+
+    let phone = starts("").await;
+    opens(HOME);
+    let home = app(HOME);
+    home.set_active_main();
+    let platform = phone.store.platform();
+    let opened = || platform.calls_to("open_url");
+    let before = opened().len();
+    let go = r#"lx.nav.go({ url: "https://example.com/help" }).then(() => true)"#;
+    home.eval_logic(go.into()).await.unwrap();
+
+    // The host presents the in-app URL as a float.
+    let calls = opened();
+    let [Call::OpenUrl { url, target }] = &calls[before..] else {
+        panic!("expected one in-app URL");
+    };
+    assert_eq!(*target, OpenUrlTarget::SelfTarget);
+    let target = lxapp::PageSurfaceTarget::Url(url.clone());
+    let float = home
+        .open_surface(lxapp::PageSurfaceRequest::new("help", target))
+        .unwrap();
+    assert_eq!(float.role, lxapp::SurfaceRole::Float);
+    let loads = |url| lxapp::url_surface_loads(&float.id, url, true, false);
+    assert!(loads(url));
+
+    opens(LINKED);
+    app(LINKED).set_active_main();
+    assert!(loads("https://example.com/next"));
+    assert!(!loads("example-app://hidden"));
+    assert_eq!(opened(), calls);
+
+    home.set_active_main();
+    assert!(!loads("example-app://visible"));
+    until("the visible float opens the app", async || {
+        (opened().len() > calls.len()).then_some(())
+    })
+    .await;
+    assert_eq!(
+        &opened()[calls.len()..],
+        &[Call::OpenUrl {
+            url: "example-app://visible".into(),
+            target: OpenUrlTarget::External,
+        }]
+    );
+    home.close_surface(&float.id, "programmatic").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_declaration_and_a_url_each_wait_for_the_start_page() {
     for (target, method) in [
         ("{ declared: 'tools' }", "ensure_managed_surface_provider"),

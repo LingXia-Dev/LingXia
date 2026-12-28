@@ -507,13 +507,12 @@ extension NSWindow {
     }
 
     /// Escape that nothing in this window took closes the float in front, when a press beside it
-    /// would or native code owns the document in it. A key held down closes one float, not the
-    /// next as well.
+    /// would. A held key closes only one float.
     @discardableResult
     func closeFrontFloat(_ event: NSEvent? = NSApplication.shared.currentEvent) -> Bool {
         if let event, event.type == .keyDown, event.isARepeat { return false }
         let front = (self as? LxAppWindow)?.front ?? self
-        guard let float = front as? PopupWindow, let close = float.dismiss ?? float.closeDocument
+        guard let float = front as? PopupWindow, let close = float.dismiss
         else { return false }
         close()
         return true

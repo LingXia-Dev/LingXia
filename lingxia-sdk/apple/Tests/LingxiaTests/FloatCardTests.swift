@@ -25,21 +25,9 @@ final class FloatCardTests: XCTestCase {
         }
     }
 
-    func testADocumentStartsUnderTheStripAlsoAfterAResize() {
-        let card = FloatCard(
-            appId: "float-card", surfaceId: "card", frame: NSRect(x: 0, y: 0, width: 300, height: 200), cornerRadius: 12,
-            strip: DocumentStrip.height)
-        XCTAssertEqual(card.content.frame, NSRect(x: 0, y: 0, width: 300, height: 152))
-        card.setFrameSize(NSSize(width: 400, height: 600))
-        XCTAssertEqual(card.content.frame, NSRect(x: 0, y: 0, width: 400, height: 552))
-        XCTAssertEqual(card.closeButtonMargin, 8)
-        XCTAssertEqual(card.closeButtonMargin + DocumentStrip.button + 8, DocumentStrip.height)
-    }
-
-    func testAnyOtherPageFillsItsCard() {
+    func testAPageFillsItsCard() {
         let card = card("float-card")
         XCTAssertEqual(card.content.frame, card.bounds)
-        XCTAssertEqual(card.closeButtonMargin, 12)
     }
 
     private func brightness(_ card: FloatCard) throws -> CGFloat {
@@ -141,30 +129,7 @@ final class FloatCardTests: XCTestCase {
         XCTAssertNotEqual(element.accessibilityLabel(), "lx_common_close", "the SDK has the word")
     }
 
-    /// WebKit makes the origin and the frame itself: these are empty, and never freed, which it forbids.
-    private func unread<T: NSObject>(_ type: T.Type) throws -> T {
-        let object = try XCTUnwrap(class_createInstance(type, 0) as? T)
-        _ = Unmanaged.passRetained(object)
-        return object
-    }
-
-    @MainActor private final class Answer { var value: WKPermissionDecision? }
-
-    func testASignInWindowGetsNoCameraAndNoMicrophone() throws {
-        let url = try XCTUnwrap(URL(string: "https://id.example/"))
-        let delegate: WKUIDelegate = LxAppSurface.WebNavigationDelegate(surfaceId: "sign-in", initialURL: url)
-        let (origin, frame) = (try unread(WKSecurityOrigin.self), try unread(WKFrameInfo.self))
-        for type in [WKMediaCaptureType.camera, .microphone, .cameraAndMicrophone] {
-            let answer = Answer()
-            let asks: Void? = delegate.webView?(
-                WKWebView(), requestMediaCapturePermissionFor: origin, initiatedByFrame: frame,
-                type: type, decisionHandler: { answer.value = $0 })
-            XCTAssertNotNil(asks)
-            XCTAssertEqual(answer.value, .deny)
-        }
-    }
-
-    func testOnlyASignInsMenuHasNoDownload() throws {
+    func testOnlyPersistentTabMenusOfferDownloads() throws {
         let click = try XCTUnwrap(NSEvent.mouseEvent(
             with: .rightMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
             context: nil, eventNumber: 0, clickCount: 1, pressure: 1))

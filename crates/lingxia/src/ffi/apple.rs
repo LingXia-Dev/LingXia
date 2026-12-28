@@ -648,7 +648,6 @@ mod bridge {
             session_id: u64,
             url: &str,
             ephemeral_web_data: bool,
-            surface_id: &str,
         ) -> Option<String>;
 
         // Open an API-managed tab in the compact aside browser group.
@@ -681,9 +680,6 @@ mod bridge {
 
         #[swift_bridge(swift_name = "urlSurfaceDialogClosed")]
         fn url_surface_dialog_closed(surface_id: &str);
-
-        #[swift_bridge(swift_name = "urlSurfaceCrashed")]
-        fn url_surface_crashed(surface_id: &str);
 
         #[swift_bridge(swift_name = "urlSurfaceLoads")]
         fn url_surface_loads(
@@ -1760,14 +1756,6 @@ pub fn url_surface_dialog_closed(surface_id: &str) {
     let _ = surface_id;
 }
 
-/// See [`lxapp::url_surface_crashed`].
-pub fn url_surface_crashed(surface_id: &str) {
-    #[cfg(feature = "webview")]
-    lxapp::url_surface_crashed(surface_id);
-    #[cfg(not(feature = "webview"))]
-    let _ = surface_id;
-}
-
 /// See [`lxapp::url_surface_loads`].
 pub fn url_surface_loads(surface_id: &str, url: &str, main_frame: bool, new_window: bool) -> bool {
     #[cfg(feature = "webview")]
@@ -1798,7 +1786,6 @@ pub fn open_standalone_browser_tab(
     session_id: u64,
     url: &str,
     ephemeral_web_data: bool,
-    surface_id: &str,
 ) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
         match crate::browser::open_standalone_for_app(
@@ -1807,7 +1794,6 @@ pub fn open_standalone_browser_tab(
             url,
             None,
             ephemeral_web_data,
-            surface_id,
         ) {
             Ok(tab_id) => Some(tab_id),
             Err(e) => {

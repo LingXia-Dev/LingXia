@@ -36,12 +36,8 @@ export interface SurfaceLayoutConfig {
   position: SurfacePosition;
   measure: (width: number, height: number) => SurfaceDimensions;
   frame: SurfaceDimensions;
-  // URL surfaces only: run the Web incognito with a wiped cookie/storage
-  // store so each session (auth handoff) starts clean.
+  // Ephemeral URL surfaces share ArkWeb’s incognito store.
   ephemeralWebData: boolean;
-  // Callback surfaces never receive local-file access; ordinary browser
-  // surfaces may render host-authorized file URLs.
-  urlCallback: boolean;
   browserTabId: string;
   // A child of the side panel, which places and shows it.
   inAside: boolean;

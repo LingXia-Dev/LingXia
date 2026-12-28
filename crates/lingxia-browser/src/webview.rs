@@ -20,10 +20,10 @@ use lingxia_webview::runtime::{
     find_webview as find_managed_webview,
 };
 use lingxia_webview::{
-    FileChooserResponse, IncomingWebMessage, LoadDataRequest, LoadError, LoadErrorPage, LogLevel,
-    NativeWebViewId, NavigationEvent, NavigationPolicy, NavigationProgress, NewWindowPolicy,
-    UserAgentOverride, WebTag, WebView, WebViewBuilder, WebViewController, WebViewDataMode,
-    WebViewDelegate, WebViewError, WebViewSession, WebViewStateChange, render_load_error_page,
+    IncomingWebMessage, LoadDataRequest, LoadError, LoadErrorPage, LogLevel, NativeWebViewId,
+    NavigationEvent, NavigationPolicy, NavigationProgress, NewWindowPolicy, UserAgentOverride,
+    WebTag, WebView, WebViewBuilder, WebViewController, WebViewDataMode, WebViewDelegate,
+    WebViewError, WebViewSession, WebViewStateChange, render_load_error_page,
 };
 use std::sync::Arc;
 
@@ -39,8 +39,6 @@ struct BrowserTabDelegate {
     session_id: u64,
     create_token: u64,
     data_mode: WebViewDataMode,
-    /// The callback window whose document this tab is.
-    callback_surface: Option<Arc<str>>,
     navigation: std::sync::Mutex<BrowserTabNavigationState>,
 }
 
@@ -83,7 +81,6 @@ impl BrowserTabDelegate {
         // Read live: a docked tab promoted into the main browser records
         // history from then on.
         self.data_mode != WebViewDataMode::Ephemeral
-            && self.callback_surface.is_none()
             && !crate::tabs::is_standalone_tab(&self.tab_id)
     }
 
@@ -279,17 +276,7 @@ impl WebViewDelegate for BrowserTabDelegate {
     }
 
     fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
-        if let Some(surface) = &self.callback_surface {
-            lxapp::url_surface_crashed(surface);
-            return;
-        }
         self.show_crash();
-    }
-
-    fn on_person_acted(&self) {
-        if let Some(surface) = &self.callback_surface {
-            lxapp::url_surface_person_acted(surface, false);
-        }
     }
 
     fn on_webview_state_change(&self, change: WebViewStateChange) {
@@ -359,10 +346,6 @@ impl WebViewDelegate for BrowserTabDelegate {
     fn handle_post_message(&self, _message: IncomingWebMessage) {}
 
     fn log(&self, level: LogLevel, message: &str) {
-        // Its console may hold an address of the sign-in.
-        if self.callback_surface.is_some() {
-            return;
-        }
         let log_level = match level {
             LogLevel::Error => LxLogLevel::Error,
             LogLevel::Warn => LxLogLevel::Warn,
@@ -407,7 +390,6 @@ pub(crate) fn browser_create_webview(
     tab_id: &str,
     create_token: u64,
     data_mode: WebViewDataMode,
-    callback_surface: Option<Arc<str>>,
     crashed_url: Option<String>,
 ) -> Result<(), lingxia_error::Error> {
     let webtag = browser_webtag(path, session_id, create_token);
@@ -425,9 +407,6 @@ pub(crate) fn browser_create_webview(
     let tab_id_for_download = tab_id_owned.clone();
     let owner_for_download = browser_owner.clone();
     let owner_for_file_chooser = browser_owner.clone();
-    let callback_surface_for_navigation = callback_surface.clone();
-    // A sign-in takes and leaves no files, and its addresses stay out of the download list.
-    let refuses_files = callback_surface.is_some();
     let policy_session_for_navigation = Arc::new(std::sync::Mutex::new(
         BrowserNavigationPolicySession::default(),
     ));
@@ -437,7 +416,6 @@ pub(crate) fn browser_create_webview(
         session_id,
         create_token,
         data_mode,
-        callback_surface: callback_surface.clone(),
         navigation: std::sync::Mutex::new(if crashed_url.is_some() {
             BrowserTabNavigationState::at_error_document()
         } else {
@@ -449,13 +427,6 @@ pub(crate) fn browser_create_webview(
         .delegate(delegate)
         .on_navigation(move |request| {
             let url = request.url.as_str();
-            if let Some(surface) = &callback_surface_for_navigation {
-                return if lxapp::url_surface_loads(surface, url, request.is_main_frame, false) {
-                    NavigationPolicy::Allow
-                } else {
-                    NavigationPolicy::Cancel
-                };
-            }
             let policy_request = BrowserNavigationPolicyRequest {
                 raw_url: url.to_string(),
                 has_user_gesture: request.has_user_gesture,
@@ -500,11 +471,6 @@ pub(crate) fn browser_create_webview(
             }
         })
         .on_new_window(move |url| {
-            if let Some(surface) = &callback_surface {
-                // Never a second tab: what opens, opens outside the app.
-                lxapp::url_surface_loads(surface, url, false, true);
-                return NewWindowPolicy::Cancel;
-            }
             let normalized = normalize_browser_target_url(url);
             // A docked aside browser tab: surface the target as ANOTHER aside
             // tab in the same panel — the same open-in-new-tab behavior as the
@@ -550,9 +516,6 @@ pub(crate) fn browser_create_webview(
             NewWindowPolicy::Cancel
         })
         .on_download(move |request| {
-            if refuses_files {
-                return;
-            }
             let tab_id = tab_id_for_download.clone();
             let owner = owner_for_download.clone();
             rong::RongExecutor::global().spawn(async move {
@@ -561,12 +524,7 @@ pub(crate) fn browser_create_webview(
         })
         .on_file_chooser(move |request| {
             let owner = owner_for_file_chooser.clone();
-            async move {
-                if refuses_files {
-                    return FileChooserResponse::Cancel;
-                }
-                browser_choose_files(owner, request).await
-            }
+            async move { browser_choose_files(owner, request).await }
         })
         .create();
 
@@ -743,7 +701,6 @@ mod tests {
                 can_go_forward: false,
                 discarded: false,
                 data_mode: WebViewDataMode::ProfileDefault,
-                callback_surface: None,
                 standalone: true,
                 aside: false,
                 owner_appid: None,
@@ -759,7 +716,6 @@ mod tests {
             session_id: 7,
             create_token: 1,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             navigation: Mutex::new(BrowserTabNavigationState::default()),
         };
         assert!(!delegate.records_browser_history());
@@ -797,7 +753,6 @@ mod tests {
             session_id: 9,
             create_token: 1,
             data_mode: WebViewDataMode::ProfileDefault,
-            callback_surface: None,
             navigation: Mutex::new(BrowserTabNavigationState::default()),
         }
     }

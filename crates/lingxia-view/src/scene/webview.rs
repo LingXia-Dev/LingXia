@@ -18,7 +18,7 @@ pub enum WebViewStatus {
     Done,
     /// Nothing: the last load failed, or the page's process ended.
     Failed,
-    /// Nothing: native code that owns the document ended it.
+    /// The web flow has ended.
     Closed,
 }
 

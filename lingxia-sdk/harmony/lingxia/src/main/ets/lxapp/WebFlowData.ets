@@ -1,7 +1,7 @@
 import { webview } from '@kit.ArkWeb';
 import { LxLog } from '../app/LxLog';
 
-const TAG = 'LingXia.WebDocumentData';
+const TAG = 'LingXia.WebFlowData';
 
 /**
  * ArkWeb keeps a site's service worker and Cache Storage until the app ends, and nothing clears
@@ -23,20 +23,20 @@ export function incognitoScripts(incognito: boolean): Array<ScriptItem> {
   return incognito ? [script] : [];
 }
 
-class SignIn {
+class FlowState {
   ended: boolean = false;
   onScreen: boolean = true;
 }
 
-// The sign-ins that are not over yet, by their web view.
-const signIns: Map<webview.WebviewController, SignIn> = new Map();
+// A hidden view can still use the shared store until its flow ends.
+const flows: Map<webview.WebviewController, FlowState> = new Map();
 
 /**
- * Loads a page of a sign-in. Before the first one the account of an earlier sign-in goes: ArkWeb
- * has one incognito store for the whole app, so every other incognito view is signed out too.
+ * ArkWeb shares one incognito store across the app. Clearing it for the first load
+ * also signs out every other incognito view.
  */
-export function loadWebDocument(view: webview.WebviewController, url: string): void {
-  const open = signIns.get(view);
+export function loadWebFlow(view: webview.WebviewController, url: string): void {
+  const open = flows.get(view);
   if (open) {
     open.onScreen = true;
     view.loadUrl(url);
@@ -44,37 +44,37 @@ export function loadWebDocument(view: webview.WebviewController, url: string): v
   }
   clearIncognitoData();
   view.loadUrl(url);
-  signIns.set(view, new SignIn());
+  flows.set(view, new FlowState());
 }
 
-/** The document in `view` ended. */
-export function endWebDocument(view: webview.WebviewController): void {
-  const signIn = signIns.get(view);
-  if (signIn) {
-    signIn.ended = true;
-    settle(view, signIn);
+/** The web flow in `view` ended. */
+export function endWebFlow(view: webview.WebviewController): void {
+  const flow = flows.get(view);
+  if (flow) {
+    flow.ended = true;
+    settle(view, flow);
   }
 }
 
 /** `view` left the screen: a hidden one comes back, and an ended one can write no more. */
-export function leaveWebDocument(view: webview.WebviewController): void {
-  const signIn = signIns.get(view);
-  if (signIn) {
-    signIn.onScreen = false;
-    settle(view, signIn);
+export function leaveWebFlow(view: webview.WebviewController): void {
+  const flow = flows.get(view);
+  if (flow) {
+    flow.onScreen = false;
+    settle(view, flow);
   }
 }
 
 /**
- * The next incognito view must not find the account. A sign-in opened meanwhile keeps its session,
+ * The next incognito view must not find the account. A web flow started meanwhile keeps its session,
  * and clears the store when it is over itself.
  */
-function settle(view: webview.WebviewController, signIn: SignIn): void {
-  if (!signIn.ended || signIn.onScreen) {
+function settle(view: webview.WebviewController, flow: FlowState): void {
+  if (!flow.ended || flow.onScreen) {
     return;
   }
-  signIns.delete(view);
-  if (signIns.size === 0) {
+  flows.delete(view);
+  if (flows.size === 0) {
     clearIncognitoData();
   }
 }

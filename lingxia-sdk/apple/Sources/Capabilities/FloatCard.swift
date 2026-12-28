@@ -10,20 +10,16 @@ final class FloatCard: NSView {
     private static let shadowDrop: CGFloat = 6
     private static let shadowOpacity: Float = 0.18
 
-    /// What the page fills: all of the card, or what the strip leaves of it.
     let content = NSView()
     /// Cuts the page to the card's corners; the card's own layer would cut its shadow as well.
     private let body = NSView()
-    private let strip: CGFloat
     private let appId: String
     private let surfaceId: String
     private var spinner: NSProgressIndicator?
 
-    /// `strip` keeps the top of the card free for the close button of a web document.
-    init(appId: String, surfaceId: String, frame: NSRect, cornerRadius: CGFloat, strip: CGFloat = 0) {
+    init(appId: String, surfaceId: String, frame: NSRect, cornerRadius: CGFloat) {
         self.appId = appId
         self.surfaceId = surfaceId
-        self.strip = strip
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = false
@@ -34,7 +30,7 @@ final class FloatCard: NSView {
         body.layer?.masksToBounds = true
         body.layer?.edgeAntialiasingMask = [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge]
         addSubview(body)
-        content.frame = DocumentStrip.document(in: bounds, strip: strip)
+        content.frame = bounds
         content.autoresizingMask = [.width, .height]
         content.wantsLayer = true
         body.addSubview(content)
@@ -75,9 +71,6 @@ final class FloatCard: NSView {
     required init?(coder: NSCoder) {
         nil
     }
-
-    /// How far the close button lies from the card's top and its end.
-    var closeButtonMargin: CGFloat { strip > 0 ? DocumentStrip.buttonMargin : 12 }
 
     /// A web view is white until its page draws. Clear, not hidden: a hidden page draws nothing.
     var showsPage = true {

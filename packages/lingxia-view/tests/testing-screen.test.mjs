@@ -225,7 +225,7 @@ export function render() {
   const web = useWebView();
   useBackHandler(() => web.goBack(), { enabled: web.canGoBack });
   return <page>
-    <webview data-testid="web" webView={web} src="lx-web-document:one" aria-label="Sign in" />
+    <webview data-testid="web" webView={web} src="lx-web-flow:one" aria-label="Sign in" />
     <text data-testid="says">{[web.status, web.loading && 'loading', web.host, web.error?.reason].filter(Boolean).join(' ')}</text>
     {web.status === 'failed' && web.error.recoverable && <button onClick={() => web.reload()}>Again</button>}
   </page>;

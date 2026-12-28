@@ -109,7 +109,7 @@ mod page_console;
 pub mod page_script;
 mod profile_rules;
 mod traits;
-/// The navigation that finishes a web document.
+/// The navigation that finishes a web flow.
 pub mod url_callback;
 mod webview;
 
@@ -173,7 +173,7 @@ pub use webview::headless_creation;
 pub use webview::headless_process;
 pub use webview::{
     AppPageWebViewBuilder, BrowserTabWebViewBuilder, EmbeddedWebViewBuilder, ProxyActivation,
-    ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebDocumentWebViewBuilder, WebTag, WebView,
+    ProxyApplyReport, ProxyApplyStatus, ProxyConfig, WebFlowWebViewBuilder, WebTag, WebView,
     WebViewBuilder, WebViewCreateStage, WebViewDataMode, WebViewEvent, WebViewEventSubscription,
     WebViewSession,
 };

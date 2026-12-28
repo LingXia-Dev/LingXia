@@ -24,7 +24,7 @@ use super::account::{
     ListensHandler, RefusalLog,
 };
 use super::screen::Command;
-use super::web_document::{self, GrantedDocument, GrantedDocumentDelegate, WebDocumentEnd};
+use super::web_flow::{self, EmbeddedFlow, EmbeddedFlowDelegate, WebFlowEnd};
 use crate::lxapp::LxApp;
 use crate::web_navigation::loads_plain_http;
 
@@ -283,8 +283,8 @@ pub struct EmbeddedDocument {
 enum DocumentContent {
     /// What the page's own `src` names.
     Page(PageContent),
-    /// What native code granted the page: never another source.
-    Granted(Arc<GrantedDocument>),
+    /// A web flow cannot switch sources.
+    Flow(Arc<EmbeddedFlow>),
 }
 
 #[derive(Clone)]
@@ -319,7 +319,7 @@ impl EmbeddedDocument {
     fn account(&self) -> Option<Arc<Account>> {
         match &self.content {
             DocumentContent::Page(content) => Some(Arc::clone(&content.account)),
-            DocumentContent::Granted(document) => document.account(),
+            DocumentContent::Flow(flow) => flow.account(),
         }
     }
 
@@ -327,13 +327,13 @@ impl EmbeddedDocument {
     /// `hashchange` without reloading when only `#fragment` changed.
     pub fn set_source(&self, src: &str) {
         let refused = match &self.content {
-            DocumentContent::Page(content) if !web_document::is_granted_source(src) => {
+            DocumentContent::Page(content) if !web_flow::is_web_flow_source(src) => {
                 match content.resolve(src) {
                     Ok(resolved) => return self.go_to(content, src, resolved),
                     Err(refused) => refused,
                 }
             }
-            _ => web_document::not_granted(),
+            _ => web_flow::not_granted(),
         };
         if let Some(account) = self.account() {
             account.unusable(src, refused);
@@ -370,8 +370,8 @@ impl EmbeddedDocument {
 
     /// Loads what failed again, or the document shown.
     pub fn reload(&self) -> Reloaded {
-        if let DocumentContent::Granted(document) = &self.content {
-            document.reopens();
+        if let DocumentContent::Flow(flow) = &self.content {
+            flow.reopens();
         }
         let command = self.account().and_then(|account| account.reload());
         if let Some(Command::Reopen(url)) = command {
@@ -405,8 +405,8 @@ impl EmbeddedDocument {
     }
 
     fn destroy(&self) {
-        if let DocumentContent::Granted(document) = &self.content {
-            document.end(Err(WebDocumentEnd::Closed));
+        if let DocumentContent::Flow(flow) = &self.content {
+            flow.end(Err(WebFlowEnd::Closed));
         }
         destroy_webview_if_matches(&self.webtag, &self.webview);
     }
@@ -857,7 +857,7 @@ impl PageInstance {
             .map_err(|err| match err {
                 OpenEmbeddedError::Source(source) => source.into(),
                 OpenEmbeddedError::Runtime(error) => error,
-                OpenEmbeddedError::Closed => WebDocumentEnd::Unavailable.into(),
+                OpenEmbeddedError::Closed => WebFlowEnd::Unavailable.into(),
             })
     }
 
@@ -896,10 +896,8 @@ impl PageInstance {
                 )),
             ));
         }
-        if web_document::is_granted_source(url) {
-            return self
-                .open_granted_document(node_id, webtag, url, options)
-                .await;
+        if web_flow::is_web_flow_source(url) {
+            return self.open_web_flow(node_id, webtag, url, options).await;
         }
         let lxapp = self.owning_lxapp();
         let resolved = resolve_embedded_source(
@@ -1107,8 +1105,8 @@ impl PageInstance {
             return None;
         }
         let (page, appid) = self.name_for_author();
-        let source = if web_document::is_granted_source(src) {
-            "a web document native code owns".to_string()
+        let source = if web_flow::is_web_flow_source(src) {
+            "a web flow native code owns".to_string()
         } else {
             format!("<webview src=\"{src}\">")
         };
@@ -1152,20 +1150,20 @@ impl PageInstance {
         (page, app.appid.clone())
     }
 
-    /// Shows what native code granted this page as `source` in its document `node_id`.
-    async fn open_granted_document(
+    /// Mount the web flow claimed by this node.
+    async fn open_web_flow(
         &self,
         node_id: &str,
         webtag: WebTag,
         source: &str,
         mut options: EmbeddedDocumentOptions,
     ) -> Result<EmbeddedDocument, OpenEmbeddedError> {
-        let granted = self
-            .claimed_web_document(source, node_id)
+        let flow = self
+            .claimed_web_flow(source, node_id)
             .map_err(OpenEmbeddedError::Source)?;
         let account = Account::new(
             source,
-            &granted.start_url().unwrap_or_default(),
+            &flow.start_url().unwrap_or_default(),
             None,
             &mut options,
             AuthorNotes {
@@ -1173,13 +1171,13 @@ impl PageInstance {
                 refused: None,
             },
         );
-        granted.tell(&account);
-        let navigation = Arc::clone(&granted);
-        let new_window = Arc::clone(&granted);
-        let download = Arc::clone(&granted);
-        let session = WebViewBuilder::web_document(webtag.clone())
-            .delegate(Arc::new(GrantedDocumentDelegate {
-                document: Arc::clone(&granted),
+        flow.tell(&account);
+        let navigation = Arc::clone(&flow);
+        let new_window = Arc::clone(&flow);
+        let download = Arc::clone(&flow);
+        let session = WebViewBuilder::web_flow(webtag.clone())
+            .delegate(Arc::new(EmbeddedFlowDelegate {
+                flow: Arc::clone(&flow),
                 account: Arc::clone(&account),
             }))
             .on_navigation(move |request| navigation.on_navigation(request))
@@ -1187,8 +1185,8 @@ impl PageInstance {
             .on_download_blocked(move |url| download.on_download_blocked(url))
             .create();
         let given_up = |error: &dyn std::fmt::Display| {
-            granted.end(Err(WebDocumentEnd::Unavailable));
-            crate::warn!("a web document native code owns could not be shown: {error}");
+            flow.end(Err(WebFlowEnd::Unavailable));
+            crate::warn!("a web flow native code owns could not be shown: {error}");
             OpenEmbeddedError::Closed
         };
         let webview = session
@@ -1196,16 +1194,16 @@ impl PageInstance {
             .await
             .map_err(|error| given_up(&error))?;
         account.attach(&webview);
-        let live = granted.attach(&webview);
+        let live = flow.attach(&webview);
         let document = EmbeddedDocument {
             webtag,
             webview,
-            content: DocumentContent::Granted(Arc::clone(&granted)),
+            content: DocumentContent::Flow(Arc::clone(&flow)),
         };
         self.attach_embedded_document(node_id, &document)
             .map_err(|_| given_up(&"its page has ended"))?;
         // Ended already: it stays blank until the page removes it.
-        if live && let Some(start_url) = granted.start_url() {
+        if live && let Some(start_url) = flow.start_url() {
             self.load_embedded_document(node_id, &document, start_url)
                 .await
                 // The engine's own words may hold the address.

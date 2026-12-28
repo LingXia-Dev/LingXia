@@ -52,23 +52,13 @@ use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
 use crate::traits::ui::{
     Appearance, LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
-    ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfacePosition,
-    SurfaceRequest,
+    ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
 use crate::traits::update::NativeUpdate;
 use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
 use lingxia_error::Error;
-
-/// How large a surface was asked to be; `None` where the request leaves it open.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SurfaceSize {
-    pub width: Option<f64>,
-    pub height: Option<f64>,
-    pub width_ratio: Option<f64>,
-    pub height_ratio: Option<f64>,
-}
 
 /// One call the fake received, in the order received. Presentation and chrome
 /// calls carry their arguments; the rest are named by `Other`.
@@ -98,10 +88,6 @@ pub enum Call {
     PresentSurface {
         app: String,
         id: String,
-        /// What the request says, in points or as a part of the window.
-        size: SurfaceSize,
-        position: SurfacePosition,
-        close_button: bool,
     },
     CloseSurface {
         app: String,
@@ -637,18 +623,9 @@ impl NativeSurfaces for FakePlatform {
 
     fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error> {
         self.meanwhile("present_surface");
-        let given = |value: f64| value.is_finite().then_some(value);
         self.record(Call::PresentSurface {
             app: request.app_id,
             id: request.id,
-            size: SurfaceSize {
-                width: given(request.width),
-                height: given(request.height),
-                width_ratio: given(request.width_ratio),
-                height_ratio: given(request.height_ratio),
-            },
-            position: request.position,
-            close_button: request.interaction.close_button,
         })
     }
 

@@ -1,4 +1,4 @@
-//! The callback URL a web document finishes at.
+//! The callback URL a web flow finishes at.
 //!
 //! It is a plain navigation target: no app link, OS scheme registration or scheme handler is
 //! involved, and the document that navigates there never loads it.

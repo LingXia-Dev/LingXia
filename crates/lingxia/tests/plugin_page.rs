@@ -4,8 +4,8 @@
 use lingxia::plugin_page::{
     self, PluginPage, PluginPagePlacement, PluginPageRequest, PluginPageResult,
 };
-use lingxia::web_document::{WebDocument, WebDocumentEnd, WebDocumentRequest, grant};
-use lxapp::web_document::TestDocument;
+use lingxia::web_flow::{WebFlow, WebFlowEnd, WebFlowRequest, embed};
+use lxapp::web_flow::TestWebFlow;
 use lxapp::{LeaveReason, LxAppDelegate, LxAppUiEventResult, LxAppUiEventType};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
@@ -178,13 +178,13 @@ async fn hears_its_open(app: &lingxia::LxApp) {
     assert_eq!(heard().await.unwrap(), hooks);
 }
 
-fn asks() -> WebDocumentRequest {
-    WebDocumentRequest::new("https://login.example.com/", "example-app://signed-in")
+fn asks() -> WebFlowRequest {
+    WebFlowRequest::new("https://login.example.com/", "example-app://signed-in")
 }
 
-async fn closed(document: WebDocument) {
-    let ended = tokio::time::timeout(Duration::from_secs(10), document.wait()).await;
-    assert_eq!(ended.expect("it goes on"), Err(WebDocumentEnd::Closed));
+async fn closed(flow: WebFlow) {
+    let ended = tokio::time::timeout(Duration::from_secs(10), flow.wait()).await;
+    assert_eq!(ended.expect("it goes on"), Err(WebFlowEnd::Closed));
 }
 
 /// The page of the plugin's float, once there is one.
@@ -241,9 +241,9 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     hears_its_open(&app).await;
     let visit = sign_in.page();
     let instance = lxapp::find_page_by_instance_id(&id).unwrap();
-    let (source, shown) = grant(&visit, asks()).unwrap();
-    let _webview = TestDocument::show(&instance, &source).unwrap();
-    let (_, unshown) = grant(&visit, asks()).unwrap();
+    let shown = embed(&visit, asks()).unwrap();
+    let _webview = TestWebFlow::show(&instance, shown.source()).unwrap();
+    let unshown = embed(&visit, asks()).unwrap();
 
     app.cold_restart_and_wait().await.unwrap();
     closed(shown).await;
@@ -251,8 +251,8 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     hears_its_open(&app).await;
     assert_eq!(calls(&id, "greet").await, Ok(json!("hello")));
 
-    let (source, _again) = grant(&visit, asks()).unwrap();
-    assert!(TestDocument::show(&instance, &source).is_ok());
+    let again = embed(&visit, asks()).unwrap();
+    assert!(TestWebFlow::show(&instance, again.source()).is_ok());
 
     calls(&id, "finish").await.unwrap();
     let signed_in = PluginPageResult::Ok(json!({ "signedIn": true }));
@@ -260,15 +260,15 @@ async fn a_page_native_code_opened_goes_on_with_the_new_logic() {
     assert!(app.runtime_surface_info().is_empty());
 }
 
-/// It hears of the restart by its document, closes the page and opens it anew at once.
+/// It hears of the restart by its flow, closes the page and opens it anew at once.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_opener_that_starts_over_at_once_is_served_by_the_new_logic() {
     let app = home().await;
     let sign_in = opens_sign_in().await;
     let first = sign_in.page_instance_id().to_string();
-    let (_, document) = grant(&sign_in.page(), asks()).unwrap();
+    let flow = embed(&sign_in.page(), asks()).unwrap();
     let again = tokio::spawn(async move {
-        closed(document).await;
+        closed(flow).await;
         drop(sign_in);
         opens_sign_in().await
     });

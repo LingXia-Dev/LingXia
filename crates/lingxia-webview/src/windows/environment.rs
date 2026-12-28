@@ -95,9 +95,7 @@ fn ephemeral_user_data_dir(
     webtag: &WebTag,
     effective_options: &EffectiveWebViewCreateOptions,
 ) -> StdResult<Option<PathBuf>> {
-    // Strict-profile webviews keep their existing per-creation isolation;
-    // browser-profile webviews opt into it through the data mode (auth sheets
-    // and future private tabs), while ordinary browser tabs stay persistent.
+    // Browser tabs opt into isolated storage through their data mode.
     if effective_options.rules().persistent_data
         && effective_options.data_mode != WebViewDataMode::Ephemeral
     {

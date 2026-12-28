@@ -752,8 +752,6 @@ struct SurfaceEntry {
     /// shared multi-tab aside browser panel instead of docking one panel each.
     is_web: bool,
     interaction: SurfaceInteraction,
-    /// The lxapp a web document native code owns was opened over.
-    document_of: Option<String>,
     /// Window decoration; only `SurfaceKind::Window` reads it.
     chrome: WindowChrome,
     /// The browser tab a URL surface shows, if the browser engine hosts it.
@@ -863,7 +861,6 @@ fn present_entry(id: &str, entry: &SurfaceEntry, target: PresentationTarget) -> 
         entry.interaction.close_button,
         entry.interaction.dismiss == lingxia_surface::FloatDismiss::TapOutside,
         entry.interaction.modal,
-        entry.document_of.as_deref(),
     )
     .map_err(|err| err.to_string())
 }
@@ -1388,7 +1385,6 @@ pub(super) fn present_surface(request: SurfaceRequest, product_name: &str) -> Re
                 placement,
                 is_web,
                 interaction: request.interaction,
-                document_of: request.url_callback.then(|| request.app_id.clone()),
                 chrome: request.chrome,
                 browser_tab_id,
                 awaits_content: request.role == SurfaceRole::Float && is_web,
@@ -1985,7 +1981,6 @@ mod tests {
                 interaction: SurfaceInteraction::standard(),
                 chrome: WindowChrome::default(),
                 ephemeral_web_data: false,
-                url_callback: false,
                 browser_tab_id: None,
             },
             "",
@@ -2012,8 +2007,8 @@ mod tests {
     #[test]
     fn a_surface_web_view_is_not_named_by_its_address() {
         let address = "https://user:pw@id.example:8443/private?state=marker#secret";
-        for url_callback in [true, false] {
-            let id = format!("web-view-name-{url_callback}");
+        for ephemeral_web_data in [true, false] {
+            let id = format!("web-view-name-{ephemeral_web_data}");
             present_surface(
                 SurfaceRequest {
                     id: id.clone(),
@@ -2031,8 +2026,7 @@ mod tests {
                     role: SurfaceRole::Float,
                     interaction: SurfaceInteraction::standard(),
                     chrome: WindowChrome::default(),
-                    ephemeral_web_data: url_callback,
-                    url_callback,
+                    ephemeral_web_data,
                     browser_tab_id: None,
                 },
                 "",

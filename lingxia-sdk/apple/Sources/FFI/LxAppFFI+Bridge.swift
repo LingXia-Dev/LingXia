@@ -214,7 +214,6 @@ extension LxApp {
         dismiss_on_outside: Bool,
         modal: Bool,
         ephemeral_web_data: Bool,
-        url_callback: Bool,
         browser_tab_id: RustStr,
         chrome: Int32
     ) -> Bool {
@@ -257,7 +256,6 @@ extension LxApp {
                 dismissOnOutside: dismiss_on_outside,
                 modal: modal,
                 ephemeralWebData: ephemeral_web_data,
-                urlCallback: url_callback,
                 browserTabId: browserTabId,
                 chrome: chrome
             )

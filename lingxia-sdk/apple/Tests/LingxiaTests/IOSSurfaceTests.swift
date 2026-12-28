@@ -12,7 +12,7 @@ final class IOSSurfaceTests: XCTestCase {
         return LxAppSurface.PopupViewController(
             id: "surface", appId: "surface-test", page: nil, placement: placement,
             fillsScreen: drillIn, usesDrillInChrome: drillIn, closeButtonVisible: !drillIn,
-            dismissOnOutside: false, modal: true, hasStrip: false)
+            dismissOnOutside: false, modal: true)
     }
 
     func testPicturesSpeakTheAppLanguageAndOpenSurfacesFollowASwitch() throws {

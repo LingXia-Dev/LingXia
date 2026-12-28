@@ -61,7 +61,7 @@ class InputReportingWebView: WKWebView {
         super.keyDown(with: event)
     }
 
-    /// A document that keeps nothing, a sign-in or an embedded one, downloads nothing: WebKit's own entries go.
+    /// Remove the default download entries for nonpersistent views.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         if !configuration.websiteDataStore.isPersistent {
             for item in menu.items where item.identifier?.rawValue.contains("Download") == true {

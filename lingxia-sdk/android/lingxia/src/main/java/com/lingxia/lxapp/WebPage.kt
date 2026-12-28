@@ -8,8 +8,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebBackForwardList
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import com.lingxia.app.NativeApi
 import com.lingxia.app.PermissionManager
@@ -54,12 +52,6 @@ interface WebViewModule {
 
     /** Calls [acted] whenever the person taps or hits a key in [view]. */
     fun reportPersonActs(view: WebView, acted: () -> Unit)
-
-    /**
-     * Asks [loads] about a navigation the engine starts without `shouldOverrideUrlLoading`, after
-     * [acted] when the person started it. The answer refuses it; null lets [request] go on.
-     */
-    fun refuseUnasked(request: WebResourceRequest, acted: () -> Unit, loads: () -> Boolean): WebResourceResponse?
 }
 
 /**
