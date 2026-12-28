@@ -72,9 +72,8 @@ pub(super) fn ensure_host_renders(
 
 fn renders(host: &ViewWire, root: &Path, need: &ViewWire) -> bool {
     host.renders(need)
-        || (host.view_abi == need.view_abi
-            && std::fs::read_to_string(root.join("src/engine/readers.txt"))
-                .is_ok_and(|pairs| pairs.lines().any(|pair| pair == format!("{host} {need}"))))
+        || std::fs::read_to_string(root.join("src/engine/readers.txt"))
+            .is_ok_and(|pairs| pairs.lines().any(|pair| pair == format!("{host} {need}")))
 }
 
 fn app_id(dist: &Path) -> String {
@@ -201,6 +200,22 @@ mod tests {
         )
         .unwrap();
         dir
+    }
+
+    #[test]
+    fn a_cross_abi_reader_only_admits_the_exact_published_pair() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("src/engine");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("readers.txt"), "8/abcd 7/aaaa\n").unwrap();
+        let wire = |view_abi, hash: &str| super::ViewWire {
+            view_abi,
+            contract: hash.into(),
+        };
+        let host = wire(8, "abcd");
+        assert!(super::renders(&host, root.path(), &wire(7, "aaaa")));
+        assert!(!super::renders(&host, root.path(), &wire(8, "aaaa")));
+        assert!(!super::renders(&host, root.path(), &wire(7, "abcd")));
     }
 
     #[test]

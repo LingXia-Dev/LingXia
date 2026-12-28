@@ -225,8 +225,10 @@ mod tests {
     fn published_page_cannot_import_a_current_chunk() {
         let mut app = ViewApp::new(2).unwrap();
         app.set_chunks(Some(runtime_chunk(&Arc::new(AtomicUsize::new(0)))));
-        let module = chunked("function render(){return h('text',{},'old')}")
-            .replace(crate::protocol::VIEW_CONTRACT, "3a5ef554981e0803");
+        let mut header = crate::session::tests::manifest();
+        header["viewAbi"] = 7.into();
+        header["contract"] = "3a5ef554981e0803".into();
+        let module = crate::session::tests::script_module(r#"require("lx:view/rt");"#, header);
         let error = app.create(&module, false).err().unwrap();
         assert!(error.contains("different View contracts"), "{error}");
     }
@@ -237,6 +239,7 @@ mod tests {
         let runtime = std::fs::read_to_string(std::env::var_os("LX_VIEW_040").unwrap()).unwrap();
         assert!(runtime.contains("3a5ef554981e0803"));
         let mut header = crate::session::tests::manifest();
+        header["viewAbi"] = 7.into();
         header["contract"] = "3a5ef554981e0803".into();
         let module = crate::session::tests::script_module(
             &format!(
