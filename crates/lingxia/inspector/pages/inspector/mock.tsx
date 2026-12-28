@@ -361,6 +361,8 @@ function Scenarios({
   actions: MockActions;
 }) {
   const active = session.scenario;
+  const counted = active?.rules.filter((rule) => typeof rule.hits === 'number') ?? [];
+  const matched = counted.filter((rule) => (rule.hits ?? 0) > 0).length;
   return (
     <scroll className="h-2/5 sm:h-auto sm:w-80 shrink-0 border-t sm:border-t-0 sm:border-l border-line bg-surface">
       {active && (
@@ -384,6 +386,15 @@ function Scenarios({
               ? 'Stands aside while a test run is active'
               : `Answers ${active.appid ?? 'the app'} before the handlers`}
           </text>
+          {!active.suspended && counted.length > 0 && (
+            <text className="text-xs text-muted">
+              {counted.length !== active.rules.length
+                ? `Rules matched: ${matched} · ${active.rules.length - counted.length} unknown`
+                : matched === 0
+                  ? 'No matches yet. Refresh the page or repeat the action.'
+                  : `Rules matched: ${matched} of ${active.rules.length}`}
+            </text>
+          )}
           {active.rules.map((rule) => (
             <view key={String(rule.index)} className="flex-row items-start gap-2">
               <text className="flex-1 min-w-0 font-mono text-xs text-text break-all">
@@ -497,7 +508,9 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
               ? 'Another change is in progress…'
               : mock.stale
                 ? 'Reading the selection…'
-                : 'A switch applies to every app of the session'}
+                : mock.restart
+                  ? 'Reload the lxapp after changes. Runner stays open.'
+                  : 'Changes apply to new requests across the session.'}
         </text>
         <button
           onClick={() => void actions.setMockRestart({ restart: !mock.restart })}
@@ -510,7 +523,7 @@ export function MockPanel({ mock, actions }: { mock: MockData; actions: MockActi
           )}
         >
           <text className={cx('text-xs font-medium', mock.restart ? 'text-accent' : 'text-muted')}>
-            Restart app after a change
+            Auto-reload app
           </text>
         </button>
       </view>

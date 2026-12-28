@@ -289,7 +289,7 @@ impl MockPanel {
             Ok(result) => {
                 let restarted = result["restarted"]
                     .as_str()
-                    .map(|appid| format!(", restarted {appid}"))
+                    .map(|appid| format!(", reloaded {appid}"))
                     .unwrap_or_default();
                 // There are Functions, and the companion does not switch them.
                 let functions = &state.status.as_ref().unwrap_or(&Value::Null)["functions"];
@@ -710,7 +710,7 @@ mod tests {
 
         assert_eq!(
             run(method::CLEAR, "No scenario").as_deref(),
-            Some("No scenario, restarted app")
+            Some("No scenario, reloaded app")
         );
         assert!(panel.view(true)["error"].is_null());
 

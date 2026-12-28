@@ -66,7 +66,7 @@ test('a press asks for exactly one change, named by its target', async () => {
   for (const name of ['GET **/cart: Mock', 'native notes.list: Real', 'orders.submit: Real',
     'Everything: Mock', 'Reset', 'Use scenario wifi', 'Reapply scenario wifi:b', 'Copy key GET **/offers',
     // Selected already.
-    'GET **/cart: Real', 'native notes.list: Mock', 'Restart app after a change']) {
+    'GET **/cart: Real', 'native notes.list: Mock', 'Auto-reload app']) {
     screen.click(button(name));
   }
   await screen.settle();
@@ -108,6 +108,21 @@ test('nothing can be changed during a test run or another change', async () => {
   }
 });
 
+test('an installed scenario distinguishes waiting for requests from partial matches', async () => {
+  const scenario = {
+    label: 'home', appid: 'shop', suspended: false,
+    rules: [{ index: 1, target: 'GET **/clients', hits: 0 }, { index: 2, target: 'GET **/events', hits: 0 }],
+  };
+  const waiting = await mockTab({ scenario });
+  assert.ok(waiting.screen.getByText(/^No matches yet/));
+  scenario.rules[0].hits = 3;
+  const active = await mockTab({ scenario }, { restart: true });
+  assert.ok(active.screen.getByText('Rules matched: 1 of 2'));
+  assert.ok(active.screen.getByText(/Runner stays open/));
+  const paused = await mockTab({ scenario: { ...scenario, suspended: true } });
+  assert.equal(paused.screen.queryByText(/^Rules matched/), null);
+});
+
 test('a scenario on top shows what reached it, and a blocked network the way out', async () => {
   const { screen, asked, button } = await mockTab({
     blocked: true,
@@ -117,6 +132,7 @@ test('a scenario on top shows what reached it, and a blocked network the way out
     },
   }, { error: 'the companion exited' });
   assert.ok(screen.getByText('Answers shop before the handlers'));
+  assert.ok(screen.getByText('Rules matched: 1 · 1 unknown'));
   assert.ok(screen.getByText('?×'));
   screen.click(button('Clear scenario'));
   screen.click(button('Clear'));
