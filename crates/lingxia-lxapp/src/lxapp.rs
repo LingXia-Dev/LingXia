@@ -431,6 +431,18 @@ fn registered_plugin_owner_id() -> Option<&'static str> {
     None
 }
 
+/// The keys that check the plugin of `appid`, when it is the registered owner.
+pub(crate) fn plugin_owner_keys(appid: &str) -> Option<&'static [String]> {
+    #[cfg(all(feature = "dev", feature = "js-appservice"))]
+    if let Some(Some(owner)) = plugin_page::OWNER.get()
+        && owner.appid == appid
+    {
+        return Some(&owner.trusted_public_keys);
+    }
+    let _ = appid;
+    None
+}
+
 pub(crate) fn is_registered_owner(appid: &str) -> bool {
     registered_plugin_owner_id() == Some(appid)
 }

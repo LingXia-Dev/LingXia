@@ -32,6 +32,8 @@ pub mod nav_queue;
 pub mod network_access;
 mod page;
 pub(crate) mod plugin;
+#[doc(hidden)]
+pub mod plugin_install_error;
 pub mod provider;
 mod route;
 pub mod startup;

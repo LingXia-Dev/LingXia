@@ -237,6 +237,11 @@ async fn starts(on_launch: &str) -> tokio::sync::MutexGuard<'static, Phone> {
 }
 
 /// The runtime opens `appid` and the host reports its page.
+/// The key of the plugin's publisher.
+fn keys() -> [String; 1] {
+    [lingxia_update::public_key_base64url(&[7; 32])]
+}
+
 fn opens(appid: &str) {
     lxapp::open_lxapp(appid, lxapp::LxAppStartupOptions::new("")).unwrap();
     reports(appid, "");
@@ -285,7 +290,10 @@ async fn it_opens_over_the_linked_lxapp_and_home_opens_when_that_closes() {
     for placement in [COVER, SHEET, DRAWER] {
         let _phone = starts("").await;
         opens(LINKED);
-        assert!(lxapp::plugin_page::register_owner("com.example.late", ACCOUNT, "1.0.0").is_err());
+        assert!(
+            lxapp::plugin_page::register_owner("com.example.late", ACCOUNT, "1.0.0", &keys())
+                .is_err()
+        );
         let mut page = sign_in(placement).await.unwrap();
         let home = app(HOME);
         assert_eq!(
@@ -627,18 +635,20 @@ async fn a_project_without_the_plugin_keeps_home_during_sign_in() {
     const OWNER: &str = "com.example.sign-in";
     let store = lingxia::testing::TestStore::__new(__lingxia_install_routes).home(HOME);
     lxapp::register_gpu_page_view_factory(Arc::new(Views)).unwrap();
-    assert!(register_owner(HOME, ACCOUNT, "^1.0.0").is_err());
-    assert!(register_owner(lxapp::HOST_SURFACE_OWNER_APP_ID, ACCOUNT, "^1.0.0").is_err());
+    assert!(register_owner(HOME, ACCOUNT, "^1.0.0", &keys()).is_err());
+    assert!(register_owner(lxapp::HOST_SURFACE_OWNER_APP_ID, ACCOUNT, "^1.0.0", &keys()).is_err());
     for call in [
         lxapp::ensure_ordinary_app_target(lxapp::RUNNER_SIGN_IN_APP_ID),
         lxapp::uninstall_lxapp(lxapp::RUNNER_SIGN_IN_APP_ID),
     ] {
         assert!(call.unwrap_err().message().contains("reserved"));
     }
-    assert!(register_owner(OWNER, "../bad", "^1.0.0").is_err());
-    assert!(register_owner(OWNER, ACCOUNT, "bad").is_err());
-    register_owner(OWNER, ACCOUNT, "^1.0.0").unwrap();
-    assert!(register_owner(LINKED, PAY, "1.0.0").is_err());
+    assert!(register_owner(OWNER, "../bad", "^1.0.0", &keys()).is_err());
+    assert!(register_owner(OWNER, ACCOUNT, "^1.0.0", &[keys(), keys(), keys()].concat()).is_err());
+    assert!(register_owner(OWNER, ACCOUNT, "^1.0.0", &["no key".into()]).is_err());
+    assert!(register_owner(OWNER, ACCOUNT, "bad", &keys()).is_err());
+    register_owner(OWNER, ACCOUNT, "^1.0.0", &keys()).unwrap();
+    assert!(register_owner(LINKED, PAY, "1.0.0", &keys()).is_err());
 
     let root = tempfile::tempdir().unwrap();
     let project = root.path().join(HOME);

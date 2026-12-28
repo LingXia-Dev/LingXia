@@ -21,20 +21,36 @@ use tokio::sync::oneshot;
 pub(super) struct Owner {
     pub(super) appid: String,
     pub(super) plugin: super::config::LxPlugin,
+    pub(super) trusted_public_keys: Vec<String>,
     home_declares: std::sync::OnceLock<bool>,
 }
 
 #[cfg(feature = "dev")]
 pub(super) static OWNER: std::sync::OnceLock<Option<Owner>> = std::sync::OnceLock::new();
 
+/// Whether `lxapp.json` could declare the plugin `plugin_id` with the range `version`.
+#[cfg(feature = "dev")]
+#[doc(hidden)]
+pub fn is_declarable(plugin_id: &str, version: &str) -> bool {
+    let plugin = super::config::LxPlugin {
+        lx_plugin_id: plugin_id.into(),
+        version: version.into(),
+    };
+    super::config::is_safe_plugin_component(plugin_id) && plugin.version_req().is_ok()
+}
+
 /// Has the lxapp `appid`, which is never shown and declares only this plugin, own its pages instead
 /// of home. Once, before any lxapp is created; a home that declares the plugin itself wins.
+/// On the prod service the owner's plugin installs only when signed for one of
+/// `trusted_public_keys` (two at most), also in a dev build; without a key it does not install
+/// there. The dev service needs no signature. What other lxapps install follows the host's keys.
 #[cfg(feature = "dev")]
 #[doc(hidden)]
 pub fn register_owner(
     appid: &str,
     plugin_id: &str,
     version: &str,
+    trusted_public_keys: &[String],
 ) -> Result<(), lingxia_error::Error> {
     if appid != super::RUNNER_SIGN_IN_APP_ID {
         super::ensure_ordinary_app_target(appid)?;
@@ -54,6 +70,8 @@ pub fn register_owner(
     plugin
         .version_req()
         .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+    lingxia_update::verify_trusted_keys(trusted_public_keys)
+        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
     let sources = super::LXAPP_SOURCE_OVERRIDES.get_or_init(Default::default);
     let sources = sources.lock().unwrap_or_else(|e| e.into_inner());
     if lingxia_host_config::home_app_id() == Some(appid) || sources.contains_key(appid) {
@@ -65,6 +83,7 @@ pub fn register_owner(
         .set(Some(Owner {
             appid: appid.to_string(),
             plugin,
+            trusted_public_keys: trusted_public_keys.to_vec(),
             home_declares: Default::default(),
         }))
         .map_err(|_| {
@@ -80,6 +99,80 @@ pub(super) fn resolve_owner(home: &LxApp) {
         owner
             .home_declares
             .get_or_init(|| home.is_plugin_id_declared(&owner.plugin.lx_plugin_id));
+    }
+}
+
+/// The registered plugin as [`prepare_registered_plugin`] found it.
+#[cfg(feature = "dev")]
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RegisteredPlugin {
+    /// What runs in this session.
+    pub version: String,
+    /// Home declares the plugin itself, so it is home's copy, under home's range.
+    pub declared_by_home: bool,
+}
+
+/// Installs the registered plugin unless it is there, once the home lxapp's files are. A newer
+/// version than the one that is there comes down behind this and runs from the next start on.
+#[cfg(feature = "dev")]
+#[doc(hidden)]
+pub async fn prepare_registered_plugin() -> Result<RegisteredPlugin, lingxia_error::Error> {
+    let (Some(Some(registered)), Some(manager)) = (OWNER.get(), super::get_lxapps_manager()) else {
+        return Err(lingxia_error::Error::invalid_state(
+            "no plugin page owner is registered, or the runtime has not started",
+        ));
+    };
+    // The host opens home by itself; asking before would open its files too early.
+    let deadline = Instant::now() + OWNER_READY_TIMEOUT;
+    while registered.home_declares.get().is_none()
+        && lingxia_host_config::home_app_id().is_some()
+        && Instant::now() < deadline
+    {
+        tokio::time::sleep(OWNER_READY_POLL).await;
+    }
+    let declared_by_home = registered.home_declares(&manager)?;
+    let app = match lingxia_host_config::home_app_id() {
+        Some(home) if declared_by_home => {
+            manager.ensure_lxapp_for_native_control(home.into(), crate::default_channel())?
+        }
+        _ => manager.with_builtin_lxapp(&registered.appid, |app| app)?,
+    };
+    let plugin_id = registered.plugin.lx_plugin_id.as_str();
+    let plugins = app.config().plugins.clone();
+    let decl = plugins
+        .values()
+        .find(|decl| decl.lx_plugin_id == plugin_id)
+        .ok_or_else(|| {
+            lingxia_error::Error::not_found(format!("no lxapp declares the plugin {plugin_id}"))
+        })?;
+    let present = app.locked_plugin(plugin_id).is_some();
+    let plugin = Box::pin(crate::plugin::ensure_plugin_installed_for_lxapp(
+        &app, plugin_id, decl,
+    ))
+    .await?;
+    // Home's own update check covers home's plugins.
+    if present && !declared_by_home {
+        std::mem::drop(crate::executor::spawn(async move {
+            crate::plugin::stage_registered_plugin_update(&app).await;
+        }));
+    }
+    Ok(RegisteredPlugin {
+        version: plugin.manifest.version.clone(),
+        declared_by_home,
+    })
+}
+
+#[cfg(feature = "dev")]
+impl Owner {
+    /// Loads home's manifest when nothing has yet.
+    fn home_declares(&self, manager: &LxApps) -> Result<bool, lingxia_error::Error> {
+        if self.home_declares.get().is_none()
+            && let Some(home) = lingxia_host_config::home_app_id()
+        {
+            manager.ensure_lxapp_for_native_control(home.into(), crate::default_channel())?;
+        }
+        Ok(*self.home_declares.get_or_init(|| false))
     }
 }
 
@@ -308,8 +401,10 @@ impl PluginPage {
 ///
 /// `E_ABORT` is a [`Canceled`](PluginPageResult::Canceled) that came early: the page was closed
 /// while it opened, as a person dismisses a sheet. Another try does not help with `E_NOT_FOUND`,
-/// the home lxapp declares no such plugin or the plugin has no such page, and `E_NOT_SUPPORTED`,
-/// this host has no home lxapp.
+/// the home lxapp declares no such plugin, the plugin has no such page, or the server has no version
+/// of it in the declared range; `E_NOT_SUPPORTED`, this host has no home lxapp, or with the reason
+/// `hostUpgradeRequired` the plugin needs a newer LingXia; and `E_INVALID_DATA`, the plugin's
+/// signature did not hold.
 pub async fn open(
     request: PluginPageRequest,
     placement: PluginPagePlacement,
@@ -401,16 +496,9 @@ async fn owner_for_page(
             #[cfg(feature = "dev")]
             if let Some(Some(owner)) = OWNER.get()
                 && owner_id == owner.appid
+                && owner.home_declares(&manager)?
             {
-                if owner.home_declares.get().is_none()
-                    && let Some(home) = lingxia_host_config::home_app_id()
-                {
-                    manager
-                        .ensure_lxapp_for_native_control(home.into(), crate::default_channel())?;
-                }
-                if *owner.home_declares.get_or_init(|| false) {
-                    continue;
-                }
+                continue;
             }
             let left = deadline.saturating_duration_since(Instant::now());
             return match tokio::time::timeout(left, manager.launch_owner_unopened(&owner_id)).await

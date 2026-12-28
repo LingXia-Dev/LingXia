@@ -39,7 +39,13 @@ async fn home() -> tokio::sync::MutexGuard<'static, Arc<lingxia::LxApp>> {
         let store = STORE.get_or_init(|| {
             let store = lingxia::testing::TestStore::__desktop(__lingxia_install_routes).home(HOME);
             #[cfg(feature = "devtool")]
-            lxapp::plugin_page::register_owner("com.example.unused", ACCOUNT, "^2.0.0").unwrap();
+            lxapp::plugin_page::register_owner(
+                "com.example.unused",
+                ACCOUNT,
+                "^2.0.0",
+                &[lingxia_update::public_key_base64url(&[7; 32])],
+            )
+            .unwrap();
             lxapp::register_gpu_page_view_factory(Arc::new(Views)).unwrap();
             store
         });
