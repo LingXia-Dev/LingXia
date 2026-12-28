@@ -20,6 +20,11 @@ function repository(t) {
     contract(hash, abi = 7) {
       writeFileSync(source, `pub const VIEW_ABI: u32 = ${abi};\npub const VIEW_CONTRACT: &str = "${hash}";\n`);
     },
+    reader(pair) {
+      const dir = join(root, "crates/lingxia-view/src/engine");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "readers.txt"), pair + "\n");
+    },
     release(...tags) {
       git("add", "-A");
       git("commit", "-q", "--allow-empty", "-m", "release");
@@ -43,7 +48,14 @@ test("a patch whose View contract is not its line's is stopped, and told the ver
   assert.equal(changed.ok, false);
   assert.match(changed.text, /7\/aaaa in lingxia-crates-v0\.41\.0, 7\/bbbb here/);
   assert.match(changed.text, /Release it as 0\.42\.0/);
-  assert.ok(repo.verify("0.42.0").ok, "a new minor may change it");
+  assert.equal(repo.verify("0.42.0").ok, false);
+  assert.equal(repo.verify("1.0.0").ok, false);
+  repo.reader("7/bbbb 7/aaaa");
+  assert.ok(repo.verify("0.42.0").ok);
+  assert.ok(repo.verify("1.0.0").ok);
+  assert.equal(repo.verify("0.41.1").ok, false, "old hosts cannot read new modules");
+  repo.contract("cccc");
+  assert.equal(repo.verify("1.0.0").ok, false, "each decoder needs its own evidence");
 });
 
 test("a line is held to its first release, not to its latest", (t) => {
