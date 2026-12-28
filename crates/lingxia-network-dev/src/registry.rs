@@ -210,9 +210,7 @@ impl UrlMatcher {
 
     /// Whether both may match one URL that [`samples`](Self::samples) of
     /// neither shows, or that they show for more than there is: a regex may
-    /// take a sample for what stands in for a wildcard. A leading `**` is read
-    /// as the host and the base path, so two globs that start with one meet
-    /// only where a sample says so.
+    /// take a sample for what stands in for a wildcard.
     pub(crate) fn may_meet(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Glob { pattern, .. }, Self::Glob { pattern: other, .. }) => {
@@ -225,12 +223,18 @@ impl UrlMatcher {
                 let meet = |glob: &str, other: &str| {
                     !exact(glob, other) && !exact(other, glob) && paths_meet(glob, other)
                 };
-                let bases = pattern.starts_with("**") && other.starts_with("**");
+                // Two literal suffixes are covered by the longer one's sample.
+                // Wildcards can intersect at a URL neither sample contains.
+                let literal_suffix = |glob: &str| {
+                    glob.strip_prefix("**/")
+                        .is_some_and(|tail| !tail.contains(['*', '?']))
+                };
                 !all || !all_others
-                    || !bases
-                        && globs
-                            .iter()
-                            .any(|glob| others.iter().any(|other| meet(glob, other)))
+                    || globs.iter().any(|glob| {
+                        others.iter().any(|other| {
+                            !(literal_suffix(glob) && literal_suffix(other)) && meet(glob, other)
+                        })
+                    })
             }
             (Self::Regex { .. }, Self::Regex { .. }) => true,
             (Self::Regex { source, regex, .. }, glob @ Self::Glob { pattern, query, .. })
@@ -2423,8 +2427,9 @@ mod tests {
             // Its sample says it.
             ("https://h/a", "**/{a,b}", false),
             ("https://h/*?a=1", "**/x?a=2", false),
-            // A leading `**` is the host and the base path.
-            ("**/devices/*", "**/users", false),
+            ("**/devices/*", "**/users", true),
+            ("**/orders/*/submit", "**/orders/42/*", true),
+            ("**/orders/*/submit", "**/orders/42/preview", false),
             (many.as_str(), "**/users", true),
         ] {
             let glob = |pattern| UrlMatcher::glob(pattern).unwrap();

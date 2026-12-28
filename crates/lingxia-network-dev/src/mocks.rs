@@ -1037,7 +1037,12 @@ mod tests {
                 .collect()
         };
         // `/qoe/v1` is both the override's and the regex's.
-        assert_eq!(selected(&mocks), ["real", "mock", "mock", "mixed", "mock"]);
+        // The files handler also matches /files/qoe/v1, sent to the network.
+        assert_eq!(
+            mocks.decide("app", "GET", "https://h/files/qoe/v1").0,
+            MockDecision::Real
+        );
+        assert_eq!(selected(&mocks), ["real", "mock", "mock", "mixed", "mixed"]);
         // A narrower target takes some of a key's calls, the key itself all of them.
         for (mode, target, expected) in [
             (MockMode::None, "GET **/devices/7", "mixed"),
@@ -1158,10 +1163,22 @@ mod tests {
                 vec![(MockMode::None, "native files.*")],
                 "mock",
             ),
-            // Another key's target is not among them.
+            // Both patterns match /orders/42/submit, but neither sample does.
+            (
+                "POST **/orders/*/submit",
+                vec![(MockMode::None, "POST **/orders/42/*")],
+                "mixed",
+            ),
+            // The leading ** can also absorb a path prefix (/devices/orders).
             (
                 "GET **/devices/*",
                 vec![(MockMode::None, "GET **/orders")],
+                "mixed",
+            ),
+            // Another key's target is not among them.
+            (
+                "GET **/devices/*",
+                vec![(MockMode::None, "GET **/orders/list")],
                 "mock",
             ),
             // What takes every URL takes a regex's too; the rest shows where a target names one.
