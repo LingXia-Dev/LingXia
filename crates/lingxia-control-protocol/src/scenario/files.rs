@@ -171,11 +171,36 @@ pub struct Target {
 /// A scenario argument: a file that exists (optionally `file:variant`),
 /// else `name[:variant]` under `roots`.
 pub fn resolve(arg: &str, roots: &[PathBuf], cwd: &Path) -> Result<Target, String> {
+    // An explicit path still wins. Pair it with an Inspector row only when
+    // discovery would choose this exact file, including root precedence.
+    let source = |path: &Path, fallback: &str| {
+        let named = || {
+            let canonical = path.canonicalize().ok()?;
+            for root in roots {
+                let Some(name) = root
+                    .canonicalize()
+                    .ok()
+                    .and_then(|r| scenario_name(&r, &canonical))
+                else {
+                    continue;
+                };
+                if find(&name, None, roots)
+                    .and_then(|t| t.path.canonicalize().ok())
+                    .as_ref()
+                    == Some(&canonical)
+                {
+                    return Some(name);
+                }
+            }
+            None
+        };
+        named().unwrap_or_else(|| fallback.to_owned())
+    };
     let as_path = cwd.join(arg);
     if as_path.is_file() {
         return Ok(Target {
+            source: source(&as_path, arg),
             path: as_path,
-            source: arg.to_string(),
             variant: None,
         });
     }
@@ -184,8 +209,8 @@ pub fn resolve(arg: &str, roots: &[PathBuf], cwd: &Path) -> Result<Target, Strin
     let as_path = cwd.join(base);
     if variant.is_some() && as_path.is_file() {
         return Ok(Target {
+            source: source(&as_path, base),
             path: as_path,
-            source: base.to_string(),
             variant,
         });
     }
@@ -327,10 +352,12 @@ mod tests {
             (target.source.as_str(), target.variant.as_deref()),
             ("wifi", Some("b"))
         );
-        // A path wins, and is logged as given; a variant may follow it.
+        // A path only takes the public name when it wins discovery.
         let target = resolve("tests/scenarios/wifi.json:a", &roots, cwd).unwrap();
         assert_eq!(target.path, cwd.join("tests/scenarios/wifi.json"));
-        assert_eq!(target.source, "tests/scenarios/wifi.json");
+        assert_eq!(target.source, "wifi");
+        let shadowed = resolve("tests/scenarios/qoe/offline.json", &roots, cwd).unwrap();
+        assert_eq!(shadowed.source, "tests/scenarios/qoe/offline.json");
         assert_eq!(target.variant.as_deref(), Some("a"));
 
         let err = resolve("qoe/online", &roots, cwd).unwrap_err();
