@@ -2926,6 +2926,25 @@ mod scenarios {
     }
 
     #[test]
+    fn scenario_status_keeps_the_installed_preview_and_marks_unreachable_rules() {
+        let mut registry = Registry::default();
+        install_dev(
+            &mut registry,
+            json!({
+                "description":"Original",
+                "rules":[{"http":"GET **/a","status":200},{"http":"GET **/b","status":200}],
+                "variants":{"b":{"rules":[{"http":"GET **/a","status":503},{"http":"GET **/b","times":1,"status":503}]}}
+            }),
+            Some("b"),
+        );
+        let status = super::super::dev::status_of(&registry);
+        let active = &status["scenario"];
+        assert_eq!(active["preview"]["about"], "Original");
+        assert_eq!(active["rules"][2]["shadowedBy"], 1);
+        assert!(active["rules"][3]["shadowedBy"].is_null());
+    }
+
+    #[test]
     fn dev_scenario_status_counts_hits_per_rule_and_says_why_it_was_cleared() {
         use super::super::registry::DevClearReason;
         let mut registry = Registry::default();

@@ -703,6 +703,7 @@ struct Answered {
 /// One rule of an installed scenario, for status and reports.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RuleSlot {
+    pub shadowed_by: Option<usize>,
     pub index: usize,
     /// `GET **/wifi/main`, `function orders.submit`.
     pub target: String,
@@ -717,6 +718,7 @@ pub(crate) struct RuleSlot {
 /// A scenario installed by a dev session or a test run.
 #[derive(Debug, Clone)]
 pub(crate) struct InstalledScenario {
+    pub preview: serde_json::Value,
     pub id: u64,
     pub owner: String,
     pub appid: String,
@@ -2971,6 +2973,7 @@ mod tests {
     #[test]
     fn scenario_calls_count_seq_past_their_trim() {
         let mut scenario = InstalledScenario {
+            preview: serde_json::Value::Null,
             id: 1,
             owner: "run".into(),
             appid: "app".into(),

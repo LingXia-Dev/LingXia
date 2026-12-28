@@ -61,6 +61,7 @@ pub(crate) fn describe(action: &RouteAction) -> String {
 /// An installed scenario before the table assigns its id and owner.
 pub(crate) fn installed(parsed: &scenario::Scenario, source: Option<&str>) -> InstalledScenario {
     InstalledScenario {
+        preview: parsed.resolved.preview.clone(),
         id: 0,
         owner: String::new(),
         appid: String::new(),
@@ -71,7 +72,17 @@ pub(crate) fn installed(parsed: &scenario::Scenario, source: Option<&str>) -> In
             .resolved
             .rules
             .iter()
-            .map(|rule| RuleSlot {
+            .enumerate()
+            .map(|(i, rule)| RuleSlot {
+                // Only an unconditional, unlimited predecessor proves a rule unreachable.
+                shadowed_by: parsed.resolved.rules[..i]
+                    .iter()
+                    .find(|prior| {
+                        prior.target == rule.target
+                            && prior.value["match"].is_null()
+                            && prior.value["times"].is_null()
+                    })
+                    .map(|prior| prior.index),
                 index: rule.index,
                 target: rule.target.label(),
                 kind: rule.target.kind(),
@@ -236,6 +247,9 @@ pub(crate) fn rules_json(scenario: &InstalledScenario, routes: &Registry) -> Vec
                 "target": rule.target,
                 "kind": rule.kind,
             });
+            if let Some(index) = rule.shadowed_by {
+                entry["shadowedBy"] = json!(index);
+            }
             if let Some(id) = rule.route_id {
                 let remaining = routes.remaining(&scenario.owner, id);
                 entry["hits"] = json!(rule.hits);
@@ -293,6 +307,7 @@ pub(crate) fn status_of(routes: &Registry) -> Value {
             "appid": dev.appid,
             "installedAt": scenario::iso_utc(dev.installed_ms as i64),
             "installedMs": dev.installed_ms,
+            "preview": dev.preview,
             "rules": rules_json(dev, routes),
             "requests": dev.calls_total,
             "lastRequests": scenario_calls_json(dev, 10),
