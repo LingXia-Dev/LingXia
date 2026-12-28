@@ -383,14 +383,6 @@ function displayName(id: string) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function Disclosure({ open }: { open: boolean }) {
-  return (
-    <view className="w-5 h-5 shrink-0 items-center justify-center">
-      <text className="text-sm font-semibold text-accent">{open ? '▼' : '▶'}</text>
-    </view>
-  );
-}
-
 function ScenarioGroup({ rows, searching, initial, disabled, paused, actions }: {
   rows: Scenario[]; searching: boolean; initial: boolean; disabled: boolean; paused: boolean; actions: MockActions;
 }) {
@@ -406,20 +398,21 @@ function ScenarioGroup({ rows, searching, initial, disabled, paused, actions }: 
       <button aria-label={`Scenario group ${first.file}`} aria-expanded={open} disabled={searching}
         onClick={() => expanded.set(!open)}
         className="flex-row items-center gap-1 px-2 py-1.5 bg-surface-sunken hover:bg-neutral-soft">
-        <Disclosure open={open} />
+        <view className="w-5 h-5 shrink-0 items-center justify-center">
+          <text className="text-sm text-muted">{open ? '▼' : '▶'}</text>
+        </view>
         <text className="flex-1 min-w-0 text-xs font-semibold text-text break-all">{first.group || first.file}</text>
         <text className="text-xs text-muted tabular-nums">{String(rows.length)}</text>
       </button>
       {open && rows.map((row) => {
         const show = preview.value === row.name;
         return (
-          <view key={row.name} className={cx('flex-col border-t border-line/50', row.active && 'bg-accent-soft')}>
-            <view className="flex-row items-center gap-2 pl-4 pr-3 py-1">
+          <view key={row.name} className={cx('flex-col border-t border-line/50', row.active ? 'bg-accent-soft' : show && 'bg-surface-sunken')}>
+            <view className="flex-row items-center gap-2 pl-7 pr-3 py-1">
               <button aria-label={`Preview scenario ${row.name}`} aria-expanded={show}
                 onClick={() => preview.set(show ? '' : row.name)}
-                className="flex-1 min-w-0 flex-row items-center gap-1 py-1 rounded hover:bg-neutral-soft">
-                <Disclosure open={show} />
-                <text className={cx('flex-1 min-w-0 text-xs break-all', row.active ? 'font-semibold text-accent' : 'text-text')}>
+                className="flex-1 min-w-0 flex-row items-center p-1 rounded hover:bg-neutral-soft">
+                <text className={cx('flex-1 min-w-0 text-xs break-all', row.active ? 'font-semibold text-accent' : show ? 'font-semibold text-text' : 'text-text')}>
                   {row.title || (row.variant ? displayName(row.variant) : 'Default')}
                 </text>
               </button>
@@ -434,7 +427,7 @@ function ScenarioGroup({ rows, searching, initial, disabled, paused, actions }: 
               )}
             </view>
             {show && (
-              <view className="pl-10 pr-3 pb-2 gap-1 flex-col">
+              <view className="pl-8 pr-3 pb-2 gap-1 flex-col">
                 {row.about && <text className="text-xs text-muted select-text">{row.about}</text>}
                 {!!row.entries?.length && <text className="text-xs text-muted">Pages · {row.entries.map((entry) => entry.label).join(', ')}</text>}
                 <text className="text-xs font-mono text-faint select-text break-all">{row.name}</text>
