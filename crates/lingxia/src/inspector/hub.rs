@@ -2876,133 +2876,6 @@ fn request_detail_json(r: &NetworkEntry) -> Value {
     Value::Object(obj)
 }
 
-fn truncate_for_agent(text: &str, max_chars: usize) -> String {
-    let mut out = String::new();
-    for (i, ch) in text.chars().enumerate() {
-        if i >= max_chars {
-            out.push_str("\n... (truncated)");
-            break;
-        }
-        out.push(ch);
-    }
-    out
-}
-
-/// Build a concise, structured, auto-redacted Markdown snippet for pasting a
-/// single network request directly into a coding agent prompt.
-pub fn build_agent_request_context(r: &NetworkEntry) -> String {
-    let mut out = String::new();
-    out.push_str(&format!(
-        "### LingXia Network Request\n- **{}** `{}` -> **{}** ({})\n",
-        r.method,
-        r.url,
-        format_status(r),
-        format_duration(r.duration_ms, &r.outcome),
-    ));
-
-    let mut meta = vec![format!(
-        "**Source**: {} ({}/{})",
-        r.source.as_str(),
-        r.origin,
-        r.kind
-    )];
-    if let Some(owner) = r.owner.as_deref().filter(|s| !s.is_empty()) {
-        meta.push(format!("**App**: `{owner}`"));
-    }
-    if let Some(page) = r.page_path.as_deref().filter(|s| !s.is_empty()) {
-        meta.push(format!("**Page**: `{page}`"));
-    }
-    meta.push(format!("**Time**: {}", r.time_label));
-    out.push_str(&format!("- {}\n", meta.join(" | ")));
-
-    if r.ttfb_ms.is_some() || r.duration_ms.is_some() {
-        let ttfb = r.ttfb_ms.unwrap_or(0.0).max(0.0);
-        let total = r.duration_ms.unwrap_or(ttfb).max(ttfb);
-        let setup =
-            (r.dns_ms.unwrap_or(0.0) + r.connect_ms.unwrap_or(0.0) + r.tls_ms.unwrap_or(0.0))
-                .min(ttfb)
-                .max(0.0);
-        let sent_end = r.request_sent_ms.map(|s| s.min(ttfb).max(setup));
-        let send = sent_end.map(|end| (end - setup).max(0.0));
-        let wait = (ttfb - sent_end.unwrap_or(setup)).max(0.0);
-        let dl = (total - ttfb).max(0.0);
-        let mut parts = Vec::new();
-        if let Some(d) = r.dns_ms {
-            parts.push(format!("DNS {d:.1}ms"));
-        }
-        if let Some(c) = r.connect_ms {
-            parts.push(format!("TCP {c:.1}ms"));
-        }
-        if let Some(t) = r.tls_ms {
-            parts.push(format!("TLS {t:.1}ms"));
-        }
-        if r.connection_reused {
-            parts.push("Reused Conn".to_string());
-        }
-        if let Some(s) = send {
-            parts.push(format!("Request Sent {s:.1}ms"));
-        }
-        if r.ttfb_ms.is_some() {
-            parts.push(format!("Waiting (TTFB) {wait:.1}ms"));
-        }
-        if r.duration_ms.is_some() {
-            parts.push(format!("Download {dl:.1}ms"));
-            parts.push(format!("Total {total:.1}ms"));
-        }
-        out.push_str(&format!("- **Timing**: {}\n", parts.join(" · ")));
-    }
-
-    if let Some(err) = r.error.as_deref().filter(|s| !s.is_empty()) {
-        out.push_str(&format!("- **Error**: {}\n", redact_text_secrets(err)));
-    }
-
-    if !r.request_headers.is_empty() {
-        out.push_str("\n#### Request Headers\n```\n");
-        for (k, v) in r.request_headers.iter().take(24) {
-            out.push_str(&format!("{k}: {v}\n"));
-        }
-        out.push_str("```\n");
-    }
-
-    if let Some(body) = &r.request_body {
-        let text = truncate_for_agent(&body.pretty(), 2000);
-        let lang = if body.json().is_some() { "json" } else { "" };
-        out.push_str(&format!("\n#### Request Body\n```{lang}\n{text}\n```\n"));
-    }
-    if request_body_missing(r) {
-        out.push_str(&format!(
-            "\n_Request body ({}) was not captured whole._\n",
-            format_bytes(r.request_bytes)
-        ));
-    }
-
-    if !r.response_headers.is_empty() {
-        out.push_str("\n#### Response Headers\n```\n");
-        for (k, v) in r.response_headers.iter().take(24) {
-            out.push_str(&format!("{k}: {v}\n"));
-        }
-        out.push_str("```\n");
-    }
-
-    if let Some(body) = &r.response_body {
-        let text = truncate_for_agent(&body.pretty(), 3000);
-        let lang = if body.json().is_some() { "json" } else { "" };
-        out.push_str(&format!("\n#### Response Body\n```{lang}\n{text}\n```\n"));
-    } else if !r.events.is_empty() {
-        let sample: Vec<&Value> = r.events.iter().take(10).collect();
-        let text = truncate_for_agent(
-            &serde_json::to_string_pretty(&sample).unwrap_or_default(),
-            3000,
-        );
-        out.push_str(&format!(
-            "\n#### Stream Events ({} total)\n```json\n{text}\n```\n",
-            r.events.len()
-        ));
-    }
-
-    out
-}
-
 pub fn parse_url_parts(url: &str) -> (String, String, Vec<(String, String)>) {
     let (without_frag, _) = url.split_once('#').unwrap_or((url, ""));
     let (base, query_str) = without_frag.split_once('?').unwrap_or((without_frag, ""));
@@ -3429,7 +3302,7 @@ mod tests {
         );
         assert!(filtered_with_sel["network"]["selected"].is_null());
 
-        // Request vs. Response timing breakdown & Copy-for-Agent context
+        // Request vs. Response timing breakdown
         let post_detail =
             hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-1"));
         assert_eq!(post_detail["network"]["selected"]["requestSentMs"], 2.5);
@@ -3437,13 +3310,6 @@ mod tests {
         assert_eq!(post_detail["network"]["selected"]["downloadMs"], 4.0);
         assert_eq!(sorted["network"]["selected"]["waitingMs"], 45.0);
         assert_eq!(sorted["network"]["selected"]["downloadMs"], 140.0);
-
-        let entry = hub.get_request("n-1").unwrap();
-        let agent_md = build_agent_request_context(&entry);
-        assert!(agent_md.contains("### LingXia Network Request"));
-        assert!(agent_md.contains("Request Sent 2.5ms"));
-        assert!(agent_md.contains("Waiting (TTFB) 5.5ms"));
-        assert!(agent_md.contains("ALPHA_99"));
     }
 
     #[test]
@@ -3563,13 +3429,6 @@ mod tests {
         let row1 = &view1["network"]["rows"][0];
         assert!(row1["setupPct"].as_f64().unwrap() > 0.0);
 
-        let md1 = build_agent_request_context(&hub.get_request("n-91").unwrap());
-        assert!(md1.contains("DNS 10.0ms"));
-        assert!(md1.contains("TCP 20.0ms"));
-        assert!(md1.contains("TLS 30.0ms"));
-        assert!(md1.contains("Request Sent 5.0ms"));
-        assert!(md1.contains("Waiting (TTFB) 35.0ms"));
-
         let view2 = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-92"));
         let sel2 = &view2["network"]["selected"];
         assert_eq!(sel2["connectionReused"], true);
@@ -3577,8 +3436,6 @@ mod tests {
         assert_eq!(sel2["requestSentMs"], 1.0);
         assert_eq!(sel2["waitingMs"], 20.0);
         assert_eq!(sel2["downloadMs"], 10.0);
-        let md2 = build_agent_request_context(&hub.get_request("n-92").unwrap());
-        assert!(md2.contains("Reused Conn"));
     }
 
     fn end_event(id: u64, extra: Value) -> Value {
@@ -3707,12 +3564,7 @@ mod tests {
             br#"{"password":"hush"}"#
         );
         let shown = hub.build_view_data(&NetFilter::default(), &LogFilter::default(), Some("n-1"));
-        for text in [
-            shown.to_string(),
-            build_curl(&entry),
-            build_agent_request_context(&entry),
-            format!("{entry:?}"),
-        ] {
+        for text in [shown.to_string(), build_curl(&entry), format!("{entry:?}")] {
             assert!(!text.contains("hush"), "{text}");
         }
     }

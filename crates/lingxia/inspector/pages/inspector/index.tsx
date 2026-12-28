@@ -208,7 +208,6 @@ type Actions = {
   copyCurl: (p: { id: string }) => Promise<unknown>;
   copyPayload: (p: { id: string }) => Promise<unknown>;
   copyResponse: (p: { id: string }) => Promise<unknown>;
-  copyForAgent: (p: { id: string }) => Promise<unknown>;
   replayRequest: (p: { id: string }) => Promise<unknown>;
 } & MockActions;
 
@@ -769,13 +768,6 @@ function DetailDrawer({
             )}
           </view>
           <view className="flex-row items-center gap-1 flex-wrap">
-            <button
-              onClick={() => void actions.copyForAgent({ id: detail.id })}
-              aria-label="Copy structured context for Agent"
-              className="px-2 py-1 rounded bg-accent-soft border border-accent/30 hover:bg-neutral-soft"
-            >
-              <text className="text-xs font-semibold text-accent">Copy for Agent</text>
-            </button>
             {detail.canReplay && (
               <button
                 onClick={() => void actions.replayRequest({ id: detail.id })}

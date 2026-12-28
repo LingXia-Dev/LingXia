@@ -29,7 +29,6 @@ const actionNames = [
   'copyCurl',
   'copyPayload',
   'copyResponse',
-  'copyForAgent',
   'replayRequest',
   'selectMock',
   'useScenario',

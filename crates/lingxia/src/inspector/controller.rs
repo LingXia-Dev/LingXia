@@ -5,8 +5,8 @@
 //! changes, toast timers expire, or the user interacts with filters/tabs/selection.
 
 use super::hub::{
-    InspectorHub, LogFilter, NetFilter, NetworkEntry, UiPrefs, build_agent_request_context,
-    build_curl, curl_lacks_body, replay_blocked,
+    InspectorHub, LogFilter, NetFilter, NetworkEntry, UiPrefs, build_curl, curl_lacks_body,
+    replay_blocked,
 };
 use super::mocks::MockPanel;
 use super::{ClipboardWriter, InspectorSurface, lingxia_view};
@@ -415,14 +415,6 @@ impl InspectorSession {
                         let text = serde_json::to_string_pretty(&entry.events).unwrap_or_default();
                         self.copy_to_clipboard(&text, "Copied stream events");
                     }
-                }
-                Ok(json!({ "ok": true }))
-            }
-            "copyForAgent" => {
-                let id = params.get("id").and_then(Value::as_str).unwrap_or_default();
-                if let Some(entry) = self.hub.get_request(id) {
-                    let text = build_agent_request_context(&entry);
-                    self.copy_to_clipboard(&text, "Copied request for Agent");
                 }
                 Ok(json!({ "ok": true }))
             }
