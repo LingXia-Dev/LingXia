@@ -3278,16 +3278,19 @@ mod view_fetch_steering {
         );
         route("https://cdn.test/gone", json!({ "abort": "failed" }));
 
-        let ViewFetchStep::Answer(Ok(busy)) = fetch("https://cdn.test/levels/1") else {
+        let ViewFetchStep::Answer(Ok(busy), Some(source)) = fetch("https://cdn.test/levels/1")
+        else {
             panic!("a fulfill route answers without the network");
         };
+        assert_eq!(source.kind, "route");
+        assert!(source.by.contains("levels"));
         assert_eq!(busy.status, 503);
         assert_eq!(busy.content_type.as_deref(), Some("application/json"));
         assert_eq!(
             serde_json::from_slice::<Value>(&busy.body).unwrap(),
             json!({ "busy": true })
         );
-        let ViewFetchStep::Answer(Err(gone)) = fetch("https://cdn.test/gone") else {
+        let ViewFetchStep::Answer(Err(gone), Some(_)) = fetch("https://cdn.test/gone") else {
             panic!("an abort route rejects");
         };
         assert!(gone.message().contains("aborted by test route"), "{gone}");

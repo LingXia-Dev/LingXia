@@ -51,8 +51,8 @@ mod view_fetch;
 #[cfg(all(feature = "automation", feature = "js-appservice"))]
 pub use native_mocks::{NativeMockHook, register_native_mock_hook};
 pub use view_fetch::{
-    AppResetObserver, ViewFetchFuture, ViewFetchHook, ViewFetchObservation, ViewFetchObserver,
-    ViewFetchOrigin, ViewFetchResponse, ViewFetchResult, ViewFetchStep,
+    AppResetObserver, ViewFetchAnswer, ViewFetchFuture, ViewFetchHook, ViewFetchObservation,
+    ViewFetchObserver, ViewFetchOrigin, ViewFetchResponse, ViewFetchResult, ViewFetchStep,
     register_app_reset_observer, register_view_fetch_hook, register_view_fetch_observer,
 };
 pub(crate) use view_fetch::{

@@ -2976,6 +2976,7 @@ impl PageInstance {
                     method: method.to_string(),
                     url: source.to_string(),
                     origin,
+                    answer: None,
                     started_ms,
                     ttfb_ms: None,
                     duration_ms: 0.0,
@@ -2994,6 +2995,7 @@ impl PageInstance {
         };
         // `failed_status` is the HTTP status behind an `Err`, which itself carries none.
         let report = |origin: ViewFetchOrigin,
+                      answer: Option<crate::host::ViewFetchAnswer>,
                       result: &crate::host::ViewFetchResult,
                       failed_status: Option<u16>| {
             if let (Some(obs), Some((id, at, started_ms))) = (observer, started) {
@@ -3055,6 +3057,7 @@ impl PageInstance {
                     method: method.to_string(),
                     url: source.to_string(),
                     origin,
+                    answer,
                     started_ms,
                     ttfb_ms,
                     duration_ms,
@@ -3083,14 +3086,14 @@ impl PageInstance {
                     body: if head { Vec::new() } else { body },
                     ttfb: None,
                 });
-            report(ViewFetchOrigin::Local, &result, None);
+            report(ViewFetchOrigin::Local, None, &result, None);
             return result;
         }
         let mut request = match self.gpu_remote_request(source, kind) {
             Ok(req) => req,
             Err(err) => {
                 let result = Err(err);
-                report(ViewFetchOrigin::Network, &result, None);
+                report(ViewFetchOrigin::Network, None, &result, None);
                 return result;
             }
         };
@@ -3105,11 +3108,11 @@ impl PageInstance {
             .and_then(|hook| hook.intercept(&app, method, source))
         {
             Some(step) => match step.await {
-                ViewFetchStep::Answer(answer) => {
+                ViewFetchStep::Answer(answer, attribution) => {
                     if let Some(pending) = &mut pending {
                         pending.settle();
                     }
-                    report(ViewFetchOrigin::Mock, &answer, None);
+                    report(ViewFetchOrigin::Mock, attribution, &answer, None);
                     return answer;
                 }
                 ViewFetchStep::Network(then) => Some(then),
@@ -3151,7 +3154,7 @@ impl PageInstance {
         if let Some(pending) = &mut pending {
             pending.settle();
         }
-        report(ViewFetchOrigin::Network, &final_result, failed_status);
+        report(ViewFetchOrigin::Network, None, &final_result, failed_status);
         final_result
     }
 

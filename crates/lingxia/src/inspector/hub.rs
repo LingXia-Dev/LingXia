@@ -889,8 +889,8 @@ impl InspectorHub {
             seq,
             source: NetworkSource::View,
             origin: origin.to_string(),
-            answer: None,
-            answered_by: None,
+            answer: obs.answer.as_ref().map(|a| a.kind.to_string()),
+            answered_by: obs.answer.map(|a| a.by),
             kind: "view-fetch".to_string(),
             owner: (!obs.appid.is_empty()).then_some(obs.appid),
             page_path: (!obs.page_path.is_empty()).then_some(obs.page_path),
@@ -3270,6 +3270,7 @@ mod tests {
             method: "GET".into(),
             url: slow_url,
             origin: ViewFetchOrigin::Network,
+            answer: None,
             started_ms: 1_700_000_000_100,
             ttfb_ms: Some(45.0),
             duration_ms: 185.0,
@@ -3500,6 +3501,7 @@ mod tests {
             method: "GET".into(),
             url: test_url("https", "api.local", "/v1/page?token=hush"),
             origin: ViewFetchOrigin::Network,
+            answer: None,
             started_ms: 1_700_000_000_000,
             ttfb_ms: None,
             duration_ms: 0.0,
@@ -3513,6 +3515,27 @@ mod tests {
             error: None,
             cancelled: false,
         }
+    }
+
+    #[test]
+    fn view_fetch_scenario_answers_are_searchable() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_view_fetch(ViewFetchObservation {
+            in_flight: false,
+            origin: ViewFetchOrigin::Mock,
+            answer: Some(lxapp::host::ViewFetchAnswer {
+                kind: "scenario",
+                by: "rule 1 (Home)".into(),
+            }),
+            ..view_fetch(7)
+        });
+        let filter = NetFilter {
+            query: "answer:scenario is:mock".into(),
+            ..Default::default()
+        };
+        let data = hub.build_view_data(&filter, &LogFilter::default(), Some("v-7"));
+        assert_eq!(data["network"]["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(data["network"]["selected"]["answeredBy"], "rule 1 (Home)");
     }
 
     #[test]

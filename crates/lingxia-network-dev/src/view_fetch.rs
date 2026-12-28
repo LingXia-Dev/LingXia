@@ -93,9 +93,18 @@ pub(crate) async fn steer<O: Owner>(app: Arc<O>, method: String, url: String) ->
         }
     };
     match step {
-        ViewFetchStep::Answer(result) => {
+        ViewFetchStep::Answer(result, _) => {
+            let answer = registry::with_registry(|routes| {
+                routes
+                    .calls
+                    .find(id)
+                    .map(|call| lxapp::host::ViewFetchAnswer {
+                        kind: call.answer_kind(),
+                        by: call.answered_by(),
+                    })
+            });
             settle(&result);
-            ViewFetchStep::Answer(result)
+            ViewFetchStep::Answer(result, answer)
         }
         ViewFetchStep::Network(then) => ViewFetchStep::Network(Box::new(move |real| {
             let result = then(real);
@@ -106,7 +115,7 @@ pub(crate) async fn steer<O: Owner>(app: Arc<O>, method: String, url: String) ->
 }
 
 fn answer(result: ViewFetchResult) -> ViewFetchStep {
-    ViewFetchStep::Answer(result)
+    ViewFetchStep::Answer(result, None)
 }
 
 /// The layer below a route that passed the request on: the mock selection, or the network;

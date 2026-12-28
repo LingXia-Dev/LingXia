@@ -287,6 +287,18 @@ impl Call {
         out
     }
 
+    pub(crate) fn answer_kind(&self) -> &'static str {
+        if self.mock.is_some() {
+            "handler"
+        } else if self.unhandled {
+            "unhandled"
+        } else if self.route.as_ref().is_some_and(|r| r.rule.is_some()) {
+            "scenario"
+        } else {
+            "route"
+        }
+    }
+
     /// `rule 2 (wifi:b)`, `route **/x`, `mock (GET **/x) · config`,
     /// `unhandled · live`, `real · --mock`, or `real`.
     pub(crate) fn answered_by(&self) -> String {
