@@ -102,7 +102,7 @@ pub(crate) fn view_requirement(dist_dir: &Path) -> Option<ViewWire> {
 }
 
 /// The capability manifest on a compiled GPU page's first line.
-fn module_header(page: &Path) -> Option<serde_json::Value> {
+pub(crate) fn module_header(page: &Path) -> Option<serde_json::Value> {
     use std::io::Read;
     let mut head = [0u8; 4096];
     let read = fs::File::open(page).ok()?.read(&mut head).ok()?;

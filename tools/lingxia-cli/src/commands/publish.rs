@@ -430,6 +430,32 @@ fn resolve_publish_target(
     Ok((meta, package))
 }
 
+// A newer host reading old modules does not make old hosts read newly
+// emitted fields. Use the oldest SDK on the declared release line.
+fn check_release_wire(dir: &Path, manifest: &serde_json::Value, floor: &str) -> Result<()> {
+    if manifest["renderer"] != "gpu" {
+        return Ok(());
+    }
+    let version = lingxia_update::Version::parse(floor)?;
+    let (abi, contract) = match (version.major, version.minor) {
+        (0, 40) => (7, "3a5ef554981e0803"),
+        _ => return Ok(()),
+    };
+    for page in manifest["pages"].as_array().into_iter().flatten() {
+        let path = page["path"]
+            .as_str()
+            .context("missing built GPU page path")?;
+        let header = crate::commands::dev::lxapp_manifest::module_header(&dir.join(path))
+            .with_context(|| format!("{path}: missing View module header"))?;
+        if header["viewAbi"] != abi || header["contract"] != contract {
+            bail!(
+                "{path}: minRuntime {floor} requires View {abi}/{contract}. Use the published @lingxia/view for that line or target a newer SDK with its matching CLI"
+            );
+        }
+    }
+    Ok(())
+}
+
 fn package_current_project(
     cwd: &Path,
     progress: Option<String>,
@@ -439,8 +465,12 @@ fn package_current_project(
     // A release build; env and channel are the package's, not the build's.
     let options = lxapp::BuildOptions::cli(true, false, progress.as_deref())?;
     lxapp::build_for_publish(cwd, options, |dir| {
-        if meta.target == "lxapp" && meta.channel.as_deref() == Some("release") {
-            let mut manifest = read_project_manifest(dir, "lxapp.json")?;
+        if meta.channel.as_deref() != Some("release") {
+            return Ok(());
+        }
+        let mut manifest = read_project_manifest(dir, &format!("{}.json", meta.target))?;
+        check_release_wire(dir, &manifest, &meta.min_runtime)?;
+        if meta.target == "lxapp" {
             let locks = plugins::lock(&mut manifest, |id, req, floor| {
                 plugins::query(
                     server,
@@ -1150,6 +1180,24 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     use super::{clean_arg, mask_token, validate_publish_server};
+
+    #[test]
+    fn release_wire_must_run_on_the_declared_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = serde_json::json!({"renderer":"gpu","pages":[{"path":"page.js"}]});
+        for (hash, accepted) in [("3a5ef554981e0803", true), ("3ad0d96c36075211", false)] {
+            let header = serde_json::json!({"viewAbi":7,"contract":hash});
+            std::fs::write(
+                dir.path().join("page.js"),
+                format!("{}{header}\n", crate::lxapp::VIEW_MODULE_HEADER),
+            )
+            .unwrap();
+            assert_eq!(
+                super::check_release_wire(dir.path(), &manifest, "0.40.9").is_ok(),
+                accepted
+            );
+        }
+    }
 
     #[test]
     fn validate_publish_server_requires_http_scheme() {
