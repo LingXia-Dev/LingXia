@@ -30,7 +30,7 @@ test("the scenario schema takes rules and variants", () => {
     { native: "notes.*", times: 2, sequence: [{ result: [] }, { error: { code: "E_INTERNAL" } }] },
   ];
   const entries = [{ label: "Map", page: "network-map" }];
-  assert.deepEqual(issues({ entries, variants: { a: { entries: [], rules } } }, scenarioSchema), []);
+  assert.deepEqual(issues({ entries, variants: { a: { name: "A day", entries: [], rules } } }, scenarioSchema), []);
   assert.ok(issues({ entries: [{ label: "Map", page: "../map" }], rules }, scenarioSchema).length);
   assert.deepEqual(issues({ $schema: "x", name: "checkout", description: "d", rules }, scenarioSchema), []);
   assert.deepEqual(

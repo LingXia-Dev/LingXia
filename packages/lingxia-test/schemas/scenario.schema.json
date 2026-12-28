@@ -17,6 +17,7 @@
         "^[A-Za-z0-9._-]+$": {
           "type": "object",
           "properties": {
+            "name": { "type": "string", "description": "Optional display name. The variant key stays the CLI and test ID." },
             "entries": { "$ref": "#/$defs/entries" },
             "description": { "type": "string" },
             "rules": { "$ref": "#/$defs/rules", "minItems": 1 }

@@ -34,7 +34,7 @@ pub const FILE_KEYS: [&str; 6] = [
     "variants",
 ];
 /// Keys a variant may have.
-pub const VARIANT_KEYS: [&str; 3] = ["entries", "description", "rules"];
+pub const VARIANT_KEYS: [&str; 4] = ["name", "entries", "description", "rules"];
 /// Keys every rule may have besides its answer.
 pub const RULE_KEYS: [&str; 6] = ["http", "native", "function", "match", "times", "note"];
 /// Answer keys of a `function` rule.
@@ -95,6 +95,7 @@ pub struct ScenarioFile {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
+    pub name: Option<String>,
     pub description: Option<String>,
     pub entries: Option<Vec<Entry>>,
     pub rules: Vec<Value>,
@@ -152,6 +153,7 @@ pub struct Rule {
 /// shared ones. File order is precedence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolved {
+    pub preview: Value,
     pub name: Option<String>,
     pub description: Option<String>,
     pub variant: Option<String>,
@@ -259,6 +261,30 @@ impl Resolved {
 }
 
 impl ScenarioFile {
+    /// Shared by discovery and installation. Only effective rules and presentation
+    /// matter, so editing another variant leaves an active scenario alone.
+    pub fn preview(&self, variant: Option<&Variant>) -> Value {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        let mut stateful = false;
+        for rule in variant
+            .into_iter()
+            .flat_map(|v| &v.rules)
+            .chain(&self.rules)
+        {
+            rule.hash(&mut hash);
+            stateful |= rule["times"].is_number() || rule["sequence"].is_array();
+        }
+        serde_json::json!({
+            "group": self.name,
+            "title": variant.and_then(|v| v.name.as_ref()),
+            "about": variant.and_then(|v| v.description.as_ref()).or(self.description.as_ref()),
+            "entries": variant.and_then(|v| v.entries.as_ref()).or(self.entries.as_ref()),
+            "stateful": stateful,
+            "revision": format!("{:016x}", hash.finish()),
+        })
+    }
+
     pub fn variant_names(&self) -> impl Iterator<Item = &str> {
         self.variants.iter().map(|(name, _)| name.as_str())
     }
@@ -270,7 +296,7 @@ impl ScenarioFile {
 
     /// The rule list `variant` (or none) resolves to.
     pub fn resolve(&self, variant: Option<&str>) -> Result<Resolved, String> {
-        let (variant_rules, variant_name) = match variant {
+        let (variant_rules, selected) = match variant {
             None => (Vec::new(), None),
             Some(name) => {
                 let Some((_, found)) = self.variants.iter().find(|(key, _)| key == name) else {
@@ -289,7 +315,7 @@ impl ScenarioFile {
                         .enumerate()
                         .map(|(i, rule)| (format!("variants.{name}.rules[{i}]"), rule))
                         .collect(),
-                    Some(name.to_string()),
+                    Some(found),
                 )
             }
         };
@@ -335,7 +361,8 @@ impl ScenarioFile {
         Ok(Resolved {
             name: self.name.clone(),
             description: self.description.clone(),
-            variant: variant_name,
+            variant: variant.map(str::to_owned),
+            preview: self.preview(selected),
             rules,
         })
     }
@@ -432,6 +459,7 @@ fn parse_variant(name: &str, value: &Value) -> Result<Variant, String> {
         return Err(format!("{path} must not be empty"));
     }
     Ok(Variant {
+        name: optional_text(fields, "name", &format!("variants.{name}.name"))?,
         description,
         rules,
         entries: parse_entries(fields).map_err(|e| format!("variants.{name}.{e}"))?,
@@ -1143,6 +1171,25 @@ pub mod companion {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn previews_track_only_effective_changes() {
+        let mut value = json!({"rules":[{"http":"GET **/a","status":200}],
+            "variants":{"busy":{"name":"Busy day","rules":[{"http":"GET **/a","times":1,"status":503}]}}});
+        let file = parse_file(&value).unwrap();
+        let active = file.resolve(Some("busy")).unwrap().preview;
+        assert_eq!(active["title"], "Busy day");
+        assert_eq!(active["stateful"], true);
+        value["variants"]["busy"]["rules"][0]["status"] = json!(504);
+        let changed = parse_file(&value).unwrap();
+        assert_eq!(file.preview(None), changed.preview(None));
+        assert_ne!(active, changed.resolve(Some("busy")).unwrap().preview);
+        value["rules"][0]["status"] = json!(201);
+        assert_ne!(
+            file.preview(None),
+            parse_file(&value).unwrap().preview(None)
+        );
+    }
 
     #[test]
     fn entries_are_page_names_and_variants_can_clear_them() {
