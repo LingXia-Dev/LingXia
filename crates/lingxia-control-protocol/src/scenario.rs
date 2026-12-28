@@ -265,15 +265,20 @@ impl ScenarioFile {
     /// Shared by discovery and installation. Only effective rules and presentation
     /// matter, so editing another variant leaves an active scenario alone.
     pub fn preview(&self, variant: Option<&Variant>) -> Value {
-        use std::hash::{DefaultHasher, Hash, Hasher};
-        let mut hash = DefaultHasher::new();
+        // The CLI and Runner may have different toolchains and pointer widths.
+        // FNV-1a on canonical JSON is a change detector, never an authorization token.
+        let mut revision = 0xcbf29ce484222325_u64;
         let mut stateful = false;
         for rule in variant
             .into_iter()
             .flat_map(|v| &v.rules)
             .chain(&self.rules)
         {
-            rule.hash(&mut hash);
+            let mut canonical = rule.clone();
+            canonical.sort_all_objects();
+            for byte in canonical.to_string().bytes() {
+                revision = (revision ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+            }
             stateful |= rule["times"].is_number() || rule["sequence"].is_array();
         }
         serde_json::json!({
@@ -282,7 +287,7 @@ impl ScenarioFile {
             "about": variant.and_then(|v| v.description.as_ref()).or(self.description.as_ref()),
             "entries": variant.and_then(|v| v.entries.as_ref()).or(self.entries.as_ref()),
             "stateful": stateful,
-            "revision": format!("{:016x}", hash.finish()),
+            "revision": format!("{revision:016x}"),
         })
     }
 
@@ -1178,6 +1183,7 @@ mod tests {
         let mut value = json!({"rules":[{"http":"GET **/a","status":200}],
             "variants":{"busy":{"name":"Busy day","rules":[{"http":"GET **/a","times":1,"status":503}]}}});
         let file = parse_file(&value).unwrap();
+        assert_eq!(file.preview(None)["revision"], "92b1618156655e1d");
         let active = file.resolve(Some("busy")).unwrap().preview;
         assert_eq!(active["title"], "Busy day");
         assert_eq!(active["stateful"], true);
