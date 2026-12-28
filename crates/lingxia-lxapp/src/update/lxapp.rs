@@ -298,7 +298,7 @@ impl UpdateManager {
         let Some(package) = package else {
             return Ok(None);
         };
-        lingxia_update::verify_checked_update(
+        let verified = lingxia_update::verify_checked_update(
             package,
             &lingxia_update::UpdateVerifyTarget {
                 kind: "lxapp".into(),
@@ -309,8 +309,14 @@ impl UpdateManager {
             },
             &keys,
         )
-        .map(Some)
-        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))
+        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+        if release_type == Channel::Release
+            && metadata::get(lxappid, release_type)?
+                .is_some_and(|r| r.refuses_release(&verified.version))
+        {
+            return Ok(None);
+        }
+        Ok(Some(verified))
     }
 
     async fn check_latest_update(

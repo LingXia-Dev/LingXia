@@ -1816,6 +1816,7 @@ pub struct LxApp {
     pub(crate) windowless_start: AtomicU64,
     /// A delayed destroy came due while a lease held the session; the last lease re-arms it.
     pub(crate) destroy_deferred: AtomicBool,
+    pub(crate) install_confirmed: AtomicBool,
     /// Whether `App.onLaunch` of the current Logic context has settled
     /// (returned, resolved or rejected). Reset whenever onLaunch is due again.
     pub(crate) launch_settled: tokio::sync::watch::Sender<bool>,
@@ -3195,6 +3196,7 @@ impl LxApp {
             held_by_start_page: AtomicBool::new(false),
             windowless_start: AtomicU64::new(0),
             destroy_deferred: AtomicBool::new(false),
+            install_confirmed: AtomicBool::new(false),
             launch_settled: tokio::sync::watch::channel(false).0,
             relaunch_epoch: AtomicU64::new(0),
             launch_gate: Default::default(),
@@ -3398,6 +3400,14 @@ impl LxApp {
                     .filter(|path| !path.is_empty())
                 {
                     self.lxapp_dir = PathBuf::from(install_path);
+                    if meta
+                        .as_ref()
+                        .is_some_and(metadata::LxAppRecord::quarantined)
+                    {
+                        return Err(crate::error::app_incompatible(
+                            "failed release requires a newer repair package",
+                        ));
+                    }
                 }
             }
             LxAppBundleSource::DevPath { root } => {
@@ -3669,9 +3679,13 @@ impl LxApp {
 
     /// Initialize paths and load configuration
     fn setup_for_execution(&mut self) -> Result<(), lingxia_error::Error> {
-        let result = self.setup();
-        metadata::before_execution(self, result.is_ok())?;
-        result
+        if let Err(error) = self.setup() {
+            if let Err(recovery) = metadata::before_execution(self, false) {
+                warn!("Failed to record setup failure: {}", recovery).with_appid(&self.appid);
+            }
+            return Err(error);
+        }
+        metadata::before_execution(self, true)
     }
 
     fn setup(&mut self) -> Result<(), lingxia_error::Error> {

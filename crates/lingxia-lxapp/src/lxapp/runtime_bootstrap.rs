@@ -126,10 +126,17 @@ fn installed_home_version(
     appid: &str,
     release_type: Channel,
 ) -> Result<Option<Version>, lingxia_error::Error> {
-    let Some(record) = metadata::get(appid, release_type)? else {
+    let Some(record) = metadata::recover_missing_trial(appid, release_type)? else {
         return Ok(None);
     };
 
+    if record.needs_forward_repair() {
+        return Ok(Some(Version {
+            major: record.version.major,
+            minor: record.version.minor,
+            patch: record.version.patch,
+        }));
+    }
     let install_path = Path::new(&record.install_path);
     let manifest_path = install_path.join("lxapp.json");
     if record.install_path.trim().is_empty() || !install_path.is_dir() || !manifest_path.is_file() {

@@ -175,7 +175,7 @@ impl UpdateManager {
         lxappid: &str,
         release_type: Channel,
     ) -> Result<bool, lingxia_error::Error> {
-        let Some(record) = metadata::get(lxappid, release_type)? else {
+        let Some(record) = metadata::recover_missing_trial(lxappid, release_type)? else {
             return Ok(false);
         };
 
@@ -185,7 +185,7 @@ impl UpdateManager {
 
         let is_valid =
             !install_path_str.is_empty() && install_path.is_dir() && config_path.is_file();
-        if is_valid {
+        if is_valid || record.needs_forward_repair() {
             return Ok(true);
         }
 

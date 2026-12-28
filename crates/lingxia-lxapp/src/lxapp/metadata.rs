@@ -67,6 +67,20 @@ impl LxAppRecord {
             .max(&self.version)
     }
 
+    pub(crate) fn needs_forward_repair(&self) -> bool {
+        self.quarantined() || self.started
+    }
+
+    pub(crate) fn quarantined(&self) -> bool {
+        self.failed.as_ref() == Some(&self.version)
+    }
+
+    pub(crate) fn refuses_release(&self, version: &str) -> bool {
+        self.failed.as_ref().is_some_and(|failed| {
+            Version::parse(version).is_ok_and(|v| &SemanticVersion::from_version(&v) <= failed)
+        })
+    }
+
     pub fn version_string(&self) -> String {
         self.version.to_version_string()
     }
@@ -136,6 +150,26 @@ pub(crate) fn get(
         }
     }
     Ok(None)
+}
+
+/// A missing trial must never cause both slots to be deleted.
+pub(crate) fn recover_missing_trial(
+    appid: &str,
+    channel: Channel,
+) -> Result<Option<LxAppRecord>, lingxia_error::Error> {
+    let Some(record) = get(appid, channel)? else {
+        return Ok(None);
+    };
+    let dir = std::path::Path::new(&record.install_path);
+    if channel == Channel::Release
+        && !record.started
+        && !record.quarantined()
+        && !dir.join("lxapp.json").try_exists()?
+    {
+        change(appid, channel, Change::Failed(dir))?;
+        return get(appid, channel);
+    }
+    Ok(Some(record))
 }
 
 // The primary stays in place until the trial renders.
@@ -231,12 +265,14 @@ fn change(appid: &str, channel: Channel, change: Change<'_>) -> Result<(), lingx
                             && !record.started
                             && dir == std::path::Path::new(&record.install_path) =>
                     {
-                        let Some(mut healthy) = previous else {
-                            return Ok(());
-                        };
-                        healthy.failed = Some(record.version);
-                        record = healthy;
-                        pending = false;
+                        if let Some(mut primary) = previous.filter(|r| !r.quarantined()) {
+                            primary.failed = Some(record.version);
+                            record = primary;
+                            pending = false;
+                        } else {
+                            // Keep a failed first install out of the primary slot.
+                            record.failed = Some(record.version.clone());
+                        }
                     }
                     _ => return Ok(()),
                 }
@@ -306,7 +342,12 @@ pub(crate) fn mark_ready(app: &super::LxApp) -> Result<(), lingxia_error::Error>
     {
         return Ok(());
     }
+    use std::sync::atomic::Ordering;
+    if app.install_confirmed.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
     change(&app.appid, app.release_type, Change::Ready(&app.lxapp_dir))
+        .inspect_err(|_| app.install_confirmed.store(false, Ordering::Release))
 }
 
 /// Drop every channel's record of `lxappid` under the running service env;
@@ -1044,6 +1085,40 @@ mod tests {
             install_path.to_string(),
             0,
         )
+    }
+
+    #[test]
+    fn a_missing_trial_restores_the_primary_or_quarantines_a_first_install() {
+        init_for_tests();
+        for existing in [false, true] {
+            let appid = uuid::Uuid::new_v4().to_string();
+            if existing {
+                upsert(&record(&appid, "primary")).unwrap();
+            }
+            let mut trial = record(&appid, &format!("missing-{appid}"));
+            trial.version.patch = 1;
+            trial.checksum_sha256 = Some("a".repeat(64));
+            upsert(&trial).unwrap();
+            let restored = recover_missing_trial(&appid, Channel::Release)
+                .unwrap()
+                .unwrap();
+            assert_eq!(restored.quarantined(), !existing);
+            if existing {
+                assert_eq!(restored.install_path, "primary");
+            }
+            assert!(restored.refuses_release("1.0.1"));
+            assert!(!restored.refuses_release("1.0.2"));
+            assert!(upsert(&trial).is_err());
+            trial.version.patch = 2;
+            upsert(&trial).unwrap();
+            assert!(
+                !get(&appid, Channel::Release)
+                    .unwrap()
+                    .unwrap()
+                    .quarantined()
+            );
+            remove_all(&appid).unwrap();
+        }
     }
 
     #[test]
