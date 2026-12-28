@@ -115,6 +115,29 @@ pub fn ensure_project(project_root: &Path) -> Result<()> {
     Err(anyhow!("{}", errors.join("\n")))
 }
 
+fn project_target(root: PathBuf) -> Option<serde_json::Value> {
+    let (kind, floor, inherited) = if root.join("lxapp.json").is_file() {
+        ("lxapp", compat::read_min_runtime(&root).ok(), false)
+    } else if root.join("lxplugin.json").is_file() {
+        let declared = compat::read_plugin_min_runtime(&root);
+        let inherited = matches!(declared, Ok(None));
+        (
+            "lxplugin",
+            declared
+                .ok()
+                .map(|v| v.unwrap_or_else(crate::versions::min_runtime_floor)),
+            inherited,
+        )
+    } else {
+        return None;
+    };
+    let packages: Vec<_> = resolved_packages(&root).iter().map(describe).collect();
+    Some(serde_json::json!({
+        "root": root, "kind": kind, "minRuntime": floor,
+        "fromCli": inherited, "packages": packages
+    }))
+}
+
 /// `lingxia doctor --project`: runs the exact same compatibility + Runner checks
 /// for both text and `--json` output so the two modes never disagree.
 pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
@@ -130,17 +153,10 @@ pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
             errors.push(reason);
         }
     }
-    let targets: Vec<_> = package_roots(project_root).into_iter().filter_map(|root| {
-        let (kind, floor, inherited) = if root.join("lxapp.json").is_file() {
-            ("lxapp",compat::read_min_runtime(&root).ok(),false)
-        } else if root.join("lxplugin.json").is_file() {
-            let declared=compat::read_plugin_min_runtime(&root);
-            let inherited=matches!(declared, Ok(None));
-            ("lxplugin",declared.ok().map(|v|v.unwrap_or_else(crate::versions::min_runtime_floor)),inherited)
-        } else {return None};
-        let packages: Vec<_> = resolved_packages(&root).iter().map(describe).collect();
-        Some(serde_json::json!({"root":root,"kind":kind,"minRuntime":floor,"fromCli":inherited,"packages":packages}))
-    }).collect();
+    let targets: Vec<_> = package_roots(project_root)
+        .into_iter()
+        .filter_map(project_target)
+        .collect();
     let ok = errors.is_empty();
     let payload = serde_json::json!({
         "ok": ok,

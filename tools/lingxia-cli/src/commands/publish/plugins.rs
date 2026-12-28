@@ -24,7 +24,13 @@ pub(super) fn query(
         .get(url.as_str())
         .call()
         .with_context(|| format!("query plugin {id}@{requirement}"))?;
-    let mut body: Value = serde_json::from_str(&response.body_mut().read_to_string()?)?;
+    parse_response(
+        id,
+        serde_json::from_str(&response.body_mut().read_to_string()?)?,
+    )
+}
+
+fn parse_response(id: &str, mut body: Value) -> Result<Option<Value>> {
     if body.as_object().is_some_and(|obj| obj.is_empty()) {
         return Ok(None);
     }
@@ -80,7 +86,25 @@ pub(super) fn lock(
 
 #[cfg(test)]
 mod tests {
+    use super::parse_response;
     use serde_json::json;
+
+    #[test]
+    fn only_an_empty_object_means_no_previous_release() {
+        assert!(
+            parse_response("pay", serde_json::json!({}))
+                .unwrap()
+                .is_none()
+        );
+        for body in [
+            "null",
+            "[]",
+            r#"{"updateInfo":null}"#,
+            r#"{"error":"unavailable"}"#,
+        ] {
+            assert!(parse_response("pay", serde_json::from_str(body).unwrap()).is_err());
+        }
+    }
 
     #[test]
     fn resolve_before_signing_and_refuse_incompatible_pins() {
