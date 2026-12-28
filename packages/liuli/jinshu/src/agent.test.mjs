@@ -393,6 +393,7 @@ describe('Shared sources', () => {
   it('stopping an agent ends its own stream, with what it wrote kept to review, and tells it as any other stop; another one goes on', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const [writer, other] = ['writer', 'other'].map(id => agentAs(source, { kind: 'agent', id }));
+    writer.read();
     const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
     stream.push('<p>One.</p>');
     other.activity('reading', ['p1']);
@@ -418,6 +419,7 @@ describe('Shared sources', () => {
     const idsIn = blocks => blocks.flatMap(b => [b.id, ...(b.items ?? b.columns ?? b.rows ?? []).flatMap(i => [i.id, ...idsIn(i.blocks ?? [])]), ...idsIn(b.blocks ?? [])]);
     const writers = {
       stream: (agent, markup, mode) => {
+        agent.read();
         const stream = agent.stream({ at: { end: 'doc' }, mode });
         for (let i = 0; i < markup.length; i += 7) stream.push(markup.slice(i, i + 7));
         return stream.finish();
@@ -856,8 +858,11 @@ describe('An agent that names no revision changes only what it has read', () => 
       ['all of it, with nothing read', ({ rewrite }) => rewrite(), unread],
       ['the title, with nothing read', ({ agent }) => agent.apply([{ op: 'set-meta', title: 'Mine' }]), unread],
       ['new blocks at the end, with nothing read', ({ agent }) => agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p>New</p>' }]), ok],
-      ['and what it put there itself', ({ agent, edit }) => (agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p id="n">New</p>' }], { mode: 'direct' }), edit('n')), ok],
-      ['a block one op makes and the next changes', ({ agent }) => agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p id="n">New.</p>' }, words('n')]), ok],
+      ['a stream at the end, with nothing read', ({ agent }) => { const stream = agent.stream({ at: { end: 'doc' } }); stream.push('<p>New</p>'); return stream.finish(); }, ok],
+      ['new blocks under an unread heading, with a part read', ({ agent }) => (agent.read({ range: { from: 'p1', to: 'p1' } }), agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p>New</p>' }])), unread],
+      ['new blocks above any heading', ({ agent }) => agent.apply([{ op: 'insert', at: { start: 'doc' }, markup: '<p>New</p>' }]), ok],
+      ['and what it put there itself', ({ agent, edit }) => (agent.read(), agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p id="n">New</p>' }], { mode: 'direct' }), edit('n')), ok],
+      ['a block one op makes and the next changes', ({ agent }) => (agent.read(), agent.apply([{ op: 'insert', at: { end: 'doc' }, markup: '<p id="n">New.</p>' }, words('n')])), ok],
       ['a revision named without a reading', ({ agent, source }) => agent.apply([words('p1')], { base: source.getState().revision }), ok],
       ['a block of the outline that is no heading', ({ agent, edit }) => (agent.read({ outline: true }), edit('p1')), unread],
       ['a heading of the outline', ({ agent, edit }) => (agent.read({ outline: true }), edit('h')), ok],

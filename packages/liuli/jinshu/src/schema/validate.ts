@@ -624,7 +624,7 @@ interface BlockContext {
 
 /** What checking one top-level block found, in order; what depends on the rest of the document is settled when merged. */
 type CheckEntry =
-  | { readonly p: Problem; readonly unreadable?: CustomBlock | InlineAtom }
+  | { readonly p: Problem; readonly unreadable?: CustomBlock | InlineAtom; readonly unregistered?: boolean }
   | { readonly id: string }
   | { readonly heading: number; readonly at: string | undefined }
   | { readonly link: string; readonly owner: string | undefined }
@@ -651,7 +651,9 @@ export function checkDocument(
   return checkAfter(doc, options);
 }
 
-export function checkAfter(doc: JinshuDocument, options?: CheckOptions, before?: JinshuDocument): Problem[] {
+type EditChecks = CheckOptions & { readonly isAgent?: boolean; readonly keepsUnreadable?: boolean };
+
+export function checkAfter(doc: JinshuDocument, options?: EditChecks, before?: JinshuDocument): Problem[] {
   try {
     return checkDocumentUnsafe(doc, options?.registry ?? emptyRegistry, options, before);
   } catch (err) {
@@ -659,7 +661,7 @@ export function checkAfter(doc: JinshuDocument, options?: CheckOptions, before?:
   }
 }
 
-function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, options?: CheckOptions, before?: JinshuDocument): Problem[] {
+function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, options?: EditChecks, before?: JinshuDocument): Problem[] {
   const problems: Problem[] = [];
   const inPageLinks: { target: string; owner?: string }[] = [];
   // Where a top-level block's findings go while it is checked; the document's own go straight to `problems`.
@@ -748,7 +750,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         }
         registerId(raw.id, `Inline atom (${String(raw.inline)})`);
         const spec = typeof raw.inline === 'string' ? registry.inlines.get(raw.inline) : undefined;
-        if (spec) checkOwn(item as InlineAtom, spec, `Inline ${raw.inline}`, blockId);
+        checkOwn(item as InlineAtom, spec, `Inline ${raw.inline}`, blockId);
         charCount += 1;
       } else {
         if (typeof raw.text === 'string') {
@@ -990,7 +992,11 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
   }
 
   /** Its attributes as today's code reads them; of a newer version nothing is known but that. */
-  function checkOwn(own: CustomBlock | InlineAtom, spec: BlockSpec<any> | InlineSpec<any>, label: string, id: string | undefined): boolean {
+  function checkOwn(own: CustomBlock | InlineAtom, spec: BlockSpec<any> | InlineSpec<any> | undefined, label: string, id: string | undefined): boolean {
+    if (!spec) {
+      sink!.push({ unreadable: own, unregistered: true, p: { code: 'INVALID', severity: 'error', id, message: `${label} is not registered. Use a type from the document schema.` } });
+      return false;
+    }
     const { own: now, why } = upgraded(own, registry);
     if (own.version > spec.version || why !== undefined) {
       const message = why === undefined ? `${label} version ${own.version} is newer than the registered ${spec.version}.`
@@ -1007,7 +1013,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     const spec = registry.blocks.get(ext.type);
     const hasRuns = Array.isArray(raw.runs) && raw.runs.length > 0;
     const hasBlocks = Array.isArray(raw.blocks) && raw.blocks.length > 0;
-    if (spec && checkOwn(ext, spec, ext.type, id)) {
+    if (checkOwn(ext, spec, ext.type, id) && spec) {
       if (spec.content === 'none' && (hasRuns || hasBlocks)) {
         error(`${ext.type} has content "none" and must not carry runs or blocks.`, id);
       } else if (spec.content === 'inline' && hasBlocks) {
@@ -1043,7 +1049,9 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
       apps: options?.allowedLxApps,
       entries,
       bytes,
-      ...(entries.some(entry => 'p' in entry) ? {} : { sound: { blocks: entries.filter(entry => 'block' in entry).length, asides: entries.filter(entry => 'heading' in entry || 'link' in entry) } }),
+      ...(entries.some(entry => 'p' in entry && !entry.unregistered) ? {} : {
+        sound: { blocks: entries.filter(entry => 'block' in entry).length, asides: entries.filter(entry => 'heading' in entry || 'link' in entry || 'p' in entry) },
+      }),
     };
     if (isRecord(block)) topChecks.set(block, made);
     return made;
@@ -1053,10 +1061,11 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
   const untouched = untouchedTops.get(doc);
   const quiet = (p: Problem, top: number, also = top): Problem =>
     p.severity === 'error' && untouched?.has(top) && untouched.has(also) ? { ...p, severity: 'warning' } : p;
-  // Check only the container that held it. A copy with a fresh id must match an original.
+  // A person can paste from another document. An agent can only move what was here.
   const preserved = (own: CustomBlock | InlineAtom) => {
-    if (!before) return false;
+    if (!before) return !!options?.keepsUnreadable;
     const top = indexOf(before).blockOf(own.id);
+    if (!top && (options?.keepsUnreadable || options?.isAgent)) return !!options.keepsUnreadable;
     const matches = (other: InlineAtom | JinshuBlock) =>
       (!top || other.id === own.id) && isAlike({ ...other, id: own.id }, { ...own });
     const blocks = top ? [top] : before.blocks;
@@ -1080,6 +1089,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         totalBlocks += 1;
         if (totalBlocks > MAX_BLOCKS) problems.push({ code: 'LIMIT', severity: 'error', message: `Document exceeds maximum limit of ${MAX_BLOCKS} blocks.`, subject: { limit: 'blocks' } });
       } else if ('p' in entry) {
+        if (entry.unregistered && (!options?.isAgent || untouched?.has(top))) continue;
         const p = quiet(entry.p, top);
         problems.push(p.severity === 'error' && entry.unreadable && preserved(entry.unreadable) ? { ...p, severity: 'warning' } : p);
       } else if ('id' in entry) {

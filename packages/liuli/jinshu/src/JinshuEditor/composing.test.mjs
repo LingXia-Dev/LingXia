@@ -58,12 +58,16 @@ test('the Undo button right after a word', async () => {
 });
 test('the keyboard’s Undo right after a word', async () => {
   const s = await open(start); await word(s);
-  const was = s.screen.undo(s.field()); await s.settle();
-  assert.ok(was.prevented);
+  // The input method takes back its own word; the page hears of the next one.
+  assert.ok(!s.screen.undo(s.field()).prevented);
+  await s.settle();
+  assert.equal(s.field().props.inputValue, 'Meet ');
+  assert.ok(s.screen.undo(s.field()).prevented);
+  await s.settle();
   assert.equal(s.text(), 'Meet');
   s.screen.redo(s.field());
   await s.settle();
-  assert.equal(s.text(), 'Meet Ann');
+  assert.equal(s.text(), 'Meet ');
 });
 test('Bold right after a word, and typing on', async () => {
   const s = await open(start); await word(s);

@@ -25,6 +25,7 @@ import {
 import { MarkupReader, agentView } from '../schema/markup.ts';
 import { renamedProblem, withOwnIds } from '../schema/newIds.ts';
 import { holdingsOf, indexOf, unshared } from '../schema/holdings.ts';
+import { checkAfter } from '../schema/validate.ts';
 import { applyWritten, checkReplayed, replayOps, unknownField } from '../schema/ops.ts';
 import { followSource, isAmbiguous, mayHaveAlike, moveSource, namedFor, writeMarkdown, type MarkdownOriginal, type SinceFile } from '../schema/markdown.ts';
 import type {
@@ -528,8 +529,12 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   /** Whether two say the same, in the document and in what stands in its file besides. */
-  const isSameContent = (a: Content, b: Content): boolean =>
-    a === b || (sameContent(a.doc, b.doc) && (format === 'json' || a.file?.text === b.file?.text || serialize(a).text === serialize(b).text));
+  function isSameContent(a: Content, b: Content): boolean {
+    if (a === b || (a.file?.text === b.file?.text && sameContent(a.doc, b.doc))) return true;
+    if (format === 'json') return orderedJson(a.doc) === orderedJson(b.doc);
+    const [left, right] = [serialize(a), serialize(b)];
+    return !left.drops && !right.drops && matchesFile(left.text)(right.text);
+  }
 
   /** Moves what stands in the file beyond its blocks with the steps that changed it, as they were undone and redone. */
   function followSteps(): void {
@@ -908,7 +913,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       // Written again after it was settled, the same is news.
       const isSettled = isSameContent(saved, all) || [...settledAsides.values()].some(aside => aside.id.startsWith(`${writer}-`) && aside.edits === edits && isSameContent(aside.content, all));
       if (!isSettled) {
-        const theirOwn: Aside = asides.find(aside => aside.id.startsWith(`${writer}-`) && aside.edits === edits && isSameContent(aside.content, all)) ?? { id: `${writer}-${newBlockId('as')}`, updatedAt, edits, reason: 'elsewhere', content: all, problems: checkDocument(all.doc, { ...options, registry }).filter(p => p.severity === 'error') };
+        const theirOwn: Aside = asides.find(aside => aside.id.startsWith(`${writer}-`) && aside.edits === edits && isSameContent(aside.content, all)) ?? { id: `${writer}-${newBlockId('as')}`, updatedAt, edits, reason: 'elsewhere', content: all, problems: checkAfter(all.doc, { ...options, registry, keepsUnreadable: true }).filter(p => p.severity === 'error') };
         if (isSameContent(content(), all)) alike.set(writer, theirOwn);
         else found.push(theirOwn);
       }
@@ -1564,28 +1569,27 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   /** Such a draft that nobody touched. */
   const isUnchecked = () => restoredDraft !== undefined && !isTakenUp && !conflict && isUntouched(asRestored) && !typingOn.size;
 
-  // Link definitions can hold words and addresses even when no block refers to them.
-  const definitions = (file: MarkdownOriginal | null) => file?.segments
-    .filter(part => part.kind === 'blocks' && !part.ids.length)
-    .map(({ start, end }) => file.text.slice(start, end).replace(/\r\n?/g, '\n').trimEnd());
+  const markdownText = (text: string) => text.replace(/\r\n?/g, '\n').replace(/(?<!\n)\n+$/, '');
 
   // An app can return its own attributes in another key order on every load.
   const orderedJson = (d: JinshuDocument) => JSON.stringify(d, (_, value) =>
     value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
 
-  /** Compare only differing files. Reading Markdown against its peer gives matching blocks the same ids. */
+  /** A Markdown file can change without changing a single block. */
   function matchesFile(text: string, read = () => readStored({ text, version: baseVersion }).content) {
     const compared = new Map<string, boolean>();
-    let stored: Content | undefined;
+    const valueOf = (raw: string) => {
+      if (format === 'markdown') return markdownText(raw);
+      const stored = raw === text ? read() : readStored({ text: raw, version: baseVersion }).content;
+      return stored && orderedJson(stored.doc);
+    };
+    let value: string | undefined;
     return (other: string | undefined) => {
       if (other === undefined || text === other) return text === other;
       const known = compared.get(other);
       if (known !== undefined) return known;
-      stored ??= read();
-      const previous = stored && readStored({ text: other, version: baseVersion }, stored.doc).content;
-      const same = !!stored && !!previous && (format === 'json'
-        ? orderedJson(stored.doc) === orderedJson(previous.doc)
-        : sameContent(stored.doc, previous.doc) && isSame(definitions(stored.file), definitions(previous.file)));
+      value ??= valueOf(text);
+      const same = value !== undefined && value === valueOf(other);
       compared.set(other, same);
       return same;
     };
@@ -1665,10 +1669,13 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     followSteps();
     if (!sameContent(doc, saved.doc)) return;
     if (markdownSource?.text !== saved.file?.text) {
-      if (!saved.file || serialize(content()).text !== saved.file.text) return;
+      if (!saved.file || !matchesFile(saved.file.text)(serialize(content()).text)) return;
       takeFile(saved.file, false);
     }
-    if (sent.length > 0 && sent.some(({ text }) => text !== serialize(content()).text)) return;
+    if (sent.length) {
+      const matches = matchesFile(serialize(content()).text);
+      if (sent.some(({ text }) => !matches(text))) return;
+    }
     savedRevision = revision;
   }
 
@@ -1952,9 +1959,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       if (!decision.accept) return { refusal: refused([{ code: 'REJECTED', severity: 'error', opIndex, id, message: decision.message, ...(decision.notice === undefined ? {} : { notice: decision.notice }) }]) };
       expandedOps.push(...(decision.ops ?? [op]));
     }
-    const checks = { allowedSrcSchemes: options.allowedSrcSchemes, allowedLxApps: options.allowedLxApps, format, registry };
+    const checks = { allowedSrcSchemes: options.allowedSrcSchemes, allowedLxApps: options.allowedLxApps, format, registry, isAgent: batch.origin.kind === 'agent', keepsUnreadable: batch.origin.kind === 'person' };
     // A page's ids are its own, and it has shown them already.
-    const result = from === undefined ? applyWritten(d, expandedOps, { ...checks, isAgent: batch.origin.kind === 'agent' }, isPromised) : { ...applyOps(d, expandedOps, checks), renamed: [] };
+    const result = from === undefined ? applyWritten(d, expandedOps, checks, isPromised) : { ...applyOps(d, expandedOps, checks), renamed: [] };
     if (result.problems.some(p => p.severity === 'error')) return { refusal: refused(result.problems) };
     for (const op of result.ops ?? expandedOps) {
       if (op.op === 'update') {
@@ -1973,6 +1980,19 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const last = unseenChange(id, base, undefined);
     return last > 0 && log.some(rec => rec.revision === last && isSameOrigin(rec.origin, origin));
   };
+
+  /** A reading of a neighbor tells nothing about the headings above it. Whoever read nothing at all, and adds at an end, takes none for another. */
+  function unreadHeading(op: AnyJinshuOp, then: JinshuDocument, origin: Origin, base: number, read?: Reading, from?: object): Problem | undefined {
+    if (read && read.titleAt === undefined) return undefined;
+    const over = headingsOver(doc, op);
+    for (const id of then === doc ? over : new Set([...over, ...headingsOver(then, op)])) {
+      const at = read ? read.at(id) : base;
+      if (at !== undefined && (!unseenChange(id, at, read ?? from) || (origin.kind === 'agent' && isLastBy(origin, id, at)))) continue;
+      const heading = findBlockById(doc, id);
+      return { code: 'CHANGED_SINCE', severity: 'error', id, message: `Heading "${id}" over this place ${at === undefined ? 'was not read yet. Read it before you change it.' : 'was changed since you read it. Read it again and retry.'}`,
+        ...(heading ? { current: toBlockMarkup(heading, registry) } : {}) };
+    }
+  }
 
   /** A document nobody wrote in yet: there is nothing to write over. */
   const isBlank = () => !doc.title && doc.blocks.every(block => block.type === 'paragraph' && block.runs.length === 0);
@@ -2005,6 +2025,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     // 1. Block-level rebasing check
     /** Of an agent that named no revision: each thing counts from when it last read that. */
     const read = writer?.isLoose ? writer.reading : undefined;
+    // Every reading includes the title. Even a named revision can come from a partial reading.
+    const headingRead = read ?? (writer?.reading.titleAt === batch.base && writer.reading.wholeAt !== batch.base ? writer.reading : undefined);
     const by = read ?? from;
     const unknownBase = `The open document has no revision ${batch.base}; it is at ${revision}. Re-read and retry.`;
     const stale = (what: string, isUnread: boolean, about: Partial<Problem> = {}) => refused([{ code: 'CHANGED_SINCE', severity: 'error', ...about, message: `${what} ${isUnread ? 'was not read yet. Read it before you change it.' : `${read ? 'was changed since you read it' : `was changed after base ${batch.base}`}. Read it again and retry.`}` }]);
@@ -2054,15 +2076,15 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       if (op.op !== 'merge' && op.op !== 'move' && op.op !== 'insert') continue;
       const beside = leansOn(op);
       const base = read && beside.length ? Math.min(revision, ...beside.flatMap(id => read.at(id) ?? [])) : read?.wholeAt ?? batch.base;
-      if ((!read && base === revision) || (op.op === 'insert' && batch.origin.kind === 'person')) continue;
+      if ((!headingRead && base === revision) || (op.op === 'insert' && batch.origin.kind === 'person')) continue;
       const then = docAt(base);
       const isChanged = (id: string | undefined) => id !== undefined && unseenChange(id, read?.at(id) ?? base, by) > 0;
       if (op.op !== 'merge') {
         // It goes under these headings: whoever puts it there has read them, or written them, and what it goes beside.
         const isWritten = (id: string) => op.op === 'insert' && log.some(rec => rec.revision > base && isSameOrigin(rec.origin, batch.origin) && rec.touchedIds.includes(id));
-        // Its own words beside the place may have been edited since; a heading has to say what it wrote there.
-        const isRead = (id: string) => !isChanged(id) || (op.op === 'insert' && isLastBy(batch.origin, id, base));
-        if (then && besideIds(op).every(id => !isChanged(id) || isWritten(id)) && [...headingsOver(then, op), ...headingsOver(doc, op)].every(isRead)) continue;
+        const heading = then && unreadHeading(op, then, batch.origin, base, headingRead, from);
+        if (heading) return refused([{ ...heading, opIndex }]);
+        if (then && besideIds(op).every(id => !isChanged(id) || isWritten(id))) continue;
         return stale(`The place ${op.op === 'move' ? `"${op.id}" would move to` : 'the new blocks would go to'}, or a heading over it,`, false, { opIndex, ...(op.op === 'move' ? { id: op.id } : {}) });
       }
       const [was, now] = [then && lineBefore(then, op.id), lineBefore(doc, op.id)];
@@ -2953,8 +2975,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   /** Whether `text`, found in the store as `version`, is no one else's: what the draft started from, or what it is or was when it was sent there. It is the version to save over then. */
-  function isOwn(text: string, version: string, read: () => Content | undefined, matches = matchesFile(text, read)): boolean {
+  function isOwn(text: string, version: string, read: () => Content | undefined, matches = matchesFile(text, read), onlyAsIs = false): boolean {
     const isAsIs = matches(serialize(content()).text);
+    if (onlyAsIs && !isAsIs) return false;
     const isSent = sent.some(each => matches(each.text));
     if (!isAsIs && !isSent && !matches(savedText() ?? serialize(saved).text)) return false;
     changeBase(version, text);
@@ -3051,7 +3074,11 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       if (!isForced && probe.version === baseVersion && !(needsComparison && options.load)) {
         // A restored draft that says what is stored is nothing to ask about.
         const text = restoredDraft && !conflict ? lastSavedText : undefined;
-        if (text !== undefined && serialize(content()).text === text) isOwn(text, baseVersion, () => readStored({ text, version: baseVersion }, doc).content);
+        if (text !== undefined) {
+          let had: ReadContent | undefined;
+          const read = () => (had ??= readStored({ text, version: baseVersion }, doc)).content;
+          isOwn(text, baseVersion, read, matchesFile(text, read), true);
+        }
         notify();
         return { status: 'unchanged' };
       }
@@ -3089,7 +3116,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       if (isOther) return openConflict(read.content, stored.version, storedText);
     }
     if (sameBase && (!isForced || isAllHere)) {
-      if (restoredDraft && !conflict && matches(serialize(content()).text)) isOwn(storedText, stored.version, () => reading().content, matches);
+      if (restoredDraft && !conflict) isOwn(storedText, stored.version, () => reading().content, matches, true);
       notify();
       return { status: 'unchanged' };
     }
@@ -3637,7 +3664,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         setAside(...news);
         return false;
       }
-      const found = checkDocument(own.doc, { ...options, registry }).filter(p => p.severity === 'error');
+      const found = checkAfter(own.doc, { ...options, registry, keepsUnreadable: true }).filter(p => p.severity === 'error');
       if (found.length === 0) opened = { ...own, doc: normalizeDocument(own.doc, { registry }) };
       else news.push(broken(own, found, at));
       const sorted = sortTyped(kept.typed ?? [], own.doc);
@@ -3812,7 +3839,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
       ? stoppedProblem()
       : activeStream !== null
         ? { code: 'REJECTED', severity: 'error', message: `Another stream (${activeStream.streamId}) is already active on document "${options.key}".` }
-        : undefined;
+        : unreadHeading({ op: 'insert', at: opts.at, blocks: [] }, doc, opts.origin, revision, writer.reading);
     if (refusal) {
       // Refused, not thrown: the caller reads the problem from each call, as from any other edit.
       return {
@@ -4019,6 +4046,13 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   /** The original file must still be in the block that the person chose it for. */
   const isAwaited = (block: JinshuBlock | undefined, { over, src, kind }: UnfinishedUpload): boolean =>
     block?.type === kind && 'src' in block && block.src === (over ?? src);
+  function followFile(kind: JinshuMediaKind, previous: string, src: string, id?: string): void {
+    const waiting = [...uploadStates.values(), ...uploading.keys()].map(state => state.upload);
+    for (const file of [...waiting, ...choosing.values()]) {
+      if (file.kind === kind && file.over === previous && (id === undefined || file.blockId === id)) file.over = src;
+    }
+  }
+
   /** Pages show no file coming, or missing, for a block that has another one; an undo may bring it back. */
   function followUploads(): void {
     for (const [id, state] of uploadStates) {
@@ -4100,7 +4134,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   type Choice = { channel?: WireChannel; replacedHere?: boolean };
-  const choosing = new Map<string, Choice>();
+  const choosing = new Map<string, Choice & OwnUpload>();
   const replacing = new WeakMap<OwnUpload, Choice>();
 
   function refusePick(choice: Choice): void {
@@ -4115,7 +4149,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     const block = findBlockById(doc, id);
     if (!block || !('src' in block)) return noneWaiting;
     if (!options.media?.pick) return refusedAnswer('not-supported');
-    const request = { channel };
+    const request = { channel, blockId: id, kind, src: block.src, over: block.src };
     supersede(choosing.get(id), channel);
     choosing.set(id, request);
     try {
@@ -4126,7 +4160,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         refusePick(request);
         return refusedAnswer('edited-meanwhile');
       }
-      if (!isAwaited(findBlockById(doc, id), { blockId: id, kind, src: block.src })) {
+      if (!isAwaited(findBlockById(doc, id), request)) {
         refusePick(request);
         if ('src' in picked) {
           keepFile(block, fitFormat(kind, replacementFields(block, picked)));
@@ -4135,7 +4169,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         return refusedAnswer('edited-meanwhile');
       }
       choosing.delete(id);
-      void replaceMedia(id, kind, picked, block, request);
+      void replaceMedia(id, kind, picked, { ...block, src: request.over }, request);
       return settled;
     } catch (err) {
       refusePick(request);
@@ -4228,10 +4262,14 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     if (!options.media || isEnded) return { id: null, uploaded: Promise.resolve() };
     picked = keptLocal(picked);
     const line = lineId === undefined ? undefined : findBlockById(doc, lineId);
-    if (lineId !== undefined && !line) at = { end: 'doc' };
+    const displaced = lineId !== undefined && !line;
     const isBare = line?.type === 'paragraph' && plainText(line.runs).trim() === '';
-    /** False when the document does not take it, which the person is told. */
-    const isPut = (block: JinshuBlock) => {
+    const isKept = (block: JinshuBlock) => {
+      if (displaced) {
+        keepFile(block);
+        notify();
+        return true;
+      }
       const { status } = apply({ batchId: newBlockId('med'), origin: PERSON, base: revision, ops: [{ op: 'insert', at, blocks: [block] }, ...(isBare ? [{ op: 'delete' as const, id: line.id }] : [])] });
       if (status === 'refused') broadcast({ t: 'refused', action: 'pick' });
       return status !== 'refused';
@@ -4240,7 +4278,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     if (!formatAllows(format, { block: kind })) {
       const nameOnly = ('file' in picked ? picked.file.name : picked.name) || 'file';
       const block = paragraph(nameOnly);
-      const id = isPut(block) ? block.id : null;
+      const id = isKept(block) && !displaced ? block.id : null;
       return { id, uploaded: Promise.resolve(), ...(id ? { nameOnly } : {}) };
     }
     if ('src' in picked) {
@@ -4253,7 +4291,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
               ? { id: newBlockId('f'), type: 'file', src: picked.src, name: picked.name ?? 'file', mimeType: picked.mimeType, sizeBytes: picked.sizeBytes }
               : { id: newBlockId('img'), type: 'image', src: picked.src, width: picked.width, height: picked.height };
       const newBlk = fitFormat(kind, pickedBlk as unknown as Record<string, unknown>) as unknown as JinshuBlock;
-      return { id: isPut(newBlk) ? newBlk.id : null, uploaded: Promise.resolve() };
+      return { id: isKept(newBlk) && !displaced ? newBlk.id : null, uploaded: Promise.resolve() };
     }
 
     if (!options.media.upload) return { id: null, uploaded: Promise.resolve() };
@@ -4269,8 +4307,8 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
           : kind === 'file'
             ? { id: tempBlockId, type: 'file', src: tempSrc, name: file.name, mimeType: file.type, sizeBytes: file.size }
             : { id: tempBlockId, type: 'image', src: tempSrc };
-    if (!isPut(tempBlk)) return { id: null, uploaded: Promise.resolve() };
-    return { id: tempBlockId, uploaded: uploadBlock(kind, file, tempBlk) };
+    if (!isKept(tempBlk)) return { id: null, uploaded: Promise.resolve() };
+    return { id: displaced ? null : tempBlockId, uploaded: uploadBlock(kind, file, tempBlk) };
   }
 
   function uploadBlock(kind: JinshuMediaKind, file: PickedFile, tempBlk: JinshuBlock): Promise<void> {
@@ -4328,6 +4366,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
         if (!block && isTakenOut(id)) throw new Error('The block of the new file is gone.');
         if (!block || !isAwaited(block, own)) return keepFile(has, fieldsFor(has));
         if (!landReplacement(id, kind, fieldsFor(block))) throw new Error('The document did not take the new file.');
+        followFile(kind, own.over!, fresh.src, id);
       }),
       () => leaveOut(id),
     );
@@ -4340,8 +4379,9 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
   }
 
   /** The file came for a block that shows another by now, which stands; the new one waits beside it for the person. */
-  function keepFile(block: JinshuBlock, attributes: Record<string, unknown>): void {
-    const { doc: kept } = applyOps({ version: JINSHU_DOC_VERSION, blocks: [block] }, [{ op: 'update', id: block.id, attributes }], { ...options, format, registry });
+  function keepFile(block: JinshuBlock, attributes?: Record<string, unknown>): void {
+    const one = { version: JINSHU_DOC_VERSION, blocks: [block] };
+    const kept = attributes ? applyOps(one, [{ op: 'update', id: block.id, attributes }], { ...options, format, registry }).doc : one;
     setAside({ id: newBlockId('as'), updatedAt: Date.now(), reason: 'displaced', content: { doc: kept, file: null }, problems: [], blockId: block.id });
   }
 
@@ -4506,7 +4546,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
     asides = landed(asides);
     for (const lost of lostBy.values()) for (const [id, aside] of lost) lost.set(id, landed(aside));
     landedUploads.push(upload);
-    if (typeof fields.src === 'string') for (const { upload } of [...uploadStates.values(), ...uploading.keys()]) if (upload.over === tempSrc) upload.over = fields.src;
+    if (typeof fields.src === 'string') followFile(kind, tempSrc, fields.src);
     settleCopies(tempSrc);
     if (nextDoc !== doc) {
       doc = nextDoc;
@@ -4706,7 +4746,7 @@ export function createJinshuSource(options: JinshuSourceOptions & { readonly key
           else rejectSuggestions(suggestions.map(s => s.id));
           break;
         case 'history':
-          if (msg.action !== 'undo-batch' && markdownMode.isHeldUp(channel)) break;
+          if (markdownMode.isHeldUp(channel) || msg.after?.some(id => refusedOn.get(channel)?.has(id))) break;
           if (msg.action === 'undo') tellRefused(channel, 'undo', undo(msg.batchId, undefined, { by: channel, includeLaterEdits: msg.includeLaterEdits }));
           else if (msg.action === 'redo') tellRefused(channel, 'redo', redo(undefined, { by: channel, includeLaterEdits: msg.includeLaterEdits }));
           else if (msg.action === 'undo-batch' && msg.batchId) {

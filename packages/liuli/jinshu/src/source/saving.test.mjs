@@ -87,7 +87,15 @@ async function live(seed) {
   const wordsIn = value => new Set(textOf(value).match(/\bW\d+X/g));
   const [FIRST, SECOND] = ['[Report][L1X]', '[Report][L2X]'];
   const first = createDocument({ title: 'Plan', blocks: [...['One.', 'Two.', 'Three.'].map((text, i) => paragraph(text, { id: `p${i}` })), heading(2, 'Part 0', { id: 'h' }), paragraph('Under it.', { id: 'q' }), oldBadge(), tasks(), list('ordered', [listItem('Next')])] });
-  const stored = { version: 1, isReadOnly: false, ...(format === 'json' ? { doc: first } : { text: `One.\n\nTwo.\n\nThree.\n\nSee [map](https://a.example/ "Map") and [list][r].\n\n${FIRST} ${SECOND}\n\n## Part 0\n\nUnder it.\n\n- [x] Done\n- [ ] Later\n\n1. Next\n\n[r]: https://a.example/base "List"\n[L1X]: https://a.example/plan\n[L2X]: https://a.example/plan\n` }) };
+  const details = [
+    ['[Gate](https://park.example "West")', 'West', 'link title'],
+    ['~~~js path=main.js\nrun()\n~~~', 'main.js', 'fence info'],
+    ['| Name |\n| --- |\n| Gate | North |', 'North', 'extra cell'],
+    ['<!-- Staff -->', 'Staff', 'comment'],
+    ['---\nteam: Sales\n---', 'Sales', 'front matter'],
+  ];
+  const [extraFile, value, part] = pick(details);
+  const stored = { version: 1, isReadOnly: false, ...(format === 'json' ? { doc: first } : { text: `${extraFile}\n\nOne.\n\nTwo.\n\nThree.\n\nSee [map](https://a.example/ "Map") and [list][r].\n\n${FIRST} ${SECOND}\n\n## Part 0\n\nUnder it.\n\n- [x] Done\n- [ ] Later\n\n1. Next\n\n[r]: https://a.example/base "List"\n[L1X]: https://a.example/plan\n[L2X]: https://a.example/plan\n` }) };
   const read = () => ({ version: `v${stored.version}`, ...(stored.isReadOnly ? { readOnly: true } : {}), ...(format === 'json' ? { doc: structuredClone(stored.doc) } : { text: stored.text }) });
   /** Every file ever written, each with what it was written as. */
   const files = [{ as: 'stored', text: textOf(read()) }];
@@ -413,7 +421,7 @@ async function live(seed) {
         page.commit();
         post({ t: 'source', action: 'open' });
       },
-      writeMarkdown() {
+      writeMarkdown(detail = false) {
         const it = page.source;
         const word = `W${made++}X`;
         const swap = (find, by) => {
@@ -423,7 +431,9 @@ async function live(seed) {
           it.text = it.text.replace(find, by);
           return true;
         };
-        const did = pick([
+        const changeDetail = () => format === 'markdown' && swap(new RegExp(value.replace('.', '[.]'), 'u'), word) && part;
+        const did = detail ? changeDetail() : pick([
+          changeDetail,
           () => swap(/(?<=\n\[r\]: )\S+/, `https://a.example/${word}`) && 'an address',
           () => swap(/(?<=\n\[r\]: \S+ )"[^"]*"/, `"${word}"`) && 'the title of a definition',
           () => swap(/(?<=\[map\]\(\S+ )"[^"]*"/, `"${word}"`) && 'the title of a link',
@@ -793,6 +803,10 @@ async function live(seed) {
     'someone else saves': [1, () => {
       const before = textOf(read());
       const word = `other${made++}`;
+      if (format === 'markdown' && stored.text.includes(value) && chance(0.5)) {
+        log.push('  changes only the ' + part);
+        return write({ text: stored.text.replace(value, word) }, 'theirs');
+      }
       // Another name for a part, and nothing else.
       const name = `Part ${made++}`;
       // The same words, and other pictures.
@@ -1198,6 +1212,14 @@ async function live(seed) {
   };
 
   await start();
+  if (format === 'markdown' && hasStorage && chance(0.5)) {
+    pages[0].openMarkdown();
+    pages[0].writeMarkdown(true);
+    pages[0].apply();
+    await wait(100);
+    if (chance(0.5)) await start();
+    check();
+  }
   for (let i = 0; i < STEPS; i++) {
     const name = pick(deck);
     if (rare.has(name) && !matter.includes(name) && chance(0.6)) continue;

@@ -63,7 +63,10 @@ async function connected(source) {
       close = resolve;
       serveOn(next, params, {
         closed: promise,
-        send: msg => { if (!wire.skipAck || msg.t !== 'ack') channel.send(msg); },
+        send: msg => {
+          if (msg.t === 'reject' && wire.delay) wire.release = () => channel.send(msg);
+          else if (!wire.skipAck || msg.t !== 'ack') channel.send(msg);
+        },
         onData: fn => (receive = fn, () => { receive = undefined; }),
       });
     };
@@ -385,10 +388,15 @@ async function session(format, seed, length) {
       locked = true;
       screen.type(field(), word);
       await screen.settle();
-      const saving = source.save();
-      await screen.settle();
-      await saving;
-      await screen.settle();
+      if (undo.length && draw(3)) {
+        await turn('undo');
+        await screen.settle();
+      } else {
+        const saving = source.save();
+        await screen.settle();
+        await saving;
+        await screen.settle();
+      }
       locked = false;
       isIn('refusal');
       if (screen.nodes.some(n => n.text === 'Not saved')) {
@@ -692,6 +700,25 @@ async function session(format, seed, length) {
   assert.equal(direct(move).status, 'applied', at(JSON.stringify(move)));
   await screen.settle();
   assert.ok(keepsTicks(before, source.getState().doc), at(JSON.stringify(move)));
+  const end = { end: 'doc' };
+  const section = heading(1, token());
+  const line = paragraph(token());
+  source.apply([{ op: 'insert', at: end, blocks: [section, line] }]);
+  agent.read();
+  const name = token();
+  const mark = token();
+  log.push('another window renames the last heading to ' + name);
+  source.apply([{ op: 'edit', id: section.id, find: plainText(section.runs), replace: name }], { by: 'person' });
+  if (draw(2)) agent.read({ range: { from: line.id, to: line.id } });
+  if (draw(2)) {
+    const stream = agent.stream({ at: end, mode: 'direct' });
+    stream.push('<p>' + mark + '</p>');
+    assert.equal(stream.finish().reason, 'changed-since', at('stream'));
+  } else {
+    const result = agent.apply([{ op: 'insert', at: { after: line.id }, blocks: [paragraph(mark)] }], { mode: 'direct' });
+    assert.equal(result.reason, 'changed-since', at('insert'));
+  }
+  assert.ok(!source.file().includes(mark), at('under an unread heading'));
 }
 
 test('every command writes what was typed as a step of its own first, wherever it was typed: nothing sends ops around it, or commits one field alone', () => {
@@ -711,6 +738,56 @@ test('every command writes what was typed as a step of its own first, wherever i
 });
 
 for (const format of ['json', 'markdown']) {
+  test(format + ' history requested before a refusal leaves earlier saved work alone', async () => {
+    for (const how of ['button', 'key', 'twice', 'redo', 'paste', ...(format === 'json' ? ['title'] : ['language'])]) {
+      const start = createDocument({ title: format === 'json' ? 'Title' : undefined, blocks: [paragraph('Old', { id: 'a' }), paragraph('Other', { id: 'b' }), codeBlock('run()')] });
+      let file;
+      let locked = false;
+      const reason = { message: 'Locked', notice: 'Ask the owner' };
+      const source = createJinshuSource({ key: 'w', defaultDoc: start, format, saveMode: 'auto',
+        save: async ({ text }) => (file = text, { status: 'saved', version: '2' }),
+        beforeApply: () => locked && how === 'button' ? { accept: false, ...reason } : { accept: true },
+        validateBatch: () => locked ? [{ ...reason, severity: 'error', code: 'REJECTED' }] : [] });
+      const edit = (find, replace) => source.apply([{ op: 'edit', id: 'a', find, replace }], { by: 'person' });
+      edit('Old', 'Receipt');
+      if (how === 'redo') {
+        edit('Receipt', 'Next');
+        source.undo();
+      }
+      await source.save();
+      const saved = file;
+      const wire = await connected(source);
+      const { screen } = wire;
+      wire.delay = true;
+      const button = label => screen.queryAll(n => labelOf(n) === label)[0];
+      const field = () => screen.queryAll(n => n.tag === 'textarea' || n.tag === 'input')[0];
+      screen.press(how === 'language' ? button('Edit code') : how === 'title' ? button('Edit document title') : openerOf(screen, 'b'));
+      await screen.settle();
+      locked = how !== 'language';
+      const area = how === 'language' ? button('Language') : field();
+      const word = how === 'language' ? 'Visual Basic' : 'Restricted';
+      if (how === 'paste') screen.paste(area, { text: word, selection: { start: 0, end: 5 } });
+      else screen.type(area, word);
+      if (how !== 'paste') await screen.settle();
+      if (how === 'key') screen.undo(field());
+      else if (how === 'twice') {
+        screen.press(screen.getByTestId('undo'));
+        screen.press(screen.getByTestId('undo'));
+      } else screen.press(button(how === 'redo' ? 'Redo' : 'Undo'));
+      await screen.settle();
+      wire.release();
+      await screen.settle();
+      screen.advance(4000);
+      await wait(4000);
+      await screen.settle();
+      assert.equal(plainText(source.getState().doc.blocks[0].runs), 'Receipt', how);
+      assert.equal(file, saved, how);
+      const shown = screen.nodes.flatMap(n => n.text || n.props.inputValue || []);
+      assert.ok(shown.some(text => text.includes(word)), how + ' ' + shown);
+      if (locked) assert.ok(shown.includes(reason.notice), how + ' ' + shown);
+    }
+  });
+
   test(`${format} follows a cell through shared typing, a reconnect and a restart`, async () => {
     for (const how of ['merge', 'overlap', 'untouched', 'typing', 'unanswered', 'continued', 'restart']) {
       const initial = createDocument({ blocks: [table(['Pay', 'Tax'], [['red apple', 'red apple']], { id: 't' })] });
@@ -886,7 +963,8 @@ async function cardSession(page, seed, steps) {
   let state = seed;
   const old = { id: 'old', type: card.type, version: 1, attributes: { title: 'First' }, fallback: 'Original' };
   const future = { id: 'future', type: card.type, version: 3, attributes: { body: 'Later' }, fallback: 'Future' };
-  const start = createDocument({ blocks: [callout('info', [paragraph('Beside', { id: 'beside' }), old, future])] });
+  const start = createDocument({ blocks: [callout('info', [paragraph('Beside', { id: 'beside' }), old, future]),
+    { ...future, id: 'loose', fallback: 'Later' }, paragraph('End', { id: 'end' })] });
   const source = createJinshuSource({ key: 'cards', defaultDoc: start, registry: createRegistry({ blocks: [card] }) });
   const screen = await renderPage(linked => `import { useLocal, useView } from '@lingxia/view';
 import { JinshuEditor, useJinshuNav } from ${JSON.stringify(linked + '/src/index')};
@@ -909,10 +987,10 @@ export function render() {
   </page>;
 }`, { env: desk, data: { first: JSON.stringify(start) }, channels: { syncDoc: (p, c) => serveOn(source, p, c) } });
   await screen.settle();
-  let now = { word: 'Beside', card: old };
+  let now = { word: 'Beside', card: old, loose: start.blocks[1] };
   const done = [], undone = [];
   for (let i = 0; i < steps; i++) {
-    const choices = ['type', 'edit', ...(done.length ? ['back', 'back'] : []), ...(undone.length ? ['again'] : [])];
+    const choices = ['type', 'edit', ...(now.loose ? ['cut'] : []), ...(done.length ? ['back', 'back'] : []), ...(undone.length ? ['again'] : [])];
     const action = choices[((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) >>> 8) % choices.length];
     if (action === 'back' || action === 'again') {
       const [from, to] = action === 'back' ? [done, undone] : [undone, done];
@@ -922,7 +1000,19 @@ export function render() {
     } else {
       done.push(now);
       undone.length = 0;
-      if (action === 'type') {
+      if (action === 'cut') {
+        screen.press(openerOf(screen, 'end'));
+        await screen.settle();
+        screen.key(screen.queryAll(n => n.tag === 'textarea')[0], 'Escape');
+        await screen.settle();
+        const selected = () => screen.queryAll(n => n.tag === 'textarea' && /selected$/.test(labelOf(n)))[0];
+        screen.key(selected(), 'ArrowUp');
+        await screen.settle();
+        screen.cut(selected());
+        await screen.settle();
+        done.push({ ...now, loose: undefined });
+        screen.paste(screen.queryAll(n => labelOf(n) === 'Between blocks')[0], screen.clipboard.at(-1));
+      } else if (action === 'type') {
         screen.advance(PAUSE + 1);
         await wait(PAUSE + 1);
         screen.press(openerOf(screen, 'beside'));
@@ -941,6 +1031,7 @@ export function render() {
     await screen.settle();
     const doc = page ? JSON.parse(screen.getByTestId('saved').text) : source.getState().doc;
     const [p, a, b] = doc.blocks[0].blocks;
+    assert.deepEqual(doc.blocks.slice(1), [...(now.loose ? [now.loose] : []), start.blocks[2]], 'seed ' + seed + ', step ' + i + ' ' + action);
     assert.deepEqual([plainText(p.runs), a, b], [now.word, now.card, future], 'seed ' + seed + ', step ' + i + ' ' + action);
     assert.ok(screen.getByText('Card ' + (now.card.attributes.name ?? 'First')));
     assert.ok(screen.getByText('Future'));

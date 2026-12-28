@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { wait } from '../testing/clock.mjs';
 import { asideOf, createJinshuSource, fakeChannel, serveOn, suggestionsOf } from '../testing/source.mjs';
-import { audio, createDocument, documentToMarkdown, fileBlock, heading, image, markdownToDocument, paragraph, plainText, table, tableRow, video } from '../schema/internal.ts';
+import { audio, createRegistry, createDocument, documentToMarkdown, fileBlock, heading, image, markdownToDocument, paragraph, plainText, table, tableRow, video } from '../schema/internal.ts';
+import { badge } from '../testing/tasks.mjs';
 import { createJinshuSources } from './index.ts';
 
 const grid = (pay = 'Pay', tax = 'Tax') => table(tableRow(['Name', pay, tax], { id: 'h' }), [
@@ -36,6 +37,152 @@ for (const format of ['json', 'markdown']) {
     };
     return { source, save };
   };
+  test(format + ' a save retries only over the same file', async () => {
+    const doc = createDocument({ blocks: [paragraph('One', { id: 'p' })] });
+    const cases = format === 'json' ? [
+      [JSON.stringify(doc), JSON.stringify(doc, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v), true],
+      [JSON.stringify(doc), JSON.stringify(doc).replace('One', 'Two')],
+    ] : [
+      ['One\n\nTwo\n', 'One\r\n\rTwo\r\n\r\n', true],
+      ['One\n', 'One \n'],
+      ...['[Map](https://a.example "West")', '~~~js name=West\nx\n~~~', '| A |\n| --- |\n| B | West |', '<!-- West -->', '[r]: https://a.example "West"']
+        .map(part => ['One\n\n' + part, 'One\n\n' + part.replace('West', 'East')]),
+    ];
+    for (const [initial, other, same = false] of cases) {
+      let file = other;
+      const source = createJinshuSource({ key: 'w', format, defaultText: initial, defaultVersion: '1',
+        save: async ({ baseVersion, text }) => baseVersion === '1' ? { status: 'conflict', remoteVersion: '2', remoteText: file }
+          : (file = text, { status: 'saved', version: '3' }) });
+      source.apply([{ op: 'edit', id: source.getState().doc.blocks[0].id, find: 'One', replace: 'Mine' }], person);
+      const answer = await source.save();
+      assert.equal(answer.status, same ? 'saved' : 'conflict', initial);
+      assert.match(source.file(), /Mine/);
+      if (same) assert.match(file, /Mine/);
+      else {
+        assert.equal(file, other);
+        assert.equal(source.getState().waiting[0].id, answer.id);
+        await source.answerConflict(answer.id, 'theirs');
+        assert.equal(read(source.file()).blocks.length, read(other).blocks.length);
+        if (other.includes('East')) assert.match(source.file(), /East/);
+      }
+    }
+  });
+
+  test(format + ' a new section needs its own reading, including in Markdown mode', async () => {
+    for (const how of ['stream', 'insert', 'explicit', 'move', 'append in Markdown', 'edit in Markdown', 'same writer', 'far away']) {
+      const { source, save } = open([heading(1, 'Old', { id: 'h' }), paragraph('Note', { id: 'p' }), heading(1, 'Last', { id: 'z' }), paragraph('End', { id: 'q' })]);
+      const agent = source.agent({ id: 'writer' });
+      agent.read();
+      const rename = [{ op: 'edit', id: how === 'far away' ? 'z' : 'h', find: how === 'far away' ? 'Last' : 'Old', replace: 'Public' }];
+      const at = { after: 'p' };
+      if (how.endsWith('Markdown')) {
+        const page = channelOf(source);
+        page.emit({ t: 'source', action: 'open' });
+        const { session, sections } = page.sent.at(-1);
+        page.emit({ t: 'source', action: 'write', session, sections: sections.map(s => ({ ...s, text: s.text.replace('Note', how.startsWith('edit') ? 'Private' : 'Note\n\nPrivate') })) });
+        source.apply(rename, person);
+        page.emit({ t: 'source', action: 'apply' });
+        assert.equal(page.sent.findLast(m => m.t === 'source').stopped?.reason, 'stale', how);
+        assert.equal((await source.save()).reason, 'unfinished-text');
+        assert.doesNotMatch(source.file(), /Private/);
+        continue;
+      }
+      if (how === 'same writer') agent.apply(rename, { mode: 'direct' });
+      else source.apply(rename, person);
+      agent.read({ range: { from: 'p', to: 'p' } });
+      const put = () => {
+        if (how === 'stream') {
+          const stream = agent.stream({ at, mode: 'direct' });
+          stream.push('<p>Private</p>');
+          return stream.finish();
+        }
+        return agent.apply([how === 'move' ? { op: 'move', id: 'q', to: at } : { op: 'insert', at, blocks: [paragraph('Private')] }], { mode: 'direct', base: how === 'explicit' ? source.getState().revision : undefined });
+      };
+      if (!['same writer', 'far away'].includes(how)) {
+        const answer = put();
+        assert.equal(answer.reason, 'changed-since', how);
+        assert.match(answer.problems[0].current, /Public/);
+        assert.doesNotMatch(JSON.stringify(await save()), /Private/);
+        agent.read({ range: { from: 'h', to: 'h' } });
+      }
+      assert.equal(put().status, 'applied', how);
+      assert.equal(plainText((await save()).blocks[2].runs), how === 'move' ? 'End' : 'Private');
+    }
+  });
+
+  test(format + ' the picked file waits when the empty line went away', async () => {
+    for (const local of [false, true]) {
+      const choice = Promise.withResolvers();
+      const { source, save } = open([paragraph('', { id: 'line' }), heading(1, 'Public')], { pick: () => choice.promise, upload: async () => ({ src: url('mine') }) });
+      channelOf(source).emit({ t: 'media', action: 'pick', replacingId: 'line', kind: 'image' });
+      source.apply([{ op: 'delete', id: 'line' }], person);
+      choice.resolve(local ? { file: { path: 'lx://temp/mine', type: 'image/png', name: 'mine', size: 1 } } : { src: url('mine') });
+      await wait(10);
+      assert.equal(asideOf(source)?.kind, 'displaced-words');
+      assert.match(JSON.stringify(asideOf(source)), /cdn.example\/mine/);
+      assert.equal((await save()).blocks.length, 1);
+    }
+  });
+
+  test(format + ' a replacement follows the first upload through the picker and the second upload', async () => {
+    for (const first of ['before', 'during', 'after', 'replacing']) for (const local of [true, false]) {
+      const [pick, a, b] = Array.from({ length: 3 }, () => Promise.withResolvers());
+      const file = name => ({ path: 'lx://temp/' + name, type: 'image/png', name, size: 5 });
+      const replacing = first === 'replacing';
+      const original = image(url('original'));
+      const picks = replacing ? [Promise.resolve({ file: file('a') }), pick.promise] : [pick.promise];
+      const { source, save } = open([replacing ? original : paragraph('Start')], { pick: () => picks.shift(), upload: f => (f.name === 'a' ? a : b).promise });
+      const page = channelOf(source);
+      if (replacing) {
+        page.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: original.id });
+        await wait(1);
+      } else page.emit({ t: 'media', action: 'files', files: [file('a')], at: { end: 'doc' } });
+      const id = source.getState().doc.blocks.at(-1).id;
+      page.emit({ t: 'media', action: 'pick', kind: 'image', replacingId: id });
+      const land = async () => { a.resolve({ src: url('a') }); await wait(1); };
+      if (first === 'before' || replacing) await land();
+      pick.resolve(local ? { file: file('b') } : { src: url('b') });
+      await wait(1);
+      if (first === 'during') await land();
+      b.resolve({ src: url('b') });
+      await wait(1);
+      if (first === 'after') await land();
+      assert.equal(source.getState().doc.blocks.at(-1).src, url('b'), first);
+      assert.equal((await save()).blocks.at(-1).src, url('b'));
+      assert.equal(page.sent.some(msg => msg.t === 'refused'), false);
+      assert.deepEqual(source.getState().waiting, []);
+    }
+  });
+
+  test(format + ' a person can carry an unreadable block or atom whole where the format holds it', async () => {
+    const registry = createRegistry({ blocks: [badge], inlines: [{ ...badge, inline: 'x-app-tag' }] });
+    for (const unknown of [false, true]) for (const atom of [false, true]) {
+      const own = { id: 'new', version: 3, attributes: { id: 'inside', data: [1, 2] }, fallback: 'Later' };
+      const block = atom ? paragraph([{ ...own, inline: unknown ? 'x-app-other' : 'x-app-tag' }]) :
+        { ...own, type: unknown ? 'x-app-other' : badge.type, blocks: [paragraph('Child', { id: 'child' })] };
+      let saved;
+      const source = createJinshuSource({ key: 'w', format, registry, defaultDoc: createDocument({ blocks: [paragraph('Start')] }),
+        save: async ({ text }) => (saved = text, { status: 'saved', version: '2' }) });
+      const ops = [{ op: 'insert', at: { end: 'doc' }, blocks: [block] }];
+      const agent = source.agent({ id: 'writer' });
+      agent.read();
+      assert.equal(agent.apply(ops, { mode: 'direct' }).status, 'refused');
+      const answer = source.apply(ops, person);
+      if (format === 'markdown') {
+        assert.ok(answer.problems.some(p => p.code === 'FORMAT'));
+        assert.equal(source.file().trim(), 'Start');
+        continue;
+      }
+      assert.equal(answer.status, 'applied');
+      source.undo();
+      assert.equal(source.getState().doc.blocks.length, 1);
+      assert.equal(source.redo().status, 'applied');
+      assert.deepEqual(source.getState().doc.blocks[1], block);
+      assert.equal((await source.save()).status, 'saved');
+      assert.deepEqual(read(saved).blocks[1], block);
+    }
+  });
+
   test(format + ' cell edits, suggestions and unfinished fields follow the same row and column', async () => {
     for (const [name, ops, index, turn] of [
       ['equal columns', [swap], 2], ['equal undone', [swap], 1, 'undo'],

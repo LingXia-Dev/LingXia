@@ -205,7 +205,9 @@ test('agent activity: a range read marks its first block without Stop; a stream 
   await settle();
   assert.ok(screen.getByText('Codex is reading…'));
   assert.ok(!hasText(screen, 'Stop'), 'a read has nothing to stop');
-  const stream = agentAs(source, { kind: 'agent', id: 'helper/conv-2', label: 'Kimi' }).stream({ at: { after: 'p3' }, mode: 'direct' });
+  const writer = agentAs(source, { kind: 'agent', id: 'helper/conv-2', label: 'Kimi' });
+  writer.read();
+  const stream = writer.stream({ at: { after: 'p3' }, mode: 'direct' });
   stream.push('<p>Streamed line.</p>');
   await settle();
   assert.ok(screen.getByText('Kimi is writing…'));
@@ -219,7 +221,9 @@ test('agent activity: a range read marks its first block without Stop; a stream 
 test('a stream that gives two blocks or columns one id, or one that is no id, draws them all as it is written', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   const { screen, settle } = await mountLive(source);
-  const stream = agentAs(source, { kind: 'agent', id: 'helper', label: 'Kimi' }).stream({ at: { end: 'doc' }, mode: 'direct' });
+  const writer = agentAs(source, { kind: 'agent', id: 'helper', label: 'Kimi' });
+  writer.read();
+  const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
   for (const piece of ['<p id="n">One.</p><p id="n">Tw', 'o.</p><p id="My part">Three.</p>', '<columns><col id="c"><p>Four.</p></col><col id="c"><p>Five.</p></col></columns><p id="p1">Six']) {
     stream.push(piece);
     await new Promise(resolve => setTimeout(resolve, 60));
@@ -5223,7 +5227,9 @@ test('an editor that closes puts in what was typed on it, and not Markdown an ea
 test('an agent\'s stream is drawn where it will land, and finished blocks are not drawn again as more arrive', async () => {
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   const { screen, settle } = await mountLive(source);
-  const stream = agentAs(source, { kind: 'agent', id: 'helper', label: 'Kimi' }).stream({ at: { after: 'p1' }, mode: 'direct' });
+  const writer = agentAs(source, { kind: 'agent', id: 'helper', label: 'Kimi' });
+  writer.read();
+  const stream = writer.stream({ at: { after: 'p1' }, mode: 'direct' });
   const wait = async () => { await new Promise(resolve => setTimeout(resolve, 150)); await settle(); };
   for (let i = 0; i < 12; i++) stream.push(`<p>Line ${i}.</p>`);
   await wait();
@@ -6464,6 +6470,7 @@ test('writing that broke off says so, with what was kept or that nothing was', a
   const source = createJinshuSource({ key: 'w3', defaultDoc: lessonDoc() });
   const { screen, settle } = await mountLive(source);
   const agent = agentAs(source, { kind: 'agent', id: 'codex', label: 'Codex' });
+  agent.read();
   const cut = async (...pieces) => {
     const stream = agent.stream({ at: { end: 'doc' }, mode: 'direct' });
     for (const piece of pieces) stream.push(piece);
@@ -7704,7 +7711,9 @@ test('what an agent writes stands where it would go, with View, and stays there 
     const { source, screen, settle } = await liveDoc([heading(1, 'HEAD', { id: 'h' }), paragraph('ONE', { id: 'a' }), quote([paragraph('QUOTED', { id: 'q1' })], { id: 'q' }), paragraph('LAST', { id: 'z' })], env);
     const textIn = node => node.text ?? (node.children ?? []).map(textIn).join('');
     const shown = () => screen.queryAll(n => n.tag === 'text').map(textIn).filter(text => text === 'NEW' || LINES.includes(text));
-    const stream = agentAs(source, { kind: 'agent', id: 'ada', label: 'Ada' }).stream({ at });
+    const writer = agentAs(source, { kind: 'agent', id: 'ada', label: 'Ada' });
+    writer.read();
+    const stream = writer.stream({ at });
     stream.push('<p>NEW</p><p>');
     await settle();
     await new Promise(resolve => setTimeout(resolve, 60));

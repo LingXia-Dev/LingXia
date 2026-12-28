@@ -839,7 +839,7 @@ export function applyOps(
 
 /** {@link applyOps} for an edit the editor makes: a new block whose random id is used already gets another one, as the source gives it. */
 export function applyOwn(doc: JinshuDocument, ops: readonly AnyJinshuOp[], options: CheckOptions): ApplyOpsResult {
-  return overSound(doc, sound => applyWritten(sound, ops, options));
+  return overSound(doc, sound => applyWritten(sound, ops, { ...options, keepsUnreadable: true }));
 }
 
 function overSound(doc: JinshuDocument, run: (sound: JinshuDocument) => ApplyOpsResult): ApplyOpsResult {
@@ -860,7 +860,7 @@ export type WrittenResult = ApplyOpsResult & { readonly renamed: readonly NewId[
 export function applyWritten(
   doc: JinshuDocument,
   ops: readonly AnyJinshuOp[],
-  options: (CheckOptions & { readonly isReplay?: boolean; readonly isAgent?: boolean }) | undefined,
+  options: (CheckOptions & { readonly isReplay?: boolean; readonly isAgent?: boolean; readonly keepsUnreadable?: boolean }) | undefined,
   isTaken: (id: string) => boolean = () => false,
 ): WrittenResult {
   const run = (names: NewNames) => ({ ...runOps(doc, ops, options, !options?.isReplay, names), renamed: names.renamed });
@@ -880,7 +880,7 @@ export function replayOps(doc: JinshuDocument, ops: readonly AnyJinshuOp[], opti
 /** The problems of a replay's result; errors in blocks it left as they were in `before` are warnings, as after any batch. */
 export function checkReplayed(before: JinshuDocument, after: JinshuDocument, options?: CheckOptions): Problem[] {
   untouchedTops.set(after, sharedTops(before.blocks, after.blocks));
-  return checkAfter(after, options, before);
+  return checkAfter(after, { ...options, keepsUnreadable: true }, before);
 }
 
 /** Every id an op names something by. */

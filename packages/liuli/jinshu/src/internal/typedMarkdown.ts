@@ -3,6 +3,7 @@ import { isBlank, readMarkdownDocument } from '../schema/markdown.ts';
 import { checkMarkdownProfile } from '../schema/profile.ts';
 import { isSame } from '../schema/same.ts';
 import type { AnyJinshuOp, JinshuDocument, JinshuFormat, JinshuRegistry, Problem } from '../schema/types.ts';
+import { isUnderSame } from '../source/losses.ts';
 import { opsBetween } from './opsBetween.ts';
 
 export type ReadMarkdown = ReturnType<typeof readMarkdownDocument>;
@@ -30,6 +31,8 @@ function isStale(ops: readonly AnyJinshuOp[], entered: JinshuDocument, now: Jins
   return ops.some(op => {
     if (op.op === 'set-meta') return op.title !== undefined ? (now.title ?? '') !== (entered.title ?? '') : !isSame(now.meta, entered.meta);
     if ('id' in op && !isSame(was.get(op.id), is.get(op.id))) return true;
+    const place = op.op === 'replace' ? { op: 'insert' as const, at: { before: op.id }, blocks: [] } : op;
+    if (!isUnderSame(place, entered, now, () => false)) return true;
     if (op.op === 'insert') for (const block of op.blocks ?? []) if (block.id) made.add(block.id);
     const at = op.op === 'insert' ? op.at : op.op === 'move' ? op.to : undefined;
     if (at?.start === 'doc') return now.blocks[0]?.id !== entered.blocks[0]?.id;

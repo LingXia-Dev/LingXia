@@ -120,6 +120,8 @@ export type ChannelClientMessage =
   | {
       readonly t: 'history';
       readonly action: ChannelHistoryAction;
+      /** Batches still on screen when the person asked. A refusal uses up this request. */
+      readonly after?: readonly string[];
       readonly batchId?: string;
       /** Gives up what someone changed there since. @default false */
       readonly includeLaterEdits?: boolean;

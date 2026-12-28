@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { callout, codeBlock, createDocument, diffDocuments, fileBlock, findBlockById, heading, image, list, listItem, mathBlock, paragraph, plainText, quote, table, tableRow, video } from './schema/internal.ts';
+import { callout, codeBlock, createRegistry, defineBlock, createDocument, diffDocuments, fileBlock, findBlockById, heading, image, list, listItem, mathBlock, paragraph, plainText, quote, table, tableRow, video } from './schema/internal.ts';
 import { opsOf } from './schema/suggestions.ts';
 import { createJinshuSources, deviceSourceOptions, formatHistoryEntry } from './source/index.ts';
 import { toolsOver } from './testing/agent.mjs';
@@ -1144,7 +1144,9 @@ describe('an agent writing as it thinks', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const editor = fakeChannel();
     serveOn(source, { doc: 'w3', role: 'editor' }, editor);
-    const stream = agentAs(source, AGENT).stream({ at: { end: 'doc' }, mode: 'direct' });
+    const writer = agentAs(source, AGENT);
+    writer.read();
+    const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
     const now = Date.now;
     let clock = now();
     Date.now = () => (clock += 100);
@@ -1174,7 +1176,9 @@ describe('an agent writing as it thinks', () => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const editor = fakeChannel();
     serveOn(source, { doc: 'w3', role: 'editor' }, editor);
-    const stream = agentAs(source, AGENT).stream({ at: { end: 'doc' }, mode: 'direct' });
+    const writer = agentAs(source, AGENT);
+    writer.read();
+    const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
     for (let i = 0; i < 30; i++) stream.push(`<p>${i}</p>`);
     const messages = () => editor.sent.filter(m => m.t === 'stream');
     assert.equal(messages().length, 1);
@@ -2048,6 +2052,7 @@ describe('calls from plain JavaScript', () => {
     const ops = [{ op: 'edit', id: 'p1', find: 'First', replace: 'Agent' }];
     assert.ok(helper.apply(ops, { base: source.getState().revision }).suggestionId);
     assert.equal(source.getState().history.length, 0);
+    helper.read();
     const stream = helper.stream({ at: { end: 'doc' } });
     stream.push('<p>Streamed</p>');
     assert.equal(plainText(opsOf((stream.finish(), suggestionsOf(source).at(-1)))[0].blocks[0].runs), 'Streamed');
@@ -2082,7 +2087,9 @@ describe('calls from plain JavaScript', () => {
     ];
     for (const [answer, says, blocks] of cases) {
       const source = open();
-      const stream = agentAs(source, agent).stream({ at: { end: 'doc' } });
+      const writer = agentAs(source, agent);
+      writer.read();
+      const stream = writer.stream({ at: { end: 'doc' } });
       for (let i = 0; i < answer.length; i += 7) stream.push(answer.slice(i, i + 7));
       const { problems } = stream.finish();
       assert.deepEqual(problems.map(p => says?.test(p.message)), says ? [true] : [], `${answer}: ${problems.map(p => p.message)}`);
@@ -2104,7 +2111,9 @@ describe('calls from plain JavaScript', () => {
       let [stored, loads] = [start(), 0];
       const source = createJinshuSource({ key: 'w3', defaultDoc: start(), load: async () => ({ doc: stored, version: `v${++loads}` }) });
       await source.refresh();
-      const stream = agentAs(source, agent).stream({ at: { after: 'at' }, mode: 'direct' });
+      const writer = agentAs(source, agent);
+      writer.read();
+      const stream = writer.stream({ at: { after: 'at' }, mode: 'direct' });
       stream.push('<p>Salary</p>');
       if (op.blocks) {
         stored = op;
@@ -2125,7 +2134,9 @@ describe('a stream that ends early', () => {
   };
   const open = options => {
     const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), ...options });
-    const stream = agentAs(source, AGENT).stream({ at: { after: 'p1' }, mode: 'direct' });
+    const writer = agentAs(source, AGENT);
+    writer.read();
+    const stream = writer.stream({ at: { after: 'p1' }, mode: 'direct' });
     return { source, stream };
   };
 
@@ -2157,7 +2168,9 @@ describe('a stream that ends early', () => {
   it('reads the same wherever it is cut into pieces; an end that is cut off is no end', () => {
     const read = pieces => {
       const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
-      const stream = agentAs(source, AGENT).stream({ at: { end: 'doc' }, mode: 'direct' });
+      const writer = agentAs(source, AGENT);
+      writer.read();
+      const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
       for (const piece of pieces) stream.push(piece);
       const { problems } = stream.finish();
       return JSON.stringify([source.getState().doc.blocks.slice(3), problems.map(p => p.message), suggestionsOf(source).length > 0]);
@@ -2341,7 +2354,9 @@ describe('a suggestion on text the person goes on editing', () => {
       [paragraph('Hello', { id: 'p' }), { op: 'set-meta', title: 'Proposal' }, { op: 'set-meta', title: 'Final contract' }, 'newer-words'],
       [{ id: 'p', type: 'x-acme-note', version: 1, attributes: { name: 'old' }, fallback: '' }, { op: 'update', id: 'p', attributes: { name: 'new' } }, { op: 'update', id: 'p', attributes: { name: 'mine' } }, 'changed'],
     ]) {
-      const source = plain([first, paragraph('Other', { id: 'q' })]);
+      const registry = createRegistry({ blocks: [defineBlock({ type: 'x-acme-note', version: 1, content: 'none', aiDescription: 'Note',
+        attributesSchema: { type: 'object', properties: { name: { type: 'string' } } }, fallbackText: () => '' })] });
+      const source = createJinshuSource({ key: 'sug', registry, defaultDoc: createDocument({ blocks: [first, paragraph('Other', { id: 'q' })] }) });
       suggest(source, [op]);
       applyBatch(source, batch(PERSON, source.getState().revision, [edit]));
       const [held] = suggestionsOf(source);
@@ -3555,7 +3570,9 @@ describe('an agent’s writing that ends too early', () => {
     for (const tail of ['<p>Second, ha', '<p>Second.</p><h2 lev', '<p>Second.</p><p>Third <b>bo']) {
       const kept = how => {
         const { source, ended } = open();
-        const stream = agentAs(source, AGENT).stream({ at: { after: 'p' }, mode: 'direct' });
+        const writer = agentAs(source, AGENT);
+        writer.read();
+        const stream = writer.stream({ at: { after: 'p' }, mode: 'direct' });
         stream.push('<p>First.</p>');
         stream.push(tail);
         const result = stream[how]();

@@ -1513,6 +1513,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       if (shown && batch && topIdsOf(docHold.current.doc, batch.ops).some(id => shown.blocks.includes(id))) refused.set(null);
     } else if (msg.t === 'reject') {
       wantsSource.current = false;
+      if (stepping.current?.behind) stepping.current = null;
       const batch = answered(msg.batchId);
       const stale = msg.problems.some(p => p.code === 'CHANGED_SINCE');
       const words = refusalWords(msg.problems, batch?.own, batch?.ops);
@@ -1651,6 +1652,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   /** The answer to a save that was asked for is read aloud; those a document does by itself are not. */
   const savedWord = useLocal<'awaited' | 'said' | null>(null);
   const sendMsg = (msg: ChannelClientMessage): boolean => {
+    if (msg.t === 'history') {
+      const after = [...sentBatches.current].flatMap(([id, batch]) => batch.isPending ? [id] : []);
+      if (after.length) msg = { ...msg, after };
+    }
     const sent = chan !== null && sendTo(chan, msg);
     if (msg.t === 'save') {
       missedSave.set(sent ? null : msg.action);

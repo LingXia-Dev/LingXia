@@ -142,7 +142,9 @@ describe('the source model', () => {
 
   it('a second stream is refused through its problems, not thrown', () => {
     const source = createJinshuSource({ key: 't', defaultDoc: lesson() });
-    agentAs(source, AGENT).stream({ at: { end: 'doc' }, mode: 'direct' });
+    const writer = agentAs(source, AGENT);
+    writer.read();
+    writer.stream({ at: { end: 'doc' }, mode: 'direct' });
     const second = agentAs(source, AGENT).stream({ at: { end: 'doc' }, mode: 'direct' });
     assert.equal(second.push('<p>x</p>').problems[0].code, 'REJECTED');
     assert.equal(second.finish().problems[0].code, 'REJECTED');
@@ -190,7 +192,9 @@ describe('an edit in a long document', () => {
 
 it('stream results keep the open line and completed blocks from that push', () => {
   const source = createJinshuSource({ key: 'a', defaultDoc: lesson() });
-  const stream = agentAs(source, AGENT).stream({ at: { end: 'doc' } });
+  const writer = agentAs(source, AGENT);
+  writer.read();
+  const stream = writer.stream({ at: { end: 'doc' } });
   const first = stream.push('<p>A</p><p>B');
   const second = stream.push('C</p><p>D</p>');
   stream.finish();

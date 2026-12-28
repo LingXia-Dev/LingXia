@@ -307,7 +307,9 @@ describe('JinshuSource & JinshuTools & Streaming', () => {
     assert.equal(saveRequestOf(source)?.summary, 'Save polished intro');
 
     // 5. Stream API
-    const stream = agentAs(source, agent).stream({ at: { end: 'doc' }, mode: 'direct' });
+    const writer = agentAs(source, agent);
+    writer.read();
+    const stream = writer.stream({ at: { end: 'doc' }, mode: 'direct' });
     stream.push('<p id="b_stream1">Streamed ');
     stream.push('paragraph.</p>');
     const fin = stream.finish();
