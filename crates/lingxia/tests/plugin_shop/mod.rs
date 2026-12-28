@@ -10,6 +10,7 @@ use lxapp::{LxApp, LxAppDelegate, ProviderError, ProviderErrorCode};
 use serde_json::json;
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 pub const HOME: &str = "com.example.project";
@@ -24,6 +25,10 @@ pub type Answer = Result<Option<UpdatePackageInfo>, ProviderErrorCode>;
 /// What the server says about each plugin.
 static ANSWERS: Mutex<Option<HashMap<String, Answer>>> = Mutex::new(None);
 
+/// While set, the server takes a request and never answers it.
+pub static SILENT: AtomicBool = AtomicBool::new(false);
+pub static UNANSWERED: AtomicUsize = AtomicUsize::new(0);
+
 struct Server;
 
 impl UpdateProvider for Server {
@@ -34,6 +39,10 @@ impl UpdateProvider for Server {
         let UpdateTarget::Plugin { id, channel, .. } = target else {
             return Box::pin(async { Ok(None) });
         };
+        if SILENT.load(Ordering::SeqCst) {
+            UNANSWERED.fetch_add(1, Ordering::SeqCst);
+            return Box::pin(std::future::pending());
+        }
         let answers = ANSWERS.lock().unwrap();
         let answer = answers.as_ref().and_then(|all| all.get(&id)).cloned();
         let answer = answer.filter(|_| channel == Channel::Release);

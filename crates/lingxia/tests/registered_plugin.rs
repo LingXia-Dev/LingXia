@@ -12,9 +12,11 @@ use lxapp::plugin_page::{
     register_owner,
 };
 use plugin_shop::{
-    OTHER, OWNER, PLUGIN, Project, STRANGER, answers, launched_for, open_project, refused,
+    OTHER, OWNER, PLUGIN, Project, SILENT, STRANGER, UNANSWERED, answers, launched_for,
+    open_project, refused,
 };
 use serde_json::json;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const PUBLISHER: [u8; 32] = [7; 32];
@@ -43,6 +45,23 @@ async fn signed_or_refused() {
             "The server has no released version of the plugin account.".into()
         )
     );
+    // Whoever fetches it gives up in the middle: who waited for it asks again, and so does the next.
+    SILENT.store(true, Ordering::SeqCst);
+    let first = tokio::spawn(prepare_registered_plugin());
+    while UNANSWERED.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let waiting = tokio::spawn(refused());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(UNANSWERED.load(Ordering::SeqCst), 1);
+    SILENT.store(false, Ordering::SeqCst);
+    first.abort();
+    let answered = async { (waiting.await.unwrap(), refused().await) };
+    let (waited, next) = tokio::time::timeout(Duration::from_secs(5), answered)
+        .await
+        .expect("nobody waits for a download that ended");
+    assert_eq!([waited.0, next.0], ["E_NOT_FOUND", "E_NOT_FOUND"]);
+
     for code in [ProviderErrorCode::Network, ProviderErrorCode::Timeout] {
         answers(PLUGIN, Err(code));
         let (code, _, message) = refused().await;

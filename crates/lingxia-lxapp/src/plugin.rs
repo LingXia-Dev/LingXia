@@ -306,25 +306,39 @@ impl PluginDownloadTracker {
     fn begin_or_subscribe(
         &self,
         key: &str,
-    ) -> Result<watch::Sender<PluginDownloadState>, watch::Receiver<PluginDownloadState>> {
+    ) -> Result<PluginDownload<'_>, watch::Receiver<PluginDownloadState>> {
         match self.downloads.entry(key.to_string()) {
             dashmap::mapref::entry::Entry::Occupied(entry) => Err(entry.get().subscribe()),
             dashmap::mapref::entry::Entry::Vacant(vacant) => {
                 let (tx, _rx) = watch::channel(PluginDownloadState::Downloading);
                 vacant.insert(tx.clone());
-                Ok(tx)
+                Ok(PluginDownload {
+                    tracker: self,
+                    key: key.to_string(),
+                    tx,
+                })
             }
         }
     }
+}
 
-    fn finish(
-        &self,
-        key: &str,
-        tx: &watch::Sender<PluginDownloadState>,
-        outcome: PluginDownloadState,
-    ) {
-        let _ = tx.send(outcome);
-        self.downloads.remove(key);
+/// The one download of a plugin. Dropped before [`Self::finish`], as when its caller gave up, it
+/// closes the channel of those who wait, and the next of them downloads.
+struct PluginDownload<'a> {
+    tracker: &'a PluginDownloadTracker,
+    key: String,
+    tx: watch::Sender<PluginDownloadState>,
+}
+
+impl PluginDownload<'_> {
+    fn finish(self, outcome: PluginDownloadState) {
+        self.tx.send_replace(outcome);
+    }
+}
+
+impl Drop for PluginDownload<'_> {
+    fn drop(&mut self) {
+        self.tracker.downloads.remove(&self.key);
     }
 }
 
@@ -1029,12 +1043,13 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
     }
 
     let key = download_key(&lxapp.fingermark, plugin_id);
-    match tracker().begin_or_subscribe(&key) {
-        Err(mut rx) => {
-            while rx.changed().await.is_ok() {
-                let snapshot = rx.borrow().clone();
+    loop {
+        match tracker().begin_or_subscribe(&key) {
+            Err(mut rx) => loop {
+                let snapshot = rx.borrow_and_update().clone();
                 match snapshot {
-                    PluginDownloadState::Downloading => continue,
+                    PluginDownloadState::Downloading if rx.changed().await.is_ok() => {}
+                    PluginDownloadState::Downloading => break,
                     PluginDownloadState::Completed => {
                         if let Some(locked) = lxapp.locked_plugin(plugin_id) {
                             return Ok(locked);
@@ -1054,43 +1069,40 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
                     }
                     PluginDownloadState::Failed(err) => return Err(err),
                 }
-            }
-            Err(lingxia_error::Error::network(format!(
-                "plugin {plugin_id} download channel closed unexpectedly"
-            )))
-        }
-        Ok(tx) => {
-            let outcome = match &bundled {
-                Some(version) => install_bundled_for_session(
-                    &lxapp.platform,
-                    &lxapp.appid,
-                    &lxapp.fingermark,
-                    plugin_id,
-                    version,
-                ),
-                None => {
-                    download_and_install_for_session(
+            },
+            Ok(download) => {
+                let outcome = match &bundled {
+                    Some(version) => install_bundled_for_session(
                         &lxapp.platform,
                         &lxapp.appid,
                         &lxapp.fingermark,
-                        lxapp.release_type,
                         plugin_id,
-                        &req,
-                    )
-                    .await
-                }
-            };
-            match outcome {
-                Ok((dir, manifest, _guard)) => {
-                    let locked = LockedPlugin::new(plugin_id.to_string(), dir, manifest);
-                    let locked = lxapp.lock_plugin_if_absent(locked);
-                    tracker().finish(&key, &tx, PluginDownloadState::Completed);
-                    Ok(locked)
-                }
-                Err(err) => {
-                    tracker().finish(&key, &tx, PluginDownloadState::Failed(err.clone()));
-                    Err(err)
-                }
+                        version,
+                    ),
+                    None => {
+                        download_and_install_for_session(
+                            &lxapp.platform,
+                            &lxapp.appid,
+                            &lxapp.fingermark,
+                            lxapp.release_type,
+                            plugin_id,
+                            &req,
+                        )
+                        .await
+                    }
+                };
+                return match outcome {
+                    Ok((dir, manifest, _guard)) => {
+                        let locked = LockedPlugin::new(plugin_id.to_string(), dir, manifest);
+                        let locked = lxapp.lock_plugin_if_absent(locked);
+                        download.finish(PluginDownloadState::Completed);
+                        Ok(locked)
+                    }
+                    Err(err) => {
+                        download.finish(PluginDownloadState::Failed(err.clone()));
+                        Err(err)
+                    }
+                };
             }
         }
     }
