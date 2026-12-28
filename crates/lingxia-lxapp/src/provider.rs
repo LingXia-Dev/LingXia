@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 pub use lingxia_provider::{
     BoxFuture, FingerprintError, FingerprintProvider, LxAppChannel, LxAppNetworkPermission,
     LxAppPermissions, LxAppRegistryInfo, LxAppRegistryProvider, LxAppRegistryRequest, LxAppStatus,
-    ProviderError, ProviderErrorCode, PushNotificationProvider,
+    Product, ProviderError, ProviderErrorCode, PushNotificationProvider,
 };
 pub use lingxia_update::{
     LxAppUpdateQuery, UpdateAuthentication, UpdatePackageInfo, UpdateProvider, UpdateTarget,

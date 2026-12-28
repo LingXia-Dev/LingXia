@@ -114,12 +114,6 @@ impl lingxia::HostAddon for RunnerDevtoolAddon {
     fn before_init(&self) {
         lingxia::register_runner_host();
         lingxia_control_runtime::start_runner_inspector();
-        // An injected provider owns the registry when one is linked in — only
-        // one may register.
-        #[cfg(not(feature = "cloud"))]
-        if let Some(provider) = lingxia_runner_config::RunnerRegistryProvider::from_env() {
-            lingxia::provider::register_lxapp_registry_provider(Box::new(provider));
-        }
     }
 
     fn issue_devtools_app_resource_grants(
@@ -129,27 +123,11 @@ impl lingxia::HostAddon for RunnerDevtoolAddon {
         authority.grant_automation();
     }
 
-    // Cloud provider (lx.cloud/auth + update/fingerprint/push). Must register in this
-    // hook — the logic context is built before `start_services`. Injected via
-    // `--with-provider cloud`.
-    //
-    // Server and product id come from `lingxia_runner_config`; without a
-    // product id the Runner runs without the cloud client.
+    // The provider linked in by `--with-provider`. It must register in this hook: the logic
+    // context is built before `start_services`.
     #[cfg(feature = "cloud")]
     fn install_logic_extensions(&self) {
-        use lingxia_cloud_client::CloudOptions;
-
-        let cfg = lingxia_runner_config::from_env();
-        let Some(id) = cfg.lingxia_id else {
-            return;
-        };
-        let mut options = CloudOptions::default().lingxia_id(id);
-        if let Some(server) = cfg.lingxia_server {
-            options = options.lingxia_server(server);
-        }
-        if let Err(err) = lingxia_cloud_client::init(options) {
-            eprintln!("[cloud] provider init failed: {err}");
-        }
+        provider::start(lingxia::provider::Product::from_env());
     }
 
     fn start_services(&self) {

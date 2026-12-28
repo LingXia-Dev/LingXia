@@ -495,27 +495,23 @@ update_root_lock() {
 # The LingXia Runner ships alongside the CLI: runner.sh names the release zip by
 # the CLI version, and the runner crate manifests carry "keep in sync with
 # tools/lingxia-cli" comments. So the runner tracks the CLI [package] version
-# (not the workspace version). This bumps all three runner crates, the workspace
-# dependency entry that points at the runner config crate (which update_workspace
-# _cargo skips because its path is under tools/, not crates/), and the macOS
-# app's Info.plist CFBundleShortVersionString.
+# (not the workspace version). This bumps both runner crates and the macOS app's
+# Info.plist CFBundleShortVersionString.
 update_runner_version() {
   local v="$1"
   local plist="$ROOT_DIR/tools/lingxia-runner/macos/Info.plist"
   local tomls=(
     "$ROOT_DIR/tools/lingxia-runner/macos/native/Cargo.toml"
-    "$ROOT_DIR/tools/lingxia-runner/config/Cargo.toml"
     "$ROOT_DIR/tools/lingxia-runner/windows/Cargo.toml"
   )
-  python3 - "$v" "$DRY_RUN" "$WORKSPACE_CARGO_TOML" "$plist" "${tomls[@]}" <<'PY'
+  python3 - "$v" "$DRY_RUN" "$plist" "${tomls[@]}" <<'PY'
 import re, sys
 from pathlib import Path
 
 version = sys.argv[1]
 dry = sys.argv[2] == "1"
-workspace = Path(sys.argv[3])
-plist = Path(sys.argv[4])
-tomls = [Path(p) for p in sys.argv[5:]]
+plist = Path(sys.argv[3])
+tomls = [Path(p) for p in sys.argv[4:]]
 
 pkg_re = re.compile(r'(^\[package\]\n(?:(?!^\[).*\n)*?^version\s*=\s*")[^"]+(")', re.MULTILINE)
 for t in tomls:
@@ -528,15 +524,6 @@ for t in tomls:
     else:
         t.write_text(new)
         print(f"updated {t} -> {version}")
-
-wtext = workspace.read_text()
-wnew, wn = re.subn(
-    r'(^lingxia-runner-config\s*=\s*\{[^}\n]*version\s*=\s*")[^"]+(")',
-    rf'\g<1>{version}\2', wtext, count=1, flags=re.MULTILINE)
-if wn == 1 and not dry:
-    workspace.write_text(wnew)
-print(f"{'would update' if dry else 'updated'} workspace dep lingxia-runner-config -> {version}" if wn == 1
-      else "warning: lingxia-runner-config workspace dep not found")
 
 ptext = plist.read_text()
 pnew, pn = re.subn(

@@ -67,7 +67,7 @@ pub struct PerEnv {
 impl EnvValue {
     /// The value that applies to `env`, or `None` when the map form does
     /// not list that env. `Single` applies to every env.
-    fn for_env(&self, env: AppEnv) -> Option<&str> {
+    pub fn for_env(&self, env: AppEnv) -> Option<&str> {
         match self {
             EnvValue::Single(value) => Some(value.as_str()),
             EnvValue::PerEnv(per) => match env {

@@ -19,7 +19,7 @@ webview = ["dep:lingxia-webview"]
 # consumed by the devtool handlers and the lx.automation() JS API.
 automation = []
 # The dev session: pull an lxapp from `lingxia dev` and retarget a live instance at it, and the
-# globals `lxdev test` reads. Only `lingxia/devtool` turns it on; product builds omit it.
+# globals `lxdev test` reads. `lingxia/devtool` turns it on; product builds omit it.
 dev = []
 # The JSON schema of lxapp.json, generated into packages/schemas by this crate's tests.
 schema = ["dep:schemars", "lingxia-host-config/schema"]

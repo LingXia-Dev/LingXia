@@ -84,7 +84,7 @@ if (-not (Get-Command $CargoBin -ErrorAction SilentlyContinue)) {
 # --- Optional provider injection -------------------------------------------
 # A self-contained port of the CLI's `provider::inject` for the Windows runner
 # (the macOS runner gets this for free via `lingxia build`). It activates the
-# host crate's inert `<name>` feature by appending `dep:<provider-crate>`, adds
+# host crate's inert `<name>` feature by appending `dep:<dependency>`, adds
 # the provider as an optional path dependency, and extends the workspace root's
 # [patch.crates-io] with the provider's workspace-shared deps so types unify.
 # All manifest edits are reverted in the `finally` after the build.
@@ -167,6 +167,10 @@ if ($WithProvider) {
     if ($mFeat.Success) {
         $featList = @([regex]::Matches($mFeat.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
     }
+    # What the runner's code calls the crate: its `as`, else the crate's own name.
+    $table = '(?ms)^\[package\.metadata\.lingxia\.providers\.' + [regex]::Escape($ProviderName) + '\]'
+    $mAs = [regex]::Match($runnerText, $table + '(?:(?!^\[).)*?^as\s*=\s*"([^"]+)"')
+    $DepName = if ($mAs.Success) { $mAs.Groups[1].Value } else { $CrateName }
     $featsToml = (($featList | ForEach-Object { "`"$_`"" }) -join ", ")
 
     # Patch the runner manifest: activate the feature + add the provider dep.
@@ -175,17 +179,17 @@ if ($WithProvider) {
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "^$([regex]::Escape($ProviderName))\s*=\s*\[(.*)\]\s*$") {
             $inner = $Matches[1].Trim()
-            if ($inner -notmatch "dep:$([regex]::Escape($CrateName))") {
-                $newInner = if ($inner) { "$inner, `"dep:$CrateName`"" } else { "`"dep:$CrateName`"" }
+            if ($inner -notmatch "dep:$([regex]::Escape($DepName))") {
+                $newInner = if ($inner) { "$inner, `"dep:$DepName`"" } else { "`"dep:$DepName`"" }
                 $lines[$i] = "$ProviderName = [$newInner]"
             }
             break
         }
     }
     $patched = ($lines -join "`n").TrimEnd() + "`n"
-    if ($patched -notmatch "(?m)^\[dependencies\.$([regex]::Escape($CrateName))\]") {
+    if ($patched -notmatch "(?m)^\[dependencies\.$([regex]::Escape($DepName))\]") {
         $depPath = $ProviderPath -replace '\\', '/'
-        $patched += "`n[dependencies.$CrateName]`npath = `"$depPath`"`noptional = true`nfeatures = [$featsToml]`n"
+        $patched += "`n[dependencies.$DepName]`npackage = `"$CrateName`"`npath = `"$depPath`"`noptional = true`nfeatures = [$featsToml]`n"
     }
     [IO.File]::WriteAllText($RunnerCargoToml, $patched)
 
@@ -222,7 +226,7 @@ if ($WithProvider) {
     }
 
     $ProviderFeatures += $ProviderName
-    Write-Host "    + feature '$ProviderName' -> dep:$CrateName"
+    Write-Host "    + feature '$ProviderName' -> dep:$DepName"
 }
 
 Write-Host "==> Building Windows Runner ($BuildProfile)"

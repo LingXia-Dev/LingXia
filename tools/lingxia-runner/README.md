@@ -8,30 +8,24 @@ version and passes the lxapp path at launch.
 |---|---|
 | `macos/` | SwiftPM `LingXia Runner.app` plus its Rust static library (`macos/native`, crate `lingxia-runner-lib`) |
 | `windows/` | Rust executable crate for the Windows runner, on top of `crates/lingxia-windows-sdk` |
-| `config/` | shared crate resolving the Runner's cloud configuration (server from `lingxia dev`) and lxapp function routing |
 
-Platform startup code stays in its platform directory. Add shared Rust here
-only for real cross-platform runner behavior — `config/` is the model — never
-as a dumping ground for platform-specific code.
+Platform startup code stays in its platform directory.
 
 Build, install, and release specifics: [macOS](./macos/README.md) ·
 [Windows](./windows/README.md).
 
-## Permissions
+## Settings
 
-A project running in the Runner is a guest even when it occupies the home slot.
-With no registry provider and no env, guests are unrestricted (public network
-and every privilege class). To constrain named apps:
+`~/.lingxia/runner/config.toml` is for the provider linked into a Runner. `lingxia dev` reads it and
+starts the Runner with it; the Runner reads no file:
 
-```sh
-LINGXIA_RUNNER_LXAPP_PERMISSIONS='{"lingxia-showcase-web":{"domains":["www.deepseek.com"]}}' lingxia dev
+```toml
+lingxiaId = "<product id>"
+lingxiaServer = "https://…"   # else the server of `lingxia account login lingxia`
+
+[env]                         # the provider's environment, passed on as it is
+NAME = "value"
 ```
 
-Each entry takes `{"domains": [...], "privileges": [...]}`. An omitted field
-stays unconstrained; an empty list denies that half. An unlisted app is one this
-local registry has no policy for, so it stays unrestricted — list it with empty
-arrays to test a denial. Malformed JSON denies every app: a lookup that merely
-failed would read as no answer and restrict nothing. Leave this
-variable unset when a real registry provider is linked in. See the
-[permission contract](../../docs/skill/native/permissions.md) for lifecycle and
-integration details.
+The first two are named as in `lingxia.yaml` and may be a table with `dev` and `prod`. A variable of
+the same name in the shell of `lingxia dev` overrides one in `[env]`.
