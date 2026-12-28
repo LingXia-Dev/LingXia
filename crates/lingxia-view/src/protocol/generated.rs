@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "e264f44b2ff9392d";
+pub const VIEW_CONTRACT: &str = "8276427031298569";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
@@ -322,7 +322,7 @@ pub mod field {
     pub const ON_DROP: usize = 282;
     pub const ON_DROP_OVER: usize = 283;
     pub const MENU_TRIGGER: usize = 284;
-    pub const LIST_PINNED_SPACER: usize = 285;
+    pub const LIST_GAPS: usize = 285;
     pub const REORDER_FIXED: usize = 286;
     pub const SHORTHAND: usize = 287;
     pub const CURSOR: usize = 288;
@@ -331,6 +331,14 @@ pub mod field {
     pub const LIST_SCROLL: usize = 291;
     pub const SOURCE_LOCATION: usize = 292;
     pub const WEB_HEARD: usize = 293;
+    pub const ON_UNDO: usize = 294;
+    pub const ON_REDO: usize = 295;
+    pub const CAN_UNDO: usize = 296;
+    pub const CAN_REDO: usize = 297;
+    pub const ON_COPY: usize = 298;
+    pub const ON_CUT: usize = 299;
+    pub const CAN_COPY: usize = 300;
+    pub const ON_SELECT_ALL: usize = 301;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -661,7 +669,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("onDrop", "handle"),
     ("onDropOver", "handle"),
     ("menuTrigger", "flag"),
-    ("pinnedSpacer", "list-extent"),
+    ("gaps", "list-extents"),
     ("reorderFixed", "flag"),
     ("shorthandGroup", "shorthand-group"),
     ("cursor", "cursor"),
@@ -670,6 +678,14 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("scrollRequest", "list-scroll"),
     ("sourceLocation", "string"),
     ("heard", "flag"),
+    ("onUndo", "handle"),
+    ("onRedo", "handle"),
+    ("canUndo", "flag"),
+    ("canRedo", "flag"),
+    ("onCopy", "handle"),
+    ("onCut", "handle"),
+    ("canCopy", "flag"),
+    ("onSelectAll", "handle"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -744,7 +760,7 @@ pub mod limits {
     pub const EVAL_LIMIT_MS: usize = 3000;
     pub const EDITOR_TEXT_BYTES: usize = 65536;
     pub const INPUT_REQUEST_BYTES: usize = 524288;
-    pub const PASTE_HTML_BYTES: usize = 2097152;
+    pub const CLIPBOARD_BYTES: usize = 2097152;
     pub const PASTE_REQUEST_BYTES: usize = 6291456;
     pub const TRANSFER_FILES: usize = 64;
     pub const INPUT_BATCH_EDITS: usize = 64;
@@ -1591,4 +1607,12 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::LIST]), parents: &[] },
     FieldAdmission { tags: None, parents: &[] },
     FieldAdmission { tags: Some(&[tag::WEBVIEW]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parents: &[] },
 ];
