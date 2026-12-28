@@ -1117,24 +1117,27 @@ impl LxApp {
                 self.remove_pages(&[target_id]);
             }
         }
-        let landed = self.current_page().ok();
-        if let Some(landed) = &landed {
-            let path = landed.path();
-            self.with_tabbar_mut(|t| {
-                match t.find_index_by_path(&path) {
-                    Some(index) => t.set_selected_index(index),
-                    None => t.clear_selected_index(),
-                };
-            });
-            self.sync_host_ui();
-            self.publish_current_page();
-        }
         // Without a page to land on, the caller would wait for the view of one that has ended.
-        landed
+        self.restore_current_page()
+            .ok()
             .filter(|_| matches!(nav_type, NavigationType::Launch | NavigationType::SwitchTab))
             .ok_or_else(|| {
                 lingxia_error::Error::aborted("the navigation was overtaken by a reLaunch")
             })
+    }
+
+    pub(crate) fn restore_current_page(&self) -> Result<PageInstance, lingxia_error::Error> {
+        let page = self.current_page()?;
+        let path = page.path();
+        self.with_tabbar_mut(|t| {
+            match t.find_index_by_path(&path) {
+                Some(index) => t.set_selected_index(index),
+                None => t.clear_selected_index(),
+            };
+        });
+        self.sync_host_ui();
+        self.publish_current_page();
+        Ok(page)
     }
 
     /// Drop one instance's entry from the navigation stack, wherever it is.

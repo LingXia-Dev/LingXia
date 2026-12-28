@@ -942,6 +942,45 @@ fn page_startup_replace_unloads_the_page_it_takes_the_place_of() {
 }
 
 #[test]
+fn page_startup_back_during_a_push_leaves_the_returned_page_in_front() {
+    let f = Fixture::with_hooks();
+    let home = f.load_home();
+    let app = f.app.clone();
+    f.app.platform.before("update_navbar_ui", move || {
+        assert_eq!(stack_paths(&app), [PATH, OTHER]);
+        app.current_page().unwrap().navigate_back(1).unwrap();
+    });
+    let landed = home
+        .navigate_to_url(OTHER, NavigationType::Forward)
+        .unwrap();
+    assert_eq!(landed.instance_id(), home.instance_id());
+    assert_eq!(stack_paths(&f.app), [PATH]);
+    assert_eq!(f.app.platform.calls_to("navigate").len(), 1);
+    assert!(f.app.get_page(OTHER).unwrap().document_is_departing());
+}
+
+#[test]
+fn page_startup_back_during_replace_restores_the_tab_without_loading_the_popped_page() {
+    let f = Fixture::with_tabs();
+    let tab = f.app.get_or_create_page(OTHER);
+    f.app.push_to_page_stack(&tab).unwrap();
+    let detail = f.load_home();
+    let app = f.app.clone();
+    let (tx, popped) = mpsc::channel();
+    f.app.platform.before("update_navbar_ui", move || {
+        // Back has popped the replacement but has yet to update the tab bar.
+        tx.send(app.pop_from_page_stack().unwrap()).unwrap();
+    });
+    let landed = detail
+        .navigate_to_url(PATH, NavigationType::Replace)
+        .unwrap();
+    assert_eq!(landed.instance_id(), tab.instance_id());
+    assert!(!popped.try_recv().unwrap().owes_on_unload());
+    assert_eq!(f.app.with_tabbar_mut(|t| t.selected_index), Some(0));
+    assert!(f.app.platform.calls_to("navigate").is_empty());
+}
+
+#[test]
 fn page_startup_a_navigation_overtaken_on_its_way_to_the_platform_is_not_shown() {
     for way in [NavigationType::Replace, NavigationType::SwitchTab] {
         let f = Fixture::new();

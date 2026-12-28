@@ -3628,7 +3628,7 @@ impl PageInstance {
             if error.code() != lingxia_error::code::ABORT {
                 return Err(error);
             }
-            return target_page.navigation_failed(nav_type, relaunch_epoch, error);
+            return target_page.interrupted_navigation(nav_type, relaunch_epoch, Some(error));
         }
         let already_shown =
             nav_type == NavigationType::SwitchTab && target_page.inner.id == self.inner.id;
@@ -3643,12 +3643,12 @@ impl PageInstance {
             // Making its view can have let another navigation in.
             let root_id = target_page.instance_id_string();
             if lxapp.get_page_by_instance_id_str(&root_id).is_none() {
-                return target_page.navigation_failed(
+                return target_page.interrupted_navigation(
                     nav_type,
                     relaunch_epoch,
-                    lingxia_error::Error::aborted(
+                    Some(lingxia_error::Error::aborted(
                         "the relaunch root was removed before presentation",
-                    ),
+                    )),
                 );
             }
             let stack = lxapp.get_page_stack();
@@ -3677,6 +3677,15 @@ impl PageInstance {
             });
         }
         lxapp.sync_host_ui();
+
+        // Back during the host update can remove the target and refocus the previous page.
+        if nav_type != NavigationType::Launch
+            && !lxapp
+                .get_page_stack()
+                .contains(&target_page.instance_id_string())
+        {
+            return target_page.interrupted_navigation(nav_type, relaunch_epoch, None);
+        }
 
         // 5. Dispatch lifecycle events for current and target pages
         match nav_type {
@@ -3716,9 +3725,13 @@ impl PageInstance {
             }
         }
 
-        // The later reLaunch shows its own page; this one must not cover it.
-        if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch {
-            return lxapp.settle_overtaken_navigation(target_page, nav_type);
+        // A later navigation presents its own page.
+        if lxapp.relaunch_epoch.load(Ordering::SeqCst) != relaunch_epoch
+            || !lxapp
+                .current_page()
+                .is_ok_and(|page| page.inner.id == target_page.inner.id)
+        {
+            return target_page.interrupted_navigation(nav_type, relaunch_epoch, None);
         }
 
         // 6. Perform the native navigation
@@ -3727,7 +3740,7 @@ impl PageInstance {
             target_page.webtag().key().to_string(),
             nav_type.to_animation(),
         ) {
-            return target_page.navigation_failed(nav_type, relaunch_epoch, error);
+            return target_page.interrupted_navigation(nav_type, relaunch_epoch, Some(error));
         }
 
         lxapp.sync_host_ui();
@@ -3738,11 +3751,11 @@ impl PageInstance {
         Ok(target_page)
     }
 
-    fn navigation_failed(
+    fn interrupted_navigation(
         self,
         nav_type: NavigationType,
         epoch: u64,
-        error: lingxia_error::Error,
+        error: Option<lingxia_error::Error>,
     ) -> Result<Self, lingxia_error::Error> {
         let app = self.owning_lxapp();
         if app.relaunch_epoch.load(Ordering::SeqCst) != epoch {
@@ -3751,6 +3764,9 @@ impl PageInstance {
         if let Some(failure) = self.setup_failure() {
             return Err(lingxia_error::Error::internal(failure));
         }
+        let Some(error) = error else {
+            return app.restore_current_page();
+        };
         crate::error!("{}", error)
             .with_appid(self.appid())
             .with_path(self.path());

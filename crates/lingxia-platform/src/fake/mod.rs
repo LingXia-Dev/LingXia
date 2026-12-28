@@ -462,7 +462,7 @@ impl FakePlatform {
 
     /// Run `hook` once, inside the next call to `method` and before it is recorded: what
     /// else happens while that call is on its way. Only `navigate`,
-    /// `present_layout` and `present_surface` take one.
+    /// `update_navbar_ui`, `present_layout` and `present_surface` take one.
     pub fn before(&self, method: &'static str, hook: impl FnOnce() + Send + 'static) {
         self.state().before.insert(method, Box::new(hook));
     }
@@ -1314,6 +1314,7 @@ impl NativeLaunchFace for FakePlatform {
 
 impl NativeChrome for FakePlatform {
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
+        self.meanwhile("update_navbar_ui");
         self.record(Call::UpdateNavbar { app: appid })
     }
 
