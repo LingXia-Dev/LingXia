@@ -230,7 +230,7 @@ impl fmt::Display for PluginVersionReq {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SemanticVersion {
     pub major: u32,
     pub minor: u32,
@@ -243,6 +243,23 @@ impl SemanticVersion {
             major: version.major,
             minor: version.minor,
             patch: version.patch,
+        }
+    }
+
+    /// Recheck a staged package against the install present at activation.
+    pub fn should_replace(
+        &self,
+        channel: Channel,
+        checksum: Option<&str>,
+        installed: &Self,
+        installed_checksum: Option<&str>,
+    ) -> bool {
+        match self.cmp(installed) {
+            Ordering::Greater => true,
+            Ordering::Less => false,
+            Ordering::Equal => {
+                channel == Channel::Draft && checksum_differs(checksum, installed_checksum)
+            }
         }
     }
 
@@ -359,19 +376,6 @@ impl UpdatePackageInfo {
         installed_version: Option<&str>,
         installed_checksum: Option<&str>,
     ) -> bool {
-        self.replaces(
-            channel == Channel::Draft,
-            installed_version,
-            installed_checksum,
-        )
-    }
-
-    fn replaces(
-        &self,
-        republish: bool,
-        installed_version: Option<&str>,
-        installed_checksum: Option<&str>,
-    ) -> bool {
         let Some(installed) = installed_version else {
             return true;
         };
@@ -382,11 +386,12 @@ impl UpdatePackageInfo {
         let Ok(installed) = Version::parse(installed.trim()) else {
             return true;
         };
-        match candidate.cmp(&installed) {
-            Ordering::Greater => true,
-            Ordering::Less => false,
-            Ordering::Equal => republish && self.checksum_differs(installed_checksum),
-        }
+        SemanticVersion::from_version(&candidate).should_replace(
+            channel,
+            Some(&self.checksum_sha256),
+            &SemanticVersion::from_version(&installed),
+            installed_checksum,
+        )
     }
 
     /// Whether the install is already exactly this package: same version and,
@@ -397,17 +402,7 @@ impl UpdatePackageInfo {
         installed_checksum: Option<&str>,
     ) -> bool {
         installed_version.map(str::trim) == Some(self.version.trim())
-            && !self.checksum_differs(installed_checksum)
-    }
-
-    /// A missing local checksum counts as different; a missing server one never does.
-    fn checksum_differs(&self, installed_checksum: Option<&str>) -> bool {
-        let Some(server) = normalize_checksum(&self.checksum_sha256) else {
-            return false;
-        };
-        installed_checksum
-            .and_then(normalize_checksum)
-            .is_none_or(|local| !local.eq_ignore_ascii_case(server))
+            && !checksum_differs(Some(&self.checksum_sha256), installed_checksum)
     }
 
     pub fn min_runtime_trimmed(&self) -> Option<&str> {
@@ -489,6 +484,17 @@ pub fn ensure_package_line_readable(
         )));
     }
     Ok(())
+}
+
+// A missing local checksum counts as different. A missing candidate checksum never does.
+fn checksum_differs(candidate: Option<&str>, installed: Option<&str>) -> bool {
+    candidate
+        .and_then(normalize_checksum)
+        .is_some_and(|candidate| {
+            installed
+                .and_then(normalize_checksum)
+                .is_none_or(|local| !local.eq_ignore_ascii_case(candidate))
+        })
 }
 
 fn normalize_checksum(value: &str) -> Option<&str> {
@@ -586,30 +592,30 @@ mod tests {
     #[test]
     fn only_a_newer_version_installs_without_republish() {
         let pkg = package("1.0.0", "aaa");
-        assert!(pkg.replaces(false, None, None));
-        assert!(pkg.replaces(false, Some("0.9.0"), Some("aaa")));
-        assert!(!pkg.replaces(false, Some("1.0.0"), Some("bbb")));
-        assert!(!pkg.replaces(false, Some("1.0.1"), Some("aaa")));
+        assert!(pkg.should_replace(Channel::Release, None, None));
+        assert!(pkg.should_replace(Channel::Release, Some("0.9.0"), Some("aaa")));
+        assert!(!pkg.should_replace(Channel::Release, Some("1.0.0"), Some("bbb")));
+        assert!(!pkg.should_replace(Channel::Release, Some("1.0.1"), Some("aaa")));
         // Numeric, not lexical: 1.10.0 is newer than 1.9.0.
-        assert!(package("1.10.0", "aaa").replaces(false, Some("1.9.0"), None));
+        assert!(package("1.10.0", "aaa").should_replace(Channel::Release, Some("1.9.0"), None));
     }
 
     #[test]
     fn republish_installs_the_same_version_only_when_its_checksum_differs() {
         let pkg = package("1.0.0", "bbb");
-        assert!(pkg.replaces(true, Some("0.9.0"), Some("bbb")));
-        assert!(pkg.replaces(true, Some("1.0.0"), Some("aaa")));
-        assert!(!pkg.replaces(true, Some("1.0.0"), Some("BBB")));
-        assert!(pkg.replaces(true, Some("1.0.0"), None));
-        assert!(!package("1.0.0", "").replaces(true, Some("1.0.0"), None));
+        assert!(pkg.should_replace(Channel::Draft, Some("0.9.0"), Some("bbb")));
+        assert!(pkg.should_replace(Channel::Draft, Some("1.0.0"), Some("aaa")));
+        assert!(!pkg.should_replace(Channel::Draft, Some("1.0.0"), Some("BBB")));
+        assert!(pkg.should_replace(Channel::Draft, Some("1.0.0"), None));
+        assert!(!package("1.0.0", "").should_replace(Channel::Draft, Some("1.0.0"), None));
     }
 
     #[test]
     fn an_older_version_never_installs() {
         let pkg = package("1.0.0", "bbb");
-        for republish in [false, true] {
-            assert!(!pkg.replaces(republish, Some("1.1.0"), Some("aaa")));
-            assert!(!pkg.replaces(republish, Some("1.1.0"), None));
+        for channel in [Channel::Release, Channel::Draft] {
+            assert!(!pkg.should_replace(channel, Some("1.1.0"), Some("aaa")));
+            assert!(!pkg.should_replace(channel, Some("1.1.0"), None));
         }
     }
 
@@ -633,9 +639,9 @@ mod tests {
 
     #[test]
     fn unreadable_versions_never_downgrade() {
-        for republish in [false, true] {
-            assert!(!package("latest", "bbb").replaces(republish, Some("1.0.0"), Some("aaa")));
-            assert!(package("1.0.0", "bbb").replaces(republish, Some("bundled"), Some("aaa")));
+        for channel in [Channel::Release, Channel::Draft] {
+            assert!(!package("latest", "bbb").should_replace(channel, Some("1.0.0"), Some("aaa")));
+            assert!(package("1.0.0", "bbb").should_replace(channel, Some("bundled"), Some("aaa")));
         }
     }
 
