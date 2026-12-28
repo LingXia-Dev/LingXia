@@ -146,8 +146,16 @@ Function name (`orders.submit`, switched by the companion).
 A scenario puts the app into a named product state — "gateway offline",
 "payment result unknown" — on top of the selection. One file per business
 scenario under `tests/scenarios/`. Its name is the path without `.json`.
+Use `name` for a display title and `description` for what to check in the app.
+Both are optional on a file or a variant. Keep the variant key stable for scripts.
 Optional `"entries": [{"label":"Cart","page":"cart"}]` adds Inspector shortcuts.
-A variant can replace the list or clear it with `[]`. Applying rules never navigates.
+A variant can replace the list or clear it with `[]`. A shortcut switches to a
+tab or opens a page on click. Applying rules never navigates.
+
+The Inspector keeps installed answers until **Apply changes**. For automatic
+reinstallation use `lxdev mock use cart:empty --watch`. Changes to other
+variants leave the current sequence and limited-use rules alone. **Reset state**
+restarts those rules. Match counts track calls, including ones passed through.
 
 ```json
 {
