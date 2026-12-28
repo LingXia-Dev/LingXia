@@ -1213,6 +1213,16 @@ impl InspectorHub {
         self.notify();
     }
 
+    pub(super) fn other_stream_open(&self, appid: &str, since: u64) -> bool {
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        inner.requests.iter().any(|r| {
+            r.owner.as_deref() == Some(appid)
+                && r.kind == "sse"
+                && r.outcome == "inFlight"
+                && (r.started_ms < since || r.answer.as_deref() != Some("scenario"))
+        })
+    }
+
     pub(super) fn keep_open_request(&self, id: Option<&str>) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.reading = id
@@ -3702,6 +3712,20 @@ mod tests {
         assert_eq!(data["network"]["rows"].as_array().unwrap().len(), 1);
         assert_eq!(data["network"]["selected"]["answeredBy"], "rule 1 (Home)");
         assert_eq!(data["network"]["selected"]["canReplay"], false);
+    }
+
+    #[test]
+    fn only_open_streams_outside_the_current_scenario_warn() {
+        let hub = InspectorHub::new_for_test();
+        hub.ingest_network_event(end_event(
+            1,
+            json!({"kind":"sse","outcome":"inFlight","time":10,"answer":"scenario"}),
+        ));
+        assert!(!hub.other_stream_open("demo", 10));
+        assert!(hub.other_stream_open("demo", 11));
+        assert!(!hub.other_stream_open("other", 11));
+        hub.ingest_network_event(end_event(1, json!({"kind":"sse","time":10})));
+        assert!(!hub.other_stream_open("demo", 11));
     }
 
     #[test]

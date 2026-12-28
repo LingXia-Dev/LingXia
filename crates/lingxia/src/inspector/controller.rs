@@ -602,6 +602,14 @@ impl InspectorSession {
                 "toast": toast,
             });
             state["mock"] = self.mocks.view(ui.mock_restart);
+            let active = &state["mock"]["session"]["scenario"];
+            if ui.tab == "mock"
+                && let (Some(appid), Some(since)) =
+                    (active["appid"].as_str(), active["installedMs"].as_u64())
+                && self.hub.other_stream_open(appid, since)
+            {
+                state["mock"]["session"]["scenario"]["otherStream"] = json!(true);
+            }
             // Moved, not cloned: these hold every row.
             state["network"] = data["network"].take();
             state["console"] = data["console"].take();

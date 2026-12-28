@@ -44,6 +44,7 @@ type MockSession = {
   scenario: {
     label: string;
     installedMs?: number;
+    otherStream?: boolean;
     appid: string | null;
     rules: { index: number; target: string; hits?: number; installed?: boolean }[];
     suspended: boolean;
@@ -519,6 +520,9 @@ function ActiveScenario({
           <text className={cx('text-xs font-medium', disabled ? 'text-faint' : 'text-text')}>Clear</text>
         </button>
       </view>
+      {active.otherStream && !active.suspended && (
+        <text className="text-xs text-warning px-3 pb-2">An SSE stream outside this scenario is still open. Live updates may change the app.</text>
+      )}
       {item && !active.suspended && (item.stateful || !!item.entries?.length) && (
         <view className="flex-row flex-wrap items-center gap-2 px-3 pb-2">
           {item.stateful && (
