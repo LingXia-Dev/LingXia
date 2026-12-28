@@ -95,7 +95,7 @@ Parameters are recognized by type, in any order, all optional:
   resources;
 - `lingxia::host::HostCancel` (unary only);
 - `lingxia::PageVisit`: the page that called through `page.native`
-  ([Web documents](#web-documents)); any other call fails with `E_INVALID_ARG`;
+  ([Web flows](#web-flows)); any other call fails with `E_INVALID_ARG`;
 - route state: `PageState<T>` (unary only), `lingxia::LxAppState<T>`,
   `lingxia::Host<A>` ([Route state](#route-state));
 - `lingxia::Progress<E>` (required by `stream`) or `ChannelContext` (required by
@@ -366,14 +366,16 @@ or `actions`; module-level `native` does not have them. The build bundles the Lo
 import. Removing the page drops the state, cancels its in-flight calls
 (`HostCancel`) and closes its channels; so does a throwing `setup`.
 
-### Web documents
+### Web flows
 
-Sign-in, payment or consent at an outside site, ended by a callback URL. The URLs
-and the code stay in Rust. In a page of yours, grant the page a document for its
-`<webview>`:
+For sign-in, payment or consent, call `web_flow::embed` with a GPU View page's
+`PageVisit`. The page places its own `<webview>`. Keep the URLs and code in Rust.
+
+An lxapp uses one renderer. If its pages are WebView pages, open a plugin's GPU View
+page with [`plugin_page::open`](#plugin-pages) and pass its `.page()` to `web_flow::embed`.
 
 ```rust
-use lingxia::web_document::{self, WebDocumentRequest};
+use lingxia::web_flow::{self, WebFlowRequest};
 
 #[derive(serde::Serialize)]
 struct SignInPage {
@@ -387,15 +389,17 @@ async fn sign_in(
     progress: lingxia::Progress<SignInPage>,
 ) -> lingxia::Result<Profile> {
     let flow = account.new_flow(); // `state` and PKCE stay here
-    let request = WebDocumentRequest::new(flow.authorize_url(), "my-app://signed-in");
-    let (source, web) = web_document::grant(&page, request)?;
-    progress.send(SignInPage { source })?;
+    let request = WebFlowRequest::new(flow.authorize_url(), "my-app://signed-in");
+    let web = web_flow::embed(&page, request)?;
+    progress.send(SignInPage {
+        source: web.source().to_owned(),
+    })?;
     let callback = web.wait().await?; // `E_ABORT` once the page took it away
     account.finish(flow, &callback).await // checks `state`, exchanges the code
 }
 ```
 
-The page's action hands its signal on, so that Cancel ends the document too:
+The page's action hands its signal on, so that Cancel ends the flow too:
 
 ```ts
 async *signIn(_: void, { signal }: ActionContext) {
@@ -434,15 +438,15 @@ return (
 - `reload()` and `goBack()` resolve at once; watch `status` and `loading`.
 - One source is one `<webview>`, once. Moving it takes the same `useWebView()` handle.
 - The safest callback has a scheme of your app's own (`my-app://signed-in`): no web server ever
-  sees it. On Android two ways inside a frame are not noticed, and the document stays open: a
+  sees it. On Android two ways inside a frame are not noticed, and the flow stays open: a
   redirect to an `http(s)` callback, which reaches its server, and a form sent to one of your
   own scheme.
 - Read the callback with `Url::parse(&callback)?.query_pairs()`: it may end in the `#…` of
   the page before.
 - Check `state`: any frame of the document can reach the callback. The site must get
-  there by a link, a redirect or a script. A form sent there ends the document too; you get
+  there by a link, a redirect or a script. A form sent there ends the flow too; you get
   the address, not the form's fields.
-- The document is not bound to `security.network.trustedDomains`, but every
+- The flow is not bound to `security.network.trustedDomains`, but every
   navigation is https (http too in a dev session). It has no camera, microphone, file picker
   (Windows, and iOS before 18.4, still show theirs), download or `window.opener`, and no location except on Apple's systems, which do
   not ask the host. Each tap or key in it lets one link open another app;
@@ -454,18 +458,9 @@ return (
   views and keeps them.
 - It takes any https address, so never one from an lxapp's payload. A sign-in that checks a face
   cannot finish in it.
-- A document in a page ends when the page leaves the page stack or the lxapp ends. Closing the
-  lxapp ends it too, and any window, but not on the first page or a tab, where the person may
-  return to it: put a time limit of your own on `wait()`.
-- A `PageVisit` is good until the page leaves or closes, also when Logic restarts under it
-  (documents granted before end `Closed`: grant again).
-
-**No page of yours to show it in, or only a WebView page:** `web_document::open(&app, request)?.wait().await?` shows the
-document in a window of the system's choice, a sheet on phones and tablets, a dialog on desktops, with a
-close button. Closing it is `E_ABORT`. On a desktop it shows, hides and closes with `app`; opened
-behind a browser tab or another lxapp it starts unseen. On Android an `app` other than home that is not on screen gets
-`E_INVALID_STATE` (`appNotShown`). It keeps the same rules, but a link for a new window opens in the
-system browser.
+- A web flow ends when its page leaves the stack or the lxapp terminates. Closing the lxapp
+  can retain the first page and tabs, so set a time limit on `wait()`.
+- A Logic restart keeps the `PageVisit` and ends its flows with `Closed`. Call `embed` again.
 
 ### Plugin pages
 
@@ -493,7 +488,8 @@ match sign_in.wait().await {
   shows its own "try again" and ends nothing.
 - Back on a phone, and the iPhone's edge swipe, go to the page's `useBackHandler` first. Not taken, they
   close a `Sheet` or `Drawer`; a `Cover` stays, and Back sends the app to the background.
-- `web_document::grant(&sign_in.page(), request)` gives the open page a document.
+- For a plugin's GPU View page, `let web = web_flow::embed(&sign_in.page(), request)?;`
+  starts a web flow. Send `web.source()` to that page for its `<webview>`, then await `web.wait()` in Rust.
 - Dropping `sign_in`, or `open` while it runs (a time limit), closes it, and the plugin sees a cancel, after a
   success too: let the page finish itself where it should know.
 
@@ -544,22 +540,14 @@ opens a channel (`send`, `recv`; dropping closes it). `call_as::<T, MyError>` re
 own dependency graph.
 
 A route that takes a `PageVisit` is called from `host.page()`, and the test plays
-the web document's outcome:
+the web flow's outcome.
 
 ```rust
 let page = host.page();
 let mut call = page.stream::<SignInPage, Profile>("account.signIn", ());
 let source = call.next().await.unwrap().unwrap().source;
-page.web_document(&source).finish("my-app://signed-in?code=c&state=s"); // or `.close()`, `.crash()`
+page.web_flow(&source).finish("my-app://signed-in?code=c&state=s"); // or `.close()`, `.crash()`
 let profile = call.result().await.unwrap();
-```
-
-A document a route shows with `web_document::open` is played the same way, while the call runs:
-
-```rust
-let (profile, ()) = tokio::join!(host.call::<Profile>("account.signIn", ()), async {
-    host.web_document().await.finish("my-app://signed-in?code=c&state=s");
-});
 ```
 
 ## Facades

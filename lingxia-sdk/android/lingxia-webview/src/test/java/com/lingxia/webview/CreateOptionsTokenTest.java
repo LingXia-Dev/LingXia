@@ -217,7 +217,7 @@ public final class CreateOptionsTokenTest {
         return request(url, method, mainFrame, Collections.emptyMap());
     }
 
-    static WebResourceRequest request(
+    private static WebResourceRequest request(
             final String url,
             final String method,
             final boolean mainFrame,

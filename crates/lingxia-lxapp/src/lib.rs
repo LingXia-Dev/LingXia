@@ -203,7 +203,7 @@ pub use page::embedded_document::{
 #[cfg(feature = "webview")]
 pub use page::screen::{DocumentSnapshot, DocumentStatus};
 #[cfg(feature = "webview")]
-pub use page::web_document;
+pub use page::web_flow;
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
     GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewCreation, GpuViewEvent,
@@ -238,9 +238,9 @@ pub use update::{
 };
 #[cfg(feature = "webview")]
 pub use web_navigation::{
-    set_app_in_front, url_surface_crashed, url_surface_dialog_closed, url_surface_dialog_title,
+    set_app_in_front, url_surface_dialog_closed, url_surface_dialog_title,
     url_surface_keep_site_answer, url_surface_loads, url_surface_person_acted,
-    url_surface_site_answer, url_surface_waits, web_content_may_not_open,
+    url_surface_site_answer, web_content_may_not_open,
 };
 
 // Re-export for internal crate usage

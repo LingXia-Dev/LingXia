@@ -4942,8 +4942,7 @@ pub(crate) fn sidebar_main_drag_label(appid: &str) -> String {
     lxapp::lxapp_display_name(appid).unwrap_or_else(|| appid.to_string())
 }
 
-/// Whether an aside tab may become a main (spec §4.2): URL-callback and
-/// ephemeral browser tabs stay with their opener, so they neither drag nor
+/// Whether an aside tab may become a main (spec §4.2): ephemeral browser tabs stay with their opener, so they neither drag nor
 /// offer Open in Main Area.
 pub(crate) fn aside_tab_promotable(surface_id: &str) -> bool {
     #[cfg(feature = "browser-runtime")]

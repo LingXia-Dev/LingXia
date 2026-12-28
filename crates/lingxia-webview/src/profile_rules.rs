@@ -195,7 +195,7 @@ impl SecurityProfile {
                 proven_document_binding: false,
                 browser: false,
             },
-            SecurityProfile::WebDocument => ProfileRules {
+            SecurityProfile::WebFlow => ProfileRules {
                 bridge_transport: false,
                 embed_mailbox: false,
                 native_component_bridge: false,
@@ -232,7 +232,6 @@ impl SecurityProfile {
 impl EffectiveWebViewCreateOptions {
     pub(crate) const fn rules(&self) -> ProfileRules {
         let mut rules = self.profile.rules();
-        // A tab that keeps nothing holds a sign-in.
         if matches!(self.profile, SecurityProfile::BrowserTab)
             && matches!(self.data_mode, WebViewDataMode::Ephemeral)
         {
@@ -408,9 +407,9 @@ mod tests {
     }
 
     #[test]
-    fn a_web_document_is_an_embedded_one_that_speaks_to_nobody() {
+    fn a_web_flow_is_an_embedded_one_that_speaks_to_nobody() {
         assert_eq!(
-            SecurityProfile::WebDocument.rules(),
+            SecurityProfile::WebFlow.rules(),
             ProfileRules {
                 embed_mailbox: false,
                 js_dialogs: true,
@@ -431,7 +430,7 @@ mod tests {
             SecurityProfile::AppPage,
             SecurityProfile::BrowserTab,
             SecurityProfile::Embedded,
-            SecurityProfile::WebDocument,
+            SecurityProfile::WebFlow,
         ] {
             let rules = profile.rules();
             if !rules.bridge_transport {
@@ -447,7 +446,7 @@ mod tests {
     }
 
     #[test]
-    fn an_ephemeral_tab_is_guarded_as_a_sign_in() {
+    fn an_ephemeral_tab_restricts_browser_capabilities() {
         let tab = options(SecurityProfile::BrowserTab);
         let usual = tab.rules();
         assert!(usual.scripted_windows && !usual.judges_frames);

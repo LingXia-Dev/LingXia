@@ -19,7 +19,6 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -127,17 +126,13 @@ internal object LxAppSurface {
         val dismissOnOutside: Boolean,
         val modal: Boolean,
         val ephemeralWebData: Boolean,
-        val urlCallback: Boolean,
         val browserTabId: String? = null
     ) {
         /** What the surface shows, as log context. */
         val logPath: String get() = when {
-            urlCallback -> "(a sign-in)"
             content == CONTENT_URL -> Lingxia.loggableUrl(url)
             else -> webtag
         }
-
-        val hasStrip: Boolean get() = urlCallback
     }
 
     private enum class PendingVisibility {
@@ -170,19 +165,16 @@ internal object LxAppSurface {
         closeButton: Boolean,
         dismissOnOutside: Boolean,
         modal: Boolean,
-        ephemeralWebData: Boolean,
-        urlCallback: Boolean
+        ephemeralWebData: Boolean
     ): Boolean {
         if (id.isBlank() || appId.isBlank() || ownerSessionId <= 0L) return false
         if (kind != KIND_POPUP && kind != KIND_WINDOW) return false
         if (content == CONTENT_PAGE && (webtag.isBlank() || pageInstanceId.isBlank())) return false
-        if (content == CONTENT_URL && !isSupportedUrl(url, urlCallback)) return false
+        if (content == CONTENT_URL && !isSupportedUrl(url)) return false
         if (content != CONTENT_PAGE && content != CONTENT_URL) return false
-        val activity = LxApp.getCurrentActivity()
-        // At a cold start Logic runs before the first activity: a sign-in waits for it.
-        if (activity == null && !urlCallback) return false
-        // Home owns what the host opens over any lxapp, as a sign-in's cover: it need not be on screen.
-        if (activity != null && activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
+        val activity = LxApp.getCurrentActivity() ?: return false
+        // Home may own a plugin page over another lxapp.
+        if (activity.paneOf(appId) == null && appId != LxApp.homeAppId) {
             LxLog.w(TAG, "present: active appId=${activity.getAppId()} does not match $appId", appId = appId)
             return false
         }
@@ -205,25 +197,12 @@ internal object LxAppSurface {
             closeButton = closeButton,
             dismissOnOutside = dismissOnOutside,
             modal = modal,
-            ephemeralWebData = ephemeralWebData,
-            urlCallback = urlCallback
+            ephemeralWebData = ephemeralWebData
         )
         synchronized(stateLock) {
             pendingRequests[request.id] = request
         }
-        if (activity != null) {
-            showIn(activity, request)
-            return true
-        }
-        LxApp.withCurrentActivity { first ->
-            val waits = synchronized(stateLock) { pendingRequests.containsKey(id) }
-            when {
-                !waits -> Unit
-                first != null && (first.paneOf(appId) != null || appId == LxApp.homeAppId) ->
-                    showIn(first, request)
-                else -> closePendingRequest(id, appId, "failed")
-            }
-        }
+        showIn(activity, request)
         return true
     }
 
@@ -234,8 +213,7 @@ internal object LxAppSurface {
                     request.appId,
                     request.ownerSessionId,
                     request.url,
-                    request.ephemeralWebData,
-                    request.id
+                    request.ephemeralWebData
                 )
                 if (tabId.isNullOrBlank()) {
                     mount(
@@ -245,8 +223,7 @@ internal object LxAppSurface {
                             activity,
                             request.id,
                             request.url,
-                            request.ephemeralWebData,
-                            request.urlCallback
+                            request.ephemeralWebData
                         )
                     )
                 } else {
@@ -586,8 +563,7 @@ internal object LxAppSurface {
         val closeButton = if (request.closeButton) createSurfaceCloseButton(activity, request) else null
         closeButton?.let { surface.addView(it) }
         val layOut = {
-            val shown = synchronized(stateLock) { entries[request.id] }?.contentView ?: contentView
-            applySafeLayout(activity, rootView, overlay, surface, shown, closeButton, request)
+            applySafeLayout(activity, rootView, overlay, surface, request)
         }
 
         layOut()
@@ -809,11 +785,9 @@ internal object LxAppSurface {
         }
         return FrameLayout(activity).apply {
             layoutParams = FrameLayout.LayoutParams(touchSize, touchSize, Gravity.TOP or Gravity.END).apply {
-                // The 32dp visual chip remains 12dp from each content edge, or
-                // 8dp from the strip's; the transparent outer area only
-                // expands the touch target.
-                topMargin = if (request.hasStrip) 0 else dp(activity, 4)
-                marginEnd = if (request.hasStrip) 0 else dp(activity, 4)
+                // The transparent touch target extends 8dp beyond the chip.
+                topMargin = dp(activity, 4)
+                marginEnd = dp(activity, 4)
             }
             background = RippleDrawable(
                 ColorStateList.valueOf(Color.parseColor("#33FFFFFF")),
@@ -1015,8 +989,7 @@ internal object LxAppSurface {
         activity: Activity,
         surfaceId: String,
         url: String,
-        ephemeralWebData: Boolean,
-        urlCallback: Boolean
+        ephemeralWebData: Boolean
     ): android.webkit.WebView {
         val webView = object : android.webkit.WebView(activity) {
             var deleteStore: (() -> Unit)? = null
@@ -1034,9 +1007,9 @@ internal object LxAppSurface {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
-            settings.allowFileAccess = !urlCallback
+            settings.allowFileAccess = true
             settings.allowContentAccess = false
-            settings.setSupportMultipleWindows(urlCallback)
+            settings.setSupportMultipleWindows(false)
             settings.javaScriptCanOpenWindowsAutomatically = false
             webViewClient = object : WebViewClient() {
                 // Unhandled, it takes the app down.
@@ -1044,7 +1017,6 @@ internal object LxAppSurface {
                     view: android.webkit.WebView?,
                     detail: RenderProcessGoneDetail?
                 ): Boolean {
-                    NativeApi.urlSurfaceCrashed(surfaceId)
                     return true
                 }
 
@@ -1095,69 +1067,8 @@ internal object LxAppSurface {
                     nextUrl: String?
                 ): Boolean =
                     nextUrl == null || !NativeApi.urlSurfaceLoads(surfaceId, nextUrl, true, false)
-
-                override fun shouldInterceptRequest(
-                    view: android.webkit.WebView?,
-                    request: WebResourceRequest?
-                ): WebResourceResponse? {
-                    if (!urlCallback || request?.url == null) return null
-                    return module?.refuseUnasked(
-                        request,
-                        acted = { NativeApi.urlSurfacePersonActed(surfaceId, true) }
-                    ) {
-                        NativeApi.urlSurfaceLoads(
-                            surfaceId, request.url.toString(), request.isForMainFrame, false
-                        )
-                    }
-                }
             }
-            webChromeClient = object : WebChromeClient() {
-                // target=_blank / window.open: the runtime decides, the login sheet stays.
-                override fun onCreateWindow(
-                    view: android.webkit.WebView?,
-                    isDialog: Boolean,
-                    isUserGesture: Boolean,
-                    resultMsg: android.os.Message?
-                ): Boolean {
-                    if (!urlCallback || view == null || resultMsg == null) return false
-                    if (isUserGesture) NativeApi.urlSurfacePersonActed(surfaceId, true)
-                    val transport = resultMsg.obj as? android.webkit.WebView.WebViewTransport
-                        ?: return false
-                    // Hit-test data describes the clicked element, not window.open's URL.
-                    val popup = android.webkit.WebView(activity)
-                    popup.settings.allowFileAccess = false
-                    popup.settings.allowContentAccess = false
-                    var finished = false
-                    fun dispose() {
-                        if (finished) return
-                        finished = true
-                        popup.post { popup.destroy() }
-                    }
-                    fun capture(href: String): Boolean {
-                        if (finished) return true
-                        if (href.isBlank() || href == "about:blank") return false
-                        dispose()
-                        NativeApi.urlSurfaceLoads(surfaceId, href, false, true)
-                        return true
-                    }
-                    popup.webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(child: android.webkit.WebView?, request: WebResourceRequest?): Boolean =
-                            request?.url?.toString()?.let(::capture) ?: true
-
-                        @Deprecated("Deprecated in Android")
-                        override fun shouldOverrideUrlLoading(child: android.webkit.WebView?, href: String?): Boolean =
-                            href?.let(::capture) ?: true
-
-                        override fun onPageStarted(child: android.webkit.WebView?, href: String?, favicon: android.graphics.Bitmap?) {
-                            if (href != null && capture(href)) child?.stopLoading()
-                        }
-                    }
-                    popup.postDelayed({ dispose() }, 5000L)
-                    transport.webView = popup
-                    resultMsg.sendToTarget()
-                    return true
-                }
-            }
+            webChromeClient = WebChromeClient()
         }
         webView.loadUrl(url)
         return webView
@@ -1210,8 +1121,6 @@ internal object LxAppSurface {
         rootView: ViewGroup,
         overlay: FrameLayout,
         surface: FrameLayout,
-        contentView: View,
-        closeButton: View?,
         request: Request
     ) {
         val clearance = resolveBottomClearance(activity, rootView, request)
@@ -1238,34 +1147,12 @@ internal object LxAppSurface {
             dp(activity, 16)
         )
         surface.updateFrameLayoutParamsIfChanged(layoutParams(activity, request, rootWidth, isFull, vertical))
-        if (request.hasStrip) {
-            val top = DocumentStrip.top(vertical.top(rootHeight), safeTop(rootView))
-            closeButton?.updateTopMargin(top)
-            contentView.updateTopMargin(top + dp(activity, DocumentStrip.HEIGHT_DP))
-        }
 
         // The seat is background, not content: the WebView ends where the
         // navigation bar begins, and the card's ground fills the band below.
         if (surface.paddingBottom != seat) {
             surface.setPadding(0, 0, 0, seat)
         }
-    }
-
-    private fun View.updateTopMargin(top: Int) {
-        val params = layoutParams as FrameLayout.LayoutParams
-        if (params.topMargin == top) return
-        params.topMargin = top
-        layoutParams = params
-    }
-
-    /** How far the status bar, while it shows, and the notch reach into [rootView]. */
-    private fun safeTop(rootView: ViewGroup): Int {
-        val insets = ViewCompat.getRootWindowInsets(rootView) ?: return 0
-        val place = IntArray(2).also(rootView::getLocationInWindow)
-        return maxOf(
-            insets.getInsets(WindowInsetsCompat.Type.statusBars()).top,
-            insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout()).top,
-        ) - place[1]
     }
 
     /**
@@ -1362,8 +1249,8 @@ internal object LxAppSurface {
         else -> "unknown"
     }
 
-    private fun isSupportedUrl(value: String, urlCallback: Boolean): Boolean =
+    private fun isSupportedUrl(value: String): Boolean =
         value.startsWith("https://", ignoreCase = true) ||
             value.startsWith("http://", ignoreCase = true) ||
-            (!urlCallback && value.startsWith("file://", ignoreCase = true))
+            value.startsWith("file://", ignoreCase = true)
 }

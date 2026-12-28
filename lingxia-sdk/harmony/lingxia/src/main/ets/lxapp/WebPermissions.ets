@@ -105,7 +105,7 @@ export class WebPermissions {
     this.answers = answers;
   }
 
-  /** `refused`: a sign-in, or a view out of sight, gets its no unasked. */
+  /** Refuse capture without prompting for web flows and hidden views. */
   capture(view: string, request: PermissionRequest, refused: boolean): void {
     if (refused) {
       request.deny();

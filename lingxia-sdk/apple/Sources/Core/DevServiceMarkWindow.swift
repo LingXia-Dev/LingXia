@@ -12,7 +12,7 @@ enum DevSession {
 #if os(iOS)
 import UIKit
 
-/// Touch-through dev mark. Guest lxapps and the auth sheet live in
+/// Touch-through dev mark. Guest lxapps live in
 /// the app window (and some host surfaces sit at `.alert + 1`), so the chip
 /// is its own window above those. It does not become key and does not take
 /// touches.

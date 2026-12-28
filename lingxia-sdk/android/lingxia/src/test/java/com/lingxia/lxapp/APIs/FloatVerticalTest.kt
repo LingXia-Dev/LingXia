@@ -1,11 +1,20 @@
 package com.lingxia.lxapp.APIs
 
+import android.view.Gravity
+import android.widget.FrameLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A window 2000 high, with a keyboard of 800 or without one. */
 class FloatVerticalTest {
+    private fun FloatVertical.top(windowHeight: Int): Int =
+        if (gravity == Gravity.BOTTOM && height != FrameLayout.LayoutParams.MATCH_PARENT) {
+            windowHeight - bottomMargin - height
+        } else {
+            topMargin
+        }
+
     private fun at(position: SurfacePosition, height: Int?, keyboard: Int) =
         FloatVertical.of(position, height, 2000 - keyboard, keyboard, 40)
 

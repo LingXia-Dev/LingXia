@@ -1,20 +1,15 @@
-//! Where a web document may go: load the address, stay, or have the system open it in another app.
-//!
-//! The one answer for the web content the runtime shows outside its browser, whichever platform
-//! view renders it, so that no platform keeps a list of schemes or a rule about callbacks.
+//! Shared address and external link rules for web documents.
+//! URL surfaces also handle navigation, dialogs and site permissions here.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
-use lingxia_webview::url_callback::CallbackUrl;
 use lingxia_webview::{DialogGate, EngineActivation, SiteAnswers, dialog_title};
-use tokio::sync::oneshot;
 
 use crate::lxapp::LxApp;
-use crate::web_document::WebDocumentEnd;
 
 /// What a document does with an address.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,47 +130,7 @@ pub(crate) fn scheme_only(url: &str) -> String {
     split_scheme(url.trim()).map_or_else(|| "?:".to_string(), |(scheme, _)| format!("{scheme}:"))
 }
 
-pub(crate) type Outcome = Result<String, WebDocumentEnd>;
-
-/// A wait for the navigation to a callback URL. Whatever comes first ends it, once.
-#[derive(Debug)]
-pub(crate) struct CallbackWait {
-    callback: CallbackUrl,
-    /// Taken by whatever ends the wait.
-    waiting: Mutex<Option<oneshot::Sender<Outcome>>>,
-}
-
-impl CallbackWait {
-    pub(crate) fn new(callback: CallbackUrl) -> (Self, oneshot::Receiver<Outcome>) {
-        let (sender, receiver) = oneshot::channel();
-        let waiting = Mutex::new(Some(sender));
-        (Self { callback, waiting }, receiver)
-    }
-
-    pub(crate) fn is_over(&self) -> bool {
-        lock(&self.waiting).is_none()
-    }
-
-    /// Ends the wait with `outcome`. Only the first call does anything, and answers `true`.
-    pub(crate) fn end(&self, outcome: Outcome) -> bool {
-        let Some(sender) = lock(&self.waiting).take() else {
-            return false;
-        };
-        let _ = sender.send(outcome);
-        true
-    }
-
-    /// Whether the document goes on to `url`. Its callback ends the wait here, whichever frame
-    /// asked, and after that it goes nowhere.
-    pub(crate) fn goes_on_to(&self, url: &str) -> bool {
-        if self.callback.matches(url) {
-            self.end(Ok(url.trim().to_string()));
-        }
-        !self.is_over()
-    }
-}
-
-/// Whether a web document native code owns may show `url`: `https`, or `http` to this machine or in
+/// Whether a web flow may show `url`: `https`, or `http` to this machine or in
 /// a dev session.
 pub(crate) fn is_secure(url: &str, dev_mode: bool) -> bool {
     let Some((scheme, _)) = split_scheme(url) else {
@@ -210,17 +165,6 @@ fn is_loopback(host: &str) -> bool {
         || host
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
-}
-
-/// Where a document granted to a page goes with `url`, which is not its callback. New windows open
-/// in its place, and its subframes are its own business.
-pub(crate) fn granted_step(url: &str, top_level: bool) -> Step {
-    match Address::of(url) {
-        Address::Web if !top_level || is_secure(url, crate::is_dev_session()) => Step::Load,
-        Address::Blank | Address::Inline if !top_level => Step::Load,
-        Address::App(address) if top_level => Step::Leave(address),
-        _ => Step::Cancel,
-    }
 }
 
 /// Lets a document send the person to another app: once for each act of theirs in it.
@@ -288,17 +232,11 @@ pub fn set_app_in_front(in_front: bool) {
     IN_FRONT.store(in_front, Ordering::Relaxed);
 }
 
-/// How long a closed window's callback may still arrive: the engine reports it from another
-/// process, and a page that redirects as the window closes reached it all the same.
-const CLOSING: Duration = Duration::from_millis(300);
-
 /// The web document of a URL surface.
 #[derive(Debug)]
-struct UrlSurface {
+pub(crate) struct UrlSurface {
     id: String,
     app: Weak<LxApp>,
-    /// Set when native code waits for a callback URL in this surface.
-    callback: Option<CallbackWait>,
     gate: LeaveGate,
     acts: Mutex<EngineActivation>,
     dialogs: Mutex<DialogGate>,
@@ -306,35 +244,11 @@ struct UrlSurface {
 }
 
 impl UrlSurface {
-    fn is_over(&self) -> bool {
-        self.callback.as_ref().is_some_and(CallbackWait::is_over)
-    }
-
     fn step(&self, url: &str, main_frame: bool, new_window: bool) -> Step {
-        if self
-            .callback
-            .as_ref()
-            .is_some_and(|callback| !callback.goes_on_to(url))
-        {
-            return Step::Cancel;
-        }
         let top_level = main_frame || new_window;
-        // The form being filled in stays, and a link that wants a window of its own gets the
-        // system's browser.
-        let keeps_its_place = new_window && self.callback.is_some();
         match Address::of(url) {
-            Address::Web if keeps_its_place => Step::Leave(url.trim().to_string()),
-            Address::Web
-                if top_level
-                    && self.callback.is_some()
-                    && !is_secure(url.trim(), crate::is_dev_session()) =>
-            {
-                Step::Cancel
-            }
-            Address::Web => Step::Load,
-            Address::Blank if !keeps_its_place => Step::Load,
+            Address::Web | Address::Blank | Address::File => Step::Load,
             Address::Inline if !top_level => Step::Load,
-            Address::File if self.callback.is_none() => Step::Load,
             Address::App(address) if top_level => Step::Leave(address),
             _ => Step::Cancel,
         }
@@ -358,19 +272,12 @@ impl UrlSurface {
             }
         }
     }
-}
 
-/// An open URL surface's document. The surface's record holds it, so it ends with the surface.
-#[derive(Debug)]
-pub(crate) struct OpenUrlSurface(Arc<UrlSurface>);
-
-impl OpenUrlSurface {
     /// Answers for the surface `id`, unique in the window, from now on.
-    pub(crate) fn new(id: &str, app: Weak<LxApp>, callback: Option<CallbackWait>) -> Self {
+    pub(crate) fn new(id: &str, app: Weak<LxApp>) -> Arc<Self> {
         let surface = Arc::new(UrlSurface {
             id: id.to_string(),
             app,
-            callback,
             gate: LeaveGate::default(),
             acts: Mutex::default(),
             dialogs: Mutex::default(),
@@ -380,35 +287,13 @@ impl OpenUrlSurface {
         let open = open.get_or_insert_default();
         open.retain(|_, surface| surface.strong_count() > 0);
         open.insert(id.to_string(), Arc::downgrade(&surface));
-        Self(surface)
-    }
-
-    pub(crate) fn never_shown(&self) {
-        if let Some(callback) = &self.0.callback {
-            callback.end(Err(WebDocumentEnd::Unavailable));
-        }
+        surface
     }
 }
 
-impl Drop for OpenUrlSurface {
-    fn drop(&mut self) {
-        let surface = Arc::clone(&self.0);
-        if surface.callback.as_ref().is_none_or(CallbackWait::is_over) {
-            return;
-        }
-        std::mem::drop(crate::executor::spawn(async move {
-            tokio::time::sleep(CLOSING).await;
-            if let Some(callback) = &surface.callback {
-                callback.end(Err(WebDocumentEnd::Closed));
-            }
-        }));
-    }
-}
-
-/// Weak: a surface answers as long as its record, or a callback still on its way, holds it.
 static OPEN: Mutex<Option<HashMap<String, Weak<UrlSurface>>>> = Mutex::new(None);
 
-/// Whether the URL surface `id` loads `url`. When it does not, the callback was taken, another app
+/// Whether the URL surface `id` loads `url`. When it does not, another app
 /// was asked to open the address, or nothing happens. Each platform asks for every navigation of
 /// the view it shows the surface in, and for every window that view wants to open (`new_window`).
 pub fn url_surface_loads(id: &str, url: &str, main_frame: bool, new_window: bool) -> bool {
@@ -426,23 +311,12 @@ pub fn url_surface_person_acted(id: &str, by_engine: bool) {
     }
 }
 
-/// Whether native code waits for a callback URL in the URL surface `id`.
-pub fn url_surface_waits(id: &str) -> bool {
-    open_url_surface(id).is_some_and(|surface| surface.callback.is_some())
-}
-
-/// Whether the URL surface `id` waits for a callback that has not come, nor anything else that ends it.
-#[cfg(feature = "testing")]
-pub(crate) fn url_surface_still_waits(id: &str) -> bool {
-    open_url_surface(id).is_some_and(|surface| surface.callback.is_some() && !surface.is_over())
-}
-
 /// The title of an `alert`, `confirm` or `prompt` that the frame at `frame_url` opens in the URL
 /// surface `id`, for a platform that draws them itself. `None` answers it as Cancel, unseen;
 /// otherwise the platform owes one [`url_surface_dialog_closed`].
 pub fn url_surface_dialog_title(id: &str, frame_url: &str) -> Option<String> {
     let surface = open_url_surface(id)?;
-    let shows = !surface.is_over() && lock(&surface.dialogs).admit(Instant::now());
+    let shows = lock(&surface.dialogs).admit(Instant::now());
     shows.then(|| dialog_title(frame_url))
 }
 
@@ -461,15 +335,6 @@ pub fn url_surface_site_answer(id: &str, origin: &str, question: &str) -> Option
 pub fn url_surface_keep_site_answer(id: &str, origin: &str, question: &str, yes: bool) {
     if let Some(surface) = open_url_surface(id) {
         lock(&surface.answers).keep(origin, question, yes);
-    }
-}
-
-/// The process that rendered the URL surface `id` died.
-pub fn url_surface_crashed(id: &str) {
-    if let Some(surface) = open_url_surface(id)
-        && let Some(callback) = &surface.callback
-    {
-        callback.end(Err(WebDocumentEnd::Crashed));
     }
 }
 

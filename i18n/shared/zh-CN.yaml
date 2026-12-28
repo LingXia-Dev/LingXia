@@ -16,7 +16,7 @@ common:
   version: "版本"
   actions: "操作"
 
-# WebView load errors shared by browser tabs and URL/auth surfaces
+# WebView load errors shared by browser tabs and URL surfaces
 webview:
   load_error_title: "无法打开此页面"
   load_error_message: "请检查网络连接后重试。"

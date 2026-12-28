@@ -14,8 +14,8 @@ use lingxia_platform::windows::{WindowsRuntimeEvents, WindowsUrlSurfaceWebTag};
 use lingxia_webview::WebTag;
 #[cfg(feature = "webview")]
 use lingxia_webview::{
-    IncomingWebMessage, LogLevel, NativeWebViewId, NavigationPolicy, NewWindowPolicy,
-    WebViewController, WebViewDataMode, WebViewDelegate,
+    IncomingWebMessage, LogLevel, NavigationPolicy, NewWindowPolicy, WebViewController,
+    WebViewDataMode, WebViewDelegate,
 };
 use lxapp::LxAppDelegate;
 
@@ -359,12 +359,7 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     } else {
         WebViewDataMode::ProfileDefault
     };
-    // With the browser engine compiled in, a URL surface is a
-    // standalone managed browser tab (downloads, new-window policy:
-    // a URL-callback / login tab opens the OS browser; a docked aside
-    // opens a sibling aside tab) — macOS DockedBrowser parity. Without
-    // it (plain builds), a browser-profile WebView2 renders the URL
-    // directly.
+    // Prefer a managed tab. Plain hosts render the URL directly in WebView2.
     #[cfg(feature = "browser-runtime")]
     if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url) {
         return Some(resolved);
@@ -376,13 +371,9 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     let navigates = request.id.clone();
     let opens_window = request.id.clone();
     let log_path = path.clone();
-    let mut builder = lingxia_webview::WebViewBuilder::browser_tab(webtag)
+    let builder = lingxia_webview::WebViewBuilder::browser_tab(webtag)
         .data_mode(data_mode)
         .delegate(Arc::new(UrlSurfaceView(request.id.clone())));
-    if request.url_callback {
-        // Without a handler WebView2 saves the file itself.
-        builder = builder.on_download(|_| {});
-    }
     let session = builder
         .on_navigation(move |request| {
             if lxapp::url_surface_loads(&navigates, &request.url, request.is_main_frame, false) {
@@ -423,10 +414,6 @@ struct UrlSurfaceView(String);
 impl WebViewDelegate for UrlSurfaceView {
     fn on_navigation_event(&self, _event: lingxia_webview::events::NavigationEvent) {}
 
-    fn on_web_content_process_terminated(&self, _native_view: NativeWebViewId) {
-        lxapp::url_surface_crashed(&self.0);
-    }
-
     fn on_person_acted(&self) {
         lxapp::url_surface_person_acted(&self.0, false);
     }
@@ -459,7 +446,6 @@ fn resolve_url_surface_as_browser_tab(
             url,
             None,
             request.ephemeral_web_data,
-            &request.id,
         )
         .inspect_err(|err| log::warn!("URL surface browser tab failed: {}", err.code()))
         .ok()?,

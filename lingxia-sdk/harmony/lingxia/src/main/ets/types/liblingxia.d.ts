@@ -253,7 +253,6 @@ declare module 'liblingxia.so' {
   /** What the person answered to `question` about `origin` in this surface; null before that. */
   export function urlSurfaceSiteAnswer(surfaceId: string, origin: string, question: string): boolean | null;
   export function urlSurfaceKeepSiteAnswer(surfaceId: string, origin: string, question: string, yes: boolean): void;
-  export function urlSurfaceCrashed(surfaceId: string): void;
 
   /**
    * Render the shared WebView load-error document for a failed URL.
@@ -268,7 +267,7 @@ declare module 'liblingxia.so' {
   export function browserSystemPagesEnabled(): boolean;
   /** Browser chrome only: open a browser system page with a JSON object query, or '' for none. */
   export function openBrowserSystemPage(page: string, queryJson: string): boolean;
-  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean, surfaceId: string): string | null;
+  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean): string | null;
 
   /**
    * Open a tab in the shared browser's API-managed compact aside group.

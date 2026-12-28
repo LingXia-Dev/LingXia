@@ -596,9 +596,9 @@ pub(crate) enum SecurityProfile {
     BrowserTab,
     /// A third-party document shown inside an lxapp page.
     Embedded,
-    /// A third-party document native code opened inside an lxapp page. The page only gives it a
+    /// A web flow embedded by native code in an lxapp page. The page only gives it a
     /// place: it neither names it nor hears from it.
-    WebDocument,
+    WebFlow,
 }
 
 /// Native console hooks are safe only for fixed-origin lxapp pages. Other
@@ -899,9 +899,9 @@ impl WebViewCreateOptions {
         }
     }
 
-    fn web_document() -> Self {
+    fn web_flow() -> Self {
         Self {
-            profile: SecurityProfile::WebDocument,
+            profile: SecurityProfile::WebFlow,
             ..Self::embedded()
         }
     }
@@ -1083,8 +1083,8 @@ impl WebViewCreateOptions {
 ///   `WebViewBuilder::browser_tab(tag).on_new_window(...).on_download(...).create()`
 /// - Third-party document inside an lxapp page:
 ///   `WebViewBuilder::embedded(tag).on_navigation(...).create()`
-/// - Document native code owns inside an lxapp page:
-///   `WebViewBuilder::web_document(tag).on_navigation(...).create()`
+/// - Web flow embedded in an lxapp page:
+///   `WebViewBuilder::web_flow(tag).on_navigation(...).create()`
 pub struct WebViewBuilder;
 
 #[must_use = "call .create() to start WebView creation"]
@@ -1110,13 +1110,13 @@ pub struct EmbeddedWebViewBuilder {
     options: WebViewCreateOptions,
 }
 
-/// Builder for a third-party document native code opened inside an lxapp page.
+/// Builder for a web flow embedded by native code in an lxapp page.
 ///
 /// An [`EmbeddedWebViewBuilder`] document without the mailbox to the page. It shows its
 /// `alert`, `confirm` and `prompt` under its own host name and is denied every permission.
 /// Its data is discarded with the view.
 #[must_use = "call .create() to start WebView creation"]
-pub struct WebDocumentWebViewBuilder {
+pub struct WebFlowWebViewBuilder {
     webtag: WebTag,
     options: WebViewCreateOptions,
 }
@@ -1149,12 +1149,12 @@ impl WebViewBuilder {
         }
     }
 
-    /// Start a builder for a document native code owns inside an lxapp page.
+    /// Start a builder for a web flow embedded in an lxapp page.
     #[must_use = "call .create() to start WebView creation"]
-    pub fn web_document(webtag: WebTag) -> WebDocumentWebViewBuilder {
-        WebDocumentWebViewBuilder {
+    pub fn web_flow(webtag: WebTag) -> WebFlowWebViewBuilder {
+        WebFlowWebViewBuilder {
             webtag,
-            options: WebViewCreateOptions::web_document(),
+            options: WebViewCreateOptions::web_flow(),
         }
     }
 }
@@ -1419,7 +1419,7 @@ impl EmbeddedWebViewBuilder {
     }
 }
 
-impl WebDocumentWebViewBuilder {
+impl WebFlowWebViewBuilder {
     /// Bind a `WebViewDelegate` during creation.
     pub fn delegate(mut self, delegate: Arc<dyn WebViewDelegate>) -> Self {
         self.options = self.options.delegate(delegate);
@@ -3888,8 +3888,8 @@ mod tests {
             Some("embedded")
         );
         assert_eq!(
-            name(serde_json::to_value(SecurityProfile::WebDocument).unwrap()).as_deref(),
-            Some("web_document")
+            name(serde_json::to_value(SecurityProfile::WebFlow).unwrap()).as_deref(),
+            Some("web_flow")
         );
         assert_eq!(
             name(serde_json::to_value(super::WebViewDataMode::ProfileDefault).unwrap()).as_deref(),
@@ -4022,11 +4022,11 @@ mod tests {
 
     // The profile rules pin what it permits; its data must not outlive it either.
     #[test]
-    fn a_web_document_keeps_no_data_and_opens_new_windows_in_place() {
-        let builder = super::WebViewBuilder::web_document(WebTag::new("app", "pages/a", None))
+    fn a_web_flow_keeps_no_data_and_opens_new_windows_in_place() {
+        let builder = super::WebViewBuilder::web_flow(WebTag::new("app", "pages/a", None))
             .on_navigation(|_| NavigationPolicy::Allow);
         let (options, callbacks) = builder.options.normalize().unwrap();
-        assert_eq!(options.profile, SecurityProfile::WebDocument);
+        assert_eq!(options.profile, SecurityProfile::WebFlow);
         assert_eq!(options.data_mode, super::WebViewDataMode::Ephemeral);
         assert!(options.surface_owned);
         assert!(!options.has_file_chooser_handler);

@@ -617,7 +617,7 @@ export interface ImageErrorEvent extends TimeStamped { readonly error: ImageErro
 export type WebViewError = LxError<WebViewErrorCode, never> & { readonly reason?: WebViewErrorReason; readonly recoverable: boolean };
 /** The framework error codes a `<webview>`'s `WebViewError` carries. */
 export type WebViewErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_INVALID_STATE" | "E_NOT_SUPPORTED" | "E_QUOTA";
-/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED: a host outside the granted domains), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
+/** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED for a host outside the granted domains or a native source used twice or on another page), `sourceIsDownload` and `sourceOpensApp` (E_NOT_SUPPORTED: the address answers with a file, or leads to another app), `webviewCrashed` (E_INVALID_STATE), `webviewUnsupported` (E_NOT_SUPPORTED), `messageBacklogFull` (E_QUOTA: past the queued-message limit, the oldest dropped). */
 export type WebViewErrorReason = "sourceInvalid" | "sourceNotGranted" | "sourceIsDownload" | "sourceOpensApp" | "webviewCrashed" | "webviewUnsupported" | "messageBacklogFull";
 /** What a `<webview>` reports: a load that failed, a page that stopped (both also in `webView.error`), or messages lost to `messageBacklogFull`, which leaves the page as it is. */
 export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
@@ -630,8 +630,8 @@ export interface WebViewBlockedEvent extends TimeStamped { readonly url: string 
 /**
  * What the box of a `<webview>` shows. `idle`: no `<webview>` shows this handle. `pending`: nothing on screen yet: the
  * first document is on its way, or another try after `failed`. `done`: a document is on screen, also while it goes on to another. `failed`: the box is
- * empty, `error` says why. `closed`: a document native code owns is over, whatever ended it;
- * the box is empty until `src` changes, and the action that owns the document says why.
+ * empty, `error` says why. `closed` means what native code showed here has ended.
+ * The box stays empty until `src` changes. Check the action that supplied `src` for the outcome.
  */
 export type WebViewStatus = "idle" | "pending" | "done" | "failed" | "closed";
 /** A page's embedded web document; narrow on `status`. Pass it as `webView` to each `<webview>` that shows it (for example an inline card and an open `<dialog>` or sheet), so moving between them keeps one live document without reloading. */
@@ -645,7 +645,7 @@ export type WebView = (
   readonly host: string;
   /** The document has an earlier page to go back to. */
   readonly canGoBack: boolean;
-  /** Address of the document on screen; `''` while the box is empty, and always for a document native code owns. */
+  /** Address of the document on screen; `''` while the box is empty, and always for a web flow. */
   readonly url: string;
   /** Title of the document on screen; `''` as for `url`. */
   readonly title: string;

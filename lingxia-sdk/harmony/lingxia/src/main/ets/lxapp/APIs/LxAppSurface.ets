@@ -7,11 +7,11 @@ import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
 import { PersonActs } from '../PersonActs';
 import { loggableUrl } from '../WebViewCore';
-import { endWebDocument, incognitoScripts, leaveWebDocument, loadWebDocument } from '../WebDocumentData';
+import { endWebFlow, incognitoScripts, leaveWebFlow, loadWebFlow } from '../WebFlowData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
-import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceCrashed, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
+import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
-import { documentTopVp, followSafeTop, floatFloor, hasDocumentStrip, surfaceLine, SurfaceCloseButton } from './surface/SurfaceChrome';
+import { floatFloor, surfaceLine, SurfaceCloseButton } from './surface/SurfaceChrome';
 import { backInSurface } from './surface/SurfaceBack';
 import { SurfaceDimensions, SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
 import { isSupportedUrl } from './surface/SurfaceUrlPolicy';
@@ -111,8 +111,7 @@ export class LxAppSurface {
 	    closeButtonValue: string,
 	    dismissOnOutsideValue: string,
 	    modalValue: string,
-	    ephemeralWebDataValue: string,
-	    urlCallbackValue: string
+	    ephemeralWebDataValue: string
 	  ): boolean {
 	    const content = parseInt(contentValue, 10);
 	    const kind = parseInt(kindValue, 10);
@@ -126,8 +125,7 @@ export class LxAppSurface {
 	    if (content === CONTENT_PAGE && (!webTag || !pageInstanceId)) {
       return false;
     }
-    const urlCallback = urlCallbackValue === 'true';
-    if (content === CONTENT_URL && !isSupportedUrl(url, urlCallback)) {
+    if (content === CONTENT_URL && !isSupportedUrl(url)) {
       return false;
     }
     if (content !== CONTENT_PAGE && content !== CONTENT_URL) {
@@ -157,8 +155,7 @@ export class LxAppSurface {
         appId,
         Math.trunc(Number(ownerSessionId)),
         url,
-        ephemeralWebDataValue === 'true',
-        id
+        ephemeralWebDataValue === 'true'
       ) ?? '').trim();
     }
 
@@ -178,7 +175,6 @@ export class LxAppSurface {
       measure,
       frame: openingFrame(LxAppSurface.managerRef.getUIContext(), measure),
 	      ephemeralWebData: ephemeralWebDataValue === 'true',
-	      urlCallback,
         browserTabId,
       inAside
     };
@@ -853,7 +849,6 @@ function surfaceRenderState(layout: SurfaceLayoutConfig, isVisible: boolean, pag
     measure: layout.measure,
     frame: layout.frame,
     ephemeralWebData: layout.ephemeralWebData,
-    urlCallback: layout.urlCallback,
     browserTabId: layout.browserTabId,
     inAside: layout.inAside,
     isVisible,
@@ -869,11 +864,7 @@ export const SURFACE_FRAME_KEY = 'lxSurfaceFrame';
 export struct SurfaceManager {
   @State @Watch('shownChanged') private surfaces: SurfaceRenderState[] = [];
   @StorageProp('lxHostRoles') private rolesRevision: number = 0;
-  /** Counts the scheme changes, for the strips to follow. */
   @State private appearanceRevision: number = 0;
-  /** What the status bar and the notch cover of the screen's top. */
-  @State private safeTop: number = 0;
-  private stopSafeTop: () => void = () => {};
   @StorageProp('lxAsideState') @Watch('shownChanged') private aside: AsideState = AsideRegionModel.emptyState();
   private pageControllers: Map<string, webview.WebviewController> = new Map();
   private personActs: PersonActs = new PersonActs();
@@ -925,7 +916,6 @@ export struct SurfaceManager {
       hilog.warn(DOMAIN, TAG, `cannot follow window size: ${error}`);
     }
     addWebViewUiCallback(this.webViewUiCallback);
-    this.stopSafeTop = followSafeTop(this.getUIContext(), (safeTop: number) => { this.safeTop = safeTop; });
   }
 
   aboutToDisappear() {
@@ -935,7 +925,6 @@ export struct SurfaceManager {
     } catch (error) {
       hilog.warn(DOMAIN, TAG, `cannot stop following window size: ${error}`);
     }
-    this.stopSafeTop();
     removeWebViewUiCallback(this.webViewUiCallback);
     this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
     this.surfaces = [];
@@ -976,7 +965,7 @@ export struct SurfaceManager {
       this.attachUrlSurface(state);
     }
     this.syncFullscreenMode();
-    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${state.urlCallback ? '(a sign-in)' : loggableUrl(state.url)} frame=${state.frame.leftVp},${state.frame.topVp},${state.frame.widthVp},${state.frame.heightVp}`);
+    hilog.info(DOMAIN, TAG, `present surface id=${state.id} role=${state.role} content=${state.content} pos=${state.position} webtag=${state.webTag} url=${loggableUrl(state.url)} frame=${state.frame.leftVp},${state.frame.topVp},${state.frame.widthVp},${state.frame.heightVp}`);
     return true;
   }
 
@@ -1139,9 +1128,8 @@ export struct SurfaceManager {
     }
   }
 
-  /** A sign-in, or a surface out of sight. */
   private takesNoPermission(surface: SurfaceRenderState): boolean {
-    return surface.urlCallback || surface.ephemeralWebData || !this.inSight(surface);
+    return surface.ephemeralWebData || !this.inSight(surface);
   }
 
   private inSight(surface: SurfaceRenderState): boolean {
@@ -1177,7 +1165,6 @@ export struct SurfaceManager {
         }
         .width(surface.isVisible ? this.frameOf(surface).widthVp : 1)
         .height(surface.isVisible ? this.frameOf(surface).heightVp : 1)
-        .padding({ top: this.documentTop(surface) })
         .backgroundColor(this.cardColor(surface))
         .borderRadius(this.getBorderRadius(surface))
         .clip(!this.shouldUseFullscreenWindow(surface))
@@ -1234,7 +1221,7 @@ export struct SurfaceManager {
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.contentBorderRadius(surface),
+        renderBorderRadius: this.getBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1244,7 +1231,7 @@ export struct SurfaceManager {
         .javaScriptOnDocumentStart(incognitoScripts(surface.ephemeralWebData))
         .domStorageAccess(true)
         .javaScriptAccess(true)
-        .fileAccess(!surface.urlCallback)
+        .fileAccess(true)
         .mixedMode(MixedMode.None)
         .onLoadIntercept((event) => {
           if (!event || !event.data) {
@@ -1263,13 +1250,6 @@ export struct SurfaceManager {
           }
           return !allowed;
         })
-        .onShowFileSelector((event) => {
-          // A sign-in takes no files; ArkWeb would show a picker of its own.
-          if (surface.urlCallback) {
-            event?.result.handleFileList([]);
-          }
-          return surface.urlCallback;
-        })
         .onAlert((event) => this.webDialogs.alert(surface.id, event))
         .onConfirm((event) => this.webDialogs.confirm(surface.id, event))
         .onPrompt((event) => this.webDialogs.prompt(surface.id, event))
@@ -1280,7 +1260,7 @@ export struct SurfaceManager {
           surface.id, event.request, this.takesNoPermission(surface)))
         .onGeolocationShow((event) => this.webPermissions.location(
           surface.id, event, this.takesNoPermission(surface)))
-        .multiWindowAccess(surface.urlCallback)
+        .multiWindowAccess(false)
         .allowWindowOpenMethod(false)
         .onTouch((event: TouchEvent) => {
           if (this.personActs.isTap(event)) {
@@ -1296,23 +1276,6 @@ export struct SurfaceManager {
           if (this.personActs.isKey(event)) {
             urlSurfacePersonActed(surface.id, false);
           }
-        })
-        .onRenderExited(() => {
-          urlSurfaceCrashed(surface.id);
-        })
-        .onWindowNew((event) => {
-          if (!surface.urlCallback || !event) {
-            return;
-          }
-          try {
-            event.handler.setWebController(null);
-          } catch (error) {
-            hilog.warn(DOMAIN, TAG, `onWindowNew: setWebController(null) failed: ${error}`);
-          }
-          if (event.isUserTrigger) {
-            urlSurfacePersonActed(surface.id, true);
-          }
-          urlSurfaceLoads(surface.id, event.targetUrl, false, true);
         })
         .onErrorReceive((event) => {
           if (!event || !event.request || !event.error || !event.request.isMainFrame()) {
@@ -1344,7 +1307,7 @@ export struct SurfaceManager {
             try {
               hilog.info(DOMAIN, TAG, `load surface ${surface.id}`);
               if (isEphemeral) {
-                loadWebDocument(controller, url);
+                loadWebFlow(controller, url);
               } else {
                 controller.loadUrl(url);
               }
@@ -1353,7 +1316,7 @@ export struct SurfaceManager {
             }
           }, 0);
         })
-        .onDisAppear(this.leavesWebDocument(surface))
+        .onDisAppear(this.leavesWebFlow(surface))
         .onPageBegin(() => {
           hilog.info(DOMAIN, TAG, `surface page begin ${surface.id}`);
           this.webDialogs.pageBegins(surface.id);
@@ -1370,7 +1333,7 @@ export struct SurfaceManager {
         renderVisibility: Visibility.Visible,
         renderWidth: '100%',
         renderHeight: '100%',
-        renderBorderRadius: this.contentBorderRadius(surface),
+        renderBorderRadius: this.getBorderRadius(surface),
         renderClip: true,
         renderZIndex: 0,
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
@@ -1412,7 +1375,6 @@ export struct SurfaceManager {
   @Builder
   private buildSurfaceCloseButton(surface: SurfaceRenderState): void {
     SurfaceCloseButton({
-      documentTop: this.documentTop(surface),
       surfaceRightVp: this.shouldUseFullscreenWindow(surface)
         ? this.frameOf(surface).screenWidthVp
         : this.frameOf(surface).leftVp + this.frameOf(surface).widthVp,
@@ -1501,16 +1463,16 @@ export struct SurfaceManager {
   }
 
   /** What to run once the surface's view is gone. By then the controller is no longer its own. */
-  private leavesWebDocument(surface: SurfaceRenderState): () => void {
+  private leavesWebFlow(surface: SurfaceRenderState): () => void {
     const controller = this.getWebController(surface);
-    return () => leaveWebDocument(controller);
+    return () => leaveWebFlow(controller);
   }
 
   /** A browser tab's document ends with the tab, and any other with its surface. */
   private endOwnDocument(surface: SurfaceRenderState): void {
     const controller = this.webControllers.get(this.surfaceKey(surface.id, surface.appId));
     if (controller && !surface.browserTabId) {
-      endWebDocument(controller);
+      endWebFlow(controller);
     }
   }
 
@@ -1613,26 +1575,9 @@ export struct SurfaceManager {
     };
   }
 
-  /** The content's corners: square where a strip lies above it. */
-  private contentBorderRadius(surface: SurfaceRenderState): BorderRadiuses {
-    const card = this.getBorderRadius(surface);
-    if (!hasDocumentStrip(surface)) {
-      return card;
-    }
-    return { topLeft: 0, topRight: 0, bottomLeft: card.bottomLeft, bottomRight: card.bottomRight };
-  }
-
-  /** 0 without a strip. */
-  private documentTop(surface: SurfaceRenderState): number {
-    if (!hasDocumentStrip(surface)) {
-      return 0;
-    }
-    return documentTopVp(this.shouldUseFullscreenWindow(surface) ? 0 : this.frameOf(surface).topVp, this.safeTop);
-  }
-
   private cardColor(surface: SurfaceRenderState): ResourceColor {
     // A web address expects the browser's.
-    if (surface.content === CONTENT_URL && !hasDocumentStrip(surface)) {
+    if (surface.content === CONTENT_URL) {
       return Color.White;
     }
     const dark = FloatSurfaceWindowManager.appearanceDarkForApp(surface.appId);

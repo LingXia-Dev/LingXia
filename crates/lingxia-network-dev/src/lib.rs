@@ -32,7 +32,7 @@ mod test_scenario;
 mod view_fetch;
 
 pub use lingxia_control_protocol::mock::MockMode;
-pub use native::{GrantWebDocument, NativeMocks, page_grants};
+pub use native::{EmbedWebFlow, NativeMocks, page_embed};
 pub use test_scenario::{JSMockDriver, JSScenario};
 pub use view_fetch::ViewFetches;
 

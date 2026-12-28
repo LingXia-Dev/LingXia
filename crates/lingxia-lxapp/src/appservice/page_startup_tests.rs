@@ -442,10 +442,8 @@ fn page_startup_isolated_failure_closes_its_hosting_surface() {
         kind: SurfaceKind::Overlay,
         role: lingxia_surface::Role::Float,
         covers_window: false,
-        url_callback: false,
-        ephemeral_web_data: false,
         #[cfg(feature = "webview")]
-        document: None,
+        _url_surface: None,
     };
     {
         let state = f.app.state.lock().unwrap();

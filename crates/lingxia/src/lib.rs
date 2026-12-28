@@ -338,7 +338,7 @@ pub mod plugin_page;
 pub mod update;
 /// Sign-in, payment or consent at an outside site, ended by a callback URL.
 #[cfg(feature = "webview")]
-pub mod web_document;
+pub mod web_flow;
 #[cfg(all(
     feature = "webview",
     any(

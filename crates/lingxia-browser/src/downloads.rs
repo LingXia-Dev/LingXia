@@ -6,7 +6,7 @@ use crate::automation::browser_cookie_header;
 use crate::policy::extract_url_scheme;
 use crate::tabs::{
     browser_tab_exists, browser_tab_info, browser_tab_is_ephemeral, ensure_browser_lxapp,
-    normalize_optional_string, normalize_runtime_tab_id, tab_waits_for_callback,
+    normalize_optional_string, normalize_runtime_tab_id,
 };
 use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
@@ -225,7 +225,7 @@ pub(crate) async fn browser_download_resource(
         &tab_id_for_event,
         cancel_rx,
         |event_name, mut payload| {
-            // Such a tab leaves nothing behind; its download is not retried with the sign-in.
+            // A retry must not reuse an ephemeral tab’s cookie.
             if !keeps_cookie {
                 drop_cookie(&mut payload);
             }
@@ -445,11 +445,6 @@ pub(crate) fn start_native_browser_download(
             normalized_tab_id
         )));
     }
-    if tab_waits_for_callback(&normalized_tab_id) {
-        return Err(lingxia_error::Error::not_supported(
-            "a sign-in downloads nothing".to_string(),
-        ));
-    }
 
     let owner = ensure_browser_lxapp()?;
     let request = DownloadRequest {
@@ -477,27 +472,7 @@ pub(crate) fn start_native_browser_download(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tabs;
     use serde_json::json;
-
-    #[test]
-    fn a_menu_of_the_shell_downloads_nothing_from_a_sign_in() {
-        let _active = tabs::active_tab_test_lock_for_webview();
-        let start = |tab_id: &str| {
-            let url = "https://id.example/logo.png";
-            start_native_browser_download(tab_id, url, None, None, None, None)
-        };
-        let tab_id = "sign-in-with-a-menu".to_string();
-        tabs::insert_blank_main_tab_for_test(&tab_id, 5);
-        tabs::lock_state()
-            .tabs
-            .get_mut(&tab_id)
-            .unwrap()
-            .callback_surface = Some("sign-in".into());
-        let refused = start(&tab_id).unwrap_err();
-        assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
-        tabs::lock_state().tabs.remove(&tab_id);
-    }
 
     #[test]
     fn a_failure_logs_the_status_without_echoing_the_address() {

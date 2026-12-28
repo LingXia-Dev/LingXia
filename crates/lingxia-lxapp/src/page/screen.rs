@@ -21,7 +21,7 @@ pub enum DocumentStatus {
     Done,
     /// Nothing: the last load failed, or the document's process ended.
     Failed,
-    /// Nothing: native code that owns the document ended it.
+    /// The web flow has ended.
     Closed,
 }
 
@@ -527,7 +527,7 @@ impl Screen {
         }
     }
 
-    /// The process of an ordinary document ended; one native code owns ends with it.
+    /// An ordinary document can recover from a process crash. A web flow ends.
     pub(super) fn crashed(&mut self, error: EmbeddedSourceError) {
         let page = self.page.take().map(|page| page.url);
         let load = self.load.take().map(|load| load.url);

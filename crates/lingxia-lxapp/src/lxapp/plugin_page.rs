@@ -341,7 +341,7 @@ pub struct PluginPage {
 }
 
 impl PluginPage {
-    /// The page, to give it something of native code's, such as a web document. Good for as long
+    /// The page, to give it something of native code's, such as a web flow. Good for as long
     /// as the page is open, over a restart of the home lxapp's Logic too.
     pub fn page(&self) -> PageVisit {
         self.page.clone()

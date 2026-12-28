@@ -287,32 +287,16 @@ impl JSPluginDriver {
         Ok(u32::try_from(plugin_page::close_all()).unwrap_or(u32::MAX))
     }
 
-    /// Show `url` in a window over home, as a host shows a web sign-in: `result` is the first
-    /// navigation to `options.callbackUrl`.
-    #[js_method(rename = "openWebDocument")]
-    fn open_web_document(
-        &self,
-        ctx: JSContext,
-        url: JSValue,
-        options: JSObject,
-    ) -> JSResult<JSObject> {
-        require_as(&ctx, lxapp::automation::home_appid())?;
-        let url = crate::resolve::url_text(url, "url")?;
-        let callback_url = callback_url(&options)?;
-        open_over_home(&ctx, url, callback_url)
-    }
-
-    /// Grant the native plugin page in front a document at `url` for its `<webview>`, as a host's
-    /// route does: `source` is the `src`, the rest is as with `openWebDocument`.
-    #[js_method(rename = "grantWebDocument")]
-    fn grant_web_document(
+    /// Embed a web flow in the front native plugin page.
+    #[js_method(rename = "embedWebFlow")]
+    fn embed_web_flow(
         &self,
         ctx: JSContext,
         url: JSValue,
         options: JSObject,
     ) -> JSResult<JSObject> {
         require_every_open(&ctx)?;
-        grant_to(&ctx, &front_plugin_page()?, url, options)
+        embed_from_js(&ctx, &front_plugin_page()?, url, options)
     }
 
     /// Open a plugin page as host native code would. Resolves
@@ -357,80 +341,54 @@ fn define_own(object: &JSObject, name: &'static str, value: JSValue) -> JSResult
     Ok(())
 }
 
-#[cfg(feature = "webview")]
-fn open_over_home(ctx: &JSContext, url: String, callback_url: String) -> JSResult<JSObject> {
-    let home = lxapp::automation::home_appid()
-        .and_then(lxapp::try_get)
-        .ok_or_else(|| auto_err("plugin.openWebDocument: the home lxapp is not running"))?;
-    opened_over(ctx, &home, url, callback_url)
-}
-
-#[cfg(feature = "webview")]
-fn opened_over(
-    ctx: &JSContext,
-    app: &LxApp,
-    url: String,
-    callback_url: String,
-) -> JSResult<JSObject> {
-    use lxapp::web_document::{WebDocumentRequest, open};
-    let request = WebDocumentRequest::new(url, callback_url);
-    web_document(ctx, open(app, request).map_err(open_err)?)
-}
-
 fn front_plugin_page() -> JSResult<PageVisit> {
     let page = lxapp::automation::front_plugin_page()
         .and_then(|(owner, id)| owner.get_page_by_instance_id_str(&id))
         .ok_or_else(|| {
             error::coded(
                 lingxia_error::code::INVALID_STATE,
-                "plugin.grantWebDocument: no native plugin page is open",
+                "plugin.embedWebFlow: no native plugin page is open",
             )
         })?;
     Ok(page.visit())
 }
 
-/// Grant `page` a document at `url` until it goes to `options.callbackUrl`.
-pub(crate) fn grant_to(
+/// Embed a web flow in `page` at `url` until it goes to `options.callbackUrl`.
+pub(crate) fn embed_from_js(
     ctx: &JSContext,
     page: &PageVisit,
     url: JSValue,
     options: JSObject,
 ) -> JSResult<JSObject> {
     let url = crate::resolve::url_text(url, "url")?;
-    granted_to(ctx, page, url, callback_url(&options)?)
+    embed_flow(ctx, page, url, callback_url(&options)?)
 }
 
 #[cfg(feature = "webview")]
-fn granted_to(
+fn embed_flow(
     ctx: &JSContext,
     page: &PageVisit,
     url: String,
     callback_url: String,
 ) -> JSResult<JSObject> {
-    use lxapp::web_document::{WebDocumentRequest, grant};
-    let request = WebDocumentRequest::new(url, callback_url);
-    let (source, document) = grant(page, request).map_err(open_err)?;
-    let handle = web_document(ctx, document)?;
-    define_own(&handle, "source", JSValue::from_rust(ctx, source))?;
-    Ok(handle)
-}
-
-#[cfg(feature = "webview")]
-fn web_document(ctx: &JSContext, document: lxapp::web_document::WebDocument) -> JSResult<JSObject> {
+    use lxapp::web_flow::{WebFlowRequest, embed};
+    let request = WebFlowRequest::new(url, callback_url);
+    let flow = embed(page, request).map_err(open_err)?;
+    let source = JSValue::from_rust(ctx, flow.source());
     let (close_tx, close_rx) = oneshot::channel();
     let result = Promise::from_future(ctx, None, async move {
-        // A handle collected unclosed leaves the document on screen.
+        // A handle collected unclosed leaves the flow on screen.
         let closed = std::pin::pin!(async move {
             if close_rx.await.is_err() {
                 std::future::pending::<()>().await;
             }
         });
-        let waited = std::pin::pin!(document.wait());
+        let waited = std::pin::pin!(flow.wait());
         match futures::future::select(waited, closed).await {
             futures::future::Either::Left((Ok(callback), _)) => Ok(callback),
             futures::future::Either::Left((Err(end), _)) => Err(open_err(end.into())),
             futures::future::Either::Right(_) => {
-                Err(open_err(lxapp::web_document::WebDocumentEnd::Closed.into()))
+                Err(open_err(lxapp::web_flow::WebFlowEnd::Closed.into()))
             }
         }
     })?;
@@ -440,49 +398,42 @@ fn web_document(ctx: &JSContext, document: lxapp::web_document::WebDocument) -> 
     promise
         .get::<_, rong::JSFunc>("catch")?
         .call::<_, JSValue>(Some(promise.clone()), (ignore,))?;
-    let handle = Class::lookup::<JSWebDocument>(ctx)?.instance(JSWebDocument {
+    let handle = Class::lookup::<JSWebFlow>(ctx)?.instance(JSWebFlow {
         closer: Rc::new(RefCell::new(Some(close_tx))),
     });
+    define_own(&handle, "source", source)?;
     define_own(&handle, "result", JSValue::from_rust(ctx, result))?;
     Ok(handle)
 }
 
 #[cfg(not(feature = "webview"))]
-fn open_over_home(_ctx: &JSContext, _url: String, _callback_url: String) -> JSResult<JSObject> {
-    Err(needs_webview("plugin.openWebDocument"))
-}
-
-#[cfg(not(feature = "webview"))]
-fn granted_to(
+fn embed_flow(
     _ctx: &JSContext,
     _page: &PageVisit,
     _url: String,
     _callback_url: String,
 ) -> JSResult<JSObject> {
-    Err(needs_webview("a web document"))
+    Err(error::coded(
+        lingxia_error::code::NOT_SUPPORTED,
+        "a web flow needs a WebView host",
+    )
+    .into())
 }
 
-#[cfg(not(feature = "webview"))]
-fn needs_webview(call: &str) -> RongJSError {
-    let message = format!("{call} needs a WebView host");
-    error::coded(lingxia_error::code::NOT_SUPPORTED, message).into()
-}
-
-/// A web document over home or in a plugin page; `result`, and the `source` of a granted one, are
-/// own properties.
+/// The web flow handle has own properties `source` and `result`.
 #[js_class(clone)]
-pub(crate) struct JSWebDocument {
+pub(crate) struct JSWebFlow {
     closer: Rc<RefCell<Option<oneshot::Sender<()>>>>,
 }
 
-#[js_class(rename = "WebDocument")]
-impl JSWebDocument {
+#[js_class(rename = "WebFlow")]
+impl JSWebFlow {
     #[js_method(constructor)]
     fn _ctor() -> JSResult<()> {
         Err(illegal_ctor())
     }
 
-    /// End the document; `result` rejects `E_ABORT` unless it has settled.
+    /// End the flow; `result` rejects `E_ABORT` unless it has settled.
     #[js_method]
     fn close(&self) {
         if let Some(closer) = self.closer.borrow_mut().take() {
@@ -621,7 +572,7 @@ mod tests {
 }
 
 #[cfg(all(test, feature = "webview"))]
-mod web_document_tests {
+mod web_flow_tests {
     use super::*;
     use lxapp::host::testing::TestSession;
     use rong::{JSEngine, RongJS, Source};
@@ -629,15 +580,15 @@ mod web_document_tests {
     const START: &str = "https://id.example/authorize";
     const CALLBACK: &str = "app-test://signed-in";
 
-    /// What `result` of `document` came to: the URL, or its error's code.
-    const ENDS: &str = "document.result.then(url => url, error => error.code)";
+    /// What `result` of `flow` came to: the URL, or its error's code.
+    const ENDS: &str = "flow.result.then(url => url, error => error.code)";
 
     async fn with_app(test: impl AsyncFnOnce(JSContext, TestSession)) {
         let local = tokio::task::LocalSet::new();
         let run = local.run_until(async {
             let runtime = RongJS::runtime();
             let ctx = runtime.context();
-            ctx.register_hidden_class::<JSWebDocument>().unwrap();
+            ctx.register_hidden_class::<JSWebFlow>().unwrap();
             let app = TestSession::new(lxapp::AppSessionClass::StandardApp, None).unwrap();
             test(ctx, app).await;
         });
@@ -654,55 +605,17 @@ mod web_document_tests {
         in_time.expect("it goes on").unwrap()
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn an_opened_document_ends_with_its_callback_a_dismissal_or_close() {
-        with_app(async |ctx, session| {
-            let app = session.lxapp();
-            let windows = || app.runtime_surface_info();
-            let done = format!("{CALLBACK}?code=c");
-            for how in ["callback", "dismissed", "close"] {
-                let document = opened_over(&ctx, &app, START.into(), CALLBACK.into()).unwrap();
-                ctx.global().set("document", document).unwrap();
-                assert_eq!(
-                    eval(&ctx, "Object.keys(document).join()"),
-                    "result",
-                    "a sheet has no `source`"
-                );
-                let window = windows().pop().expect("the sheet shows").id;
-                let ended = match how {
-                    "callback" => {
-                        assert!(!lxapp::url_surface_loads(&window, &done, true, false));
-                        done.as_str()
-                    }
-                    "dismissed" => {
-                        app.close_surface(&window, "user").unwrap();
-                        "E_ABORT"
-                    }
-                    _ => {
-                        eval(&ctx, "document.close(); document.close(); ''");
-                        "E_ABORT"
-                    }
-                };
-                assert_eq!(ends(&ctx).await, ended, "{how}");
-                assert!(windows().is_empty(), "{how}");
-            }
-            let refused = opened_over(&ctx, &app, "http://id.example/".into(), CALLBACK.into());
-            assert!(refused.is_err(), "it throws at once");
-        })
-        .await;
-    }
-
     /// A mock's error keeps what tells it apart, so its caller hears what the real route's would.
     #[tokio::test(flavor = "current_thread")]
-    async fn a_document_that_crashed_says_why() {
-        use lxapp::web_document::TestDocument;
+    async fn a_flow_that_crashed_says_why() {
+        use lxapp::web_flow::TestWebFlow;
         with_app(async |ctx, session| {
             let page = session.page();
-            let document = granted_to(&ctx, &page.visit(), START.into(), CALLBACK.into()).unwrap();
-            ctx.global().set("document", document).unwrap();
-            let source = eval(&ctx, "document.source");
-            TestDocument::show(&page, &source).unwrap().crash();
-            let why = "document.result.catch(error => error.code + ' ' + error.reason)";
+            let flow = embed_flow(&ctx, &page.visit(), START.into(), CALLBACK.into()).unwrap();
+            ctx.global().set("flow", flow).unwrap();
+            let source = eval(&ctx, "flow.source");
+            TestWebFlow::show(&page, &source).unwrap().crash();
+            let why = "flow.result.catch(error => error.code + ' ' + error.reason)";
             let why = ctx.eval_async::<String>(Source::from_bytes(why)).await;
             assert_eq!(why.unwrap(), "E_INVALID_STATE webviewCrashed");
         })
@@ -711,46 +624,42 @@ mod web_document_tests {
 
     #[cfg(feature = "runtime")]
     #[tokio::test(flavor = "current_thread")]
-    async fn a_mock_grants_to_the_page_that_called_and_to_no_other() {
-        use lxapp::web_document::TestDocument;
+    async fn a_mock_embeds_only_in_the_calling_page() {
+        use lxapp::web_flow::TestWebFlow;
         with_app(async |ctx, session| {
             let (page, other) = (session.page(), session.page());
-            let grants = |page| {
+            let embeds = |page| {
                 let invocation = session.invocation(page);
-                let grants = crate::network::page_grants(&ctx, &invocation, grant_to).unwrap();
-                ctx.global().set("grants", grants).unwrap();
+                let embeds = crate::network::page_embed(&ctx, &invocation, embed_from_js).unwrap();
+                ctx.global().set("embeds", embeds).unwrap();
             };
-            let grant = format!("grants('{START}', {{ callbackUrl: '{CALLBACK}' }})");
-            grants(Some(&page));
-            let source = eval(&ctx, &format!("(globalThis.document = {grant}).source"));
-            assert!(TestDocument::show(&other, &source).is_err());
-            assert!(
-                TestDocument::show(&page, &source)
-                    .unwrap()
-                    .goes_to(CALLBACK)
-            );
+            let embed = format!("embeds('{START}', {{ callbackUrl: '{CALLBACK}' }})");
+            embeds(Some(&page));
+            let source = eval(&ctx, &format!("(globalThis.flow = {embed}).source"));
+            assert!(TestWebFlow::show(&other, &source).is_err());
+            assert!(TestWebFlow::show(&page, &source).unwrap().goes_to(CALLBACK));
             assert_eq!(ends(&ctx).await, CALLBACK);
 
-            grants(None);
-            let refused = format!("try {{ {grant}; 'granted' }} catch (error) {{ error.code }}");
+            embeds(None);
+            let refused = format!("try {{ {embed}; 'embedded' }} catch (error) {{ error.code }}");
             assert_eq!(eval(&ctx, &refused), "E_INVALID_ARG");
         })
         .await;
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn a_granted_document_has_the_source_its_page_shows() {
-        use lxapp::web_document::TestDocument;
+    async fn an_embedded_flow_has_the_source_its_page_shows() {
+        use lxapp::web_flow::TestWebFlow;
         with_app(async |ctx, session| {
             let page = session.page();
             let visit = page.visit();
             for closed in [false, true] {
-                let document = granted_to(&ctx, &visit, START.into(), CALLBACK.into()).unwrap();
-                ctx.global().set("document", document).unwrap();
-                let source = eval(&ctx, "document.source");
-                let shown = TestDocument::show(&page, &source).unwrap();
+                let flow = embed_flow(&ctx, &visit, START.into(), CALLBACK.into()).unwrap();
+                ctx.global().set("flow", flow).unwrap();
+                let source = eval(&ctx, "flow.source");
+                let shown = TestWebFlow::show(&page, &source).unwrap();
                 if closed {
-                    eval(&ctx, "document.close(); ''");
+                    eval(&ctx, "flow.close(); ''");
                     assert_eq!(ends(&ctx).await, "E_ABORT");
                 } else {
                     assert!(shown.goes_to(CALLBACK));

@@ -562,7 +562,6 @@ final class BrowserTabCoordinator: NSObject {
         url: String,
         adoptedBrowserTabId: String? = nil,
         ephemeralWebData: Bool,
-        urlCallback: Bool,
         onCloseTab: @escaping (String) -> Void,
         onCloseAside: @escaping () -> Void
     ) -> (browser: DockedBrowser, isNew: Bool)? {
@@ -571,8 +570,7 @@ final class BrowserTabCoordinator: NSObject {
                 surfaceId: surfaceId,
                 url: url,
                 adoptedBrowserTabId: adoptedBrowserTabId,
-                ephemeralWebData: ephemeralWebData,
-                urlCallback: urlCallback) {
+                ephemeralWebData: ephemeralWebData) {
                 return (existing, false)
             }
             // Stale panel reference (e.g. torn down without clearing): drop it
@@ -591,7 +589,6 @@ final class BrowserTabCoordinator: NSObject {
             url: url,
             adoptedBrowserTabId: adoptedBrowserTabId,
             ephemeralWebData: ephemeralWebData,
-            urlCallback: urlCallback,
             onCloseTab: onCloseTab,
             onCloseAside: onCloseAside
         ) else { return nil }

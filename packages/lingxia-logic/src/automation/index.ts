@@ -545,50 +545,35 @@ export interface PluginDriver {
   /** End every open native plugin page, whoever opened it; answers how many were open. */
   closeAllNative(): number;
   /**
-   * Show a document at `url` in a window over home, as a host shows a web sign-in, and return its
-   * handle at once.
-   * @throws {E_INVALID_ARG} `url` is not `https:`, or `callbackUrl` cannot end it.
-   * @throws {E_INVALID_STATE} Home is not open.
-   * @throws {E_NOT_SUPPORTED} The host has no WebView.
-   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` (home) or `host` privilege.
-   */
-  openWebDocument(url: string | URL, options: WebDocumentOptions): WebDocument;
-  /**
-   * Grant the native plugin page in front a document at `url`, as a host's route does for a page
-   * that shows the sign-in itself: hand `source` to its `<webview>`. For where no route was called;
-   * the mock of a route has `ctx.grantWebDocument`, for the page that called it.
+   * Embed a web flow in the front native plugin page. Pass `source` to its `<webview>`.
+   * In a route mock, use `ctx.embedWebFlow` for the calling page.
    * @throws {E_INVALID_ARG} `callbackUrl` cannot end it, or `url` is not `https:`. A dev session
    * also takes `http:`, on Apple systems only to an IP address or a local name.
    * @throws {E_INVALID_STATE} No native plugin page is open.
    * @throws {E_NOT_SUPPORTED} The page is a WebView page, or the host has no WebView.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` or `host` privilege it needs.
    */
-  grantWebDocument(url: string | URL, options: WebDocumentOptions): GrantedWebDocument;
+  embedWebFlow(url: string | URL, options: WebFlowOptions): WebFlow;
 }
 
-/** A web document {@link PluginDriver.openWebDocument} shows over home. */
-export interface WebDocument {
+/** A web flow embedded in one page. */
+export interface WebFlow {
+  /** The `src` of the page's `<webview>`. Only this page may show it. */
+  readonly source: string;
   /**
    * The first navigation to `callbackUrl`, query included. Every read is the same promise.
-   * @throws {E_ABORT} It ended first: the person dismissed the window, the page took the
-   * `<webview>` away or left, or `close()`.
+   * @throws {E_ABORT} The page left or removed its `<webview>`, or the caller used `close()`.
    * @throws {E_INVALID_STATE} The process that rendered it died.
    * @throws {E_NOT_SUPPORTED} The device could not show it.
    */
   readonly result: Promise<string>;
-  /** End the document; nothing if it has ended. */
+  /** End the flow if it is still active. */
   close(): void;
 }
 
-/** A web document a grant gave a page: the plugin page in front, or the page that calls a mock. */
-export interface GrantedWebDocument extends WebDocument {
-  /** The `src` of the page's `<webview>`; no other page may show it. */
-  readonly source: string;
-}
-
-/** Where a {@link WebDocument} ends. */
-export interface WebDocumentOptions {
-  /** The redirect the sign-in ends on; the first navigation to it settles `result`. */
+/** Where a {@link WebFlow} ends. */
+export interface WebFlowOptions {
+  /** The first navigation to this URL settles `result`. */
   callbackUrl: string | URL;
 }
 

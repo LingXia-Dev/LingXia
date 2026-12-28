@@ -7882,12 +7882,12 @@ mod manifest_reload_tests {
         );
     }
 
-    fn grant_web_document(
+    fn embed_web_flow(
         page: &crate::PageVisit,
-    ) -> Result<(String, crate::web_document::WebDocument), lingxia_error::Error> {
-        crate::web_document::grant(
+    ) -> Result<crate::web_flow::WebFlow, lingxia_error::Error> {
+        crate::web_flow::embed(
             page,
-            crate::web_document::WebDocumentRequest::new(
+            crate::web_flow::WebFlowRequest::new(
                 "https://id.example/authorize?marker=start",
                 "app-test://signed-in",
             ),
@@ -7911,47 +7911,49 @@ mod manifest_reload_tests {
     }
 
     #[tokio::test]
-    async fn a_web_document_is_for_one_webview_of_its_page_once() {
-        use crate::web_document::WebDocumentEnd;
+    async fn a_web_flow_is_for_one_webview_of_its_page_once() {
+        use crate::web_flow::WebFlowEnd;
         let (_temp, app, page) = gpu_factory_fixture();
         let other =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app);
-        let (source, document) = grant_web_document(&page.visit()).unwrap();
+        let flow = embed_web_flow(&page.visit()).unwrap();
+        let source = flow.source().to_owned();
         assert_eq!(
             refusal(&other, &source, "wv-1-1").await,
             "belongs to another page"
         );
         assert_eq!(
-            refusal(&page, "lx-web-document:guess", "wv-1-1").await,
+            refusal(&page, "lx-web-flow:guess", "wv-1-1").await,
             "is unknown"
         );
-        assert!(page.claim_web_document(&source, "wv-1-1"));
-        assert!(page.claim_web_document(&source, "wv-1-1"), "the same one");
+        assert!(page.claim_web_flow(&source, "wv-1-1"));
+        assert!(page.claim_web_flow(&source, "wv-1-1"), "the same one");
         assert_eq!(
             refusal(&page, &source, "wv-2-2").await,
             "is shown by another `<webview>`; move it with one `useWebView()` handle"
         );
-        page.release_web_document("wv-2-2");
+        page.release_web_flow("wv-2-2");
 
-        let (next, _next) = grant_web_document(&page.visit()).unwrap();
-        page.release_web_document("wv-1-1");
-        assert_eq!(document.wait().await, Err(WebDocumentEnd::Closed));
+        let next = embed_web_flow(&page.visit()).unwrap();
+        page.release_web_flow("wv-1-1");
+        assert_eq!(flow.wait().await, Err(WebFlowEnd::Closed));
         assert_eq!(
             refusal(&page, &source, "wv-3-3").await,
-            "was already shown once; grant again"
+            "was already shown once; embed again"
         );
-        assert!(page.claim_web_document(&next, "wv-3-3"));
+        assert!(page.claim_web_flow(next.source(), "wv-3-3"));
 
-        let (source, dropped) = grant_web_document(&page.visit()).unwrap();
+        let dropped = embed_web_flow(&page.visit()).unwrap();
+        let source = dropped.source().to_owned();
         drop(dropped);
         assert_eq!(
             refusal(&page, &source, "wv-4-4").await,
-            "has ended; grant again"
+            "has ended; embed again"
         );
     }
 
     #[test]
-    fn a_route_grants_to_the_visit_that_called_it() {
+    fn a_route_embeds_in_the_visit_that_called_it() {
         use crate::host::{AuthenticatedCaller, HostInvocationContext};
         let (_temp, app, page) = gpu_factory_fixture();
         let caller = AuthenticatedCaller::for_lxapp(&app);
@@ -7965,18 +7967,22 @@ mod manifest_reload_tests {
         let slow = called_by(Some(&page));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
         let left = crate::PageVisit::__acquire(&slow).unwrap();
-        let refused = grant_web_document(&left).err().unwrap();
+        let refused = embed_web_flow(&left).err().unwrap();
         assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
         let now = crate::PageVisit::__acquire(&called_by(Some(&page))).unwrap();
-        assert!(grant_web_document(&now).is_ok());
+        assert!(embed_web_flow(&now).is_ok());
     }
 
     #[test]
-    fn a_web_document_needs_a_gpu_view_page() {
+    fn a_web_flow_needs_a_gpu_view_page() {
         let (_temp, _app, page) = popped_fixture("webview");
-        let refused = grant_web_document(&page.visit()).err().unwrap();
+        let refused = embed_web_flow(&page.visit()).err().unwrap();
         assert_eq!(refused.code(), lingxia_error::code::NOT_SUPPORTED);
-        assert_eq!(refused.message(), "a `<webview>` needs a GPU View page");
+        assert_eq!(
+            refused.message(),
+            "`web_flow::embed` needs a GPU View page. `pages/detail/index.js` is a WebView page. \
+             For a WebView lxapp, open a plugin's GPU View page with `plugin_page::open` and pass its `.page()`."
+        );
     }
 
     // Elsewhere a headless WebView stays requested and never fails.
@@ -7984,9 +7990,9 @@ mod manifest_reload_tests {
     #[tokio::test]
     async fn a_device_without_a_web_view_tells_both_sides() {
         use crate::DocumentStatus;
-        use crate::web_document::WebDocumentEnd;
+        use crate::web_flow::WebFlowEnd;
         let (_temp, _app, page) = gpu_factory_fixture();
-        let (source, document) = grant_web_document(&page.visit()).unwrap();
+        let flow = embed_web_flow(&page.visit()).unwrap();
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&heard);
         let options = crate::EmbeddedDocumentOptions {
@@ -7996,11 +8002,11 @@ mod manifest_reload_tests {
             ..Default::default()
         };
         let opened = page
-            .open_embedded_document_typed("wv-1-1", &source, options)
+            .open_embedded_document_typed("wv-1-1", flow.source(), options)
             .await;
         assert!(matches!(opened, Err(crate::OpenEmbeddedError::Closed)));
         assert_eq!(*heard.lock().unwrap(), [(DocumentStatus::Closed, None)]);
-        assert_eq!(document.wait().await, Err(WebDocumentEnd::Unavailable));
+        assert_eq!(flow.wait().await, Err(WebFlowEnd::Unavailable));
     }
 
     fn viewed(url: &str) -> [lingxia_platform::fake::Call; 1] {
@@ -8023,85 +8029,23 @@ mod manifest_reload_tests {
     }
 
     #[tokio::test]
-    async fn a_link_to_another_app_opens_it_from_a_document_on_screen() {
+    async fn a_link_to_another_app_opens_it_from_a_web_flow_on_screen() {
         let link = "pay-app://confirm?token=1";
         let (_temp, app, page) = gpu_factory_fixture();
-        let (hidden, _hidden) = grant_web_document(&page.visit()).unwrap();
-        assert!(!page.web_document_loads_for_test(&hidden, "wv-1-1", link));
+        let hidden = embed_web_flow(&page.visit()).unwrap();
+        assert!(!page.web_flow_loads_for_test(hidden.source(), "wv-1-1", link));
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
-        let (shown, _shown) = grant_web_document(&page.visit()).unwrap();
-        assert!(!page.web_document_loads_for_test(&shown, "wv-2-2", link));
+        let shown = embed_web_flow(&page.visit()).unwrap();
+        assert!(!page.web_flow_loads_for_test(shown.source(), "wv-2-2", link));
         assert_eq!(
             opened_outside(&app).await,
             viewed(link),
             "the one on screen"
         );
         assert!(
-            page.web_document_loads_for_test(&shown, "wv-2-2", "https://id.example/next"),
-            "the document stays"
+            page.web_flow_loads_for_test(shown.source(), "wv-2-2", "https://id.example/next"),
+            "the web flow stays"
         );
-    }
-
-    #[test]
-    fn a_window_for_a_web_document_has_a_way_out_and_ends_with_it() {
-        use crate::web_document::{WebDocumentRequest, open};
-        use host_class::HostClass::{Desktop, Mobile};
-        use lingxia_platform::fake::{Call, SurfaceSize};
-        use lingxia_platform::traits::ui::SurfacePosition::{Bottom, Center};
-        let (_temp, app, _page) = gpu_factory_fixture();
-        let request = || WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
-        let refused = open(&app, request()).err().expect("it is closed");
-        assert_eq!(
-            (refused.code(), refused.reason()),
-            (lingxia_error::code::INVALID_STATE, Some("appClosed"))
-        );
-
-        app.set_status(LxAppSessionStatus::Opened);
-        let host = host_class::simulate(Desktop);
-        let dialog = SurfaceSize {
-            width: Some(480.0),
-            height: Some(640.0),
-            width_ratio: None,
-            height_ratio: None,
-        };
-        let sheet = SurfaceSize {
-            width: None,
-            height: None,
-            width_ratio: Some(1.0),
-            height_ratio: Some(0.9),
-        };
-        for (class, place, large) in [(Desktop, Center, dialog), (Mobile, Bottom, sheet)] {
-            host.becomes(class);
-            let document = open(&app, request()).unwrap();
-            let surfaces = app.runtime_surface_info();
-            assert_eq!(surfaces.len(), 1, "{class:?}");
-            assert!(surfaces[0].url_callback && surfaces[0].ephemeral_web_data);
-            let shown = app.platform.calls_to("present_surface").pop();
-            assert!(
-                matches!(shown, Some(Call::PresentSurface { close_button: true, position, size, .. }) if position == place && size == large),
-                "{class:?}: {shown:?}"
-            );
-            drop(document);
-            assert!(app.runtime_surface_info().is_empty(), "{class:?}");
-        }
-    }
-
-    #[test]
-    fn a_window_the_system_does_not_show_is_refused_and_forgotten() {
-        use crate::web_document::{WebDocumentRequest, open};
-        let (_temp, app, _page) = gpu_factory_fixture();
-        app.set_status(LxAppSessionStatus::Opened);
-        let cause = "id=1, content=https://id.example/?state=marker";
-        app.platform
-            .fail("present_surface", lingxia_error::Error::internal(cause));
-        let request = WebDocumentRequest::new("https://id.example/", "app-test://signed-in");
-        let refused = open(&app, request).err().unwrap();
-        assert_eq!(
-            (refused.code(), refused.reason()),
-            (lingxia_error::code::INVALID_STATE, Some("appNotShown"))
-        );
-        assert!(!refused.to_string().contains("marker"), "{refused}");
-        assert!(app.runtime_surface_info().is_empty());
     }
 
     #[test]
@@ -8118,8 +8062,8 @@ mod manifest_reload_tests {
     }
 
     #[tokio::test]
-    async fn a_page_that_ended_keeps_no_web_document_and_gets_none() {
-        use crate::web_document::WebDocumentEnd;
+    async fn a_page_that_ended_keeps_no_web_flow_and_gets_none() {
+        use crate::web_flow::WebFlowEnd;
         let (_temp, app, page) = gpu_factory_fixture();
         type End = fn(&PageInstance);
         let ends: [(&str, End); 2] = [
@@ -8130,20 +8074,20 @@ mod manifest_reload_tests {
         ];
         for (how, end) in ends {
             let visit = page.visit();
-            let (source, shown) = grant_web_document(&visit).unwrap();
-            assert!(page.claim_web_document(&source, how));
-            let (_, waiting) = grant_web_document(&visit).unwrap();
+            let shown = embed_web_flow(&visit).unwrap();
+            assert!(page.claim_web_flow(shown.source(), how));
+            let waiting = embed_web_flow(&visit).unwrap();
             end(&page);
-            assert_eq!(shown.wait().await, Err(WebDocumentEnd::Closed), "{how}");
-            assert_eq!(waiting.wait().await, Err(WebDocumentEnd::Closed), "{how}");
-            let refused = grant_web_document(&visit).err().expect(how);
+            assert_eq!(shown.wait().await, Err(WebFlowEnd::Closed), "{how}");
+            assert_eq!(waiting.wait().await, Err(WebFlowEnd::Closed), "{how}");
+            let refused = embed_web_flow(&visit).err().expect(how);
             assert_eq!(refused.code(), lingxia_error::code::INVALID_STATE);
-            assert!(grant_web_document(&page.visit()).is_ok(), "a later entry");
+            assert!(embed_web_flow(&page.visit()).is_ok(), "a later entry");
         }
         let gone =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index.js".into(), &app)
                 .visit();
-        assert!(grant_web_document(&gone).is_err());
+        assert!(embed_web_flow(&gone).is_err());
     }
 
     #[cfg(feature = "js-appservice")]
@@ -8203,8 +8147,8 @@ mod manifest_reload_tests {
         let page = open();
         let visit = page.visit();
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
-        assert!(grant_web_document(&visit).is_ok(), "opened again");
-        assert!(grant_web_document(&stale).is_err(), "the visit that ended");
+        assert!(embed_web_flow(&visit).is_ok(), "opened again");
+        assert!(embed_web_flow(&stale).is_err(), "the visit that ended");
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
 
         // An instance entered again at once still owes the reset of its last visit.
@@ -8215,12 +8159,12 @@ mod manifest_reload_tests {
         let visit = page.visit();
         page.dispatch_lifecycle_event(PageLifecycleEvent::OnLoad);
         assert!(!page.take_reset_pending(), "the entry settled the reset");
-        assert!(grant_web_document(&visit).is_ok(), "entered again");
-        assert!(grant_web_document(&stale).is_err(), "the visit that ended");
+        assert!(embed_web_flow(&visit).is_ok(), "entered again");
+        assert!(embed_web_flow(&stale).is_err(), "the visit that ended");
     }
 
     #[test]
-    fn a_web_document_grant_names_no_url_it_refuses() {
+    fn a_web_flow_names_no_url_it_refuses() {
         let (_temp, _app, page) = gpu_factory_fixture();
         for (start, callback, argument) in [
             (
@@ -8232,8 +8176,8 @@ mod manifest_reload_tests {
             ("marker", "app-test://signed-in", "`start_url`"),
             ("https://id.example/marker", "marker", "`callback_url`"),
         ] {
-            let request = crate::web_document::WebDocumentRequest::new(start, callback);
-            let error = crate::web_document::grant(&page.visit(), request)
+            let request = crate::web_flow::WebFlowRequest::new(start, callback);
+            let error = crate::web_flow::embed(&page.visit(), request)
                 .err()
                 .expect(start);
             assert_eq!(error.code(), lingxia_error::code::INVALID_ARG, "{start}");

@@ -453,13 +453,6 @@ pub fn url_surface_keep_site_answer(
     lxapp::url_surface_keep_site_answer(&surface_id, &origin, &question, yes);
 }
 
-/// See [`lxapp::url_surface_crashed`].
-#[cfg(feature = "webview")]
-#[napi]
-pub fn url_surface_crashed(surface_id: String) {
-    lxapp::url_surface_crashed(&surface_id);
-}
-
 #[cfg(feature = "webview")]
 #[napi]
 pub fn webview_load_error_document(url: String) -> String {
@@ -492,7 +485,6 @@ pub fn open_standalone_browser_tab(
     session_id: i64,
     url: String,
     ephemeral_web_data: bool,
-    surface_id: String,
 ) -> Option<String> {
     if session_id <= 0 {
         return None;
@@ -503,7 +495,6 @@ pub fn open_standalone_browser_tab(
         &url,
         None,
         ephemeral_web_data,
-        &surface_id,
     )
     .ok()
 }

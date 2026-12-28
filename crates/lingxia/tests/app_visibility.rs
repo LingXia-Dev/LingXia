@@ -200,6 +200,18 @@ async fn heard(appid: &str) -> Vec<String> {
     last
 }
 
+async fn nothing_opens_over_a_closed_lxapp() {
+    let float = r#"(async () => {
+        const float = lx.nav.open({ page: "home" }, { placement: "float" });
+        const error = await float.opened.catch(error => error);
+        return [error?.code, error?.reason, (await float.closed).reason];
+    })()"#;
+    assert_eq!(
+        app(OTHER).eval_logic(float.into()).await.unwrap(),
+        json!(["E_INVALID_STATE", "appClosed", "appClosed"])
+    );
+}
+
 const NOTHING: [&str; 0] = [];
 const LEFT: [&str; 1] = ["hide switchAway"];
 const BACK: [&str; 1] = ["show switchBack"];
@@ -509,6 +521,7 @@ async fn an_lxapp_hears_whether_its_main_is_in_front() {
     heard(HOME).await;
     closes(OTHER);
     hears(HOME, &BACK).await;
+    nothing_opens_over_a_closed_lxapp().await;
 
     // An open whose own show never comes does not keep the lxapp silent: overtaken by a close,
     // never presented by the host, or presented as an aside.

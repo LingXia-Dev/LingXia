@@ -46,7 +46,7 @@ impl PageInstance {
     /// The page left, or its view was taken away: what native code gave it ends with it.
     pub(crate) fn end_entry(&self) {
         #[cfg(feature = "webview")]
-        self.end_web_documents(|| self.count_ended_entry());
+        self.end_web_flows(|| self.count_ended_entry());
         #[cfg(not(feature = "webview"))]
         self.count_ended_entry();
     }

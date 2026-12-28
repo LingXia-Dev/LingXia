@@ -5,8 +5,8 @@ import vm from 'node:vm';
 import ts from '../../../packages/node_modules/typescript/lib/typescript.js';
 
 const read = path => readFile(new URL(`../lingxia/src/main/ets/lxapp/${path}`, import.meta.url), 'utf8');
-const source = await read('WebDocumentData.ets');
-const ast = ts.createSourceFile('WebDocumentData.ts', source, ts.ScriptTarget.Latest, true);
+const source = await read('WebFlowData.ets');
+const ast = ts.createSourceFile('WebFlowData.ts', source, ts.ScriptTarget.Latest, true);
 const script = ast.statements.flatMap(node => node.declarationList?.declarations ?? [])
   .find(node => node.name.text === 'NO_LASTING_STORES').initializer.text;
 

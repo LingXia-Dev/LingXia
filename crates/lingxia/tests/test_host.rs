@@ -1,8 +1,6 @@
 //! `lingxia::test_host!` drives routes the way a page calls them.
 
 use serde_json::json;
-#[cfg(feature = "webview")]
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -49,32 +47,16 @@ async fn sign_in(
     page: lingxia::PageVisit,
     progress: lingxia::Progress<String>,
 ) -> lingxia::Result<String> {
-    use lingxia::web_document::{WebDocumentRequest, grant};
-    let request = WebDocumentRequest::new("https://id.example/authorize", "my-app://signed-in");
-    let (source, web) = grant(&page, request)?;
-    progress.send(source)?;
+    use lingxia::web_flow::{WebFlowRequest, embed};
+    let request = WebFlowRequest::new("https://id.example/authorize", "my-app://signed-in");
+    let web = embed(&page, request)?;
+    progress.send(web.source().to_owned())?;
     let callback = web.wait().await?;
     Ok(callback
         .rsplit("code=")
         .next()
         .unwrap_or_default()
         .to_string())
-}
-
-#[cfg(feature = "webview")]
-#[lingxia::native("t.signInWindow")]
-async fn sign_in_window(app: Arc<lingxia::LxApp>) -> lingxia::Result<String> {
-    use lingxia::web_document::{WebDocumentRequest, open};
-    let request = WebDocumentRequest::new("https://id.example/authorize", "my-app://signed-in");
-    Ok(open(&app, request)?.wait().await?)
-}
-
-#[cfg(feature = "webview")]
-#[lingxia::native("t.signInNowhere")]
-async fn sign_in_nowhere(app: Arc<lingxia::LxApp>) -> lingxia::Result<String> {
-    use lingxia::web_document::{WebDocumentRequest, open};
-    let request = WebDocumentRequest::new("id.example", "my-app://signed-in");
-    Ok(open(&app, request)?.wait().await?)
 }
 
 static CANCELED: AtomicBool = AtomicBool::new(false);
@@ -175,18 +157,6 @@ fn __lingxia_install_routes() {
         register_host_entry(__lingxia_route_shout("t", "shout", AppSessionOnly));
         #[cfg(feature = "webview")]
         register_host_entry(__lingxia_route_sign_in("t", "signIn", AppSessionOnly));
-        #[cfg(feature = "webview")]
-        register_host_entry(__lingxia_route_sign_in_window(
-            "t",
-            "signInWindow",
-            AppSessionOnly,
-        ));
-        #[cfg(feature = "webview")]
-        register_host_entry(__lingxia_route_sign_in_nowhere(
-            "t",
-            "signInNowhere",
-            AppSessionOnly,
-        ));
     });
 }
 
@@ -294,7 +264,7 @@ async fn channels_exchange_messages_and_report_a_failed_close() {
 
 #[cfg(feature = "webview")]
 #[tokio::test(flavor = "multi_thread")]
-async fn a_page_plays_every_outcome_of_the_web_document_it_was_granted() {
+async fn a_page_plays_every_outcome_of_its_web_flow() {
     let host = lingxia::test_host!();
     let page = host.page();
     let open = async || {
@@ -304,54 +274,21 @@ async fn a_page_plays_every_outcome_of_the_web_document_it_was_granted() {
     };
 
     let (call, source) = open().await;
-    page.web_document(&source)
-        .finish("my-app://signed-in?code=c1");
+    page.web_flow(&source).finish("my-app://signed-in?code=c1");
     assert_eq!(call.result().await.unwrap(), "c1");
 
     let (call, source) = open().await;
-    page.web_document(&source).close();
+    page.web_flow(&source).close();
     assert_eq!(call.result().await.unwrap_err().code(), "E_ABORT");
 
     let (call, source) = open().await;
-    page.web_document(&source).crash();
+    page.web_flow(&source).crash();
     let crashed = call.result().await.unwrap_err();
     assert_eq!(crashed.reason(), Some("webviewCrashed"));
 
     let (call, _) = open().await;
     drop(page);
     assert_eq!(call.result().await.unwrap_err().code(), "E_ABORT");
-}
-
-#[cfg(feature = "webview")]
-#[tokio::test(flavor = "multi_thread")]
-async fn a_host_plays_every_outcome_of_the_window_a_route_opened() {
-    let host = lingxia::test_host!();
-    let call = || host.call::<String>("t.signInWindow", ());
-
-    // Twice: the second must not get the window that is over.
-    for callback in ["my-app://signed-in?code=c1", "my-app://signed-in?code=c2"] {
-        let play = async { host.web_document().await.finish(callback) };
-        assert_eq!(tokio::join!(call(), play).0.unwrap(), callback);
-    }
-
-    let close = async { host.web_document().await.close() };
-    let closed = tokio::join!(call(), close).0.unwrap_err();
-    assert_eq!(closed.code(), "E_ABORT");
-
-    let crash = async { host.web_document().await.crash() };
-    let crashed = tokio::join!(call(), crash).0.unwrap_err();
-    assert_eq!(crashed.reason(), Some("webviewCrashed"));
-}
-
-#[cfg(feature = "webview")]
-#[tokio::test(flavor = "multi_thread")]
-#[should_panic(expected = "'t.signInNowhere' failed with E_INVALID_ARG")]
-async fn a_route_that_fails_before_its_window_is_named_with_its_error() {
-    let host = lingxia::test_host!();
-    let _ = tokio::join!(
-        host.call::<String>("t.signInNowhere", ()),
-        host.web_document()
-    );
 }
 
 #[cfg(feature = "webview")]
@@ -366,10 +303,10 @@ async fn a_route_that_needs_a_page_is_refused_without_one() {
 #[cfg(feature = "webview")]
 #[tokio::test(flavor = "multi_thread")]
 #[should_panic(expected = "belongs to another page")]
-async fn a_page_cannot_show_what_another_was_granted() {
+async fn a_page_cannot_show_another_pages_web_flow() {
     let host = lingxia::test_host!();
     let (page, other) = (host.page(), host.page());
     let mut call = page.stream::<String, String>("t.signIn", ());
     let source = call.next().await.unwrap().unwrap();
-    other.web_document(&source);
+    other.web_flow(&source);
 }

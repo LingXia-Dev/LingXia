@@ -24,9 +24,9 @@ void mocks;
 
 defineMocks({
   'native account.signIn': async function* (_input, ctx) {
-    const document = ctx.grantWebDocument('https://id.example/', { callbackUrl: 'example-app://signed-in' });
-    yield { source: document.source };
-    const callback: string = await document.result;
+    const flow = ctx.embedWebFlow('https://id.example/', { callbackUrl: 'example-app://signed-in' });
+    yield { source: flow.source };
+    const callback: string = await flow.result;
     return { callback };
   },
 });

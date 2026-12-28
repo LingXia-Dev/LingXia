@@ -1,5 +1,5 @@
 import { NativeDocumentLoad } from './NativeDocumentLoad';
-import { endWebDocument, loadWebDocument } from './WebDocumentData';
+import { endWebFlow, loadWebFlow } from './WebFlowData';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
 import { image } from '@kit.ImageKit';
@@ -518,7 +518,7 @@ export class WebViewManager {
         );
         const staleInfo = WebViewManager.webViewInfos.get(logicalTag);
         if (staleInfo) {
-          endWebDocument(staleInfo.controller);
+          endWebFlow(staleInfo.controller);
         }
         WebViewManager.controllers.delete(logicalTag);
         WebViewManager.documentEpochs.delete(logicalTag);
@@ -782,7 +782,7 @@ export class WebViewManager {
       return false;
     }
 
-    endWebDocument(controller);
+    endWebFlow(controller);
     WebViewManager.controllers.delete(logicalTag);
     WebViewManager.defaultUserAgents.delete(logicalTag);
     WebViewManager.webViewInfos.delete(logicalTag);
@@ -854,7 +854,7 @@ export class WebViewManager {
     try {
       const options = WebViewManager.getEffectiveOptions(logicalTag);
       if (options.rules.clearsSharedData && options.dataMode === DATA_MODE_EPHEMERAL) {
-        loadWebDocument(controller, url);
+        loadWebFlow(controller, url);
       } else {
         controller.loadUrl(url);
       }

@@ -10,8 +10,6 @@ pub(super) struct Float {
     pub(super) waiting: bool,
     /// A press beside it closes it.
     pub(super) dismiss: bool,
-    /// It shows a web document native code owns.
-    pub(super) document: bool,
     /// Nothing under its ground is reached.
     pub(super) modal: bool,
     /// Who had the keyboard when a cover opened; it may be a dialog, which is no float.
@@ -90,10 +88,10 @@ pub(super) fn front(floats: &[Float]) -> Option<isize> {
 }
 
 /// The float Escape closes when nothing in front had a use for it: the one in front, and only
-/// when a press beside it closes it too or native code owns the document in it.
+/// when a press beside it closes it too.
 pub(super) fn closed_by_escape(floats: &[Float]) -> Option<isize> {
     let front = floats.iter().rfind(|float| !float.waiting)?;
-    (front.dismiss || front.document).then_some(front.window)
+    front.dismiss.then_some(front.window)
 }
 
 /// Whether the page of the float `window` gets the keyboard as it opens: only in the window the
@@ -150,7 +148,6 @@ mod tests {
             cover: false,
             waiting: false,
             dismiss: false,
-            document: false,
             modal: false,
             before: None,
         }
@@ -247,17 +244,6 @@ mod tests {
         let not_shown = waiting(cover(3));
         assert_eq!(closed_by_escape(&[closing(float(2)), not_shown]), Some(2));
         assert_eq!(closed_by_escape(&[]), None);
-    }
-
-    #[test]
-    fn escape_closes_native_codes_document_and_no_other_float_that_stays() {
-        let document = Float {
-            document: true,
-            ..float(4)
-        };
-        assert_eq!(closed_by_escape(&[cover(3), document]), Some(4));
-        assert_eq!(closed_by_escape(&[document, float(5)]), None);
-        assert_eq!(closed_by_escape(&[cover(3), float(4)]), None);
     }
 
     #[test]

@@ -187,8 +187,8 @@ fn trigger_refresh_menu(webtag: &WebTag) {
 /// commands. We do the same here by handling `ContextMenuRequested` and removing
 /// every non-editing item from the menu before it is shown. On a page that opted
 /// into pull-down refresh we then prepend an app-level "Refresh" entry (matching
-/// the macOS lxapp menu). With no item left no menu opens. A sign-in has the same
-/// menu; browser tabs keep the full one.
+/// the macOS lxapp menu). With no item left no menu opens. Web flows use the same
+/// menu. Persistent browser tabs keep the full one.
 pub(crate) fn configure_context_menu(
     webview: &ICoreWebView2,
     env: &ICoreWebView2Environment,

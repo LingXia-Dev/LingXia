@@ -89,7 +89,6 @@ host_stub!(
         dismiss_on_outside: bool,
         modal: bool,
         ephemeral_web_data: bool,
-        url_callback: bool,
         chrome: i32,
     ) -> bool
 );

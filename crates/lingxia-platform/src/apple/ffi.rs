@@ -285,7 +285,6 @@ mod bridge {
             dismiss_on_outside: bool,
             modal: bool,
             ephemeral_web_data: bool,
-            url_callback: bool,
             browser_tab_id: &str,
             chrome: i32,
         ) -> bool;

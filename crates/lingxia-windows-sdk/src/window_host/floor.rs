@@ -29,17 +29,11 @@ fn of_page(webtag: &WebTag) -> Option<u32> {
     lxapp::theme::floor_of(&webtag.extract_appid(), webtag.key()).map(rgb)
 }
 
-/// Whose look the card of `webtag` has. The web view of a document native code owns may be a tab
-/// of the browser's.
-fn appid_of(webtag: &WebTag) -> String {
-    document_of(webtag.key()).unwrap_or_else(|| webtag.extract_appid())
-}
-
 /// As [`of_page`], and a float's card also under a web address.
 fn of_content(webtag: &WebTag) -> Option<u32> {
     of_page(webtag).or_else(|| {
         floats(webtag.key()).then(|| {
-            let appid = appid_of(webtag);
+            let appid = webtag.extract_appid();
             let dark = lxapp::try_get(&appid).map_or_else(lxapp::host_appearance_dark, |app| {
                 app.appearance_state().resolved.is_dark()
             });
@@ -83,12 +77,6 @@ pub(super) fn paint(hdc: HDC, host: HWND, active_key: &str) -> bool {
         fill(hdc, rect, rounded_content_region(rect, radii), floor);
         painted = true;
     }
-    if let Some(strip) = document_strip_height(active_key)
-        && let Some(floor) = webtag_for_key(active_key).and_then(|webtag| of_content(&webtag))
-    {
-        fill(hdc, document_strip::strip_rect(client, strip), None, floor);
-        painted = true;
-    }
     painted
 }
 
@@ -107,7 +95,7 @@ fn fill(hdc: HDC, rect: RECT, region: Option<HRGN>, color: u32) {
 /// The theme, look or contrast of `appid`'s pages may have moved; of every page with `None`.
 pub(crate) fn refresh(appid: Option<&str>) {
     for webtag in lingxia_webview::platform::windows::list_content_webtags() {
-        if appid.is_none_or(|appid| appid_of(&webtag) == appid) {
+        if appid.is_none_or(|appid| webtag.extract_appid() == appid) {
             refresh_one(&webtag);
         }
     }
@@ -117,7 +105,7 @@ pub(super) fn refresh_one(webtag: &WebTag) {
     if let Some(handler) = find_webview_handler(webtag) {
         handler.refresh_page_floor();
     }
-    if (!ground::has_drawn(webtag.key()) || document_strip_height(webtag.key()).is_some())
+    if !ground::has_drawn(webtag.key())
         && let Some(window) = window_handle_for_key(webtag.key())
     {
         // Erased too: a window without chrome paints its floor there.

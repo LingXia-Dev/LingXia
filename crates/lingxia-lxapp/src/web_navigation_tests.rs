@@ -1,22 +1,15 @@
 use super::*;
 
-const CALLBACK: &str = "my-app://signed-in";
 const TOP: (bool, bool) = (true, false);
 const SUBFRAME: (bool, bool) = (false, false);
 const NEW_WINDOW: (bool, bool) = (false, true);
 
-/// A window that waits for [`CALLBACK`], and one that waits for nothing.
-fn callback_window(id: &str) -> (OpenUrlSurface, oneshot::Receiver<Outcome>) {
-    let (callback, result) = CallbackWait::new(CallbackUrl::parse(CALLBACK).unwrap());
-    (OpenUrlSurface::new(id, Weak::new(), Some(callback)), result)
+fn plain_surface(id: &str) -> Arc<UrlSurface> {
+    UrlSurface::new(id, Weak::new())
 }
 
-fn plain_surface(id: &str) -> OpenUrlSurface {
-    OpenUrlSurface::new(id, Weak::new(), None)
-}
-
-fn step(surface: &OpenUrlSurface, url: &str, (main_frame, new_window): (bool, bool)) -> Step {
-    surface.0.step(url, main_frame, new_window)
+fn step(surface: &UrlSurface, url: &str, (main_frame, new_window): (bool, bool)) -> Step {
+    surface.step(url, main_frame, new_window)
 }
 
 fn leave(address: &str) -> Step {
@@ -80,56 +73,14 @@ fn an_intent_is_no_more_than_the_address_it_carries() {
 }
 
 #[test]
-fn a_callback_window_keeps_its_form_and_goes_nowhere_after_its_callback() {
-    let (window, mut result) = callback_window("navigation-callback");
-    let terms = "https://id.example/terms";
-    assert_eq!(step(&window, "https://id.example/", TOP), Step::Load);
-    assert_eq!(step(&window, "https://id.example/", SUBFRAME), Step::Load);
-    assert_eq!(step(&window, terms, NEW_WINDOW), leave(terms));
-    assert_eq!(step(&window, "file:///etc/hosts", TOP), Step::Cancel);
-    assert_eq!(step(&window, "about:blank", NEW_WINDOW), Step::Cancel);
-    assert!(result.try_recv().is_err());
-
-    let callback = "My-App://signed-in/?code=c&state=s#x";
-    assert_eq!(step(&window, callback, SUBFRAME), Step::Cancel);
-    assert_eq!(result.try_recv().unwrap(), Ok(callback.to_string()));
-    for url in ["https://id.example/", "sample://open", callback] {
-        assert_eq!(step(&window, url, TOP), Step::Cancel, "{url}");
-    }
-}
-
-#[test]
-fn a_callback_window_shows_secure_pages_and_nothing_less() {
-    let (window, mut result) = callback_window("navigation-secure");
-    let plain = "http://id.example/";
-    assert_eq!(step(&window, plain, TOP), Step::Cancel);
-    assert_eq!(step(&window, plain, SUBFRAME), Step::Load);
-    assert_eq!(step(&window, "http://127.0.0.1:9000/", TOP), Step::Load);
-    assert_eq!(
-        step(&plain_surface("navigation-http"), plain, TOP),
-        Step::Load
-    );
-    assert!(result.try_recv().is_err());
-
-    let (callback, mut result) = CallbackWait::new(CallbackUrl::parse(plain).unwrap());
-    let window = OpenUrlSurface::new("navigation-http-callback", Weak::new(), Some(callback));
-    assert_eq!(step(&window, plain, TOP), Step::Cancel);
-    assert_eq!(result.try_recv().unwrap(), Ok(plain.to_string()));
-}
-
-#[test]
 fn a_window_names_who_asks_and_holds_nobody_in_its_dialogs() {
     let title = |id: &str| url_surface_dialog_title(id, "https://id.example/a?state=s");
-    let (_window, _result) = callback_window("navigation-dialogs");
+    let _window = plain_surface("navigation-dialogs");
     for _ in 0..3 {
         assert_eq!(title("navigation-dialogs").as_deref(), Some("id.example"));
         url_surface_dialog_closed("navigation-dialogs");
     }
     assert_eq!(title("navigation-dialogs"), None);
-
-    let (window, _result) = callback_window("navigation-signed-in");
-    step(&window, CALLBACK, TOP);
-    assert_eq!(title("navigation-signed-in"), None);
 }
 
 #[test]
@@ -146,51 +97,14 @@ fn an_answer_about_a_site_goes_with_its_window() {
 }
 
 #[test]
-fn a_window_takes_its_callback_from_a_new_window_too() {
-    let (window, mut result) = callback_window("navigation-new-window");
-    assert_eq!(step(&window, CALLBACK, NEW_WINDOW), Step::Cancel);
-    assert_eq!(result.try_recv().unwrap(), Ok(CALLBACK.to_string()));
-}
-
-#[test]
 fn only_the_top_level_leads_to_another_app() {
-    let (window, _result) = callback_window("navigation-apps");
-    for surface in [window, plain_surface("navigation-plain")] {
-        let link = "sample://open?token=1";
-        assert_eq!(step(&surface, link, TOP), leave(link));
-        assert_eq!(step(&surface, link, NEW_WINDOW), leave(link));
-        assert_eq!(step(&surface, link, SUBFRAME), Step::Cancel);
-        assert_eq!(step(&surface, "data:text/html,x", SUBFRAME), Step::Load);
-        assert_eq!(step(&surface, "data:text/html,x", TOP), Step::Cancel);
-    }
-}
-
-#[test]
-fn a_granted_document_shows_secure_pages_in_its_place() {
-    for url in [
-        "https://a.example/",
-        "http://127.0.0.1:9000/",
-        "http://[::1]/a",
-    ] {
-        assert_eq!(granted_step(url, true), Step::Load, "{url}");
-    }
-    for url in [
-        "http://a.example/",
-        "about:blank",
-        "javascript:x()",
-        "file:///a",
-        "lx://a",
-    ] {
-        assert_eq!(granted_step(url, true), Step::Cancel, "{url}");
-    }
-    for url in ["http://a.example/", "about:srcdoc", "data:text/html,x"] {
-        assert_eq!(granted_step(url, false), Step::Load, "{url}");
-    }
+    let surface = plain_surface("navigation-plain");
     let link = "sample://open?token=1";
-    assert_eq!(granted_step(link, true), leave(link));
-    for url in [link, "file:///a", "lx://a"] {
-        assert_eq!(granted_step(url, false), Step::Cancel, "{url}");
-    }
+    assert_eq!(step(&surface, link, TOP), leave(link));
+    assert_eq!(step(&surface, link, NEW_WINDOW), leave(link));
+    assert_eq!(step(&surface, link, SUBFRAME), Step::Cancel);
+    assert_eq!(step(&surface, "data:text/html,x", SUBFRAME), Step::Load);
+    assert_eq!(step(&surface, "data:text/html,x", TOP), Step::Cancel);
 }
 
 #[test]
@@ -239,7 +153,7 @@ fn only_https_or_this_machine_is_secure_outside_a_dev_session() {
 }
 
 #[test]
-fn a_surface_that_waits_for_nothing_may_show_a_file() {
+fn a_url_surface_may_show_a_file() {
     let surface = plain_surface("navigation-file");
     assert_eq!(step(&surface, "file:///a.html", TOP), Step::Load);
     assert_eq!(step(&surface, "https://a.example/", NEW_WINDOW), Step::Load);
@@ -300,7 +214,7 @@ fn a_dropped_link_uses_nothing_up() {
 #[test]
 fn a_screen_reader_opens_the_app_again_and_a_script_after_it_does_not() {
     let window = plain_surface("navigation-reader");
-    let gate = &window.0.gate;
+    let gate = &window.gate;
     let engine_asks = || url_surface_person_acted("navigation-reader", true);
     assert!(leaves(gate, SHOWN), "opening the document counts");
     engine_asks();
@@ -312,7 +226,7 @@ fn a_screen_reader_opens_the_app_again_and_a_script_after_it_does_not() {
 #[test]
 fn the_link_at_the_end_of_a_tapped_redirect_leaves() {
     let window = plain_surface("navigation-redirect");
-    let gate = &window.0.gate;
+    let gate = &window.gate;
     assert!(leaves(gate, SHOWN));
     url_surface_person_acted("navigation-redirect", false);
     for url in ["https://a.example/go", "https://b.example/next"] {
@@ -320,41 +234,4 @@ fn the_link_at_the_end_of_a_tapped_redirect_leaves() {
     }
     assert_eq!(step(&window, "sample://open", TOP), leave("sample://open"));
     assert!(leaves(gate, SHOWN));
-}
-
-#[tokio::test]
-async fn a_callback_that_comes_as_the_window_closes_is_not_lost() {
-    let (window, result) = callback_window("navigation-closing");
-    drop(window);
-    assert!(!url_surface_loads(
-        "navigation-closing",
-        CALLBACK,
-        true,
-        false
-    ));
-    assert_eq!(result.await.unwrap(), Ok(CALLBACK.to_string()));
-}
-
-#[test]
-fn a_crash_ends_the_wait_and_nothing_loads_after_it() {
-    let (_window, mut result) = callback_window("navigation-crashed");
-    url_surface_crashed("navigation-crashed");
-    assert_eq!(result.try_recv().unwrap(), Err(WebDocumentEnd::Crashed));
-    assert!(!url_surface_loads(
-        "navigation-crashed",
-        CALLBACK,
-        true,
-        false
-    ));
-}
-
-#[tokio::test]
-async fn a_closed_window_ends_the_wait() {
-    let (window, result) = callback_window("navigation-closed");
-    drop(window);
-    let ended = tokio::time::timeout(Duration::from_secs(10), result).await;
-    assert_eq!(
-        ended.expect("the wait ends by itself").unwrap(),
-        Err(WebDocumentEnd::Closed)
-    );
 }

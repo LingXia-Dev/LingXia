@@ -16,7 +16,7 @@ common:
   version: "Version"
   actions: "Actions"
 
-# WebView load errors shared by browser tabs and URL/auth surfaces
+# WebView load errors shared by browser tabs and URL surfaces
 webview:
   load_error_title: "Couldn't load this page"
   load_error_message: "Check your connection and try again."
