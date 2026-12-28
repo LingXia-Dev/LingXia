@@ -419,6 +419,7 @@ pub(crate) fn downloaded_remove_if_current(
     Ok(())
 }
 
+#[cfg(any(test, feature = "testing"))]
 pub(crate) fn downloaded_upsert(
     lxappid: &str,
     release_type: Channel,
@@ -796,10 +797,11 @@ pub(crate) fn plugins_get(
     Ok(serde_json::from_slice(value.value())?)
 }
 
-pub(crate) fn plugins_put(
+pub(crate) fn change_plugins<T>(
     fingermark: &str,
-    records: &BTreeMap<String, PluginStateRecord>,
-) -> Result<(), lingxia_error::Error> {
+    change: impl FnOnce(&mut BTreeMap<String, PluginStateRecord>) -> T,
+) -> Result<T, lingxia_error::Error> {
+    let result;
     let db = database()?;
     let txn = db
         .begin_write()
@@ -808,11 +810,15 @@ pub(crate) fn plugins_put(
         let mut table = txn
             .open_table(PLUGINS_TABLE)
             .map_err(|e| metadata_error("open plugins table", e))?;
-        let cleaned: BTreeMap<String, PluginStateRecord> = records
-            .iter()
-            .filter(|(_, state)| state.installed.is_some() || state.pending.is_some())
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let mut cleaned: BTreeMap<String, PluginStateRecord> = match table
+            .get(fingermark)
+            .map_err(|e| metadata_error("read plugins", e))?
+        {
+            Some(value) => serde_json::from_slice(value.value())?,
+            None => BTreeMap::new(),
+        };
+        result = change(&mut cleaned);
+        cleaned.retain(|_, state| state.installed.is_some() || state.pending.is_some());
         if cleaned.is_empty() {
             table
                 .remove(fingermark)
@@ -826,7 +832,7 @@ pub(crate) fn plugins_put(
     }
     txn.commit()
         .map_err(|e| metadata_error("commit plugins write", e))?;
-    Ok(())
+    Ok(result)
 }
 
 pub(crate) fn plugin_state_get(
@@ -841,14 +847,13 @@ pub(crate) fn plugin_installed_upsert(
     plugin_id: &str,
     installed: InstalledPluginRecord,
 ) -> Result<Option<String>, lingxia_error::Error> {
-    let mut records = plugins_get(fingermark)?;
-    let entry = records.entry(plugin_id.to_string()).or_default();
-    let previous = entry
-        .installed
-        .replace(installed)
-        .map(|prev| prev.install_path);
-    plugins_put(fingermark, &records)?;
-    Ok(previous)
+    change_plugins(fingermark, |records| {
+        let entry = records.entry(plugin_id.to_string()).or_default();
+        entry
+            .installed
+            .replace(installed)
+            .map(|prev| prev.install_path)
+    })
 }
 
 pub(crate) fn plugin_pending_upsert(
@@ -856,11 +861,10 @@ pub(crate) fn plugin_pending_upsert(
     plugin_id: &str,
     pending: PendingPluginRecord,
 ) -> Result<Option<String>, lingxia_error::Error> {
-    let mut records = plugins_get(fingermark)?;
-    let entry = records.entry(plugin_id.to_string()).or_default();
-    let previous = entry.pending.replace(pending).map(|prev| prev.zip_path);
-    plugins_put(fingermark, &records)?;
-    Ok(previous)
+    change_plugins(fingermark, |records| {
+        let entry = records.entry(plugin_id.to_string()).or_default();
+        entry.pending.replace(pending).map(|prev| prev.zip_path)
+    })
 }
 
 pub(crate) fn has_pending_plugin_updates(fingermark: &str) -> Result<bool, lingxia_error::Error> {
@@ -872,7 +876,7 @@ pub(crate) fn has_pending_plugin_updates(fingermark: &str) -> Result<bool, lingx
 pub(crate) fn plugins_remove_all_for_fingermark(
     fingermark: &str,
 ) -> Result<(), lingxia_error::Error> {
-    let records = plugins_get(fingermark)?;
+    let records = change_plugins(fingermark, std::mem::take)?;
     for state in records.values() {
         if let Some(pending) = &state.pending {
             let archive = PathBuf::from(&pending.zip_path);
@@ -881,7 +885,7 @@ pub(crate) fn plugins_remove_all_for_fingermark(
             }
         }
     }
-    plugins_put(fingermark, &BTreeMap::new())
+    Ok(())
 }
 
 /// Every install directory some record still points at. The survivor set for

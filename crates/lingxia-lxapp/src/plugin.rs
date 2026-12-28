@@ -908,6 +908,7 @@ pub(crate) fn apply_pending_and_lock_plugins(
         return Ok(locked);
     };
 
+    let original = records.clone();
     let mut mutated = false;
     let mut old_dirs_to_remove: Vec<PathBuf> = Vec::new();
     let mut archives_to_remove: Vec<PathBuf> = Vec::new();
@@ -959,6 +960,10 @@ pub(crate) fn apply_pending_and_lock_plugins(
                 });
             let can_try = supersedes_install
                 && archive_path.is_file()
+                && pending
+                    .checksum_sha256
+                    .as_deref()
+                    .is_none_or(|sha| archive::verify_sha256(&archive_path, sha).is_ok())
                 && Version::parse(&pending_ver_str)
                     .is_ok_and(|v| req.matches(&v) && !older_than_bundled(&v, bundled.as_ref()));
             if can_try {
@@ -1036,7 +1041,18 @@ pub(crate) fn apply_pending_and_lock_plugins(
     }
 
     if mutated {
-        let _ = metadata::plugins_put(fingermark, &records);
+        let committed = metadata::change_plugins(fingermark, |current| {
+            if current != &original {
+                return false;
+            }
+            *current = records;
+            true
+        })?;
+        if !committed {
+            // A download advanced the slot during extraction. The live locks
+            // protect these directories and the next open sees the newer slot.
+            return Ok(locked);
+        }
     }
     for old_dir in old_dirs_to_remove {
         if old_dir.exists() && !crate::cache::is_protected_from_cleanup(&old_dir) {
