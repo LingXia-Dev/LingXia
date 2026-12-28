@@ -116,7 +116,12 @@ impl DevServerState {
                 }
             }
             method::SCENARIOS => return Ok(scenarios(&self.scenario_roots())),
-            method::SELECT | method::USE | method::CLEAR | method::RESET => {}
+            method::SELECT
+            | method::USE
+            | method::CLEAR
+            | method::RESET
+            | method::RELOAD
+            | method::OPEN_ENTRY => {}
             _ => {
                 return Err(error(
                     "unknown_method",
@@ -138,6 +143,45 @@ impl DevServerState {
                 "companion_cleanup_unconfirmed",
                 format!("nothing changed: {reason}"),
             ));
+        }
+        if name == method::RELOAD {
+            return session.host(methods::lxapp::RESTART, Some(json!({"appid":CURRENT_APP})));
+        }
+        if name == method::OPEN_ENTRY {
+            let name = params["name"]
+                .as_str()
+                .ok_or_else(|| error("invalid_params", "missing scenario name"))?;
+            let scenario = Scenario::from_params(&json!({"name":name}), &self.scenario_roots())?;
+            let status = session.host(network::STATUS, None)?;
+            let active = &status["scenario"];
+            if active["source"] != scenario.source
+                || active["variant"].as_str() != scenario.variant.as_deref()
+                || status["suspended"] == true
+            {
+                return Err(error(
+                    "invalid_scenario",
+                    "this scenario is no longer active",
+                ));
+            }
+            let file = &scenario.loaded.file;
+            let entries = match scenario.variant {
+                Some(key) => file
+                    .variants
+                    .iter()
+                    .find(|(k, _)| k == &key)
+                    .ok_or_else(|| error("invalid_scenario", "variant no longer exists"))?
+                    .1
+                    .entries
+                    .as_ref()
+                    .or(file.entries.as_ref()),
+                None => file.entries.as_ref(),
+            };
+            let entry = entries
+                .and_then(|entries| entries.iter().find(|e| params["page"] == e.page))
+                .ok_or_else(|| error("invalid_params", "page is not an entry for this scenario"))?;
+            return session.host(methods::lxapp_nav::TO, Some(json!({
+                "appid":active["appid"].as_str().unwrap_or(CURRENT_APP), "page":entry.page, "query":{}
+            })));
         }
         let mut restarts = CURRENT_APP.to_string();
         let mut result = match name {
@@ -2061,7 +2105,14 @@ mod tests {
         let all = json!({ "mode": "all" });
 
         let held = state.try_mock_change().unwrap();
-        for name in [method::SELECT, method::USE, method::CLEAR, method::RESET] {
+        for name in [
+            method::SELECT,
+            method::USE,
+            method::CLEAR,
+            method::RESET,
+            method::RELOAD,
+            method::OPEN_ENTRY,
+        ] {
             assert_eq!(
                 code(state.mock_request(&session, name, all.clone())),
                 method::BUSY
@@ -2131,6 +2182,46 @@ mod tests {
             .mock_request(&session, method::CLEAR, json!({}))
             .unwrap();
         assert!(started.elapsed() >= Duration::from_millis(200));
+    }
+
+    #[test]
+    fn opening_a_shortcut_requires_an_active_scenario_and_an_explicit_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join(files::SCENARIO_DIR);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("wifi.json"), r#"{"entries":[{"label":"Map","page":"map"}],"rules":[{"http":"GET **/a","status":200}]}"#).unwrap();
+        let state = dev_state(dir.path());
+        let mut session = Fake::new(None);
+        let params = json!({"name":"wifi","page":"map","restart":true});
+        assert!(
+            state
+                .mock_request(&session, method::OPEN_ENTRY, params.clone())
+                .is_err()
+        );
+        session.status = json!({"scenario":{"source":"wifi","appid":"app"}});
+        assert!(
+            state
+                .mock_request(
+                    &session,
+                    method::OPEN_ENTRY,
+                    json!({"name":"wifi","page":"other"})
+                )
+                .is_err()
+        );
+        state
+            .mock_request(&session, method::OPEN_ENTRY, params)
+            .unwrap();
+        assert_eq!(
+            session.log().last().unwrap(),
+            &format!("host {}", methods::lxapp_nav::TO)
+        );
+        state
+            .mock_request(&session, method::RELOAD, json!({}))
+            .unwrap();
+        assert_eq!(
+            session.log().last().unwrap(),
+            &format!("host lxapp.restart \"{CURRENT_APP}\"")
+        );
     }
 
     #[test]

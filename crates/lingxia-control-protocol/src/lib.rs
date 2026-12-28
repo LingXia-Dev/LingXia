@@ -243,6 +243,8 @@ pub mod methods {
             /// The startup selection, no scenario, fresh handler state. Args:
             /// `{ restart? }`. Returns `{ scope, phases, status?, statusError? }`.
             pub const RESET: &str = "session.mock.reset";
+            pub const RELOAD: &str = "session.mock.reload";
+            pub const OPEN_ENTRY: &str = "session.mock.openEntry";
             /// Error code: another change is in progress. Nothing changed.
             pub const BUSY: &str = "mock_busy";
             /// Error code: a test run is active. Nothing changed.
