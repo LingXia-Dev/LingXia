@@ -130,11 +130,23 @@ pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
             errors.push(reason);
         }
     }
+    let targets: Vec<_> = package_roots(project_root).into_iter().filter_map(|root| {
+        let (kind, floor, inherited) = if root.join("lxapp.json").is_file() {
+            ("lxapp",compat::read_min_runtime(&root).ok(),false)
+        } else if root.join("lxplugin.json").is_file() {
+            let declared=compat::read_plugin_min_runtime(&root);
+            let inherited=matches!(declared, Ok(None));
+            ("lxplugin",declared.ok().map(|v|v.unwrap_or_else(crate::versions::min_runtime_floor)),inherited)
+        } else {return None};
+        let packages: Vec<_> = resolved_packages(&root).iter().map(describe).collect();
+        Some(serde_json::json!({"root":root,"kind":kind,"minRuntime":floor,"fromCli":inherited,"packages":packages}))
+    }).collect();
     let ok = errors.is_empty();
     let payload = serde_json::json!({
         "ok": ok,
         "cli": describe(&cli),
         "buildWindow": format!("{floor_major}.{floor_minor}..{tool_major}.{tool_minor}"),
+        "targets":targets,
         "runner": runner,
         "errors": errors,
     });
@@ -164,6 +176,14 @@ pub fn print_project_report(project_root: &Path) -> bool {
             && let Ok(min_runtime) = compat::read_min_runtime(&root)
         {
             println!("  {}  minRuntime {min_runtime}", root.display());
+        }
+        if root.join("lxplugin.json").is_file()
+            && let Ok(floor) = compat::read_plugin_min_runtime(&root)
+        {
+            let floor = floor.unwrap_or_else(|| {
+                format!("{} (CLI default)", crate::versions::min_runtime_floor())
+            });
+            println!("  {}  minRuntime {floor}", root.display());
         }
         for package in resolved_packages(&root) {
             println!("  {} [{}]", describe(&package), root.display());

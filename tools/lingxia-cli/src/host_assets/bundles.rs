@@ -456,10 +456,8 @@ fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Resu
             path.display()
         )
     })?;
-    if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
-        crate::versions::ensure_build_target(&min_runtime)
-            .with_context(|| format!("{config_key}: {}", path.display()))?;
-    }
+    crate::versions::plugin_build_target(&value)
+        .with_context(|| format!("{config_key}: {}", path.display()))?;
     Ok(version.to_string())
 }
 

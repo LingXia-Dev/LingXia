@@ -240,9 +240,7 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
     Version::parse(&version).map_err(|_| {
         anyhow!("version in lxplugin.json must be a semantic version (major.minor.patch)")
     })?;
-    if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(manifest)? {
-        crate::versions::ensure_build_target(&min_runtime)?;
-    }
+    crate::versions::plugin_build_target(manifest)?;
     if let Some(appearance) = manifest.get("appearance")
         && !matches!(appearance.as_str(), Some("auto" | "light" | "dark"))
     {

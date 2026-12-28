@@ -243,7 +243,7 @@ pub fn project_errors(root: &Path, tool: (u64, u64)) -> Vec<String> {
         for dir in host_bundle_dirs(root) {
             errors.extend(lxapp_error(floor, tool, host_line, &dir));
         }
-    } else if root.join("lxapp.json").is_file() {
+    } else if root.join("lxapp.json").is_file() || root.join("lxplugin.json").is_file() {
         errors.extend(lxapp_error(floor, tool, None, root));
     }
     errors
@@ -272,12 +272,15 @@ pub fn read_plugin_min_runtime(dir: &Path) -> Result<Option<String>, String> {
         .map_err(|error| format!("{name}: cannot read lxplugin.json: {error}"))?;
     let manifest: serde_json::Value = serde_json::from_str(&text)
         .map_err(|error| format!("{name}: lxplugin.json is not valid JSON: {error}"))?;
-    Ok(manifest
-        .get("minRuntime")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(str::to_string))
+    match manifest.get("minRuntime") {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => value
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(|v| Some(v.to_owned()))
+            .ok_or_else(|| format!("{name}: lxplugin.json minRuntime must be major.minor.patch")),
+    }
 }
 
 fn lxapp_error(
@@ -289,7 +292,8 @@ fn lxapp_error(
     let min_runtime = if dir.join("lxapp.json").is_file() {
         read_min_runtime(dir)
     } else {
-        read_plugin_min_runtime(dir).transpose()?
+        read_plugin_min_runtime(dir)
+            .map(|floor| floor.unwrap_or_else(|| format!("{}.{}.0", tool.0, tool.1)))
     };
     let min_runtime = match min_runtime {
         Ok(min_runtime) => min_runtime,
@@ -490,10 +494,11 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("account/lxplugin.json"), "{}").unwrap();
         assert_eq!(host_bundle_dirs(dir), vec![dir.join("account")]);
-        // Without minRuntime a plugin asks nothing of the host.
-        assert_eq!(
-            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")),
-            None
+        // Omitting the floor builds against the CLI base.
+        assert!(
+            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account"))
+                .unwrap()
+                .contains("newer than the host SDK")
         );
 
         std::fs::write(

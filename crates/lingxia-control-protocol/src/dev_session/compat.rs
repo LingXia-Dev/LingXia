@@ -136,13 +136,14 @@ pub fn line(version: &str) -> Option<(u64, u64)> {
 /// requires: no range marker, no prerelease/build suffix, no extra dot parts.
 pub fn patch_line(version: &str) -> Option<(u64, u64)> {
     let mut parts = version.trim().split('.');
-    let major = parts.next()?.parse::<u64>().ok()?;
-    let minor = parts.next()?.parse::<u64>().ok()?;
-    let _patch: u64 = parts.next()?.parse().ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some((major, minor))
+    let component = |raw: &str| {
+        let value = raw.parse::<u32>().ok()?;
+        (value.to_string() == raw).then_some(u64::from(value))
+    };
+    let major = component(parts.next()?)?;
+    let minor = component(parts.next()?)?;
+    component(parts.next()?)?;
+    parts.next().is_none().then_some((major, minor))
 }
 
 /// What a compatibility check found.
@@ -399,7 +400,15 @@ mod tests {
 
     #[test]
     fn min_runtime_must_be_exact_major_minor_patch() {
-        for min_runtime in ["0.25", "0.25.0-beta", "0.25.0.1", "v0.25.0"] {
+        for min_runtime in [
+            "0.25",
+            "0.25.0-beta",
+            "0.25.0.1",
+            "v0.25.0",
+            "0.025.0",
+            "0.+25.0",
+            "0.25.4294967296",
+        ] {
             let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", min_runtime, &[]))
                 .unwrap_err()
                 .message;
