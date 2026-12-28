@@ -313,6 +313,12 @@ jobs:
             gh run watch "$run_id" --interval 15 --exit-status
             local watch_status="$?"
             set -e
+            # GitHub calls the run cancelled when our Mac did not take the HarmonyOS build and only that
+            # job was. What it published is complete without it.
+            if [[ "$watch_status" != 0 ]] && [[ "$(gh run view "$run_id" --json conclusion,jobs --jq \
+              '.conclusion == "cancelled" and any(.jobs[]; (.name | startswith("Release / Publish ")) and .conclusion == "success")')" == true ]]; then
+              watch_status=0
+            fi
 
             {
               echo ""
@@ -337,7 +343,7 @@ jobs:
               -f tag="$tag" \
               -f android=true \
               -f apple=true \
-              -f harmony=false \
+              -f harmony=true \
               -f dry_run=false
           }
 

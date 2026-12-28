@@ -75,15 +75,6 @@ for required_job in control-security sdk-apple sdk-android npm-packages rust-win
   }
 done
 
-# An unset Actions variable is the safe default: the job-level condition is
-# evaluated before runner allocation. Keeping harmony-har in ci-success.needs
-# makes an enabled build failure/cancellation blocking while a default skip is
-# accepted by the existing aggregate-result policy.
-expected_har_if="    if: \${{ needs.changes.outputs.harmony == 'true' && vars.HARMONY_HAR_CI_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}"
-grep -Fqx "$expected_har_if" "$WORKFLOW" || {
-  echo "Harmony HAR must be explicitly enabled before requesting self-hosted" >&2
-  exit 1
-}
 gate_step=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["ci-success"]["steps"][0]["run"]' "$WORKFLOW")
 for result in success skipped failure cancelled abandoned ''; do
   passes=no

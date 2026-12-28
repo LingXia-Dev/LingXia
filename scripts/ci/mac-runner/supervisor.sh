@@ -9,6 +9,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 source "$root/etc/settings"
 # shellcheck source=account.sh
 source "$root/etc/account.sh"
+# shellcheck source=rules.sh
+source "$root/etc/rules.sh"
 state=$root/state
 temp=$(cd "$(getconf DARWIN_USER_TEMP_DIR)/.." && pwd -P)
 every=${SUPERVISOR_EVERY:-3}
@@ -58,7 +60,7 @@ start_listener() {
     # shellcheck disable=SC2016
     exec /usr/bin/perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" SHELL=/bin/bash LANG=en_US.UTF-8 \
       PATH="$root/etc/bin:/usr/bin:/bin:/usr/sbin:/sbin" TMPDIR="$root/tmp" \
-      LINGXIA_CI_TARGET="$root/target" CARGO_BUILD_JOBS="$JOBS" \
+      LINGXIA_CI_TARGET="$root/target" CARGO_BUILD_JOBS="$JOBS" LINGXIA_HARMONY_TOOLS="$HARMONY_TOOLS" \
       ACTIONS_RUNNER_HOOK_JOB_STARTED="$root/etc/job-started.sh" \
       ACTIONS_RUNNER_HOOK_JOB_COMPLETED="$root/etc/job-completed.sh" \
       nice -n 10 sandbox-exec -D ROOT="$root" -D HOMES="$(dirname "$HOME")" \

@@ -69,14 +69,16 @@ GitHub's Macs are few and busy. This lends one of ours to CI. Type it in an up-t
 `main`, where `gh` is signed in as an administrator of the repository:
 
 ```sh
-scripts/ci/mac-runner.sh setup ADMIN@HOST --lock builds/build.lock   # once; asks for ADMIN's password there
+# once; asks for ADMIN's password there
+scripts/ci/mac-runner.sh setup ADMIN@HOST --lock builds/build.lock --harmony tools/command-line-tools
 scripts/ci/mac-runner.sh up HOST     # CI may use it
 scripts/ci/mac-runner.sh down HOST   # CI may not
 ```
 
 `HOST` is a name your ssh knows, `ADMIN` your account there. `builds/build.lock` stands for the file
 in ADMIN's home that your own builds on that Mac hold with `lockf -k`, so that CI and they take turns
-(leave `--lock` out if there is none); without `~`, for which your shell would put this machine's home.
+(leave `--lock` out if there is none), and `tools/command-line-tools` for Huawei's command line tools for
+HarmonyOS there; both without `~`, for which your shell would put this machine's home.
 `HOST` is public in the log of every job: a plain name from `~/.ssh/config`, not an address.
 
 - The first `up`, and the first with a new runner or new rules, takes a few minutes: it pushes a
@@ -96,13 +98,17 @@ in ADMIN's home that your own builds on that Mac hold with `lockf -k`, so that C
 In a full run of a pull request (`full-ci`) or a dispatch on a branch it takes the macOS jobs that need no
 window, no port and no secret, one at a time. `mac-runner/rules.sh` has the list, with the minutes each
 needs: `Build CLI (macos)` first, for which the others wait, then `View unit tests`, `Clippy`,
-`example-macos`, `Apple SDK Source Package`, `example-ios`, `View corpus`. On GitHub's Macs stay
-`automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`. All of `main`, releases,
-forks, bots and pull requests that change a lockfile stay there too. Nothing built on our Mac is released.
+`example-macos`, `Apple SDK Source Package`, `example-ios`, `View corpus`, `Harmony SDK HAR`. On GitHub's
+Macs stay `automation-macos-showcase`, `runner-macos-arm64` and `macOS windows and pictures`. All of
+`main`, releases, forks, bots and pull requests with new packages stay there too. Of what is released,
+only the HarmonyOS SDK is built on our Mac (see below).
 
 - **Who chooses.** `Our Mac or GitHub's` plans the whole run once, after Format and Workflow lint. A job
-  goes to our Mac if that would be done with it within 60 minutes, the work other runs have planned
+  goes to our Mac if that would be done with it within 65 minutes, the work other runs have planned
   for it included; else to GitHub. The plan is the name of the job `Our Mac: …`, where other runs read it.
+- **`Harmony SDK HAR`** has no other machine: where the plan does not give it to our Mac, it is skipped
+  and `CI Success` accepts that. One that failed or lost the Mac stays red after "Re-run failed jobs"
+  too; "Re-run all jobs" builds it again.
 - **When the Mac goes away.** `Our Mac: …` watches until each planned job has started. If the Mac does
   nothing for four minutes while a job waits, it cancels the run, and `CI goes on` repeats on GitHub's
   machines what was not green. CI knows the Mac by the repository variable `MAC_RUNNER`, which `up` sets
@@ -110,7 +116,8 @@ forks, bots and pull requests that change a lockfile stay there too. Nothing bui
 - **Your own builds** and CI take turns by the lock, but between two jobs CI keeps it for a minute. A
   build that gets it while a run still has jobs waiting costs that run the Mac. For a day of builds: `down`.
 - **Second attempts.** "Re-run failed jobs" repeats neither the plan nor the watch, and a job for a Mac
-  that is gone would wait 24 hours, so it always uses GitHub's machines. "Re-run all jobs" plans anew.
+  that is gone would wait 24 hours, so it always uses GitHub's machines, and a HarmonyOS job is
+  left out. "Re-run all jobs" plans anew.
 - **`main` never.** Every job of its runs can write the caches the signed Runner is built with.
 - `runner-macos-arm64` builds without the cloud provider in a run our Mac has a part in: what it made may
   have been changed by code of another pull request.
@@ -120,6 +127,21 @@ forks, bots and pull requests that change a lockfile stay there too. Nothing bui
   about 6 GB of toolchain and downloads. With 40 GB to share, a job then has at least 8 GB to grow.
 - `machine.sh` pins the runner's version. GitHub refuses it 63 days after a newer one.
 
+### HarmonyOS in a release
+
+`SDK / HarmonyOS` (`sdk-release.yml`) needs Huawei's tools and runs on our Mac. While it is off, has no
+tools (`setup --harmony`) or does not take the job within four minutes in which it does nothing, the
+release goes on without the HarmonyOS SDK and says so in a warning.
+
+- The hook takes this job from the workflow of `main` or a `release/*` branch, for a tag whose commit
+  is on one of them. GitHub's machine publishes.
+- It meets nothing a pull request left: the hook deletes the checkout, Node.js and temporary files, and
+  the job has a home and a target of its own, deleted afterwards. The tools belong to root.
+- It gets no secret, and a token that only reads.
+- `down` and `up` before a release: that gives the runner a new key, in case a job copied the old one.
+
+### Another job
+
 To give it another job: a line in `rules.sh`, the job's `needs`, `runs-on` and first steps as the others
 have them, its name in `JOBS` of `Our Mac or GitHub's`; `test-mac-runner.sh` says what is missing. Then
 `down` and `up`, which install the new rules.
@@ -127,8 +149,9 @@ have them, its name in `JOBS` of `Our Mac or GitHub's`; `test-mac-runner.sh` say
 ### What protects the Mac
 
 - Whoever has write access to the repository can run code on it.
-- The hook on the Mac refuses forks, bots, `main`, other workflows and other jobs, and ends the
-  runner's worker, because GitHub's runner goes on with some steps after a hook that fails.
+- The hook on the Mac refuses forks, bots, `main`, other workflows and other jobs, but for the
+  release job above, and ends the runner's worker, because GitHub's runner goes on with some steps
+  after a hook that fails.
 - Jobs run as `ci`, a user for them alone, in a sandbox (`sandbox.sb`): no other home, no keychain,
   no window, outward only port 443, and nothing served. A firewall rule keeps `ci` from the Mac's own
   services and the home network; without it no job is taken. The processes a job leaves are ended.
@@ -184,15 +207,6 @@ bot-dispatched executor; humans cannot start a new real internal publish directl
 | `Release Executor / SDK (internal)` | SDK artifact upload dispatched by Release / 2 |
 | `Release Executor / CLI (internal)` | CLI binaries and GitHub Release dispatched by Release / 2 |
 | `Release Executor / NPM (internal)` | npm publish dispatched by Release / 2 |
-
-## 启用 Harmony HAR CI
-
-`Harmony SDK HAR` 需要安装了 DevEco `ohpm`/`hvigorw` 的可信 self-hosted
-runner。仓库默认不调度该 job，避免未分配 runner 时 required check 永久排队。
-管理员完成 runner 分配后，在 repository 或 organization Actions variables 中设置
-`HARMONY_HAR_CI_ENABLED=true` 即可启用。启用后该 job 仍属于 `CI Success` 的依赖，
-HAR 构建失败或取消都会阻止合并；来自 fork 的 pull request 始终不会执行
-self-hosted job。
 
 The executors are `workflow_dispatch`-only because tags pushed with
 `GITHUB_TOKEN` do not trigger downstream workflows. Run an executor by hand

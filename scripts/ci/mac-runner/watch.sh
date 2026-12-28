@@ -3,6 +3,8 @@
 # `timeout-minutes` does not count the wait, and a queued job cannot be moved to another label.
 # .github/workflows/ci-continue.yml then repeats what is not green, on GitHub's machines.
 # JOBS: what plan.sh printed.
+# RELEASE=1, without JOBS: watches the one job of a release. The run is not ended, `gone=true` is
+# printed instead, and the workflow leaves that job out.
 # GH_TOKEN: the run's own token with `actions: write`.
 set -uo pipefail
 
@@ -19,13 +21,15 @@ others_after=${WATCH_OTHERS_SECONDS:-90}
 gone_limit=${WATCH_GONE_SECONDS:-240}
 wait_limit=${WATCH_WAIT_SECONDS:-9000}
 run=$api/runs/${GITHUB_RUN_ID:?}
+table=$MAC_JOBS
+[[ -z ${RELEASE:-} ]] || JOBS=$MAC_RELEASE_JOB table="$MAC_RELEASE_JOB 0 $MAC_RELEASE_NAME"
 
 # By the clock: a slow GitHub must not stretch the limits beyond this job's own.
 began=$SECONDS
 seen=$SECONDS
 while :; do
   # `taken`, `works`, `waits` or `later` (it still waits for another job) for each planned job.
-  states=$(set -o pipefail; ask "$run/jobs?per_page=100" | jq -r --arg label "$MAC_RUNNER_LABEL" --arg table "$MAC_JOBS" --arg planned "$JOBS" '
+  states=$(set -o pipefail; ask "$run/jobs?per_page=100" | jq -r --arg label "$MAC_RUNNER_LABEL" --arg table "$table" --arg planned "$JOBS" '
     ($planned | split(" ") | map(select(. != ""))) as $planned
     | .jobs as $jobs
     | $table | split("\n")[] | capture("^(?<job>\\S+) \\d+ (?<name>.*)$") | select(.job | IN($planned[])) | .name as $name
@@ -49,6 +53,12 @@ while :; do
   ((SECONDS - seen >= gone_limit || SECONDS - began >= wait_limit)) && break
   sleep "$every"
 done
+
+if [[ -n ${RELEASE:-} ]]; then
+  echo "Our Mac did not take: $MAC_RELEASE_NAME. The release goes on without it."
+  echo "gone=true" >>"$GITHUB_OUTPUT"
+  exit 0
+fi
 
 # ci-continue.sh knows by this sentence that the run was not cancelled by a person.
 echo "::error::Our Mac did not take: ${waiting:-its jobs}. This run is cancelled and goes on by itself on GitHub's machines, or with: gh run rerun $GITHUB_RUN_ID --failed -R $GITHUB_REPOSITORY. If the Mac is off or busy with other builds, \`scripts/ci/mac-runner.sh down HOST\` keeps the next runs from choosing it."

@@ -12,5 +12,6 @@ if [[ -d ${GITHUB_WORKSPACE:-}/.git ]]; then
 fi
 # The runner's own sockets live there too.
 [[ -z ${TMPDIR:-} ]] || find "$TMPDIR" -mindepth 1 -maxdepth 1 ! -name 'dotnet-*' ! -name 'clr-*' -exec rm -rf {} +
-[[ -z ${LINGXIA_CI_TARGET:-} ]] || bash "$here/prune.sh" "$LINGXIA_CI_TARGET" "$FLOOR_GB" "$LIMIT_GB"
+# A release had a target below TMPDIR.
+[[ ! -d ${LINGXIA_CI_TARGET:-} ]] || bash "$here/prune.sh" "$LINGXIA_CI_TARGET" "$FLOOR_GB" "$LIMIT_GB"
 exit 0

@@ -8,13 +8,15 @@ ask() {
   curl -sSf --max-time 15 -H "Accept: application/vnd.github+json" -H "Authorization: Bearer ${GH_TOKEN:-}" "$@"
 }
 
-# FILTER over the jobs of each CI run that is not done. Fails when one answer does not come.
+# FILTER WORKFLOWS: the filter over the jobs of each run of them that is not done. Fails when one answer does not come.
 active_jobs() {
-  local status some runs='' run answer
+  local status workflow some runs='' run answer
   # A run with a job at work is still called `queued` while others of its jobs wait.
-  for status in in_progress queued; do
-    some=$(set -o pipefail; ask "$api/workflows/ci.yml/runs?status=$status&per_page=100" | jq -r '.workflow_runs[].id') || return 1
-    runs+=" $some"
+  for workflow in $2; do
+    for status in in_progress queued; do
+      some=$(set -o pipefail; ask "$api/workflows/$workflow/runs?status=$status&per_page=100" | jq -r '.workflow_runs[].id') || return 1
+      runs+=" $some"
+    done
   done
   for run in $runs; do
     answer=$(set -o pipefail; ask "$api/runs/$run/jobs?per_page=100" | jq -r --arg label "$MAC_RUNNER_LABEL" --arg table "$MAC_JOBS" "$1") || return 1
@@ -25,7 +27,8 @@ active_jobs() {
 # The jobs our Mac works on.
 mac_busy() {
   # shellcheck disable=SC2016
-  active_jobs '.jobs[] | select(.status == "in_progress" and any(.labels[]; . == $label)) | "\(.run_id) \(.name)"'
+  active_jobs '.jobs[] | select(.status == "in_progress" and any(.labels[]; . == $label)) | "\(.run_id) \(.name)"' \
+    'ci.yml sdk-release.yml'
 }
 
 # The minutes of work that runs have planned for our Mac and it has not done. A run's plan is the
@@ -42,6 +45,6 @@ mac_backlog() {
     | if . == null then if $watch.status == "completed" then 0 else $minutes end
       elif .status == "completed" or all(.labels[]; . != $label) then 0
       elif .status == "in_progress" then [$minutes - ((now - (.started_at | fromdate)) / 60 | floor), 1] | max
-      else $minutes end') || return 1
+      else $minutes end' ci.yml) || return 1
   awk '{ sum += $1 } END { print sum + 0 }' <<<"$rows"
 }

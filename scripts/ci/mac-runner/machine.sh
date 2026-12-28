@@ -141,6 +141,9 @@ purge() {
   [[ -z $left ]] || fail "could not be deleted:$left. \`unsetup\` deletes the user $USER with it"
 }
 
+# Whether this user can use the HarmonyOS tools.
+harmony() { [[ -x $HARMONY_TOOLS/bin/ohpm && -x $HARMONY_TOOLS/bin/hvigorw && -r $HARMONY_TOOLS/sdk/default/sdk-pkg.json ]]; }
+
 status() {
   if running; then cat "$state/status"; else echo "off"; fi
   echo "free: $(df -g "$root" | awk 'NR == 2 { print $4 }') GB, ours: $(du -sg "$root" 2>/dev/null | cut -f1) GB"
@@ -149,6 +152,6 @@ status() {
 command=${1:?}
 shift
 case $command in
-  prepare | register | start | stop | proven | purge | status | running) "$command" "$@" ;;
+  prepare | register | start | stop | proven | purge | harmony | status | running) "$command" "$@" ;;
   *) fail "unknown: $command" ;;
 esac
