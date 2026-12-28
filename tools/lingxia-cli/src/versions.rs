@@ -127,10 +127,25 @@ pub fn lxplugin_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<Opti
     Ok(Some(raw.to_string()))
 }
 
+/// A plugin without a source floor still ships the runtime contract built into this CLI.
+pub fn plugin_build_target(manifest: &serde_json::Value) -> anyhow::Result<String> {
+    let target = lxplugin_min_runtime(manifest)?.unwrap_or_else(min_runtime_floor);
+    ensure_build_target(&target)?;
+    Ok(target)
+}
+
+pub fn check_package_version(raw: &str) -> anyhow::Result<()> {
+    if !lingxia_update::Version::parse(raw).is_ok_and(|v| v.to_string() == raw) {
+        anyhow::bail!("expected a canonical major.minor.patch version, got {raw:?}");
+    }
+    Ok(())
+}
+
 /// Refuses a `minRuntime` outside the host lines this CLI can build for:
 /// below `compat::BUILD_TARGET_FLOOR` or above the CLI's own line.
 pub fn ensure_build_target(min_runtime: &str) -> anyhow::Result<()> {
     use lingxia_control_protocol::dev_session::compat;
+    check_package_version(min_runtime).map_err(|e| anyhow::anyhow!("minRuntime: {e}"))?;
     let Some(target) = compat::patch_line(min_runtime) else {
         anyhow::bail!("lxapp.json minRuntime must be major.minor.patch, got \"{min_runtime}\"");
     };
@@ -223,6 +238,18 @@ mod tests {
             declared.contains(env!("LINGXIA_RONG_VERSION")),
             "CLI reports rong {}, workspace declares {declared}",
             env!("LINGXIA_RONG_VERSION"),
+        );
+    }
+
+    #[test]
+    fn published_versions_have_one_spelling() {
+        for bad in ["1.0", "1.02.0", "+1.2.3", "1.0.0-beta", "4294967296.0.0"] {
+            assert!(super::check_package_version(bad).is_err());
+        }
+        assert!(super::check_package_version("0.10.1").is_ok());
+        assert_eq!(
+            super::plugin_build_target(&serde_json::json!({})).unwrap(),
+            super::min_runtime_floor()
         );
     }
 

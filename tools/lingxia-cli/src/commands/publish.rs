@@ -749,6 +749,7 @@ fn read_project_manifest(cwd: &Path, name: &str) -> Result<serde_json::Value> {
 fn parse_lxapp_manifest(val: &serde_json::Value) -> Result<(String, String, String)> {
     let id = non_empty_str(&val["appId"], "appId in lxapp.json")?;
     let version = non_empty_str(&val["version"], "version in lxapp.json")?;
+    crate::versions::check_package_version(&version)?;
     let min_runtime = crate::versions::lxapp_min_runtime(val)?;
     Ok((id, version, min_runtime))
 }
@@ -756,7 +757,8 @@ fn parse_lxapp_manifest(val: &serde_json::Value) -> Result<(String, String, Stri
 fn parse_lxplugin_manifest(val: &serde_json::Value) -> Result<(String, String, String)> {
     let id = non_empty_str(&val["lxPluginId"], "lxPluginId in lxplugin.json")?;
     let version = non_empty_str(&val["version"], "version in lxplugin.json")?;
-    let min_runtime = crate::versions::lxplugin_min_runtime(val)?.unwrap_or_default();
+    crate::versions::check_package_version(&version)?;
+    let min_runtime = crate::versions::plugin_build_target(val)?;
     Ok((id, version, min_runtime))
 }
 
