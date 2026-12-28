@@ -2,6 +2,8 @@
 //!
 //! The home lxapp declares the plugin; which lxapp is in front makes no difference. The page runs
 //! in home's Logic, as any other page of that plugin, and answers with `lx.plugin.close(value)`.
+//! A development host may register another owner for one plugin, see [`register_owner`]; below,
+//! "owner" is that lxapp, else home.
 
 use super::{
     LogicLease, LxApp, LxAppSessionStatus, LxApps, NEXT_PLUGIN_FLOW_ID, PageQueryInput,
@@ -15,9 +17,101 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
-/// How long an open waits for an lxapp on screen and for home's Logic.
-const HOME_READY_TIMEOUT: Duration = Duration::from_secs(15);
-const HOME_READY_POLL: Duration = Duration::from_millis(25);
+#[cfg(feature = "dev")]
+pub(super) struct Owner {
+    pub(super) appid: String,
+    pub(super) plugin: super::config::LxPlugin,
+    home_declares: std::sync::OnceLock<bool>,
+}
+
+#[cfg(feature = "dev")]
+pub(super) static OWNER: std::sync::OnceLock<Option<Owner>> = std::sync::OnceLock::new();
+
+/// Has the lxapp `appid`, which is never shown and declares only this plugin, own its pages instead
+/// of home. Once, before any lxapp is created; a home that declares the plugin itself wins.
+#[cfg(feature = "dev")]
+#[doc(hidden)]
+pub fn register_owner(
+    appid: &str,
+    plugin_id: &str,
+    version: &str,
+) -> Result<(), lingxia_error::Error> {
+    if appid != super::RUNNER_SIGN_IN_APP_ID {
+        super::ensure_ordinary_app_target(appid)?;
+    }
+    if !super::config::is_safe_plugin_component(appid)
+        || appid.trim() != appid
+        || !super::config::is_safe_plugin_component(plugin_id.trim())
+    {
+        return Err(lingxia_error::Error::invalid_arg(
+            "invalid plugin owner or plugin id",
+        ));
+    }
+    let plugin = super::config::LxPlugin {
+        lx_plugin_id: plugin_id.trim().to_string(),
+        version: version.trim().to_string(),
+    };
+    plugin
+        .version_req()
+        .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+    let sources = super::LXAPP_SOURCE_OVERRIDES.get_or_init(Default::default);
+    let sources = sources.lock().unwrap_or_else(|e| e.into_inner());
+    if lingxia_host_config::home_app_id() == Some(appid) || sources.contains_key(appid) {
+        return Err(lingxia_error::Error::invalid_arg(format!(
+            "plugin page owner id '{appid}' is already in use"
+        )));
+    }
+    OWNER
+        .set(Some(Owner {
+            appid: appid.to_string(),
+            plugin,
+            home_declares: Default::default(),
+        }))
+        .map_err(|_| {
+            lingxia_error::Error::invalid_state(
+                "register the plugin page owner once, before creating any lxapp",
+            )
+        })
+}
+
+#[cfg(feature = "dev")]
+pub(super) fn resolve_owner(home: &LxApp) {
+    if let Some(Some(owner)) = OWNER.get() {
+        owner
+            .home_declares
+            .get_or_init(|| home.is_plugin_id_declared(&owner.plugin.lx_plugin_id));
+    }
+}
+
+/// The lxapp whose Logic hosts the native pages of `plugin_id`: home, or for the one plugin that a
+/// development host registered and home does not declare, that host's own lxapp.
+#[doc(hidden)]
+pub fn owner_app_id(plugin_id: &str) -> Option<String> {
+    #[cfg(feature = "dev")]
+    if let Some(Some(owner)) = OWNER.get()
+        && owner.plugin.lx_plugin_id == plugin_id.trim()
+        && owner.home_declares.get() != Some(&true)
+    {
+        return Some(owner.appid.clone());
+    }
+    let _ = plugin_id;
+    lingxia_host_config::home_app_id().map(str::to_string)
+}
+
+/// Every live lxapp that can host a native plugin page.
+fn live_owners() -> impl Iterator<Item = Arc<LxApp>> {
+    [
+        lingxia_host_config::home_app_id(),
+        super::registered_plugin_owner_id(),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(super::try_get)
+}
+
+/// How long an open waits for an lxapp on screen and for the owner's Logic.
+const OWNER_READY_TIMEOUT: Duration = Duration::from_secs(15);
+const OWNER_READY_POLL: Duration = Duration::from_millis(25);
 /// How long a failed open waits for the worker of the Logic that did not start.
 const WORKER_BACK_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -114,23 +208,23 @@ struct FlowHold {
     app: Arc<LxApp>,
     plugin_id: String,
     flow_id: u64,
-    /// Keeps the Logic of a home that is not open; it goes after the flow ended.
+    /// Keeps the Logic of an owner that is not open; it goes after the flow ended.
     _logic: Option<LogicLease>,
 }
 
-/// Home's Logic, launched for a page while home is not open.
-struct UnopenedHome {
+/// The owner's Logic, launched for a page while the owner is not open.
+struct UnopenedOwner {
     logic: LogicLease,
     launching: NativeOpen,
 }
 
-/// Has home served from before its `onLaunch` until the page's flow, which does so itself, began.
+/// Keeps the owner serving from before `onLaunch` until the flow takes over.
 struct NativeOpen(Arc<LxApp>);
 
 impl NativeOpen {
-    fn begin(home: &Arc<LxApp>) -> Self {
-        home.native_plugin_opens.fetch_add(1, Ordering::SeqCst);
-        Self(home.clone())
+    fn begin(owner: Arc<LxApp>) -> Self {
+        owner.native_plugin_opens.fetch_add(1, Ordering::SeqCst);
+        Self(owner)
     }
 }
 
@@ -213,10 +307,8 @@ pub async fn open(
     request: PluginPageRequest,
     placement: PluginPagePlacement,
 ) -> Result<PluginPage, lingxia_error::Error> {
-    let home_id = lingxia_host_config::home_app_id()
-        .ok_or_else(|| lingxia_error::Error::not_supported("the host has no home lxapp"))?;
     let opening = (placement == PluginPagePlacement::Cover).then(crate::page::OpeningCover::begin);
-    let (app, unopened) = home_for_page(home_id).await?;
+    let (app, unopened) = owner_for_page(&request.plugin_id).await?;
     let page = app
         .open_native_plugin_page(request, placement, unopened)
         .await?;
@@ -229,7 +321,8 @@ pub async fn open(
 /// Ends the open page of `plugin_id`, as its opener dropping it would; `false` when none is open.
 #[doc(hidden)]
 pub fn close(plugin_id: &str) -> bool {
-    lingxia_host_config::home_app_id()
+    owner_app_id(plugin_id)
+        .as_deref()
         .and_then(super::try_get)
         .is_some_and(|app| app.close_native_plugin_flow(plugin_id, PluginFlowResult::Canceled))
 }
@@ -237,53 +330,84 @@ pub fn close(plugin_id: &str) -> bool {
 /// Ends every open page as [`close`] does each; answers how many were open.
 #[doc(hidden)]
 pub fn close_all() -> usize {
-    let Some(app) = lingxia_host_config::home_app_id().and_then(super::try_get) else {
-        return 0;
-    };
-    let ids: Vec<String> = app
-        .native_plugin_flows
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .keys()
-        .cloned()
-        .collect();
-    ids.iter()
-        .filter(|id| app.close_native_plugin_flow(id, PluginFlowResult::Canceled))
-        .count()
+    live_owners()
+        .map(|app| {
+            let ids: Vec<String> = app
+                .native_plugin_flows
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .keys()
+                .cloned()
+                .collect();
+            ids.iter()
+                .filter(|id| app.close_native_plugin_flow(id, PluginFlowResult::Canceled))
+                .count()
+        })
+        .sum()
+}
+
+/// The lxapps with a native plugin page open.
+#[doc(hidden)]
+pub fn open_owners() -> Vec<String> {
+    live_owners()
+        .filter(|app| app.has_native_plugin_flow())
+        .map(|app| app.appid.clone())
+        .collect()
 }
 
 /// The native plugin page in front: the most recently opened one whose page is mounted. It is
 /// modal over the whole window, so it is what the user sees, whichever lxapp is current.
 #[doc(hidden)]
 pub fn front() -> Option<(Arc<LxApp>, String)> {
-    let app = lingxia_host_config::home_app_id().and_then(super::try_get)?;
-    let page = app.front_native_plugin_page()?;
-    Some((app, page))
+    live_owners()
+        .filter_map(|app| {
+            let (flow_id, page) = app.front_native_plugin_flow()?;
+            Some((flow_id, app, page))
+        })
+        .max_by_key(|(flow_id, ..)| *flow_id)
+        .map(|(_, app, page)| (app, page))
 }
 
-/// Home once an lxapp is on screen: open, when it is home that came up; else with its Logic alone.
-async fn home_for_page(
-    home_id: &str,
-) -> Result<(Arc<LxApp>, Option<UnopenedHome>), lingxia_error::Error> {
-    let deadline = Instant::now() + HOME_READY_TIMEOUT;
-    let late = |what: &str| {
-        lingxia_error::Error::invalid_state(format!("home lxapp '{home_id}' {what} in time"))
-    };
+/// An early open can precede the first load of the home manifest.
+async fn owner_for_page(
+    plugin_id: &str,
+) -> Result<(Arc<LxApp>, Option<UnopenedOwner>), lingxia_error::Error> {
+    let deadline = Instant::now() + OWNER_READY_TIMEOUT;
     loop {
-        let home = super::try_get(home_id);
-        if let Some(app) = &home
+        let owner_id = owner_app_id(plugin_id)
+            .ok_or_else(|| lingxia_error::Error::not_supported("the host has no home lxapp"))?;
+        let late = |what: &str| {
+            lingxia_error::Error::invalid_state(format!("lxapp '{owner_id}' {what} in time"))
+        };
+        let owner = super::try_get(&owner_id);
+        if let Some(app) = &owner
             && app.is_opened()
             && app.get_page_stack_size() > 0
         {
             return Ok((app.clone(), None));
         }
-        let closed = home.is_none_or(|app| app.status() == LxAppSessionStatus::Closed);
+        let closed = owner.is_none_or(|app| app.status() == LxAppSessionStatus::Closed);
         if closed
             && let Some(manager) = super::get_lxapps_manager()
-            && manager.shows_another_than(home_id)
+            && manager.shows_another_than(&owner_id)
         {
+            #[cfg(feature = "dev")]
+            if let Some(Some(owner)) = OWNER.get()
+                && owner_id == owner.appid
+            {
+                if owner.home_declares.get().is_none()
+                    && let Some(home) = lingxia_host_config::home_app_id()
+                {
+                    manager
+                        .ensure_lxapp_for_native_control(home.into(), crate::default_channel())?;
+                }
+                if *owner.home_declares.get_or_init(|| false) {
+                    continue;
+                }
+            }
             let left = deadline.saturating_duration_since(Instant::now());
-            return match tokio::time::timeout(left, manager.launch_home_unopened(home_id)).await {
+            return match tokio::time::timeout(left, manager.launch_owner_unopened(&owner_id)).await
+            {
                 Ok(launched) => launched.map(|(app, unopened)| (app, Some(unopened))),
                 Err(_) => Err(late("did not finish `onLaunch`")),
             };
@@ -291,31 +415,36 @@ async fn home_for_page(
         if Instant::now() >= deadline {
             return Err(late("did not open"));
         }
-        tokio::time::sleep(HOME_READY_POLL).await;
+        tokio::time::sleep(OWNER_READY_POLL).await;
     }
 }
 
 impl LxApps {
-    /// Another lxapp than home is the current one, with a page.
-    fn shows_another_than(&self, home_id: &str) -> bool {
+    /// Another lxapp than the owner is the current one, with a page.
+    fn shows_another_than(&self, owner_id: &str) -> bool {
         self.peek_lxapp_stack()
-            .filter(|front| front != home_id)
+            .filter(|front| front != owner_id)
             .and_then(|front| self.lxapps.get(&front).map(|app| app.value().clone()))
             .is_some_and(|app| app.is_opened() && app.get_page_stack_size() > 0)
     }
 
-    /// Runs home's Logic up to a settled `App.onLaunch` and opens no page of it. A Logic that has
+    /// Runs the owner's Logic up to a settled `App.onLaunch` and opens no page of it. A Logic that has
     /// launched already is used as it is.
-    async fn launch_home_unopened(
+    async fn launch_owner_unopened(
         &self,
-        home_id: &str,
-    ) -> Result<(Arc<LxApp>, UnopenedHome), lingxia_error::Error> {
-        let app =
-            self.ensure_lxapp_for_native_control(home_id.to_string(), crate::default_channel())?;
+        owner_id: &str,
+    ) -> Result<(Arc<LxApp>, UnopenedOwner), lingxia_error::Error> {
+        let launching = if super::is_registered_owner(owner_id) {
+            // Claim an idle worker under the same transition lock as preemption.
+            self.with_builtin_lxapp(owner_id, NativeOpen::begin)?
+        } else {
+            let home = self
+                .ensure_lxapp_for_native_control(owner_id.to_string(), crate::default_channel())?;
+            NativeOpen::begin(home)
+        };
+        let app = launching.0.clone();
         app.make_room_for_logic(None);
-        // Before `onLaunch` goes out: it runs once, and calls what it calls in a home that opens.
-        let launching = NativeOpen::begin(&app);
-        let logic = self.with_session_transition(home_id, || {
+        let logic = self.with_session_transition(owner_id, || {
             app.start_logic_without_page()?;
             let context = app.logic_context.load(Ordering::SeqCst);
             Ok::<_, lingxia_error::Error>(LogicLease::bind(&Arc::downgrade(&app), context))
@@ -323,15 +452,15 @@ impl LxApps {
         logic.launch_settled(&app).await;
         if !logic.is_live() {
             drop(logic);
-            self.clear_failed_home_launch(&app).await;
-            return Err(home_logic_ended());
+            self.clear_failed_owner_launch(&app).await;
+            return Err(owner_logic_ended());
         }
-        Ok((app, UnopenedHome { logic, launching }))
+        Ok((app, UnopenedOwner { logic, launching }))
     }
 
     /// Frees the worker a Logic that failed to start left behind, so that the next open starts it
-    /// anew. Home itself stays: an open of it, or a Logic started since, is left alone.
-    async fn clear_failed_home_launch(&self, app: &Arc<LxApp>) {
+    /// anew. The owner stays: an open of it, or a Logic started since, is left alone.
+    async fn clear_failed_owner_launch(&self, app: &Arc<LxApp>) {
         let ended = self.with_session_transition(&app.appid, || {
             let _open = app.lock_presentation();
             if app.status() != LxAppSessionStatus::Closed
@@ -351,8 +480,8 @@ impl LxApps {
     }
 }
 
-fn home_logic_ended() -> lingxia_error::Error {
-    lingxia_error::Error::invalid_state("home Logic is not running")
+fn owner_logic_ended() -> lingxia_error::Error {
+    lingxia_error::Error::invalid_state("plugin page owner Logic is not running")
 }
 
 impl LxApp {
@@ -360,14 +489,14 @@ impl LxApp {
         self: Arc<Self>,
         request: PluginPageRequest,
         placement: PluginPagePlacement,
-        unopened: Option<UnopenedHome>,
+        unopened: Option<UnopenedOwner>,
     ) -> Result<PluginPage, lingxia_error::Error> {
         let plugin_id = request.plugin_id.trim().to_string();
         let plugins = self.config().plugins.clone();
         let Some(decl) = plugins.values().find(|it| it.lx_plugin_id == plugin_id) else {
             let declared: Vec<String> = plugins.into_values().map(|it| it.lx_plugin_id).collect();
             return Err(lingxia_error::Error::not_found(format!(
-                "home lxapp '{}' declares no plugin '{plugin_id}' (declared: {})",
+                "lxapp '{}' declares no plugin '{plugin_id}' (declared: {})",
                 self.appid,
                 list_or_none(&declared)
             )));
@@ -388,9 +517,9 @@ impl LxApp {
 
         let cover = placement == PluginPagePlacement::Cover;
         let (flow_id, settled) = self.begin_native_plugin_flow(&plugin_id, cover)?;
-        let logic = unopened.map(|home| {
-            drop(home.launching);
-            home.logic
+        let logic = unopened.map(|owner| {
+            drop(owner.launching);
+            owner.logic
         });
         let flow = FlowHold {
             app: self.clone(),
@@ -417,7 +546,7 @@ impl LxApp {
         started?;
         let page_instance_id = mounted_rx
             .await
-            .unwrap_or_else(|_| Err(home_logic_ended()))?;
+            .unwrap_or_else(|_| Err(owner_logic_ended()))?;
         let page = self
             .get_page_by_instance_id_str(&page_instance_id)
             .map(|page| page.visit())
@@ -502,7 +631,7 @@ impl LxApp {
         }
     }
 
-    /// Runs on home's Logic thread: present the surface, then create and mount the isolated
+    /// Runs on the owner's Logic thread: present the surface, then create and mount the isolated
     /// page's service the way a `lx.plugin.open` float does. Answers the page's instance id.
     async fn mount_native_plugin_surface(
         self: &Arc<Self>,
@@ -645,22 +774,23 @@ impl LxApp {
         })
     }
 
-    /// This is home, not open itself, and its live Logic runs for a plugin page of native code's:
-    /// one that is being opened, or that has not ended. Only then does a closed home serve a page
-    /// or a call: see the trusted control plane.
+    /// An open lets go of its count only after its flow began.
+    pub(super) fn has_native_plugin_page(&self) -> bool {
+        self.native_plugin_opens.load(Ordering::SeqCst) > 0 || self.has_native_plugin_flow()
+    }
+
+    /// A closed owner serves calls only for a native open or a live native page.
     pub(crate) fn serves_native_plugin_page_unopened(&self) -> bool {
-        self.is_home_lxapp
+        (self.is_home_lxapp || super::is_registered_owner(&self.appid))
             && matches!(
                 self.status(),
                 LxAppSessionStatus::Closed | LxAppSessionStatus::Opening
             )
             && self.logic_is(self.logic_context.load(Ordering::SeqCst))
-            // In this order: an open lets go of its count after its flow began.
-            && (self.native_plugin_opens.load(Ordering::SeqCst) > 0
-                || self.has_native_plugin_flow())
+            && self.has_native_plugin_page()
     }
 
-    /// The same, once that page may show. Home's `onLaunch` runs before, and puts nothing of its
+    /// The same, once that page may show. The owner's `onLaunch` runs before, and puts nothing of its
     /// own over an lxapp the person did not leave.
     pub(crate) fn shows_native_plugin_page_unopened(&self) -> bool {
         self.has_native_plugin_flow() && self.serves_native_plugin_page_unopened()
@@ -672,13 +802,17 @@ impl LxApp {
 
     /// The most recently opened page of native code's that is mounted.
     pub(crate) fn front_native_plugin_page(&self) -> Option<String> {
+        self.front_native_plugin_flow().map(|(_, page)| page)
+    }
+
+    fn front_native_plugin_flow(&self) -> Option<(u64, String)> {
         self.native_plugin_flows
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .values()
             .filter(|flow| flow.surface_id.is_some())
             .max_by_key(|flow| flow.flow_id)
-            .and_then(|flow| flow.page_instance_id.clone())
+            .and_then(|flow| Some((flow.flow_id, flow.page_instance_id.clone()?)))
     }
 
     fn any_native_plugin_flow(&self, is: impl Fn(&NativePluginFlow) -> bool) -> bool {

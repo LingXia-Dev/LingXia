@@ -165,12 +165,18 @@ dispatch, and completion, so a restart or takeover cannot reuse it.
 
 A session's `lx://` files, its `lx://temp` grants, its declared native extensions and privilege
 classes, its terminal and automation scope, its surfaces and its `lx.ui` dialogs answer only while
-the lxapp is open. One case is let through: an app that a link started in another lxapp, where
-native code opens a page of a plugin that home declares.
+the lxapp is open. A closed lxapp may also serve a plugin page that native code opens.
+Normally home declares the plugin and owns the page, even when a link started another lxapp.
+
+In the Runner the plugin's owner is not home but a lxapp of the Runner's own that is never
+shown, has the session class `StandardApp` and declares only the sign-in plugin. Its id is
+reserved: no project, dev source, dev plugin or open can take it. An identity change does not
+close it. A project that declares the plugin itself is the owner instead.
+
 `LxApp::serves_native_plugin_page_unopened` is the one place that says so, and all of these must
 hold:
 
-- the session is this host's own home, and is closed or opening;
+- the session is the plugin page owner and is closed or opening;
 - its Logic context is the live one of this session;
 - an open that native code began (`plugin_page::open`) is under way, or its page has not ended.
 
@@ -180,9 +186,9 @@ would stay unregistered when home opens later. Surfaces and dialogs ask the narr
 over an lxapp the person did not leave; system pickers, the scanner and permission questions have no
 such check. The checks ask these two; none of them repeats the condition.
 
-When the page ends, or that Logic does, the closed home refuses again. While it holds, it holds for
-all of home, not for that page alone. What the framework asks about home itself, such as the
-restart into an update, stays refused. A plugin page that an lxapp opened never counts.
+When the page ends, or that Logic does, the closed owner refuses again. The exception applies
+to the whole session and changes neither its class nor its grants. A restart into an update stays
+refused. A plugin page that an lxapp opened never counts.
 
 ## Ingress lock discipline
 

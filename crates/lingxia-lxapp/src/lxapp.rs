@@ -419,6 +419,35 @@ fn declares_every_extension_for_test(appid: &str) -> bool {
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
 
+/// The Runner's owner of its sign-in plugin. Reserved in every launch, whether or not it is
+/// registered: what an earlier launch left under this id is not a project's to read.
+pub const RUNNER_SIGN_IN_APP_ID: &str = "app.lingxia.runner.sign-in";
+
+fn registered_plugin_owner_id() -> Option<&'static str> {
+    #[cfg(all(feature = "dev", feature = "js-appservice"))]
+    if let Some(Some(owner)) = plugin_page::OWNER.get() {
+        return Some(&owner.appid);
+    }
+    None
+}
+
+pub(crate) fn is_registered_owner(appid: &str) -> bool {
+    registered_plugin_owner_id() == Some(appid)
+}
+
+fn hidden_lxapp(appid: &str) -> bool {
+    appid == HOST_SURFACE_OWNER_APP_ID || is_registered_owner(appid)
+}
+
+pub(crate) fn refuse_registered_owner(appid: &str) -> Result<(), lingxia_error::Error> {
+    if appid == RUNNER_SIGN_IN_APP_ID || is_registered_owner(appid) {
+        return Err(lingxia_error::Error::not_supported(format!(
+            "lxapp '{appid}' is reserved for native plugin pages"
+        )));
+    }
+    Ok(())
+}
+
 /// The browser's system pages, a control surface of the host.
 pub const BROWSER_SYSTEM_APP_ID: &str = "app.lingxia.browser";
 
@@ -428,6 +457,7 @@ const TERMINAL_SETTINGS_APP_ID: &str = "app.lingxia.terminal-settings";
 /// Refuses an app id that only the host itself opens. `navigateToApp` asks this first, from
 /// Logic and from a page alike, before the id is looked up or installed.
 pub fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Error> {
+    refuse_registered_owner(appid)?;
     let session = match appid {
         TERMINAL_SETTINGS_APP_ID => "Terminal Settings",
         BROWSER_SYSTEM_APP_ID => "Browser System",
@@ -445,6 +475,10 @@ pub fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Erro
 
 pub fn register_dev_bundle_source(appid: impl Into<String>, root: impl Into<PathBuf>) {
     let appid = appid.into();
+    if let Err(error) = refuse_registered_owner(&appid) {
+        warn!("{}", error);
+        return;
+    }
     let root = root.into();
     register_embedded_dev_plugins(&appid, &root);
     register_lxapp_bundle_source(appid, LxAppBundleSource::DevPath { root });
@@ -483,7 +517,7 @@ pub fn set_dev_bundle_preparer(prepare: fn(&str)) {
 /// retargeted on restart instead.
 #[cfg(feature = "dev")]
 pub(crate) fn prepare_dev_bundle_source(appid: &str) {
-    if try_get(appid).is_some() {
+    if is_registered_owner(appid) || try_get(appid).is_some() {
         return;
     }
     if let Some(prepare) = DEV_BUNDLE_PREPARER.get() {
@@ -499,6 +533,10 @@ fn register_lxapp_bundle_source(appid: impl Into<String>, source: LxAppBundleSou
     let appid = appid.into();
     let registry = LXAPP_SOURCE_OVERRIDES.get_or_init(|| Mutex::new(HashMap::new()));
     let mut guard = registry.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(error) = refuse_registered_owner(&appid) {
+        warn!("{}", error);
+        return;
+    }
     guard.insert(appid, source);
 }
 
@@ -554,13 +592,16 @@ impl LxApps {
 /// Whether `appid`'s bundle is managed by the update system. Answers for an
 /// appid with no live instance too — first install runs before one exists.
 pub(crate) fn is_ota_managed_appid(appid: &str) -> bool {
-    !matches!(
-        lxapp_bundle_source_for(appid),
-        Some(LxAppBundleSource::DevPath { .. })
-    )
+    !is_registered_owner(appid) && !is_dev_bundle_appid(appid)
 }
 
 fn lxapp_bundle_source_for(appid: &str) -> Option<LxAppBundleSource> {
+    #[cfg(all(feature = "dev", feature = "js-appservice"))]
+    if let Some(Some(owner)) = plugin_page::OWNER.get()
+        && appid == owner.appid
+    {
+        return Some(LxAppBundleSource::PluginOwner(owner.plugin.clone()));
+    }
     LXAPP_SOURCE_OVERRIDES
         .get()
         .and_then(|registry| registry.lock().ok())
@@ -735,6 +776,7 @@ impl LxApps {
         appid: String,
         release_type: Channel,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -748,6 +790,7 @@ impl LxApps {
         appid: &str,
         channel: Channel,
     ) -> Result<(), lingxia_error::Error> {
+        refuse_registered_owner(appid)?;
         let channel = resolve_open_channel(appid, Some(channel));
         // A concurrent switch may land on yet another channel; re-check until
         // the live session matches or nothing is pending.
@@ -831,6 +874,7 @@ impl LxApps {
         appid: String,
         release_type: Channel,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -862,6 +906,7 @@ impl LxApps {
         appid: String,
         release_type: Channel,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -903,16 +948,22 @@ impl LxApps {
         })
     }
 
-    fn ensure_builtin_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
+    fn with_builtin_lxapp<T>(
+        &self,
+        appid: &str,
+        ready: impl FnOnce(Arc<LxApp>) -> T,
+    ) -> Result<T, lingxia_error::Error> {
         let _admission = self.admission.enter(appid)?;
         self.with_session_transition(appid, || {
             if let Some(app) = self.lxapps.get(appid) {
-                return Ok(app.clone());
+                return Ok(ready(app.clone()));
             }
-            if !matches!(
-                lxapp_bundle_source_for(appid),
-                Some(LxAppBundleSource::BuiltinAssets | LxAppBundleSource::Synthetic)
-            ) {
+            if !is_registered_owner(appid)
+                && !matches!(
+                    lxapp_bundle_source_for(appid),
+                    Some(LxAppBundleSource::BuiltinAssets | LxAppBundleSource::Synthetic)
+                )
+            {
                 return Err(lingxia_error::Error::not_found(format!(
                     "builtin lxapp source not registered: {appid}"
                 )));
@@ -927,11 +978,12 @@ impl LxApps {
             self.track_instance(&app);
             app.bind_and_seal_resource_grants();
             self.lxapps.insert(appid.to_string(), app.clone());
-            Ok(app)
+            Ok(ready(app))
         })
     }
 
     fn initialize_home_lxapp(&self, appid: String) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         let _admission = self.admission.enter(&appid)?;
         let transition_appid = appid.clone();
         self.with_session_transition(&transition_appid, move || {
@@ -963,6 +1015,7 @@ impl LxApps {
         release_type: Channel,
         session_class: AppSessionClass,
     ) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         prepare_dev_bundle_source(&appid);
         let release_type = resolve_open_channel(&appid, Some(release_type));
         if session_class == AppSessionClass::ControlSurface
@@ -1123,6 +1176,7 @@ impl LxApps {
 
     /// Full shutdown must also retire capsule-closed and previously removed instances.
     pub(crate) fn retire_lxapp(&self, appid: &str) -> Result<Arc<LxApp>, lingxia_error::Error> {
+        refuse_registered_owner(appid)?;
         // Resolve under the transition lock so a concurrent recreate cannot swap
         // in a replacement that outlives this termination.
         self.with_session_transition(appid, || {
@@ -1148,7 +1202,7 @@ impl LxApps {
         &self,
         app: &Arc<LxApp>,
     ) -> Result<WorkerTermination, lingxia_error::Error> {
-        self.retire_locked_with_completion_if(app, false, || true)
+        self.retire_locked_with_completion_if(app, is_registered_owner(&app.appid), || true)
             .map(|completion| completion.expect("retired unconditionally"))
     }
 
@@ -1376,6 +1430,9 @@ impl LxApps {
     /// If the stack is already at full capacity, the operation is aborted and a warning is logged.
     pub(crate) fn push_lxapp_stack(&self, appid: String) {
         let max = get_num_workers();
+        if is_registered_owner(&appid) {
+            return;
+        }
         if let Ok(mut stack) = self.lxapp_stack.lock() {
             if stack.len() < max {
                 stack.push_back(appid);
@@ -1399,7 +1456,7 @@ impl LxApps {
 
     /// Move an opened lxapp to the top of the navigation stack.
     pub(crate) fn make_current(&self, appid: &str) -> bool {
-        if !self.lxapps.contains_key(appid) {
+        if is_registered_owner(appid) || !self.lxapps.contains_key(appid) {
             return false;
         }
         self.remove_from_stack(appid);
@@ -1615,6 +1672,8 @@ pub(crate) enum LxAppBundleSource {
     /// Content-less host. `LxAppConfig` stays at default (empty pages/plugins,
     /// `logic_enabled() == false`). Used for SDK-internal hosts with no UI bundle.
     Synthetic,
+    #[cfg(all(feature = "dev", feature = "js-appservice"))]
+    PluginOwner(config::LxPlugin),
 }
 
 /// Native-assigned class for a live LxApp session.
@@ -2615,7 +2674,7 @@ impl LxApp {
     /// dev-served bundle is served live from a local `dist`, so there is no
     /// installed package to check or replace.
     pub(crate) fn is_ota_managed(&self) -> bool {
-        self.dev_bundle_root().is_none()
+        !is_registered_owner(&self.appid) && self.dev_bundle_root().is_none()
     }
 
     /// The directory this instance reads while it is served from a dev
@@ -2634,6 +2693,10 @@ impl LxApp {
     /// current surface reads on reload.
     #[cfg(feature = "dev")]
     pub fn adopt_dev_bundle(&self, root: impl Into<PathBuf>) {
+        if let Err(error) = refuse_registered_owner(&self.appid) {
+            warn!("{}", error);
+            return;
+        }
         let root = root.into();
         let plugin_ids = register_embedded_dev_plugins(&self.appid, &root);
         if let Ok(mut slot) = self.dev_content_root.lock() {
@@ -3061,6 +3124,8 @@ impl LxApp {
         release_type: Channel,
         app_session_class: AppSessionClass,
     ) -> Self {
+        #[cfg(all(feature = "dev", feature = "js-appservice"))]
+        plugin_page::OWNER.get_or_init(|| None);
         let session = LxAppSession::new();
         let bundle_source = match lxapp_bundle_source_for(&appid) {
             Some(LxAppBundleSource::BuiltinAssets) if release_type == Channel::Draft => {
@@ -3290,6 +3355,15 @@ impl LxApp {
         self.lxapp_dir = base_dir.join(&dir_name);
 
         match &self.bundle_source {
+            #[cfg(all(feature = "dev", feature = "js-appservice"))]
+            LxAppBundleSource::PluginOwner(_) => {
+                self.lxapp_dir = self
+                    .platform
+                    .app_data_dir()
+                    .join(LINGXIA_DIR)
+                    .join("builtin")
+                    .join(&dir_name);
+            }
             LxAppBundleSource::Installed => {
                 if let Some(install_path) = meta
                     .as_ref()
@@ -3424,13 +3498,27 @@ impl LxApp {
 
     /// Load and parse lxapp.json configuration
     pub fn load_config(&mut self) -> Result<(), lingxia_error::Error> {
+        #[cfg(all(feature = "dev", feature = "js-appservice"))]
+        if let LxAppBundleSource::PluginOwner(plugin) = &self.bundle_source {
+            // A disk manifest requires at least one page of its own.
+            let mut config = self.config();
+            config.appId = self.appid.clone();
+            config
+                .plugins
+                .insert(plugin.lx_plugin_id.clone(), plugin.clone());
+            self.shown.store(false, Ordering::SeqCst);
+            config.update.prompt = false;
+            return Ok(());
+        }
         self.apply_lxapp_json(true)
     }
 
     /// Re-read `lxapp.json` from the live bundle. Dev reload uses this so
     /// `pages` / `tabBar` edits apply without a new `lingxia dev` session.
     pub(crate) fn reload_manifest(&self) -> Result<(), lingxia_error::Error> {
-        if matches!(self.bundle_source, LxAppBundleSource::Synthetic) {
+        if is_registered_owner(&self.appid)
+            || matches!(self.bundle_source, LxAppBundleSource::Synthetic)
+        {
             return Ok(());
         }
         self.apply_lxapp_json(false)
@@ -3553,6 +3641,10 @@ impl LxApp {
             self.config().logic = Some(LxAppLogicEntry::Enabled(false));
         } else {
             self.load_config()?;
+            #[cfg(all(feature = "dev", feature = "js-appservice"))]
+            if self.is_home_lxapp {
+                plugin_page::resolve_owner(self);
+            }
             let declared_plugins = self.config().plugins.clone();
             match crate::plugin::apply_pending_and_lock_plugins(
                 &self.platform,
@@ -3623,6 +3715,10 @@ impl LxApp {
                 let source_path = self.lxapp_dir.join(&entry);
                 Source::from_path(ctx, &source_path).await.map(Some)
             }
+            #[cfg(feature = "dev")]
+            LxAppBundleSource::PluginOwner(_) => Ok(Some(
+                Source::from_bytes("__registerApp({});").with_name(entry),
+            )),
             LxAppBundleSource::Synthetic => unreachable!(
                 "synthetic lxapp {} forces logic=false at setup(); logic_entry() must be None",
                 self.appid
@@ -3893,6 +3989,9 @@ impl LxApp {
             });
         }
 
+        if is_registered_owner(&self.appid) {
+            return Err(lingxia_error::Error::not_found(relative_path.to_string()));
+        }
         let file_path = {
             if let Some(root) = self.synced_dev_root() {
                 let file_path = root.join(relative_path);
@@ -4277,6 +4376,7 @@ impl LxApp {
     }
 
     pub fn reload_dev_plugin(&self, plugin_id: &str) -> Result<(), lingxia_error::Error> {
+        refuse_registered_owner(&self.appid)?;
         if let Some(dev_dir) = crate::plugin::dev_plugin_source_for(&self.appid, plugin_id) {
             let manifest = crate::plugin::LxPluginManifest::from_dir(&dev_dir)?;
             let updated =
@@ -5478,6 +5578,7 @@ impl LxApp {
     }
 
     pub(crate) fn open(&self, options: LxAppStartupOptions) -> Result<(), lingxia_error::Error> {
+        refuse_registered_owner(&self.appid)?;
         // A user open outranks Logic a launcher started; freeing a worker waits, so it runs
         // before the admission permit and the presentation lock, and only for an open the
         // checks below will not refuse.
@@ -5992,6 +6093,7 @@ impl LxApp {
         appid: String,
         options: LxAppStartupOptions,
     ) -> Result<(), lingxia_error::Error> {
+        refuse_registered_owner(&appid)?;
         if let Some(manager) = get_lxapps_manager() {
             // Cancel any pending destroy for the target app since it is about to be opened.
             manager.cancel_delayed_destroy(&appid);
@@ -6066,6 +6168,7 @@ impl LxApp {
     /// Restarts the current LxApp with cleanup + reopen.
     /// This offloads the sequence to the service executor to avoid blocking JS worker.
     pub fn restart(&self) -> Result<(), lingxia_error::Error> {
+        refuse_registered_owner(&self.appid)?;
         let _admission = self
             .admission
             .get()

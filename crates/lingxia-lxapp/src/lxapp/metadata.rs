@@ -290,6 +290,7 @@ pub(crate) fn downloaded_upsert(
     zip_path: &std::path::Path,
     checksum_sha256: Option<&str>,
 ) -> Result<(), lingxia_error::Error> {
+    super::refuse_registered_owner(lxappid)?;
     let parsed_version = Version::parse(version).map_err(|_| {
         lingxia_error::Error::invalid_arg(format!("Invalid semantic version: {}", version))
     })?;

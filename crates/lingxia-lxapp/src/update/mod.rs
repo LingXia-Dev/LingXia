@@ -203,6 +203,7 @@ impl UpdateManager {
         lxappid: &str,
         version: &str,
     ) -> Result<PathBuf, lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         let dir_name = lxapp_fingermark(lxappid, crate::default_channel());
         let destination = runtime
             .app_data_dir()
@@ -287,6 +288,7 @@ impl UpdateManager {
         version: &str,
         archive_path: &Path,
     ) -> Result<(), lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         let previous_path =
             metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
 
@@ -556,6 +558,7 @@ impl UpdateManager {
     /// Uninstall all releases and all per-app data for the given lxappid under
     /// the running service env scope.
     pub fn uninstall_all(&self, lxappid: &str) -> Result<(), lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         if crate::lxapp::is_lxapp_open(lxappid) {
             return Err(lingxia_error::Error::not_supported(
                 "cannot uninstall an opened app",
@@ -578,6 +581,7 @@ impl UpdateManager {
         checksum_sha256: &str,
         version: &str,
     ) -> Result<PathBuf, lingxia_error::Error> {
+        lxapp_runtime::refuse_registered_owner(lxappid)?;
         let dest = self.dest_path_for_url(url);
         let _cleanup_protection =
             crate::cache::protect_from_cleanup([dest.clone(), dest.with_extension("part")]);

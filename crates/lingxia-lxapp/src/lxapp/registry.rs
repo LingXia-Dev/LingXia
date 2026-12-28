@@ -407,6 +407,7 @@ pub(crate) fn ensure_fresh<S: AsRef<str>>(appids: &[S]) {
 /// the registry is not evidence of anything either, and an installed app must
 /// keep opening offline — so only a status we just confirmed can block.
 pub async fn ensure_open_allowed(appid: &str) -> Result<(), lingxia_error::Error> {
+    super::refuse_registered_owner(appid)?;
     if lxapp_registry_provider().is_none() {
         return Ok(());
     }
