@@ -31,9 +31,6 @@ object AndroidWebViewModule : WebViewModule {
 
     override fun recaptureGpuWeb(key: String) = GpuWebView.recapture(key)
 
-    override fun giveOwnStore(view: WebView): (() -> Unit)? =
-        OwnStore.give(view)?.let { store -> { store.delete() } }
-
     @SuppressLint("ClickableViewAccessibility") // It only looks on: the view handles every event.
     override fun reportPersonActs(view: WebView, acted: () -> Unit) {
         val acts = PersonActs(view)

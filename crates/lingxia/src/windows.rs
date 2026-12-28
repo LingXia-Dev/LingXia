@@ -15,7 +15,7 @@ use lingxia_webview::WebTag;
 #[cfg(feature = "webview")]
 use lingxia_webview::{
     IncomingWebMessage, LogLevel, NavigationPolicy, NewWindowPolicy, WebViewController,
-    WebViewDataMode, WebViewDelegate,
+    WebViewDelegate,
 };
 use lxapp::LxAppDelegate;
 
@@ -351,14 +351,6 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     let SurfaceContent::Url { url } = &request.content else {
         return None;
     };
-    // The data mode is orthogonal to browser behavior, so ephemeral (auth
-    // handoff) and ordinary URL surfaces share the same tab delegate and
-    // error UI.
-    let data_mode = if request.ephemeral_web_data {
-        WebViewDataMode::Ephemeral
-    } else {
-        WebViewDataMode::ProfileDefault
-    };
     // Prefer a managed tab. Plain hosts render the URL directly in WebView2.
     #[cfg(feature = "browser-runtime")]
     if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url) {
@@ -372,7 +364,6 @@ fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebT
     let opens_window = request.id.clone();
     let log_path = path.clone();
     let builder = lingxia_webview::WebViewBuilder::browser_tab(webtag)
-        .data_mode(data_mode)
         .delegate(Arc::new(UrlSurfaceView(request.id.clone())));
     let session = builder
         .on_navigation(move |request| {
@@ -445,7 +436,6 @@ fn resolve_url_surface_as_browser_tab(
             request.owner_session_id,
             url,
             None,
-            request.ephemeral_web_data,
         )
         .inspect_err(|err| log::warn!("URL surface browser tab failed: {}", err.code()))
         .ok()?,

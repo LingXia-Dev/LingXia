@@ -44,12 +44,6 @@ interface WebViewModule {
     fun createGpuWebLayer(context: Context, owner: GpuView): GpuWebLayer
     fun recaptureGpuWeb(key: String)
 
-    /**
-     * Gives [view] website data of its own, before anything else uses it. The answer deletes them
-     * once the view is destroyed; null where the engine has one store for the whole app.
-     */
-    fun giveOwnStore(view: WebView): (() -> Unit)?
-
     /** Calls [acted] whenever the person taps or hits a key in [view]. */
     fun reportPersonActs(view: WebView, acted: () -> Unit)
 }

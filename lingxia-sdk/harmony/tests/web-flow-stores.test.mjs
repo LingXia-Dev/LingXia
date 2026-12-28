@@ -41,7 +41,8 @@ test('every view of the one incognito store runs the script', async () => {
   for (const path of ['LingXiaWebView.ets', 'APIs/LxAppSurface.ets', 'APIs/surface/FloatSurfaceWindow.ets']) {
     const text = await read(path);
     const views = text.split(/\bWeb\(\{/).slice(1).filter(view => view.slice(0, 400).includes('incognitoMode'));
-    assert.equal(views.length, 1, path);
+    assert.equal(views.length, path === 'LingXiaWebView.ets' ? 1 : 0, path);
+    if (!views.length) continue;
     const incognito = /incognitoMode: ([^\s}]+)/.exec(views[0])[1];
     assert.match(views[0], /\.javaScriptOnDocumentStart\(/, path);
     assert.ok(text.includes(`incognitoScripts(${incognito})`), path);

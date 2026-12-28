@@ -115,7 +115,6 @@ enum LxAppSurface {
         let dockedBrowser: DockedBrowser?
         /// A child of the Runner phone's side panel, which shows and hides it.
         let inAside: Bool
-        let ephemeralWebData: Bool
         /// A float's sizing request, kept so it can be laid out again over a new host frame.
         var floatLayout: FloatLayout?
         /// In the layout, whether its lxapp is on screen or it waits for it.
@@ -150,7 +149,6 @@ enum LxAppSurface {
             dockedBrowser: DockedBrowser? = nil,
             browserTabId: String? = nil,
             inAside: Bool = false,
-            ephemeralWebData: Bool = false,
             floatLayout: FloatLayout? = nil
         ) {
             self.id = id
@@ -169,7 +167,6 @@ enum LxAppSurface {
             self.isFullScreen = isFullScreen
             self.dockedBrowser = dockedBrowser
             self.inAside = inAside
-            self.ephemeralWebData = ephemeralWebData
             self.floatLayout = floatLayout
         }
     }
@@ -315,7 +312,6 @@ enum LxAppSurface {
         closeButton: Bool,
         dismissOnOutside: Bool,
         modal: Bool,
-        ephemeralWebData: Bool,
         browserTabId: String = "",
         chrome: Int32 = chromeSystem
     ) -> Bool {
@@ -344,8 +340,7 @@ enum LxAppSurface {
                 appId: appId,
                 sessionId: sessionId,
                 urlString: urlString,
-                screen: screen,
-                ephemeralWebData: ephemeralWebData
+                screen: screen
             )
         }
 
@@ -386,7 +381,6 @@ enum LxAppSurface {
                 widthRatio: widthRatio,
                 heightRatio: heightRatio,
                 closeButton: closeButton,
-                ephemeralWebData: ephemeralWebData,
                 browserTabId: browserTabId,
                 shell: shell
             )
@@ -537,12 +531,7 @@ enum LxAppSurface {
             pageInstanceId = ""
             hostView = nil
             floatLayout?.card?.showsPage = false
-            if let opened = openStandaloneBrowserTab(
-                appId,
-                sessionId,
-                url.absoluteString,
-                ephemeralWebData
-            ) {
+            if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString) {
                 let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !tabId.isEmpty else { return false }
                 browserTabId = tabId
@@ -552,7 +541,7 @@ enum LxAppSurface {
                 browserTabId = nil
                 let wkWebView = InputReportingWebView(
                     frame: contentHost.bounds,
-                    configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
+                    configuration: WKWebViewConfiguration())
                 let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
                 wkWebView.navigationDelegate = delegate
                 prepareRunnerWebSurface(wkWebView)
@@ -731,8 +720,7 @@ enum LxAppSurface {
         appId: String,
         sessionId: UInt64,
         urlString: String,
-        screen: NSView,
-        ephemeralWebData: Bool
+        screen: NSView
     ) -> Bool {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url) else {
             LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: LXLog.loggableURL(urlString))
@@ -742,7 +730,7 @@ enum LxAppSurface {
         container.wantsLayer = true
         container.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
         let delegate = WindowDelegate(id: id, appId: appId)
-        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString, ephemeralWebData) {
+        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return false }
             entries[id] = Entry(
@@ -756,14 +744,13 @@ enum LxAppSurface {
                 parentWindow: nil,
                 delegate: delegate,
                 browserTabId: tabId,
-                inAside: true,
-                ephemeralWebData: ephemeralWebData
+                inAside: true
             )
             attachManagedBrowserTab(id: id, tabId: tabId, to: container, attempt: 0)
         } else {
             let webView = InputReportingWebView(
                 frame: container.bounds,
-                configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
+                configuration: WKWebViewConfiguration())
             let navigation = WebNavigationDelegate(surfaceId: id, initialURL: url)
             webView.navigationDelegate = navigation
             prepareRunnerWebSurface(webView)
@@ -861,8 +848,7 @@ enum LxAppSurface {
                 parentWindow: nil,
                 delegate: entry.delegate,
                 browserTabId: tab.browserTabId,
-                inAside: true,
-                ephemeralWebData: tab.ephemeralWebData
+                inAside: true
             )
             attachManagedBrowserTab(id: id, tabId: tab.browserTabId, to: container, attempt: 0)
             adoptInPhoneAside(id: id, appId: entry.appId, container: container, url: URL(string: tab.url), screen: screen)
@@ -891,7 +877,6 @@ enum LxAppSurface {
                 appId: entry.appId,
                 url: url,
                 adoptedBrowserTabId: tabId,
-                ephemeralWebData: entry.ephemeralWebData,
                 panelPosition: .right,
                 defaultSize: 360,
                 closeButton: false,
@@ -956,7 +941,6 @@ enum LxAppSurface {
         widthRatio: Double,
         heightRatio: Double,
         closeButton: Bool,
-        ephemeralWebData: Bool,
         browserTabId: String,
         shell: LxAppShell
     ) -> Bool {
@@ -983,7 +967,6 @@ enum LxAppSurface {
                 appId: appId,
                 url: url.absoluteString,
                 adoptedBrowserTabId: browserTabId.isEmpty ? nil : browserTabId,
-                ephemeralWebData: ephemeralWebData,
                 panelPosition: panelPosition,
                 defaultSize: defaultSize,
                 closeButton: closeButton,
@@ -1061,7 +1044,6 @@ enum LxAppSurface {
         appId: String,
         url: String,
         adoptedBrowserTabId: String?,
-        ephemeralWebData: Bool,
         panelPosition: PanelPosition,
         defaultSize: CGFloat,
         closeButton: Bool,
@@ -1084,7 +1066,6 @@ enum LxAppSurface {
             surfaceId: id,
             url: url,
             adoptedBrowserTabId: adoptedBrowserTabId,
-            ephemeralWebData: ephemeralWebData,
             onCloseTab: onCloseTab,
             onCloseAside: onCloseAside
         ) else {
@@ -2335,7 +2316,6 @@ enum LxAppSurface {
         closeButton: Bool,
         dismissOnOutside: Bool,
         modal: Bool,
-        ephemeralWebData: Bool,
         browserTabId: String = "",
         chrome: Int32
     ) -> Bool {
@@ -2371,8 +2351,7 @@ enum LxAppSurface {
                 id: id,
                 appId: appId,
                 sessionId: sessionId,
-                urlString: urlString,
-                ephemeralWebData: ephemeralWebData
+                urlString: urlString
             )
         }
 
@@ -2459,7 +2438,6 @@ enum LxAppSurface {
                 appId: appId,
                 sessionId: sessionId,
                 urlString: urlString,
-                ephemeralWebData: ephemeralWebData,
                 in: controller.contentView
             ) else { return false }
             browserTabId = opened.browserTabId
@@ -2493,19 +2471,13 @@ enum LxAppSurface {
         appId: String,
         sessionId: UInt64,
         urlString: String,
-        ephemeralWebData: Bool,
         in container: UIView
     ) -> (browserTabId: String?, webView: WKWebView?, delegate: WKNavigationDelegate?)? {
         guard let url = URL(string: urlString), supportsWebSurfaceURL(url) else {
             LXLog.error("invalid web surface url id=\(id)", category: "Surface", appId: appId, path: LXLog.loggableURL(urlString))
             return nil
         }
-        if let opened = openStandaloneBrowserTab(
-            appId,
-            sessionId,
-            url.absoluteString,
-            ephemeralWebData
-        ) {
+        if let opened = openStandaloneBrowserTab(appId, sessionId, url.absoluteString) {
             let tabId = opened.toString().trimmingCharacters(in: .whitespacesAndNewlines)
             guard !tabId.isEmpty else { return nil }
             // The ground is in the tab's looks, not the system's, or a dark one opens on white.
@@ -2516,7 +2488,7 @@ enum LxAppSurface {
         }
         let wkWebView = InputReportingWebView(
             frame: container.bounds,
-            configuration: webSurfaceConfiguration(ephemeral: ephemeralWebData))
+            configuration: WKWebViewConfiguration())
         let delegate = WebNavigationDelegate(surfaceId: id, initialURL: url)
         wkWebView.navigationDelegate = delegate
         wkWebView.translatesAutoresizingMaskIntoConstraints = false
@@ -2548,8 +2520,7 @@ enum LxAppSurface {
         id: String,
         appId: String,
         sessionId: UInt64,
-        urlString: String,
-        ephemeralWebData: Bool
+        urlString: String
     ) -> Bool {
         let container = UIView()
         container.backgroundColor = .systemBackground
@@ -2558,7 +2529,6 @@ enum LxAppSurface {
             appId: appId,
             sessionId: sessionId,
             urlString: urlString,
-            ephemeralWebData: ephemeralWebData,
             in: container
         ) else { return false }
         entries[id] = Entry(
@@ -2762,8 +2732,7 @@ enum LxAppSurface {
         widthRatio: Double,
         heightRatio: Double,
         position: Int32,
-        role: Int32,
-        ephemeralWebData: Bool
+        role: Int32
     ) -> Bool {
         _ = id
         _ = appId
@@ -2776,7 +2745,6 @@ enum LxAppSurface {
         _ = heightRatio
         _ = position
         _ = role
-        _ = ephemeralWebData
         return false
     }
 
@@ -2886,16 +2854,6 @@ extension LxAppSurface {
     static func supportsWebSurfaceURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
         return scheme == "https" || scheme == "http" || scheme == "file"
-    }
-
-    static func webSurfaceConfiguration(ephemeral: Bool) -> WKWebViewConfiguration {
-        let configuration = WKWebViewConfiguration()
-        if ephemeral {
-            configuration.websiteDataStore = .nonPersistent()
-            // Only a tap or a key opens a window: an advertisement in the page may not.
-            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        }
-        return configuration
     }
 
     static func loadWebSurfaceURL(_ url: URL, in webView: WKWebView) {

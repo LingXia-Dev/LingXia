@@ -19,7 +19,6 @@ import { webview } from '@kit.ArkWeb';
 import { Lingxia } from '../../../app/Lingxia';
 import { LingXiaWebView } from '../../LingXiaWebView';
 import { PersonActs } from '../../PersonActs';
-import { endWebFlow, incognitoScripts, leaveWebFlow, loadWebFlow } from '../../WebFlowData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../../WebViewBridge';
 import { notifyPageInstanceMounted, notifyPageInstanceVisible, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { backInSurface } from './SurfaceBack';
@@ -315,13 +314,6 @@ struct LingXiaFloatSurfacePage {
     GpuPages.off(this.gpuCreated);
     removeWebViewUiCallback(this.webViewUiCallback);
     FloatSurfaceWindowManager.removeAppearanceHandler(this.appearanceHandler);
-    // Hiding the window keeps its content, so this is the end of the document too.
-    leaveWebFlow(this.urlController);
-    endWebFlow(this.urlController);
-  }
-
-  private takesNoPermission(): boolean {
-    return this.layout!.ephemeralWebData || !this.inSight;
   }
 
   onBackPress(): boolean {
@@ -424,20 +416,9 @@ struct LingXiaFloatSurfacePage {
             })
           } else if (this.layout!.content === FLOAT_CONTENT_URL && !this.layout!.browserTabId) {
             Web({
-              // An ephemeral view clears its store before loading.
-              src: this.layout!.ephemeralWebData ? '' : this.layout!.url,
-              controller: this.urlController,
-              incognitoMode: this.layout!.ephemeralWebData
+              src: this.layout!.url,
+              controller: this.urlController
             })
-              .onControllerAttached(() => {
-                if (!this.layout!.ephemeralWebData) return;
-                try {
-                  loadWebFlow(this.urlController, this.layout!.url);
-                } catch (error) {
-                  LxLog.e(TAG, 'failed to load float URL');
-                }
-              })
-              .javaScriptOnDocumentStart(incognitoScripts(this.layout!.ephemeralWebData))
               .domStorageAccess(true)
               .javaScriptAccess(true)
               .fileAccess(true)
@@ -470,9 +451,9 @@ struct LingXiaFloatSurfacePage {
               .onHttpAuthRequest((event) => this.webDialogs.login(
                 this.layout!.id, event, this.urlController.getUrl() ?? ''))
               .onPermissionRequest((event) => this.webPermissions.capture(
-                this.layout!.id, event.request, this.takesNoPermission()))
+                this.layout!.id, event.request, !this.inSight))
               .onGeolocationShow((event) => this.webPermissions.location(
-                this.layout!.id, event, this.takesNoPermission()))
+                this.layout!.id, event, !this.inSight))
               .multiWindowAccess(false)
               .allowWindowOpenMethod(false)
               .onTouch((event: TouchEvent) => {

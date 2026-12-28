@@ -155,9 +155,6 @@ pub struct SurfaceRequest {
     pub interaction: lingxia_surface::SurfaceInteraction,
     /// Window decoration, or how much of the host window a float covers.
     pub chrome: WindowChrome,
-    /// `Url` content only: isolate the WebView's cookies/site storage from
-    /// shared persistent data and discard them when the surface closes. `Page` content ignores it.
-    pub ephemeral_web_data: bool,
     /// `Url` content only: a live browser tab this surface takes over (a
     /// main-area tab moved into the side panel). The platform shows that
     /// tab's WebView as it is: no new tab, no load, no merge with an open

@@ -61,7 +61,7 @@ impl NativeSurfaces for Platform {
                 .call_static_method(
                     surface_class,
                     jni_str!("present"),
-                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;IDDDDIIZZZZ)Z"),
+                    jni_sig!("(Ljava/lang/String;Ljava/lang/String;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;IDDDDIIZZZ)Z"),
                     &[
                         JValue::Object(&JObject::from(id)),
                         JValue::Object(&JObject::from(app_id)),
@@ -83,7 +83,6 @@ impl NativeSurfaces for Platform {
                                 == lingxia_surface::FloatDismiss::TapOutside,
                         ),
                         JValue::Bool(request.interaction.modal),
-                        JValue::Bool(request.ephemeral_web_data),
                     ],
                 )?
                 .z()?;

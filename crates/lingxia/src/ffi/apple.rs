@@ -643,12 +643,7 @@ mod bridge {
         ) -> bool;
 
         #[swift_bridge(swift_name = "openStandaloneBrowserTab")]
-        fn open_standalone_browser_tab(
-            appid: &str,
-            session_id: u64,
-            url: &str,
-            ephemeral_web_data: bool,
-        ) -> Option<String>;
+        fn open_standalone_browser_tab(appid: &str, session_id: u64, url: &str) -> Option<String>;
 
         // Open an API-managed tab in the compact aside browser group.
         #[swift_bridge(swift_name = "openAsideBrowserTab")]
@@ -1781,20 +1776,9 @@ pub fn webview_load_error_document(url: &str) -> String {
     document
 }
 
-pub fn open_standalone_browser_tab(
-    appid: &str,
-    session_id: u64,
-    url: &str,
-    ephemeral_web_data: bool,
-) -> Option<String> {
+pub fn open_standalone_browser_tab(appid: &str, session_id: u64, url: &str) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
-        match crate::browser::open_standalone_for_app(
-            appid,
-            session_id,
-            url,
-            None,
-            ephemeral_web_data,
-        ) {
+        match crate::browser::open_standalone_for_app(appid, session_id, url, None) {
             Ok(tab_id) => Some(tab_id),
             Err(e) => {
                 log::error!("open_standalone_browser_tab failed: {}", e);

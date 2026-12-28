@@ -7,7 +7,6 @@ import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
 import { PersonActs } from '../PersonActs';
 import { loggableUrl } from '../WebViewCore';
-import { endWebFlow, incognitoScripts, leaveWebFlow, loadWebFlow } from '../WebFlowData';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
 import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlSurfaceLoads, urlSurfacePersonActed, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
@@ -110,8 +109,7 @@ export class LxAppSurface {
 	    roleValue: string,
 	    closeButtonValue: string,
 	    dismissOnOutsideValue: string,
-	    modalValue: string,
-	    ephemeralWebDataValue: string
+	    modalValue: string
 	  ): boolean {
 	    const content = parseInt(contentValue, 10);
 	    const kind = parseInt(kindValue, 10);
@@ -154,8 +152,7 @@ export class LxAppSurface {
       browserTabId = String(openStandaloneBrowserTab(
         appId,
         Math.trunc(Number(ownerSessionId)),
-        url,
-        ephemeralWebDataValue === 'true'
+        url
       ) ?? '').trim();
     }
 
@@ -174,7 +171,6 @@ export class LxAppSurface {
       position,
       measure,
       frame: openingFrame(LxAppSurface.managerRef.getUIContext(), measure),
-	      ephemeralWebData: ephemeralWebDataValue === 'true',
         browserTabId,
       inAside
     };
@@ -848,7 +844,6 @@ function surfaceRenderState(layout: SurfaceLayoutConfig, isVisible: boolean, pag
     position: layout.position,
     measure: layout.measure,
     frame: layout.frame,
-    ephemeralWebData: layout.ephemeralWebData,
     browserTabId: layout.browserTabId,
     inAside: layout.inAside,
     isVisible,
@@ -926,7 +921,6 @@ export struct SurfaceManager {
       hilog.warn(DOMAIN, TAG, `cannot stop following window size: ${error}`);
     }
     removeWebViewUiCallback(this.webViewUiCallback);
-    this.surfaces.forEach((surface: SurfaceRenderState) => this.endOwnDocument(surface));
     this.surfaces = [];
     this.pageControllers.clear();
     this.webControllers.clear();
@@ -1048,7 +1042,6 @@ export struct SurfaceManager {
       if (this.surfaceKey(surface.id, surface.appId) !== key) {
         next.push(surface);
       } else {
-        this.endOwnDocument(surface);
         this.webDialogs.dismiss(surface.id);
       }
     }
@@ -1126,10 +1119,6 @@ export struct SurfaceManager {
       // Default, not Block: Block also keeps the touch from the child's own content.
       .hitTestBehavior(this.asideChildShown(surface) ? HitTestMode.Default : HitTestMode.None)
     }
-  }
-
-  private takesNoPermission(surface: SurfaceRenderState): boolean {
-    return surface.ephemeralWebData || !this.inSight(surface);
   }
 
   private inSight(surface: SurfaceRenderState): boolean {
@@ -1227,8 +1216,7 @@ export struct SurfaceManager {
         renderHitTest: surface.isVisible ? HitTestMode.Block : HitTestMode.None
       })
     } else if (surface.content === CONTENT_URL && !surface.browserTabId) {
-      Web({ src: '', controller: this.getWebController(surface), incognitoMode: surface.ephemeralWebData })
-        .javaScriptOnDocumentStart(incognitoScripts(surface.ephemeralWebData))
+      Web({ src: '', controller: this.getWebController(surface) })
         .domStorageAccess(true)
         .javaScriptAccess(true)
         .fileAccess(true)
@@ -1257,9 +1245,9 @@ export struct SurfaceManager {
         .onHttpAuthRequest((event) => this.webDialogs.login(
           surface.id, event, this.getWebController(surface).getUrl() ?? ''))
         .onPermissionRequest((event) => this.webPermissions.capture(
-          surface.id, event.request, this.takesNoPermission(surface)))
+          surface.id, event.request, !this.inSight(surface)))
         .onGeolocationShow((event) => this.webPermissions.location(
-          surface.id, event, this.takesNoPermission(surface)))
+          surface.id, event, !this.inSight(surface)))
         .multiWindowAccess(false)
         .allowWindowOpenMethod(false)
         .onTouch((event: TouchEvent) => {
@@ -1299,24 +1287,18 @@ export struct SurfaceManager {
         .onAppear(() => {
           const url = surface.url;
           const controller = this.getWebController(surface);
-          const isEphemeral = surface.ephemeralWebData;
           setTimeout(() => {
             if (!this.findSurface(surface.id, surface.appId)?.isVisible) {
               return; // Closed or hidden first.
             }
             try {
               hilog.info(DOMAIN, TAG, `load surface ${surface.id}`);
-              if (isEphemeral) {
-                loadWebFlow(controller, url);
-              } else {
-                controller.loadUrl(url);
-              }
+              controller.loadUrl(url);
             } catch (error) {
               LxLog.e(TAG, `failed to load surface ${surface.id}`);
             }
           }, 0);
         })
-        .onDisAppear(this.leavesWebFlow(surface))
         .onPageBegin(() => {
           hilog.info(DOMAIN, TAG, `surface page begin ${surface.id}`);
           this.webDialogs.pageBegins(surface.id);
@@ -1460,20 +1442,6 @@ export struct SurfaceManager {
       this.webControllers.set(key, controller);
     }
     return controller;
-  }
-
-  /** What to run once the surface's view is gone. By then the controller is no longer its own. */
-  private leavesWebFlow(surface: SurfaceRenderState): () => void {
-    const controller = this.getWebController(surface);
-    return () => leaveWebFlow(controller);
-  }
-
-  /** A browser tab's document ends with the tab, and any other with its surface. */
-  private endOwnDocument(surface: SurfaceRenderState): void {
-    const controller = this.webControllers.get(this.surfaceKey(surface.id, surface.appId));
-    if (controller && !surface.browserTabId) {
-      endWebFlow(controller);
-    }
   }
 
   private loadWebSurfaceError(controller: webview.WebviewController, failingUrl: string): void {

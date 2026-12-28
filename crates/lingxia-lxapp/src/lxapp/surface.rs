@@ -2496,7 +2496,6 @@ impl LxApp {
                     role: present_role.into(),
                     interaction,
                     chrome,
-                    ephemeral_web_data: false,
                     browser_tab_id,
                 })
             });
@@ -2678,7 +2677,6 @@ impl LxApp {
                     interaction,
                     chrome,
                     // Window surfaces host this lxapp's own pages, never external web.
-                    ephemeral_web_data: false,
                     browser_tab_id: None,
                 })
             });
