@@ -20,6 +20,8 @@ type NetRow = {
   id: string;
   source: 'view' | 'logic';
   origin: string;
+  answer?: string;
+  answeredBy?: string;
   kind: string;
   owner?: string | null;
   method: string;
@@ -49,6 +51,8 @@ type NetDetail = {
   id: string;
   source: 'view' | 'logic';
   origin: string;
+  answer?: string;
+  answeredBy?: string;
   kind: string;
   owner: string | null;
   pagePath: string | null;
@@ -393,7 +397,8 @@ function logAccentBar(level: string): string {
   }
 }
 
-function originTag(row: { origin: string; kind: string }): string | null {
+function originTag(row: { origin: string; kind: string; answer?: string }): string | null {
+  if (row.answer) return row.answer.toUpperCase();
   if (row.origin === 'mock') return 'MOCK';
   if (row.origin === 'local') return 'LOCAL';
   if (row.kind === 'sse') return 'SSE';
@@ -740,7 +745,7 @@ function DetailDrawer({
             {originTag(detail) && (
               <button
                 onClick={() => onToggleFilterToken(
-                    detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
+                    detail.answer ? `answer:${detail.answer}` : detail.origin === 'network' ? `kind:${detail.kind}` : `is:${detail.origin}`,
                   )}
                 aria-label={`Filter by ${originTag(detail)}`}
                 className="px-1.5 py-0.5 rounded bg-warning-soft shrink-0 hover:opacity-80"
@@ -884,6 +889,7 @@ function DetailDrawer({
                     ? [{ name: 'Connection', value: 'New connection' }]
                     : []),
                 { name: 'Source / Origin', value: `${detail.source} / ${detail.origin} (${detail.kind})` },
+                ...(detail.answeredBy ? [{ name: 'Answered by', value: detail.answeredBy }] : []),
                 ...(detail.owner ? [{ name: 'Owner App', value: detail.owner }] : []),
                 ...(detail.pagePath ? [{ name: 'Page Path', value: detail.pagePath }] : []),
                 { name: 'Started At', value: detail.timeLabel },

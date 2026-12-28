@@ -121,6 +121,8 @@ pub struct NetworkEntry {
     pub seq: u64,
     pub source: NetworkSource,
     pub origin: String,
+    answer: Option<String>,
+    answered_by: Option<String>,
     pub kind: String,
     pub owner: Option<String>,
     pub page_path: Option<String>,
@@ -887,6 +889,8 @@ impl InspectorHub {
             seq,
             source: NetworkSource::View,
             origin: origin.to_string(),
+            answer: None,
+            answered_by: None,
             kind: "view-fetch".to_string(),
             owner: (!obs.appid.is_empty()).then_some(obs.appid),
             page_path: (!obs.page_path.is_empty()).then_some(obs.page_path),
@@ -970,6 +974,8 @@ impl InspectorHub {
                             seq,
                             source: NetworkSource::Logic,
                             origin,
+                            answer: event["answer"].as_str().map(str::to_owned),
+                            answered_by: event["answeredBy"].as_str().map(str::to_owned),
                             kind: event
                                 .get("kind")
                                 .and_then(Value::as_str)
@@ -1120,6 +1126,8 @@ impl InspectorHub {
                                 seq,
                                 source: NetworkSource::Logic,
                                 origin,
+                                answer: event["answer"].as_str().map(str::to_owned),
+                                answered_by: event["answeredBy"].as_str().map(str::to_owned),
                                 kind: event
                                     .get("kind")
                                     .and_then(Value::as_str)
@@ -1331,6 +1339,7 @@ impl InspectorHub {
                     "id": r.id,
                     "source": r.source.as_str(),
                     "origin": r.origin,
+                    "answer": r.answer,
                     "kind": r.kind,
                     "owner": r.owner,
                     "method": r.method,
@@ -1969,6 +1978,8 @@ fn parse_query_tokens(raw: &str) -> Vec<QueryToken> {
                     | "host"
                     | "source"
                     | "origin"
+                    | "answer"
+                    | "since"
                     | "kind"
                     | "app"
                     | "owner"
@@ -2117,6 +2128,10 @@ fn matches_single_net_token(
         Some("status" | "status-code") => matches_status_token(entry, v),
         Some("domain" | "host") => entry.host.to_lowercase().contains(v),
         Some("source") => entry.source.as_str() == v,
+        Some("since") => v
+            .parse::<u64>()
+            .is_ok_and(|start| entry.started_ms >= start),
+        Some("answer") => entry.answer.as_deref() == Some(v),
         Some("origin") => entry.origin.to_ascii_lowercase() == v,
         Some("kind") => entry.kind.to_ascii_lowercase().contains(v),
         Some("app" | "owner") => entry
@@ -2750,6 +2765,8 @@ fn request_detail_json(r: &NetworkEntry) -> Value {
     obj.insert("id".into(), json!(r.id));
     obj.insert("source".into(), json!(r.source.as_str()));
     obj.insert("origin".into(), json!(r.origin));
+    obj.insert("answer".into(), json!(r.answer));
+    obj.insert("answeredBy".into(), json!(r.answered_by));
     obj.insert("kind".into(), json!(r.kind));
     obj.insert("owner".into(), json!(r.owner));
     obj.insert("pagePath".into(), json!(r.page_path));
@@ -3059,6 +3076,8 @@ mod tests {
             seq: 1,
             source: NetworkSource::Logic,
             origin: "network".into(),
+            answer: None,
+            answered_by: None,
             kind: "fetch".into(),
             owner: Some("app.demo".into()),
             page_path: None,
@@ -3667,6 +3686,22 @@ mod tests {
         });
         assert!(hub.get_request("n-1").is_none());
         assert!(hub.get_request("v-1").is_none());
+    }
+
+    #[test]
+    fn scenario_requests_remain_mocked_and_can_be_scoped_to_a_run() {
+        let hub = InspectorHub::new_for_test();
+        for id in 1..=2 {
+            hub.ingest_network_event(end_event(id, json!({"origin":"mock","answer":"scenario","answeredBy":"rule 1 (Home)","time":1000+id})));
+        }
+        let filter = NetFilter {
+            query: "since:1002 answer:scenario is:mock".into(),
+            ..Default::default()
+        };
+        let data = hub.build_view_data(&filter, &LogFilter::default(), Some("n-2"));
+        assert_eq!(data["network"]["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(data["network"]["selected"]["answeredBy"], "rule 1 (Home)");
+        assert_eq!(data["network"]["selected"]["canReplay"], false);
     }
 
     #[test]

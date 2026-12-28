@@ -52,7 +52,7 @@ async function inspector(tab, mock) {
     asked.push([name, params]);
     return { ok: true };
   };
-  const names = ['setTab', 'clearActive', 'selectMock', 'useScenario', 'clearScenario', 'resetMocks',
+  const names = ['setNetFilter', 'setTab', 'clearActive', 'selectMock', 'useScenario', 'clearScenario', 'resetMocks',
     'reloadMockApp', 'openScenarioEntry', 'setMockRestart', 'dismissMockError', 'copyText'];
   const screen = await render(page, {
     data: { tab, mock },
@@ -235,5 +235,17 @@ test('preview is local, a static scenario stays active and only a stateful one r
   assert.deepEqual(stateful.asked, [
     ['openScenarioEntry', { name: 'wifi:b', page: 'map' }],
     ['useScenario', { name: 'wifi:b' }],
+  ]);
+});
+
+test('network includes fallback requests since activation, scoped to the app', async () => {
+  const { screen, button, asked } = await mockTab({
+    scenario: { label: 'wifi:b', appid: 'shop', installedMs: 987, rules: [] },
+  });
+  screen.click(button('Network since scenario activation'));
+  await screen.settle();
+  assert.deepEqual(asked, [
+    ['setNetFilter', { reset: true, query: 'since:987 owner:shop' }],
+    ['setTab', { tab: 'network' }],
   ]);
 });

@@ -482,6 +482,7 @@ fn scenario_view(status: &Value) -> Value {
     json!({
         "label": scenario["label"],
         "appid": scenario["appid"],
+        "installedMs": scenario["installedMs"],
         "rules": list(&scenario["rules"]).collect::<Vec<_>>(),
         "suspended": status["suspended"],
     })

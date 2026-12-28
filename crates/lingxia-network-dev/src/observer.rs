@@ -117,6 +117,10 @@ pub(crate) fn emit_mocked(
     let mut ev = json!({
         "type": "end",
         "origin": "mock",
+        "answeredBy": call.answered_by(),
+        "answer": if call.mock.is_some() { "handler" } else if call.unhandled { "unhandled" }
+            else if call.route.as_ref().is_some_and(|r| r.rule.is_some()) { "scenario" }
+            else { "route" },
         "id": id,
         "owner": call.appid,
         "kind": call.kind,

@@ -43,6 +43,7 @@ type MockSession = {
   functions: MockFunctions | null;
   scenario: {
     label: string;
+    installedMs?: number;
     appid: string | null;
     rules: { index: number; target: string; hits?: number; installed?: boolean }[];
     suspended: boolean;
@@ -73,6 +74,8 @@ export type MockData = {
 export type MockActions = {
   selectMock: (p: { mode: 'all' | 'none'; target?: string }) => Promise<unknown>;
   useScenario: (p: { name: string }) => Promise<unknown>;
+  setNetFilter: (p: { reset: boolean; query: string }) => Promise<unknown>;
+  setTab: (p: { tab: string }) => Promise<unknown>;
   reloadMockApp: () => Promise<unknown>;
   openScenarioEntry: (p: { name: string; page: string }) => Promise<unknown>;
   clearScenario: () => Promise<unknown>;
@@ -488,6 +491,19 @@ function ActiveScenario({
                   : `Rules matched: ${matched} of ${active.rules.length}`}
           </text>
         </view>
+        {!!active.installedMs && (
+          <button
+            aria-label="Network since scenario activation"
+            onClick={() => {
+              const owner = active.appid ? ` owner:${active.appid}` : '';
+              void actions.setNetFilter({ reset: true, query: `since:${active.installedMs}${owner}` });
+              void actions.setTab({ tab: 'network' });
+            }}
+            className="px-2 py-1 rounded hover:bg-neutral-soft shrink-0"
+          >
+            <text className="text-xs font-medium text-accent">Network</text>
+          </button>
+        )}
         <button
           aria-expanded={expanded.value}
           onClick={() => expanded.set(!expanded.value)}
