@@ -399,12 +399,23 @@ impl UpdateManager {
 
         let archive_path = PathBuf::from(&downloaded.zip_path);
         if !archive_path.exists() {
-            metadata::downloaded_remove(lxappid, release_type)?;
+            metadata::downloaded_remove_if_current(&downloaded)?;
             return Ok(());
         }
 
-        let previous_path =
-            metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
+        // A host upgrade may have installed a newer bundled home since staging.
+        let installed = metadata::get(lxappid, release_type)?;
+        if let Some(current) = &installed
+            && !downloaded.version.should_replace(
+                release_type,
+                downloaded.checksum_sha256.as_deref(),
+                &current.version,
+                current.checksum_sha256.as_deref(),
+            )
+        {
+            return metadata::downloaded_remove_if_current(&downloaded);
+        }
+        let previous_path = installed.map(|rec| PathBuf::from(rec.install_path));
 
         let version = downloaded.version.to_version_string();
         let (install_path, _cleanup_protection) = match Self::install_archive_to_dir(
@@ -419,7 +430,7 @@ impl UpdateManager {
                 // A corrupt or unreadable download must not stick: the next
                 // open should fetch a fresh archive instead of failing on
                 // the same bytes forever.
-                let _ = metadata::downloaded_remove(lxappid, release_type);
+                let _ = metadata::downloaded_remove_if_current(&downloaded);
                 return Err(error);
             }
         };
@@ -433,7 +444,7 @@ impl UpdateManager {
                 )
                 .with_appid(lxappid);
             }
-            let _ = metadata::downloaded_remove(lxappid, release_type);
+            let _ = metadata::downloaded_remove_if_current(&downloaded);
             return Err(e);
         }
 
@@ -466,7 +477,7 @@ impl UpdateManager {
             let _ = fs::remove_dir_all(&prev);
         }
 
-        let _ = metadata::downloaded_remove(lxappid, release_type);
+        let _ = metadata::downloaded_remove_if_current(&downloaded);
         if release_type == Channel::Release {
             lxapp_runtime::forget_builtin_bundle_source(lxappid);
         }

@@ -210,7 +210,7 @@ pub(crate) fn touch_last_open(
 
 // Downloaded updates API
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(crate) struct PendingUpdateRecord {
     pub lxappid: String,
     pub release_type: Channel,
@@ -247,25 +247,17 @@ pub(crate) fn downloaded_remove(
     lxappid: &str,
     release_type: Channel,
 ) -> Result<(), lingxia_error::Error> {
-    // Fetch record for archive path
-    let record = downloaded_get(lxappid, release_type)?;
-
-    // Best-effort delete archive file
-    if let Some(rec) = record {
-        let archive_path = std::path::PathBuf::from(&rec.zip_path);
-        if archive_path.exists()
-            && let Err(e) = std::fs::remove_file(&archive_path)
-        {
-            crate::warn!(
-                "Failed to remove archive file at {}: {}. Disk space may be wasted.",
-                archive_path.display(),
-                e
-            );
-        }
+    if let Some(record) = downloaded_get(lxappid, release_type)? {
+        downloaded_remove_if_current(&record)?;
     }
+    Ok(())
+}
 
-    // Remove metadata entry
-    let key = key_for(lxappid, release_type);
+/// A newer download may have taken this slot while the old one was unpacked.
+pub(crate) fn downloaded_remove_if_current(
+    record: &PendingUpdateRecord,
+) -> Result<(), lingxia_error::Error> {
+    let key = key_for(&record.lxappid, record.release_type);
     let db = database()?;
     let txn = db
         .begin_write()
@@ -274,12 +266,31 @@ pub(crate) fn downloaded_remove(
         let mut table = txn
             .open_table(DOWNLOADED_TABLE)
             .map_err(|e| metadata_error("open downloaded table", e))?;
+        let Some(value) = table
+            .get(key.as_str())
+            .map_err(|e| metadata_error("read downloaded record", e))?
+        else {
+            return Ok(());
+        };
+        if &serde_json::from_slice::<PendingUpdateRecord>(value.value())? != record {
+            return Ok(());
+        }
+        drop(value);
         table
             .remove(key.as_str())
             .map_err(|e| metadata_error("delete downloaded record", e))?;
     }
     txn.commit()
         .map_err(|e| metadata_error("commit downloaded delete", e))?;
+    if let Err(e) = fs::remove_file(&record.zip_path)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        crate::warn!(
+            "Failed to remove archive file at {}: {}",
+            record.zip_path,
+            e
+        );
+    }
     Ok(())
 }
 

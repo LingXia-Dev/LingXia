@@ -36,13 +36,17 @@ impl Fixture {
     }
 
     fn install_channel(&self, channel: Channel) -> PathBuf {
+        self.install_version(channel, "1.0.0")
+    }
+
+    fn install_version(&self, channel: Channel, version: &str) -> PathBuf {
         let path = self.root.path().join(format!("installed-{channel}"));
         fs::create_dir_all(&path).unwrap();
         fs::write(
             path.join("lxapp.json"),
             serde_json::json!({
                 "appId": self.appid,
-                "version": "1.0.0",
+                "version": version,
                 "logic": false,
                 "pages": [{"name": "home", "path": "pages/home/index"}]
             })
@@ -52,7 +56,7 @@ impl Fixture {
         metadata::upsert(&metadata::LxAppRecord::new(
             &self.appid,
             channel,
-            lingxia_update::SemanticVersion::from_version(&Version::parse("1.0.0").unwrap()),
+            lingxia_update::SemanticVersion::from_version(&Version::parse(version).unwrap()),
             lxapp_fingermark(&self.appid, channel),
             path.display().to_string(),
             0,
@@ -407,4 +411,40 @@ fn a_pending_update_needing_an_extension_this_host_lacks_keeps_the_previous_inst
         .unwrap();
     assert_eq!(app.current_version(), "1.1.0");
     accepted.manager.retire_lxapp(&accepted.appid).unwrap();
+}
+
+#[test]
+fn a_host_upgrade_supersedes_the_previous_pending_home() {
+    let _host = crate::headless_views();
+    let f = Fixture::new();
+    f.stage_update(Some(serde_json::json!({
+        "appId": f.appid, "version": "1.1.0", "logic": false,
+        "pages": [{"name": "home", "path": "pages/home/index"}]
+    })));
+    let installed = f.install_version(f.channel, "2.0.0");
+    for _ in 0..2 {
+        let app = f.manager.ensure_lxapp(f.appid.clone(), f.channel).unwrap();
+        assert_eq!(app.lxapp_dir, installed);
+        assert_eq!(app.current_version(), "2.0.0");
+        f.assert_download_discarded();
+        f.manager.retire_lxapp(&f.appid).unwrap();
+    }
+}
+
+#[test]
+fn cleaning_a_stale_download_preserves_its_replacement() {
+    let f = Fixture::new();
+    f.stage_update(None);
+    let old = metadata::downloaded_get(&f.appid, f.channel)
+        .unwrap()
+        .unwrap();
+    let path = f.root.path().join("update.lxapp");
+    metadata::downloaded_upsert(&f.appid, f.channel, "2.1.0", &path, None).unwrap();
+    metadata::downloaded_remove_if_current(&old).unwrap();
+    let new = metadata::downloaded_get(&f.appid, f.channel)
+        .unwrap()
+        .unwrap();
+    assert_eq!(new.version.to_version_string(), "2.1.0");
+    assert!(path.exists());
+    metadata::downloaded_remove_if_current(&new).unwrap();
 }
