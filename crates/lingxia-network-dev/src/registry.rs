@@ -239,19 +239,15 @@ impl UrlMatcher {
             (Self::Regex { .. }, Self::Regex { .. }) => true,
             (Self::Regex { source, regex, .. }, glob @ Self::Glob { pattern, query, .. })
             | (glob @ Self::Glob { pattern, query, .. }, Self::Regex { source, regex, .. }) => {
-                let own = pattern.strip_prefix("**").unwrap_or(pattern);
-                // Without a `*` its samples are all there is, up to the query.
-                let found = |url: &String| {
-                    let base = url.split('?').next().unwrap_or(url);
-                    regex.is_match(url) || glob.is_match(base) && regex.is_match(base)
-                };
-                own.is_empty()
-                    || own.contains('*')
+                // A regex searches the whole URL. An arbitrary prefix or query can
+                // contain its match even when every representative URL misses it.
+                !query
+                    || pattern.contains('*')
                     || source.contains('#')
-                    || pattern.starts_with("**") && source.contains(['^', ':'])
-                    // It looks for a query, and any may be there.
-                    || !query && (source.contains(['=', '&']) || source.contains("\\?"))
-                    || glob.samples().iter().any(found)
+                    || glob.samples().iter().any(|url| {
+                        let base = url.split('?').next().unwrap_or(url);
+                        regex.is_match(url) || glob.is_match(base) && regex.is_match(base)
+                    })
             }
         }
     }
@@ -2443,17 +2439,19 @@ mod tests {
     fn a_regex_meets_a_glob_it_may_find_something_in() {
         for (regex, glob, expected) in [
             (r"^https://h/v[12]/items$", "https://i/token?grant=1", false),
-            (r"^https://h/v[12]/items$", "https://i/token", false),
+            (r"^https://h/v[12]/items$", "https://i/token", true),
             (r"^https://h/v[12]/items$", "https://h/v1/items", true),
             (r"^https://h/v[12]/items$", "**/v1/items", true),
             (r"/items$", "**/v1/items", true),
-            (r"/items$", "**/users", false),
+            (r"/items$", "**/users", true),
             (r"/items\?page=", "**/v1/items", true),
             (r"/items#top", "https://h/items?", true),
             // A bare `?` is the URL without one as well.
             (r"^https://h/items$", "https://h/items?", true),
             (r"^https://h/items$", "https://h/items?page=1", false),
             (r"/items", "https://h/*", true),
+            (r"private", "**/orders", true),
+            (r"private", "https://h/orders", true),
         ] {
             let (one, other) = (
                 UrlMatcher::regex(regex, "").unwrap(),

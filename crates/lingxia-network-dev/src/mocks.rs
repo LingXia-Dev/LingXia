@@ -1078,6 +1078,35 @@ mod tests {
     }
 
     #[test]
+    fn a_regex_can_match_the_prefix_of_a_mocked_write() {
+        let mut mocks = Mocks::new();
+        mocks
+            .load(
+                "app",
+                "({})",
+                &keys(&["POST **/orders"]),
+                Some(&json!({"mock":"all"})),
+            )
+            .unwrap();
+        mocks
+            .select(MockOwner::Dev, MockMode::None, keys(&["POST /private/"]))
+            .unwrap();
+        assert_eq!(
+            mocks
+                .decide("app", "POST", "https://api.test/private/orders")
+                .0,
+            MockDecision::Real
+        );
+        assert!(matches!(
+            mocks
+                .decide("app", "POST", "https://api.test/public/orders")
+                .0,
+            MockDecision::Mock { .. }
+        ));
+        assert_eq!(mocks.status()["apps"][0]["keys"][0]["selected"], "mixed");
+    }
+
+    #[test]
     fn a_target_that_takes_part_of_a_key_leaves_it_mixed() {
         for (key, layers, expected) in [
             // Each of `{a,b}` counts, and two targets can take them all.
@@ -1103,7 +1132,7 @@ mod tests {
             (
                 "GET **/orders",
                 vec![(MockMode::None, "GET /private/")],
-                "mock",
+                "mixed",
             ),
             (
                 "GET **/orders",
