@@ -75,7 +75,8 @@ fn parse_entries(fields: &Map<String, Value>) -> Result<Option<Vec<Entry>>, Stri
     for (index, entry) in entries.iter().enumerate() {
         if entry.label.trim().is_empty()
             || !valid_variant_name(&entry.page)
-            || entry.page.starts_with('.')
+            || entry.page.starts_with('-')
+            || entry.page.contains('.')
         {
             return Err(format!("entries[{index}] needs a label and a page name"));
         }
@@ -1198,8 +1199,10 @@ mod tests {
         let parsed = parse_file(&value).unwrap();
         assert_eq!(parsed.entries.unwrap()[0].page, "network-map");
         assert!(parsed.variants[0].1.entries.as_ref().unwrap().is_empty());
-        value["entries"][0]["page"] = json!("https://example.com");
-        assert!(parse_file(&value).is_err());
+        for page in ["-cart", "cart.detail", "https://example.com"] {
+            value["entries"][0]["page"] = json!(page);
+            assert!(parse_file(&value).is_err());
+        }
     }
 
     fn file(value: Value) -> ScenarioFile {
