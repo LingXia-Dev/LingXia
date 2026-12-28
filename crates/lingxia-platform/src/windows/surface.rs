@@ -1980,7 +1980,6 @@ mod tests {
                 role: SurfaceRole::Float,
                 interaction: SurfaceInteraction::standard(),
                 chrome: WindowChrome::default(),
-                ephemeral_web_data: false,
                 browser_tab_id: None,
             },
             "",
@@ -2007,35 +2006,32 @@ mod tests {
     #[test]
     fn a_surface_web_view_is_not_named_by_its_address() {
         let address = "https://user:pw@id.example:8443/private?state=marker#secret";
-        for ephemeral_web_data in [true, false] {
-            let id = format!("web-view-name-{ephemeral_web_data}");
-            present_surface(
-                SurfaceRequest {
-                    id: id.clone(),
-                    app_id: "mail".to_string(),
-                    owner_session_id: 1,
-                    content: SurfaceContent::Url {
-                        url: address.to_string(),
-                    },
-                    kind: SurfaceKind::Overlay,
-                    width: f64::NAN,
-                    height: f64::NAN,
-                    width_ratio: f64::NAN,
-                    height_ratio: f64::NAN,
-                    position: SurfacePosition::Center,
-                    role: SurfaceRole::Float,
-                    interaction: SurfaceInteraction::standard(),
-                    chrome: WindowChrome::default(),
-                    ephemeral_web_data,
-                    browser_tab_id: None,
+        let id = "web-view-name";
+        present_surface(
+            SurfaceRequest {
+                id: id.to_string(),
+                app_id: "mail".to_string(),
+                owner_session_id: 1,
+                content: SurfaceContent::Url {
+                    url: address.to_string(),
                 },
-                "",
-            )
-            .unwrap();
-            let shown = SURFACES.lock().unwrap().remove(&id).unwrap();
-            assert_eq!(shown.webtag, WebTag::new("mail", &id, Some(1)));
-            assert_eq!(shown.title, address);
-        }
+                kind: SurfaceKind::Overlay,
+                width: f64::NAN,
+                height: f64::NAN,
+                width_ratio: f64::NAN,
+                height_ratio: f64::NAN,
+                position: SurfacePosition::Center,
+                role: SurfaceRole::Float,
+                interaction: SurfaceInteraction::standard(),
+                chrome: WindowChrome::default(),
+                browser_tab_id: None,
+            },
+            "",
+        )
+        .unwrap();
+        let shown = SURFACES.lock().unwrap().remove(id).unwrap();
+        assert_eq!(shown.webtag, WebTag::new("mail", id, Some(1)));
+        assert_eq!(shown.title, address);
     }
 
     use super::{

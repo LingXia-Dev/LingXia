@@ -213,7 +213,6 @@ extension LxApp {
         close_button: Bool,
         dismiss_on_outside: Bool,
         modal: Bool,
-        ephemeral_web_data: Bool,
         browser_tab_id: RustStr,
         chrome: Int32
     ) -> Bool {
@@ -255,7 +254,6 @@ extension LxApp {
                 closeButton: close_button,
                 dismissOnOutside: dismiss_on_outside,
                 modal: modal,
-                ephemeralWebData: ephemeral_web_data,
                 browserTabId: browserTabId,
                 chrome: chrome
             )

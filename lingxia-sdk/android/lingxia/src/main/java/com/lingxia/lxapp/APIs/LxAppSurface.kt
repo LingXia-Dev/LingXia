@@ -125,7 +125,6 @@ internal object LxAppSurface {
         val closeButton: Boolean,
         val dismissOnOutside: Boolean,
         val modal: Boolean,
-        val ephemeralWebData: Boolean,
         val browserTabId: String? = null
     ) {
         /** What the surface shows, as log context. */
@@ -164,8 +163,7 @@ internal object LxAppSurface {
         role: Int,
         closeButton: Boolean,
         dismissOnOutside: Boolean,
-        modal: Boolean,
-        ephemeralWebData: Boolean
+        modal: Boolean
     ): Boolean {
         if (id.isBlank() || appId.isBlank() || ownerSessionId <= 0L) return false
         if (kind != KIND_POPUP && kind != KIND_WINDOW) return false
@@ -196,8 +194,7 @@ internal object LxAppSurface {
             role = role,
             closeButton = closeButton,
             dismissOnOutside = dismissOnOutside,
-            modal = modal,
-            ephemeralWebData = ephemeralWebData
+            modal = modal
         )
         synchronized(stateLock) {
             pendingRequests[request.id] = request
@@ -212,8 +209,7 @@ internal object LxAppSurface {
                 val tabId = NativeApi.openStandaloneBrowserTab(
                     request.appId,
                     request.ownerSessionId,
-                    request.url,
-                    request.ephemeralWebData
+                    request.url
                 )
                 if (tabId.isNullOrBlank()) {
                     mount(
@@ -222,8 +218,7 @@ internal object LxAppSurface {
                         createExternalWebView(
                             activity,
                             request.id,
-                            request.url,
-                            request.ephemeralWebData
+                            request.url
                         )
                     )
                 } else {
@@ -988,21 +983,10 @@ internal object LxAppSurface {
     private fun createExternalWebView(
         activity: Activity,
         surfaceId: String,
-        url: String,
-        ephemeralWebData: Boolean
+        url: String
     ): android.webkit.WebView {
-        val webView = object : android.webkit.WebView(activity) {
-            var deleteStore: (() -> Unit)? = null
-
-            override fun destroy() {
-                super.destroy()
-                deleteStore?.invoke()
-                deleteStore = null
-            }
-        }
-        val module = WebViews.module()
-        if (ephemeralWebData) webView.deleteStore = module?.giveOwnStore(webView)
-        module?.reportPersonActs(webView) { NativeApi.urlSurfacePersonActed(surfaceId, false) }
+        val webView = android.webkit.WebView(activity)
+        WebViews.module()?.reportPersonActs(webView) { NativeApi.urlSurfacePersonActed(surfaceId, false) }
         webView.apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true

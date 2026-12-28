@@ -561,7 +561,6 @@ final class BrowserTabCoordinator: NSObject {
         surfaceId: String,
         url: String,
         adoptedBrowserTabId: String? = nil,
-        ephemeralWebData: Bool,
         onCloseTab: @escaping (String) -> Void,
         onCloseAside: @escaping () -> Void
     ) -> (browser: DockedBrowser, isNew: Bool)? {
@@ -569,8 +568,7 @@ final class BrowserTabCoordinator: NSObject {
             if existing.addOrFocusTab(
                 surfaceId: surfaceId,
                 url: url,
-                adoptedBrowserTabId: adoptedBrowserTabId,
-                ephemeralWebData: ephemeralWebData) {
+                adoptedBrowserTabId: adoptedBrowserTabId) {
                 return (existing, false)
             }
             // Stale panel reference (e.g. torn down without clearing): drop it
@@ -588,7 +586,6 @@ final class BrowserTabCoordinator: NSObject {
             surfaceId: surfaceId,
             url: url,
             adoptedBrowserTabId: adoptedBrowserTabId,
-            ephemeralWebData: ephemeralWebData,
             onCloseTab: onCloseTab,
             onCloseAside: onCloseAside
         ) else { return nil }

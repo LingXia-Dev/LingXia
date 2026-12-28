@@ -395,8 +395,7 @@ class NativeBridge {
 	      role: string,
 	      closeButton: string,
 	      dismissOnOutside: string,
-	      modal: string,
-	      ephemeralWebData: string
+	      modal: string
 	    ): boolean => {
 	      return LxAppSurface.present(
 	        id,
@@ -415,8 +414,7 @@ class NativeBridge {
 	        role,
 	        closeButton,
 	        dismissOnOutside,
-	        modal,
-	        ephemeralWebData
+	        modal
 	      );
 	    });
 

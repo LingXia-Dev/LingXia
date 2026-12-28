@@ -267,7 +267,7 @@ declare module 'liblingxia.so' {
   export function browserSystemPagesEnabled(): boolean;
   /** Browser chrome only: open a browser system page with a JSON object query, or '' for none. */
   export function openBrowserSystemPage(page: string, queryJson: string): boolean;
-  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string, ephemeralWebData: boolean): string | null;
+  export function openStandaloneBrowserTab(appid: string, sessionId: number, url: string): string | null;
 
   /**
    * Open a tab in the shared browser's API-managed compact aside group.

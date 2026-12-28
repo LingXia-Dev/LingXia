@@ -378,8 +378,7 @@ internal object NativeApi {
     external fun openStandaloneBrowserTab(
         appId: String,
         sessionId: Long,
-        url: String,
-        ephemeralWebData: Boolean
+        url: String
     ): String?
 
     /**

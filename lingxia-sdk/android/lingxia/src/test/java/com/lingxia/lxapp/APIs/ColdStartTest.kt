@@ -113,7 +113,7 @@ class ColdStartTest {
             id = "web", appId = "home", ownerSessionId = 1L, content = 1, webtag = "",
             pageInstanceId = "", url = "https://example.org/", kind = 1, width = Double.NaN,
             height = Double.NaN, widthRatio = 1.0, heightRatio = 0.9, position = 1, role = 2,
-            closeButton = true, dismissOnOutside = false, modal = true, ephemeralWebData = false
+            closeButton = true, dismissOnOutside = false, modal = true
         ))
     }
 }

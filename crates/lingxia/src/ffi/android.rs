@@ -1699,7 +1699,6 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
     appid: JString<'a>,
     session_id: jlong,
     url: JString<'a>,
-    ephemeral_web_data: jboolean,
 ) -> JString<'a> {
     env.with_env(|env| -> Result<JString, jni::errors::Error> {
         let appid = match appid.try_to_string(env) {
@@ -1713,19 +1712,14 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
         if session_id <= 0 {
             return Ok(JString::null());
         }
-        let tab_id = match crate::browser::open_standalone_for_app(
-            &appid,
-            session_id as u64,
-            &url,
-            None,
-            ephemeral_web_data,
-        ) {
-            Ok(tab_id) => tab_id,
-            Err(error) => {
-                error!("[Android] openStandaloneBrowserTab failed: {}", error);
-                return Ok(JString::null());
-            }
-        };
+        let tab_id =
+            match crate::browser::open_standalone_for_app(&appid, session_id as u64, &url, None) {
+                Ok(tab_id) => tab_id,
+                Err(error) => {
+                    error!("[Android] openStandaloneBrowserTab failed: {}", error);
+                    return Ok(JString::null());
+                }
+            };
         env.new_string(tab_id).or_else(|_| Ok(JString::null()))
     })
     .resolve::<ThrowRuntimeExAndDefault>()

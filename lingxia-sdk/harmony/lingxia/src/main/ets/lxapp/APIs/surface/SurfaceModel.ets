@@ -36,8 +36,6 @@ export interface SurfaceLayoutConfig {
   position: SurfacePosition;
   measure: (width: number, height: number) => SurfaceDimensions;
   frame: SurfaceDimensions;
-  // Ephemeral URL surfaces share ArkWeb’s incognito store.
-  ephemeralWebData: boolean;
   browserTabId: string;
   // A child of the side panel, which places and shows it.
   inAside: boolean;

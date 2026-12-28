@@ -476,10 +476,10 @@ The slot APIs also accept `lxapp` and `browser` as names of the side panel.
 
 Each tab has one menu, reached by its "···" button (space always reserved;
 shown on hover, always on a one-child header) and by right-click. In order:
-the content's identity header; **Open in Main Area** (§3.1; absent on
-ephemeral tabs); the content's own section (a URL tab's page
-actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
-**Close**. Collapse and maximize are strip controls and stay out of the menu.
+the content's identity header; **Open in Main Area** (§3.1);
+the content's own section (a URL tab's page actions — bookmark, pin, copy link,
+open externally; an lxapp's More actions); **Close**. Collapse and maximize
+are strip controls and stay out of the menu.
 
 ### 5.4 Collapse, overlay and maximize
 

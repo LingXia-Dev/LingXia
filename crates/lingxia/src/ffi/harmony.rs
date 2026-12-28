@@ -480,23 +480,11 @@ pub fn open_browser_system_page(page: String, query_json: String) -> bool {
 }
 
 #[napi]
-pub fn open_standalone_browser_tab(
-    appid: String,
-    session_id: i64,
-    url: String,
-    ephemeral_web_data: bool,
-) -> Option<String> {
+pub fn open_standalone_browser_tab(appid: String, session_id: i64, url: String) -> Option<String> {
     if session_id <= 0 {
         return None;
     }
-    crate::browser::open_standalone_for_app(
-        &appid,
-        session_id as u64,
-        &url,
-        None,
-        ephemeral_web_data,
-    )
-    .ok()
+    crate::browser::open_standalone_for_app(&appid, session_id as u64, &url, None).ok()
 }
 
 /// Open an aside tab in the shared in-app browser: self chrome minus the
