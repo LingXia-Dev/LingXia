@@ -55,9 +55,10 @@ pub(crate) struct LaunchGate {
 struct GateState {
     /// The number of the last request.
     last: u64,
-    /// Requests up to this one open nothing any more: a newer one was answered, or the lxapp
-    /// closed.
+    /// Answers still pending up to this number are stale.
     settled: u64,
+    /// Only a newer local page displaces a page already granted.
+    last_page: u64,
     /// The open that waits, until it has its answer or gives up.
     waits: Option<u64>,
     answer: Option<Answer>,
@@ -106,6 +107,14 @@ impl LaunchGate {
         self.lock().unanswered.remove(&number);
     }
 
+    pub(crate) fn settled(&self) -> u64 {
+        self.lock().settled
+    }
+
+    pub(crate) fn last_page(&self) -> u64 {
+        self.lock().last_page
+    }
+
     /// The next request, whose open waits for the answer.
     pub(crate) fn begin(&self) -> u64 {
         let mut state = self.lock();
@@ -121,6 +130,7 @@ impl LaunchGate {
         *state = GateState {
             last: state.last,
             settled: state.settled,
+            last_page: state.last_page,
             ..Default::default()
         };
         self.decided.notify_all();
@@ -147,7 +157,8 @@ impl LaunchGate {
         state.unanswered.remove(&number);
         let overtaken = number <= state.settled;
         // Another lxapp or a URL is followed once the start page shows.
-        let first = !overtaken && (answer.is_page() || !matches!(answer, Answer::Target(_)));
+        let local = answer.is_page();
+        let first = !overtaken && (local || !matches!(answer, Answer::Target(_)));
         let waited = state.waits == Some(number);
         if waited {
             state.waits = None;
@@ -163,6 +174,9 @@ impl LaunchGate {
         }
         if decides {
             state.settled = number;
+            if local || matches!(answer, Answer::Asked) {
+                state.last_page = number;
+            }
         }
         if waited && first {
             Taken::Yes
@@ -236,6 +250,7 @@ impl LaunchGate {
 /// params already; the host reports the bare path.
 #[derive(Debug)]
 pub(crate) struct FirstPage {
+    pub(crate) number: u64,
     pub(crate) path: String,
     pub(crate) query: String,
     /// It was asked for or picked, rather than the page the lxapp starts at anyway.
@@ -258,27 +273,29 @@ impl LxApp {
     }
 
     /// The first page, which Logic may choose; `opens` is the path and query of the open. `asks`
-    /// says the open asks for something, `names_page` that it names a page, and `waits` that Logic
-    /// was told of it.
+    /// says the open asks for something, `names_page` that it names a page, and `request` is the
+    /// number sent to Logic, if any.
     pub(crate) fn await_first_page(
         &self,
         opens: (String, String),
         asks: bool,
         names_page: bool,
-        waits: bool,
+        request: Option<u64>,
     ) -> FirstPage {
+        let number = request.unwrap_or_else(|| self.launch_gate.settled());
         let first = |(path, query), chosen| FirstPage {
+            number,
             path,
             query,
             chosen,
         };
         let page_of = |target: String| self.target_page(&target).ok();
-        let answer = match waits {
+        let answer = match request {
             // Logic that has yet to run lxapp.ts may still have an `onOpen`: what is asked waits.
-            true => self.launch_gate.wait(Instant::now() + DECISION_BUDGET, || {
+            Some(_) => self.launch_gate.wait(Instant::now() + DECISION_BUDGET, || {
                 asks && self.has_on_open() != Some(false)
             }),
-            false => Some(Answer::Asked),
+            None => Some(Answer::Asked),
         };
         if answer.is_none() {
             crate::warn!(
@@ -405,6 +422,23 @@ mod tests {
         assert_eq!(gate.start_page(), None);
         gate.launched(Some("picked".into()));
         assert_eq!(gate.late_start_page(), Some("picked".into()));
+    }
+
+    #[test]
+    fn only_a_local_page_displaces_a_page_already_granted() {
+        let gate = LaunchGate::default();
+        let granted = gate.number();
+        gate.record(granted, &page("home"), true);
+        for answer in [
+            Answer::Handled,
+            Answer::Target(r#"{"url":"https://example.com"}"#.into()),
+            Answer::Target(r#"{"app":"other","page":"home"}"#.into()),
+        ] {
+            let pending = gate.number();
+            gate.record(gate.number(), &answer, true);
+            assert_eq!(gate.record(pending, &Answer::Asked, true), Taken::Overtaken);
+            assert_eq!(gate.last_page(), granted);
+        }
     }
 
     #[test]

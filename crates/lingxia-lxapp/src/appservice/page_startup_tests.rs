@@ -567,12 +567,45 @@ fn stack_paths(app: &LxApp) -> Vec<String> {
 }
 
 #[test]
+fn page_startup_a_late_first_page_does_not_pop_a_newer_one() {
+    let f = Fixture::with_hooks();
+    f.load_home();
+    f.app.set_status(LxAppSessionStatus::Opened);
+    f.app.open_shown.store(true, Ordering::SeqCst);
+    let gate = &f.app.launch_gate;
+    let earlier = gate.begin();
+    gate.record(earlier, &Answer::Asked, true);
+    let later = gate.number();
+    gate.record(later, &Answer::Asked, true);
+    // A newer link was answered before the opening thread woke.
+    let first = f
+        .app
+        .await_first_page((PATH.into(), String::new()), true, true, Some(earlier));
+    assert_eq!(first.number, earlier);
+    gate.record(gate.number(), &Answer::Handled, true);
+
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        f.app.go_when_open(OTHER, false, later).await.unwrap();
+        f.app
+            .go_when_open(&first.url(), false, first.number)
+            .await
+            .unwrap();
+    });
+    assert_eq!(stack_paths(&f.app), [PATH, OTHER]);
+    assert_eq!(f.app.platform.calls_to("navigate").len(), 1);
+}
+
+#[test]
 fn page_startup_first_open_follows_the_presented_page_over_a_filled_stack() {
     let f = Fixture::with_hooks();
     f.app.set_status(LxAppSessionStatus::Opening);
     let first = f
         .app
-        .await_first_page((OTHER.into(), "id=asked".into()), true, true, false);
+        .await_first_page((OTHER.into(), "id=asked".into()), true, true, None);
     f.app.get_or_create_page(&first.url());
     f.app.state.lock().unwrap().presents = Some(first);
     f.load_home();
@@ -592,7 +625,7 @@ fn first_open_at_home_under(home_below: bool) -> Fixture {
     other.complete_test_document_load();
     let first = f
         .app
-        .await_first_page((PATH.into(), String::new()), false, false, false);
+        .await_first_page((PATH.into(), String::new()), false, false, None);
     assert!(!first.chosen);
     f.app.get_or_create_page(&first.url());
     f.app.state.lock().unwrap().presents = Some(first);

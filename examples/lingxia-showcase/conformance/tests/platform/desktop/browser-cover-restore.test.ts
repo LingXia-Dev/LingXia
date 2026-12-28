@@ -235,23 +235,21 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     expect(await app.logic.eval(() => (globalThis as SpoofGlobals).__staticSettingsSpoofCalls)).toBe(0);
     await restoreShowcaseSidebarActions(app);
 
-    // A second click brings back the same session rather than starting another.
-    await openHostSettings(t, app, platform);
-    const again = await waitForBrowserSystemPage(t, app, 'settings', 'static Settings destination to reopen');
-    expect(again.sessionId).toBe(settings.sessionId);
-
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }, appId) => {
       await lx.control.workspace.open({ app: appId, page: 'downloads' }, { placement: 'main' }).opened;
     }, BROWSER_APP_ID);
     const downloads = await waitForBrowserSystemPage(t, app, 'downloads', 'Downloads page to open');
     expect(downloads.sessionId).toBe(settings.sessionId);
-    // Let the downloads page finish presenting before tearing down the browser app,
-    // so closing does not race an in-flight native navigate.
     await eventually(
       async () => (await t.automation.lxapp(BROWSER_APP_ID).nav.current()).ready,
       (ready) => ready === true,
-      { describe: 'Downloads page to become ready before close' },
+      { describe: 'Downloads page to become ready' },
     );
+
+    // While Settings is still current the first click alone satisfies the second click's check.
+    await openHostSettings(t, app, platform);
+    const again = await waitForBrowserSystemPage(t, app, 'settings', 'static Settings destination to reopen');
+    expect(again.sessionId).toBe(settings.sessionId);
 
     await t.automation.lxapps.close({ app: BROWSER_APP_ID });
     await eventually(() => browserSystemApp(t), (state) => state === undefined, {

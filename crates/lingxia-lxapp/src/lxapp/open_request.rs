@@ -1,6 +1,6 @@
 //! What an open asks of an lxapp: `App.onOpen` hears it before the page it names opens.
 
-use super::launch::Answer;
+use super::launch::{Answer, Taken};
 use super::{LxApp, LxAppSessionStatus, PAGE_STACK_MAX, PageTarget};
 use crate::lifecycle::AppServiceEvent;
 use crate::page::NavigationType;
@@ -117,11 +117,13 @@ impl LxApp {
         for (number, ask) in asked {
             if !self.logic_enabled() || self.has_on_open() == Some(false) {
                 let page = ask.names_page();
-                self.launch_gate.record(number, &Answer::Asked, page);
+                if self.launch_gate.record(number, &Answer::Asked, page) == Taken::Overtaken {
+                    continue;
+                }
                 if page {
                     self.launch_gate.opens_asked();
                 }
-                self.open_asked(ask.url());
+                self.open_asked(ask.url(), number);
                 continue;
             }
             let mut wire = ask.to_wire(self);
@@ -136,7 +138,7 @@ impl LxApp {
     }
 
     /// Opens the page asked for, once the lxapp is in front.
-    pub(crate) fn open_asked(&self, url: Option<String>) {
+    pub(crate) fn open_asked(&self, url: Option<String>, number: u64) {
         let Some(url) = url else {
             if self.has_on_open() != Some(true) && crate::is_dev_session() {
                 crate::warn!(
@@ -148,7 +150,7 @@ impl LxApp {
         };
         let app = self.clone_arc();
         std::mem::drop(crate::executor::spawn(async move {
-            if let Err(error) = app.go_when_open(&url, false).await {
+            if let Err(error) = app.go_when_open(&url, false, number).await {
                 crate::error!("{url} did not open: {error}").with_appid(app.appid.clone());
             }
         }));
@@ -160,16 +162,22 @@ impl LxApp {
         &self,
         url: &str,
         reuse: bool,
+        number: u64,
     ) -> Result<(), lingxia_error::Error> {
         if !self.takes_pages().await {
             self.warn_closed_first(url);
             return Ok(());
         }
-        let key = format!("asked:{reuse}:{url}");
+        // A newer request for the same URL must not join one that will stand down.
+        let key = format!("asked:{number}:{reuse}:{url}");
         let Some(mut ticket) = self.nav_queue.admit_in_time(&key).await else {
             return Ok(());
         };
         ticket.turn().await;
+        // The tasks can reach the queue in reverse order, turning an old open into a Back.
+        if number < self.launch_gate.last_page() {
+            return Ok(());
+        }
         let _ = self.cancel_active_plugin_flow_for_host_nav()?;
         if reuse && self.reuse_page(url)? {
             return Ok(());

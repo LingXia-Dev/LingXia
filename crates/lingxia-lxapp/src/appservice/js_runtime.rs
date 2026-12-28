@@ -417,33 +417,39 @@ async fn take_answer(
 ) {
     let question = question_of(question);
     let page = question["asked"].as_str();
+    let local = answer.is_page();
     if let Answer::Target(target) = &answer
-        && answer.is_page()
+        && local
         && !names_page(ctx, lxapp, target, AppServiceEvent::OnOpen)
     {
         answer = Answer::Handled;
     }
     let decides = page.is_some() || answer != Answer::Asked;
-    let taken = match question["number"].as_u64() {
+    let number = question["number"].as_u64();
+    let taken = match number {
         Some(number) => lxapp.launch_gate.record(number, &answer, decides),
         None => Taken::Late,
     };
+    let number = number.unwrap_or_else(|| lxapp.launch_gate.settled());
     match (taken, answer) {
         (Taken::Yes, _) => return,
         (Taken::Late, Answer::Asked) if !question["request"].is_null() => {
             if page.is_some() {
                 lxapp.launch_gate.opens_asked();
             }
-            lxapp.open_asked(page.map(str::to_owned));
+            lxapp.open_asked(page.map(str::to_owned), number);
         }
         (Taken::Late, Answer::Target(target)) => {
-            lxapp.launch_gate.opens_asked();
-            follow(ctx, lxapp, &target, AppServiceEvent::OnOpen).await;
+            if local {
+                lxapp.launch_gate.opens_asked();
+            }
+            follow(ctx, lxapp, &target, AppServiceEvent::OnOpen, number).await;
         }
         _ => {}
     }
     if let Some(start) = lxapp.launch_gate.late_start_page() {
-        follow(ctx, lxapp, &start, AppServiceEvent::OnLaunch).await;
+        let settled = lxapp.launch_gate.settled();
+        follow(ctx, lxapp, &start, AppServiceEvent::OnLaunch, settled).await;
     }
 }
 
@@ -470,7 +476,13 @@ fn report_failure(ctx: &JSContext, hook: AppServiceEvent, error: &str) {
 
 /// Opens the target of `hook` over what shows. A page goes by the way of one asked for, which is
 /// not refused for the tabs or a full stack.
-async fn follow(ctx: &JSContext, lxapp: &Arc<LxApp>, target: &str, hook: AppServiceEvent) {
+async fn follow(
+    ctx: &JSContext,
+    lxapp: &Arc<LxApp>,
+    target: &str,
+    hook: AppServiceEvent,
+    number: u64,
+) {
     if Answer::Target(target.to_string()).is_page() {
         let Ok((path, query)) = lxapp.target_page(target) else {
             return;
@@ -480,7 +492,7 @@ async fn follow(ctx: &JSContext, lxapp: &Arc<LxApp>, target: &str, hook: AppServ
             false => format!("{path}?{query}"),
         };
         let reuse = question_of(&Some(target.to_string()))["reuse"] == true;
-        if let Err(error) = lxapp.go_when_open(&url, reuse).await {
+        if let Err(error) = lxapp.go_when_open(&url, reuse, number).await {
             report_failure(ctx, hook, &error.to_string());
         }
         return;

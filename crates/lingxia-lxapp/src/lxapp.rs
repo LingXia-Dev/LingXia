@@ -5881,12 +5881,13 @@ impl LxApp {
         let launched = self.logic_launched();
         let waits = self.logic_enabled()
             && (!launched || ask.is_some() && self.has_on_open() != Some(false));
-        if waits {
+        let request = waits.then(|| self.launch_gate.begin());
+        if let Some(number) = request {
             let mut wire = match &ask {
                 Some(ask) => ask.to_wire(self),
                 None => serde_json::json!({ "request": null, "asked": null }),
             };
-            wire["number"] = self.launch_gate.begin().into();
+            wire["number"] = number.into();
             let _ = self.page_to_present(&startup_options.path, None);
             let told = if launched {
                 self.appservice_notify(AppServiceEvent::OnOpen, Some(wire.to_string()))
@@ -5912,7 +5913,7 @@ impl LxApp {
             }
         }
         let opens = (startup_options.path.clone(), startup_options.query.clone());
-        let first = self.await_first_page(opens, ask.is_some(), names_page, waits);
+        let first = self.await_first_page(opens, ask.is_some(), names_page, request);
         startup_options.path = first.path.clone();
         startup_options.query = first.query.clone();
 
@@ -6897,6 +6898,7 @@ mod delayed_destroy_tests {
             {
                 let mut state = app.state.lock().unwrap();
                 state.presents = opened.then(|| launch::FirstPage {
+                    number: 0,
                     path: path.to_string(),
                     query: String::new(),
                     chosen: false,

@@ -400,7 +400,9 @@ impl LxApp {
                     self.launch_gate.opens_asked();
                 }
                 _ if already => {}
-                (Some(first), _) if first.chosen || filling => self.open_asked(Some(first.url())),
+                (Some(first), _) if first.chosen || filling => {
+                    self.open_asked(Some(first.url()), first.number)
+                }
                 (None, None) if host_named => {
                     self.ask_by_host(&raw_url);
                 }
