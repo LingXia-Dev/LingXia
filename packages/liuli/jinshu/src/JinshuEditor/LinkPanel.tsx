@@ -55,7 +55,7 @@ export function LinkPanel({ target, addressField, sections, allowedLxApps, hasTa
     <view className={e.link.base}>
       <input
         aria-label={jinshuText('@jinshu.editor.link.text')}
-        value={label.value}
+        bind={label}
         placeholder={jinshuText('@jinshu.editor.link.textPlaceholder')}
         onChange={text => typed({ label: text })}
         onPaste={event => pasteWords(event, label.value, text => typed({ label: text }))}
@@ -67,7 +67,7 @@ export function LinkPanel({ target, addressField, sections, allowedLxApps, hasTa
         aria-label={jinshuText('@jinshu.editor.link.address')}
         aria-invalid={problem !== null}
         aria-describedby={problem ? errorId : undefined}
-        value={address.value}
+        bind={address}
         placeholder={jinshuText('@jinshu.editor.link.addressPlaceholder')}
         autoCapitalize="none"
         enterKeyHint="done"

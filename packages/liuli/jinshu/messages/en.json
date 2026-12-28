@@ -1159,9 +1159,9 @@
     "defaultMessage": "This changed while it was being cut, so it was only copied.",
     "description": "Notice after Cut on selected blocks, when they were changed elsewhere before the clipboard had them. They stay in the document."
   },
-  "@jinshu.editor.pick.tooLong": {
-    "defaultMessage": "{clip, select, bar {Too long for the keyboard’s Copy and Cut. Use the buttons here.} other {Too much to copy at once, so nothing was removed. Select fewer blocks.}}",
-    "description": "Over the bar of selected blocks. bar: only the bar's own Cut and Copy may take them; other: after they could not."
+  "@jinshu.editor.pick.copyFailed": {
+    "defaultMessage": "The clipboard refused the copy. Nothing was removed.",
+    "description": "Shown when the clipboard refuses Copy or Cut."
   },
   "@jinshu.editor.pick.toolbar": {
     "defaultMessage": "Selected blocks",

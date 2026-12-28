@@ -370,7 +370,8 @@ function ControlledJinshuView({
   const list = useList();
   const reading = useElement();
   const findField = useEditor();
-  const finding = useLocal({ open: false, wasOpen: false, query: '', matchCase: false, regex: false, at: 0 });
+  const query = useLocal('');
+  const finding = useLocal({ open: false, wasOpen: false, matchCase: false, regex: false, at: 0 });
   // The toggle a match was found in, open until the nav goes elsewhere.
   const aim = useLocal<RowAim | null>(null);
   const foundIn = useLocal<{ readonly id: string; readonly seq: number } | null>(null);
@@ -381,7 +382,7 @@ function ControlledJinshuView({
     if (!canFind) return;
     finding.set({ ...finding.value, open: true, wasOpen: true });
     findField.focus();
-    findField.setSelection(0, finding.value.query.length);
+    findField.setSelection(0, query.value.length);
   };
   useKeyCommand('Mod+F', openFind, { enabled: canFind });
   useKeyCommand('Mod+G', () => stepFind(1), { enabled: canFind && finding.value.open });
@@ -523,20 +524,20 @@ function ControlledJinshuView({
     if (block && isInToggle(block, blockId)) foundIn.set({ id: blockId, seq: navSeq });
     travel(hit.blockId, () => landOnHit(doc, scope, hit, aim, drawn));
   };
-  const search = (over: { readonly query?: string; readonly matchCase?: boolean; readonly regex?: boolean }) => {
+  const search = (over: { readonly matchCase?: boolean; readonly regex?: boolean }) => {
     const next = { ...finding.value, ...over, at: 0 };
     finding.set(next);
-    showHit(hitsOf(next).hits[0]);
+    showHit(hitsOf({ ...next, query: query.value }).hits[0]);
   };
   const stepFind = (by: 1 | -1) => {
-    const { hits } = hitsOf(finding.value);
+    const { hits } = hitsOf({ ...finding.value, query: query.value });
     const count = Math.min(hits.length, FIND_CAP);
     if (count === 0) return;
     const at = (Math.min(finding.value.at, count - 1) + by + count) % count;
     finding.set({ ...finding.value, at });
     showHit(hits[at]);
   };
-  const found = finding.value.open && finding.value.query !== '' ? hitsOf(finding.value) : null;
+  const found = finding.value.open && query.value !== '' ? hitsOf({ ...finding.value, query: query.value }) : null;
   const foundCount = found ? Math.min(found.hits.length, FIND_CAP) : 0;
   const currentHit = found?.hits[Math.min(finding.value.at, foundCount - 1)];
   const shownBlock = (block: JinshuBlock) => {
@@ -571,14 +572,14 @@ function ControlledJinshuView({
   const findBar = canFind && finding.value.open && (
     <FindBar
       field={findField}
-      query={finding.value.query}
+      query={query}
       matchCase={finding.value.matchCase}
       regex={finding.value.regex}
-      isInvalid={findPattern(finding.value.query, finding.value)?.ok === false}
+      isInvalid={findPattern(query.value, finding.value)?.ok === false}
       count={foundCount}
       at={Math.min(finding.value.at, Math.max(0, foundCount - 1))}
       isCapped={found !== null && found.hits.length > FIND_CAP}
-      onQueryChange={query => search({ query })}
+      onQueryChange={() => search({})}
       onMatchCaseChange={matchCase => search({ matchCase })}
       onRegexChange={regex => search({ regex })}
       onStep={stepFind}

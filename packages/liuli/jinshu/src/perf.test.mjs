@@ -767,14 +767,14 @@ test('Enter runs what it changes, the same with a suggestion of 59 changes on sc
   assert.ok(small <= bare + 30 && large <= small + 5 && bare <= 60, `${ran} components`);
 });
 
-test('selecting blocks writes each one as Markdown once, and none past what the clipboard takes', async () => {
+test('copying blocks writes each one as Markdown once, and none past what the clipboard takes', async () => {
   const { clipText } = await import('./JinshuEditor/blockClipboard.ts');
   const { documentToMarkdown } = await import('./schema/index.ts');
   const markdown = blocks => documentToMarkdown(createDocument({ blocks })).text.replace(/\n$/, '');
   // A frozen block says when it is read: its text is, once, and nothing else of the document.
   let reads = 0;
   const watched = (id, text) => ({ id, type: 'paragraph', get runs() { reads++; return [{ text }]; } });
-  const blocks = Array.from({ length: 4000 }, (_, i) => watched(`w${i}`, `Paragraph ${i} of a long document, with some words.`));
+  const blocks = Array.from({ length: 4000 }, (_, i) => watched(`w${i}`, `Paragraph ${i} of a long document, with some words.${'x'.repeat(1600)}`));
   assert.ok(clipText(blocks.slice(0, 40)).startsWith('Paragraph 0'));
   const once = reads;
   clipText(blocks.slice(0, 41));
@@ -798,17 +798,15 @@ test('Shift with an arrow runs one step, and Select all the blocks on screen, in
     screen.key(screen.queryAll(n => n.tag === 'textarea')[0], 'Escape');
     await screen.settle();
     const field = () => screen.queryAll(n => n.tag === 'textarea' && /selected$/.test(n.props.ariaLabel ?? ''))[0];
-    screen.focus(field());
-    const reach = async (from, past) => {
-      const { length } = field().props.inputValue;
-      screen.selectText(field(), 2, length - 1);
+    const reach = async all => {
       at.components = 0;
-      screen.selectText(field(), from, length - 1 + past);
+      if (all) screen.selectAll(field());
+      else screen.key(field(), 'Shift+ArrowDown');
       await screen.settle();
       return at.components;
     };
-    const step = await reach(2, 1);
-    const all = await reach(0, 1);
+    const step = await reach(false);
+    const all = await reach(true);
     assert.equal(field().props.ariaLabel, `${page.source.getState().doc.blocks.length.toLocaleString('en')} blocks selected`);
     ran.push([step, all]);
   }

@@ -1,39 +1,109 @@
-/**
- * The blocks behind a text this page put on the clipboard. The clipboard carries text alone, so blocks come
- * back as they were when what is pasted is that text; any other app pastes the Markdown.
- */
-import type { JinshuBlock } from '../schema/types';
+import type { PasteEvent } from '@lingxia/view';
+import { pasteWords } from '../internal/textTools';
+import type { Inline, JinshuBlock } from '../schema/types';
 import { newBlockId } from '../schema/helpers';
 import { documentToMarkdown } from '../schema/markdown';
+import { copyReference } from '../schema/html';
+import { linesOf } from '../schema/asText';
 import { visitBlocks } from '../schema/visit';
 import { utf8Bytes } from '../internal/wholeText';
 
 interface Kept {
   readonly blocks: readonly JinshuBlock[];
-  /** Cut, so the first paste brings the same blocks back, ids included. */
-  readonly isCut: boolean;
+  readonly text: string;
+  isCut: boolean;
 }
 
-/** Selections a person may have copied from and moved on; the latest are the last to go. */
-const MOST_KEPT = 64;
+// Only a reference travels with the HTML. Private attributes stay on this page.
 const kept = new Map<string, Kept>();
 /** A tab at an end is a sheet's empty cell. */
 const keyOf = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^[^\S\t]+|[^\S\t]+$/g, '');
 
-export function keepBlocks(text: string, blocks: readonly JinshuBlock[], isCut = false): void {
-  const key = keyOf(text);
-  if (key === '') return;
-  kept.delete(key);
-  kept.set(key, { blocks, isCut });
-  if (kept.size > MOST_KEPT) kept.delete(kept.keys().next().value!);
+export function keptBlocks(text: string, html?: string): Kept | undefined {
+  // Without HTML only an exact match counts, including spaces and tabs at either end.
+  if (!html) return text ? [...kept.values()].reverse().find(entry => entry.text === text) : undefined;
+  const id = copyReference(html);
+  const entry = id ? kept.get(id) : undefined;
+  return entry && (!text || keyOf(entry.text) === keyOf(text)) ? entry : undefined;
 }
 
-/** The blocks `text` was made of; null for a text from elsewhere. */
-export const keptBlocks = (text: string): Kept | null => kept.get(keyOf(text)) ?? null;
+// An HTML-only return through a plain field still keeps indentation and trailing spaces.
+export function pasteFieldWords(
+  event: PasteEvent, value: string, put: (value: string) => void, isOneLine: boolean,
+  start: (() => void) | undefined, overflow: 'split' | (() => void),
+) {
+  const original = !event.text && !event.plain ? keptBlocks('', event.html)?.text : undefined;
+  pasteWords(event, value, put, isOneLine, { start, overflow, original });
+}
 
-/** A page's `copy` takes 65,536 bytes of JSON; what goes around the text takes some of it. */
-const COPY_BYTES = 65_000;
-const fitsCopy = (text: string): boolean => text.length * 6 <= COPY_BYTES || utf8Bytes(JSON.stringify(text)) <= COPY_BYTES;
+/** View takes up to 2 MiB each for text and HTML. A device may refuse less. */
+const COPY_BYTES = 2 * 1024 * 1024;
+const fitsCopy = (text: string): boolean => text.length * 3 <= COPY_BYTES || utf8Bytes(text) <= COPY_BYTES;
+
+const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function inlineHtml(runs: readonly Inline[]): string {
+  return runs.map(run => {
+    if ('break' in run) return '<br>';
+    if ('math' in run) return '$' + escaped(run.math) + '$';
+    if ('inline' in run) return escaped(run.fallback);
+    let body = escaped(run.text).replace(/\n/g, '<br>');
+    if (run.code) body = '<code>' + body + '</code>';
+    if (run.script === 'sub') body = '<sub>' + body + '</sub>';
+    if (run.script === 'super') body = '<sup>' + body + '</sup>';
+    if (run.strike) body = '<s>' + body + '</s>';
+    if (run.underline) body = '<u>' + body + '</u>';
+    if (run.italic) body = '<em>' + body + '</em>';
+    if (run.bold) body = '<strong>' + body + '</strong>';
+    if (run.highlight) body = '<mark>' + body + '</mark>';
+    if (run.link && /^(?:https?:\/\/|mailto:|tel:)/i.test(run.link)) body = '<a href="' + escaped(run.link) + '">' + body + '</a>';
+    return body;
+  }).join('');
+}
+
+const blocksHtml = (blocks: readonly JinshuBlock[]): string => blocks.map(block => {
+  switch (block.type) {
+    case 'paragraph': return '<p>' + inlineHtml(block.runs) + '</p>';
+    case 'heading': return '<h' + block.level + '>' + inlineHtml(block.runs) + '</h' + block.level + '>';
+    case 'quote': return '<blockquote>' + blocksHtml(block.blocks) + '</blockquote>';
+    case 'code': return '<pre><code>' + escaped(block.code) + '</code></pre>';
+    case 'math': return '<p>$$' + escaped(block.latex) + '$$</p>';
+    case 'divider': return '<hr>';
+    case 'columns': return block.columns.map(column => blocksHtml(column.blocks)).join('');
+    case 'details':
+    case 'callout': return '<p><strong>' + inlineHtml(block.type === 'details' ? block.summary : block.title ?? []) + '</strong></p>' + blocksHtml(block.blocks);
+    case 'list': {
+      const tag = block.style === 'ordered' ? 'ol' : 'ul';
+      const items = block.items.map(item => {
+        const box = block.style === 'task' ? (item.checked ? '☑ ' : '☐ ') : '';
+        return '<li>' + box + inlineHtml(item.runs) + blocksHtml(item.blocks ?? []) + '</li>';
+      });
+      const start = block.start === undefined ? '' : ' start="' + block.start + '"';
+      return '<' + tag + start + '>' + items.join('') + '</' + tag + '>';
+    }
+    case 'table': return '<table>' + block.rows.map((row, index) => {
+      const tag = !index && block.headerRow ? 'th' : 'td';
+      return '<tr>' + row.cells.map(cell => '<' + tag + '>' + inlineHtml(cell.runs) + '</' + tag + '>').join('') + '</tr>';
+    }).join('') + '</table>';
+    default: return linesOf([block]).map(line => '<p>' + inlineHtml(line) + '</p>').join('');
+  }
+}).join('');
+
+/** Keep the original before calling copy, since Paste can arrive before its promise settles. */
+export function prepareCopy(blocks: readonly JinshuBlock[], selection?: string) {
+  const text = selection ?? clipText(blocks);
+  if (text === null || !fitsCopy(text)) return null;
+  const id = newBlockId('clip');
+  const inline = selection !== undefined && blocks[0].type === 'paragraph';
+  const tag = inline ? 'span' : 'div';
+  const body = inline && blocks[0].type === 'paragraph' ? inlineHtml(blocks[0].runs) : blocksHtml(blocks);
+  const html = '<' + tag + ' data-jinshu-copy="' + id + '">' + body + '</' + tag + '>';
+  if (!fitsCopy(html)) return null;
+  const entry = { blocks, text, isCut: false };
+  kept.set(id, entry);
+  if (kept.size > 64) kept.delete(kept.keys().next().value!);
+  return { content: { text, html }, entry, discard: () => kept.delete(id) };
+}
 
 const lengths = new WeakMap<JinshuBlock, number>();
 /** The characters of text a block holds: its Markdown has no fewer. */
@@ -73,12 +143,13 @@ export function clipText(blocks: readonly JinshuBlock[]): string | null {
     return fitsCopy(text) ? text : null;
   }
   const parts: string[] = [];
+  length = 0;
   for (let from = 0, to = 1; from < blocks.length; from = to, to = from + 1) {
     // Lists one after another are told apart by their markers, so they are written together.
     while (blocks[from].type === 'list' && to < blocks.length && (blocks[to].type === 'list' || textLength(blocks[to]) === 0)) to++;
     const text = markdownOf(blocks.slice(from, to));
     if (text !== '') parts.push(text);
-    if ((length += text.length) > 2 * COPY_BYTES) return null;
+    if ((length += text.length) > COPY_BYTES) return null;
   }
   const text = parts.join('\n\n');
   return fitsCopy(text) ? text : null;

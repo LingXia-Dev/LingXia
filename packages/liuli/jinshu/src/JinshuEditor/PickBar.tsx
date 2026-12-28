@@ -7,9 +7,6 @@ import { useLocal } from '@lingxia/view';
 import { jinshuText } from '../i18n/text';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 
-/** What takes the blocks' text whole: the keyboard's own Copy and Cut, or only the bar's, as the field that hears the keyboard is told of neither; `refused` once the bar's could not. */
-export type ClipReach = 'keys' | 'bar' | 'refused';
-
 /** Scissors, drawn as Liuli's own icons are; its set has none. */
 const CUT_ICON = {
   paths: ['M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0', 'M8.12 8.12 12 12', 'M20 4 8.12 15.88', 'M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0', 'M14.8 14.8 20 20'],
@@ -24,7 +21,7 @@ export interface PickBarProps {
   readonly canMoveUp: boolean;
   readonly canMoveDown: boolean;
   readonly canAskAgent: boolean;
-  readonly clip: ClipReach;
+  readonly copyFailed: boolean;
   /** Selects all that stand beside them, or what holds them once they are; absent when nothing is left to select. */
   readonly onAll?: () => void;
   readonly onMove: (step: -1 | 1) => void;
@@ -37,7 +34,7 @@ export interface PickBarProps {
   readonly 'data-testid'?: string;
 }
 
-export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, canAskAgent, clip, onAll, onMove, onDuplicate, onCut, onCopy, onAskAgent, onDelete, onDone, 'data-testid': testId }: PickBarProps) {
+export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, canAskAgent, copyFailed, onAll, onMove, onDuplicate, onCut, onCopy, onAskAgent, onDelete, onDone, 'data-testid': testId }: PickBarProps) {
   const isMore = useLocal(false);
   const more = jinshuText('@jinshu.editor.pick.more');
   const selected = jinshuText('@jinshu.editor.pick.count', { count, of: itemMenu ? 'items' : 'blocks' });
@@ -46,7 +43,7 @@ export function PickBar({ count, isNarrow, itemMenu, canMoveUp, canMoveDown, can
   );
   return (
     <view className={e.pickBar.stack}>
-      {clip !== 'keys' && <text role="status" className={e.pickBar.note}>{jinshuText('@jinshu.editor.pick.tooLong', { clip })}</text>}
+      {copyFailed && <text role="alert" className={e.pickBar.note}>{jinshuText('@jinshu.editor.pick.copyFailed')}</text>}
       <view role="toolbar" aria-label={jinshuText('@jinshu.editor.pick.toolbar')} data-testid={testId} className={e.pickBar.base}>
         <text role="status" aria-label={selected} className={e.pickBar.count}>{isNarrow ? count : selected}</text>
         <scroll className={e.pickBar.scroll}>

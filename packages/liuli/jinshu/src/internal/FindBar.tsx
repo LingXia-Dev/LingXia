@@ -1,5 +1,5 @@
 /** The find field with its count, steps and options, over a document being read or edited. */
-import { useEnv, useId, useTimer, type Child, type Editor } from '@lingxia/view';
+import { useEnv, useId, useTimer, type Local, type Child, type Editor } from '@lingxia/view';
 import { IconButton } from '@liulidesign/core/IconButton';
 import type { IconDefinition } from '@liulidesign/core/Icon';
 import { Menu } from '@liulidesign/core/Menu';
@@ -18,7 +18,7 @@ export const FIND_CAP = 999;
 
 export interface FindBarProps {
   readonly field: Editor;
-  readonly query: string;
+  readonly query: Local<string>;
   readonly matchCase: boolean;
   readonly regex: boolean;
   /** The typed regular expression is not one. */
@@ -49,10 +49,11 @@ export function FindBar({ field, query, matchCase, regex, isInvalid, count, at, 
   const typing = useTimer();
   const changeQuery = (text: string) => {
     typing.after(400);
+    if (query.value !== text) query.set(text);
     onQueryChange(text);
   };
   const result = isInvalid ? jinshuText('@jinshu.editor.find.invalid')
-    : !query ? ''
+    : !query.value ? ''
     : replaced !== null ? jinshuText('@jinshu.editor.find.replaced', { count: replaced.count, skipped: replaced.skipped ?? 0 })
     : count === 0 ? jinshuText('@jinshu.editor.find.count', { count: 0 })
     : jinshuText('@jinshu.editor.find.position', { at: at + 1, count, more: isCapped ? 'yes' : 'no' });
@@ -68,13 +69,13 @@ export function FindBar({ field, query, matchCase, regex, isInvalid, count, at, 
         <input
           ref={field}
           aria-label={jinshuText('@jinshu.editor.find.field')}
-          value={query}
+          bind={query}
           placeholder={jinshuText('@jinshu.editor.find.placeholder')}
           autoFocus
           aria-invalid={isInvalid}
           aria-describedby={isInvalid ? errorId : undefined}
           onChange={changeQuery}
-          onPaste={event => pasteWords(event, query, changeQuery)}
+          onPaste={event => pasteWords(event, query.value, changeQuery)}
           keys={{
             Enter: event => { event.preventDefault(); onStep(1); },
             'Shift+Enter': event => { event.preventDefault(); onStep(-1); },
@@ -85,7 +86,7 @@ export function FindBar({ field, query, matchCase, regex, isInvalid, count, at, 
         {isInvalid ? (
           <text id={errorId} className={r.findBar.error}>{result}</text>
         ) : (
-          query !== '' && (
+          query.value !== '' && (
             <text aria-hidden className={r.findBar.count}>{result}</text>
           )
         )}

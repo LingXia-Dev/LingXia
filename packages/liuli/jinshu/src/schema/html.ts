@@ -502,6 +502,25 @@ function isInCodeFont(node: HtmlNode): boolean {
 }
 
 const COLORS_ONLY = new Set(['color', 'background-color', 'font-style', 'font-weight', 'text-decoration']);
+// Clipboard hosts may wrap the fragment and rewrite attribute names, quoting and spacing.
+export function copyReference(html: string): string | undefined {
+  if (!/data-jinshu-copy/i.test(html)) return;
+  let reference: string | undefined;
+  // A wrapper can carry metadata, but any other content belongs to the paste too.
+  const alone = (node: HtmlNode | string): boolean => {
+    if (typeof node === 'string') return node.trim() === '';
+    if (isDropped(node) || node.tag === 'meta' || node.tag === 'link') return true;
+    const id = node.attributes['data-jinshu-copy'];
+    if (id) {
+      if (reference) return false;
+      reference = id;
+      return true;
+    }
+    return !VOID.has(node.tag) && node.children.every(alone);
+  };
+  return alone(parseHtml(html)) ? reference : undefined;
+}
+
 /**
  * Whether a copy is Markdown source, or one line of any, from a code editor: all of it in its font, or in spans that only
  * color it. There `**a**` is meant as Markdown; in any other HTML it is letters. Lines of a program are none: they are code.

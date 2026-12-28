@@ -1,5 +1,5 @@
 /** The editor's tools: the pill at the foot, and the bar beside selected words. */
-import { cx, reveal, useAbortSignal, useLocal, useRef, type ElementHandle, type JSX, type KeyCommandName, type Local } from '@lingxia/view';
+import { cx, reveal, useAbortSignal, useElement, useLocal, useRef, type ElementHandle, type JSX, type KeyCommandName, type Local } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Icon } from '@liulidesign/core/Icon';
@@ -304,6 +304,7 @@ function LinkButton({ tools, place, disabled }: { readonly tools: ToolbarContext
     <Popover
       placement="top"
       open={at !== null}
+      initialFocus={at?.target.label ? tools.linkAddress : undefined}
       onOpenChange={open => {
         if (open) return tools.openLink(place);
         tools.link.set(null);
@@ -338,10 +339,11 @@ function LinkButton({ tools, place, disabled }: { readonly tools: ToolbarContext
 function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarContext; readonly canInline: boolean; readonly disabled: boolean }) {
   const isOpen = useLocal(false);
   const draft = useLocal('');
+  const formula = useElement();
   const id = useRef<string | null>(null);
   const latex = bareLatex(draft.value).trim();
   const typed = (text: string) => {
-    draft.set(text);
+    if (draft.value !== text) draft.set(text);
     tools.typeForm({ latex: bareLatex(text).trim(), id: id.current! });
   };
   const insert = (run: (latex: string, id: string) => void) => {
@@ -359,6 +361,7 @@ function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarCon
     <Popover
       placement="top"
       open={isOpen.value}
+      initialFocus={formula}
       onOpenChange={open => {
         isOpen.set(open);
         if (!open) return tools.typeForm(null);
@@ -372,12 +375,12 @@ function MathButton({ tools, canInline, disabled }: { readonly tools: ToolbarCon
           {latex !== '' && <view className={e.math.preview}><MathFormulaView latex={latex} /></view>}
           <textarea
             aria-label={jinshuText('@jinshu.editor.math.source')}
-            value={draft.value}
-            autoFocus
+            ref={formula}
+            bind={draft}
             rows={2}
             maxRows={5}
             placeholder={jinshuText('@jinshu.editor.math.sourcePlaceholder', { example: '\\frac{a}{b}' })}
-            onChange={typed}
+            onChange={text => typed(text)}
             onPaste={event => pasteWords(event, draft.value, typed, false)}
             className={e.math.source}
           />

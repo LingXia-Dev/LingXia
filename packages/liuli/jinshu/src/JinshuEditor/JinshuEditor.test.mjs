@@ -625,7 +625,7 @@ const wordFields = {
   'a paragraph': { blocks: [paragraph('Some words', { id: 'x' })], open: 'x' },
   'a heading': { blocks: [heading(2, 'Some words', { id: 'x' })], open: 'x' },
   'a list item': { blocks: [list('bullet', [listItem('Some words', { id: 'x' })])], open: 'Edit item 1' },
-  'a cell': { blocks: [table(['Some words', 'b'], [['c', 'd']], { id: 't' })], open: 'Edit row 1, column 1' },
+  'a cell': { blocks: [table(['Head', 'b'], [['Some words', 'd']], { id: 't' })], open: 'Edit row 1, column 1' },
   'a callout’s title': { blocks: [callout('info', [paragraph('Body')], { title: [run('Some words')] })], open: 'Callout title' },
   'a formula': { blocks: [mathBlock('Some words', { id: 'x' })], open: 'x' },
   code: { blocks: [codeBlock('Some words', { id: 'c' })], open: 'Edit code', field: 'Code' },
@@ -651,6 +651,7 @@ for (const [place, { blocks, open, steps = [], field, typed }] of Object.entries
         if (typed) screen.type(place_(), typed);
         await settle();
         const was = place_().props.inputValue;
+        assert.ok(was.includes('Some words'), was);
         const [from, to] = [was.indexOf('Some words') + start, was.indexOf('Some words') + end];
         assert.equal(screen.paste(place_(), { text: '', ...copy, selection: { start: from, end: to } }).prevented, true, `${what}, ${start} to ${end}`);
         await settle();
@@ -874,9 +875,11 @@ test('auto-save: text typed in an open paragraph saves after a pause, and the fi
   await settle();
   assert.ok(hasText(screen, 'Saving…'), 'typed text counts as a change at once');
   assert.ok(!hasLabel(screen, 'Save'));
+  screen.type(byLabel(screen, 'Edit paragraph'), 'Intro, longer pinyin', { composing: true });
   await new Promise(resolve => setTimeout(resolve, 1700));
   await settle();
-  assert.deepEqual(saves, ['Intro, longer\n']);
+  assert.deepEqual(saves, ['Intro, longer pinyin\n']);
+  assert.equal(byLabel(screen, 'Edit paragraph').props.inputValue, 'Intro, longer pinyin');
   assert.ok(hasLabel(screen, 'Edit paragraph'), 'still typing in the same field');
   assert.ok(hasText(screen, 'Saved'));
 });
@@ -1232,7 +1235,7 @@ test('format buttons in the bottom pill act on the selected words, keep them sel
   assert.equal(byLabel(screen, 'Bold').props.ariaPressed, 0);
 });
 
-test('Mod+B is one undo step of the open field: the page edits its text in place, so Mod+Z there restores text and selection', async () => {
+test('Mod+B edits the open field in place and keeps the words selected', async () => {
   const doc = createDocument({ blocks: [paragraph('make this bold', { id: 'p' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
@@ -2187,23 +2190,25 @@ test('keys: Mod+Shift+C copies the block being edited as Markdown, with what is 
   await settle();
   screen.command('Mod+Shift+C');
   await settle();
-  assert.deepEqual(screen.clipboard, [{ text: 'Intro **now**' }, { text: '## Limits' }]);
+  assert.deepEqual(screen.clipboard.map(copy => copy.text), ['Intro **now**', '## Limits']);
+  assert.match(screen.clipboard[0].html, /Intro <strong>now<\/strong>/);
+  assert.match(screen.clipboard[1].html, /<h2>Limits<\/h2>/);
   assert.equal(source.getState().history.length, 1, 'only leaving the paragraph wrote its typing');
 });
 
 test('keys: ArrowUp and ArrowDown leave a paragraph only from its first or last line', async () => {
-  const doc = createDocument({ blocks: [paragraph('One', { id: 'p1' }), paragraph('A long paragraph that wraps over three lines', { id: 'p2' }), paragraph('Three', { id: 'p3' })] });
+  const doc = createDocument({ blocks: [paragraph('One', { id: 'p1' }), paragraph('A long paragraph\nthat wraps over\nthree lines', { id: 'p2' }), paragraph('Three', { id: 'p3' })] });
   const source = createJinshuSource({ key: 'w3', defaultDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(openerOf(screen, 'p2'));
   await settle();
   const field = () => byLabel(screen, 'Edit paragraph');
-  screen.selectText(field(), 20, 20, { line: 1, lineCount: 3 });
+  screen.selectText(field(), 20, 20, { line: 0, lineCount: 1 });
   // Not prevented: the key goes on to the field, which moves the caret a line.
   assert.deepEqual(screen.key(field(), 'ArrowUp'), { prevented: false });
   assert.deepEqual(screen.key(field(), 'ArrowDown'), { prevented: false });
   await settle();
-  assert.equal(field().props.inputValue, 'A long paragraph that wraps over three lines', 'a middle line keeps the caret in the block');
+  assert.equal(field().props.inputValue, 'A long paragraph\nthat wraps over\nthree lines', 'a middle line keeps the caret in the block');
   screen.selectText(field(), 40, 40, { line: 2, lineCount: 3 });
   screen.key(field(), 'ArrowDown');
   await settle();
@@ -2211,7 +2216,7 @@ test('keys: ArrowUp and ArrowDown leave a paragraph only from its first or last 
   screen.selectText(field(), 0, 0, { line: 0, lineCount: 1 });
   screen.key(field(), 'ArrowUp');
   await settle();
-  assert.equal(field().props.inputValue, 'A long paragraph that wraps over three lines');
+  assert.equal(field().props.inputValue, 'A long paragraph\nthat wraps over\nthree lines');
 });
 
 test('keys: in a list Tab nests an item and Shift+Tab brings it back; Backspace leaves an empty item, rejoins the list, merges items, and leaves from the first', async () => {
@@ -3656,7 +3661,11 @@ for (const [what, { open, button, steps = [], field, words = 'Kept words' }] of 
     await settle();
     const place = () => screen.queryAll(n => (n.tag === 'input' || n.tag === 'textarea') && labelOf(n) === field)[0];
     const stands = () => [source.getState().unsaved, source.getState().saveStatus];
-    screen.type(place(), words);
+    screen.type(place(), 'pinyin', { composing: true });
+    await screen.advance(1100);
+    await settle();
+    assert.deepEqual(stands(), ['in-memory', 'dirty']);
+    screen.type(place(), words, { composing: true });
     await settle();
     assert.deepEqual(stands(), ['in-memory', 'dirty']);
     const copying = source.saveAs();
@@ -3674,14 +3683,14 @@ for (const [what, { open, button, steps = [], field, words = 'Kept words' }] of 
 
 test('every field a person types in tells the editor of each letter, but for those that hold no words of the document, and takes a paste with no text', () => {
   // The find bar looks for words; the selection of blocks has a hidden field for its keys.
-  const others = ['internal/FindBar.tsx changeQuery', 'JinshuEditor/JinshuEditor.tsx v => replaceQuery.set(v)', 'JinshuEditor/BlockKeys.tsx typed'];
-  const ways = /^(?:text => typed\(|typed$|field\.onChange$|text => \{ if \(isAt\([^)]*\)\) onFieldInput\(text\); \}$|typeTitle$|text => change\()/;
+  const others = ['internal/FindBar.tsx changeQuery', 'JinshuEditor/JinshuEditor.tsx bind:replaceQuery', 'JinshuEditor/BlockKeys.tsx bind:empty'];
+  const ways = /^(?:\(text, event\) => typed\(\w+, text, event\)|text => typed\(.*\)|field\.onChange|typeTitle|\(text, event\) => \{ if \(isAt\([^)]*\)\) onFieldInput\(text, event\); \}|input)$/;
   const src = new URL('../', import.meta.url);
   const [silent, seen, native] = [[], [], []];
   for (const path of readdirSync(src, { recursive: true }).filter(name => name.endsWith('.tsx') && !name.includes('.examples.'))) {
     const text = readFileSync(new URL(path, src), 'utf8');
     for (const [, tag, props] of text.matchAll(/<(textarea|input|TextInput|TextArea)\n([\s\S]*?)\n\s*\/?>/g)) {
-      const change = /\bonChange=\{(.*)\}$/m.exec(props)?.[1] ?? 'nothing';
+      const change = /\bonChange=\{(.*)\}$/m.exec(props)?.[1] ?? 'bind:' + /\bbind=\{(\w+)\}/.exec(props)?.[1];
       const field = `${path} ${change}`;
       seen.push(field);
       if (!others.includes(field) && !ways.test(change)) silent.push(`${field} (${tag})`);
@@ -3767,6 +3776,9 @@ test('replace with a local file: the new file shows over the old one while it up
   assert.ok(hasLabel(screen, 'Replacing'), 'progress over the block');
   assert.ok(screen.queryAll(n => n.tag === 'image' && n.props.imageSrc === 'lx://temp/new.png').length > 0, 'the new file shows meanwhile');
   assert.equal(findBlockById(source.getState().doc, 'img').src, 'https://cdn.example/a.png', 'not in the document yet');
+  screen.cut(only(screen));
+  await settle();
+  assert.ok(findBlockById(source.getState().doc, 'img'), 'Cut leaves the replacement in progress');
   finish({ src: 'https://cdn.example/new.png' });
   await flush();
   await settle();
@@ -3844,7 +3856,7 @@ test('desktop keys on selected media: Enter edits its caption, Escape steps out 
   const onVideo = screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Video: Lecture')[0];
   assert.ok(onVideo, 'Down selects the video');
   const videoKeys = () => screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Video: Lecture')[0];
-  typeOver(screen, onVideo, ' ');
+  screen.type(onVideo, ' ');
   await settle();
   assert.deepEqual(ops, ['play'], 'Space plays');
   screen.key(videoKeys(), 'Backspace', { selection: { start: 0, end: 0 } });
@@ -3863,7 +3875,7 @@ test('desktop: Space shows the selected image large, and a second click on it do
   const { screen, settle } = await mountLive(withMedia());
   screen.press(byLabel(screen, 'A chart'));
   await settle();
-  typeOver(screen, screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Image: A chart')[0], ' ');
+  screen.type(screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Image: A chart')[0], ' ');
   await settle();
   assert.ok(hasLabel(screen, 'Preview'));
   assert.ok(screen.escape());
@@ -4557,6 +4569,12 @@ test('Escape in the title keeps what was typed there', async () => {
   await settle();
   assert.equal(source.getState().doc.title, 'Week 4');
   assert.ok(!hasLabel(screen, 'Document title'), 'and the field closes');
+  screen.press(byLabel(screen, 'Edit document title'));
+  await settle();
+  screen.key(byLabel(screen, 'Document title'), 'ArrowDown');
+  await settle();
+  assert.equal(only(screen).props.inputValue, 'Week 3');
+  assert.equal(source.getState().doc.title, 'Week 4');
 });
 
 test('a failed save: the app\'s words, that the changes are kept and tried again, never the raw error; a phone keeps Retry over the keyboard', async () => {
@@ -5220,19 +5238,16 @@ test('an agent\'s stream is drawn where it will land, and finished blocks are no
 
 const pickBar = screen => screen.queryAll(n => n.testId === 'w3-pick-bar')[0];
 const pickField = screen => screen.queryAll(n => n.tag === 'textarea' && /selected$/.test(labelOf(n) ?? ''))[0];
-/** What a key typed over the selected blocks' text leaves of the field. */
-const typeOver = (screen, field, key) => screen.type(field, `${field.props.inputValue.slice(0, 2)}${key}\n`);
 const gapField = screen => screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Between blocks')[0];
-/** The selected blocks' text in the field that keeps the keys: after its mark and a line break, before another. */
-const heldText = screen => pickField(screen).props.inputValue.slice(2, -1);
-/** What Shift with an arrow, or select all, makes of the field's selection once it stands. */
-const reach = (screen, to) => {
-  const { length } = pickField(screen).props.inputValue;
-  screen.selectText(pickField(screen), 2, length - 1);
-  screen.selectText(pickField(screen), to === 'all' ? 0 : 2, to === -1 ? length - 2 : length);
+const copyPicked = screen => {
+  const before = screen.clipboard.length;
+  assert.ok(screen.copy(pickField(screen)).prevented);
+  assert.equal(screen.clipboard.length, before + 1);
+  return screen.clipboard.at(-1);
 };
-/** What Delete, Backspace and Cut leave of the field. */
-const removeHeld = (screen, field = pickField(screen)) => screen.type(field, `${field.props.inputValue.slice(0, 2)}${field.props.inputValue.length > 3 ? '\n' : ''}`);
+const heldText = screen => copyPicked(screen).text;
+const reach = (screen, to) => to === 'all' ? screen.selectAll(pickField(screen)) : screen.key(pickField(screen), to < 0 ? 'Shift+ArrowUp' : 'Shift+ArrowDown');
+const removeHeld = (screen, field = pickField(screen)) => screen.key(field, 'Backspace');
 const textsOf = source => source.getState().doc.blocks.map(block => plainText(block.runs ?? []));
 
 test('several blocks by keyboard: Escape selects the block, Shift with an arrow takes in the next, and they move, duplicate, copy and go as one step each', async () => {
@@ -5288,12 +5303,10 @@ test('Undo by key still works once Escape has let go of the last block, and the 
     await settle();
   };
   await edit('p2', 'Mine.');
-  const held = pickField(screen).props.inputValue;
   screen.key(pickField(screen), 'Escape');
   await settle();
   assert.equal(pickBar(screen), undefined);
-  // The field's own undo brings back what it held.
-  screen.type(gapField(screen), held);
+  screen.undo(gapField(screen));
   await settle();
   assert.equal(textOf(source, 'p2'), 'Second paragraph.');
 
@@ -5696,7 +5709,7 @@ test('Markdown pasted into a quote keeps its lists, only what a quote cannot hol
   assert.deepEqual(inside(2), ['paragraph One', 'paragraph Head', 'paragraph Body b', ['a', 'b'], { quote: [['deep']] }, 'paragraph Two']);
 });
 
-test('selected blocks: no key typed over them deletes them, Space, Enter and letters included; only an empty field does', async () => {
+test('selected blocks: no key typed over them deletes them, Space, Enter and letters included; Delete does', async () => {
   const { source, screen, settle } = await liveDoc([paragraph('One', { id: 'a' }), paragraph('Two', { id: 'b' }), paragraph('Three', { id: 'c' })]);
   screen.press(openerOf(screen, 'b'));
   await settle();
@@ -5704,14 +5717,12 @@ test('selected blocks: no key typed over them deletes them, Space, Enter and let
   await settle();
   const printable = Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i));
   for (const key of [...printable, '\n', '中', '　']) {
-    screen.type(pickField(screen), `${pickField(screen).props.inputValue.slice(0, 2)}${key}\n`);
+    screen.type(pickField(screen), key);
+    assert.equal(pickField(screen).props.inputValue, '');
     assert.deepEqual(textsOf(source), ['One', 'Two', 'Three'], JSON.stringify(key));
     assert.equal(heldText(screen), 'Two', `${JSON.stringify(key)} leaves the text for the clipboard`);
   }
-  // The word before the caret deleted takes the mark with it.
-  screen.type(pickField(screen), '\n');
-  assert.deepEqual(textsOf(source), ['One', 'Two', 'Three']);
-  removeHeld(screen);
+  screen.key(pickField(screen), 'Delete');
   await settle();
   assert.deepEqual(textsOf(source), ['One', 'Three']);
   // At the gap: a second Backspace takes nothing, an arrow goes on into the text.
@@ -5723,7 +5734,7 @@ test('selected blocks: no key typed over them deletes them, Space, Enter and let
   assert.equal(only(screen).props.inputValue, 'Three');
 });
 
-test('selected blocks longer than a field: the keyboard cannot cut them, the bar says so, and its own Cut takes them whole', async () => {
+test('selected blocks longer than a field: the keyboard cuts them whole and the buttons copy the same text', async () => {
   const long = 'x'.repeat(30_500);
   const { source, screen, settle } = await liveDoc([paragraph(long, { id: 'a' }), paragraph(long, { id: 'b' }), paragraph('End', { id: 'c' }), paragraph(long, { id: 'd' })]);
   screen.press(openerOf(screen, 'c'));
@@ -5735,14 +5746,12 @@ test('selected blocks longer than a field: the keyboard cannot cut them, the bar
   assert.ok(!hasText(screen, 'Too long for the keyboard’s Copy and Cut. Use the buttons here.'));
   reach(screen, -1);
   await settle();
-  assert.ok(hasText(screen, 'Too long for the keyboard’s Copy and Cut. Use the buttons here.'));
-  // Nothing is selected in the field, so the system's Cut has nothing to take and leaves it as it is.
-  assert.equal(heldText(screen), '');
-  screen.press(byLabel(screen, 'Cut'));
+  assert.equal(pickField(screen).props.inputValue, '');
+  screen.cut(pickField(screen));
   await settle();
   assert.equal(screen.clipboard.at(-1).text, `${long}\n\n${long}\n\nEnd`);
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['d']);
-  screen.paste(gapField(screen), { text: screen.clipboard.at(-1).text });
+  screen.paste(gapField(screen), screen.clipboard.at(-1));
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['a', 'b', 'c', 'd']);
 
@@ -5756,7 +5765,7 @@ test('selected blocks longer than a field: the keyboard cannot cut them, the bar
   await settle();
   screen.press(byLabel(screen, 'Copy'));
   await settle();
-  assert.ok(hasText(screen, 'Too much to copy at once, so nothing was removed. Select fewer blocks.'));
+  assert.equal(screen.clipboard.at(-1).text, [long, long, 'End', long].join('\n\n'));
   assert.equal(source.getState().doc.blocks.length, 4);
 });
 
@@ -5783,19 +5792,19 @@ test('blocks cut and pasted here come back as they were, ids included; a second 
   const { source, screen, settle } = page;
   const before = source.getState().doc.blocks;
   await pickRich(page);
-  const text = heldText(screen);
-  assert.match(text, /\*\*Sum\*\*/, 'other apps get Markdown');
-  removeHeld(screen);
+  screen.cut(pickField(screen));
+  const clip = screen.clipboard.at(-1);
+  assert.match(clip.text, /\*\*Sum\*\*/, 'other apps get Markdown');
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['e', 'f']);
   // A clipboard may hand line breaks back in its own way.
-  screen.paste(gapField(screen), { text: text.replace(/\n/g, '\r\n') });
+  screen.paste(gapField(screen), { ...clip, text: clip.text.replace(/\n/g, '\r\n') });
   await settle();
   const back = source.getState().doc.blocks;
   assert.deepEqual(back.map(b => b.id), ['co', 'd', 'z', 'e', 'f']);
   assert.deepEqual(back.slice(0, 3), before.slice(0, 3));
 
-  screen.paste(pickField(screen), { text });
+  screen.paste(pickField(screen), clip);
   await settle();
   const twice = source.getState().doc.blocks;
   assert.deepEqual(twice.map(b => b.type), ['columns', 'details', 'paragraph', 'columns', 'details', 'paragraph', 'paragraph', 'paragraph']);
@@ -5816,7 +5825,8 @@ test('a link among copied blocks leads to the block copied with it, and stays wh
   await settle();
   reach(screen, 1);
   await settle();
-  screen.paste(pickField(screen), { text: heldText(screen) });
+  const clip = copyPicked(screen);
+  screen.paste(pickField(screen), clip);
   await settle();
   const { blocks } = source.getState().doc;
   assert.deepEqual(blocks.map(({ type }) => type), ['paragraph', 'heading', 'paragraph', 'heading', 'heading']);
@@ -5832,11 +5842,11 @@ test('a mention copied into an open paragraph stays one, with what the app knows
     await settle();
     screen.key(only(screen), 'Escape');
     await settle();
-    const text = heldText(screen);
+    const clip = copyPicked(screen);
     screen.press(openerOf(screen, 'q'));
     await settle();
     screen.selectText(only(screen), 5, 5);
-    screen.paste(only(screen), { text });
+    screen.paste(only(screen), clip);
     await settle();
     const [, , ...more] = source.getState().doc.blocks;
     const { runs } = source.getState().doc.blocks[1];
@@ -5887,7 +5897,7 @@ test('blocks copied with the bar or cut paste into a text field as blocks too, t
   await settle();
   screen.press(openerOf(screen, 'e'));
   await settle();
-  screen.paste(only(screen), { text: screen.clipboard.at(-1).text });
+  screen.paste(only(screen), screen.clipboard.at(-1));
   await settle();
   assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['co', 'd', 'z', 'f']);
   assert.deepEqual(source.getState().doc.blocks[1].blocks[0].runs.map(r => r.highlight ?? r.underline), ['accent', true]);
@@ -5937,12 +5947,10 @@ test('Undo takes back deleting, moving and duplicating blocks where nothing else
   await settle();
   screen.key(only(screen), 'Escape');
   await settle();
-  // The system's Undo brings back a text the field had before.
   const undoIn = async (field, act) => {
-    const had = field().props.inputValue;
     await act();
     await settle();
-    screen.type(field(), had);
+    screen.undo(field());
     await settle();
   };
   const field = () => pickField(screen) ?? gapField(screen);
@@ -5973,12 +5981,7 @@ test('Undo takes back deleting, moving and duplicating blocks where nothing else
   screen.key(picture(), 'Backspace', { selection: { start: 0, end: 0 } });
   await settle();
   assert.deepEqual(ids(), ['b']);
-  // The field that takes the keys next writes its text anew on focus, so that the first Undo has a step to take back.
-  const atFirst = gapField(screen).props.inputValue;
-  screen.focus(gapField(screen));
-  await settle();
-  assert.notEqual(gapField(screen).props.inputValue, atFirst);
-  screen.type(gapField(screen), atFirst);
+  assert.ok(screen.undo(gapField(screen)).prevented);
   await settle();
   assert.deepEqual(ids(), ['b', 't'], 'a selected picture deleted, and back');
 });
@@ -6021,7 +6024,7 @@ test('arrows go through every kind of block, down and back up', async () => {
   };
   const press = async (key, at) => {
     let target = openAreas(screen)[0] ?? screen.queryAll(n => n.tag === 'input')[0];
-    if (openAreas(screen)[0]) screen.selectText(target, at === 'end' ? target.props.inputValue.length : 0, undefined, { line: 0, lineCount: 1 });
+    if (target.props.onSelectionChange) screen.selectText(target, at === 'end' ? target.props.inputValue.length : 0);
     target = openAreas(screen)[0] ?? target;
     screen.key(target, key);
     await settle();
@@ -6524,10 +6527,9 @@ test('the conflict says Undo brings yours back, and its comparison names yours a
 
 /** Cuts the selected blocks as the system does, then pastes what it took; returns the texts of the document. */
 const cutAndPaste = async ({ source, screen, settle }) => {
-  const text = heldText(screen);
-  removeHeld(screen);
+  screen.cut(pickField(screen));
   await settle();
-  screen.paste(gapField(screen) ?? only(screen), { text });
+  screen.paste(gapField(screen) ?? only(screen), screen.clipboard.at(-1));
   await settle();
   return textsOf(source);
 };
@@ -6543,19 +6545,16 @@ test('what the keyboard cuts is what the document says now: after an undo by key
     await settle();
     screen.key(only(screen), 'Escape');
     await settle();
-    screen.focus(pickField(screen));
-    await settle();
+      await settle();
     return page;
   };
   const byKey = await pickChanged();
-  // The system's Undo brings back a text the field had before.
-  const had = pickField(byKey.screen).props.inputValue;
   byKey.screen.key(pickField(byKey.screen), 'Mod+Shift+ArrowUp');
   await byKey.settle();
-  byKey.screen.type(pickField(byKey.screen), had);
+  byKey.screen.undo(pickField(byKey.screen));
   await byKey.settle();
   assert.deepEqual(textsOf(byKey.source), ['one', 'two WRONG', 'three'], 'the move is undone');
-  byKey.screen.type(pickField(byKey.screen), had);
+  byKey.screen.undo(pickField(byKey.screen));
   await byKey.settle();
   assert.deepEqual(textsOf(byKey.source), ['one', 'two', 'three'], 'then the words');
   assert.deepEqual(await cutAndPaste(byKey), ['one', 'two', 'three']);
@@ -6574,30 +6573,10 @@ test('what the keyboard cuts is what the document says now: after an undo by key
   await settle();
   screen.key(only(screen), 'Escape');
   await settle();
-  screen.focus(pickField(screen));
   await settle();
   agentApply(source, [{ op: 'edit', id: 'b', find: 'two', replace: 'AGENT' }]);
   await settle();
   assert.deepEqual((await cutAndPaste(byAgent)).slice(0, 3), ['one', 'AGENT', 'three']);
-});
-
-test('while blocks are selected, the field that keeps the keys is written only when their text changes', async () => {
-  const { source, screen, settle } = await liveDoc([paragraph('one', { id: 'a' }), paragraph('two', { id: 'b' }), table(['Head'], [['old']], { id: 't' })]);
-  screen.press(openerOf(screen, 'b'));
-  await settle();
-  screen.key(only(screen), 'Escape');
-  await settle();
-  screen.focus(pickField(screen));
-  await settle();
-  const before = pickField(screen).props.inputValue;
-  for (const words of ['one more', 'one more still']) {
-    agentApply(source, [{ op: 'text', target: { blockId: 'a' }, from: 0, to: inlineLength(findBlockById(source.getState().doc, 'a').runs), insert: [run(words)] }]);
-    await settle();
-  }
-  assert.equal(pickField(screen).props.inputValue, before, 'a change elsewhere writes nothing');
-  agentApply(source, [{ op: 'edit', id: 'b', find: 'two', replace: 'AGENT' }]);
-  await settle();
-  assert.equal(heldText(screen), 'AGENT');
 });
 
 test('an object selected whole gives the keyboard what it holds now', async () => {
@@ -6607,11 +6586,11 @@ test('an object selected whole gives the keyboard what it holds now', async () =
   screen.key(only(screen), 'Backspace', { selection: { start: 0, end: 0 } });
   await settle();
   const held = () => screen.queryAll(n => n.tag === 'textarea' && labelOf(n) === 'Table: Head')[0];
-  screen.focus(held());
   await settle();
   agentApply(source, [{ op: 'text', target: { blockId: 't', field: { cell: [findBlockById(source.getState().doc, 't').rows[1].id, 0] } }, from: 0, to: 3, insert: [run('new')] }]);
   await settle();
-  assert.match(held().props.inputValue, /\| new \|/);
+  screen.copy(held());
+  assert.match(screen.clipboard.at(-1).text, /\| new \|/);
 });
 
 test('every way into a code block puts the caret in its text', async () => {
@@ -6762,13 +6741,11 @@ test('Undo of blocks deleted by key has them selected again, so the next Undo by
   await settle();
   reach(screen, 1);
   await settle();
-  screen.focus(pickField(screen));
   await settle();
-  const had = pickField(screen).props.inputValue;
   removeHeld(screen);
   await settle();
   assert.deepEqual(textsOf(source), ['one', 'four']);
-  screen.type(gapField(screen), had);
+  screen.undo(gapField(screen));
   await settle();
   assert.deepEqual(textsOf(source), ['one', 'two', 'three', 'four']);
   assert.equal(heldText(screen), 'two\n\nthree');
@@ -6858,7 +6835,6 @@ export function render() {
   screen.press(byLabel(screen, 'Rewrite'));
   await screen.settle();
   assert.equal(heldText(screen), 'PAGE');
-  screen.focus(pickField(screen));
   screen.key(pickField(screen), 'Mod+D');
   await screen.settle();
   assert.equal(heldText(screen), 'PAGE');
@@ -7302,10 +7278,10 @@ test('Mod+U underlines and Mod+E makes code of the words selected', async () => 
   }
 });
 
-test('too much selected to copy: nothing is said until the person tries', async () => {
+test('a clipboard refusal keeps every selected block and is reported after the attempt', async () => {
   const long = 'x'.repeat(40_000);
   const blocks = ['a', 'b', 'c'].map(id => paragraph(long, { id }));
-  const refused = 'Too much to copy at once, so nothing was removed. Select fewer blocks.';
+  const refused = 'The clipboard refused the copy. Nothing was removed.';
   for (const env of [desk, handset]) {
     const { source, screen, settle } = await liveDoc(blocks, env);
     if (env === desk) {
@@ -7327,9 +7303,12 @@ test('too much selected to copy: nothing is said until the person tries', async 
     }
     assert.ok(env === desk ? hasText(screen, '2 blocks selected') : labelOf(pickBar(screen).children[0]) === '2 blocks selected');
     assert.ok(!hasText(screen, refused), 'not before');
-    // The keyboard's own Cut cannot be heard, so where there is a keyboard the bar's is pointed to.
-    assert.equal(hasText(screen, 'Too long for the keyboard’s Copy and Cut. Use the buttons here.'), env === desk);
-    screen.press(byLabel(screen, 'Cut'));
+    screen.host.__lingxiaCopy = () => {
+      queueMicrotask(() => screen.host.__lingxiaCopied(7, false));
+      return 7;
+    };
+    if (env === desk) screen.cut(pickField(screen));
+    else screen.press(byLabel(screen, 'Cut'));
     await settle();
     assert.ok(hasText(screen, refused), 'on trying');
     assert.equal(source.getState().doc.blocks.length, 3);
@@ -7633,11 +7612,11 @@ test('list items cut and pasted: below an item they join its list, among other b
   await settle();
   const text = heldText(screen);
   const cutThere = async () => {
-    removeHeld(screen);
+    screen.cut(pickField(screen));
     await settle();
   };
   await cutThere();
-  screen.paste(gapField(screen), { text });
+  screen.paste(gapField(screen), screen.clipboard.at(-1));
   await settle();
   assert.equal(markdownOf(source), start, 'back where it was');
   assert.deepEqual(source.getState().doc.blocks[0].items.map(item => item.id), ['one', 'two', 'three', 'four']);
@@ -7647,7 +7626,7 @@ test('list items cut and pasted: below an item they join its list, among other b
   await settle();
   screen.key(only(screen), 'Escape');
   await settle();
-  screen.paste(pickField(screen), { text });
+  screen.paste(pickField(screen), screen.clipboard.at(-1));
   await settle();
   assert.equal(markdownOf(source), `- one\n- three\n- four\n\nafter\n\n${text}`);
 });
@@ -7746,6 +7725,10 @@ test('Mod+K on words goes to the address, so a pasted one leaves the words alone
   screen.key(only(screen), 'Mod+K');
   await settle();
   const address = () => byLabel(screen, 'Link address');
+  let panel = address().parent;
+  while (panel.props.role !== 'dialog' || !panel.props.onLayout) panel = panel.parent;
+  screen.layout(panel, { width: 340, height: 230 });
+  await settle();
   assert.ok(address().props.focusRequest, 'the keys are in the address');
   assert.ok(!byLabel(screen, 'Link text').props.focusRequest);
   const MISSING = 'Type or paste the address of the link';
@@ -8004,4 +7987,307 @@ test('Markdown text made longer by pastes before and after a restart keeps every
   assert.equal((await saving).status, 'saved');
   const words = text => text.match(/(?:winter|summer)\d+|Begin|End/g);
   assert.deepEqual(words(file), words(`${summer}Begin\n\nEnd\n\n${winter}`));
+});
+
+test('field copies restore the original runs after the clipboard rewrites HTML', async () => {
+  const atom = { id: 'm', inline: 'x-app-tag', version: 1, attributes: { of: 'private' }, fallback: 'Mention' };
+  const runs = [run('Color', { highlight: 'warning' }), { math: 'x+2' }, run('Inside', { link: '#h' }), atom, run('Web', { link: 'https://example.org' })];
+  const { screen, source, settle } = await liveDoc([paragraph(runs, { id: 'a' }), paragraph('To ', { id: 'b' }), heading(2, 'There', { id: 'h' })]);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  screen.selectAll(only(screen));
+  screen.copy(only(screen));
+  const { text, html } = screen.clipboard.at(-1);
+  assert.match(html, /\$x\+2\$/);
+  assert.match(html, /<mark>Color<\/mark>/);
+  assert.match(html, /<a href="https:\/\/example.org">Web<\/a>/);
+  assert.doesNotMatch(html, /#h|private/);
+  const rewritten = html.replace(/data-jinshu-copy="([^"]+)"/, 'DATA-JINSHU-COPY = $1');
+  screen.press(openerOf(screen, 'b'));
+  await settle();
+  screen.paste(only(screen), { text, html: '<html><body><!--StartFragment-->' + rewritten + '</body></html>', selection: { start: 3, end: 3 } });
+  await settle();
+  const pasted = source.getState().doc.blocks[1].runs;
+  assert.notEqual(pasted[4]?.id, atom.id);
+  assert.deepEqual(pasted, [{ text: 'To ' }, ...runs.map(r => r === atom ? { ...r, id: pasted[4]?.id } : r)]);
+  assert.ok(screen.undo(only(screen)).prevented);
+  await settle();
+  assert.equal(textOf(source, 'b'), 'To ');
+  assert.ok(screen.redo(only(screen)).prevented);
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks[1].runs, pasted);
+});
+
+test('only an exact text-only return or an isolated reference restores a field copy', async () => {
+  const { screen, source, settle } = await liveDoc([paragraph([run('same', { highlight: 'danger' })], { id: 'a' }), paragraph('To ', { id: 'b' })]);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  const from = only(screen).props.inputValue.indexOf('same');
+  screen.copy(only(screen), { selection: { start: from, end: from + 4 } });
+  const clip = screen.clipboard.at(-1);
+  assert.equal(clip.text, 'same');
+  screen.press(openerOf(screen, 'b'));
+  await settle();
+  for (const copy of [{ text: 'same' }, { ...clip, plain: true }, { text: '', html: clip.html.replace(/data-jinshu-copy="[^"]+"/, '') }, clip]) {
+    const end = only(screen).props.inputValue.length;
+    screen.paste(only(screen), { ...copy, selection: { start: end, end } });
+    await settle();
+  }
+  assert.deepEqual(source.getState().doc.blocks[1].runs, [run('To '), run('same', { highlight: 'danger' }), run('same'), run('same', { highlight: 'accent' }), run('same', { highlight: 'danger' })]);
+});
+
+test('a reference beside other HTML never hides the other words', async () => {
+  const { screen, source, settle } = await liveDoc([paragraph('first', { id: 'a' }), paragraph('To ', { id: 'b' })]);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  screen.copy(only(screen), { selection: { start: 0, end: 5 } });
+  const { html } = screen.clipboard.at(-1);
+  screen.press(openerOf(screen, 'b'));
+  await settle();
+  screen.paste(only(screen), { html: '<i>before</i>' + html + '<b>after</b>', text: '' });
+  await settle();
+  assert.equal(textOf(source, 'b'), 'To beforefirstafter');
+});
+
+test('composition across a pause saves the word in one step and waits to apply shortcuts', async () => {
+  for (const marker of ['# ', '- ', '/']) {
+    const { screen, source, settle } = await liveDoc([paragraph(marker.slice(0, -1), { id: 'a' })]);
+    if (!openAreas(screen).length) screen.press(openerOf(screen, 'a'));
+    await settle();
+    const original = only(screen).props.inputValue;
+    screen.type(only(screen), marker, { composing: true });
+    await screen.advance(1100);
+    assert.deepEqual(kinds(source), ['paragraph']);
+    assert.equal(slashOptions(screen).length > 0, marker === '/');
+    assert.equal(only(screen).props.inputValue, marker);
+    screen.type(only(screen), 'pinyin', { composing: true });
+    await screen.advance(1000);
+    await settle();
+    assert.equal(textOf(source, 'a'), 'pinyin');
+    screen.type(only(screen), '拼音', { composing: false });
+    await settle();
+    assert.equal(only(screen).props.canUndo, 1);
+    screen.undo(only(screen));
+    await settle();
+    assert.equal(textOf(source, 'a'), original);
+    assert.equal(only(screen).props.canRedo, 1);
+    screen.redo(only(screen));
+    await settle();
+    assert.equal(textOf(source, 'a'), '拼音');
+  }
+});
+
+for (const place of ['a paragraph', 'a cell', 'a caption', 'the title', 'code', 'the Markdown']) {
+  test('field Cut, Paste and Undo keep the words in ' + place, async () => {
+    const { blocks, open, steps = [], field, typed } = wordFields[place];
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ title: 'Some words', blocks }) });
+    const { screen, settle } = await mountLive(source, desk, SOURCE_TOOL);
+    screen.press(open === 'x' ? openerOf(screen, 'x') : screen.queryAll(n => labelOf(n)?.startsWith(open))[0]);
+    await settle();
+    for (const step of steps) {
+      pressText(screen, step);
+      await settle();
+    }
+    const input = () => field ? screen.queryAll(n => (n.tag === 'input' || n.tag === 'textarea') && labelOf(n) === field)[0] : only(screen);
+    const value = () => input().props.inputValue;
+    const initial = value();
+    screen.type(input(), initial + 'pinyin', { composing: true });
+    await screen.advance(900);
+    assert.equal(value(), initial + 'pinyin');
+    await settle();
+    assert.notEqual(source.getState().unsaved, 'none');
+    const before = typed ?? initial;
+    screen.type(input(), before + 'pin', { composing: true });
+    assert.ok(screen.undo(input()).prevented);
+    await settle();
+    assert.equal(value(), initial);
+    assert.ok(screen.redo(input()).prevented);
+    await settle();
+    assert.equal(value(), before + 'pin');
+    screen.type(input(), before, { composing: false });
+    await settle();
+    const start = before.indexOf('words');
+    assert.ok(start >= 0);
+    const selection = { start, end: start + 5 };
+    screen.cut(input(), { selection });
+    await settle();
+    const clip = screen.clipboard.at(-1);
+    assert.equal(clip.text, 'words');
+    assert.equal(value(), before.replace('words', ''));
+    screen.paste(input(), { ...clip, selection: { start, end: start } });
+    await settle();
+    assert.equal(value(), before);
+    assert.ok(screen.undo(input()).prevented);
+    await settle();
+    assert.equal(value(), before.replace('words', ''));
+    assert.ok(screen.undo(input()).prevented);
+    await settle();
+    assert.equal(value(), before);
+  });
+}
+
+test('a field Cut refused by the clipboard keeps the selection and tells the person', async () => {
+  const { screen, source, settle } = await liveDoc([paragraph('All my words', { id: 'a' })], desk);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  screen.host.__lingxiaCopy = () => {
+    screen.host.__lingxiaCopyRefused();
+    queueMicrotask(() => screen.host.__lingxiaCopied(7, false));
+    return 7;
+  };
+  screen.cut(only(screen), { selection: { start: 4, end: 6 } });
+  await settle();
+  assert.equal(only(screen).props.inputValue, 'All my words');
+  assert.equal(source.getState().unsaved, 'none');
+  assert.ok(hasText(screen, 'The clipboard refused the copy. Nothing was removed.'));
+});
+
+test('a late clipboard reply cannot cut a changed block selection', async () => {
+  const blocks = ['a', 'b', 'c'].map(id => paragraph(id, { id }));
+  const { screen, source, settle } = await liveDoc(blocks, desk);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  screen.key(only(screen), 'Escape');
+  await settle();
+  reach(screen, 1);
+  await settle();
+  let copied;
+  screen.host.__lingxiaCopy = text => { copied = text; return 7; };
+  screen.cut(pickField(screen));
+  assert.equal(copied, 'a\n\nb');
+  reach(screen, 1);
+  await settle();
+  assert.ok(hasText(screen, '3 blocks selected'));
+  screen.host.__lingxiaCopied(7, true);
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks, blocks);
+});
+
+test('an edit during composition leaves all committed words available to Undo', async () => {
+  for (const action of ['cut', 'paste']) {
+    const { screen, source, settle } = await liveDoc([paragraph('All my words', { id: 'a' })], desk);
+    screen.press(openerOf(screen, 'a'));
+    await settle();
+    screen.type(only(screen), 'All my words today');
+    await settle();
+    screen.type(only(screen), 'All my words today pin', { composing: true });
+    await screen.advance(900);
+    await settle();
+    assert.equal(only(screen).props.inputValue, 'All my words today pin');
+    const selection = { start: 4, end: 6 };
+    if (action === 'cut') screen.cut(only(screen), { selection });
+    else screen.paste(only(screen), { text: 'our', selection });
+    await settle();
+    assert.equal(only(screen).props.inputValue, 'All ' + (action === 'cut' ? '' : 'our') + ' words today pin');
+    screen.undo(only(screen));
+    await settle();
+    assert.equal(textOf(source, 'a'), 'All my words today pin');
+  }
+});
+
+test('a paste larger than a field preserves the selected title and splits in Markdown', async () => {
+  const text = '英文'.repeat(12000);
+  for (const place of ['the title', 'the Markdown']) {
+    const { blocks, open, steps = [], field } = wordFields[place];
+    const source = createJinshuSource({ key: 'w3', defaultDoc: createDocument({ title: 'Some words', blocks }) });
+    const { screen, settle } = await mountLive(source, desk, SOURCE_TOOL);
+    screen.press(screen.queryAll(n => labelOf(n)?.startsWith(open))[0]);
+    await settle();
+    for (const step of steps) {
+      pressText(screen, step);
+      await settle();
+    }
+    const input = field ? byLabel(screen, field) : only(screen);
+    const before = input.props.inputValue;
+    screen.paste(input, { text, selection: { start: 0, end: 4 } });
+    await settle();
+    if (place === 'the title') {
+      assert.equal(byLabel(screen, field).props.inputValue, before);
+      assert.ok(hasText(screen, 'This text is too long to edit in one field'));
+    } else {
+      const parts = sourceSections(screen);
+      assert.ok(parts.length > 1);
+      assert.equal(parts.map(part => part.props.inputValue).join(''), text + before.slice(4));
+    }
+  }
+});
+
+test('a document locked during a Cut keeps the selected blocks', async () => {
+  let readOnly = false;
+  const blocks = ['a', 'b'].map(id => paragraph(id, { id }));
+  const source = createJinshuSource({
+    key: 'w3', defaultDoc: createDocument({ blocks }),
+    getVersion: async () => ({ version: 'v1', readOnly }),
+  });
+  await source.refresh();
+  const { screen, settle } = await mountLive(source);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  screen.key(only(screen), 'Escape');
+  await settle();
+  screen.host.__lingxiaCopy = () => 7;
+  screen.cut(pickField(screen));
+  readOnly = true;
+  await source.refresh();
+  await settle();
+  assert.equal(labeled(screen, 'Document toolbar').length, 0);
+  screen.host.__lingxiaCopied(7, true);
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks, blocks);
+  assert.equal(screen.command('Mod+Z'), false);
+  assert.equal(openAreas(screen).length, 0);
+});
+
+test('HTML alone brings back every space in selected code', async () => {
+  const code = '  first\n    second  ';
+  const { screen, settle } = await liveDoc([codeBlock(code, { id: 'c' })]);
+  screen.press(screen.queryAll(n => labelOf(n)?.startsWith('Edit code'))[0]);
+  await settle();
+  const input = () => byLabel(screen, 'Code');
+  screen.copy(input(), { selection: { start: 0, end: code.length } });
+  const { html } = screen.clipboard.at(-1);
+  screen.paste(input(), { text: '', html, selection: { start: code.length, end: code.length } });
+  await settle();
+  assert.equal(input().props.inputValue, code + code);
+  screen.undo(input());
+  await settle();
+  assert.equal(input().props.inputValue, code);
+});
+
+test('an incoming code edit waits across a pause and joins the completed word', async () => {
+  const { screen, source, settle } = await liveDoc([codeBlock('let name', { id: 'c' })]);
+  screen.press(byLabel(screen, 'Edit code'));
+  await settle();
+  const field = () => byLabel(screen, 'Code');
+  screen.type(field(), 'let name = An', { composing: true });
+  await screen.advance(700);
+  await settle();
+  assert.equal(source.getState().doc.blocks[0].code, 'let name = An');
+  source.apply([{ op: 'update', id: 'c', attributes: { code: 'const name = An' } }], { by: 'person' });
+  await settle();
+  assert.equal(field().props.inputValue, 'let name = An');
+  screen.type(field(), 'let name = Ann', { composing: true });
+  await settle();
+  assert.equal(field().props.inputValue, 'let name = Ann');
+  screen.type(field(), 'let name = Ann', { composing: false });
+  await settle();
+  assert.equal(field().props.inputValue, 'const name = Ann');
+  screen.blur(field());
+  await settle();
+  assert.equal(source.getState().doc.blocks[0].code, 'const name = Ann');
+});
+
+test('an exact copy with only text restores rich runs, while unrelated HTML wins', async () => {
+  const { screen, source, settle } = await liveDoc([paragraph([run('Exact', { highlight: 'danger' })], { id: 'a' }), paragraph('To ', { id: 'b' })]);
+  screen.press(openerOf(screen, 'a'));
+  await settle();
+  const start = only(screen).props.inputValue.indexOf('Exact');
+  screen.copy(only(screen), { selection: { start, end: start + 5 } });
+  screen.press(openerOf(screen, 'b'));
+  await settle();
+  for (const value of [{ text: 'Exact ' }, { text: 'Exact', html: '<b>Exact</b>' }, { text: 'Exact' }]) {
+    screen.paste(only(screen), value);
+    await settle();
+  }
+  assert.deepEqual(source.getState().doc.blocks[1].runs, [run('To Exact '), run('Exact', { bold: true }), run('Exact', { highlight: 'danger' })]);
 });

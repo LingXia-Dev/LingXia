@@ -869,8 +869,8 @@
   "@jinshu.editor.pick.notCut": {
     "defaultMessage": "剪切时内容有改动，因此只复制，没有删除。"
   },
-  "@jinshu.editor.pick.tooLong": {
-    "defaultMessage": "{clip, select, bar {内容较长，键盘的复制和剪切放不下，请用这里的按钮。} other {内容太多，一次复制不下，没有删除任何内容。请少选一些块。}}"
+  "@jinshu.editor.pick.copyFailed": {
+    "defaultMessage": "剪贴板未接受复制的内容，没有删除任何内容。"
   },
   "@jinshu.editor.pick.toolbar": {
     "defaultMessage": "选中的块"

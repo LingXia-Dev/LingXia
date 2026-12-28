@@ -74,6 +74,8 @@ async function connected(source) {
 }
 
 async function session(format, seed, length) {
+  const keyboard = seed % 2 === 0;
+  let words = 0;
   let state = seed * 7919 + 13;
   const draw = n => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) >>> 8) % n;
   const pick = of => of[draw(of.length)];
@@ -121,26 +123,26 @@ async function session(format, seed, length) {
     undo.push(now);
     [now, redo] = [next, []];
   };
-  const wrote = (key, next) => {
-    if (run?.key !== key || clock - run.at >= PAUSE) {
+  const wrote = (key, next, composing = false) => {
+    if (run?.key !== key || (!run.composing && clock - run.at >= PAUSE)) {
       endRun();
       run = { key, redo };
       undo.push(now);
     }
+    run.composing = composing;
     [now, redo, run.at] = [next, [], clock];
   };
   const changed = (index, text) => now.map((old, i) => (i === index ? text : old));
   const docTexts = () => textsOf(source.getState().doc);
-  /** The editor's button, the page's own through `nav`, or the key, which is for blocks held whole while a field has its own. */
+  /** The editor's button, the page's own through `nav`, or the field command. */
   const turn = async action => {
     const label = action === 'undo' ? 'Undo' : 'Redo';
     const way = pick(['button', 'nav', 'key']);
     log.push(`  by ${way}`);
-    if (way === 'key' && openField()) {
-      screen.key(openField(), 'Escape');
-      await screen.settle();
-      const held = heldField();
-      if (held) return action === 'undo' ? screen.type(held, held.props.inputValue) : screen.redo(held);
+    if (way === 'key') {
+      const target = openField() ?? heldField();
+      if (target) return screen[action](target);
+      if (screen.command(action === 'undo' ? 'Mod+Z' : 'Mod+Shift+Z')) return;
     }
     if (way === 'nav') screen.press(screen.getByTestId(action));
     else screen.press(byLabel(label));
@@ -244,16 +246,32 @@ async function session(format, seed, length) {
       let to = isPlain ? pick([0, now[index].length, draw(now[index].length + 1)]) : pick([0, valueOf().length]);
       // Beside marks the place in the words is known at both ends alone.
       let inWords = isPlain ? to : to === 0 ? 0 : now[index].length;
+      const end = keyboard ? ['press', 'open', 'space'][words++ % 3] : 'plain';
+      log.push('  keyboard ' + end);
       for (const letter of draw(3) === 0 ? ` ${token()}`.slice(0, 1 + draw(3)) : token()) {
         if (letter === ' ' && (!isPlain || to === 0 || to === valueOf().length)) continue;
         const was = valueOf();
         if (field().tag !== 'input') screen.selectText(field(), to, to);
-        screen.type(field(), was.slice(0, to) + letter + was.slice(to));
+        const composing = keyboard && letter !== ' ';
+        screen.type(field(), was.slice(0, to) + letter + was.slice(to), { composing });
         const text = now[index].slice(0, inWords) + letter + now[index].slice(inWords);
         [to, inWords] = [to + 1, inWords + 1];
-        wrote(place.key, changed(index, text));
+        wrote(place.key, changed(index, text), composing);
         await check('typing');
         await rest(pick([0, 0, 40, 180, 180, 450, 700]));
+      }
+      if (!keyboard || !run?.composing) return;
+      if (end === 'space' && isPlain && to < valueOf().length) {
+        screen.type(field(), valueOf().slice(0, to) + ' ' + valueOf().slice(to), { composing: false });
+        wrote(place.key, changed(index, now[index].slice(0, inWords) + ' ' + now[index].slice(inWords)));
+      } else if (end === 'press') {
+        screen.type(field(), valueOf(), { composing: false });
+        run.composing = false;
+        run.at = clock;
+        screen.blur(field());
+        run.isIn = true;
+        await screen.settle();
+        isIn('left the word');
       }
     },
     async 'type and take back'(index) {
@@ -488,7 +506,7 @@ async function session(format, seed, length) {
       await screen.settle();
       const held = heldField();
       if (!held) return false;
-      screen.type(held, `${held.props.inputValue.slice(0, 2)}${held.props.inputValue.length > 3 ? '\n' : ''}`);
+      screen.key(held, 'Delete');
       step(now.filter((_, i) => i !== index));
       open = null;
     },
@@ -589,7 +607,10 @@ async function session(format, seed, length) {
           if (last >= 0 && clock - last < PAUSE) await rest(600);
           const next = said.at(-1).replace(word, `${v}${word}`);
           if (draw(2) === 0) screen.paste(area(), { text: v, selection: { start: said.at(-1).indexOf(word), end: said.at(-1).indexOf(word) } });
-          else screen.type(area(), next);
+          else if (keyboard) {
+            for (let i = 1; i <= v.length; i++) screen.type(area(), said.at(-1).replace(word, v.slice(0, i) + word), { composing: true });
+            screen.type(area(), next, { composing: false });
+          } else screen.type(area(), next);
           said.push(next);
           log.push(`  ${v} before ${word}`);
           texts.push(texts.at(-1).map((text, at) => (at === 0 ? text : text.replace(word, `${v}${word}`))));

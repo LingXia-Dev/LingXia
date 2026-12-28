@@ -23,6 +23,7 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
   let main;
   let most = 0;
   let lifted;
+  const focused = new Map();
   let renders = 0;
   let given;
   const laidOut = new Set();
@@ -66,10 +67,11 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
       const metrics = own?.metrics ?? { guess: FIRST_GUESS, known: new Map() };
       const heightAt = i => metrics.known.get(i) ?? metrics.guess;
       const rows = [];
+      let gap = 0;
       let y = props.listLeading;
       for (const child of node.children) {
         const index = child.props.listRowIndex;
-        if (rows.length && index > rows.at(-1).index + 1) y += props.listGaps[0];
+        if (rows.length && (own?.window?.pinned?.includes(index) || own?.window?.pinned?.includes(rows.at(-1).index))) y += props.listGaps[gap++];
         const inner = { top: top + y, nested: [] };
         const h = size(child, wide - padX, top + y, inner.nested).h;
         rows.push({ index, y, h, node: child, nested: inner.nested });
@@ -150,14 +152,18 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
 
   /** Where the lifted row is held, from the top of the screen: in the middle, a high one by its top. */
   const heldAt = h => Math.max(0, (height - h) / 2);
-  /** `window` of the page's list with the lifted row built too: next to it, or apart from it. */
-  const pinning = (list, { start, end, ...window }) => {
-    if (lifted === undefined || (lifted >= start && lifted < end)) return { start, end, ...window };
+  /** Each list around the focused field keeps its row. A drag can keep a second row. */
+  const pinning = (list, window) => {
+    const { start, end } = window;
     const n = list.node.props.listCount;
-    if (lifted + 1 === start) return { start: lifted, end, leading: sum(list, 0, lifted), trailing: window.trailing };
-    if (lifted === end) return { start, end: end + 1, leading: window.leading, trailing: sum(list, end + 1, n) };
-    if (lifted < start) return { start, end, leading: sum(list, 0, lifted), trailing: window.trailing, pinned: [lifted], gaps: [sum(list, lifted + 1, start)] };
-    return { start, end, leading: window.leading, trailing: sum(list, lifted + 1, n), pinned: [lifted], gaps: [sum(list, end, lifted)] };
+    const extra = new Set([focused.get(list.id), list.id === main ? lifted : undefined]);
+    const pinned = [...extra].filter(i => i < n && (i < start || i >= end)).sort((a, b) => a - b);
+    if (!pinned.length) return window;
+    const spans = pinned.map(i => [i, i + 1]);
+    if (end > start) spans.push([start, end]);
+    spans.sort(([a], [b]) => a - b);
+    const gaps = spans.slice(1).map(([from], i) => sum(list, spans[i][1], from));
+    return { start, end, pinned, gaps, leading: sum(list, 0, spans[0][0]), trailing: sum(list, spans.at(-1)[1], n) };
   };
 
   /** One pass over the lists: measures what is built and finds the rows each needs; whether any changed. */
@@ -212,8 +218,8 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
         return [start, end];
       };
       const built = [list.node.props.listLeading, list.node.props.listTrailing];
-      const apart = own.window?.pinned?.[0];
-      const run = list.rows.filter(row => row.index !== apart);
+      const apart = own.window?.pinned;
+      const run = list.rows.filter(row => !apart?.includes(row.index));
       const [first, last] = run.length > 0 ? [run[0].index, run.at(-1).index + 1] : rowsIn(h);
       const [needFrom, needTo] = rowsIn(h / 2);
       const [wantFrom, wantTo] = rowsIn(h);
@@ -222,8 +228,8 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
       const isKept = !hasLifted && apart === undefined && first <= needFrom && last >= needTo && last - first <= wantTo - wantFrom + 2;
       const [start, end] = isKept ? [first, last] : [wantFrom, wantTo];
       let next = { start, end, leading: sum(list, 0, start), trailing: sum(list, end, n) };
-      if (hasLifted) next = pinning(list, next);
-      if (next.start !== first || next.end !== last || next.pinned?.[0] !== apart || next.gaps?.[0] !== own.window?.gaps?.[0] || Math.abs(next.leading - built[0]) > 0.01 || Math.abs(next.trailing - built[1]) > 0.01) changed = true;
+      next = pinning(list, next);
+      if (next.start !== first || next.end !== last || String(next.pinned) !== String(apart) || String(next.gaps) !== String(own.window?.gaps) || Math.abs(next.leading - built[0]) > 0.01 || Math.abs(next.trailing - built[1]) > 0.01) changed = true;
       own.window = next;
       list.view = { from, h };
     }
@@ -328,6 +334,12 @@ export function engineLists(page, { height = 760, width = 1100, stretch = 1 } = 
     scrollBy(distance) {
       at.within += distance;
       return rest();
+    },
+    focus(field) {
+      focused.clear();
+      for (let node = field; node; node = node.parent) {
+        if (node.parent?.tag === 'list') focused.set(node.parent.props.listId, node.props.listRowIndex);
+      }
     },
     /** Holds row `row` of the page's list, as one being dragged; none lets go. */
     lift(row) {

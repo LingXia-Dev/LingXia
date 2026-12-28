@@ -5,18 +5,17 @@ import type { SourceCaret } from '../source/wire';
 import { isOverText } from '../internal/longText';
 import { textSections, type TextSection } from '../internal/sections';
 import { newBlockId } from '../schema/helpers';
-import { pasteWords } from '../internal/textTools';
+import { pasteFieldWords } from './blockClipboard';
 import { jinshuText } from '../i18n/text';
-import { leavesField } from './BlockEditors';
+import type { FieldCommands } from './BlockKeys';
 import { changedSpan } from './inlineMarkdown';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 
 /** Of a section cut here. The text is kept with these on the device, so none is ever given twice. */
 const sectionId = () => newBlockId('s');
 
-type Caret = { readonly line?: number; readonly lineCount?: number };
-
 export interface SourceFieldProps {
+  readonly fieldCommands: FieldCommands;
   readonly sections: Local<readonly TextSection[]>;
   /** Where the text opens: the section that takes the caret, none for the first; its editor, and the way to it. */
   readonly start: { readonly section: string | null; readonly editor: Editor; readonly aim: Local<RowAim | null>; readonly idOf: (section: string) => string };
@@ -25,15 +24,15 @@ export interface SourceFieldProps {
   readonly onCaret: (caret: SourceCaret) => void;
   /** The caret goes to another section, which may not be built yet. */
   readonly onLand: (caret: SourceCaret) => void;
-  readonly onTyped: (was: readonly TextSection[]) => void;
+  readonly onTyped: (was: readonly TextSection[], composing?: boolean) => void;
   /** The next input is a paste. */
-  readonly onPasted: (event: PasteEvent) => boolean;
+  readonly onPasted: (event?: PasteEvent) => false | (() => void);
   readonly onFocus: () => void;
   readonly onBlur: () => void;
   readonly onLeave: () => void;
 }
 
-export function SourceField({ sections, start, editors, onCaret, onLand, onTyped, onPasted, onFocus, onBlur, onLeave }: SourceFieldProps) {
+export function SourceField({ fieldCommands, sections, start, editors, onCaret, onLand, onTyped, onPasted, onFocus, onBlur, onLeave }: SourceFieldProps) {
   const all = sections.value;
   const isOne = all.length === 1;
 
@@ -52,16 +51,17 @@ export function SourceField({ sections, start, editors, onCaret, onLand, onTyped
     }
     return { section: parts[held].id, offset };
   };
-  const change = (id: string, text: string) => {
+  const change = (id: string, text: string, composing?: boolean) => {
     const now = sections.value;
     const at = now.findIndex(part => part.id === id);
     if (at < 0) return;
+    if (text === now[at].text) return onTyped(now, composing);
     const parts = inFields({ ...now[at], text });
     sections.set([...now.slice(0, at), ...parts, ...now.slice(at + 1)]);
     const span = changedSpan(now[at].text, text);
     const caret = caretAt(parts, span.start + span.text.length);
     if (caret.section !== id) onLand(caret);
-    onTyped(now);
+    onTyped(now, composing);
   };
   /** Puts the caret in the section beside `id`; false when there is none. */
   const goBeside = (id: string, step: 1 | -1): boolean => {
@@ -108,6 +108,7 @@ export function SourceField({ sections, start, editors, onCaret, onLand, onTyped
           id={start.idOf(part.id)}
           startEditor={start.section === part.id ? start.editor : null}
           onCaret={onCaret}
+          fieldCommands={fieldCommands}
           editors={editors}
           change={change}
           onPasted={onPasted}
@@ -122,7 +123,8 @@ export function SourceField({ sections, start, editors, onCaret, onLand, onTyped
   );
 }
 
-function SectionField({ part, label, isOne, isFocused, id, startEditor, onCaret, editors, change, onPasted, goBeside, joinBefore, onFocus, onBlur, onLeave }: {
+function SectionField({ fieldCommands, part, label, isOne, isFocused, id, startEditor, onCaret, editors, change, onPasted, goBeside, joinBefore, onFocus, onBlur, onLeave }: {
+  readonly fieldCommands: FieldCommands;
   readonly part: TextSection;
   readonly label: string;
   readonly isOne: boolean;
@@ -131,8 +133,8 @@ function SectionField({ part, label, isOne, isFocused, id, startEditor, onCaret,
   readonly startEditor: Editor | null;
   readonly onCaret: (caret: SourceCaret) => void;
   readonly editors: Map<string, Editor>;
-  readonly change: (id: string, text: string) => void;
-  readonly onPasted: (event: PasteEvent) => boolean;
+  readonly change: (id: string, text: string, composing?: boolean) => void;
+  readonly onPasted: SourceFieldProps['onPasted'];
   readonly goBeside: (id: string, step: 1 | -1) => boolean;
   readonly joinBefore: (id: string) => boolean;
   readonly onFocus: () => void;
@@ -141,7 +143,8 @@ function SectionField({ part, label, isOne, isFocused, id, startEditor, onCaret,
 }) {
   const own = useEditor();
   const editor = startEditor ?? own;
-  const caret = useRef<Caret>({});
+  const value = () => part.text;
+  const input = (text: string, event?: { readonly composing: boolean }) => change(part.id, text, event?.composing);
   editors.set(part.id, editor);
   const shown = useRef<Editor | null>(null);
   const gone = useAbortSignal();
@@ -152,19 +155,20 @@ function SectionField({ part, label, isOne, isFocused, id, startEditor, onCaret,
       ref={editor}
       id={id}
       aria-label={label}
-      value={part.text}
+      value={value()}
+      {...fieldCommands(value, () => onPasted())}
       autoFocus={isFocused}
       rows={isOne ? 16 : 1}
       maxRows={isOne ? 80 : undefined}
-      onChange={text => change(part.id, text)}
-      onPaste={event => { if (onPasted(event)) pasteWords(event, part.text, text => change(part.id, text), false); }}
+      onChange={input}
+      onPaste={event => { if (onPasted(event)) pasteFieldWords(event, value(), input, false, undefined, 'split'); }}
       onFocus={onFocus}
       onBlur={onBlur}
-      onSelectionChange={({ start, line, lineCount }) => { caret.current = { line, lineCount }; onCaret({ section: part.id, offset: start }); }}
+      onSelectionChange={({ start }) => onCaret({ section: part.id, offset: start })}
       keys={{
-        ArrowUp: event => { if (leavesField(caret.current, true) && goBeside(part.id, -1)) event.preventDefault(); },
-        ArrowDown: event => { if (leavesField(caret.current, false) && goBeside(part.id, 1)) event.preventDefault(); },
-        Backspace: event => { if (event.selection.end === 0 && joinBefore(part.id)) event.preventDefault(); },
+        ArrowUp: event => { if (event.edge === 'start' && goBeside(part.id, -1)) event.preventDefault(); },
+        ArrowDown: event => { if (event.edge === 'end' && goBeside(part.id, 1)) event.preventDefault(); },
+        Backspace: event => { if (event.edge === 'start' && joinBefore(part.id)) event.preventDefault(); },
         Escape: event => { event.preventDefault(); onLeave(); },
       }}
       className={isOne ? e.source.field : e.source.section}

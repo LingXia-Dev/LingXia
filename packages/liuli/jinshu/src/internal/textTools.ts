@@ -1,6 +1,7 @@
 /** Find and replace: the pure half of the editor's command. */
 import type { PasteEvent } from '@lingxia/view';
 import { splitInlinesAt } from '../schema/ops.ts';
+import { utf8Bytes } from './wholeText.ts';
 import { visibleText } from '../schema/pastedWords.ts';
 import { isInlineRun } from '../schema/helpers.ts';
 import { textFields, type TextField } from '../schema/textFields.ts';
@@ -119,17 +120,28 @@ function sheetRows(text: string): string[][] | null {
   }
 }
 
-/** A paste where a field takes text alone. The field puts it in itself, but a copy with no text would leave nothing in the place of what is selected: the words its HTML shows go in, or nothing changes. */
-export function pasteWords(event: PasteEvent, value: string, put: (value: string) => void, isOneLine = true, start?: () => void): void {
-  if (event.text !== '') {
-    start?.();
+export const overFieldLimit = (text: string): boolean => text.length * 3 > 65536 && utf8Bytes(text) > 65536;
+
+/** A file notice can move the field before native insertion. Only Markdown can spread a paste over several fields. */
+export function pasteWords(
+  event: PasteEvent, value: string, put: (value: string) => void, isOneLine = true,
+  { start, overflow, original }: { start?: () => void; overflow?: 'split' | (() => void); original?: string } = {},
+): void {
+  const words = event.text || original || (event.html && !event.plain ? visibleText(event.html) : '');
+  if (!words) return event.preventDefault();
+  const lines = words.replace(/\r\n?/g, '\n');
+  const insert = isOneLine ? lines.replace(event.text || original ? /\n/g : /\s*\n\s*/g, ' ') : lines;
+  const next = value.slice(0, event.selection.start) + insert + value.slice(event.selection.end);
+  const over = overFieldLimit(next);
+  if (over && overflow !== 'split') {
+    event.preventDefault();
+    overflow?.();
     return;
   }
-  event.preventDefault();
-  const words = event.html && !event.plain ? visibleText(event.html).trim() : '';
-  if (!words) return;
   start?.();
-  put(value.slice(0, event.selection.start) + (isOneLine ? words.replace(/\s*\n\s*/g, ' ') : words) + value.slice(event.selection.end));
+  if (event.text && !event.files.length && !over) return;
+  event.preventDefault();
+  put(next);
 }
 
 /**

@@ -262,8 +262,11 @@ and link targets untouched); the app sends them as one batch, or none when the l
 - **The block a person is editing is never rewritten under them.** Agent edits to it become suggestions,
   and the editor keeps local input first if an update races its focus report.
 - **Undo by origin.** The undo button undoes the typing in the open field first, then a person's own
-  steps only. Cmd+Z in a text field undoes the typing there; with blocks selected, or right after they were
-  deleted or Escape let go of them, it undoes the last step as the button does. Undo and redo bring what they changed
+  steps only. Document fields, gestures, shortcuts and buttons share this history. The visible word is in the
+  draft and autosave from the first letter. A pause during composition can save it in the same undo step.
+  The input method can take Undo itself. Markdown shortcuts wait for the finished word, while slash search
+  follows every letter.
+  Undo and redo bring what they changed
   on screen and put the caret there, unless it is in view already; blocks selected whole stay selected. On touch with no field
   open they only show it, so no keyboard comes up. Undoing a move selects what was moved, never what made room for it.
   While the document is edited as Markdown, the button steps through what was typed there, then on through
@@ -463,8 +466,8 @@ is nested over 12 levels deep, or fewer in blocks nested over 6 deep: a page tak
 is laid out at and a tenth more: a new kind of block goes into its list.
 
 A suggestion's changes are worked out from the blocks
-they touch, and a long change shows its first part with “Show all”. Selected blocks are written as Markdown
-once each, and not past the 64 KB the clipboard takes: a longer selection says so.
+they touch, and a long change shows its first part with “Show all”. Copy writes Markdown for the selected blocks on demand.
+Each block's Markdown is cached and writing stops at the clipboard limit.
 
 Diffs are computed in Logic with `diffDocuments` and sent to the page, not
 computed in the View. A changed title, and a Markdown file's front matter, count as changes and come first; Chinese text is compared by word.
@@ -544,11 +547,14 @@ platform:
   level in or out and turned into another kind with what it holds, and the list goes on around what leaves it. Shift with an
   arrow at a list's end goes on to what the list stands in. A list style is the whole list's while only the caret is in
   it, and the selected items' when some are selected. To-dos are ticked by their box, or while writing with `Mod+Enter` or the menu. Only a tick, or marks the new kind cannot hold, stop a turn.
-- The clipboard takes blocks as Markdown. Pasted here again they come back whole, with what Markdown cannot
-  hold: a cut keeps its ids, a copy gets new ones, and a link among them leads to the copy. Where a block cannot stand, as in an
-  item, a cell or a Markdown document, all its words do, as text; `src/schema/fields.ts` says which fields hold words. The keyboard's own Copy and Cut take what fits a field,
-  about 60,000 bytes, and cannot tell the page when it does not, so the bar says beforehand to use its buttons. Those take up to 64 KB and
-  past that say why they did not: nothing is removed that was not copied.
+- Copy writes text and HTML, up to 2 MiB each. The device may accept less. Cut waits for the clipboard
+  and only removes unchanged content. A refusal leaves the selection in place and shows a notice.
+  The HTML includes a reference to one of the last 64 copies on this page. With that reference a paste
+  brings back the original blocks or selected runs, including formulas, local links, colors and app data.
+  A cut can keep its ids, a copy gets new ones, and a link among copied blocks leads to the copy.
+  Where a block cannot stand, all its words go in as text. Other content beside a reference makes the
+  whole paste an outside copy. When only text comes back, the latest exact match wins. An explicit
+  plain paste bypasses both lookups.
 - `/` at the start of a text, after a space or after an opening bracket opens the block menu, found by Chinese,
   English or pinyin, whole or initials; a space goes on with the search while every word finds a kind.
   After other words on the line nothing is chosen until an arrow, or enough of a kind's name, chooses it,
@@ -605,7 +611,7 @@ platform:
   covers a block someone else changed meanwhile, waits for the person's word, and for the latter “See changes” shows what applying it
   would change; text that cannot be read is
   refused. The caret keeps its place in the words both ways. When the page is cut off, the next editor opens it again.
-- IME composition never splits an undo step, and the person's typing always wins over an incoming
-  update to the same block.
+- Changes to the same words wait while the keyboard composes. When it finishes, separate edits
+  can be joined. If they overlap, the editor keeps the refused words for the person.
 - Media blocks edit their caption, `alt` and size in place; tables add and remove rows and columns; code
   picks its language, and Tab indents its lines.

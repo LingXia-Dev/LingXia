@@ -77,9 +77,11 @@ for (const format of ['json', 'markdown']) {
         await screen.settle();
         screen.key(heldIn('from'), 'ArrowUp');
         await screen.settle();
-        const text = heldIn('from').props.inputValue.slice(2, -1);
+        if (isCut) screen.cut(heldIn('from'));
+        else screen.copy(heldIn('from'));
+        const clip = screen.clipboard.at(-1);
+        assert.ok(clip.html.includes('data-jinshu-copy'), said);
         if (isCut) {
-          screen.type(heldIn('from'), `${heldIn('from').props.inputValue.slice(0, 2)}\n`);
           await screen.settle();
           assert.ok(!JSON.stringify(from.getState().doc).includes(`"id":"${block.id}"`), `${said}: is out`);
         }
@@ -91,10 +93,10 @@ for (const format of ['json', 'markdown']) {
         const field = isPicked ? heldIn('to') : areas('to').at(-1);
         assert.ok(field, `${said}: a field`);
         // A line of its own takes a paste as letters, without the breaks.
-        if (field.tag === 'input') screen.paste(field, { text: ' ' + text.replace(/\s*\n\s*/g, ' ') });
+        if (field.tag === 'input') screen.paste(field, { text: ' ' + clip.text.replace(/\s*\n\s*/g, ' ') });
         else {
           if (!isPicked) screen.selectText(field, field.props.inputValue.length, field.props.inputValue.length);
-          screen.paste(field, { text });
+          screen.paste(field, clip);
         }
         await screen.settle();
         await close();
@@ -220,18 +222,17 @@ export function render() {
       await open(blocks[0].id, place === 'item' ? 'Edit to-do 1, done' : null);
       await select();
       if (place === 'reference' || place === 'item') {
-        const end = field().props.inputValue.length;
-        screen.selectText(field(), 2, end - 1);
-        screen.selectText(field(), 2, end);
+        screen.key(field(), 'Shift+ArrowDown');
         await screen.settle();
       }
-      const text = field().props.inputValue.slice(2, -1);
+      screen.copy(field());
+      const clip = screen.clipboard.at(-1);
       screen.press(screen.getByTestId('switch'));
       await screen.settle();
       await open('start', place === 'item' ? 'Edit item 1' : null);
       if (place !== 'inline' && place !== 'item') await select();
       const end = place === 'item' ? 4 : 5;
-      screen.paste(field(), { text, selection: { start: place === 'inline' ? 0 : end, end } });
+      screen.paste(field(), { ...clip, selection: { start: place === 'inline' ? 0 : end, end } });
       await screen.settle();
       if (place === 'item') assert.ok(screen.queryAll(n => labelOf(n).startsWith('Edit to-do 1, done')).length);
       else assert.ok(screen.nodes.some(n => (n.text ?? n.props.inputValue ?? '').includes(place === 'reference' ? 'Summary' : 'C++17')), place);

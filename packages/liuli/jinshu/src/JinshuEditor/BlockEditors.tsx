@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useLocal, useRef, type Child, type ClickEvent, type Editor, type EditorKeys, type EditorSelection, type JSX, type Local, type PasteEvent, type RunChild, useEditor } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, useRef, type Child, type ClickEvent, type Editor, type EditorKeys, type EditorSelection, type JSX, type Local, type PasteEvent, type TextChangeEvent, type RunChild, useEditor } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Field } from '@liulidesign/core/Field';
@@ -47,15 +47,17 @@ import { jinshuText } from '../i18n/text';
 import { blockElementId } from '../nav';
 import { blockEditorsRecipe as b } from './BlockEditors.recipe';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
-import { BlockKeys } from './BlockKeys';
+import { BlockKeys, type FieldCommands, type HistoryCommands } from './BlockKeys';
 import { captionField, cellPart, type FieldPart } from './fields';
 import { holdsItem, listRows } from './listTree';
 import { stableCallbacks } from '../internal/stable';
 import { holdsBlock, type PickedRun } from './places';
 import { nameOf } from '../internal/names';
 import { spokenMath } from '../internal/spokenMath';
+import { mergedText } from '../source/rebase';
 import { headOf } from '../internal/wholeText';
-import { pasteWords, breakCode, foundRuns, indentCode, type CodeEdit, type FindHit } from '../internal/textTools';
+import { pasteFieldWords } from './blockClipboard';
+import { breakCode, foundRuns, indentCode, type CodeEdit, type FindHit } from '../internal/textTools';
 
 const sel = e.selectionBar;
 
@@ -102,7 +104,8 @@ export interface OpenText {
   /** The menu row the arrows are on, while the slash menu is open. */
   readonly optionId: string | undefined;
   readonly runs: readonly RunChild[];
-  readonly onChange: (text: string) => void;
+  readonly commands: ReturnType<FieldCommands>;
+  readonly onChange: (text: string, event: TextChangeEvent) => void;
   readonly onPaste: (event: PasteEvent) => void;
   readonly onSelectionChange: (selection: EditorSelection) => void;
   readonly onBlur: () => void;
@@ -135,8 +138,6 @@ export interface EditorContext {
   readonly codeEditor: Editor;
   /** What is selected in open code, and how to indent those lines. */
   readonly codeCaret: { current: CodeCaret };
-  /** Has the field that holds the selected block's text take it anew. */
-  readonly offerKeys: { current: (() => void) | null };
   readonly renderCtx: BlockRenderContext;
   /** On touch, a block not yet selected: the reader's, taking no presses. */
   readonly coarseViewCtx: BlockRenderContext;
@@ -172,7 +173,8 @@ export interface EditorContext {
   /** Backspace at the start of block `id` when it is empty: it becomes a paragraph to type in. */
   readonly emptyToText: (id: string) => void;
   /** Around each input of a field the block holds itself, `field` naming it. For `useHeldField` alone. */
-  readonly beforeTyping: (field: string) => void;
+  readonly composing: (key: string) => boolean;
+  readonly beforeTyping: (field: string, was?: string, composing?: boolean) => void;
   readonly noteTyping: () => void;
   /** What is typed next in it is a step of its own. */
   readonly endStep: () => void;
@@ -188,11 +190,14 @@ export interface EditorContext {
   readonly openCaption: (id: string) => void;
   readonly closeCaption: (id: string) => void;
   readonly selectionKeys: (block: JinshuBlock) => EditorKeys;
-  readonly stepHistory: (action: 'undo' | 'redo') => void;
-  /** The text the keyboard's Copy and Cut take. */
-  readonly clipHeld: () => string;
+  readonly historyCommands: () => HistoryCommands;
+  readonly fieldCommands: FieldCommands;
+  readonly copyPicked: () => void;
+  readonly cutPicked: () => void;
+  readonly reachObject: (id: string, to: -1 | 1 | 'all') => void;
   readonly deleteSelected: (id: string) => void;
   readonly selectionSpace: (block: JinshuBlock) => void;
+  readonly pasteTooLong: () => void;
   readonly pasteInText: (event: PasteEvent, id: string) => boolean;
   readonly pasteOnSelection: (block: JinshuBlock, event: PasteEvent) => void;
   /** The buttons of an upload that failed; without them the page asks. */
@@ -316,6 +321,7 @@ function OpenField({ ed, label, placeholder, className, maxRows = 24 }: {
         id={field.id}
         aria-label={label}
         aria-activedescendant={field.optionId}
+        {...field.commands}
         bind={field.text}
         ref={field.editor}
         autoFocus
@@ -780,13 +786,11 @@ function CodeEditor({ block, isOpen, ed }: { readonly block: CodeBlock; readonly
 }
 
 function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: EditorContext }) {
-  const rev = () => ed.getRevision();
   const curFile = block.filename ?? '';
   const left = useLeft(block.id, ed);
-  const langDraft = useFieldDraft(block.language, rev, left, 'language', text => text.trim() || 'text');
-  const fileDraft = useFieldDraft(curFile, rev, left, 'filename', trimmed);
-  const codeDraft = useFieldDraft(block.code, rev, left, 'code');
-  const caret = useLocal<{ readonly line?: number; readonly lineCount?: number }>({});
+  const langDraft = useFieldDraft(block.language, ed, block.id, left, 'language', text => text.trim() || 'text');
+  const fileDraft = useFieldDraft(curFile, ed, block.id, left, 'filename', trimmed);
+  const codeDraft = useFieldDraft(block.code, ed, block.id, left, 'code');
 
   const { typed, alone, save } = useHeldField(ed, block.id, [langDraft, fileDraft, codeDraft], '@jinshu.note.editCode');
   const close = (event: { preventDefault(): void }) => {
@@ -810,9 +814,10 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
               <input
                 aria-label={jinshuText('@jinshu.editor.block.codeFilename')}
                 value={fileDraft.value}
+                {...ed.fieldCommands(() => fileDraft.value, alone)}
                 placeholder={jinshuText('@jinshu.editor.block.codeFilenamePlaceholder')}
-                onChange={text => typed(fileDraft, text)}
-                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteWords(event, fileDraft.value, text => typed(fileDraft, text), true, alone); }}
+                onChange={(text, event) => typed(fileDraft, text, event)}
+                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, fileDraft.value, text => typed(fileDraft, text), true, alone, ed.pasteTooLong); }}
                 onBlur={() => void save()}
                 keys={{ Escape: close, Enter: event => { event.preventDefault(); ed.codeEditor.focus(); } }}
                 className={b.code.filename}
@@ -823,9 +828,10 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
           <input
             aria-label={jinshuText('@jinshu.editor.block.codeLanguage')}
             value={langDraft.value}
+            {...ed.fieldCommands(() => langDraft.value, alone)}
             placeholder={jinshuText('@jinshu.editor.block.codeLanguagePlaceholder')}
-            onChange={text => typed(langDraft, text)}
-            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteWords(event, langDraft.value, text => typed(langDraft, text), true, alone); }}
+            onChange={(text, event) => typed(langDraft, text, event)}
+            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, langDraft.value, text => typed(langDraft, text), true, alone, ed.pasteTooLong); }}
             onBlur={() => void save()}
             keys={{ Escape: close, Enter: event => { event.preventDefault(); ed.codeEditor.focus(); } }}
             className={b.code.language}
@@ -840,19 +846,19 @@ function OpenCode({ block, ed }: { readonly block: CodeBlock; readonly ed: Edito
             ref={ed.codeEditor}
             aria-label={jinshuText('@jinshu.editor.block.codeBody')}
             value={codeDraft.value}
+            {...ed.fieldCommands(() => codeDraft.value, alone)}
             autoFocus
             rows={1}
-            onChange={text => typed(codeDraft, text)}
-            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteWords(event, codeDraft.value, text => typed(codeDraft, text), false, alone); }}
-            onSelectionChange={({ start, end, line, lineCount }) => {
+            onChange={(text, event) => typed(codeDraft, text, event)}
+            onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, codeDraft.value, text => typed(codeDraft, text), false, alone, ed.pasteTooLong); }}
+            onSelectionChange={({ start, end }) => {
               ed.codeCaret.current = { ...ed.codeCaret.current, start, end };
-              if (line !== caret.value.line || lineCount !== caret.value.lineCount) caret.set({ line, lineCount });
             }}
             onBlur={() => void save()}
             keys={{
               Escape: close,
-              ArrowUp: event => { if (leavesField(caret.value, true) && ed.leaveBlock(block.id, -1)) event.preventDefault(); },
-              ArrowDown: event => { if (leavesField(caret.value, false) && ed.leaveBlock(block.id, 1)) event.preventDefault(); },
+              ArrowUp: event => { if (event.edge === 'start' && ed.leaveBlock(block.id, -1)) event.preventDefault(); },
+              ArrowDown: event => { if (event.edge === 'end' && ed.leaveBlock(block.id, 1)) event.preventDefault(); },
               Tab: event => { event.preventDefault(); put(indentCode(codeDraft.value, event.selection, 1)); },
               'Shift+Tab': event => { event.preventDefault(); put(indentCode(codeDraft.value, event.selection, -1)); },
               Enter: event => {
@@ -895,11 +901,6 @@ function withoutCaption(block: JinshuBlock): JinshuBlock {
   return shown;
 }
 
-/**
- * A table, media, divider, columns or `x-` block. Before it is selected a press selects it (on touch,
- * wherever it lands); selected, it is outlined, its own controls work, its caption edits in place, and
- * with a mouse its bar floats over it and its keys reach it.
- */
 /** Holds the keys of a block selected whole. */
 function ObjectKeys({ block, ed, label }: { readonly block: JinshuBlock; readonly ed: EditorContext; readonly label: string }) {
   const field = useEditor();
@@ -907,11 +908,12 @@ function ObjectKeys({ block, ed, label }: { readonly block: JinshuBlock; readonl
     <BlockKeys
       field={field}
       label={label}
-      clip={ed.clipHeld}
-      offer={ed.offerKeys}
       keys={ed.selectionKeys(block)}
-      onUndo={() => ed.stepHistory('undo')}
-      onRedo={() => ed.stepHistory('redo')}
+      history={ed.historyCommands()}
+      canCopy
+      onCopy={ed.copyPicked}
+      onCut={ed.cutPicked}
+      onReach={to => ed.reachObject(block.id, to)}
       onRemove={() => ed.deleteSelected(block.id)}
       onSpace={() => ed.selectionSpace(block)}
       onPaste={event => ed.pasteOnSelection(block, event)}
@@ -919,6 +921,8 @@ function ObjectKeys({ block, ed, label }: { readonly block: JinshuBlock; readonl
   );
 }
 
+// Until the block is selected, a tap anywhere selects it so it cannot trigger a control.
+// Once selected, its controls, caption and keyboard actions are available.
 function ObjectFrame({ block, ed, ...state }: BlockState & { readonly block: JinshuBlock; readonly ed: EditorContext }) {
   const { isCoarse } = ed;
   const selected = state.selectedId === block.id;
@@ -1392,7 +1396,7 @@ function MediaCaptionSlot({ block, field, isOpen, ed }: {
 
 /** An image's alt text, plain text and no field of the document's own words. */
 function AltField({ block, prompt, ed }: { readonly block: ImageBlock; readonly prompt: string; readonly ed: EditorContext }) {
-  const alt = useFieldDraft(block.alt ?? '', () => ed.getRevision(), useLeft(block.id, ed), 'alt', trimmed);
+  const alt = useFieldDraft(block.alt ?? '', ed, block.id, useLeft(block.id, ed), 'alt', trimmed);
   const { typed, alone, save } = useHeldField(ed, block.id, [alt], '@jinshu.note.imageProps');
   const finish = () => {
     if (save() === 'refused') return;
@@ -1407,21 +1411,16 @@ function AltField({ block, prompt, ed }: { readonly block: ImageBlock; readonly 
     <input
       aria-label={jinshuText('@jinshu.editor.block.imageAlt')}
       value={alt.value}
+      {...ed.fieldCommands(() => alt.value, alone)}
       placeholder={prompt}
       autoFocus
-      onChange={text => typed(alt, text)}
-      onPaste={event => { if (ed.pasteInText(event, block.id)) pasteWords(event, alt.value, text => typed(alt, text), true, alone); }}
+      onChange={(text, event) => typed(alt, text, event)}
+      onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, alt.value, text => typed(alt, text), true, alone, ed.pasteTooLong); }}
       onBlur={finish}
       keys={{ Enter: keys, Escape: keys }}
       className={b.caption.field}
     />
   );
-}
-
-/** Whether ArrowUp (`up`) or ArrowDown leaves the field: from its first or last line, or from anywhere when the line is unknown. */
-export function leavesField(caret: { readonly line?: number; readonly lineCount?: number } | null | undefined, up: boolean): boolean {
-  if (caret?.line === undefined || caret.lineCount === undefined) return true;
-  return up ? caret.line <= 0 : caret.line >= caret.lineCount - 1;
 }
 
 interface FieldDraft {
@@ -1433,7 +1432,7 @@ interface FieldDraft {
   readonly isNew: boolean;
   /** The revision the typing began at; undefined while nothing is typed. */
   readonly base: number | undefined;
-  set(next: string): void;
+  set(next: string, continuing: boolean): void;
   /** What is typed was sent: the field follows the block again. */
   settle(): void;
 }
@@ -1472,9 +1471,11 @@ function useHeldField(ed: EditorContext, id: string, fields: readonly FieldDraft
   ed.holdSave(id, held);
   return {
     save,
-    typed: (field: FieldDraft, text: string) => {
-      ed.beforeTyping(fieldKey(field));
-      field.set(text);
+    typed: (field: FieldDraft, text: string, event?: TextChangeEvent) => {
+      const key = fieldKey(field);
+      const continuing = ed.composing(key);
+      ed.beforeTyping(key, undefined, event?.composing);
+      field.set(text, continuing);
       ed.holdSave(id, held);
       if (isAlone.current && save() !== 'refused') ed.endStep();
       else ed.noteTyping();
@@ -1483,6 +1484,7 @@ function useHeldField(ed: EditorContext, id: string, fields: readonly FieldDraft
     alone: () => {
       if (save() !== 'refused') ed.endStep();
       isAlone.current = true;
+      return () => { isAlone.current = false; };
     },
   };
 }
@@ -1500,13 +1502,15 @@ function useLeft(id: string, ed: EditorContext): TypedOps | null {
  * A field's draft that follows the block until the person types: a change made elsewhere meanwhile
  * shows, and leaving the field does not write the old text back over it. `say` is what the block holds of a text.
  */
-function useFieldDraft(current: string, readRevision: () => number | undefined, left: TypedOps | null, name: string, say = (text: string) => text): FieldDraft {
+function useFieldDraft(current: string, ed: EditorContext, id: string, left: TypedOps | null, name: string, say = (text: string) => text): FieldDraft {
+  const readRevision = () => ed.getRevision();
+  const inWord = () => ed.composing(id + '|' + name);
   const op = left?.ops[0];
   const typed = op?.op === 'update' ? op.attributes[name] : undefined;
   const draft = useLocal({ seed: current, text: typeof typed === 'string' ? typed : current, base: left?.base ?? readRevision() ?? 0 });
   const isEdited = () => draft.value.text !== draft.value.seed;
   // A space at the end stays while the person types on, though the block has the words without it.
-  const shown = () => (isEdited() || say(draft.value.text) === current ? draft.value.text : current);
+  const shown = () => (inWord() || isEdited() || say(draft.value.text) === current ? draft.value.text : current);
   return {
     name,
     // Read as they are asked for: a letter is told before it is drawn.
@@ -1522,9 +1526,17 @@ function useFieldDraft(current: string, readRevision: () => number | undefined, 
     get base() {
       return isEdited() && draft.value.base > 0 ? draft.value.base : undefined;
     },
-    set: next => {
-      const from = isEdited() ? draft.value.seed : shown();
-      draft.set({ seed: from, text: next, base: isEdited() && next !== from ? draft.value.base : readRevision() ?? 0 });
+    set: (next, continuing) => {
+      const { seed, base } = draft.value;
+      if (continuing && !inWord() && current !== say(seed)) {
+        const merged = mergedText(seed, current, next);
+        if (merged !== null) {
+          draft.set({ seed: current, text: merged, base: readRevision() ?? 0 });
+          return;
+        }
+      }
+      const from = isEdited() || continuing ? seed : current;
+      draft.set({ seed: from, text: next, base: (isEdited() || continuing) && next !== from ? base : readRevision() ?? 0 });
     },
     settle: () => draft.set({ seed: shown(), text: shown(), base: readRevision() ?? 0 }),
   };
@@ -1535,12 +1547,11 @@ function useFieldDraft(current: string, readRevision: () => number | undefined, 
  * it is for, audio's title, a file's name and description. Closing keeps what was typed.
  */
 export function MediaTextDialog({ block, ed, onClose }: { readonly block: ImageBlock | AudioBlock | FileBlock; readonly ed: EditorContext; readonly onClose: () => void }) {
-  const rev = () => ed.getRevision();
   const left = useLeft(block.id, ed);
   const name = block.type === 'image' ? 'alt' : block.type === 'audio' ? 'title' : 'name';
   const current = block.type === 'image' ? block.alt : block.type === 'audio' ? block.title : block.name;
-  const first = useFieldDraft(current ?? '', rev, left, name, text => text.trim() || (block.type === 'file' ? block.name : ''));
-  const description = useFieldDraft((block.type === 'file' && block.description) || '', rev, left, 'description', trimmed);
+  const first = useFieldDraft(current ?? '', ed, block.id, left, name, text => text.trim() || (block.type === 'file' ? block.name : ''));
+  const description = useFieldDraft((block.type === 'file' && block.description) || '', ed, block.id, left, 'description', trimmed);
   const fields = block.type === 'file' ? [first, description] : [first];
   const { typed, alone, save } = useHeldField(ed, block.id, fields, block.type === 'image' ? '@jinshu.note.imageProps' : '@jinshu.note.mediaProps');
   const close = () => {
@@ -1567,10 +1578,11 @@ export function MediaTextDialog({ block, ed, onClose }: { readonly block: ImageB
                 aria-label={control['aria-label']}
                 aria-describedby={control['aria-describedby']}
                 value={field.value}
+                {...ed.fieldCommands(() => field.value, alone)}
                 autoFocus={field === first}
                 placeholder={field === description ? jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder') : undefined}
-                onChange={text => typed(field, text)}
-                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteWords(event, field.value, text => typed(field, text), true, alone); }}
+                onChange={(text, event) => typed(field, text, event)}
+                onPaste={event => { if (ed.pasteInText(event, block.id)) pasteFieldWords(event, field.value, text => typed(field, text), true, alone, ed.pasteTooLong); }}
                 className={e.link.text}
               />
             )}

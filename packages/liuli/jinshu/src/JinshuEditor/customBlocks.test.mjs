@@ -321,15 +321,13 @@ export function render() {
     await press(openerOf(screen, 'start'));
     screen.key(field(screen), 'Escape');
     await screen.settle();
-    const end = field(screen).props.inputValue.length;
-    screen.selectText(field(screen), 2, end - 1);
-    screen.selectText(field(screen), 2, end);
+    screen.key(field(screen), 'Shift+ArrowDown');
     await screen.settle();
     await press(buttons(screen, 'Copy')[0]);
     const text = screen.clipboard.at(-1).text;
     for (const item of own) assert.ok(text.includes(item.fallback), text);
     await press(openerOf(screen, 'last'));
-    screen.paste(field(screen), { text, selection: { start: 4, end: 4 } });
+    screen.paste(field(screen), { ...screen.clipboard.at(-1), selection: { start: 4, end: 4 } });
     await screen.settle();
     const copy = stored().blocks.filter(b => b.type === 'callout')[1];
     assert.ok(copy, JSON.stringify(stored()));
@@ -390,11 +388,11 @@ for (const action of ['slash', 'plus', 'duplicate', 'paste']) {
       await screen.settle();
       screen.key(field(screen), 'ArrowUp');
       await screen.settle();
-      const text = field(screen).props.inputValue.slice(2, -1);
+      screen.copy(field(screen));
       if (action === 'paste') await press(openerOf(screen, 'p'));
       hold();
       if (action === 'duplicate') screen.key(field(screen), 'Mod+D');
-      else screen.paste(field(screen), { text, selection: { start: 4, end: 4 } });
+      else screen.paste(field(screen), { ...screen.clipboard.at(-1), selection: { start: 4, end: 4 } });
     }
     await screen.settle();
     check();
@@ -414,13 +412,12 @@ test('a paste with no readable example waits for the source without warning', as
   await screen.settle();
   screen.key(field(screen), 'ArrowUp');
   await screen.settle();
-  const text = field(screen).props.inputValue.slice(2, -1);
-  screen.type(field(screen), field(screen).props.inputValue.slice(0, 2) + '\n');
+  screen.cut(field(screen));
   await screen.settle();
   assert.equal(source.getState().doc.blocks.length, 1);
   await press(openerOf(screen, 'p'));
   hold();
-  screen.paste(field(screen), { text, selection: { start: 4, end: 4 } });
+  screen.paste(field(screen), { ...screen.clipboard.at(-1), selection: { start: 4, end: 4 } });
   await screen.settle();
   const shown = () => screen.nodes.filter(n => n.text?.startsWith('When?')).map(n => n.text);
   assert.deepEqual(shown(), ['When?']);

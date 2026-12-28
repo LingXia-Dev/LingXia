@@ -157,8 +157,8 @@ export function AskAgent() {
 - Escape: leaves the field, keeping the edit, and selects its block, or its list item; again, the item, list or block around it, then nothing; in the `/` menu, closes it.
 - On selected blocks: Shift+arrow up and down, Mod+A: take in the next block that way or let the last one go; take in all of them; past the end of a list, what the list stands in.
 - On selected list items: every key for selected blocks acts on the items, with what they hold; Tab and Shift+Tab move them a level in or out.
-- On selected blocks: Mod+C, Mod+X, Mod+V, Backspace: copy or cut them (Markdown for other apps, whole when pasted here), paste below them, delete them in one undo step; no other key removes them.
-- On selected blocks: Mod+Z, Mod+Shift+Z: undo or redo the last step, also right after they were deleted or Escape let go of them.
+- On selected blocks: Mod+C, Mod+X, Mod+V, Backspace, Delete: copy or cut them (Markdown for other apps, whole when pasted here), paste below them, delete them in one undo step; no other key removes them.
+- Mod+Z, Mod+Shift+Z: undo or redo the last step, also right after they were deleted or Escape let go of them.
 - After selected blocks were deleted: arrow up and down, Enter: go into the block above or below; start a new line there.
 - Mod+D: duplicates the block or list item being edited, or the selected ones.
 - Backspace at a block's start: turns a heading into a paragraph; merges any other text block into the one above.
@@ -221,8 +221,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.
 - The change list, the change bar, the review queue and the activity mark need a source (`docKey`). A page-held `doc` has undo and redo, and is saved by the page through `saveAction`.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
-- In a text field Mod+Z is the field's own and undoes only what was typed there; the Undo button, or Mod+Z with blocks selected, takes back a move or a duplicate. Where the person has not worked in the document yet, or last pressed something else, only the button does. While the document is edited as Markdown the button steps through what was typed there first; Redo of what was typed there ends with leaving it.
-- Blocks of more than about 64 KB of text cannot be copied or cut at once.
+- Undo and Redo from a document field, the keyboard, a gesture or the toolbar follow the same steps. In Markdown they step through the source text first. An input method can undo an unfinished word before the document changes.
+- Copy writes text and HTML, up to 2 MiB each or less on some devices. Paste restores a recent copy by its HTML reference or, when only text comes back, an exact match. Paste as plain text skips both. If the clipboard refuses a cut, the selection stays.
 - A table's header row scrolls with the page; it does not stay pinned.
 - `typewriterMode` centers the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
 - Find counts and steps through at most 999 matches; Replace all replaces every one.

@@ -604,11 +604,11 @@
             "effect": "every key for selected blocks acts on the items, with what they hold; Tab and Shift+Tab move them a level in or out"
           },
           {
-            "keys": "On selected blocks: Mod+C, Mod+X, Mod+V, Backspace",
+            "keys": "On selected blocks: Mod+C, Mod+X, Mod+V, Backspace, Delete",
             "effect": "copy or cut them (Markdown for other apps, whole when pasted here), paste below them, delete them in one undo step; no other key removes them"
           },
           {
-            "keys": "On selected blocks: Mod+Z, Mod+Shift+Z",
+            "keys": "Mod+Z, Mod+Shift+Z",
             "effect": "undo or redo the last step, also right after they were deleted or Escape let go of them"
           },
           {
@@ -804,8 +804,8 @@
         "The bars at the top and the bottom, which the document scrolls under, stay `canvas`, also in a page shown as a sheet or drawer, whose floor is `surface-overlay`.",
         "The change list, the change bar, the review queue and the activity mark need a source (`docKey`). A page-held `doc` has undo and redo, and is saved by the page through `saveAction`.",
         "`openAt` brings the block to the nearest edge of the scroll, not to its top.",
-        "In a text field Mod+Z is the field's own and undoes only what was typed there; the Undo button, or Mod+Z with blocks selected, takes back a move or a duplicate. Where the person has not worked in the document yet, or last pressed something else, only the button does. While the document is edited as Markdown the button steps through what was typed there first; Redo of what was typed there ends with leaving it.",
-        "Blocks of more than about 64 KB of text cannot be copied or cut at once.",
+        "Undo and Redo from a document field, the keyboard, a gesture or the toolbar follow the same steps. In Markdown they step through the source text first. An input method can undo an unfinished word before the document changes.",
+        "Copy writes text and HTML, up to 2 MiB each or less on some devices. Paste restores a recent copy by its HTML reference or, when only text comes back, an exact match. Paste as plain text skips both. If the clipboard refuses a cut, the selection stays.",
         "A table's header row scrolls with the page; it does not stay pinned.",
         "`typewriterMode` centers the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.",
         "Find counts and steps through at most 999 matches; Replace all replaces every one."

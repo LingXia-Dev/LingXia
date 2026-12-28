@@ -55,7 +55,7 @@ export function changedCaret(was: Sections, now: Sections): SourceCaret {
 }
 
 /** `steps` with an input that made `now` of `was`; `isRunning` while no pause came since the last one. */
-export function withTyped(steps: SourceSteps, was: Sections, now: Sections, isRunning: boolean): SourceSteps {
+export function withTyped(steps: SourceSteps, was: Sections, now: Sections, isRunning: boolean, composing = false): SourceSteps {
   const { old, parts, span } = changeOf(was, now);
   const last = steps.undone.length === 0 ? steps.done[steps.done.length - 1] : undefined;
   const isOne = old.length === 1 && parts.length === 1 && old[0].id === parts[0].id;
@@ -65,10 +65,10 @@ export function withTyped(steps: SourceSteps, was: Sections, now: Sections, isRu
     (span.start >= run.from && span.end <= run.to)
     || (isDeleted && run.from === run.to && (span.end === run.from || span.start === run.from)));
   // A line begun after words starts a new step.
-  const joins = isBeside && (!span.text.includes('\n') || old[0].text.slice(run.from, run.to).trim() === '');
+  const joins = (composing && last?.after === was) || isBeside && (!span.text.includes('\n') || old[0].text.slice(run.from, run.to).trim() === '');
   const written = !isOne ? undefined
-    : joins && !isDeleted ? { ...run, to: run.to + span.text.length - (span.end - span.start) }
-    : joins && span.start >= run.from && span.end <= run.to ? { ...run, to: run.to - (span.end - span.start) }
+    : run && joins && !isDeleted ? { ...run, to: run.to + span.text.length - (span.end - span.start) }
+    : run && joins && span.start >= run.from && span.end <= run.to ? { ...run, to: run.to - (span.end - span.start) }
     : { section: parts[0].id, from: span.start, to: span.start + span.text.length };
   const step: SourceStep = { before: joins ? last!.before : was, after: now, ...(written ? { written } : {}) };
   const kept = joins ? steps.done.slice(0, -1) : steps.done;

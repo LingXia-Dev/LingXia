@@ -125,8 +125,8 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     };
     await open('Done');
     await t.key('Escape');
-    const held = t.field().props.inputValue;
-    t.screen.type(t.field(), held.slice(0, 2) + '\n');
+    t.screen.cut(t.field());
+    const clip = t.screen.clipboard.at(-1);
     await t.settle();
     await open('First');
     t.screen.selectText(t.field(), 5, 5);
@@ -135,7 +135,7 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     await t.settle();
     await open('First');
     await t.key('Escape');
-    await t.paste({ text: held.slice(2, -1), selection: { start: 5, end: 5 } });
+    await t.paste(clip);
     assert.match(t.shown().join(' '), /Done/);
     const { blocks } = await t.save();
     assert.equal(blocks[1].style, 'task');
@@ -197,7 +197,7 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
       if (action === 'move') t.screen.command('Mod+Shift+ArrowDown');
       else {
         await t.key('Escape');
-        t.screen.key(t.field(), 'Backspace', { selection: { start: 2, end: t.field().props.inputValue.length - 1 } });
+        t.screen.key(t.field(), 'Backspace');
       }
       await t.settle();
       await t.press(t.screen.getByTestId('banner'));
@@ -363,15 +363,13 @@ for (const format of ['json', 'markdown']) for (const page of [false, true]) {
     const { screen, field, by, open, key, press, settle, paste, save } = await show([heading(2, 'North', { id: 'h' }), paragraph([{ text: 'Back', link: '#h' }]), blank()]);
     await open('h');
     await key('Escape');
-    const length = field().props.inputValue.length;
-    screen.selectText(field(), 2, length - 1);
-    screen.selectText(field(), 2, length);
+    screen.key(field(), 'Shift+ArrowDown');
     await settle();
     await press(by('Copy'));
     const text = screen.clipboard.at(-1).text;
     assert.match(text, /North.*Back/s);
     await open('blank');
-    await paste({ text });
+    await paste(screen.clipboard.at(-1));
     const { blocks } = await save();
     assert.equal(blocks[2].type, 'heading');
     assert.notEqual(blocks[2].id, blocks[0].id);

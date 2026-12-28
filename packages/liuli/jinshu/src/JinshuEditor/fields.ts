@@ -9,7 +9,7 @@ import type { NoteWord, WordedOp as AnyJinshuOp } from '../schema/noteWords';
 import type { HeadingLevel, Inline, InlineAtom, JinshuBlock, JinshuDocument, JinshuFormat, TextTarget } from '../schema/types';
 import { listRows, type ListRow } from './listTree';
 import { childRows, placeOf } from './places';
-import { addressesIn, atomsIn, inlinesToShorthand, openShorthand, readShorthand, shorthandToInlines, type InlineDialect, type ShorthandOptions } from './inlineMarkdown';
+import { changedSpan, addressesIn, atomsIn, inlinesToShorthand, openShorthand, readShorthand, shorthandToInlines, type InlineDialect, type ShorthandOptions } from './inlineMarkdown';
 import { heldIn, movedTo, type TypedOver } from './textEdits';
 
 /** Which field of a block: null for its own text, else a list item's id, a table's `rowId:column`, or the name of the field. */
@@ -110,7 +110,13 @@ export const dialectOf = (format: JinshuFormat | undefined): InlineDialect => (f
 
 /** What a field's shorthand is written and read with; once edited, `typed` says how it became `text`. */
 export function shorthandOptions(field: Pick<Common, 'runs'> | null, format: JinshuFormat, typed?: TypedOver, text = typed?.text ?? ''): ShorthandOptions & { readonly existingAtoms: readonly InlineAtom[] } {
-  const held = typed && heldIn(typed, text);
+  let held = typed && heldIn(typed, text);
+  if (held && typed?.composingFrom !== undefined) {
+    const span = changedSpan(typed.composingFrom, text);
+    const letters = [...held.letters];
+    for (const match of span.text.matchAll(/[*_~^+=$\x60\[\]{}\\]/g)) letters.push({ at: span.start + match.index! });
+    held = { ...held, letters };
+  }
   return { dialect: dialectOf(format), existingAtoms: [...atomsIn(field?.runs), ...(typed?.atoms ?? [])], addresses: addressesIn(field?.runs), ...(held ? { held } : {}) };
 }
 

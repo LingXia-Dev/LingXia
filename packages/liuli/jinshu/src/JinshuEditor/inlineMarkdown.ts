@@ -140,6 +140,17 @@ export function respelled(shown: FormattedText, was: ShorthandOptions, now: Shor
   return written(runs, unitOffset(units, shown.start), unitOffset(units, shown.end), now);
 }
 
+export function selectedRuns(text: string, range: TextRange, options: ShorthandOptions): Inline[] {
+  const { units, runs } = read(text, options);
+  const from = unitOffset(units, range.start);
+  const to = unitOffset(units, range.end, 'start');
+  // A piece of a token or a delimiter alone is still text.
+  if (from >= to || units.some(unit => unit.whole && unit.start < range.end && unit.end > range.start && (unit.start < range.start || unit.end > range.end))) {
+    return [{ text: text.slice(range.start, range.end) }];
+  }
+  return cut(runs, from, to)[1];
+}
+
 function cut(runs: readonly Inline[], from: number, to: number): [Inline[], Inline[], Inline[]] {
   const [before, rest] = splitInlinesAt(runs, from);
   const [middle, after] = splitInlinesAt(rest, to - from);

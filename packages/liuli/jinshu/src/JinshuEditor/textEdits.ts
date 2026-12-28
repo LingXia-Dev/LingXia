@@ -11,6 +11,8 @@ export interface TextEdit {
 
 /** The text a field and the document last agreed on, and what was edited in it since, in order. */
 export interface TypedOver {
+  /** New delimiters stay letters until the input method finishes the word. */
+  readonly composingFrom?: string;
   readonly text: string;
   readonly edits: readonly TextEdit[];
   /** What the delimiters in `text` are. */

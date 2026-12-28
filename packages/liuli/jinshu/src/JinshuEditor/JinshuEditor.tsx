@@ -21,6 +21,7 @@ import {
   type Editor,
   type JSX,
   type KeyCommandName,
+  type EditorCommandEvent,
   type EditorKeyEvent,
   type EditorKeys,
   type PasteEvent,
@@ -121,7 +122,6 @@ import {
   columnWidthOps,
   editName,
   isMediaBlock,
-  leavesField,
   stateIn,
   wideColumnIndex,
   type BlockState,
@@ -153,9 +153,9 @@ import { noteText, originName, anywayText, refusalText, outdatedWord, suggestion
 import { SourceField } from './SourceField';
 import { NO_SOURCE_STEPS, changedCaret, pastSource, sourceStep, withTyped, type SourceSteps } from './sourceSteps';
 import { StreamPreview, type StreamSoFar } from './StreamPreview';
-import { PickBar, type ClipReach } from './PickBar';
-import { BlockKeys } from './BlockKeys';
-import { clipText, idsIn, keepBlocks, keptBlocks, withNewIds } from './blockClipboard';
+import { PickBar } from './PickBar';
+import { BlockKeys, type HistoryCommands, type FieldCommands } from './BlockKeys';
+import { pasteFieldWords, prepareCopy, idsIn, keptBlocks, withNewIds } from './blockClipboard';
 import { SuggestionCard } from './SuggestionCard';
 import { shapeOfCard } from './suggestionChanges';
 import { changePage } from '../JinshuDiff/DiffEntry';
@@ -166,7 +166,7 @@ import { editList, holdsItem, indentRow, listOf, listRows, outdentRow, placeItem
 import { isListKind, itemsAs } from './itemTurn';
 import { isOverText, lineOf, runPieces, textPieces } from '../internal/longText';
 import { holdsBlock, isBlank, itemPlaceOf, pickedRun, placeOf, rootList, type BlockPlace, type ItemPlace, type PickEnds, type PickedRun } from './places';
-import { pasteWords, cellsFromTabs, findHits, findPattern, foundRuns, replacementFor, sameTarget, type FindHit, type FindPattern } from '../internal/textTools';
+import { pasteWords, overFieldLimit, cellsFromTabs, findHits, findPattern, foundRuns, replacementFor, sameTarget, type FindHit, type FindPattern } from '../internal/textTools';
 import { FIND_CAP, FindBar } from '../internal/FindBar';
 import { textFields, type TextField } from '../schema/textFields';
 import { blockAsText, inOneBlock, linesOf } from '../schema/asText';
@@ -204,6 +204,7 @@ import {
   readLineStart,
   shorthandToInlines,
   sourceMarks,
+  selectedRuns,
   splitAt,
   toggleMarkAt,
   unlinkAt,
@@ -849,6 +850,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
   const editingTitle = useLocal<boolean>(false);
   const titleDraft = useLocal<string>('');
+  // Bindings already contain the new input when a pause closes the preceding step.
+  const typedTitle = useLocal('');
+  const composing = useLocal(false);
+  const showTitle = (text: string) => {
+    typedTitle.set(text);
+    if (titleDraft.value !== text) titleDraft.set(text);
+  };
   // What the open title was typed over, and at which revision.
   const titleFrom = useRef({ text: '', base: 0 });
   // The one open text field: the block it belongs to and which of its texts it holds.
@@ -895,7 +903,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     nav?.showDoc(doc);
     const cur = live.value as EditorLiveState;
     live.set({ ...cur, ...patch, docTick: cur.docTick + 1 });
-    followKeys();
   };
   const columnMoves = useRef<ColumnMoves[]>([]);
   const pendingCell = useRef<OpenedField | undefined>(undefined);
@@ -934,12 +941,12 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const step = stepping.current;
     if (step?.behind === 0) stepping.current = { ...step, isHere: true };
   };
-  const isTitleTyped = () => editingTitle.value && titleDraft.value !== titleFrom.current.text;
+  const isTitleTyped = () => editingTitle.value && typedTitle.value !== titleFrom.current.text;
   /** The open title, untouched, says what `next` calls the document; typed text stays over what it was typed over. */
   const followTitle = (next: JinshuDocument, base = revisionNow()) => {
     const text = next.title ?? '';
-    if (!editingTitle.value || (isTitleTyped() && text !== titleFrom.current.text)) return;
-    if (!isTitleTyped()) titleDraft.set(text);
+    if (!editingTitle.value || composing.value || (isTitleTyped() && text !== titleFrom.current.text)) return;
+    if (!isTitleTyped()) showTitle(text);
     titleFrom.current = { text, base };
   };
   /** The source answered batch `batchId`; returns what was sent in it. */
@@ -975,6 +982,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   /** The document has what the open field says, `text`, but for the command after a slash. */
   const settleTyped = (text: string) => {
     const at = slash.value?.at ?? null;
+    if (typedOver.current.composingFrom !== undefined) return;
     const held = heldIn(typedEdits(), text);
     typedOver.current = { text, ...(held ? { held } : {}), edits: at === null ? [] : [{ from: at, to: at, text: textNow().slice(at, at + 1 + slash.value!.query.length) }] };
   };
@@ -989,7 +997,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (id !== null && activeId.value === id && isTyped()) loseText(asTyped(id, part, typedWords()), false);
     for (const held of heldSaves.current.values()) for (const draft of held.drafts()) loseText(draft, false);
     if (source.value !== null && sourceTyped.value) loseText({ blockId: 'doc', fieldId: null, text: sectionsText(sourceText.value), runs: [] }, false);
-    if (isTitleTyped()) loseText({ blockId: 'doc', fieldId: null, text: titleDraft.value, runs: [] }, false);
+    if (isTitleTyped()) loseText({ blockId: 'doc', fieldId: null, text: typedTitle.value, runs: [] }, false);
     heldSaves.current.clear();
     openEditorTyped.set(false);
     source.set(null);
@@ -997,7 +1005,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     forgetField();
   };
   /** Keeps the open field with the document: untouched it follows a change to its text; its block gone, it closes and hands back what was typed. After an undo or redo of `stepped` the caret goes to what it changed. */
-  const followField = (stepped: JinshuDocument | null = null, moves: readonly ColumnMoves[] = [], before?: JinshuDocument | null) => {
+  const followField = (stepped: JinshuDocument | null = null, moves: readonly ColumnMoves[] = [], before?: JinshuDocument | null, finishing = false) => {
     const held = opened.current;
     const pending = pendingCell.current;
     pendingCell.current = undefined;
@@ -1055,17 +1063,18 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       if (stepped) landStep(stepped, true);
       return;
     }
+    if (composing.value) return;
     const text = fieldText(field, format);
     if (text === opened.current.text) {
       opened.current = { ...opened.current, kind: field.kind, row: rowOf(field), runs: field.runs, base: revisionNow() };
       if (stepped && !isTyped() && !slash.value) landStep(stepped, true);
       return;
     }
-    if (field.kind === 'cell' && isTyped()) {
+    if ((field.kind === 'cell' || finishing) && isTyped()) {
       const ours = typedWords();
       const merged = mergedText(opened.current.text, text, ours);
       const caret = caretRange();
-      if (merged === null) loseText({ blockId: held.id, fieldId: held.part, text: ours, runs: shorthandToInlines(ours, typedOptions(held, ours)) }, true);
+      if (merged === null) loseText({ blockId: held.id, fieldId: held.part, text: ours, runs: shorthandToInlines(ours, typedOptions(held, ours)) }, field.kind === 'cell');
       takeText(field);
       if (merged !== null && merged !== text) {
         typedText.current = merged;
@@ -1085,6 +1094,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   };
   /** Shows what `field` says in the document in the open field. */
   const takeText = (field: Field) => {
+    if (composing.value) composing.set(false);
     const over = untyped(field, formatNow());
     const { text } = over;
     opened.current = { id: field.blockId, part: field.part, kind: field.kind, row: rowOf(field), text, runs: field.runs, sent: null, base: revisionNow() };
@@ -1093,6 +1103,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (draftText.value !== text) draftText.set(text);
   };
   const forgetField = () => {
+    if (composing.value) composing.set(false);
     opened.current = NO_FIELD;
     activeId.set(null);
     activePart.set(null);
@@ -1200,7 +1211,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const textDialogFor = useLocal<string | null>(null);
   // Bumped to hand focus back to the selected block, its key target mounting afresh.
   const keysEpoch = useLocal(0);
-  const pageKeys = useRef(0);
   // Read, never drawn: that a replacement landed. The count makes a repeat a new announcement.
   const mediaNotice = useLocal({ text: '', count: 0 });
   // Replacements asked for, by block: the file each had, to tell once the new one lands.
@@ -1224,16 +1234,14 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const resting = useLocal<Gap | null>(null);
   // What is beside the selected blocks, should they go.
   const gap = useRef<Gap>({ above: null, below: null });
-  const clipReach = useLocal<ClipReach>('keys');
+  const copyFailed = useLocal(false);
   const pickKeysField = useEditor();
-  const offerKeys = useRef<(() => void) | null>(null);
-  // The blocks the keyboard's field was last given, and as what text.
-  const offered = useRef<{ readonly blocks: readonly JinshuBlock[]; readonly text: string }>({ blocks: [], text: '' });
   const streamed = useRef<StreamSoFar | null>(null);
   const streamTick = useLocal(0);
   const streamPlace = useLocal<string | null>(null);
   // Apart from the rest, so a key in it draws the source field alone.
   const sourceText = useLocal<readonly TextSection[]>([]);
+  const sourceComposing = useRef(false);
   const sourceTyped = useLocal(false);
   // Where the caret is in the source, once put there by the person or for them, and the field of the section it opens in.
   const sourceCaret = useRef<SourceCaret | null>(null);
@@ -1262,7 +1270,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const codeCaret = useRef<CodeCaret>({ start: 0, end: 0 });
   // Without `scrollable`: the blocks are in a list, since a page cannot hold them all.
   const isInRows = useRef(false);
-  const isFieldBuilt = useRef(false);
   // Where the caret was as the open field moved into that list.
   const movedCaret = useRef<{ readonly text: TextRange | null; readonly code: CodeCaret } | null>(null);
   // A block edit the source refused: the page is back to Logic's copy, and says why.
@@ -1300,7 +1307,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const isTypedSince = useRef(false);
   const typingTimer = useTimer();
   // The field typed in without a pause, and the step its words went into so far.
-  const typingRun = useRef<{ readonly field: string; step?: string } | null>(null);
+  const typingRun = useRef<{ readonly field: string; composing: boolean; step?: string } | null>(null);
   const typingPause = useTimer();
   // The open field's text before the input at work, which the field holds already.
   const textBefore = useRef<string | null>(null);
@@ -1816,7 +1823,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (applied && page.doc && from) {
       heldDocs.set(activeId, { from: page.doc, doc: applied.doc, told: [...(heldDocs.get(activeId)?.told ?? []), applied.doc].slice(-MOST_TOLD) });
       if (ops !== given) tailLine.set(null);
-      followKeys();
       if (!isStepping.current) pageHistory.current = withStep(pageHistory.current, { before: from, after: applied.doc }, goesOn !== undefined);
     }
     page.onOps?.(sent);
@@ -1848,14 +1854,21 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     return write ? write(ops, extra) : false;
   };
   /** Before a letter goes into `field`: what was typed there before a pause, or in another field, is a step of its own. */
-  const beforeTyping = (field: string, was?: string) => {
-    if (typingRun.current?.field !== field || !typingPause.running) {
+  const beforeTyping = (field: string, was?: string, inWord = false) => {
+    if (typingRun.current?.field !== field || (!typingRun.current.composing && !typingPause.running)) {
       textBefore.current = was ?? null;
       flushDraft(false);
       textBefore.current = null;
-      typingRun.current = { field };
-    }
-    typingPause.after(TYPING_PAUSE_MS, () => {});
+      typingRun.current = { field, composing: inWord };
+    } else typingRun.current.composing = inWord;
+    // A pause can save a word without ending its undo step.
+    typingPause.after(TYPING_PAUSE_MS, () => {
+      if (!typingRun.current?.composing) return;
+      const field = openField();
+      if (field && fieldText(field, docFormat) !== opened.current.text) return;
+      if (editingTitle.value && (currentDoc()?.title ?? '') !== titleFrom.current.text) return;
+      flushDraft(false);
+    });
   };
 
   /** Whether another field than the one of `draft` has text that is not in the document. */
@@ -1888,7 +1901,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   /** Whether what is typed is more than its block holds. */
   const isTypedOver = (): boolean => {
     const field = openField();
-    if (field && field.kind !== 'math') return draftText.value.length > MAX_BLOCK_CHARS && inlineLength(typedRuns(field)) > MAX_BLOCK_CHARS;
+    if (field && field.kind !== 'math') return textNow().length > MAX_BLOCK_CHARS && inlineLength(typedRuns(field)) > MAX_BLOCK_CHARS;
     for (const held of heldSaves.current.values()) if (held.drafts().some(draft => draft.text.length > MAX_BLOCK_CHARS)) return true;
     return false;
   };
@@ -1946,6 +1959,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const commitField = (isStep = false): FlushResult => {
     const field = openField();
     if (!field || opened.current.id !== field.blockId || opened.current.part !== field.part) return 'clean';
+    if (typedOver.current.composingFrom !== undefined && fieldText(field, docFormat) !== opened.current.text) {
+      composing.set(false);
+      followField(null, [], undefined, true);
+    }
     if (!isTyped()) {
       if (pageText.current !== null && slash.value === null) takeText(field);
       pageText.current = null;
@@ -1970,20 +1987,32 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     flushDraft(false);
     typingRun.current = null;
     isTitlePaste.current = true;
+    return () => { isTitlePaste.current = false; };
   };
-  const typeTitle = (text: string) => {
-    beforeTyping('title');
-    titleDraft.set(text);
+  const typeTitle = (text: string, event?: { readonly composing: boolean }) => {
+    beforeTyping('title', undefined, event?.composing);
+    if (composing.value && !event?.composing) {
+      const current = currentDoc()?.title ?? '';
+      if (current !== titleFrom.current.text) {
+        const merged = mergedText(titleFrom.current.text, current, text);
+        if (merged !== null) {
+          titleFrom.current = { text: current, base: revisionNow() };
+          text = merged;
+        }
+      }
+    }
+    composing.set(!!event?.composing);
+    showTitle(text);
     if (isTitlePaste.current && commitTitle() !== 'refused') typingRun.current = null;
     else noteTyping();
     isTitlePaste.current = false;
   };
   const titleOp = (): AnyJinshuOp | null =>
-    currentDoc() && isTitleTyped() ? { op: 'set-meta', title: titleDraft.value, noteWord: note('@jinshu.note.title') } : null;
+    currentDoc() && isTitleTyped() ? { op: 'set-meta', title: typedTitle.value, noteWord: note('@jinshu.note.title') } : null;
   const commitTitle = (): FlushResult => {
     const op = titleOp();
     if (!op) return 'clean';
-    const text = titleDraft.value;
+    const text = typedTitle.value;
     if (!writeTyped('title', [op], titleFrom.current.base, { blockId: 'doc', fieldId: 'title', text, runs: text ? [{ text }] : [] })) return 'refused';
     titleFrom.current = { text, base: revisionNow() };
     return 'sent';
@@ -2013,6 +2042,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     sourceText.set(sections);
     sourceClean.current = isTyped ? [] : sections;
     sourceApplied.current = [];
+    sourceComposing.current = false;
     isSourceFocused.current = false;
     setSourceSteps(NO_SOURCE_STEPS);
     sourceTyped.set(isTyped);
@@ -2122,9 +2152,12 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const sizeOf = (parts: readonly TextSection[]) => parts.reduce((size, { text, glue }) => size + text.length + glue.length, 0);
     return was.length > 0 && sizeOf(now) === sizeOf(was) && sectionsText(now) === sectionsText(was);
   };
-  const noteTypedSource = (was: readonly TextSection[]) => {
+  const noteTypedSource = (was: readonly TextSection[], inWord = false) => {
     if (isSourceShown.current) return;
-    setSourceSteps(withTyped(sourceSteps.current, was, sourceText.value, sourceRun.running));
+    const continuing = sourceComposing.current;
+    sourceComposing.current = inWord;
+    if (was === sourceText.value) return;
+    setSourceSteps(withTyped(sourceSteps.current, was, sourceText.value, sourceRun.running, continuing));
     if (isSourcePasted.current) sourceRun.cancel();
     else sourceRun.after(TYPING_PAUSE_MS, () => {});
     isSourcePasted.current = false;
@@ -2135,6 +2168,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const step = sourceStep(sourceSteps.current, action);
     if (!step) return false;
     sourceRun.cancel();
+    sourceComposing.current = false;
     setSourceSteps(step.steps);
     showSource(step.sections, step.caret);
     noteSource(!isSourceClean());
@@ -2286,9 +2320,9 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   };
   /** The open text field and what is typed in it; null when none is open. */
   const openDraft = (): (Omit<DraftText, 'runs'> & { readonly dirty: boolean }) | null => {
-    if (editingTitle.value) return { blockId: 'doc', fieldId: 'title', text: titleDraft.value, dirty: isTitleTyped() };
+    if (editingTitle.value) return { blockId: 'doc', fieldId: 'title', text: typedTitle.value, dirty: isTitleTyped() };
     const { id, part } = opened.current;
-    return id === null || activeId.value !== id ? null : { blockId: id, fieldId: part, text: draftText.value, dirty: isTyped() };
+    return id === null || activeId.value !== id ? null : { blockId: id, fieldId: part, text: textNow(), dirty: isTyped() };
   };
 
   onUnmount.current = () => {
@@ -2308,20 +2342,17 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const key = `${range.start < range.end ? 1 : 0}|${marksAt(text, range, typedOptions(opened.current, text)).join(' ')}`;
     if (caretMarks.value !== key) caretMarks.set(key);
   };
-  /** A field built anew, in a list or back near the screen, knows no caret. */
+  /** A switch from a plain page to a list replaces the field even while focused. */
   const onFieldBuilt = () => {
     const moved = movedCaret.current;
+    if (!moved) return;
     movedCaret.current = null;
-    if (!isFieldBuilt.current) {
-      isFieldBuilt.current = true;
-      return;
-    }
     if (heldSaves.current.has(activeId.value ?? '')) {
-      const { start, end } = moved?.code ?? codeCaret.current;
+      const { start, end } = moved.code;
       codeEditor.setSelection(start, end);
       return;
     }
-    if (moved?.text) selection.current = moved.text;
+    if (moved.text) selection.current = moved.text;
     const { start, end } = caretRange();
     draftEditor.setSelection(start, end);
   };
@@ -2360,13 +2391,15 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       if (loseText(draft, false, refused.value?.words)) refused.set(null);
     };
     if (editingTitle.value) {
-      if (commitTitle() === 'refused') lose({ blockId: 'doc', fieldId: 'title', text: titleDraft.value, runs: [] });
+      if (commitTitle() === 'refused') lose({ blockId: 'doc', fieldId: 'title', text: typedTitle.value, runs: [] });
       editingTitle.set(false);
       isTitlePaste.current = false;
     }
     slash.set(null);
     const field = openField();
     if (commitField() === 'refused' && field) lose(draftOf(field));
+    if (composing.value) composing.set(false);
+    if (typingRun.current) typingRun.current.composing = false;
     for (const [id, held] of heldSaves.current) {
       if (!placeNow(id) || held.save() === 'refused') held.drafts().forEach(lose);
     }
@@ -2375,7 +2408,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     openEditorTyped.set(false);
     opened.current = NO_FIELD;
     settleRefused();
-    isFieldBuilt.current = false;
     pageText.current = null;
     afterRule.current = null;
     const made = placeNow(justMade.current)?.block;
@@ -2487,7 +2519,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     letPickGo();
     claimDock(dockKey);
     titleFrom.current = { text: currentDoc()?.title ?? '', base: revisionNow() };
-    titleDraft.set(titleFrom.current.text);
+    showTitle(titleFrom.current.text);
     editingTitle.set(true);
   };
 
@@ -2612,8 +2644,11 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   }
   /** Undo and redo, of the buttons, the keys and the page's `nav` alike: text still in the open field becomes a step first, so undo takes that back before anything else. */
   const stepHistory = (action: 'undo' | 'redo', forced?: Unmoved) => {
-    if (!forced && !canStep(action)) return;
+    if (readOnly || (!forced && !canStep(action))) return;
+    composing.set(false);
+    sourceComposing.current = false;
     takeStep(action, forced);
+    typingRun.current = null;
     tellSteps();
   };
   const takeStep = (action: 'undo' | 'redo', forced?: Unmoved) => {
@@ -2889,6 +2924,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
   /** No blocks are selected together, and the keys are no longer with them. */
   const letPickGo = () => {
+    if (copyFailed.value) copyFailed.set(false);
     if (picked.value) picked.set(null);
     if (resting.value) resting.set(null);
   };
@@ -2918,61 +2954,32 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     picked.set({ anchor, head });
     if (resting.value) resting.set(null);
     gap.current = gapAround(run);
-    clipReach.set(reachOfClip(clipBlocks(run)));
-    if (isHeld) {
-      offerKeys.current?.();
-      pickKeysField.focus();
-    }
+    copyFailed.set(false);
+    if (isHeld) pickKeysField.focus();
     if (head !== anchor) revealBlock(topLevelOf(head, cur) ?? head);
   };
   const gapAround = ({ siblings, from, to }: { readonly siblings: readonly JinshuBlock[]; readonly from: number; readonly to: number }): Gap => ({ above: siblings[from - 1]?.id ?? null, below: siblings[to + 1]?.id ?? null });
-  const reachOfClip = (blocks: readonly JinshuBlock[]): ClipReach => {
-    const text = clipText(blocks);
-    return text === null || isOverText(text) ? 'bar' : 'keys';
-  };
   /** What of a run goes on the clipboard: items as a list of their own, whose id is not one still in use. */
   const clipBlocks = (run: PickedRun): readonly JinshuBlock[] => {
     if (!run.list) return run.blocks;
     const { start, ...rest } = run.list;
     return [{ ...rest, id: newBlockId('l'), ...(start !== undefined && run.from === 0 ? { start } : {}), items: run.list.items.slice(run.from, run.to + 1) }];
   };
-  const heldBlocks = (): readonly JinshuBlock[] => (pickedNow() ? clipBlocks(pickedNow()!) : undefined) ?? [placeNow(selectedNonTextId.value)?.block].filter(block => block !== undefined);
-  /** What the keyboard's Copy and Cut take: the blocks selected, or nothing when a field cannot hold them all. */
-  const clipHeld = (): string => {
-    const blocks = heldBlocks();
-    const text = reachOfClip(blocks) === 'keys' ? clipText(blocks)! : '';
-    if (text !== '') keepBlocks(text, blocks);
-    offered.current = { blocks, text };
-    return text;
-  };
-  /** Whether the selected blocks read otherwise than the text the keyboard's field was given. */
-  const hasNewClip = (): boolean => {
-    if (isCoarse || activeId.value !== null || altOpen.value !== null || (!picked.value && selectedNonTextId.value === null)) return false;
-    const { blocks, text } = offered.current;
-    const now = heldBlocks();
-    return !(now.length === blocks.length && now.every((block, at) => block === blocks[at])) && clipHeld() !== text;
-  };
-  /** After every change to the document: the keyboard's field takes the selected blocks' new text. */
-  const followKeys = () => {
-    if (!hasNewClip()) return;
-    if (picked.value) clipReach.set(reachOfClip(heldBlocks()));
-    offerKeys.current?.();
-  };
-  /** For blocks taken out by the keyboard, whose Cut looks like Delete: pasted, their text brings them back. */
-  const keepCut = (blocks: readonly JinshuBlock[]) => {
-    const text = clipText(blocks);
-    if (text !== null) keepBlocks(text, blocks, true);
-  };
-  /** Puts `blocks` on the clipboard as Markdown; false when it did not get them. */
-  const putOnClipboard = async (blocks: readonly JinshuBlock[]): Promise<boolean> => {
-    const text = clipText(blocks);
-    if (text === null) return false;
+  const putOnClipboard = async (blocks: readonly JinshuBlock[], selection?: string, event?: EditorCommandEvent) => {
+    const clip = prepareCopy(blocks, selection);
+    if (!clip) {
+      event?.preventDefault();
+      copyFailed.set(true);
+      return null;
+    }
     try {
-      await copyText(text);
-      keepBlocks(text, blocks);
-      return true;
+      await copyText(clip.content);
+      if (copyFailed.value) copyFailed.set(false);
+      return clip.entry;
     } catch {
-      return false;
+      clip.discard();
+      copyFailed.set(true);
+      return null;
     }
   };
   const pickedNow = (): PickedRun | null => {
@@ -3077,10 +3084,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       ...run.blocks.map(block => ({ op: 'delete' as const, id: block.id, noteWord })),
     ];
     if (command(ops) === false) return;
-    keepCut(clipBlocks(held));
     const beside = gapAround(run);
     // A list in an item goes: the item it was in is what stands beside the gap.
     restAt(beside.above === null && beside.below === null ? { above: run.around, below: null } : beside, lineIn(ops));
+    return true;
   };
   /** The empty line that deleting ops put in the place of the last block there. */
   const lineIn = ([first]: readonly AnyJinshuOp[]): string | null => (first.op === 'insert' ? first.blocks?.[0].id ?? null : null);
@@ -3099,10 +3106,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (isCoarse) return;
     gap.current = beside;
     resting.set(beside);
-    if (isHeld) {
-      offerKeys.current?.();
-      pickKeysField.focus();
-    }
+    if (isHeld) pickKeysField.focus();
   };
   /** Enter at the gap: a new line there. */
   const lineAtGap = () => {
@@ -3120,21 +3124,29 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     command([{ op: 'insert', at: above !== null ? { after: above } : { before: beside }, blocks: [line] }]);
     showField(line.id, null, 'start');
   };
-  /** Cuts the selected blocks, once the clipboard has them. */
+  /** Input continues during a prevented Cut. Recheck the selection and its contents after the write. */
   const cutPicked = async () => {
+    const pick = picked.value;
     const run = pickedNow();
-    if (!run) return;
-    const pick = picked.value!;
+    const id = selectedNonTextId.value;
+    const object = placeNow(id)?.block;
+    if (readOnly || (!run && !object)) return;
     isUncut.set(false);
-    if (!(await putOnClipboard(clipBlocks(run)))) {
-      if (picked.value === pick) clipReach.set('refused');
-      return;
+    const blocks = run ? clipBlocks(run) : [object!];
+    const copied = await putOnClipboard(blocks);
+    if (!copied || unmounted.aborted) return;
+    const now = pickedNow();
+    const page = propsMemo.current;
+    const locked = page?.readOnly || (page?.doc && !page.onChange) || (live.value as EditorLiveState).readOnly;
+    const busy = [...idsIn(blocks)].some(key => heldRef.current.uploads?.[key] || replacing.current.has(key));
+    if (!locked && !busy && !isAnyTyped() && activeId.value === null && !altOpen.value && !textDialogFor.value && !source.value) {
+      if (pick && picked.value === pick && run && now && isSame(run.blocks, now.blocks) && isSame(run.list, now.list)) {
+        copied.isCut = !!deleteRun(now);
+      } else if (!pick && !picked.value && id && selectedNonTextId.value === id && isSame(object, placeNow(id)?.block)) {
+        copied.isCut = !!deleteSelected(id);
+      }
     }
-    // Another window, or an agent, may have written in them meanwhile.
-    const cur = currentDoc();
-    const now = cur && pickedRun(cur, pick);
-    if (picked.value !== pick || !now || !isSame(now.blocks, run.blocks)) isUncut.set(true);
-    else deleteRun(now);
+    if (!copied.isCut) isUncut.set(true);
   };
   /** Remembers what a step moved, for the undo of it to select. */
   const noteMoved = (ids: readonly string[]) => {
@@ -3217,11 +3229,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   };
   const copyPicked = async () => {
     const run = pickedNow();
-    if (run && !(await putOnClipboard(clipBlocks(run)))) clipReach.set('refused');
+    const block = placeNow(selectedNonTextId.value)?.block;
+    if (run) await putOnClipboard(clipBlocks(run));
+    else if (block) await putOnClipboard([block]);
   };
   /** The blocks behind pasted text that was cut or copied here: a cut comes back as it was, a copy gets new ids. */
-  const ownBlocks = (text: string): { readonly blocks: readonly JinshuBlock[]; readonly isBack: boolean } | null => {
-    const kept = keptBlocks(text);
+  const ownBlocks = (event: PasteEvent): { readonly blocks: readonly JinshuBlock[]; readonly isBack: boolean } | null => {
+    const kept = event.plain ? undefined : keptBlocks(event.text, event.html);
     const cur = currentDoc();
     if (!kept || !cur) return null;
     const here = kept.isCut ? idsIn(cur.blocks) : null;
@@ -3374,14 +3388,14 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (!write || !at) return;
     const ops = deleteOps(id);
     if (write(ops) === false) return;
-    keepCut([at.block]);
     if (!isCoarse) {
       restAt(gapAround({ siblings: at.siblings, from: at.index, to: at.index }), lineIn(ops));
-      return;
+      return true;
     }
     const before = at.index > 0 ? at.siblings[at.index - 1] : null;
     if (before) openOrSelect(before);
     else selectBlock(at?.parent?.type === 'columns' ? at.parent.id : null);
+    return true;
   };
   /** Deletes a block from its menu; the caret in it goes to the block beside it. */
   const deleteBlock = (id: string) => {
@@ -3492,9 +3506,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       event.preventDefault();
       return null;
     }
-    const own = () => event.plain || html ? null : ownBlocks(event.text);
+    const own = () => ownBlocks(event);
     return { html, files: pictures.filter(file => sources.has(file.path)), own, read: () => placed ?? read() };
   };
+  const pasteTooLong = () => refused.set({ stale: false, words: [jinshuText('@jinshu.editor.tooLong')], blocks: [] });
   const pasteInText = (event: PasteEvent, id: string | null) =>
     !event.files.length || clipboard(event, id ? { after: id } : { end: 'doc' }, false) !== null;
   const dropOver = useLocal(false);
@@ -3507,9 +3522,10 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
 
   // ---- Typing ----
 
-  /** Puts changed text in the open field with the selection where it belongs, and saves it; the field's undo takes it back in one step. */
+  /** Saves a formatting command as one step and keeps its selection. */
   const placeDraft = (next: FormattedText): void => {
-    startStep();
+    if (!startStep()) return;
+    if (composing.value) composing.set(false);
     const span = changedSpan(draftText.value, next.text);
     if (span.start < span.end || span.text) draftEditor.replaceRange(span.start, span.end, span.text);
     draftEditor.setSelection(next.start, next.end);
@@ -3518,7 +3534,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     typedOver.current = { ...typedOver.current, edits: withEdit(typedOver.current.edits, span) };
     const was = shorthandOptions(openField(), docFormat);
     // What was written is plain to read: it holds while more is typed beside it.
-    typedOver.current = { ...typedOver.current, held: undefined };
+    typedOver.current = { ...typedOver.current, composingFrom: undefined, held: undefined };
     const isSent = commitField(true) === 'sent';
     const now = shorthandOptions(openField(), docFormat);
     if (isSent) typedOver.current = { ...typedOver.current, held: heldMarks(next.text, dialectOf(docFormat), now) };
@@ -3581,11 +3597,16 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     showField(id, cellPart(lastRow, width - 1), 'end');
     return true;
   };
+  const startCut = (selection: TextRange) => {
+    startPaste({ selection, text: '' });
+    const pending = pendingPaste.current;
+    return () => { if (pendingPaste.current === pending) pendingPaste.current = null; };
+  };
   /** Starts the step of a paste, which the field may put in itself. */
-  const startPaste = (event: PasteEvent) => {
+  const startPaste = (event: Pick<PasteEvent, 'selection' | 'text'>) => {
     const write = startStep();
     const { selection } = event;
-    pendingPaste.current = { selection, text: draftText.value.slice(0, selection.start) + event.text + draftText.value.slice(selection.end) };
+    pendingPaste.current = { selection, text: draftText.value.slice(0, selection.start) + event.text.replace(/\r\n?/g, '\n') + draftText.value.slice(selection.end) };
     return write;
   };
   /**
@@ -3595,6 +3616,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
    * a one-line field. Text alone, or what the document refuses, is left to the field as if it was typed.
    */
   const pasteInField = (event: PasteEvent) => {
+    if (readOnly) return event.preventDefault();
+    pasteRich(event);
+    if (!event.defaultPrevented && event.text) {
+      pasteWords(event, draftText.value, onFieldInput, false, { overflow: pasteTooLong });
+    }
+  };
+  const pasteRich = (event: PasteEvent) => {
     const pastedIn = openField();
     if (!pastedIn) return;
     // The field would put no text in the place of what is selected.
@@ -3643,9 +3671,17 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     const placeInline = (pastedRuns: readonly Inline[]) => {
       const runs = isOneLine(field, docFormat) ? pastedRuns.map((run): Inline => ('break' in run ? { text: ' ' } : run)) : pastedRuns;
       const text = spell([...before, ...runs, ...after]);
+      if (overFieldLimit(text)) {
+        event.preventDefault();
+        pasteTooLong();
+        return;
+      }
       const at = offsetPast(normalizeInlines([...before, ...runs], { inHeading }), text, { ...options, held: undefined });
       // With a word short, the field takes the plain text as it does any other.
-      if (!isAllIn(from, spell(runs))) return;
+      // An app token stands for its fallback words only when read with the atoms it brought.
+      const written = spell(runs);
+      const made = brought.length ? shorthandToInlines(written, { ...options, held: undefined, existingAtoms: [...options.existingAtoms, ...brought] }) : written;
+      if (!isAllIn(from, made)) return;
       typedOver.current = { ...typedOver.current, atoms: [...(typedOver.current.atoms ?? []), ...brought] };
       event.preventDefault();
       placeDraft({ text, start: at, end: at });
@@ -3852,36 +3888,48 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     return null;
   };
 
-  const onFieldInput = (next: string) => {
+  const onFieldInput = (next: string, event?: { readonly composing: boolean }) => {
+    const finishing = composing.value && !event?.composing;
     afterRule.current = null;
     const typedIn = openField();
-    if (typedIn) beforeTyping(fieldKey(typedIn), typedText.current);
+    if (typedIn) beforeTyping(fieldKey(typedIn), typedText.current, event?.composing);
+    if (composing.value !== !!event?.composing) composing.set(!!event?.composing);
     const paste = pendingPaste.current?.text === next ? pendingPaste.current : null;
     pendingPaste.current = null;
     const before = typedText.current;
     typedText.current = next;
-    draftText.set(next);
+    if (draftText.value !== next) draftText.set(next);
     const field = openField();
     if (!field) return;
-    const span = changedSpan(before, next);
+    const same = before === next;
+    // A keyboard can deliver the whole marker at once and repeat it on completion.
+    const span = changedSpan(finishing ? typedOver.current.composingFrom ?? before : before, next);
     // The selection may be told before the input or after it.
     const edit = editAt(before, next, paste?.selection ?? selection.current);
-    typedOver.current = { ...typedOver.current, edits: withEdit(typedOver.current.edits, edit) };
-    const caret = edit.start + edit.text.length;
-    if (selection.current?.start !== caret || selection.current.end !== caret) selection.current = { start: caret, end: caret };
+    const over = typedOver.current;
+    const composingFrom = event?.composing ? over.composingFrom ?? before : undefined;
+    typedOver.current = { ...over, composingFrom, edits: same ? over.edits : withEdit(over.edits, edit) };
+    if (finishing && opened.current.sent === next) opened.current = { ...opened.current, sent: null };
+    const caret = same ? caretRange().end : edit.start + edit.text.length;
+    if (!same) selection.current = { start: caret, end: caret };
+    if (finishing && !paste && fieldText(field, docFormat) !== opened.current.text) {
+      followField(null, [], undefined, true);
+      noteTyping();
+      return;
+    }
     if (paste) {
       slash.set(null);
       if (commitField(true) === 'refused') noteTyping();
       return;
     }
-    if (followSlash(field, next, caret, span.text)) {
+    if (followSlash(field, next, caret, span.text, event?.composing) || event?.composing) {
       noteTyping();
       return;
     }
     // A rule is one key's work, the one that ends its marker: other typing on a line that starts so already, a
     // paste and the field's own undo leave it alone.
-    const key = span.text.length === 1 ? span.text : '';
-    const ended = (rest: string) => span.start + 1 === next.length - rest.length;
+    const key = finishing ? span.text.slice(-1) : span.text.length === 1 ? span.text : '';
+    const ended = (rest: string) => span.start + span.text.length === next.length - rest.length;
     if (field.kind === 'paragraph' && key !== '') {
       const alert = /^[ 　]$/.test(key) ? /^\[!(note|tip|important|warning|caution)\] (.*)$/i.exec(readLineStart(next).text) : null;
       const at = alert && ended(alert[2]) ? placeNow(field.blockId) : null;
@@ -3924,7 +3972,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
         return;
       }
     }
-    if (linkTyped(field, next, span)) return;
+    if (key && linkTyped(field, next, { start: span.start + span.text.length - 1, text: key })) return;
     noteTyping();
   };
 
@@ -4269,7 +4317,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
    * Opens the menu for a slash typed where one can start a command, and follows the words typed after it;
    * it closes once nothing matches, so a slash meant as one stays text. True while it is open.
    */
-  const followSlash = (field: Field, text: string, caret: number, inserted: string): boolean => {
+  const followSlash = (field: Field, text: string, caret: number, inserted: string, inWord = false): boolean => {
     const cur = slash.value;
     if (cur && cur.at !== null && caret > cur.at && /[/／、]/.test(text[cur.at] ?? '')) {
       const query = text.slice(cur.at + 1, caret);
@@ -4280,12 +4328,15 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       return isOpen;
     }
     if (cur) slash.set(null);
-    if (!/^[/／、]$/.test(inserted) || (field.kind !== 'paragraph' && field.kind !== 'heading' && field.kind !== 'item')) return false;
-    const before = text.slice(0, caret - 1);
-    const starts = before === '' || /\s$/.test(before) || (inserted !== '、' && /[([{（［｛【〔「『《〈“‘]$/.test(before));
+    if (!/^[/／、]/.test(inserted) || (field.kind !== 'paragraph' && field.kind !== 'heading' && field.kind !== 'item')) return false;
+    const query = inserted.slice(1);
+    if (query && (!inWord || query.length >= 24 || !matchSlash(query).length)) return false;
+    const at = caret - inserted.length;
+    const before = text.slice(0, at);
+    const starts = before === '' || /\s$/.test(before) || (inserted[0] !== '、' && /[([{（［｛【〔「『《〈“‘]$/.test(before));
     if (!starts || marksAt(text, { start: caret, end: caret }, typedOptions(field, text)).includes('`')) return false;
-    slash.set({ at: caret - 1, query: '' });
-    slashIndex.set(firstSlash(text, caret - 1, ''));
+    slash.set({ at, query });
+    slashIndex.set(firstSlash(text, at, query));
     return true;
   };
   /** Mod+/: the slash menu without a slash; what it makes goes below a line with text. */
@@ -4425,8 +4476,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     if (!at || !allows({ mark: 'link' })) return;
     const target = linkTargetAt(at.text, at.range, at.options);
     linkPanel.set({ place: place ?? (env.pointer === 'fine' && at.range.start < at.range.end ? 'bubble' : 'toolbar'), target });
-    // The words are there; what is missing is where they go.
-    if (target.label) linkAddress.focus();
   };
   const insertInlineMath = (latex: string) => {
     const at = inlineField();
@@ -5223,6 +5272,28 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     : activeField.row.index > 0 ? (activeField.row.up ? 'both' : 'in') : activeField.row.up ? 'out' : 'neither';
   const canUndo = canStep('undo');
   const canRedo = canStep('redo');
+  useKeyCommand('Mod+Z', () => stepHistory('undo'), { enabled: floatsDock && canUndo });
+  useKeyCommand('Mod+Shift+Z', () => stepHistory('redo'), { enabled: floatsDock && canRedo });
+  const historyCommands = (): HistoryCommands => ({
+    canUndo: canStep('undo'),
+    canRedo: canStep('redo'),
+    onUndo: event => { event.preventDefault(); stepHistory('undo'); },
+    onRedo: event => { event.preventDefault(); stepHistory('redo'); },
+  });
+  // Leave deletion to the field. It queues typing until the clipboard confirms this exact selection.
+  const fieldCommands: FieldCommands = (value, beforeCut, rich = false) => {
+    const copy = (event: EditorCommandEvent, cut: boolean) => {
+      const { start, end } = event.selection;
+      const text = value().slice(start, end);
+      if (!text || (cut && readOnly)) return event.preventDefault();
+      const runs = rich ? selectedRuns(value(), event.selection, typedOptions(openField())) : text.split(/\r\n?|\n/).flatMap((line, i): Inline[] =>
+        [...(i ? [{ break: true as const }] : []), ...(line ? [{ text: line }] : [])]);
+      const cancel = cut && beforeCut(event.selection);
+      const sent = putOnClipboard([paragraph(runs)], text, event);
+      if (cancel) void sent.then(copied => { if (!copied) cancel(); });
+    };
+    return { ...historyCommands(), onCopy: event => copy(event, false), onCut: event => copy(event, true) };
+  };
   const selectedBlock = doc && selectedNonTextId.value && !readOnly ? findBlockById(doc, selectedNonTextId.value) ?? null : null;
   const dockedSelection = isCoarse && floatsDock && !isKeyboardBar ? selectedBlock : null;
   // Back on a phone steps out of the selection, as Escape does with a keyboard.
@@ -5415,6 +5486,9 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       <EditorNotice title={jinshuText('@jinshu.editor.format.turnIntoLoses')}>
         <Button label={jinshuText('@jinshu.editor.agent.dismiss')} size="sm" variant="ghost" onClick={settle(() => isUnturned.set(false))} />
       </EditorNotice>
+    ) }] : []),
+    ...(copyFailed.value && !picked.value ? [{ key: 'copy', draw: () => (
+      <text role="alert" className={e.pickBar.note}>{jinshuText('@jinshu.editor.pick.copyFailed')}</text>
     ) }] : []),
     ...(isUncut.value ? [{ key: 'uncut', draw: () => (
       <EditorNotice title={jinshuText('@jinshu.editor.pick.notCut')}>
@@ -5701,7 +5775,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     }
     // From the first or last line only: elsewhere the caret moves within the field.
     const field = openField();
-    if (field && leavesField(selection.current, step < 0) && stepField(field, step)) event.preventDefault();
+    if (field && event.edge === (step < 0 ? 'start' : 'end') && stepField(field, step)) event.preventDefault();
   };
   const escapeKey = (event: EditorKeyEvent) => {
     event.preventDefault();
@@ -5751,7 +5825,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     ArrowUp: leaveKey(-1),
     ArrowDown: leaveKey(1),
     Escape: escapeKey,
-    Backspace: event => { if (event.selection.end === 0 && backspaceKey()) event.preventDefault(); },
+    Backspace: event => { if (event.edge === 'start' && backspaceKey()) event.preventDefault(); },
     ...(kind === 'math'
       // A formula starts on its first line, also after `$$` and Enter.
       ? { Enter: (event: EditorKeyEvent) => { if (draftText.value.trim() === '') event.preventDefault(); } }
@@ -5797,12 +5871,13 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       text: draftText,
       editor: draftEditor,
       keys: fieldKeys(field.kind),
+      commands: fieldCommands(() => draftText.value, startCut, true),
       optionId: choice && slashOptionId(choice.item.id),
       // Its marks drawn as the read view draws them; a mark's shorthand shows, dimmed, while the caret touches it.
       runs: renderEditorRuns(sourceMarks(draftText.value, dialectOf(docFormat), typedOptions(field)), { inHeading: field.kind === 'heading' }),
       onLayout: props.typewriterMode ? ({ height }) => void (fieldHeight.current = height) : undefined,
       caretLine: props.typewriterMode ? { id: `jinshu-${scope}-caret-line`, top: caretLineBox.value.top, height: Math.max(1, caretLineBox.value.height) } : undefined,
-      onChange: text => { if (isAt(blockId, part)) onFieldInput(text); },
+      onChange: (text, event) => { if (isAt(blockId, part)) onFieldInput(text, event); },
       onPaste: event => { if (isAt(blockId, part)) pasteInField(event); },
       onSelectionChange: sel => {
         if (!isAt(blockId, part)) return;
@@ -5839,11 +5914,11 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
           rows={1}
           maxRows={6}
           placeholder={jinshuText('@jinshu.editor.math.editPlaceholder', { example: '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' })}
-          onChange={text => { if (isAt(block.id, null)) onFieldInput(text); }}
+          {...fieldCommands(() => draftText.value, startCut)}
+          onChange={(text, event) => { if (isAt(block.id, null)) onFieldInput(text, event); }}
           onPaste={event => {
             if (!pasteInText(event, block.id)) return;
-            startPaste(event);
-            pasteWords(event, draftText.value, onFieldInput, false);
+            pasteFieldWords(event, draftText.value, onFieldInput, false, () => startPaste(event), pasteTooLong);
           }}
           onSelectionChange={sel => { if (isAt(block.id, null)) selection.current = sel; }}
           onBlur={() => { if (isAt(block.id, null)) commitField(); }}
@@ -6019,7 +6094,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
     isDesktop,
     codeEditor,
     codeCaret,
-    offerKeys,
     renderCtx,
     coarseViewCtx,
     pressCtx,
@@ -6050,6 +6124,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
       endStep: () => void (typingRun.current = null),
       writeTyped,
       beforeTyping,
+      composing: (key: string) => typingRun.current?.field === key && typingRun.current.composing,
       getRevision: () => (chan ? revisionNow() : undefined),
       selectBlock,
       renderSelectionBar,
@@ -6066,15 +6141,21 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
           else openCaption(block.id);
         }),
         Escape: doKey(leaveSelection),
-        Backspace: doKey(() => deleteSelected(block.id)),
         ArrowUp: doKey(() => { leaveBlock(block.id, -1); }),
         ArrowDown: doKey(() => { leaveBlock(block.id, 1); }),
       }),
-      stepHistory,
-      clipHeld,
+      historyCommands,
+      fieldCommands,
+      copyPicked,
+      cutPicked,
+      reachObject: (id: string, to: -1 | 1 | 'all') => {
+        pickBlocks(id);
+        stretchPick(to);
+      },
       deleteSelected,
       selectionSpace: playOrPreview,
       pasteInText,
+      pasteTooLong,
       pasteOnSelection: (block: JinshuBlock, event: PasteEvent) => {
         pasteBlocks(event, { after: block.id });
       },
@@ -6117,9 +6198,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
   const pickedShown = doc && picked.value && !readOnly && inBlockMode ? pickedMemo.current!.run : null;
   // The keys stay when the selected blocks go, as an undone copy does.
   const holdsKeys = !isCoarse && !readOnly && inBlockMode && (picked.value !== null || resting.value !== null);
-  // The page changed the document it holds: no state can be set while rendering, so the keyboard's field mounts afresh.
-  if (!activeChannel && hasNewClip()) pageKeys.current += 1;
-  const keysTurn = `${keysEpoch.value}-${pageKeys.current}`;
+  const keysTurn = String(keysEpoch.value);
   const blockState: BlockState = {
     activeId: readOnly ? null : activeId.value,
     activePart: activePart.value,
@@ -6153,7 +6232,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
           {!readOnly && showFind.value && (
             <FindBar
               field={findField}
-              query={findQuery.value}
+              query={findQuery}
               matchCase={matchCase.value}
               regex={findRegex.value}
               isInvalid={findPat !== null && !findPat.ok}
@@ -6162,7 +6241,6 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
               isCapped={findCapped}
               replaced={replaced.value}
               onQueryChange={v => {
-                findQuery.set(v);
                 restartFind(v, { matchCase: matchCase.value, regex: findRegex.value });
               }}
               onMatchCaseChange={setMatchCase}
@@ -6186,9 +6264,8 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 <view className={r.findBar.replaceRow}>
                   <input
                     aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
-                    value={replaceQuery.value}
+                    bind={replaceQuery}
                     placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
-                    onChange={v => replaceQuery.set(v)}
                     onPaste={event => pasteWords(event, replaceQuery.value, v => replaceQuery.set(v))}
                     keys={{ Enter: event => { event.preventDefault(); runReplaceOne(); }, Escape: event => { event.preventDefault(); leaveFind(); } }}
                     className={r.findBar.field}
@@ -6245,6 +6322,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
             </view>
           )}
           <SourceField
+            fieldCommands={fieldCommands}
             sections={sourceText}
             start={{ section: sourceStart.value, editor: sourceEditor, aim: sourceAim, idOf: id => sourceFieldId(scope, id) }}
             onCaret={caret => { sourceCaret.current = caret; }}
@@ -6252,10 +6330,11 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
             editors={sourceEditors.current}
             onTyped={noteTypedSource}
             onPasted={event => {
-              if (!pasteInText(event, null)) return false;
+              if (event && !pasteInText(event, null)) return false;
+              sourceComposing.current = false;
               sourceRun.cancel();
               isSourcePasted.current = true;
-              return true;
+              return () => { isSourcePasted.current = false; };
             }}
             onFocus={() => { isSourceFocused.current = true; }}
             onBlur={() => { isSourceFocused.current = false; writeSource(); }}
@@ -6272,18 +6351,19 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 {!readOnly && editingTitle.value ? (
                   <input
                     aria-label={jinshuText('@jinshu.editor.title')}
-                    value={titleDraft.value}
+                    bind={titleDraft}
+                    {...fieldCommands(() => titleDraft.value, startTitlePaste)}
                     autoFocus
                     placeholder={jinshuText('@jinshu.editor.title.untitled')}
                     onChange={typeTitle}
-                    onPaste={event => { if (pasteInText(event, null)) pasteWords(event, titleDraft.value, typeTitle, true, startTitlePaste); }}
+                    onPaste={event => { if (pasteInText(event, null)) pasteFieldWords(event, titleDraft.value, typeTitle, true, startTitlePaste, pasteTooLong); }}
                     onBlur={() => {
                       if (!editingTitle.value) return;
                       leaveField();
                     }}
                     keys={{
                       Enter: event => { event.preventDefault(); if (!doc.blocks[0] || !enterBlock(doc.blocks[0], 'start')) { leaveField(); titleButton.focus(); } },
-                      ArrowDown: event => { event.preventDefault(); if (doc.blocks[0]) enterBlock(doc.blocks[0], 'start'); },
+                      ArrowDown: event => { if (event.edge === 'end' && doc.blocks[0] && enterBlock(doc.blocks[0], 'start')) event.preventDefault(); },
                       Escape: event => { event.preventDefault(); leaveField(); titleButton.focus(); },
                     }}
                     className={cx(e.title.input, r.docTitle.base)}
@@ -6519,11 +6599,11 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                   key={`keys-${keysTurn}`}
                   field={pickKeysField}
                   label={pickedShown ? jinshuText('@jinshu.editor.pick.count', { count: pickedShown.blocks.length, of: pickedShown.list ? 'items' : 'blocks' }) : jinshuText('@jinshu.editor.pick.gap')}
-                  clip={clipHeld}
-                  offer={offerKeys}
                   keys={pickKeys}
-                  onUndo={() => stepHistory('undo')}
-                  onRedo={() => stepHistory('redo')}
+                  history={historyCommands()}
+                  canCopy={pickedShown !== null}
+                  onCopy={copyPicked}
+                  onCut={cutPicked}
                   onRemove={deletePicked}
                   onReach={stretchPick}
                   onPaste={pasteAtPick}
@@ -6541,7 +6621,7 @@ function DocumentEditor({ focusMode = false, ...given }: JinshuEditorProps) {
                 canMoveUp={pickedShown.from > 0}
                 canMoveDown={pickedShown.to < pickedShown.siblings.length - 1}
                 canAskAgent={props.onAskAgent !== undefined}
-                clip={clipReach.value === 'bar' && isCoarse ? 'keys' : clipReach.value}
+                copyFailed={copyFailed.value}
                 onMove={movePicked}
                 onDuplicate={duplicatePicked}
                 onCut={() => void cutPicked()}
