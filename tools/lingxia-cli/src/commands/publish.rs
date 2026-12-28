@@ -442,7 +442,13 @@ fn package_current_project(
         if meta.target == "lxapp" && meta.channel.as_deref() == Some("release") {
             let mut manifest = read_project_manifest(dir, "lxapp.json")?;
             let locks = plugins::lock(&mut manifest, |id, req, floor| {
-                plugins::query(server, id, "release", req, Some(floor))
+                plugins::query(
+                    server,
+                    id,
+                    "release",
+                    req,
+                    req.starts_with('^').then_some(floor),
+                )
             })?;
             let path = dir.join(lingxia_update::PLUGIN_LOCK_FILE);
             if path.exists() {
@@ -827,6 +833,10 @@ fn verify_plugin_semver_compat(
     let ver = lingxia_update::Version::parse(&meta.version)
         .map_err(|e| anyhow::anyhow!("Invalid plugin version '{}': {e}", meta.version))?;
     let channel = meta.channel.as_deref().unwrap_or("release");
+    if ver.major == 0 && ver.minor == 0 {
+        // ^0.0.p admits exactly p, so no earlier release is comparable.
+        return Ok(());
+    }
     let base = if ver.major == 0 {
         format!("^0.{}.0", ver.minor)
     } else {
