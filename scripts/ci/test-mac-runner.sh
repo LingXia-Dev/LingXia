@@ -41,11 +41,12 @@ export FAKE=$work PATH="$work/bin:$PATH"
 runs() { # ID...: the CI runs in progress
   echo "{\"workflow_runs\":[$(printf '{"id":%s}\n' "$@" | paste -sd, -)]}" >"$work/runs"
 }
-jobs() { # RUN [NAME STATUS LABEL]...
-  local run=$1 all=''
+jobs() { # RUN [NAME STATUS LABEL]..., all of it started five minutes ago
+  local run=$1 all='' started
   shift
+  started=$(jq -nr 'now - 300 | todate')
   while (($#)); do
-    all+=",{\"run_id\":$run,\"name\":\"$1\",\"status\":\"$2\",\"labels\":[\"$3\"]}"
+    all+=",{\"run_id\":$run,\"name\":\"$1\",\"status\":\"$2\",\"labels\":[\"$3\"],\"started_at\":\"$started\"}"
     shift 3
   done
   echo "{\"jobs\":[${all#,}]}" >"$work/jobs-$run"
@@ -58,48 +59,65 @@ trusted=(GITHUB_REPOSITORY=o/r GITHUB_ACTOR=dev GITHUB_EVENT_PATH="$work/event.j
   GITHUB_EVENT_NAME=pull_request GITHUB_HEAD_REF=topic GITHUB_REF=refs/pull/1/merge GITHUB_RUN_ATTEMPT=1
   MAC_RUNNER=mac GH_TOKEN=t GITHUB_WORKFLOW_REF=o/r/.github/workflows/ci.yml@refs/pull/1/merge GITHUB_JOB=build-cli-macos)
 
-asked=build-cli-macos
-picks() { # JOB ENV...
+all='build-cli-macos view-unit-tests rust-clippy macos sdk-apple ios view-corpus'
+asked=$all
+plans() { # JOBS ENV...
   local want=$1 got
   shift
-  got=$(env "${trusted[@]}" "$@" bash "$scripts/pick.sh" "$asked" 2>/dev/null) || fail "pick.sh failed for $*"
-  [[ $got == "mac_job=$want" ]] || fail "wanted '$want', got '$got' for $* $asked"
+  # shellcheck disable=SC2086
+  got=$(env "${trusted[@]}" "$@" bash "$scripts/plan.sh" $asked 2>"$work/said") || fail "plan.sh failed for $*"
+  [[ $got == "jobs=${want:+ $want }" ]] || fail "wanted '$want', got '$got' for $* $asked: $(cat "$work/said")"
 }
 runs 1 2
 jobs 1 Lint in_progress ubuntu-latest Old completed lingxia-mac
 jobs 2
 pull "$ours" User
-picks build-cli-macos
-picks '' MAC_RUNNER= # no Mac is up
-picks build-cli-macos GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/topic
-picks '' GITHUB_RUN_ATTEMPT=2
-picks '' GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
-picks '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main
-picks '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/release/v1.0.0
-picks '' GITHUB_HEAD_REF=release/v1.0.0
-picks '' GITHUB_EVENT_NAME=merge_group
-picks '' GITHUB_EVENT_NAME=pull_request_target
-picks '' GITHUB_ACTOR='dependabot[bot]'
-pull '{"full_name":"stranger/r"}' User && picks ''
-pull null User && picks '' # the fork is deleted
-pull "$ours" Bot && picks ''
+plans "$all"
+plans '' MAC_RUNNER= # no Mac is up
+plans "$all" GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/topic
+plans "$all" GITHUB_RUN_ATTEMPT=2 # it is asked only when every job runs again
+plans '' GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main
+plans '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/main
+plans '' GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF=refs/heads/release/v1.0.0
+plans '' GITHUB_HEAD_REF=release/v1.0.0
+plans '' GITHUB_EVENT_NAME=merge_group
+plans '' GITHUB_EVENT_NAME=pull_request_target
+plans '' GITHUB_ACTOR='dependabot[bot]'
+pull '{"full_name":"stranger/r"}' User && plans ''
+pull null User && plans '' # the fork is deleted
+pull "$ours" Bot && plans ''
 pull "$ours" User
 
-asked=macos && picks '' # it is given a token
-asked=sdk-apple && picks '' # its tests open windows
-asked=build-cli-macos
-jobs 2 Other in_progress lingxia-mac && picks '' # it works
-jobs 2 Other queued lingxia-mac && picks '' # it is to work
+asked='ios runner build-cli-macos showcase-automation' && plans 'build-cli-macos ios' # its order, not the caller's
+asked=$all
+# Another run: its plan is the name of its watch, and a job of it that waits for another is not listed.
+full='Our Mac: build-cli-macos view-unit-tests rust-clippy macos '
+jobs 2 "$full" queued ubuntu-latest
+plans 'build-cli-macos view-unit-tests view-corpus' # 36 minutes before it
+jobs 2 "$full" in_progress ubuntu-latest 'Build CLI (macos)' completed lingxia-mac 'View unit tests' in_progress lingxia-mac Clippy queued lingxia-mac
+plans 'build-cli-macos view-unit-tests rust-clippy macos' # 20: of eight minutes three are left
+asked='build-cli-macos view-unit-tests rust-clippy macos ios view-corpus'
+jobs 2 'Our Mac: view-unit-tests view-corpus ' in_progress ubuntu-latest 'View corpus' in_progress lingxia-mac
+plans 'build-cli-macos view-unit-tests rust-clippy macos ios' # 9: a job over its time counts one minute
+asked=$all
+# What moved to GitHub's machines is no work for ours, nor what a finished watch never saw asked for.
+jobs 2 "$full" completed ubuntu-latest 'View unit tests' queued macos-latest Clippy completed lingxia-mac
+plans "$all"
+# What still waits for ours is, watched or not.
+jobs 2 "$full" completed ubuntu-latest example-macos queued lingxia-mac
+plans 'build-cli-macos view-unit-tests rust-clippy macos sdk-apple view-corpus'
 jobs 2
-jobs 3 Other in_progress lingxia-mac Lint queued ubuntu-latest
-picks build-cli-macos
-echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued" && picks '' # it works, for a run called queued
-echo '<html>' >"$work/runs-queued" && picks ''
+jobs 3 "$full" in_progress ubuntu-latest
+echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued"
+plans 'build-cli-macos view-unit-tests view-corpus' # GitHub calls a run queued though a job of it works
+jobs 2 "$full" in_progress ubuntu-latest
+plans '' # two runs before it
+echo '<html>' >"$work/runs-queued" && plans ''
 drop "$work/runs-queued"
-drop "$work/jobs-2" && picks ''
-echo '<html>' >"$work/jobs-2" && picks ''
-echo '<html>' >"$work/runs" && picks ''
-drop "$work/runs" && picks ''
+drop "$work/jobs-2" && plans ''
+echo '<html>' >"$work/jobs-2" && plans ''
+echo '<html>' >"$work/runs" && plans ''
+drop "$work/runs" && plans ''
 
 cp "$scripts/rules.sh" "$scripts/job-started.sh" "$work/etc"
 echo REPOSITORY=o/r >"$work/etc/settings"
@@ -115,7 +133,11 @@ hook() {
 hook && fail "a job starts before the build lock is held"
 : >"$work/state/go"
 hook || fail "a trusted job is refused"
-hook GITHUB_JOB=runner && fail "a job not in the rules is taken"
+for job in $all; do hook GITHUB_JOB="$job" || fail "the hook refuses $job"; done
+for job in runner showcase-automation macos-screen rust-test cli 'macos 10' build-cli '' ' '; do
+  hook GITHUB_JOB="$job" && fail "a job not in the rules is taken: '$job'"
+done
+hook GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main && fail "a job of main is taken"
 hook GITHUB_REPOSITORY=o/other && fail "another repository is served"
 hook GITHUB_WORKFLOW_REF=o/r/.github/workflows/new.yml@refs/heads/main && fail "another workflow is taken"
 pull '{"full_name":"stranger/r"}' User
@@ -130,14 +152,15 @@ hook && fail "a hook with a mistake lets the job run"
 # ci.yml: which jobs ask for our label, who chooses and when, and what such a job is given.
 # shellcheck source=mac-runner/rules.sh
 source "$scripts/rules.sh"
-ruby -ryaml - "$scripts/../../.." "$MAC_RUNNER_LABEL" <<'RUBY' || fail "ci.yml and the rules disagree"
-root, label = ARGV
+[[ $(awk '{ sum += $2 } END { print sum }' <<<"$MAC_JOBS") -le $MAC_QUEUE_MINUTES ]] || fail "one run alone is too much for our Mac"
+ruby -ryaml - "$scripts/../../.." "$MAC_RUNNER_LABEL" "$MAC_JOBS" <<'RUBY' || fail "ci.yml and the rules disagree"
+root, label, table = ARGV
 jobs = YAML.load_file("#{root}/.github/workflows/ci.yml")['jobs']
 bad = []
 needs = ->(job) { [jobs[job]['needs']].flatten.compact }
-choices = { 'build-cli-macos' => %w[mac-first mac-watch-cli], 'ios' => %w[mac-ios mac-watch-ios] }
+known = table.lines.map { |line| line.chomp.split(' ', 3) }.map { |job, _, name| [job, name] }.to_h
 ours = jobs.select { |_, job| job['runs-on'].to_s =~ /#{label}|self-hosted/ }.keys - ['harmony-har']
-bad << "our Mac is asked for by #{ours}" unless ours.sort == choices.keys.sort
+bad << "our Mac is asked for by #{ours}" unless ours.sort == known.keys.sort
 # Every action a job names, those of our own composite actions included.
 uses = lambda do |steps|
   steps.flat_map do |step|
@@ -146,26 +169,38 @@ uses = lambda do |steps|
     uses.(YAML.load_file("#{root}/#{action}/action.yml")['runs']['steps'])
   end
 end
-choices.each do |job, (choice, watch)|
-  bad << "#{job} goes elsewhere than #{choice} says" unless jobs[job]['runs-on'] ==
-    "${{ github.run_attempt == 1 && needs.#{choice}.outputs.mac_job != '' && '#{label}' || 'macos-latest' }}"
-  bad << "#{job} is chosen for by the wrong name" unless jobs[choice]['steps'].last['run'].include?("pick.sh #{job} ")
-  bad << "#{watch} watches the wrong job" unless jobs[watch]['steps'].last['env']['JOB_NAME'] == jobs[job]['name']
-  bad << "#{watch} counts before the choice" unless needs.(watch) == [choice]
-  bad << "#{watch} is skipped with a job before it" unless jobs[watch]['if'] ==
-    "${{ !failure() && !cancelled() && github.run_attempt == 1 && needs.#{choice}.outputs.mac_job != '' }}"
-  # Whatever else the job waits for, the choice waits for too: it is made last.
-  late = needs.(job) - [choice] - needs.(choice)
-  bad << "#{choice} is made before #{late}" unless late.empty?
-  bad << "a failed #{choice} goes unseen" unless needs.('ci-success').include?(choice)
-  bad << "#{job} is given a secret" if jobs[job].to_s.include?('secrets.')
+known.each do |job, name|
+  bad << "#{job} is called #{jobs[job]['name']}, not #{name}" unless jobs[job]['name'] == name
+  bad << "#{job} goes elsewhere than the plan says" unless jobs[job]['runs-on'] ==
+    "${{ needs.mac.outputs.attempt == github.run_attempt && contains(needs.mac.outputs.jobs, ' #{job} ') && '#{label}' || 'macos-latest' }}"
+  bad << "#{job} does not know the plan" unless needs.(job).include?('mac')
+  bad << "#{job} can take our Mac before the CLI" unless job == 'build-cli-macos' || needs.(job).include?('build-cli-macos')
+  bad << "#{job} is never planned" unless jobs['mac']['steps'].last['env']['JOBS'] =~ /(?<![\w-])#{job}(?![\w-])/
+  bad << "#{job} is given a secret" if jobs[job].to_s =~ /secrets\b/
   loose = uses.(jobs[job]['steps']).reject { |action| action =~ /@\h{40}\z/ }
   bad << "#{job} runs movable actions: #{loose.uniq}" unless loose.empty?
+  steps = jobs[job]['steps']
+  bad << "#{job} does not prepare our Mac" unless steps[0]['uses'].start_with?('actions/checkout@') && steps[1]['uses'] == './.github/actions/mac-machine'
+  steps.select { |step| step['uses'].to_s.include?('rust-cache') }.each do |step|
+    bad << "#{job} hands our Mac's cache to GitHub" unless step['if'] == "${{ runner.environment == 'github-hosted' }}"
+  end
+  # A window or a port does not work there.
+  bad << "#{job} opens a window or a port" if steps.to_s =~ /pip_viewer|cancelled_navigation|control-security-gates\.sh apple|run-macos-showcase|--visual/
 end
-%w[fmt workflow-lint].each { |quick| bad << "the first choice does not wait for #{quick}" unless needs.('mac-first').include?(quick) }
-bad << 'new package versions run on our Mac first' unless jobs['mac-first']['steps'].last['if'].to_s.include?("dependencies != 'true'")
-bad << 'mac-ios joins a run our Mac has no part in' unless jobs['mac-ios']['if'].include?("needs.mac-first.outputs.mac_job != ''")
-%w[mac-first mac-ios].each { |choice| bad << "#{choice} does not know whether our Mac is up" unless jobs[choice]['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}' }
+mac = jobs['mac']
+%w[fmt workflow-lint].each { |quick| bad << "the plan does not wait for #{quick}" unless needs.('mac').include?(quick) }
+bad << 'new package versions run on our Mac first' unless mac['steps'].last['if'].to_s.include?("dependencies != 'true'")
+bad << 'the plan does not know whether our Mac is up' unless mac['steps'].last['env']['MAC_RUNNER'] == '${{ vars.MAC_RUNNER }}'
+bad << 'the plan does not say for which attempt it is' unless mac['outputs'] == { 'jobs' => '${{ steps.plan.outputs.jobs }}', 'attempt' => '${{ github.run_attempt }}' }
+gated = needs.('ci-success')
+bad << "CI Success does not wait for #{(['mac', 'macos-screen'] + known.keys) - gated}" unless ((['mac', 'macos-screen'] + known.keys) - gated).empty?
+bad << 'a slow GitHub skips every macOS job' unless mac['steps'].last['timeout-minutes'].to_i.between?(1, mac['timeout-minutes'] - 1)
+watch = jobs['mac-watch']
+bad << 'the watch counts before the plan' unless needs.('mac-watch') == ['mac']
+bad << 'the watch is skipped with a job before it' unless watch['if'] ==
+  "${{ !failure() && !cancelled() && needs.mac.outputs.attempt == github.run_attempt && needs.mac.outputs.jobs != '' }}"
+bad << 'other runs cannot read the plan' unless watch['name'] == 'Our Mac:${{ needs.mac.outputs.jobs }}'
+bad << 'the watch watches something else' unless watch['steps'].last['env']['JOBS'] == '${{ needs.mac.outputs.jobs }}'
 # What may cancel runs stays where no package of a pull request has run.
 jobs.each do |name, job|
   next unless job['permissions'].to_s.include?('write')
@@ -176,7 +211,7 @@ end
 jobs.each do |name, job|
   job['steps'].each do |step|
     given = step.to_s[/\S*[^{]*secrets\.LINGXIA_CLOUD_CLIENT_TOKEN/] or next
-    bad << "#{name} has the cloud token beside our Mac's output" unless given.include?("needs.mac-first.outputs.mac_job == '' &&")
+    bad << "#{name} has the cloud token beside our Mac's output" unless given.include?("needs.mac.outputs.jobs == '' &&")
   end
 end
 abort bad.join("\n") unless bad.empty?
@@ -184,32 +219,49 @@ RUBY
 
 watches() {
   drop "$work/cancelled"
-  env GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 JOB_NAME=Ours GH_TOKEN=t WATCH_EVERY=1 \
+  env GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=1 JOBS=' build-cli-macos ios ' GH_TOKEN=t WATCH_EVERY=1 WATCH_OTHERS_SECONDS=1 \
     WATCH_GONE_SECONDS=3 WATCH_WAIT_SECONDS=6 bash "$scripts/watch.sh" >"$work/log"
 }
+cli='Build CLI (macos)'
 runs 1 2
 jobs 2
-jobs 1 Other in_progress ubuntu-latest Ours in_progress lingxia-mac
-watches || fail "a job on our Mac is not left alone"
+jobs 1 "$cli" completed lingxia-mac example-ios in_progress lingxia-mac 'View corpus' queued lingxia-mac
+watches || fail "jobs our Mac has taken are not left alone"
 [[ ! -e $work/cancelled ]] || fail "a running job is cancelled"
+jobs 1 "$cli" completed macos-latest example-ios completed lingxia-mac
+watches || fail "a job that is skipped or done is waited for"
 # Nothing runs on our Mac, and it does not take the job either: it is gone.
-jobs 1 Other in_progress ubuntu-latest Ours queued lingxia-mac
+jobs 1 Other in_progress ubuntu-latest "$cli" queued lingxia-mac
 watches && fail "a job without a Mac is waited for"
 [[ -e $work/cancelled ]] || fail "a job without a Mac is not cancelled"
-grep -q 'waited [12]s' "$work/log" || fail "a Mac gone for a moment ends the run"
-grep -q 'waited [56]s' "$work/log" && fail "a Mac that is gone is waited for as if it worked"
+grep -q '^[12]s, ' "$work/log" || fail "a Mac gone for a moment ends the run"
+grep -q '^[56]s, ' "$work/log" && fail "a Mac that is gone is waited for as if it worked"
+grep -q "Our Mac did not take: $cli\\." "$work/log" || fail "nobody is told which job it was"
 grep -q 'gh run rerun 1 --failed -R o/r' "$work/log" || fail "nobody is told how the run goes on"
 grep -q 'mac-runner.sh down' "$work/log" || fail "nobody is told how to keep the next runs from it"
+# The first job is done, the Mac goes away before the second.
+jobs 1 "$cli" completed lingxia-mac example-ios queued lingxia-mac
+watches && fail "a Mac that goes away after its first job is waited for"
+grep -q '^[56]s, ' "$work/log" && fail "a Mac that goes away after its first job is waited for as if it worked"
+# Not gone: it works for this run, the next job is not asked for yet, or GitHub does not answer.
+for state in "$cli:in_progress:lingxia-mac:example-ios:queued:lingxia-mac" "$cli:in_progress:macos-latest" none; do
+  IFS=: read -ra state <<<"$state"
+  if [[ ${state[0]} == none ]]; then drop "$work/jobs-1"; else jobs 1 "${state[@]}"; fi
+  watches && fail "the watch ends too early: ${state[*]}"
+  grep -q '^[56]s, ' "$work/log" || fail "a Mac that is there passes for gone: ${state[*]}"
+  grep -q 'works for others' "$work/log" && fail "the watch asks about other runs without need: ${state[*]}"
+done
 # It works for another run, whatever GitHub calls that run.
+jobs 1 "$cli" queued lingxia-mac
 jobs 3 Theirs in_progress lingxia-mac
 echo '{"workflow_runs":[{"id":3}]}' >"$work/runs-queued"
 watches && fail "a job is waited for without end"
-grep -q 'waited [56]s' "$work/log" || fail "a job behind one of a queued run is not waited for"
+grep -q '^[56]s, ' "$work/log" || fail "a job behind one of a queued run is not waited for"
 drop "$work/runs-queued"
 jobs 2 Theirs in_progress lingxia-mac
 : >"$work/cancel-fails"
 watches && fail "a job is waited for without end"
-grep -q 'waited [56]s' "$work/log" || fail "a job behind another one is not waited for"
+grep -q '^[56]s, ' "$work/log" || fail "a job behind another one is not waited for"
 [[ -e $work/cancelled ]] || fail "a cancel that fails is not repeated"
 began=$SECONDS
 SLOW=1 watches && fail "a job is waited for without end"
@@ -499,6 +551,42 @@ drop "$work/bin/nc"
 kill "$(cat "$work/left")" || fail "the drill lost its leftover"
 [[ $(head -5 "$work/order" | xargs) == "run --once ended run --once ended run --once" && $(tail -1 "$work/order") == ended ]] ||
   fail "leftovers of a job stay: $(xargs <"$work/order")"
+
+# Between two jobs the build lock stays with CI, and not for longer.
+printf '#!/bin/sh\nexit 1\n' >"$work/bin/nc"
+chmod +x "$work/bin/nc"
+: >"$work/build.lock"
+sed -i '' "s|^LOCK=.*|LOCK=$work/build.lock|" "$mac/etc/settings"
+sed -i '' 's/sleep 2)$/sleep 3)/' "$mac/app/bin/Runner.Listener"
+taken() { ! lockf -k -s -t 0 "$work/build.lock" true; }
+: >"$work/order"
+SUPERVISOR_EVERY=1 SUPERVISOR_LINGER=30 bash "$mac/etc/supervisor.sh" >/dev/null 2>&1 &
+supervisor=$!
+for _ in {1..40}; do taken && break; sleep 0.5; done
+between=''
+while (($(grep -c run "$work/order") < 3)); do
+  taken || between=free
+  sleep 0.2
+done
+[[ -z $between ]] || fail "another build gets in between two jobs"
+: >"$mac/state/stop-now"
+wait "$supervisor"
+taken && fail "a Mac that is off keeps the lock"
+fake "$mac/app/bin/Runner.Listener" <<SH
+#!/bin/bash
+[[ ! -e "$work/once" ]] || exec sleep 5
+: >"$work/once"
+(exec -a "$mac/app/bin/Runner.Worker" sleep 3)
+SH
+SUPERVISOR_EVERY=1 SUPERVISOR_LINGER=3 bash "$mac/etc/supervisor.sh" >/dev/null 2>&1 &
+supervisor=$!
+for _ in {1..40}; do taken && break; sleep 0.5; done
+for _ in {1..40}; do taken || break; sleep 0.5; done
+taken && fail "an idle Mac keeps the lock from other builds"
+: >"$mac/state/stop-now"
+wait "$supervisor"
+sed -i '' "s|^LOCK=.*|LOCK=|" "$mac/etc/settings"
+drop "$work/bin/nc"
 
 # --purge: all a job can write in the home, macOS's locked folders too, and nobody else's home.
 home=$work/purged

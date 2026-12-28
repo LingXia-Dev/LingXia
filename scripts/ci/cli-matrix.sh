@@ -31,7 +31,7 @@ echo "cli_build=true"
 if is_true "${CROSS:-false}"; then
   echo "cli_matrix={\"include\":[$linux_x64,$linux_arm64,$darwin_arm64,$darwin_x64,$windows_x64]}"
 else
-  # PR gates skip the Intel macOS cross-compile — it occupies a hosted macOS
-  # slot for a `lingxia version` smoke. main + release still build it.
-  echo "cli_matrix={\"include\":[$linux_x64,$linux_arm64,$darwin_arm64,$windows_x64]}"
+  # PR gates skip both macOS builds: `Build CLI (macos)` compiles the arm64 one there, unoptimized, and
+  # the Intel one occupies a hosted macOS slot for a `lingxia version` smoke. main + release build both.
+  echo "cli_matrix={\"include\":[$linux_x64,$linux_arm64,$windows_x64]}"
 fi

@@ -27,7 +27,7 @@ runs:
         rm -rf target
         ln -s "$LINGXIA_CI_TARGET" target
         # What the jobs hand on is made anew, never found from another run.
-        rm -rf target/debug/{lingxia,lxdev,.lingxia-cli-fingerprint} target/lingxia/ios/*.app
+        rm -rf target/debug/{lingxia,lxdev,.lingxia-cli-fingerprint} target/lingxia/ios/*.app target/corpus
         # No line tables: half the disk, and nobody debugs what is built here.
         echo "CARGO_PROFILE_DEV_DEBUG=0" >> "$GITHUB_ENV"
         # rustup-init would write to the login files, which the sandbox refuses.
