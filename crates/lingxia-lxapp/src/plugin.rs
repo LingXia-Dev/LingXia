@@ -909,12 +909,28 @@ pub(crate) fn apply_pending_and_lock_plugins(
         }
         let state = records.entry(plugin_id.clone()).or_default();
 
-        // Apply pending archive if it satisfies the declared version requirement.
+        // A new declaration can supersede an install outside its range.
+        let installed = state
+            .installed
+            .as_ref()
+            .and_then(|installed| load_valid_installed_plugin(installed, plugin_id, req))
+            .filter(|(_, manifest)| !manifest_older_than_bundled(manifest, bundled.as_ref()));
+
         if let Some(pending) = state.pending.take() {
             mutated = true;
             let archive_path = PathBuf::from(&pending.zip_path);
             let pending_ver_str = pending.version_string();
-            let can_try = archive_path.is_file()
+            let supersedes_install = installed.is_none()
+                || state.installed.as_ref().is_none_or(|current| {
+                    pending.version.should_replace(
+                        pending.channel,
+                        pending.checksum_sha256.as_deref(),
+                        &current.version,
+                        current.checksum_sha256.as_deref(),
+                    )
+                });
+            let can_try = supersedes_install
+                && archive_path.is_file()
                 && Version::parse(&pending_ver_str)
                     .is_ok_and(|v| req.matches(&v) && !older_than_bundled(&v, bundled.as_ref()));
             if can_try {
@@ -959,11 +975,6 @@ pub(crate) fn apply_pending_and_lock_plugins(
         if locked.contains_key(plugin_id) {
             continue;
         }
-        let installed = state
-            .installed
-            .as_ref()
-            .and_then(|installed| load_valid_installed_plugin(installed, plugin_id, req))
-            .filter(|(_, manifest)| !manifest_older_than_bundled(manifest, bundled.as_ref()));
         if let Some((dir, manifest)) = installed {
             locked.insert(
                 plugin_id.clone(),
@@ -1749,6 +1760,35 @@ mod bundled_tests {
         let locked = lock(&runtime, &newer, "^1.0.0").unwrap();
         assert_eq!(locked.manifest.version, "1.3.0");
         assert_eq!(locked.dir, new_dir);
+    }
+
+    #[test]
+    fn a_pending_plugin_cannot_replace_a_newer_matching_install() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        for pending in ["1.9.0", "1.10.0"] {
+            let key = fingermark();
+            let current = install(root.path(), &key, "1.10.0");
+            let archive = stage(root.path(), &key, pending);
+            assert_eq!(lock(&runtime, &key, "^1.0.0").unwrap().dir, current);
+            assert!(!archive.exists());
+            assert!(
+                metadata::plugin_state_get(&key, ID)
+                    .unwrap()
+                    .unwrap()
+                    .pending
+                    .is_none()
+            );
+        }
+
+        let key = fingermark();
+        install(root.path(), &key, "2.0.0");
+        stage(root.path(), &key, "1.9.0");
+        assert_eq!(
+            lock(&runtime, &key, "1.9.0").unwrap().manifest.version,
+            "1.9.0"
+        );
     }
 
     #[test]
