@@ -327,11 +327,10 @@ function screen(host, view, resolved) {
     if (matches.length === 0) throw Error(`no node has ${what}; on screen: ${onScreen() || 'none'}`);
     throw Error(`${matches.length} nodes have ${what}:\n${matches.map(node => `  ${label(node)} at ${path(node)}`).join('\n')}`);
   };
-  // The same element after a re-render, found by its position.
+  // The same element after a re-render, as the engine finds it.
   const again = node => {
-    const steps = [];
-    for (let at = node; at.parent; at = at.parent) steps.unshift(at.parent.children.indexOf(at));
-    return steps.reduce((at, index) => at?.children[index], nodes[0]);
+    const wanted = identity(node);
+    return nodes.find(at => at.tag === node.tag && identity(at) === wanted);
   };
   const editorTags = new Set(['input', 'textarea']);
   const edgeKeys = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight']);
@@ -346,11 +345,13 @@ function screen(host, view, resolved) {
   };
   // Where `selectText`, or a key after it, left the caret of a field, while its text stays the same.
   let caret = {};
-  const place = (node, value, start, end = start) => { caret = { at: path(node), value, start, end }; };
+  const place = (node, value, start, end = start) => { caret = { at: identity(node), value, start, end }; };
   const selected = (node, value, selection) => {
-    const { start, end } = selection ?? (caret.at === path(node) && caret.value === value ? caret : { start: value.length, end: value.length });
+    const { start, end } = selection ?? (caret.at === identity(node) && caret.value === value ? caret : { start: value.length, end: value.length });
     return [Math.min(start, end), Math.max(start, end)];
   };
+  // What an input method composes: the text of the field before it, and the text it has reached.
+  let composition = null;
   const fire = (node, authored, value, detail) => {
     const prop = wired(node, authored);
     const handle = node.props[prop];
@@ -419,6 +420,9 @@ function screen(host, view, resolved) {
     },
     type(node, text, event) {
       const { inputFilter, keyboard } = node.props;
+      const at = identity(node), value = node.props[wired(node, 'value')] ?? '';
+      const goesOn = composition?.at === at && composition.value === value;
+      composition = event?.composing ? { at, before: goesOn ? composition.before : value, value: text } : null;
       fire(node, 'onInput', text, inputFilter === 'number' || keyboard === 'date' || keyboard === 'time' ? undefined : event);
     },
     /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. Without text, nothing changes. */
@@ -441,7 +445,14 @@ function screen(host, view, resolved) {
       }
       return { prevented };
     },
-    undo: (node, at) => editorCommand('onUndo', node, at),
+    undo(node, at) {
+      const composed = composition;
+      composition = null;
+      if (composed?.at !== identity(node) || composed.value !== node.props[wired(node, 'value')]) return editorCommand('onUndo', node, at);
+      // The field takes back what the input method composes, and the page's handler is not called.
+      fire(node, 'onInput', composed.before, { composing: false });
+      return { prevented: false };
+    },
     redo: (node, at) => editorCommand('onRedo', node, at),
     copy: (node, at) => copySelected(node, 'onCopy', at),
     cut: (node, at) => copySelected(node, 'onCut', at),
@@ -708,6 +719,13 @@ function serveBridge(host, actions = {}, channels = {}) {
 const list = items => [...new Set(items)].slice(0, 20).join(', ') + (new Set(items).size > 20 ? ', …' : '');
 const label = node => `<${node.tag}${node.testId ? ` data-testid="${node.testId}"` : ''}>` +
   (textOf(node) ? ` ${JSON.stringify(textOf(node).slice(0, 40))}` : '');
+// As the engine tells elements apart: by key, else by the place the page's code gives them.
+function identity(node) {
+  const { parent, key, props, tag } = node;
+  if (!parent) return tag;
+  const place = key ? `k:${key.length}:${key}` : `i:${props.childSlot ?? parent.children.indexOf(node)}`;
+  return `${identity(parent)}/${place}:${tag}`;
+}
 function path(node) {
   const steps = [];
   for (let at = node; at; at = at.parent) steps.unshift(at.parent ? `${at.tag}[${at.parent.children.indexOf(at)}]` : at.tag);

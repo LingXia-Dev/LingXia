@@ -485,3 +485,26 @@ fn a_number_input_reports_only_the_value_change() {
     assert_eq!(field.log(), "1 ");
     assert_eq!(field.state()["text"], "");
 }
+
+#[test]
+fn a_paste_goes_in_when_its_handler_shows_something_above_the_field() {
+    let page = "function render(){const v=useLocal('ac'),noticed=useLocal(false);return h('page',{},noticed.value&&h('text',{'data-testid':'notice'},'Attachment'),h('textarea',{'data-testid':'q','aria-label':'Q',bind:v,onPaste(){noticed.set(true)}}),h('text',{'data-testid':'cell'},v.value))}";
+    let bench = Bench::with("test-paste-notice", page);
+    let (identity, token) = bench.focus("q");
+    let about = |mut request: Value| {
+        request["identity"] = identity.clone();
+        request["token"] = token.clone();
+        bench.ask(request)["state"]["text"].clone()
+    };
+    about(json!({"op":"edit","submit":false,"edits":[{"op":"selection","anchor":1,"focus":1}]}));
+    let paste = |text: &str| about(json!({"op":"paste","text":text,"plain":false}));
+    assert_eq!(paste("b"), "abc");
+    bench.settle();
+    assert_eq!(bench.text("notice"), "Attachment");
+    assert_eq!(bench.text("cell"), "abc");
+    assert_eq!(
+        paste("!"),
+        "ab!c",
+        "the field keeps the focus and its caret"
+    );
+}

@@ -151,6 +151,54 @@ export function render() {
   assert.equal(f().props.inputValue, '', 'what comes next acts on the whole text');
 }));
 
+test('a page test finds a field again by its key and its place in the code', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('a'), noticed = useLocal(false), rows = useLocal(['x', 'y']);
+  return <view>
+    {noticed.value && <text>Attachment</text>}
+    <textarea data-testid="f" bind={text} aria-label="A" onPaste={() => noticed.set(true)} />
+    {rows.value.map(name => <Row key={name} name={name} />)}
+    <button data-testid="first" aria-label="First" onClick={() => rows.set(['w', 'x', 'y'])} />
+  </view>;
+}
+function Row({ name }) {
+  const text = useLocal('ab');
+  return <input data-testid={name} bind={text} aria-label={name} onSelectionChange={() => {}} />;
+}
+`, screen => {
+  screen.paste(screen.getByTestId('f'), { text: 'b' });
+  assert.equal(screen.getByTestId('f').props.inputValue, 'ab', 'the notice above took nothing from it');
+  screen.selectText(screen.getByTestId('y'), 1);
+  screen.press(screen.getByTestId('first'));
+  screen.paste(screen.getByTestId('y'), { text: '!' });
+  assert.equal(screen.getByTestId('y').props.inputValue, 'a!b', 'the caret is the row\'s own');
+}));
+
+test('a page test plays an undo while an input method composes', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal('Meet '), log = useLocal('');
+  return <view>
+    <textarea data-testid="f" value={text.value} aria-label="A"
+      onChange={(next, { composing }) => { text.set(next); log.set(log.value + (composing ? 'c' : 'd')); }}
+      onUndo={event => { event.preventDefault(); log.set(log.value + 'u'); }} onRedo={event => event.preventDefault()} />
+    <text data-testid="log">{log.value}</text>
+  </view>;
+}
+`, screen => {
+  const f = () => screen.getByTestId('f'), log = () => screen.getByTestId('log').text;
+  screen.type(f(), 'Meet a', { composing: true });
+  screen.type(f(), 'Meet an', { composing: true });
+  assert.deepEqual(screen.undo(f()), { prevented: false });
+  assert.equal(f().props.inputValue, 'Meet ');
+  assert.equal(log(), 'ccd', 'the page hears the text, not the undo');
+  screen.undo(f());
+  assert.equal(log(), 'ccdu');
+  screen.type(f(), 'Meet A', { composing: true });
+  screen.type(f(), 'Meet A', { composing: false });
+  screen.undo(f());
+  assert.equal(log(), 'ccducdu', 'a finished word is the page\'s to take back');
+}));
+
 test('a copy whose handler throws goes on, a cut does not', () => {
   reset();
   setLoudFailures(false);

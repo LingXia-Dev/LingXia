@@ -162,7 +162,7 @@ export interface Screen {
   selectText(element: TestElement, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: where `selectText` left the caret, else the end) as `onChange`. Without text, nothing changes. */
   paste(element: TestElement, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
-  /** Undo asked for in an editor: its `onUndo` hears it. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
+  /** Undo asked for in an editor: its `onUndo` hears it, or, after `type` with `composing`, the field takes the composition back instead. What the field then does by itself is not played, since a page test keeps no typing history. `selection` as in `paste`. */
   undo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** Redo asked for in an editor; as `undo`. */
   redo(element: TestElement, at?: { selection?: { start: number; end: number } }): { prevented: boolean };

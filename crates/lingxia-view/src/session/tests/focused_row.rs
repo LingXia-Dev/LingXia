@@ -20,6 +20,14 @@ fn top(bench: &Bench, id: &str) -> Option<f32> {
 fn typing_goes_on_in_a_row_scrolled_out_of_view() {
     let bench = Bench::with("test-focused-row", PAGE);
     let (identity, token) = bench.focus("r1");
+    let edit = |edits: serde_json::Value| {
+        bench.ask(
+            json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":edits}),
+        )["state"]["text"]
+            .clone()
+    };
+    let typed = |text: &str| json!({"op":"replace","text":text,"cursor":1,"composing":false});
+    edit(json!([typed("ab"), {"op":"selection","anchor":1,"focus":1}]));
     let at = top(&bench, "r1").unwrap();
     wheel(&bench.host, -2000.0);
     bench.settle();
@@ -37,8 +45,5 @@ fn typing_goes_on_in_a_row_scrolled_out_of_view() {
         top(&bench, "r1").is_some(),
         "the item is kept, not the number"
     );
-    let typed = json!([{"op":"replace","text":"a","cursor":1,"composing":false}]);
-    let reply = bench
-        .ask(json!({"op":"edit","identity":identity,"token":token,"submit":false,"edits":typed}));
-    assert_eq!(reply["state"]["text"], "a");
+    assert_eq!(edit(json!([typed("!")])), "a!b", "where the caret was");
 }
