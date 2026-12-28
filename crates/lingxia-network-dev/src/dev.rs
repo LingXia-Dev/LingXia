@@ -74,6 +74,7 @@ pub(crate) fn installed(parsed: &scenario::Scenario, source: Option<&str>) -> In
             .iter()
             .enumerate()
             .map(|(i, rule)| RuleSlot {
+                times: rule.value["times"].as_u64(),
                 // Only an unconditional, unlimited predecessor proves a rule unreachable.
                 shadowed_by: parsed.resolved.rules[..i]
                     .iter()
@@ -247,6 +248,11 @@ pub(crate) fn rules_json(scenario: &InstalledScenario, routes: &Registry) -> Vec
                 "target": rule.target,
                 "kind": rule.kind,
             });
+            if rule.kind == "function"
+                && let Some(times) = rule.times
+            {
+                entry["times"] = json!(times);
+            }
             if let Some(index) = rule.shadowed_by {
                 entry["shadowedBy"] = json!(index);
             }

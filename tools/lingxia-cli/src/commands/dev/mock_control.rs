@@ -834,6 +834,11 @@ fn merge_function_hits(status: &mut Value, companion: &companion::StatusResult) 
         .zip(&dev.rules)
     {
         rule["hits"] = json!(hits.hits);
+        if let Some(times) = rule["times"].as_u64() {
+            let left = times.saturating_sub(hits.hits);
+            rule["timesLeft"] = json!(left);
+            rule["installed"] = json!(left > 0);
+        }
     }
     status["scenario"]["companionActive"] = json!(dev.active);
 }
@@ -1658,12 +1663,14 @@ mod tests {
                 "label": "Checkout", "requests": 0,
                 "rules": [
                     { "index": 1, "target": "GET **/cart", "kind": "http", "hits": 0, "installed": true },
-                    { "index": 2, "target": "function orders.submit", "kind": "function" }
+                    { "index": 2, "target": "function orders.submit", "kind": "function", "times":3 }
                 ]
             }
         });
         let status = status(&session).unwrap();
         assert_eq!(status["scenario"]["rules"][1]["hits"], 3);
+        assert_eq!(status["scenario"]["rules"][1]["timesLeft"], 0);
+        assert_eq!(status["scenario"]["rules"][1]["installed"], false);
         assert_eq!(status["scenario"]["rules"][0]["hits"], 0);
         assert!(status["functionRulesLeft"].is_null());
         assert_eq!(

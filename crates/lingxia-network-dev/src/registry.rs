@@ -704,6 +704,7 @@ struct Answered {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct RuleSlot {
     pub shadowed_by: Option<usize>,
+    pub times: Option<u64>,
     pub index: usize,
     /// `GET **/wifi/main`, `function orders.submit`.
     pub target: String,
