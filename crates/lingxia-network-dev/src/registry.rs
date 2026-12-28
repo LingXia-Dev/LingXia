@@ -237,8 +237,42 @@ impl UrlMatcher {
                     })
             }
             (Self::Regex { .. }, Self::Regex { .. }) => true,
-            (Self::Regex { source, regex, .. }, glob @ Self::Glob { pattern, query, .. })
-            | (glob @ Self::Glob { pattern, query, .. }, Self::Regex { source, regex, .. }) => {
+            (
+                Self::Regex {
+                    source,
+                    regex,
+                    flags,
+                },
+                glob @ Self::Glob { pattern, query, .. },
+            )
+            | (
+                glob @ Self::Glob { pattern, query, .. },
+                Self::Regex {
+                    source,
+                    regex,
+                    flags,
+                },
+            ) => {
+                // An anchored, mandatory literal prefix can prove disjointness
+                // even when the glob accepts arbitrary queries.
+                if let Some(start) = source.strip_prefix('^')
+                    && !flags.contains(['i', 'm'])
+                    && !start.contains('|')
+                {
+                    let prefix = start
+                        .split([
+                            '.', '*', '+', '?', '(', ')', '[', ']', '{', '}', '^', '$', '\\',
+                        ])
+                        .next()
+                        .unwrap_or("");
+                    let fixed = pattern.split(['*', '{', '?']).next().unwrap_or("");
+                    if !start[prefix.len()..].starts_with(['*', '?', '{'])
+                        && !prefix.starts_with(fixed)
+                        && !fixed.starts_with(prefix)
+                    {
+                        return false;
+                    }
+                }
                 // A regex searches the whole URL. An arbitrary prefix or query can
                 // contain its match even when every representative URL misses it.
                 !query
@@ -332,6 +366,16 @@ fn paths_meet(one: &str, other: &str) -> bool {
             None => (path.to_string(), query, false),
         }
     };
+    // A glob with a query matches the whole URL. Its wildcard can consume
+    // the outer '?' in /checkout?next=/pay?mode=live.
+    let reaches_query = |pattern: &str| {
+        pattern
+            .split_once('?')
+            .is_some_and(|(path, _)| path.contains('*'))
+    };
+    if reaches_query(one) && !other.contains('?') || reaches_query(other) && !one.contains('?') {
+        return true;
+    }
     let (path, query, open) = parts(one);
     let (other_path, other_query, other_open) = parts(other);
     if let (Some(query), Some(other)) = (query, other_query)
@@ -2426,6 +2470,7 @@ mod tests {
             ("https://h/*?a=1", "**/x?a=2", false),
             ("**/devices/*", "**/users", true),
             ("**/orders/*/submit", "**/orders/42/*", true),
+            ("**/checkout", "**/pay?mode=live", true),
             ("**/orders/*/submit", "**/orders/42/preview", false),
             (many.as_str(), "**/users", true),
         ] {
@@ -2439,7 +2484,7 @@ mod tests {
     fn a_regex_meets_a_glob_it_may_find_something_in() {
         for (regex, glob, expected) in [
             (r"^https://h/v[12]/items$", "https://i/token?grant=1", false),
-            (r"^https://h/v[12]/items$", "https://i/token", true),
+            (r"^https://h/v[12]/items$", "https://i/token", false),
             (r"^https://h/v[12]/items$", "https://h/v1/items", true),
             (r"^https://h/v[12]/items$", "**/v1/items", true),
             (r"/items$", "**/v1/items", true),

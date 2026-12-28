@@ -1192,6 +1192,11 @@ mod tests {
                 vec![(MockMode::None, "native files.*")],
                 "mock",
             ),
+            (
+                "POST **/checkout",
+                vec![(MockMode::None, "POST **/pay?mode=live")],
+                "mixed",
+            ),
             // Both patterns match /orders/42/submit, but neither sample does.
             (
                 "POST **/orders/*/submit",
