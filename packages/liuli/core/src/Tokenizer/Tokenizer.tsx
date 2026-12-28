@@ -181,6 +181,7 @@ export function Tokenizer(props: TokenizerProps) {
             value={draft.value}
             placeholder={entries.length === 0 ? placeholder : undefined}
             onChange={text => {
+              if (text === draft.value) return;
               if (refused.value !== null) refused.set(null);
               if (separator.test(text)) commit(text, false);
               else draft.set(text);

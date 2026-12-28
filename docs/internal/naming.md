@@ -18,7 +18,8 @@ plant violations of each rule and require every one caught.
    which is `false` unless the name is `has<Part>`, `default<X>`, or a listed exception.
 2. **Handlers**: `on<Prop>Change(value)`, `onChange`, `onChangeEnd` and `onSelect` take the value;
    every other `on<X>` takes one named value or one `<X>Event` that has `timeStamp`, never an inline
-   object; further context goes in a trailing `details` object. All return `void` and are in the
+   object; further context goes in a trailing `details` object.
+   A text field passes `TextChangeEvent` after the value so a cell setter can still take it directly. All return `void` and are in the
    present tense. A callback's parameter is named for the value (`open`, not `isOpen`); no boolean
    parameter comes after the first, as a flag goes in an options object. `onSelect(value)` is one choice; `onSelectionChange(event)` is an editor's text selection.
 3. **A callback the element waits on** is `<x>Action` (`scrollEdgeAction`, `loadMoreAction`): one

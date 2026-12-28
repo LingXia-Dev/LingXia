@@ -155,7 +155,7 @@ pub struct Snapshot {
 #[derive(Debug)]
 pub struct Change {
     pub snapshot: Snapshot,
-    /// Committed text for onInput. Preedit and controlled value updates never emit it.
+    /// Text to report on a change or at the end of a composition.
     pub input: Option<String>,
 }
 
@@ -179,8 +179,7 @@ pub struct Editor {
     /// No `value` from Logic: the text is the editor's own, as an uncontrolled DOM input's.
     uncontrolled: bool,
     history: History,
-    /// What the page left in the field's cell for the text being composed; shown once the
-    /// composition ends.
+    /// A cell rewrite during composition must not interrupt the input method.
     owed: Option<String>,
     /// The edits that run come from a host that has not heard yet how the core changed the text.
     host_behind: bool,
@@ -261,6 +260,10 @@ impl Editor {
         self.visual.raw_text()
     }
 
+    pub(crate) fn deferred_answer(&self) -> Option<&str> {
+        self.owed.as_deref()
+    }
+
     /// The selection in UTF-16 units, low end first, while focused.
     pub(crate) fn focused_selection(&self) -> Option<[u32; 2]> {
         let text = self.visual.raw_text();
@@ -334,7 +337,7 @@ impl Editor {
         self.apply_batch(std::slice::from_ref(&edit), fonts, layouts)
     }
 
-    /// One accepted snapshot and at most one committed-text notification per batch.
+    /// One accepted snapshot and at most one input notification per batch.
     pub fn apply_batch(
         &mut self,
         edits: &[Edit],
@@ -380,14 +383,10 @@ impl Editor {
         let mut changes = 0;
         let mut typed_from = None;
         for (index, edit) in edits.iter().enumerate() {
-            // Leaving finishes the composition: Logic hears the composed text before blur
-            // shows the controlled value, which Logic then answers with.
-            if matches!(edit, Edit::Blur) && next.composition.take().is_some() {
-                let text = next.visual.raw_text().to_owned();
-                if text != next.published {
-                    next.publish(text.clone());
-                    input = Some(text);
-                }
+            // Blur can restore an older controlled value before the page hears the final text.
+            if matches!(edit, Edit::Blur) && next.preedit_changed() {
+                next.owed = None;
+                input = Some(next.text().to_owned());
             }
             let record_history = !matches!(
                 edit,
@@ -431,6 +430,15 @@ impl Editor {
                 input = Some(text);
             }
         }
+        // Finishing as typed has no new text to publish. A page replacement stays silent.
+        if input.is_none()
+            && self.preedit_changed()
+            && !next.preedit_changed()
+            && !matches!(edits.last(), Some(Edit::Value(_) | Edit::PageValue { .. }))
+        {
+            next.owed = None;
+            input = Some(next.text().to_owned());
+        }
         if changes > 1
             && let Some(text) = &input
         {
@@ -461,7 +469,7 @@ impl Editor {
     /// The editor once the page answered the input that made it from `before`: `left` is what
     /// `onChange` left in the field's cell when that is not the input itself. The text from
     /// before refuses the input, which then leaves no undo step; any other text ends the step
-    /// the input made. While an input method composes, the answer waits for its end. `None`
+    /// the input made. While an input method composes, its text stays on screen. `None`
     /// when nothing changes.
     pub(crate) fn answered(
         &self,
@@ -567,6 +575,16 @@ impl Editor {
             .is_some_and(|point| point.text.as_ref() != self.visual.raw_text())
     }
 
+    /// A batch can finish one word and start another before the page hears either.
+    pub(crate) fn between_compositions(&self, before: &Self) -> Option<&str> {
+        let previous = &before.history.pending.as_ref()?.text;
+        let current = &self.history.pending.as_ref()?.text;
+        (!std::sync::Arc::ptr_eq(previous, current)
+            && before.preedit_changed()
+            && self.preedit_changed())
+        .then_some(current.as_ref())
+    }
+
     fn record_edit(&mut self, edit: &Edit, before: Point, composing: bool, now: Instant) {
         if matches!(
             edit,
@@ -607,12 +625,17 @@ impl Editor {
                 return Ok(false);
             }
             Edit::Blur => {
+                self.composition = None;
                 self.focused = false;
                 if let Some(owed) = self.owed.take() {
                     self.controlled = owed;
                 }
                 if self.uncontrolled {
                     self.controlled = self.visual.raw_text().to_owned();
+                    if let Some(before) = self.history.pending.take() {
+                        self.history
+                            .record(before, self.history_point(), false, Instant::now());
+                    }
                 } else {
                     self.install_value(self.controlled.clone());
                 }
@@ -630,25 +653,29 @@ impl Editor {
                     let history = std::mem::take(&mut self.history);
                     self.edit(Edit::Value(value.clone()))?;
                     self.history = history;
-                    self.history.pending = None;
                     // An echo the editor is already past: the page's offsets name older text.
                     if self.visual.raw_text() != value {
                         return Ok(false);
                     }
                 }
+                // The word being composed is a step of its own, before the page's.
+                self.composition = None;
+                self.owed = None;
+                if let Some(word) = self.history.pending.take() {
+                    self.history
+                        .record(word, before.clone(), false, Instant::now());
+                }
                 self.history.boundary();
                 let text = self.visual.raw_text();
                 self.selection = selection.map(|at| offset_within(text, at));
                 self.placed = Placed::default();
-                if changes {
-                    let after = self.history_point();
-                    self.history.record(before, after, false, Instant::now());
-                }
+                self.history
+                    .record(before, self.history_point(), false, Instant::now());
                 return Ok(false);
             }
             Edit::Value(value) => {
                 check_size(&value)?;
-                // The page's answer to the text being composed waits for the composition's end.
+                // Echoing a bound rewrite must not interrupt the input method.
                 if self.owed.as_ref() == Some(&value) {
                     self.controlled = value;
                     return Ok(false);
@@ -676,9 +703,8 @@ impl Editor {
                 }
                 self.controlled = value.clone();
                 if self.focused {
-                    // Logic changed the value itself (a submit clearing it, a format applied):
-                    // show it now, ending any composition; no input event. The caret keeps its
-                    // place outside the changed span and lands after the new text inside it.
+                    // A page value ends composition. Keep the caret outside the changed
+                    // span and place it after the replacement if it was inside.
                     if value != self.visual.raw_text() {
                         self.unechoed.clear();
                         self.echoed.clear();
@@ -1340,7 +1366,7 @@ mod tests {
     }
 
     #[test]
-    fn a_composition_goes_on_and_what_the_page_left_shows_when_it_ends() {
+    fn a_composition_goes_on_until_the_page_refuses_the_final_change() {
         let compose = |c: &mut Client, text: &str, left: Option<&str>| {
             let before = c.editor.clone();
             c.replace(text, true);
@@ -1362,13 +1388,16 @@ mod tests {
                 assert_eq!(shown, composing);
             }
             let before = c.editor.clone();
-            c.edit(ending.clone()).unwrap();
-            let ended = c.answer(&before, None);
+            assert_eq!(
+                c.edit(ending.clone()).unwrap().input.as_deref(),
+                Some("1ni")
+            );
+            let ended = c.answer(&before, Some("1"));
             assert_eq!((ended.text.as_str(), ended.composition), ("1", None));
             c.edit(Edit::Focus).unwrap();
             assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "", "{ending:?}");
         }
-        // A cell with a third text does not break it off, and shows at the end.
+        // A cell with a third text does not break it off either.
         let mut c = Client::new("");
         compose(&mut c, "ni", Some("NI"));
         let shown = c.edit(Edit::Value("NI".into())).unwrap().snapshot;
@@ -1576,7 +1605,7 @@ mod tests {
             assert_eq!(change.input, None);
         }
         // The composition commits as usual afterwards.
-        assert_eq!(client.replace("你", false).input, None, "already published");
+        assert_eq!(client.replace("你", false).input.as_deref(), Some("你"));
         assert_eq!(client.editor.snapshot().composition, None);
     }
 
@@ -1604,6 +1633,28 @@ mod tests {
     }
 
     #[test]
+    fn replace_range_ends_composition_without_another_input() {
+        for value in ["你", "ni"] {
+            let mut c = Client::new("");
+            c.replace("ni", true);
+            let change = c
+                .edit(Edit::PageValue {
+                    value: value.into(),
+                    selection: [1, 1],
+                })
+                .unwrap();
+            assert_eq!(change.snapshot.text, value);
+            assert_eq!(change.snapshot.composition, None);
+            assert_eq!(change.input, None);
+            assert_eq!(c.edit(Edit::FinishComposition).unwrap().input, None);
+            if value != "ni" {
+                assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "ni");
+            }
+            assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "");
+        }
+    }
+
+    #[test]
     fn ime_can_replace_inside_a_grapheme_without_expanding_to_visual_cluster() {
         let mut client = Client::new("ae\u{301}z");
         client
@@ -1618,7 +1669,14 @@ mod tests {
         let composed = client.replace("\u{302}", true);
         assert_eq!(composed.snapshot.text, "ae\u{302}z");
         assert_eq!(composed.input.as_deref(), Some("ae\u{302}z"));
-        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+        assert_eq!(
+            client
+                .edit(Edit::FinishComposition)
+                .unwrap()
+                .input
+                .as_deref(),
+            Some("ae\u{302}z")
+        );
     }
 
     #[test]
@@ -1704,7 +1762,7 @@ mod tests {
                 .unwrap()
                 .input
                 .as_deref(),
-            None
+            Some("中文")
         );
     }
 
@@ -1794,7 +1852,14 @@ mod tests {
             Error::InvalidOffset
         );
         assert_eq!(client.editor.snapshot(), before);
-        assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
+        assert_eq!(
+            client
+                .edit(Edit::FinishComposition)
+                .unwrap()
+                .input
+                .as_deref(),
+            Some("你hao")
+        );
         assert_eq!(
             client
                 .editor
@@ -1811,15 +1876,16 @@ mod tests {
     }
 
     #[test]
-    fn a_composition_publishes_each_value_once() {
+    fn clearing_the_region_finishes_a_composition_once() {
         let mut client = Client::new("a");
         assert_eq!(client.replace("中", true).input.as_deref(), Some("a中"));
         assert_eq!(
             client
                 .edit(Edit::Composition { start: 1, end: 1 })
                 .unwrap()
-                .input,
-            None
+                .input
+                .as_deref(),
+            Some("a中")
         );
         assert_eq!(client.edit(Edit::FinishComposition).unwrap().input, None);
     }
@@ -1840,7 +1906,7 @@ mod tests {
         let blurred = client.edit(Edit::Blur).unwrap();
         assert_eq!(blurred.snapshot.composition, None);
         assert_eq!(blurred.snapshot.text, "hell");
-        assert_eq!(blurred.input, None, "already published while composing");
+        assert_eq!(blurred.input.as_deref(), Some("hell"));
     }
 
     #[test]

@@ -24090,9 +24090,9 @@
         },
         {
           "name": "onChange",
-          "type": "((value: string) => void)",
+          "type": "((value: string, event: TextChangeEvent) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "description": "Keep the value as the person types. Record undo steps only when `event.composing` is false. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
           "requiredWith": [
             "value"
           ]
@@ -24646,9 +24646,9 @@
         },
         {
           "name": "onChange",
-          "type": "((value: string) => void)",
+          "type": "((value: string, event: TextChangeEvent) => void)",
           "required": false,
-          "description": "Runs with the new value; the app passes it back as `value`. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
+          "description": "Keep the value as the person types. Record undo steps only when `event.composing` is false. Required with `value`. With `bind`, the optional callback runs once after the cell is updated.",
           "requiredWith": [
             "value"
           ]

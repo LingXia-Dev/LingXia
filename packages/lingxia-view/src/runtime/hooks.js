@@ -117,7 +117,7 @@ const boundEditors = new WeakMap();
 
 /** The `onChange` of an editor bound to `binding`: the cell takes the text, then the page hears it. */
 export function editorChange(binding, heard) {
-  const change = value => { editorEcho(binding, value); return heard?.(value); };
+  const change = (value, event) => { editorEcho(binding, value); return heard?.(value, event); };
   boundEditors.set(change, binding);
   return change;
 }

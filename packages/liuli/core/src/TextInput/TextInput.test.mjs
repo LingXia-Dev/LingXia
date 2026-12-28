@@ -165,11 +165,12 @@ test('a bound field notifies once after typing and once after clearing', async (
       const log = useLocal('');
       return <page>
         <TextInput label="Search" data-testid="q" bind={text} hasClear
-          onChange={next => log.set(log.value + '[' + next + '/' + text.value + ']')} />
+          onChange={(next, event) => log.set(log.value + '[' + next + '/' + text.value + '/' + event.composing + '/' + event.timeStamp + ']')} />
         <text data-testid="log">{log.value}</text>
       </page>;
-    }`);
-  screen.type(screen.getByTestId('q'), 'a');
+    }`, { now: 100 });
+  screen.type(screen.getByTestId('q'), 'a', { composing: true });
+  screen.advance(20);
   screen.press(screen.getByTestId('q-clear'));
-  assert.equal(screen.getByTestId('log').text, '[a/a][/]');
+  assert.equal(screen.getByTestId('log').text, '[a/a/true/100][//false/120]');
 });

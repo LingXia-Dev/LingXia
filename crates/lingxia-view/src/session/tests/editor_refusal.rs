@@ -325,3 +325,163 @@ fn a_deletion_holds_what_follows_only_where_the_page_may_hear_it() {
     field.edit(json!([backspace()]));
     assert_eq!(field.holds(), []);
 }
+
+fn preedit(text: &str) -> Value {
+    json!({"op":"replace","text":text,"cursor":1,"composing":true})
+}
+
+const CHANGES: &str = "bind:v,onChange(t,e){say(t+'='+v.value+'/'+e.composing)}";
+
+#[test]
+fn a_bound_field_reports_one_final_value_for_each_composition() {
+    let finish = json!({"op":"finishComposition"});
+    for (end, expected) in [
+        (typed("你"), "你"),
+        (typed("ni"), "ni"),
+        (finish.clone(), "ni"),
+        (preedit(""), ""),
+        (json!({"op":"undo"}), ""),
+    ] {
+        let field = Field::open("test-composition-end", "", CHANGES);
+        field.at_once(&[json!([preedit("ni")]), json!([end]), json!([finish])]);
+        assert_eq!(
+            field.log(),
+            format!("ni=ni/true {expected}={expected}/false ")
+        );
+        assert_eq!(field.state()["text"], expected);
+    }
+}
+
+#[test]
+fn blur_finishes_even_when_the_page_has_not_echoed_the_text() {
+    let field = Field::open_as(
+        "input",
+        "test-compose-blur",
+        "",
+        "value:v.value,onChange(t,e){say(t+'/'+e.composing)},onBlur(){say('blur')}",
+    );
+    field.edit(json!([preedit("nih")]));
+    field.ask(json!({"op":"blur"}));
+    field.bench.settle();
+    assert_eq!(field.log(), "nih/true nih/false blur ");
+}
+
+#[test]
+fn moving_focus_finishes_before_blur_and_focus() {
+    let page = "function render(){const log=useLocal(''),say=s=>log.set(log.value+s+' ');return h('page',{},
+        h('input',{'data-testid':'q','aria-label':'Q',onChange(t,e){say(t+'/'+e.composing)},onBlur(){say('blur')}}),
+        h('input',{'data-testid':'next','aria-label':'Next',onFocus(){say('focus')}}),
+        h('text',{'data-testid':'log'},log.value||'-'))}";
+    let bench = Bench::with("test-compose-focus", page);
+    let (identity, token) = bench.focus("q");
+    let field = Field {
+        bench,
+        identity,
+        token,
+    };
+    field.edit(json!([preedit("ni")]));
+    field.bench.settle();
+    field.bench.focus("next");
+    assert_eq!(field.log(), "ni/true ni/false blur focus ");
+}
+
+#[test]
+fn a_page_replacement_ends_composition_silently() {
+    let props = "value:v.value,onChange(t,e){say(t+'/'+e.composing);if(e.composing)v.set('page')}";
+    let field = Field::open("test-compose-value", "", props);
+    field.edit(json!([preedit("ni")]));
+    field.bench.settle();
+    assert_eq!(field.state()["text"], "page");
+    assert!(field.state()["composition"].is_null());
+    field.edit(json!([{"op":"finishComposition"}]));
+    field.bench.settle();
+    assert_eq!(field.log(), "ni/true ");
+}
+
+#[test]
+fn a_keyboard_marking_a_finished_word_for_suggestions_adds_no_change() {
+    let field = Field::open_as("input", "test-compose-mark", "ca", CHANGES);
+    field.at_once(&[
+        json!([typed("t"), {"op":"composition","start":0,"end":3}]),
+        json!([caret(1)]),
+        json!([{"op":"finishComposition"}]),
+        json!([caret(3)]),
+    ]);
+    field.ask(json!({"op":"blur"}));
+    field.bench.settle();
+    assert_eq!(field.log(), "cat=cat/false ");
+}
+
+#[test]
+fn finishing_as_typed_offers_the_visible_text_again() {
+    for (refuse, expected) in [("e.composing", "ni"), ("true", "")] {
+        let props = format!("bind:v,onChange(t,e){{say(t+'/'+e.composing);if({refuse})v.set('')}}");
+        let field = Field::open("test-compose-refusal", "", &props);
+        field.edit(json!([preedit("ni")]));
+        field.bench.settle();
+        assert_eq!(field.state()["text"], "ni");
+        assert_eq!(
+            field.edit(json!([{"op":"finishComposition"}]))["text"],
+            expected
+        );
+        field.bench.settle();
+        assert_eq!(field.log(), "ni/true ni/false ");
+        assert_eq!(field.state()["text"], expected);
+    }
+}
+
+#[test]
+fn blur_offers_the_visible_text_even_after_a_bound_rewrite() {
+    let props =
+        "bind:v,onChange(t,e){if(e.composing)v.set('NI');else say(t)},onBlur(){say(v.value)}";
+    let field = Field::open("test-compose-rewrite", "", props);
+    field.edit(json!([preedit("ni")]));
+    field.bench.settle();
+    field.ask(json!({"op":"blur"}));
+    field.bench.settle();
+    assert_eq!(field.log(), "ni ni ");
+    assert_eq!(field.bench.text("cell"), "ni");
+}
+
+#[test]
+fn a_batch_can_finish_one_word_and_start_the_next() {
+    let field = Field::open("test-compose-next", "", CHANGES);
+    field.at_once(&[
+        json!([preedit("ni")]),
+        json!([typed("你"), preedit("hao")]),
+        json!([typed("好")]),
+    ]);
+    assert_eq!(
+        field.log(),
+        "ni=ni/true 你=你/false 你hao=你hao/true 你好=你好/false "
+    );
+}
+
+#[test]
+fn a_plain_keystroke_is_the_only_change_even_on_blur() {
+    let field = Field::open_as("input", "test-compose-ascii", "", CHANGES);
+    field.edit(json!([typed("a")]));
+    field.ask(json!({"op":"blur"}));
+    field.bench.settle();
+    assert_eq!(field.log(), "a=a/false ");
+}
+
+#[test]
+fn a_number_input_reports_only_the_value_change() {
+    let props = "type:'number',bind:v,onChange(t,e){say(t+'/'+e.composing+'/'+e.timeStamp)}";
+    let field = Field::open_as("input", "test-compose-number", "", props);
+    field
+        .bench
+        .host
+        .automation_request(&json!({"op":"environment", "now":1767261630000_u64}))
+        .unwrap();
+    field.bench.settle();
+    field.at_once(&[json!([preedit("1")]), json!([{"op":"finishComposition"}])]);
+    assert_eq!(field.log(), "1/false/1767261630000 ");
+
+    let props = "type:'number',bind:v,onChange(t){say(t);v.set('')}";
+    let field = Field::open_as("input", "test-compose-number-refused", "", props);
+    field.at_once(&[json!([preedit("1")]), json!([{"op":"finishComposition"}])]);
+    assert_eq!(field.log(), "1 ");
+    assert_eq!(field.state()["text"], "");
+}

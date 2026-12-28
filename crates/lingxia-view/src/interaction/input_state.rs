@@ -67,6 +67,10 @@ struct Entry {
 }
 
 impl Entry {
+    fn reports_composition(&self) -> bool {
+        self.rules.input_filter.is_none() && !self.rules.picker()
+    }
+
     /// The editor as the platform and the menus see it: a page that hears undo says what it offers,
     /// except for a composition, which the editor takes back itself.
     fn state(&self) -> crate::text::input::Snapshot {
@@ -103,7 +107,7 @@ pub(crate) struct Inputs {
     entries: HashMap<String, Entry>,
     focused: Option<String>,
     token: u64,
-    /// Values a blur or submit committed (bounds, step), for the session to report as input.
+    /// Final values from a blur or submit, reported once committed.
     committed: Vec<(u64, String)>,
     /// The one static-text selection a page may hold; editors never share it.
     pub(crate) text_selection: Option<TextSelection>,
@@ -783,8 +787,8 @@ impl Inputs {
         }
     }
 
-    pub fn selection_due(&self) -> bool {
-        !self.selection_due.is_empty()
+    pub fn events_due(&self) -> bool {
+        !self.committed.is_empty() || !self.selection_due.is_empty()
     }
 
     pub fn take_selection_changes(&mut self) -> Vec<(u64, String)> {
@@ -853,7 +857,10 @@ impl Inputs {
             if let Some(entry) = self.entries.get_mut(&id) {
                 // A composition still open is finished and reaches Logic before the value settles.
                 let change = renderer.edit_text(&mut entry.editor, &[Edit::Blur])?;
-                if let (Some(value), Some(handle)) = (change.input, entry.on_input) {
+                if entry.enabled
+                    && entry.reports_composition()
+                    && let (Some(value), Some(handle)) = (change.input, entry.on_input)
+                {
                     self.committed.push((handle, value));
                 }
             }
@@ -911,6 +918,21 @@ impl Inputs {
     pub(crate) fn selection(&self, id: &str) -> Option<[u32; 2]> {
         Some(ordered(self.entries.get(id)?.editor.snapshot().selection))
     }
+
+    pub(crate) fn between_compositions(&self, id: &str, before: &Self) -> Option<&str> {
+        self.entries
+            .get(id)
+            .filter(|entry| entry.reports_composition())?
+            .editor
+            .between_compositions(&before.entries.get(id)?.editor)
+    }
+
+    pub(crate) fn preedit_changed(&self, id: &str) -> bool {
+        self.entries
+            .get(id)
+            .is_some_and(|entry| entry.reports_composition() && entry.editor.preedit_changed())
+    }
+
     pub(crate) fn composing(&self, id: &str) -> bool {
         let entry = self.entries.get(id);
         entry.is_some_and(|entry| entry.editor.snapshot().composition.is_some())
@@ -1011,7 +1033,8 @@ impl Inputs {
         } else if entry.editor.has_host() {
             std::sync::Arc::make_mut(&mut entry.editor).forget_host();
         }
-        let applied = Self::apply(entry, edits, renderer);
+        let applied = Self::apply(entry, edits, renderer)
+            .map(|input| input.filter(|text| entry.reports_composition() || text != before.text()));
         let applied = applied.and_then(|input| self.check_budget().map(|()| input));
         if let Some(entry) = self.entries.get_mut(id) {
             if applied.is_err() {
@@ -1034,6 +1057,15 @@ impl Inputs {
     ) {
         let (Some(entry), Some(old)) = (self.entries.get_mut(id), before.entries.get(id)) else {
             return;
+        };
+        // An unchanged number gets no final call, so its first answer still applies.
+        let left = if left.is_none()
+            && !entry.reports_composition()
+            && entry.editor.text() == old.editor.text()
+        {
+            old.editor.deferred_answer().map(str::to_owned)
+        } else {
+            left
         };
         if let Some(next) = renderer.answered_text(&entry.editor, &old.editor, left) {
             self.text_changes += u64::from(next.text() != entry.editor.text());
@@ -1816,6 +1848,6 @@ mod tests {
         inputs.clear();
         assert!(inputs.text_selection.is_none());
         assert!(inputs.take_committed().is_empty());
-        assert!(!inputs.selection_due());
+        assert!(!inputs.events_due());
     }
 }

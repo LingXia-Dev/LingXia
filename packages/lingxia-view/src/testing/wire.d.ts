@@ -3,7 +3,7 @@
  * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
  * `@lingxia/view/testing`.
  */
-import type { ClipboardContent, Env, HapticKind, KeyCommandName, PageChannel } from "../index.js";
+import type { ClipboardContent, Env, HapticKind, KeyCommandName, PageChannel, TextChangeEvent } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -61,7 +61,7 @@ export interface Screen {
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
   hold(node: WireNode, ms: number): void;
   /** An editor's `onChange`. */
-  type(node: WireNode, text: string): void;
+  type(node: WireNode, text: string, event?: Pick<TextChangeEvent, "composing">): void;
   /** `onSubmit`, by default with the editor's current value. */
   submit(node: WireNode, text?: string): void;
   /**

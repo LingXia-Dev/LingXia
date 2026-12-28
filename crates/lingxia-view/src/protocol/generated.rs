@@ -7,7 +7,7 @@ pub const VIEW_ABI: u32 = 8;
 pub const MAX_FRAME_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "8276427031298569";
+pub const VIEW_CONTRACT: &str = "20fb4440776960c7";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];

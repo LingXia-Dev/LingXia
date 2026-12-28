@@ -327,4 +327,21 @@ export function render() {
   );
 }));
 
-
+test('typing reports ordinary text and fill can supply an unfinished value', () => withPage(`
+import { useLocal } from '@lingxia/view';
+export function render() {
+  const text = useLocal(''), log = useLocal('');
+  const record = (value, event) => log.set(log.value + value + '/' + event.composing + ' ');
+  return <page>
+    <input aria-label="Note" bind={text} onChange={record} />
+    <input aria-label="Count" type="number" data-testid="count" onChange={record} />
+    <text data-testid="log">{log.value}</text>
+  </page>;
+}`, screen => {
+  const note = screen.getByRole('textbox', { name: 'Note' });
+  screen.type(note, 'a');
+  screen.fill(note, 'ani', { composing: true });
+  screen.fill(note, 'ani');
+  screen.fill(screen.getByTestId('count'), '1', { composing: true });
+  assert.equal(screen.getByTestId('log').text, 'a/false ani/true ani/false 1/false');
+}));

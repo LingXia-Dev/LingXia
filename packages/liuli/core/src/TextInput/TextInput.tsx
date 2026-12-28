@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type Editor, type EditorCommandEvent, type ElementHandle, type Local, type PasteEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type ClickEvent, type Editor, type EditorCommandEvent, type ElementHandle, type Local, type PasteEvent, type TextChangeEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -18,14 +18,14 @@ export type TextInputBinding =
       /** A text cell (`useLocal('')`) the control reads and writes. */
       bind: Local<string>;
       value?: never;
-      onChange?: (value: string) => void;
+      onChange?: (value: string, event: TextChangeEvent) => void;
     }
   | {
       bind?: never;
       /** The app's value; pass `onChange` with it. */
       value: string;
-      /** Runs with the new value; the app passes it back as `value`. */
-      onChange: (value: string) => void;
+      /** Keep the value as the person types. Record undo steps only when `event.composing` is false. */
+      onChange: (value: string, event: TextChangeEvent) => void;
     };
 
 export type TextInputType = 'text' | 'password' | 'email' | 'number' | 'tel';
@@ -33,11 +33,7 @@ export type TextInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
 export type TextInputEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
 export type TextInputAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
 
-/**
- * What the person asks of the text, heard before the field does it, exactly as on the View's `<input>`:
- * the field goes on by itself unless the handler calls `event.preventDefault()`.
- */
-export interface TextEditingProps {
+interface Editing {
   /** Before a paste goes in, with its `text`, `html` and `files`. */
   onPaste?: (event: PasteEvent) => void;
   /** Copy, from a key, a menu or the selection bar; `copy()` in the handler takes the place of the selected text. */
@@ -57,6 +53,19 @@ export interface TextEditingProps {
   /** Whether the menus offer the Copy and Cut you handle; left out, they do while text is selected. Needs `onCopy` or `onCut`. */
   canCopy?: boolean;
 }
+
+/**
+ * What the person asks of the text, heard before the field does it, exactly as on the View's `<input>`:
+ * the field goes on by itself unless the handler calls `event.preventDefault()`.
+ */
+export type TextEditingProps = Editing & (
+  | Required<Pick<Editing, 'onUndo' | 'onRedo'>>
+  | { onUndo?: never; onRedo?: never; canUndo?: never; canRedo?: never }
+) & (
+  | Required<Pick<Editing, 'onCopy'>>
+  | Required<Pick<Editing, 'onCut'>>
+  | { canCopy?: never }
+);
 
 export type TextInputProps = FieldOwnProps & TextInputBinding & TextEditingProps & {
   /** A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
@@ -125,8 +134,7 @@ export function TextInput(props: TextInputProps) {
   const revealed = useLocal(false);
   // A SearchField's editor asks for the search keyboard and semantics.
   const isSearch = (props as { lxSearch?: boolean }).lxSearch === true;
-  // SearchField hears each change of the text, bound or not, to search after a pause.
-  const onText = (props as { lxOnText?: (value: string, cleared: boolean) => void }).lxOnText;
+  const onClear = (props as { lxOnClear?: () => void }).lxOnClear;
   const editorType = isPassword && revealed.value ? undefined : isSearch ? 'search' : type;
   // The icon lane and its marks grow with the text, as a Button's icon does.
   const mark = useTextGrowth(16, glyphGrowth);
@@ -134,10 +142,10 @@ export function TextInput(props: TextInputProps) {
   // Clearing hides the clear button; focus moves to the editor rather than falling to the page.
   const own = useElement();
   const field = props.ref ?? own;
-  const clear = () => {
-    if (props.bind) props.bind.set('');
-    props.onChange?.('');
-    onText?.('', true);
+  const clear = ({ timeStamp }: ClickEvent) => {
+    props.bind?.set('');
+    props.onChange?.('', Object.freeze({ composing: false, timeStamp }));
+    onClear?.();
     field.focus();
   };
   const inputClass = cx(r.input.base, r.input.size[size]);
@@ -165,7 +173,7 @@ export function TextInput(props: TextInputProps) {
           {props.bind ? (
             <input
               bind={props.bind}
-              onChange={onText ? value => { props.onChange?.(value); onText(value, false); } : props.onChange}
+              onChange={props.onChange}
               aria-label={control['aria-label']}
               aria-describedby={describedBy(prefix !== undefined && prefixId, suffix !== undefined && suffixId, control['aria-describedby'])}
               aria-invalid={control['aria-invalid']}
@@ -194,7 +202,7 @@ export function TextInput(props: TextInputProps) {
           ) : (
             <input
               value={props.value}
-              onChange={onText ? value => { props.onChange(value); onText(value, false); } : props.onChange}
+              onChange={props.onChange}
               aria-label={control['aria-label']}
               aria-describedby={describedBy(prefix !== undefined && prefixId, suffix !== undefined && suffixId, control['aria-describedby'])}
               aria-invalid={control['aria-invalid']}

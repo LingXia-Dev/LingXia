@@ -73,7 +73,7 @@ or pass `value` and the change callback, and store the value yourself:
 
 | Element | Value | Callback |
 | --- | --- | --- |
-| `<input>`, `<textarea>` | `string` | `onChange(text)` |
+| `<input>`, `<textarea>` | `string` | `onChange(value, event)` |
 | `<checkbox>`, `<switch>` | `boolean` | `onChange(checked)` |
 | `<select>` | `string` (an option's `value`) | `onChange(value)` |
 | `<slider>` | `number` | `onChange(value)` |
@@ -85,10 +85,11 @@ It starts at `defaultValue`, applied once, else empty, unchecked, at `min` or wi
 `<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapIndexChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
 
-`onChange` receives every value change, as DOM `input` events do, including while an input method
-is composing (pinyin, kana, a swipe-typed word, or any word on keyboards that compose as you type):
-the value holds the composed text and the composition stays open for the input method. Leaving the
-editor finishes the composition, so the last composed text is the value.
+In a text field, `onChange` receives the whole value. While an input method composes in it,
+`event.composing` is true. Finishing or canceling sends one change with `composing: false`,
+even if the text stays the same. Leaving the field sends that change before `onBlur`.
+A new value from the page ends composition silently. A field disabled or removed while
+composing gets no final call. Number, date and time inputs always report `composing: false`.
 
 With `bind`, an editor shows what `onChange` leaves in the cell. Setting the cell back refuses the typing:
 
@@ -107,9 +108,9 @@ export function render() {
 
 Refused typing leaves no undo step; a text the page rewrote (capitals, digit groups) is one step with
 the typing that caused it, and the caret stays behind the character it stood behind. While an input
-method composes, the field takes the cell's text when the composition ends. An editor with `value`
-keeps what is typed when `value` does not change, since a value from Logic may still be on its way; to
-refuse typing, use `bind`.
+method composes, the field keeps the text on screen. The final change offers that text again
+for the page to accept or refuse. An editor with `value` keeps what is typed when `value` does not
+change, since a value from Logic may still be on its way. To refuse typing, use `bind`.
 
 ## Editors
 
@@ -282,32 +283,28 @@ import { useLocal } from '@lingxia/view';
 
 export function render() {
   const text = useLocal('');
-  const past = useLocal<string[]>([]);
-  const next = useLocal<string[]>([]);
+  const steps = useLocal(['']);
+  const at = useLocal(0);
+  const move = (index: number) => {
+    if (index < 0 || index >= steps.value.length) return;
+    at.set(index);
+    text.set(steps.value[index]);
+  };
   return (
     <page className="p-4 gap-2">
       <textarea
         value={text.value}
-        onChange={value => { past.set([...past.value, text.value]); next.set([]); text.set(value); }}
+        onChange={(value, event) => {
+          text.set(value);
+          if (event.composing || value === steps.value[at.value]) return;
+          steps.set([...steps.value.slice(0, at.value + 1), value]);
+          at.set(at.value + 1);
+        }}
         aria-label="Note"
-        canUndo={past.value.length > 0}
-        onUndo={event => {
-          event.preventDefault();
-          const last = past.value[past.value.length - 1];
-          if (last === undefined) return;
-          past.set(past.value.slice(0, -1));
-          next.set([...next.value, text.value]);
-          text.set(last);
-        }}
-        canRedo={next.value.length > 0}
-        onRedo={event => {
-          event.preventDefault();
-          const last = next.value[next.value.length - 1];
-          if (last === undefined) return;
-          next.set(next.value.slice(0, -1));
-          past.set([...past.value, text.value]);
-          text.set(last);
-        }}
+        canUndo={at.value > 0}
+        onUndo={event => { event.preventDefault(); move(at.value - 1); }}
+        canRedo={at.value + 1 < steps.value.length}
+        onRedo={event => { event.preventDefault(); move(at.value + 1); }}
         className="border border-line-strong"
       />
     </page>
@@ -319,8 +316,8 @@ export function render() {
   field takes back the composition and the handler is not called. If the handler throws, the field does
   nothing. A rejection comes too late for that: an `async` handler calls `event.preventDefault()` before
   anything that may fail.
-- `onChange` also brings what an input method is still composing, so the history above can step back
-  into half-typed pinyin or kana. The field's own history keeps only the finished text.
+- Set the text on every change and record a step only when `event.composing` is false. A composed word then takes one
+  undo step and a canceled word takes none.
 - `canUndo` and `canRedo` say whether the menus offer the command, grayed or left out. A key press always
   reaches the handler, so the handler copes with nothing to undo.
 - A password field hears undo and redo. In a read-only field undo is the page's:

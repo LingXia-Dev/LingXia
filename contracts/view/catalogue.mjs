@@ -99,7 +99,7 @@ function memberKind(name) {
 /** The value props a binding gives its element, as the generated `*Props` union types them. */
 function bindingProps(binding) {
   if (!binding) return [];
-  const { type, event, end, pair } = binding;
+  const { type, event, end, pair, changeEvent } = binding;
   const prop = (name, propType, doc) => ({ name, type: propType, required: false, doc });
   const both = `readonly [${type}, ${type}]`;
   const payload = pair ? `${type} | ${both}` : type;
@@ -107,7 +107,8 @@ function bindingProps(binding) {
     prop('bind', pair ? `Local<${type}> | Local<${both}>` : `Local<${type}>`, `A \`useLocal\` cell the value lives in, two-way; not with \`value\` or \`defaultValue\`.`),
     prop('value', type, `The value, controlled: pair it with \`${event}\` to follow changes; not with \`bind\`.`),
     prop('defaultValue', type, 'Where it starts without `value` or `bind`; applies once, and a later change does nothing.'),
-    prop(event, `(value: ${payload}) => void`, `Called with the new value on every change${pair ? `; \`[lower, upper]\` with \`${pair.values}\`` : ''}.`),
+    changeEvent ? prop(event, `(value: ${type}, event: ${changeEvent}) => void`, `The last change of a composition reports \`composing: false\` even if the text stays the same.`)
+      : prop(event, `(value: ${payload}) => void`, `Called with the new value on every change${pair ? `; \`[lower, upper]\` with \`${pair.values}\`` : ''}.`),
     ...(end ? [prop(end, `(value: ${payload}) => void`, 'Called once a change is finished: when the press lifts, or at once for a key or assistive step.')] : []),
     ...(pair ? [
       prop(pair.values, both, `Two values, \`[lower, upper]\`: two thumbs that cannot cross; needs \`${pair.labels}\`.`),

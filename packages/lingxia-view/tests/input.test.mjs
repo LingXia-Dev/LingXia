@@ -23,7 +23,55 @@ test('an unbound editor sends no value, so it keeps what is typed; a bound one s
   }
 });
 
-test('local string bindings receive only typed committed text events', () => {
+test('every input and textarea passes a frozen, time-stamped composition event', () => {
+  for (const tag of ['input', 'textarea']) for (const binding of ['bind', 'value', 'defaultValue']) {
+    reset();
+    const changes = [];
+    const field = () => {
+      const text = useLocal('');
+      return h(tag, { [binding]: binding === 'bind' ? text : text.value, onChange(value, event) {
+        assert.ok(Object.isFrozen(event));
+        changes.push([value, event]);
+        if (binding === 'bind') assert.equal(text.value, value);
+      } });
+    };
+    dispatch(rendered(field).props.onInput, 'ni', 123, { composing: true });
+    dispatch(rendered(field).props.onInput, '你', 124);
+    assert.deepEqual(changes, [['ni', { composing: true, timeStamp: 123 }], ['你', { composing: false, timeStamp: 124 }]]);
+  }
+  for (const [type, value] of [['number', '2'], ['date', '2026-12-01'], ['time', '09:30']]) {
+    reset();
+    const changes = [];
+    const node = rendered(() => h('input', { type, onChange: (...args) => changes.push(args) }));
+    dispatch(node.props.onInput, value, 125);
+    assert.deepEqual(changes, [[value, { composing: false, timeStamp: 125 }]], type);
+  }
+  for (const [tag, props, handle, value] of [
+    ['select', { options: [{ label: 'A', value: 'a' }] }, 'onSelect', 'a'],
+    ['switch', {}, 'onCheckedChange', true], ['checkbox', {}, 'onCheckedChange', true],
+    ['slider', {}, 'onSliderChange', 2],
+  ]) {
+    reset();
+    const changes = [];
+    const node = rendered(() => h(tag, { ...props, 'aria-label': 'A', onChange: (...args) => changes.push(args) }));
+    dispatch(node.props[handle], value, 123, { composing: true });
+    assert.deepEqual(changes, [[value]], tag);
+  }
+});
+
+test('a cell setter takes the text directly through every composition update', () => {
+  reset();
+  const field = () => {
+    const text = useLocal('');
+    return h('input', { value: text.value, onChange: text.set });
+  };
+  dispatch(rendered(field).props.onInput, 'ni', 1, { composing: true });
+  assert.equal(rendered(field).props.inputValue, 'ni');
+  dispatch(rendered(field).props.onInput, '你');
+  assert.equal(rendered(field).props.inputValue, '你');
+});
+
+test('local string bindings receive only valid text events', () => {
   reset();
   const render = () => { const draft = useLocal(''); return h('view', {}, h('input', { bind: draft }), h('text', {}, draft.value)); };
   const handle = rendered(render).children[0].props.onInput;
